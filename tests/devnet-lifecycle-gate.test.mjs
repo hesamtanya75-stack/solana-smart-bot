@@ -112,3 +112,13 @@ test("funded Devnet lifecycle verifies cluster identity before creating signers"
   assert.ok(recipientCreation > genesisCheck, "recipient must not be created before Devnet identity is checked");
   assert.match(main, /Refusing to sign: RPC is not official Solana Devnet/);
 });
+
+
+test("Cloudflare Worker build validation runs when its imported RPC response module changes", () => {
+  const workerWorkflow = readFileSync(
+    new URL("../.github/workflows/cloudflare-worker-validation.yml", import.meta.url),
+    "utf8"
+  );
+  assert.match(workerWorkflow, /- "worker\.js"/);
+  assert.match(workerWorkflow, /- "rpc-response\.mjs"/);
+});
