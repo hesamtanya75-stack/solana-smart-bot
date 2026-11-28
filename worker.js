@@ -21,6 +21,17 @@ let rpcCursor = 0;
 let alchemyUnauthorized = false;
 let rpcDiagnostics = { successes: [], errors: [] };
 
+// Provider-controlled RPC error text can contain arbitrary data or request URLs.
+// Keep diagnostics safe for the authenticated state API and operational logs.
+function safeRpcFailure(endpointLabel, error) {
+  const message = error instanceof Error ? error.message : "";
+  if (/^HTTP [0-9]{3}$/.test(message)) return endpointLabel + ": " + message;
+  if (message === "RPC error") return endpointLabel + ": returned an RPC error";
+  if (message === "RPC batch response invalid") return endpointLabel + ": invalid batch response";
+  if (message === "RPC batch item missing" || message === "RPC batch item returned an error") return endpointLabel + ": invalid batch item";
+  return endpointLabel + ": request failed";
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -100,7 +111,7 @@ async function rpc(method, params, env) {
       });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
-      if (data.error) throw new Error(data.error.message || "RPC error");
+      if (data.error) throw new Error("RPC error");
       rpcDiagnostics.successes.push(endpoint.label);
       return data.result;
     } catch (error) {
@@ -108,8 +119,9 @@ async function rpc(method, params, env) {
       if (endpoint.label === "Alchemy Solana RPC" && message === "HTTP 401") {
         alchemyUnauthorized = true;
       }
-      errors.push(endpoint.label + ": " + message);
-      rpcDiagnostics.errors.push(endpoint.label + ": " + message);
+      const safeFailure = safeRpcFailure(endpoint.label, error);
+      errors.push(safeFailure);
+      rpcDiagnostics.errors.push(safeFailure);
     }
   }
   throw new Error("Solana RPC providers failed — " + errors.join(" | "));
@@ -152,7 +164,7 @@ async function rpcBatch(calls, env) {
       const byId = new Map(data.map(item => [item.id, item]));
       const results = calls.map((_, index) => {
         const item = byId.get(index + 1);
-        if (!item || item.error) throw new Error(item?.error?.message || "RPC batch item missing");
+        if (!item || item.error) throw new Error(item ? "RPC batch item returned an error" : "RPC batch item missing");
         return item.result;
       });
       rpcDiagnostics.successes.push(endpoint.label);
@@ -160,8 +172,9 @@ async function rpcBatch(calls, env) {
     } catch (error) {
       const message = String(error?.message || error);
       if (endpoint.label === "Alchemy Solana RPC" && message === "HTTP 401") alchemyUnauthorized = true;
-      errors.push(endpoint.label + ": " + message);
-      rpcDiagnostics.errors.push(endpoint.label + ": " + message);
+      const safeFailure = safeRpcFailure(endpoint.label, error);
+      errors.push(safeFailure);
+      rpcDiagnostics.errors.push(safeFailure);
     }
   }
   throw new Error("Solana RPC batch providers failed — " + errors.join(" | "));
