@@ -549,13 +549,21 @@ async function autoBuy(state, env, diagnostics = null) {
       report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"] });
     } catch (error) {
       const message = String(error?.message || "داتای پشکنین بەردەست نییە");
+      // Any thrown inspection error means trusted evidence was incomplete or
+      // unavailable. Defer it briefly so the same first candidates cannot
+      // monopolize every cron cycle, but do not mark it permanently scanned.
+      // Explicit safety rejections (inspectMint returns { ok: false }) remain
+      // recorded as scanned above and are not retried on every cycle.
+      state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
+      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
       if (message === "No Solana market pair") {
-        // Keep the token eligible, but don't let an unindexed profile consume
-        // every minute's scan slot. Recheck it after a short cooldown.
-        state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
         report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
       } else {
-        report.push({ mint, status: "blocked-error", reasons: [message] });
+        report.push({
+          mint,
+          status: "deferred",
+          reasons: ["پشکنینی سەلامەتی تەواو نەبوو؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت: " + message]
+        });
       }
       // Unknown or unavailable data always means no simulated purchase.
     }
