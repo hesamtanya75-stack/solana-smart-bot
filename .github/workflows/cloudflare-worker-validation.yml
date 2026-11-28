@@ -10,6 +10,9 @@ on:
       - "package.json"
       - "tests/**"
       - ".github/workflows/cloudflare-worker-validation.yml"
+  push:
+    branches:
+      - trusted-server-risk-evidence
   workflow_dispatch:
 
 permissions:
