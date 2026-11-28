@@ -263,6 +263,7 @@ test("legacy TOTP profile and pending enrollment state migrate exactly once", as
   assert.equal(await guard.initializeFromLegacy(legacy), true);
   assert.deepEqual(await guard.getProfile(), {
     initialized: true,
+    sessionGeneration: 0,
     totpEnabled: true,
     totpSecret: legacy.totpSecret,
     pendingTotpSecret: null,
