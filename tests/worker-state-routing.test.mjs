@@ -859,6 +859,7 @@ test("Gmail OTP login issues no session until correct code and rejects replay", 
   env.BOT_LOGIN_PASSWORD = "otp-test-password";
   env.ADMIN_EMAIL = "admin@example.com";
   env.RESEND_API_KEY = "test-resend-key";
+  env.RESEND_FROM_EMAIL = "onboarding@example.com";
   const values = new Map();
   env.BOT_STATE.get = async (key, type) => {
     const value = values.get(key);
@@ -958,6 +959,7 @@ test("Gmail OTP delivery failure cleans the pending challenge and fails closed",
   env.BOT_LOGIN_PASSWORD = "otp-test-password";
   env.ADMIN_EMAIL = "admin@example.com";
   env.RESEND_API_KEY = "test-resend-key";
+  env.RESEND_FROM_EMAIL = "onboarding@example.com";
   const values = new Map();
   env.BOT_STATE.get = async (key, type) => {
     const value = values.get(key);
@@ -985,6 +987,7 @@ test("Gmail verification precedes TOTP and creates an email-verified MFA challen
   env.BOT_LOGIN_PASSWORD = "otp-test-password";
   env.ADMIN_EMAIL = "admin@example.com";
   env.RESEND_API_KEY = "test-resend-key";
+  env.RESEND_FROM_EMAIL = "onboarding@example.com";
   const values = new Map([["admin_profile", JSON.stringify({
     totpEnabled: true, totpSecret: "JBSWY3DPEHPK3PXP", backupHash: null, authVersion: 2
   })]]);
@@ -1029,6 +1032,7 @@ test("Gmail OTP challenge is invalidated after five incorrect code attempts", as
   env.BOT_LOGIN_PASSWORD = "otp-lockout-test-password";
   env.ADMIN_EMAIL = "admin@example.com";
   env.RESEND_API_KEY = "test-resend-key";
+  env.RESEND_FROM_EMAIL = "onboarding@example.com";
   const values = new Map();
   env.BOT_STATE.get = async (key, type) => {
     const value = values.get(key);
