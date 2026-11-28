@@ -51,6 +51,8 @@ test("Devnet preflight retries transient network failures without exposing the R
   assert.match(script, /Devnet RPC endpoint\(s\) after bounded retries/);
   assert.match(script, /Devnet RPC endpoint\(s\) after bounded retries/);
   assert.match(script, /lastError\?\.cause\?\.code/);
+  assert.match(script, /lastError\.code = "HTTP_" \+ response\.status/);
+  assert.match(script, /message\.includes\("HTTP_429"\)/);
   assert.match(script, /replace\(\/\[\^A-Za-z0-9_-\]\/g, ""\)/);
   assert.match(script, /AbortSignal\.timeout\(15000\)/);
   assert.match(script, /mismatched JSON-RPC envelope/);
