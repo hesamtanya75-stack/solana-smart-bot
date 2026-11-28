@@ -54,7 +54,9 @@ test("Devnet preflight retries transient network failures without exposing the R
   assert.match(script, /AbortSignal\.timeout\(15000\)/);
   assert.match(script, /mismatched JSON-RPC envelope/);
   assert.match(script, /payload\.jsonrpc !== "2\.0" \|\| payload\.id !== 1/);
-  assert.doesNotMatch(script, /console\.(?:log|error)\([^\n]*DEVNET_RPC/);\n  assert.doesNotMatch(script, /payload\\.error\\.message/);\n  assert.match(script, /returned an RPC error/);
+  assert.doesNotMatch(script, /console\.(?:log|error)\([^\n]*DEVNET_RPC/);
+  assert.doesNotMatch(script, /payload\.error\.message/);
+  assert.match(script, /returned an RPC error/);
 });
 
 test("Devnet airdrop confirmation uses its signature and never repeats a submitted request", () => {
