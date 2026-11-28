@@ -495,6 +495,32 @@ async function hashText(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+async function hashEmailOtp(code, secret) {
+  // A six-digit OTP has too little entropy for an unkeyed hash. Use a
+  // server-secret HMAC so a KV dump alone cannot brute-force active codes.
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(String(secret)),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const mac = await crypto.subtle.sign(
+    "HMAC", key, new TextEncoder().encode("solana-smart-bot:email-login-otp:v1:" + String(code))
+  );
+  return [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function constantTimeHexEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function generateEmailOtp() {
+  // Rejection sampling avoids modulo bias when mapping 32 random bits to 6 digits.
+  const range = 0x100000000;
+  const limit = Math.floor(range / 1000000) * 1000000;
+  const values = new Uint32Array(1);
+  do { crypto.getRandomValues(values); } while (values[0] >= limit);
+  return String(values[0] % 1000000).padStart(6, "0");
+}
 async function readProfile(env) {
   return await env.BOT_STATE.get("admin_profile", "json") || {
     email: "", phone: "", emailVerified: false, phoneVerified: false,
@@ -558,19 +584,26 @@ export default {
         // A fixed ADMIN_EMAIL keeps this as a private, single-admin login flow.
         const adminEmail = String(env.ADMIN_EMAIL || "").trim();
         const resendKey = String(env.RESEND_API_KEY || "").trim();
-        const fromEmail = String(env.RESEND_FROM_EMAIL || "onboarding@resend.dev").trim();
+        const fromEmail = String(env.RESEND_FROM_EMAIL || "").trim();
         if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
           return json({ error: "ADMIN_EMAIL لە Cloudflare Worker زیاد نەکراوە یان دروست نییە." }, 503);
         }
         if (!resendKey) return json({ error: "RESEND_API_KEY لە Cloudflare Worker نییە." }, 503);
+        if (!fromEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(fromEmail)) {
+          return json({ error: "RESEND_FROM_EMAIL لە Cloudflare Worker زیاد نەکراوە یان دروست نییە." }, 503);
+        }
 
         const sendKey = "email_otp_send:" + ip;
         const sendLimit = await env.BOT_STATE.get(sendKey, "json") || { count: 0 };
         if (Number(sendLimit.count || 0) >= 3) {
           return json({ error: "زۆر کۆدی ئیمەیڵ داواکرا؛ ١٥ خولەک چاوەڕێ بکە." }, 429);
         }
-        const random = crypto.getRandomValues(new Uint32Array(1))[0];
-        const code = String(random % 1000000).padStart(6, "0");
+        // Consume the per-IP send budget BEFORE calling the mail provider. This
+        // also counts provider failures, preventing retries from bypassing the cap.
+        await env.BOT_STATE.put(sendKey, JSON.stringify({
+          count: Number(sendLimit.count || 0) + 1
+        }), { expirationTtl: 900 });
+        const code = generateEmailOtp();
         const challengeId = crypto.randomUUID();
         const mailResponse = await fetch("https://api.resend.com/emails", {
           method: "POST",
@@ -585,15 +618,13 @@ export default {
           signal: AbortSignal.timeout(10000)
         });
         if (!mailResponse.ok) {
-          const detail = await mailResponse.text().catch(() => "");
-          console.error("Resend email delivery failed", mailResponse.status, detail.slice(0, 300));
+          // Do not log provider response bodies; they may contain recipient or
+          // account metadata. The send budget remains consumed on failure.
+          console.error("Resend email delivery failed", mailResponse.status);
           return json({ error: "ناردنی کۆدی Gmail سەرکەوتوو نەبوو؛ ڕێکخستنی Resend بپشکنە." }, 503);
         }
-        await env.BOT_STATE.put(sendKey, JSON.stringify({
-          count: Number(sendLimit.count || 0) + 1
-        }), { expirationTtl: 900 });
         await env.BOT_STATE.put("email_login_challenge:" + challengeId, JSON.stringify({
-          codeHash: await hashText(code),
+          codeHash: await hashEmailOtp(code, resendKey),
           createdAt: Date.now(),
           attempts: 0
         }), { expirationTtl: 600 });
@@ -620,7 +651,10 @@ export default {
           await env.BOT_STATE.delete(key);
           return json({ error: "هەوڵەکانی کۆد تەواو بوون؛ دووبارە بچۆ ژوورەوە." }, 429);
         }
-        if (await hashText(code) !== challenge.codeHash) {
+        const resendKey = String(env.RESEND_API_KEY || "").trim();
+        if (!resendKey) return json({ error: "ڕێکخستنی پشتڕاستکردنەوە بەردەست نییە." }, 503);
+        const submittedHash = await hashEmailOtp(code, resendKey);
+        if (!constantTimeHexEqual(submittedHash, challenge.codeHash)) {
           challenge.attempts = Number(challenge.attempts || 0) + 1;
           await env.BOT_STATE.put(key, JSON.stringify(challenge), { expirationTtl: 600 });
           return json({ error: "کۆدی Gmail هەڵەیە." }, 401);
