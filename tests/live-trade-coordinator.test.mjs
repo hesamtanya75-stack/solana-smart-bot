@@ -90,6 +90,12 @@ test("coordinator rejects oversized, non-JSON, and malformed request bodies", as
     body: "{}"
   }));
   assert.equal(oversized.status, 413);
+  const streamedOversized = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ padding: "x".repeat(5000) })
+  }));
+  assert.equal(streamedOversized.status, 413);
   const wrongType = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
     method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "{}"
   }));
