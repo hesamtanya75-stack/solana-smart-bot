@@ -707,7 +707,7 @@ export default {
         const adminEmail = String(env.ADMIN_EMAIL || "").trim();
         const resendKey = String(env.RESEND_API_KEY || "").trim();
         const fromEmail = String(env.RESEND_FROM_EMAIL || "").trim();
-        if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !resendKey || !fromEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(fromEmail)) {
+        if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !resendKey || !fromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail)) {
           return json({ error: "ADMIN_EMAIL and RESEND_API_KEY must be configured for email verification." }, 503);
         }
         const sendLimit = await authRateLimitRequest(env, "/email-send-reserve", { ipHash });
