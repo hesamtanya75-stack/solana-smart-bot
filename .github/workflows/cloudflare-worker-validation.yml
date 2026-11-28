@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "worker.js"
+      - "rpc-response.mjs"
       - "auth-guard.mjs"
       - "paper-trading-state.mjs"
       - "trusted-live-evidence.mjs"
