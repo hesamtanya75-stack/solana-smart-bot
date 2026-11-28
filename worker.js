@@ -589,7 +589,7 @@ export default {
           return json({ error: "ADMIN_EMAIL لە Cloudflare Worker زیاد نەکراوە یان دروست نییە." }, 503);
         }
         if (!resendKey) return json({ error: "RESEND_API_KEY لە Cloudflare Worker نییە." }, 503);
-        if (!fromEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(fromEmail)) {
+        if (!fromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail)) {
           return json({ error: "RESEND_FROM_EMAIL لە Cloudflare Worker زیاد نەکراوە یان دروست نییە." }, 503);
         }
 
