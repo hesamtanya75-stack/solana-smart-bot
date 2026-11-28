@@ -2,6 +2,9 @@ name: Devnet read-only preflight
 
 on:
   pull_request:
+  push:
+    branches:
+      - trusted-server-risk-evidence
   workflow_dispatch:
 
 permissions:
