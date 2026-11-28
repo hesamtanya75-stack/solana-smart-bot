@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseRpcResponse, parseRpcBatchResponse } from "../rpc-response.mjs";
+import { createHttpStatusError, getSafeRpcErrorCode } from "../rpc-error.mjs";
 
 test("single RPC response requires JSON-RPC 2.0, matching id and explicit result", () => {
   assert.equal(parseRpcResponse({ jsonrpc: "2.0", id: 1, result: null }, 1), null);
@@ -92,4 +93,35 @@ test("bounded provider JSON reader accepts a valid numeric Content-Length", asyn
     body: new Response(payload).body
   };
   assert.deepEqual(await readBoundedJsonResponse(response, 64), { ok: true });
+});
+
+
+test("Devnet RPC retry errors preserve HTTP 429 status and Retry-After", () => {
+  const error = createHttpStatusError(429, "3");
+  assert.equal(error.name, "HttpStatusError");
+  assert.equal(error.message, "HTTP 429");
+  assert.equal(error.status, 429);
+  assert.equal(error.retryAfter, "3");
+  assert.equal(getSafeRpcErrorCode(error), "HTTP_429");
+});
+
+test("Devnet RPC retry errors preserve retryable 5xx status codes", () => {
+  for (const status of [500, 502, 503, 504]) {
+    const error = createHttpStatusError(status);
+    assert.equal(error.status, status);
+    assert.equal(getSafeRpcErrorCode(error), "HTTP_" + status);
+  }
+});
+
+test("Devnet RPC retry errors retain network error classification without leaking messages", () => {
+  const error = new Error("socket failed: https://secret.example/key");
+  error.code = "ECONNRESET";
+  assert.equal(getSafeRpcErrorCode(error), "ECONNRESET");
+});
+
+test("HTTP retry error rejects invalid status values and bounds Retry-After metadata", () => {
+  assert.throws(() => createHttpStatusError(99), /valid integer status/);
+  assert.throws(() => createHttpStatusError(600), /valid integer status/);
+  const error = createHttpStatusError(429, "x".repeat(129));
+  assert.equal(error.retryAfter, undefined);
 });
