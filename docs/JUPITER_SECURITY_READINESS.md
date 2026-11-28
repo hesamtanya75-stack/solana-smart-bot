@@ -3,9 +3,12 @@
 ## Verified baseline
 - PR: #79 (Draft; do not merge)
 - Branch: fix/pr44-scan-retry-cooldown
-- Head SHA at review: 24b9cc35ca4af5a3a6d4c3f46ce3368cb35bcc36
-- Node tests, Cloudflare Worker build, and Devnet read-only workflow succeeded for this head.
-- Funded Devnet lifecycle was skipped.
+- Reviewed source snapshot: `fa7a10450ce9ffdf889f617f24291e114db1c058`
+- Exact-snapshot Node tests: passed (run 46203597342).
+- Exact-snapshot Cloudflare Worker build validation: passed (run 46203597349; build only, no deploy).
+- Exact-snapshot Devnet identity/read-only preflight: passed (run 46203597338).
+- Funded Devnet lifecycle: skipped; no funded transfer was attempted.
+- This documentation correction is a subsequent commit and must receive fresh exact-head CI; the runs above validate the reviewed source snapshot, not the follow-up commit.
 
 ## Findings
 
