@@ -515,8 +515,9 @@ test("scheduled scan defers transient inspection failures so later tokens are no
   }));
   assert.equal(enabled.status, 200);
 
+  const base58Tail = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   const mints = Array.from({ length: 12 }, (_, index) =>
-    "TokenMint" + String(index + 1).padStart(20, "0")
+    "1111111111111111111111111111111" + base58Tail[index]
   );
   const inspected = [];
   const originalGetDexJson = workerContext.getDexJson;
