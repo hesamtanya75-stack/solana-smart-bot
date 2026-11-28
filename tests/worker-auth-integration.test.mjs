@@ -504,3 +504,67 @@ test("Worker exposes one-time paper-state migration and rejects stale repeat wri
   assert.equal(current.balance, 82.5);
   assert.equal(current.canMigrateLegacy, false);
 });
+
+
+test("scheduled scan defers transient inspection failures so later tokens are not starved", async () => {
+  const { env, paperState } = makeEnvironment();
+  const enabled = await paperState.fetch(new Request("https://paper-state.internal/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
+  }));
+  assert.equal(enabled.status, 200);
+
+  const mints = Array.from({ length: 12 }, (_, index) =>
+    "TokenMint" + String(index + 1).padStart(20, "0")
+  );
+  const inspected = [];
+  const originalGetDexJson = workerContext.getDexJson;
+  const originalInspectMint = workerContext.inspectMint;
+  workerContext.getDexJson = async url => {
+    assert.match(url, /token-profiles\/latest\/v1$/);
+    return mints.map(tokenAddress => ({ chainId: "solana", tokenAddress }));
+  };
+  workerContext.inspectMint = async mint => {
+    inspected.push(mint);
+    if (mints.indexOf(mint) < 10) throw new Error("RPC HTTP 429");
+    return { ok: true, price: 1, reasons: [] };
+  };
+
+  async function runScheduledCycle() {
+    let pending;
+    worker.scheduled({}, env, { waitUntil: promise => { pending = promise; } });
+    assert.ok(pending, "scheduled cycle must register its background task");
+    await pending;
+  }
+
+  try {
+    await runScheduledCycle();
+    assert.deepEqual(inspected, mints.slice(0, 10));
+    let stateResponse = await paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    let state = (await stateResponse.json()).state;
+    assert.equal(state.deferredMints.length, 10);
+    assert.equal(state.deferredMints.every(item => item.retryAt > Date.now()), true);
+    assert.equal(state.scannedMints.length, 0);
+
+    await runScheduledCycle();
+    assert.deepEqual(inspected, [...mints.slice(0, 10), ...mints.slice(10)]);
+    stateResponse = await paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    state = (await stateResponse.json()).state;
+    assert.equal(state.trades.length, 2);
+    assert.equal(state.balance, 90);
+    assert.equal(state.deferredMints.length, 10);
+    assert.equal(state.scannedMints.length, 2);
+  } finally {
+    workerContext.getDexJson = originalGetDexJson;
+    workerContext.inspectMint = originalInspectMint;
+  }
+});
