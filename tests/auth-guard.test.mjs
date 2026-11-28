@@ -284,6 +284,7 @@ test("TOTP enrollment secret is stored and confirmed atomically in AuthGuard", a
   assert.deepEqual(result, { ok: true, counter });
   assert.deepEqual(await guard.getProfile(), {
     initialized: true,
+    sessionGeneration: 1,
     totpEnabled: true,
     totpSecret: secret,
     pendingTotpSecret: null,
