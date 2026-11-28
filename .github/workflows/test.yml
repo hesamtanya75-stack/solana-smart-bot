@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - mainnet-live-trading-prep
+      - security/devnet-rpc-fallback
 
 jobs:
   test:
