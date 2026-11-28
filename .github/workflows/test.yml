@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - mainnet-live-trading-prep
+      - trusted-server-risk-evidence
 
 jobs:
   test:
