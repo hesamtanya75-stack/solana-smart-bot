@@ -78,9 +78,9 @@ async function main() {
   } catch (error) {
     const message = String(error?.message || error);
     if (message.includes("410 Gone") || message.includes("RPC faucet is closed")) {
-      console.log("::warning::Devnet RPC faucet is closed; offline signature verified but no on-chain transaction was submitted.");
+      console.log("::error::Devnet RPC faucet is closed; offline signature verification is NOT an on-chain lifecycle pass.");
       console.log(JSON.stringify({
-        ok: true,
+        ok: false,
         status: "blocked",
         cluster: "devnet",
         genesisHash: genesis,
@@ -90,6 +90,8 @@ async function main() {
         mainnetTouched: false,
         swapExecuted: false
       }, null, 2));
+      // Fail the invoking CI step: offline signing is not proof of on-chain submission/finalization.
+      process.exitCode = 2;
       return;
     }
     throw error;
