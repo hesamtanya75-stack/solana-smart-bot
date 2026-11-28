@@ -2,6 +2,9 @@ name: Devnet signed lifecycle validation
 
 on:
   pull_request:
+  push:
+    branches:
+      - security/devnet-rpc-fallback
   workflow_dispatch:
     inputs:
       run_funded_devnet_lifecycle:
