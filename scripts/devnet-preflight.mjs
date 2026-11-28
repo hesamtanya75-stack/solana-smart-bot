@@ -1,3 +1,5 @@
+import { createHttpStatusError, getSafeRpcErrorCode } from "../rpc-error.mjs";
+
 // Prefer a dedicated Devnet RPC supplied as a GitHub Actions secret.
 const DEVNET_RPC = process.env.DEVNET_RPC_URL || "https://api.devnet.solana.com";
 const EXPECTED_DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
@@ -52,8 +54,7 @@ async function rpc(method, params = []) {
         if (![429, 500, 502, 503, 504].includes(response.status)) {
           throw new Error(method + " returned HTTP " + response.status);
         }
-        lastError = new Error("HTTP " + response.status);
-        lastError.code = "HTTP_" + response.status;
+        lastError = createHttpStatusError(response.status, response.headers?.get?.("retry-after") || null);
         if (attempt < 3) {
           try { await response.body?.cancel(); } catch {}
           await new Promise(resolve => setTimeout(resolve, retryDelayMs(response, attempt)));
@@ -81,10 +82,7 @@ async function rpc(method, params = []) {
       return payload.result;
     }
 
-    const rawCode = lastError?.cause?.code || lastError?.cause?.name ||
-      lastError?.code || lastError?.name || "network error";
-    const safeCode = String(rawCode).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48) || "network error";
-    failures.push(safeCode);
+    failures.push(getSafeRpcErrorCode(lastError));
   }
 
   throw new Error(method + " failed on " + DEVNET_RPCS.length +
@@ -170,7 +168,7 @@ async function main() {
     );
   } catch (error) {
     const message = String(error?.message || error);
-    if (!message.includes("HTTP_429")) throw error;
+    if (!message.includes("HTTP 429") && !message.includes("HTTP_429")) throw error;
     holderDataWarning = "Devnet public RPC rate-limited holder enumeration; holder concentration was not validated.";
   }
 
