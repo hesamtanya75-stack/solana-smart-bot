@@ -1479,7 +1479,7 @@ test("validated Jupiter build ATA setup instructions receive PDA-only evidence",
   assert.equal(evidence.submissionPermitted, false);
 
   const mismatchBuild = validateJupiterBuildResponse(validBuildResponse({
-    setupInstructions: [ataInstruction(owner)]
+    setupInstructions: [ataInstruction("11111111111111111111111111111112") ]
   }));
   const mismatch = await verifyJupiterBuildAssociatedAddressPdas(mismatchBuild);
   assert.equal(mismatch.associatedAddressVerification, "pda-mismatch");
