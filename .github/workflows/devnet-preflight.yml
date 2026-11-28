@@ -46,10 +46,16 @@ jobs:
   funded-devnet-lifecycle:
     # This isolated job is never part of pull_request runs. Its secret is
     # exposed only after a maintainer explicitly dispatches with the opt-in.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_funded_devnet_lifecycle == true }}
+    # Never expose the dedicated RPC secret to code dispatched from an untrusted PR branch.
+    # Funded lifecycle runs are restricted to the trusted main branch and its protected environment.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' &&
+          inputs.run_funded_devnet_lifecycle == true }}
     needs: devnet-read-only
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: devnet-funded
     env:
       DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
     steps:
