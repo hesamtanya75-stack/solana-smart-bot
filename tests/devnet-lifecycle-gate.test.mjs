@@ -52,7 +52,8 @@ test("Devnet preflight retries transient network failures without exposing the R
     "utf8"
   );
   assert.match(rpcError, /error\?\.cause\?\.code/);
-  assert.match(script, /lastError\.code = "HTTP_" \+ response\.status/);
+  assert.match(rpcError, /error\.status = status/);
+  assert.match(script, /createHttpStatusError\(response\.status/);
   assert.match(script, /message\.includes\("HTTP_429"\)/);
   assert.match(rpcError, /replace\(\/\[\^A-Za-z0-9_-\]\/g, ""\)/);
   assert.match(script, /AbortSignal\.timeout\(15000\)/);
