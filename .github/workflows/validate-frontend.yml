@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "worker.js"
       - ".github/workflows/validate-frontend.yml"
   pull_request:
     branches: [main]
     paths:
       - "index.html"
+      - "worker.js"
       - ".github/workflows/validate-frontend.yml"
 
 jobs:
@@ -39,3 +41,6 @@ jobs:
           print(f"Found {len(scripts)} inline JavaScript block(s)")
           PY
           node --check /tmp/frontend-check.js
+
+      - name: Validate Worker JavaScript
+        run: node --check worker.js
