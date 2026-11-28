@@ -73,7 +73,7 @@ async function rpc(method, params = []) {
         throw new Error(method + " returned a mismatched JSON-RPC envelope");
       }
       if (payload.error) {
-        throw new Error(method + " RPC error: " + (payload.error.message || "unknown"));
+        throw new Error(method + " returned an RPC error");
       }
       if (!Object.prototype.hasOwnProperty.call(payload, "result")) {
         throw new Error(method + " response missing result");
