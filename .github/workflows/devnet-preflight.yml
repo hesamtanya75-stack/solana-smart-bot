@@ -2,6 +2,9 @@ name: Devnet read-only preflight
 
 on:
   pull_request:
+  push:
+    branches:
+      - live-trade-coordinator-prep
   workflow_dispatch:
 
 permissions:
