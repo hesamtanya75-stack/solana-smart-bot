@@ -227,13 +227,27 @@ test("Worker TOTP setup and confirmation persist MFA state in AuthGuard", async 
   const confirmed = await confirm.json();
   assert.equal(typeof confirmed.backupCode, "string");
 
-  const profile = await get("/api/profile", env, token);
-  assert.equal(profile.status, 200);
-  assert.equal((await profile.json()).totpEnabled, true);
+  // MFA enrollment increments the AuthGuard session generation; the
+  // password-only session that performed setup must no longer authorize APIs.
+  const staleProfile = await get("/api/profile", env, token);
+  assert.equal(staleProfile.status, 401);
 
   const nextLogin = await post("/api/login", { password: LOGIN_PASSWORD }, env);
   assert.equal(nextLogin.status, 200);
-  assert.equal((await nextLogin.json()).mfaRequired, true);
+  const challenge = await nextLogin.json();
+  assert.equal(challenge.mfaRequired, true);
+
+  // The one-time backup code proves a fresh MFA login can establish a session
+  // in the new generation without reusing the TOTP counter used for enrollment.
+  const mfaLogin = await post("/api/login/totp", {
+    challengeId: challenge.challengeId,
+    code: confirmed.backupCode
+  }, env);
+  assert.equal(mfaLogin.status, 200);
+  const freshSession = await mfaLogin.json();
+  const profile = await get("/api/profile", env, freshSession.token);
+  assert.equal(profile.status, 200);
+  assert.equal((await profile.json()).totpEnabled, true);
 });
 
 test("Worker logout revokes the bearer session immediately", async () => {
@@ -327,7 +341,8 @@ test("Worker requires a strict Bearer header for dashboard sessions", async () =
   const { env } = makeEnvironment();
   const token = "123e4567-e89b-42d3-a456-426614174000";
   await env.BOT_STATE.put("session:" + token, JSON.stringify({
-    expiresAt: Date.now() + 60_000
+    expiresAt: Date.now() + 60_000,
+    authGeneration: 0
   }));
 
   for (const authorization of [
