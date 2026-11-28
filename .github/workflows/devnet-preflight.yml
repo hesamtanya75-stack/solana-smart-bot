@@ -47,12 +47,13 @@ jobs:
           printf '%s\\n' "### Funded Devnet lifecycle: skipped" "" "Reason: explicit workflow_dispatch opt-in is required. No signing or transaction submission was attempted." >> "$GITHUB_STEP_SUMMARY"
 
   funded-devnet-lifecycle:
-    # This isolated job is never part of pull_request runs. Its secret is
-    # exposed only after a maintainer explicitly dispatches with the opt-in.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_funded_devnet_lifecycle == true }}
+    # This isolated job is restricted to an explicit dispatch from trusted main.
+    # The devnet-funded environment must have required reviewers and scoped secrets.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.run_funded_devnet_lifecycle == true }}
     needs: devnet-read-only
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: devnet-funded
     env:
       DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
     steps:
