@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - security/devnet-rpc-fallback
+      - fix/pr44-http-status-current-base
   workflow_dispatch:
     inputs:
       run_funded_devnet_lifecycle:
