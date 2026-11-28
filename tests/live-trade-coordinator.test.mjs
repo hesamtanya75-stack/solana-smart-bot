@@ -245,9 +245,9 @@ test("coordinator requires JSON content type for mutations", async () => {
 test("Worker RPC diagnostics sanitize provider-controlled error messages", async () => {
   const { readFile } = await import("node:fs/promises");
   const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /function safeRpcFailure\\(endpointLabel, error\\)/);
-  assert.match(worker, /rpcDiagnostics\\.errors\\.push\\(safeFailure\\)/);
-  assert.doesNotMatch(worker, /data\\.error\\.message/);
-  assert.doesNotMatch(worker, /item\\?\\.error\\?\\.message/);
-  assert.doesNotMatch(worker, /errors\\.push\\(endpoint\\.label \\+ ": " \\+ message\\)/);
+  assert.match(worker, /function safeRpcFailure\(endpointLabel, error\)/);
+  assert.match(worker, /rpcDiagnostics\.errors\.push\(safeFailure\)/);
+  assert.doesNotMatch(worker, /data\.error\.message/);
+  assert.doesNotMatch(worker, /item\?\.error\?\.message/);
+  assert.doesNotMatch(worker, /errors\.push\(endpoint\.label \+ ": " \+ message\)/);
 });
