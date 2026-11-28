@@ -1,5 +1,8 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 import { decodeAddressLookupTableAccountData } from "./address-lookup-table-verifier.mjs";
+import { parseAndVerifySupportedInstructionMessage } from "./transaction-instruction-parser.mjs";
+
+const validatedJupiterBuilds = new WeakSet();
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -335,7 +338,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
   if (expectedRecord.amount != null && String(record.inAmount) !== String(expectedRecord.amount)) {
     throw new Error("Jupiter build input amount does not match the requested amount");
   }
-  return Object.freeze({
+  const validatedBuild = Object.freeze({
     inputMint: record.inputMint,
     outputMint: record.outputMint,
     inAmount: String(record.inAmount),
@@ -359,6 +362,56 @@ export function validateJupiterBuildResponse(build, expected = {}) {
     analysisOnly: true,
     semanticInstructionVerification: false,
     routeVerification: "build-envelope-only",
+    signingPermitted: false,
+    submissionPermitted: false
+  });
+  validatedJupiterBuilds.add(validatedBuild);
+  return validatedBuild;
+}
+
+export async function verifyJupiterBuildAssociatedAddressPdas(build) {
+  if (!build || typeof build !== "object" || !validatedJupiterBuilds.has(build)) {
+    throw new Error("Jupiter ATA PDA checks require a validated build response");
+  }
+  const instructions = [
+    ...build.computeBudgetInstructions, ...build.setupInstructions, build.swapInstruction,
+    ...(build.cleanupInstruction ? [build.cleanupInstruction] : []),
+    ...build.otherInstructions, ...(build.tipInstruction ? [build.tipInstruction] : [])
+  ];
+  const ataInstructions = instructions.filter(instruction =>
+    instruction.programId === "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+  );
+  if (ataInstructions.length === 0) {
+    return Object.freeze({
+      scope: "jupiter-build-envelope-only",
+      associatedAddressVerification: "not-applicable",
+      associatedAddressPdaChecks: Object.freeze([]),
+      semanticInstructionVerification: false,
+      signingPermitted: false,
+      submissionPermitted: false
+    });
+  }
+  const accountKeys = [];
+  const accountIndexes = new Map();
+  const compiledInstructions = ataInstructions.map(instruction => {
+    const keys = [instruction.programId, ...instruction.accounts.map(account => account.pubkey)];
+    const indexes = keys.map(key => {
+      if (!accountIndexes.has(key)) {
+        accountIndexes.set(key, accountKeys.length);
+        accountKeys.push(key);
+      }
+      return accountIndexes.get(key);
+    });
+    return { programIdIndex: indexes[0], accountKeyIndexes: indexes.slice(1), data: instruction.data };
+  });
+  const parsed = await parseAndVerifySupportedInstructionMessage({
+    accountKeys, instructions: compiledInstructions
+  });
+  return Object.freeze({
+    scope: "jupiter-build-envelope-only",
+    associatedAddressVerification: parsed.associatedAddressVerification,
+    associatedAddressPdaChecks: parsed.associatedAddressPdaChecks,
+    semanticInstructionVerification: false,
     signingPermitted: false,
     submissionPermitted: false
   });
