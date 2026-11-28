@@ -7,6 +7,7 @@ on:
       - main
       - mainnet-live-trading-prep
       - security/devnet-rpc-fallback
+      - fix/pr44-http-status-current-base
 
 jobs:
   test:
