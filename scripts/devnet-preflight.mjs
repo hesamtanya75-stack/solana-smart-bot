@@ -53,6 +53,7 @@ async function rpc(method, params = []) {
           throw new Error(method + " returned HTTP " + response.status);
         }
         lastError = new Error("HTTP " + response.status);
+        lastError.code = "HTTP_" + response.status;
         if (attempt < 3) {
           try { await response.body?.cancel(); } catch {}
           await new Promise(resolve => setTimeout(resolve, retryDelayMs(response, attempt)));
@@ -169,7 +170,7 @@ async function main() {
     );
   } catch (error) {
     const message = String(error?.message || error);
-    if (!message.includes("HTTP 429")) throw error;
+    if (!message.includes("HTTP_429")) throw error;
     holderDataWarning = "Devnet public RPC rate-limited holder enumeration; holder concentration was not validated.";
   }
 
