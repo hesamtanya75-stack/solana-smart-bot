@@ -620,6 +620,25 @@ async function hashText(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+async function hashEmailOtp(challengeId, code, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(secret)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const payload = "solana-smart-bot:email-login-otp:v1:" + challengeId + ":" + code;
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return [...new Uint8Array(signature)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function constantTimeHexEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" ||
+      !/^[a-f0-9]{64}$/.test(left) || !/^[a-f0-9]{64}$/.test(right)) return false;
+  let difference = 0;
+  for (let i = 0; i < 64; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
 async function readProfile(env) {
   return await env.BOT_STATE.get("admin_profile", "json") || {
     email: "", phone: "", emailVerified: false, phoneVerified: false,
@@ -687,8 +706,8 @@ export default {
 
         const adminEmail = String(env.ADMIN_EMAIL || "").trim();
         const resendKey = String(env.RESEND_API_KEY || "").trim();
-        const fromEmail = String(env.RESEND_FROM_EMAIL || "onboarding@resend.dev").trim();
-        if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !resendKey) {
+        const fromEmail = String(env.RESEND_FROM_EMAIL || "").trim();
+        if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !resendKey || !fromEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(fromEmail)) {
           return json({ error: "ADMIN_EMAIL and RESEND_API_KEY must be configured for email verification." }, 503);
         }
         const sendLimit = await authRateLimitRequest(env, "/email-send-reserve", { ipHash });
@@ -701,7 +720,7 @@ export default {
         const challengeId = crypto.randomUUID();
         pendingEmailChallengeKey = "email_login_challenge:" + challengeId;
         // Store first so the code cannot arrive before its verification record.
-        await env.BOT_STATE.put(pendingEmailChallengeKey, JSON.stringify({ codeHash: await hashText(challengeId + ":" + code + ":" + expected), createdAt: Date.now() }), { expirationTtl: 600 });
+        await env.BOT_STATE.put(pendingEmailChallengeKey, JSON.stringify({ codeHash: await hashEmailOtp(challengeId, code, resendKey), createdAt: Date.now() }), { expirationTtl: 600 });
         const mailResponse = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" },
@@ -753,7 +772,7 @@ export default {
           await env.BOT_STATE.delete(key);
           return json({ error: "Email code attempts exhausted; sign in again." }, 429);
         }
-        if (await hashText(challengeId + ":" + code + ":" + String(env.BOT_LOGIN_PASSWORD || "")) !== challenge.codeHash) return json({ error: "Incorrect email code." }, 401);
+        if (!constantTimeHexEqual(await hashEmailOtp(challengeId, code, String(env.RESEND_API_KEY || "")), challenge.codeHash)) return json({ error: "Incorrect email code." }, 401);
         const claim = await authRateLimitRequest(env, "/email-challenge-claim", { challengeId });
         if (!claim.claimed) return json({ error: "This email challenge has already been used." }, 409);
         await env.BOT_STATE.delete(key);
