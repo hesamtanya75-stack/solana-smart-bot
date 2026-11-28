@@ -176,6 +176,11 @@ test("concurrent reservations cannot exceed the $5 daily cap", async () => {
 
 test("kill switch cannot be re-armed through the internal endpoint", async () => {
   const { coordinator } = makeCoordinator();
+  // Start from the active state so this request genuinely attempts to re-arm it.
+  await coordinator.ctx.storage.put("coordinator_state", {
+    killSwitch: true,
+    reservations: {}
+  });
   const attempt = await post(coordinator, "/kill-switch", { enabled: false });
   assert.equal(attempt.status, 409);
   assert.match(attempt.body.error, /operator authorization, MFA, and audit logging/);
