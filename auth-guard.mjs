@@ -116,6 +116,7 @@ export class AuthGuard {
     await this.ctx.storage.transaction(async txn => {
       const state = (await txn.get("auth_guard_state")) || {
         initialized: false,
+        sessionGeneration: 0,
         backupHash: null,
         lastTotpCounter: -1,
         failures: {},
@@ -209,6 +210,8 @@ export class AuthGuard {
   async getProfile() {
     return this.withState(state => ({
       initialized: state.initialized === true,
+      sessionGeneration: Number.isSafeInteger(state.sessionGeneration) && state.sessionGeneration >= 0
+        ? state.sessionGeneration : 0,
       totpEnabled: state.totpEnabled === true,
       totpSecret: state.totpSecret || null,
       pendingTotpSecret: state.pendingTotpSecret || null,
@@ -277,6 +280,9 @@ export class AuthGuard {
       }
       state.totpSecret = state.pendingTotpSecret;
       state.totpEnabled = true;
+      // Invalidate every session issued before MFA enrollment completed.
+      state.sessionGeneration = (Number.isSafeInteger(state.sessionGeneration) && state.sessionGeneration >= 0
+        ? state.sessionGeneration : 0) + 1;
       state.lastTotpCounter = counter;
       state.backupHash = backupHash.toLowerCase();
       state.pendingTotpSecret = null;
