@@ -1,4 +1,3 @@
-import { getAddressEncoder, getProgramDerivedAddress } from "@solana/addresses";
 import { isDecodedAssociatedTokenInstruction } from "./associated-token-account-decoder.mjs";
 
 export const ASSOCIATED_TOKEN_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
@@ -9,7 +8,6 @@ const SUPPORTED_TOKEN_PROGRAMS = new Set([
   CLASSIC_TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID
 ]);
-const encodeAddress = getAddressEncoder();
 
 function snapshotDerivationInput(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -41,6 +39,9 @@ function snapshotDerivationInput(input) {
  */
 export async function deriveAssociatedTokenAddress(input) {
   const { owner, mint, tokenProgramId } = snapshotDerivationInput(input);
+  // Lazy-load the SDK only when PDA derivation is requested.
+  const { getAddressEncoder, getProgramDerivedAddress } = await import("@solana/addresses");
+  const encodeAddress = getAddressEncoder();
   if (!SUPPORTED_TOKEN_PROGRAMS.has(tokenProgramId)) {
     throw new Error("Unsupported token program for ATA derivation");
   }

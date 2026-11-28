@@ -12,7 +12,14 @@ test("LiveTradeCoordinator persists emergency-stop state in Durable Objects stor
       { type: "ESModule", path: "live-trade-coordinator.mjs" },
       { type: "ESModule", path: "trusted-live-evidence.mjs" },
       { type: "ESModule", path: "address-lookup-table-verifier.mjs" },
-      { type: "ESModule", path: "rpc-response.mjs" }
+      { type: "ESModule", path: "rpc-response.mjs" },
+      { type: "ESModule", path: "transaction-instruction-parser.mjs" },
+      { type: "ESModule", path: "compute-budget-decoder.mjs" },
+      { type: "ESModule", path: "system-program-decoder.mjs" },
+      { type: "ESModule", path: "message-account-roles.mjs" },
+      { type: "ESModule", path: "spl-token-decoder.mjs" },
+      { type: "ESModule", path: "associated-token-account-decoder.mjs" },
+      { type: "ESModule", path: "associated-token-account-pda.mjs" }
     ],
     modulesRoot: process.cwd(),
     compatibilityDate: "2026-11-06",

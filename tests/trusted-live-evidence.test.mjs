@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, parseTrustedMintAccount } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, parseTrustedMintAccount, verifyJupiterBuildAssociatedAddressPdas } from "../trusted-live-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 test("raw mint account parsing requires bounded canonical base64 encoding", () => {
@@ -1446,6 +1446,51 @@ test("Jupiter /build response envelope is structurally validated without semanti
   assert.equal(parsed.routeVerification, "build-envelope-only");
   assert.equal(parsed.signingPermitted, false);
   assert.equal(parsed.submissionPermitted, false);
+});
+
+test("validated Jupiter build ATA setup instructions receive PDA-only evidence", async () => {
+  const owner = "CXhrFZJLKqjzmP3sjYLcF4dTeXWKCy9e2SXXZ2Yo6MPY";
+  const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const ata = "3EjekkZPxiKdDB91mdJjUcjFjRmyWjP1Y4ySvfwSaQ4b";
+  const system = "11111111111111111111111111111111";
+  const token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const ataInstruction = address => ({
+    programId: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    accounts: [
+      { pubkey: owner, isSigner: true, isWritable: true },
+      { pubkey: address, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: true, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: system, isSigner: false, isWritable: false },
+      { pubkey: token, isSigner: false, isWritable: false }
+    ],
+    data: "AQ=="
+  });
+  const build = validateJupiterBuildResponse(validBuildResponse({
+    setupInstructions: [ataInstruction(ata)]
+  }));
+  const evidence = await verifyJupiterBuildAssociatedAddressPdas(build);
+  assert.equal(evidence.scope, "jupiter-build-envelope-only");
+  assert.equal(evidence.associatedAddressVerification, "pda-verified");
+  assert.equal(evidence.associatedAddressPdaChecks.length, 1);
+  assert.equal(evidence.associatedAddressPdaChecks[0].scope, "pda-only");
+  assert.equal(evidence.semanticInstructionVerification, false);
+  assert.equal(evidence.signingPermitted, false);
+  assert.equal(evidence.submissionPermitted, false);
+
+  const mismatchBuild = validateJupiterBuildResponse(validBuildResponse({
+    setupInstructions: [ataInstruction("11111111111111111111111111111112") ]
+  }));
+  const mismatch = await verifyJupiterBuildAssociatedAddressPdas(mismatchBuild);
+  assert.equal(mismatch.associatedAddressVerification, "pda-mismatch");
+  assert.equal(mismatch.semanticInstructionVerification, false);
+});
+
+test("Jupiter build ATA PDA evidence rejects unvalidated or forged build objects", async () => {
+  await assert.rejects(
+    verifyJupiterBuildAssociatedAddressPdas({ setupInstructions: [] }),
+    /validated build response/
+  );
 });
 
 test("every Jupiter /build instruction slot remains untrusted regardless of program ID", () => {
