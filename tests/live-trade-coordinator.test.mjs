@@ -51,6 +51,13 @@ function validReservation(overrides = {}) {
     ...overrides
   };
 }
+async function activateForTest(coordinator) {
+  // Test-only state setup; production API deliberately cannot re-arm the kill switch.
+  await coordinator.ctx.storage.put("coordinator_state", {
+    killSwitch: false,
+    reservations: {}
+  });
+}
 async function post(coordinator, path, body) {
   const response = await coordinator.fetch(new Request("https://coordinator" + path, {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer test-only-internal-token-32-characters" }, body: JSON.stringify(body)
@@ -65,9 +72,37 @@ test("kill switch starts active and blocks reservations", async () => {
   assert.match(result.body.error, /kill switch/);
 });
 
+test("kill switch cannot be disabled through the internal API", async () => {
+  const { coordinator } = makeCoordinator();
+  const result = await post(coordinator, "/kill-switch", { enabled: false });
+  assert.equal(result.status, 409);
+  assert.equal((await coordinator.status()).killSwitch, true);
+  const activated = await post(coordinator, "/kill-switch", { enabled: true });
+  assert.equal(activated.status, 200);
+  assert.equal(activated.body.killSwitch, true);
+});
+
+test("coordinator rejects oversized, non-JSON, and malformed request bodies", async () => {
+  const { coordinator } = makeCoordinator();
+  const headers = { Authorization: "Bearer test-only-internal-token-32-characters" };
+  const oversized = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json", "Content-Length": "4097" },
+    body: "{}"
+  }));
+  assert.equal(oversized.status, 413);
+  const wrongType = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "{}"
+  }));
+  assert.equal(wrongType.status, 400);
+  const malformed = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{"
+  }));
+  assert.equal(malformed.status, 400);
+});
+
 test("reservation enforces $3 trade cap and fresh SOL/USD quote", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const tooLarge = await post(coordinator, "/reserve", validReservation({
     amountLamports: 15_000_001
   }));
@@ -75,7 +110,7 @@ test("reservation enforces $3 trade cap and fresh SOL/USD quote", async () => {
   const staleCoordinator = makeCoordinator(async () => trustedEvidence({
     quote: { provider: "test-fixture", price: 200, fetchedAt: Date.now() - 31_000 }
   })).coordinator;
-  await post(staleCoordinator, "/kill-switch", { enabled: false });
+  await activateForTest(staleCoordinator);
   const stale = await post(staleCoordinator, "/reserve", validReservation({
     idempotencyKey: "order-key-stale"
   }));
@@ -84,7 +119,7 @@ test("reservation enforces $3 trade cap and fresh SOL/USD quote", async () => {
 
 test("daily spend cap is enforced atomically and confirmed/closed spend remains counted", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation({
     idempotencyKey: "order-key-0001", amountLamports: 12_500_000, solUsd: 200
   }));
@@ -104,7 +139,7 @@ test("daily spend cap is enforced atomically and confirmed/closed spend remains 
 
 test("idempotency retries succeed after quote expiry and kill switch activation", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation());
   assert.equal(first.status, 200);
   await post(coordinator, "/kill-switch", { enabled: true });
@@ -118,7 +153,7 @@ test("idempotency retries succeed after quote expiry and kill switch activation"
 
 test("idempotency key rejects any changed immutable order intent", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation({ solUsd: 1 }));
   assert.equal(first.status, 200);
   const changed = await post(coordinator, "/reserve", validReservation({
@@ -130,7 +165,7 @@ test("idempotency key rejects any changed immutable order intent", async () => {
 
 test("ambiguous pending reservations cannot be failed or release capacity", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   await post(coordinator, "/reserve", validReservation());
   const rejected = await post(coordinator, "/fail", {
     idempotencyKey: "order-key-0001"
@@ -143,7 +178,7 @@ test("ambiguous pending reservations cannot be failed or release capacity", asyn
 
 test("caller assertions cannot settle or release a pending reservation", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   await post(coordinator, "/reserve", validReservation());
   for (const path of ["/confirm", "/fail", "/close"]) {
     const result = await post(coordinator, path, {
@@ -161,7 +196,7 @@ test("caller assertions cannot settle or release a pending reservation", async (
 
 test("browser-supplied risk flag is ignored; server evidence controls approval", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const result = await post(coordinator, "/reserve", validReservation({ riskPassed: false, solUsd: 0.01 }));
   assert.equal(result.status, 200);
   assert.equal(result.body.reservation.solUsd, 200);
@@ -172,7 +207,7 @@ test("server-side risk evidence failure blocks reservation even if browser claim
   const { coordinator } = makeCoordinator(async () => trustedEvidence({
     passed: false, risk: { provider: "test-fixture", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", fetchedAt: Date.now(), checks: {}, passed: false }
   }));
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const result = await post(coordinator, "/reserve", validReservation({ riskPassed: true }));
   assert.equal(result.status, 409);
   assert.match(result.body.error, /risk checks/);
@@ -184,7 +219,7 @@ test("coordinator blocks reservation when Jupiter instruction semantics are unve
   evidence.risk.passed = false;
   evidence.risk.checks.sellRouteAvailable = false;
   const { coordinator } = makeCoordinator(async () => evidence);
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const result = await post(coordinator, "/reserve", validReservation());
   assert.equal(result.status, 409);
   assert.match(result.body.error, /risk checks/);
@@ -192,7 +227,7 @@ test("coordinator blocks reservation when Jupiter instruction semantics are unve
 
 test("ten open reservations block an eleventh", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   for (let i = 0; i < 10; i++) {
     const result = await post(coordinator, "/reserve", validReservation({
       idempotencyKey: "position-key-" + String(i).padStart(4, "0"),
@@ -212,7 +247,7 @@ test("ten open reservations block an eleventh", async () => {
 
 test("concurrent reservations cannot exceed the $5 daily cap", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const requests = [0, 1, 2].map(i => post(coordinator, "/reserve", validReservation({
     idempotencyKey: "parallel-key-" + String(i).padStart(4, "0"),
     amountLamports: 12_500_000,
@@ -225,7 +260,7 @@ test("concurrent reservations cannot exceed the $5 daily cap", async () => {
 
 test("emergency stop blocks new reservations immediately", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   await post(coordinator, "/kill-switch", { enabled: true });
   const result = await post(coordinator, "/reserve", validReservation());
   assert.equal(result.status, 409);
@@ -241,7 +276,7 @@ test("coordinator rejects requests without the internal bearer credential", asyn
 
 test("idempotency binds mint, destination, slippage and quote identity", async () => {
   const { coordinator } = makeCoordinator();
-  await post(coordinator, "/kill-switch", { enabled: false });
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation());
   assert.equal(first.status, 200);
   const changed = await post(coordinator, "/reserve", validReservation({
