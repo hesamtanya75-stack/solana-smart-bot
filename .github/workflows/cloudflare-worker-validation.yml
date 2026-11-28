@@ -13,6 +13,9 @@ on:
       - "tests/**"
       - "SECURITY_REVIEW.md"
       - ".github/workflows/cloudflare-worker-validation.yml"
+  push:
+    branches:
+      - security/devnet-rpc-fallback
   workflow_dispatch:
 
 permissions:
