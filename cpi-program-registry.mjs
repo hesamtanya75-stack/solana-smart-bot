@@ -54,6 +54,17 @@ const REQUIRED_STRING_FIELDS = Object.freeze([
   "decoderVersion",
   "evidenceVersion"
 ]);
+const STRING_FIELD_LIMITS = Object.freeze({
+  programId: 44,
+  loaderOwner: 44,
+  programDataAddress: 44,
+  upgradeAuthorityPolicy: 32,
+  deployedBinarySha256: 64,
+  decoderVersion: 128,
+  evidenceVersion: 64,
+  reviewReference: 512
+});
+const CONTROL_CHARACTERS = /[\\u0000-\\u001f\\u007f]/;
 
 /**
  * Validates the shape and consistency of a proposed DEX CPI evidence record.
@@ -119,7 +130,9 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   // All later reads use a sanitized snapshot containing only own data
   // properties. Inherited and accessor-backed values are never read.
   for (const field of REQUIRED_STRING_FIELDS) {
-    if (typeof data[field] !== "string" || !NON_EMPTY.test(data[field] ?? "")) {
+    if (typeof data[field] !== "string" || !NON_EMPTY.test(data[field] ?? "") ||
+        data[field].length > STRING_FIELD_LIMITS[field] ||
+        CONTROL_CHARACTERS.test(data[field])) {
       reject(field + " is missing or invalid");
     }
   }
@@ -145,7 +158,9 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   }
   const supportedSwapVariants = readDenseStringArray(data.supportedSwapVariants);
   if (!supportedSwapVariants ||
-      supportedSwapVariants.some(value => typeof value !== "string" || !NON_EMPTY.test(value)) ||
+      supportedSwapVariants.some(value =>
+        typeof value !== "string" || !NON_EMPTY.test(value) ||
+        value.length > 64 || CONTROL_CHARACTERS.test(value)) ||
       new Set(supportedSwapVariants).size !== supportedSwapVariants.length) {
     reject("supportedSwapVariants must be a dense, non-empty unique string array");
   } else {
@@ -173,8 +188,10 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   ]) {
     if (data[field] !== true) reject(field + " must be explicitly true");
   }
-  if (typeof data.reviewReference !== "string" || !NON_EMPTY.test(data.reviewReference ?? "")) {
-    reject("reviewReference is missing");
+  if (typeof data.reviewReference !== "string" || !NON_EMPTY.test(data.reviewReference ?? "") ||
+      data.reviewReference.length > STRING_FIELD_LIMITS.reviewReference ||
+      CONTROL_CHARACTERS.test(data.reviewReference)) {
+    reject("reviewReference is missing or invalid");
   }
 
   const evidenceComplete = reasons.length === 0;
