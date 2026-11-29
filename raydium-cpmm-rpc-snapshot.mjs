@@ -22,7 +22,7 @@ function plainRecord(value, label, allowedKeys, requiredKeys) {
   return output;
 }
 
-function normalizeAccountInfo(cluster, rawResponse) {
+function normalizeAccountInfo(cluster, rawResponse, expectedOwner = RAYDIUM_CPMM_PROGRAM_IDS[cluster]) {
   const response = plainRecord(
     rawResponse,
     "Solana RPC response",
@@ -71,8 +71,8 @@ function normalizeAccountInfo(cluster, rawResponse) {
     throw new Error("Solana account rentEpoch must be a non-negative safe integer");
   }
   if (typeof account.owner !== "string" ||
-      account.owner !== RAYDIUM_CPMM_PROGRAM_IDS[cluster]) {
-    throw new Error("Solana account owner does not match the explicit Raydium CPMM cluster");
+      account.owner !== expectedOwner) {
+    throw new Error("Solana account owner does not match the explicit expected program ID");
   }
   if (!Array.isArray(account.data) || account.data.length !== 2 ||
       typeof account.data[0] !== "string" || account.data[1] !== "base64") {
@@ -94,6 +94,40 @@ function normalizeAccountInfo(cluster, rawResponse) {
     responseIntegrityVerified: false,
     accountExistenceObservedInSuppliedResponse: true,
     approved: false
+  });
+}
+
+/**
+ * Generic read-only account envelope normalizer for SPL Token and other
+ * explicitly expected account owners. It preserves the same unverified
+ * commitment/provider boundary as the Raydium PoolState normalizer.
+ */
+export function normalizeSolanaAccountInfo(input) {
+  const request = plainRecord(
+    input,
+    "Solana account snapshot input",
+    ["cluster", "requestedCommitment", "expectedOwnerProgramId", "response"],
+    ["cluster", "requestedCommitment", "expectedOwnerProgramId", "response"]
+  );
+  if (request.cluster !== "mainnet-beta" && request.cluster !== "devnet") {
+    throw new Error("Solana account snapshot requires an explicit supported cluster");
+  }
+  if (request.requestedCommitment !== "finalized") {
+    throw new Error("Solana account evidence requires requested commitment finalized");
+  }
+  if (typeof request.expectedOwnerProgramId !== "string" ||
+      request.expectedOwnerProgramId.length < 32 ||
+      request.expectedOwnerProgramId.length > 44) {
+    throw new Error("Solana account snapshot requires an explicit expected owner program ID");
+  }
+  const normalized = normalizeAccountInfo(
+    request.cluster,
+    request.response,
+    request.expectedOwnerProgramId
+  );
+  return Object.freeze({
+    ...normalized,
+    expectedOwnerProgramId: request.expectedOwnerProgramId
   });
 }
 
