@@ -180,3 +180,10 @@ This is a documentation-only security boundary update. It does not approve any D
 - This module is not wired into transaction parsing, settlement, coordinator, reservation, signing, or submission. It is a guardrail contract only, not proof of on-chain program/pool state.
 - Public-key shape validation decodes Base58 and requires exactly 32 bytes; regex length alone is not treated as address validation.
 - Exact-head CI for the current PR #83 head must pass before this code is considered validated.
+
+### Finalized CPI invocation stack metadata — PR #83 follow-up
+
+- The finalized inner-instruction trace now checks Solana `stackHeight` metadata when the RPC response supplies it. A group with a mixture of present and missing stack heights is rejected; supplied heights must be integers from 2 through 16, and the first observed CPI must be at depth 2 with no subsequent jump deeper by more than one level.
+- If no instruction in a group supplies stack-height metadata, the trace may still be structurally inspected, but `cpiTrace.stackHeightComplete` is false. If all groups supply complete metadata, it is true.
+- This is a consistency check over RPC-reported depth values, not cryptographic evidence and not a complete reconstruction of every invocation edge. It does not bind individual Jupiter route-plan steps to DEX CPI calls, authenticate deployed DEX binaries, establish pool ownership, or verify all account privileges and value-moving effects. The CPI and semantic verification flags therefore remain false.
+- Tests cover a valid nested depth sequence and reject a depth jump from 2 to 4. This change does not enable signing, submission, reservations, funded Devnet activity, or Mainnet trading.
