@@ -107,7 +107,10 @@ test("rejects a mismatched stored mint", async () => {
 });
 
 test("rejects a non-canonical bump", async () => {
-  const { input, pda } = await fixture({ mutateData: data => { data[8] = (pda.bump + 1) & 255; } });
+  const { input, pda } = await fixture();
+  const data = Buffer.from(input.response.result.value.data[0], "base64");
+  data[8] = (pda.bump + 1) & 255;
+  input.response.result.value.data[0] = data.toString("base64");
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(input), /bump does not match/);
 });
 
