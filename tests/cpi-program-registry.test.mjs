@@ -145,7 +145,7 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   delete inherited.programId;
   const inheritedResult = evaluateCpiProgramRegistryEvidence(inherited);
   assert.equal(inheritedResult.accepted, false);
-  assert.ok(inheritedResult.reasons.includes("programId is missing or invalid"));
+  assert.ok(inheritedResult.reasons.includes("registry entry must have a plain object prototype"));
 
   let getterExecuted = false;
   const accessor = validEvidence();
