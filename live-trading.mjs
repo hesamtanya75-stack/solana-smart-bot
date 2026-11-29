@@ -99,7 +99,8 @@ function evaluateLiveTradeEligibility({
   }
   const requiredChecks = [
     "mintAuthoritySafe", "freezeAuthoritySafe", "token2022ExtensionsSafe",
-    "holderConcentrationSafe", "sellRouteAvailable"
+    "holderConcentrationSafe", "sellRouteAvailable", "marketLiquiditySafe",
+    "marketVolumeSafe", "rugCheckSafe"
   ];
   if (!riskChecks || requiredChecks.some((key) => riskChecks[key] !== true)) {
     throw new Error("Token safety checks are missing or did not all pass");
