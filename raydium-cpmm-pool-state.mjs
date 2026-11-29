@@ -101,10 +101,10 @@ function compareBytes(left, right) {
  */
 export function decodeRaydiumCpmmPoolState(input) {
   const value = readInput(input);
-  const expectedProgramId = RAYDIUM_CPMM_PROGRAM_IDS[value.cluster];
-  if (!expectedProgramId) {
+  if (value.cluster !== "mainnet-beta" && value.cluster !== "devnet") {
     throw new Error("Raydium CPMM cluster must be mainnet-beta or devnet");
   }
+  const expectedProgramId = RAYDIUM_CPMM_PROGRAM_IDS[value.cluster];
   if (value.accountOwnerProgramId !== expectedProgramId) {
     throw new Error("Pool account owner does not match the official Raydium CPMM program ID for this cluster");
   }
