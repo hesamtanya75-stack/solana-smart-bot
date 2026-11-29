@@ -167,6 +167,9 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
         !isCanonicalPublicKey(data.programDataAddress)) {
       reject("upgradeable BPF loader requires a canonical ProgramData address");
     }
+    if (data.programDataAddress === data.programId) {
+      reject("ProgramData address must differ from the program address");
+    }
   } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(data.loaderOwner)) {
     if (data.programDataAddress !== "not-applicable") {
       reject("non-upgradeable BPF loader must use not-applicable ProgramData");
