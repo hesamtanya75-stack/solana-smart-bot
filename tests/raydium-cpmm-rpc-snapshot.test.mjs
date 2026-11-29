@@ -124,6 +124,38 @@ test("rejects accessors and unknown RPC fields without invoking getters", () => 
   );
 });
 
+test("rejects accessor-backed, sparse, and custom-property account data tuples without invoking getters", () => {
+  const accessor = input();
+  let invoked = false;
+  const accessorTuple = ["AQIDBA==", "base64"];
+  Object.defineProperty(accessorTuple, "0", {
+    enumerable: true,
+    get() { invoked = true; throw new Error("untrusted tuple getter executed"); }
+  });
+  accessor.response.result.value.data = accessorTuple;
+  assert.throws(
+    () => normalizeRaydiumCpmmFinalizedAccountInfo(accessor),
+    /cannot contain accessors, holes, or hidden fields/
+  );
+  assert.equal(invoked, false);
+
+  const sparse = input();
+  const sparseTuple = new Array(2);
+  sparseTuple[1] = "base64";
+  sparse.response.result.value.data = sparseTuple;
+  assert.throws(
+    () => normalizeRaydiumCpmmFinalizedAccountInfo(sparse),
+    /dense two-element base64 tuple/
+  );
+
+  const custom = input();
+  custom.response.result.value.data.extra = true;
+  assert.throws(
+    () => normalizeRaydiumCpmmFinalizedAccountInfo(custom),
+    /dense two-element base64 tuple/
+  );
+});
+
 test("generic account normalization requires canonical expected and observed owner program IDs", () => {
   const tokenProgramId = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
   const valid = normalizeSolanaAccountInfo({
