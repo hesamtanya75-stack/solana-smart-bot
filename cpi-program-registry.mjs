@@ -2,6 +2,23 @@ const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvw
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const NON_EMPTY = /\S/;
 
+function isCanonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) {
+    return false;
+  }
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let significantBytes = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) significantBytes += 1;
+  const leadingZeroBytes = value.match(/^1*/)[0].length;
+  return leadingZeroBytes + significantBytes === 32;
+}
+
+
 const REQUIRED_STRING_FIELDS = Object.freeze([
   "programId",
   "loaderOwner",
