@@ -431,6 +431,17 @@ test("ALT resolver rejects oversized encoded account data before decoding", asyn
 });
 
 
+test("ALT resolver rejects non-canonical base64 account data", async () => {
+  const tableKey = encodeBase58(new Uint8Array(32).fill(42));
+  const malformed = mockLookupTableAccount();
+  malformed.data = [malformed.data[0] + "\\n", "base64"];
+  await assert.rejects(resolveJupiterAddressLookupTables([{
+    accountKey: tableKey, writableIndexes: [0], readonlyIndexes: []
+  }], async () => Response.json({ jsonrpc: "2.0", id: 1, result: {
+    context: { slot: 100 }, value: [malformed]
+  } })), /not canonical base64/);
+});
+
 test("ALT resolver rejects nonzero reserved authority bytes when authority is absent", async () => {
   const tableKey = encodeBase58(new Uint8Array(32).fill(42));
   const malformed = mockLookupTableAccount();
