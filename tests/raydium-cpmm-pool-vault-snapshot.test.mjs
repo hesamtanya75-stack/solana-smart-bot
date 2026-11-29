@@ -93,3 +93,92 @@ test("rejects a vault account owned by a different token program", async () => {
     /expected program ID/
   );
 });
+
+
+test("accepts a complete matching pool/vault fixture while keeping trust and approval false", async () => {
+  const { findSolanaProgramAddress } = await import("../raydium-cpmm-pda.mjs");
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const encodeBase58 = bytes => {
+    let number = 0n;
+    for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+    let encoded = "";
+    while (number > 0n) {
+      encoded = alphabet[Number(number % 58n)] + encoded;
+      number /= 58n;
+    }
+    let zeroes = 0;
+    while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+    return "1".repeat(zeroes) + encoded;
+  };
+  const token0Bytes = new Uint8Array(32).fill(1);
+  const token1Bytes = new Uint8Array(32).fill(2);
+  const mint0 = encodeBase58(token0Bytes);
+  const mint1 = encodeBase58(token1Bytes);
+  const poolAddress = "Vote111111111111111111111111111111111111111";
+  const programId = RAYDIUM_CPMM_PROGRAM_IDS["mainnet-beta"];
+  const auth = await findSolanaProgramAddress(
+    [new TextEncoder().encode("vault_and_lp_mint_auth_seed")], programId
+  );
+  const ammConfig = encodeBase58(new Uint8Array(32).fill(3));
+  const vault0 = await findSolanaProgramAddress(
+    [new TextEncoder().encode("pool_vault"), decodeBase58(poolAddress), token0Bytes], programId
+  );
+  const vault1 = await findSolanaProgramAddress(
+    [new TextEncoder().encode("pool_vault"), decodeBase58(poolAddress), token1Bytes], programId
+  );
+  const lpMint = await findSolanaProgramAddress(
+    [new TextEncoder().encode("pool_lp_mint"), decodeBase58(poolAddress)], programId
+  );
+  const observation = await findSolanaProgramAddress(
+    [new TextEncoder().encode("observation"), decodeBase58(poolAddress)], programId
+  );
+  const data = new Uint8Array(637);
+  data.set(DISCRIMINATOR);
+  const putKey = (offset, key) => data.set(key, offset);
+  putKey(8, decodeBase58(ammConfig));
+  putKey(40, new Uint8Array(32).fill(4));
+  putKey(72, decodeBase58(vault0.address));
+  putKey(104, decodeBase58(vault1.address));
+  putKey(136, decodeBase58(lpMint.address));
+  putKey(168, token0Bytes);
+  putKey(200, token1Bytes);
+  putKey(232, decodeBase58(TOKEN));
+  putKey(264, decodeBase58(TOKEN_2022));
+  putKey(296, decodeBase58(observation.address));
+  data[328] = auth.bump;
+  data[329] = 0;
+  const poolResponse = rpcResponse(700, programId, Buffer.from(data).toString("base64"));
+
+  const tokenAccount = (mintBytes, amount, extended) => {
+    const account = new Uint8Array(extended ? 170 : 165);
+    account.set(mintBytes, 0);
+    account.set(decodeBase58(auth.address), 32);
+    new DataView(account.buffer).setBigUint64(64, BigInt(amount), true);
+    account[108] = 1;
+    if (extended) account[165] = 2;
+    return Buffer.from(account).toString("base64");
+  };
+  const result = await verifyRaydiumCpmmPoolVaultSnapshot({
+    cluster: "mainnet-beta",
+    requestedCommitment: "finalized",
+    poolStateAddress: poolAddress,
+    poolStateResponse: poolResponse,
+    token0VaultResponse: rpcResponse(700, TOKEN, tokenAccount(token0Bytes, 123, false)),
+    token1VaultResponse: rpcResponse(700, TOKEN_2022, tokenAccount(token1Bytes, 456, true))
+  });
+
+  assert.equal(result.status, "raydium-cpmm-pool-vault-snapshot-consistent-unverified");
+  assert.equal(result.sameContextSlot, true);
+  assert.equal(result.authorityPdaMatches, true);
+  assert.equal(result.token0VaultPdaMatches, true);
+  assert.equal(result.token1VaultPdaMatches, true);
+  assert.equal(result.lpMintPdaMatches, true);
+  assert.equal(result.observationPdaMatches, true);
+  assert.equal(result.allDerivedVaultPdasMatch, true);
+  assert.equal(result.allVaultBaseContentsMatch, true);
+  assert.equal(result.token0VaultAmountAtomic, "123");
+  assert.equal(result.token1VaultAmountAtomic, "456");
+  assert.equal(result.finalizedCommitmentIndependentlyVerified, false);
+  assert.equal(result.rpcProviderAuthenticated, false);
+  assert.equal(result.approved, false);
+});
