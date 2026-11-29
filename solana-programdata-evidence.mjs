@@ -167,7 +167,7 @@ function parseProgramDataAccount(account) {
     throw new Error("ProgramData account is missing or has invalid loader ownership/executable metadata");
   }
   const bytes = decodeCanonicalBase64(account.data[0], MAX_PROGRAM_BYTES + PROGRAMDATA_METADATA_LENGTH);
-  if (bytes.length <= 13 || readU32LE(bytes, 0) !== 3) {
+  if (bytes.length <= PROGRAMDATA_METADATA_LENGTH || readU32LE(bytes, 0) !== 3) {
     throw new Error("ProgramData account has an invalid loader state layout or empty deployed binary");
   }
   const deploymentSlotBig = readU64LE(bytes, 4);
@@ -176,24 +176,14 @@ function parseProgramDataAccount(account) {
   }
   const authorityOption = bytes[12];
   let upgradeAuthority = null;
-  let metadataLength;
   if (authorityOption === 1) {
-    if (bytes.length <= PROGRAMDATA_METADATA_LENGTH) {
-      throw new Error("ProgramData account contains no deployed binary");
-    }
     upgradeAuthority = encodeBase58(bytes.slice(13, 45));
-    metadataLength = PROGRAMDATA_METADATA_LENGTH;
-  } else if (authorityOption === 0) {
-    // Bincode serializes Option::None as only its one-byte variant tag.
-    // It does not reserve 32 bytes for a missing Pubkey.
-    metadataLength = 13;
-    if (bytes.length <= metadataLength) {
-      throw new Error("ProgramData account contains no deployed binary");
-    }
-  } else {
+  } else if (authorityOption !== 0) {
     throw new Error("ProgramData account has an unsupported upgrade-authority option");
   }
-  const payload = bytes.slice(metadataLength);
+  // Loader-v3 reserves a fixed 45-byte metadata prefix, including when the
+  // upgrade authority is None. Program bytes always begin at offset 45.
+  const payload = bytes.slice(PROGRAMDATA_METADATA_LENGTH);
   if (payload.length === 0 || payload.length > MAX_PROGRAM_BYTES) {
     throw new Error("ProgramData deployed binary is empty or exceeds the program size limit");
   }
