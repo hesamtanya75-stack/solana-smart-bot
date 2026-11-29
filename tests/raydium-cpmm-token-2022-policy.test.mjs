@@ -128,3 +128,36 @@ test("rejects unsupported token program IDs and malformed input shapes", () => {
     /missing or unsupported fields/
   );
 });
+
+
+test("rejects sparse arrays and accessor-backed extension metadata", () => {
+  const sparse = new Array(2);
+  sparse[1] = 18;
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: sparse })),
+    /dense data array/
+  );
+
+  const accessorArray = [18];
+  Object.defineProperty(accessorArray, "0", {
+    enumerable: true,
+    get() { throw new Error("untrusted getter executed"); }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: accessorArray })),
+    /dense data array/
+  );
+
+  const evidence = associatedEvidence();
+  Object.defineProperty(evidence, "canonicalPdaMatches", {
+    enumerable: true,
+    get() { throw new Error("untrusted evidence getter executed"); }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [2],
+      supportMintAssociatedEvidence: evidence
+    })),
+    /missing a required data field/
+  );
+});
