@@ -38,42 +38,31 @@ const REQUIRED_STRING_FIELDS = Object.freeze([
  */
 export function evaluateCpiProgramRegistryEvidence(entry) {
   const reasons = [];
+  const reject = reason => reasons.push(reason);
+  const rejectedResult = reasonList => Object.freeze({
+    accepted: false,
+    status: "rejected",
+    evidenceComplete: false,
+    approved: false,
+    cpiVerification: false,
+    semanticInstructionVerification: false,
+    reasons: Object.freeze(reasonList)
+  });
 
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-    return Object.freeze({
-      accepted: false,
-      status: "rejected",
-      evidenceComplete: false,
-      approved: false,
-      cpiVerification: false,
-      semanticInstructionVerification: false,
-      reasons: Object.freeze(["registry entry must be an object"])
-    });
+    return rejectedResult(["registry entry must be an object"]);
   }
 
-  for (const field of REQUIRED_STRING_FIELDS) {
-    if (typeof entry[field] !== "string" || !NON_EMPTY.test(entry[field])) {
-      reasons.push(field + " is missing or invalid");
-    }
+  // Only plain records are accepted. Reject class instances, custom prototypes,
+  // and null-prototype dictionaries so validation has deterministic semantics.
+  const prototype = Object.getPrototypeOf(entry);
+  if (prototype !== Object.prototype) {
+    return rejectedResult(["registry entry must have a plain object prototype"]);
   }
 
-  if (typeof entry.programId === "string" && !isCanonicalPublicKey(entry.programId)) {
-    reasons.push("programId is not a canonical public key");
-  }
-  if (typeof entry.loaderOwner === "string" && !isCanonicalPublicKey(entry.loaderOwner)) {
-    reasons.push("loaderOwner is not a canonical public key");
-  }
-  if (typeof entry.programDataAddress === "string" &&
-      entry.programDataAddress !== "not-applicable" &&
-      !isCanonicalPublicKey(entry.programDataAddress)) {
-    reasons.push("programDataAddress must be a canonical public key or not-applicable");
-  }
-  if (typeof entry.deployedBinarySha256 === "string" &&
-      !SHA256_HEX.test(entry.deployedBinarySha256)) {
-    reasons.push("deployedBinarySha256 must be a lowercase SHA-256 hex digest");
-  }
-  // Evidence records must be closed schemas. Unknown fields can otherwise smuggle
-  // unreviewed approval claims into a record consumed by a future integration.
+  // Inspect descriptors, never property values, until accessors have been
+  // rejected. This prevents an untrusted getter from executing during validation.
+  const descriptors = Object.getOwnPropertyDescriptors(entry);
   const allowedFields = new Set([
     ...REQUIRED_STRING_FIELDS,
     "deploymentSlot",
@@ -86,48 +75,76 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     "accountPrivilegesReviewed",
     "reviewReference"
   ]);
-  for (const field of Object.keys(entry)) {
-    if (!allowedFields.has(field)) reasons.push("unknown evidence field: " + field);
+  const data = Object.create(null);
+
+  for (const [field, descriptor] of Object.entries(descriptors)) {
+    if (!allowedFields.has(field)) {
+      reject("unknown evidence field: " + field);
+      continue;
+    }
+    if (!Object.hasOwn(descriptor, "value")) {
+      reject("accessor property is not allowed: " + field);
+      continue;
+    }
+    data[field] = descriptor.value;
   }
 
-  if (!Number.isSafeInteger(entry.deploymentSlot) || entry.deploymentSlot < 0) {
-    reasons.push("deploymentSlot must be a non-negative safe integer");
+  // All later reads use a sanitized snapshot containing only own data
+  // properties. Inherited and accessor-backed values are never read.
+  for (const field of REQUIRED_STRING_FIELDS) {
+    if (typeof data[field] !== "string" || !NON_EMPTY.test(data[field] ?? "")) {
+      reject(field + " is missing or invalid");
+    }
   }
-  if (!Array.isArray(entry.supportedSwapVariants) ||
-      entry.supportedSwapVariants.length === 0 ||
-      entry.supportedSwapVariants.some(value => typeof value !== "string" || !NON_EMPTY.test(value)) ||
-      new Set(entry.supportedSwapVariants).size !== entry.supportedSwapVariants.length) {
-    reasons.push("supportedSwapVariants must be a non-empty unique string array");
+
+  if (typeof data.programId === "string" && !isCanonicalPublicKey(data.programId)) {
+    reject("programId is not a canonical public key");
   }
-  if (entry.upgradeAuthorityPolicy !== "immutable-only" &&
-      entry.upgradeAuthorityPolicy !== "pinned-authority") {
-    reasons.push("upgradeAuthorityPolicy must be immutable-only or pinned-authority");
+  if (typeof data.loaderOwner === "string" && !isCanonicalPublicKey(data.loaderOwner)) {
+    reject("loaderOwner is not a canonical public key");
   }
-  if (entry.upgradeAuthorityPolicy === "immutable-only" && entry.upgradeAuthority !== null) {
-    reasons.push("immutable-only policy requires a null upgradeAuthority");
+  if (typeof data.programDataAddress === "string" &&
+      data.programDataAddress !== "not-applicable" &&
+      !isCanonicalPublicKey(data.programDataAddress)) {
+    reject("programDataAddress must be a canonical public key or not-applicable");
   }
-  if (entry.upgradeAuthorityPolicy === "pinned-authority" &&
-      (typeof entry.upgradeAuthority !== "string" ||
-       !isCanonicalPublicKey(entry.upgradeAuthority))) {
-    reasons.push("pinned-authority policy requires a canonical upgradeAuthority");
+  if (typeof data.deployedBinarySha256 === "string" &&
+      !SHA256_HEX.test(data.deployedBinarySha256)) {
+    reject("deployedBinarySha256 must be a lowercase SHA-256 hex digest");
   }
-  if (entry.finalizedEvidence !== true) {
-    reasons.push("finalizedEvidence must be explicitly true");
+
+  if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 0) {
+    reject("deploymentSlot must be a non-negative safe integer");
   }
-  if (entry.binaryIdentityReviewed !== true) {
-    reasons.push("binaryIdentityReviewed must be explicitly true");
+  if (!Array.isArray(data.supportedSwapVariants) ||
+      data.supportedSwapVariants.length === 0 ||
+      data.supportedSwapVariants.some(value => typeof value !== "string" || !NON_EMPTY.test(value)) ||
+      new Set(data.supportedSwapVariants).size !== data.supportedSwapVariants.length) {
+    reject("supportedSwapVariants must be a non-empty unique string array");
   }
-  if (entry.variantMappingReviewed !== true) {
-    reasons.push("variantMappingReviewed must be explicitly true");
+  if (data.upgradeAuthorityPolicy !== "immutable-only" &&
+      data.upgradeAuthorityPolicy !== "pinned-authority") {
+    reject("upgradeAuthorityPolicy must be immutable-only or pinned-authority");
   }
-  if (entry.poolOwnershipReviewed !== true) {
-    reasons.push("poolOwnershipReviewed must be explicitly true");
+  if (data.upgradeAuthorityPolicy === "immutable-only" && data.upgradeAuthority !== null) {
+    reject("immutable-only policy requires a null upgradeAuthority");
   }
-  if (entry.accountPrivilegesReviewed !== true) {
-    reasons.push("accountPrivilegesReviewed must be explicitly true");
+  if (data.upgradeAuthorityPolicy === "pinned-authority" &&
+      (typeof data.upgradeAuthority !== "string" ||
+       !isCanonicalPublicKey(data.upgradeAuthority))) {
+    reject("pinned-authority policy requires a canonical upgradeAuthority");
   }
-  if (typeof entry.reviewReference !== "string" || !NON_EMPTY.test(entry.reviewReference)) {
-    reasons.push("reviewReference is missing");
+  for (const field of [
+    "finalizedEvidence",
+    "binaryIdentityReviewed",
+    "variantMappingReviewed",
+    "poolOwnershipReviewed",
+    "accountPrivilegesReviewed"
+  ]) {
+    if (data[field] !== true) reject(field + " must be explicitly true");
+  }
+  if (typeof data.reviewReference !== "string" || !NON_EMPTY.test(data.reviewReference ?? "")) {
+    reject("reviewReference is missing");
   }
 
   const evidenceComplete = reasons.length === 0;
