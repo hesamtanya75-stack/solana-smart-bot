@@ -31,6 +31,27 @@ function associatedEvidence(overrides = {}) {
   };
 }
 
+
+test("requires a canonical base58 encoding of exactly 32 mint-address bytes", () => {
+  assert.equal(
+    classifyRaydiumCpmmToken2022MintPolicy(input()).mintAddress,
+    MINT
+  );
+
+  for (const mintAddress of [
+    "0".repeat(32),
+    "1".repeat(32),
+    "z".repeat(44),
+    "1111111111111111111111111111111",
+    "So1111111111111111111111111111111111111111!"
+  ]) {
+    assert.throws(
+      () => classifyRaydiumCpmmToken2022MintPolicy(input({ mintAddress })),
+      /canonical base58 32-byte mintAddress/
+    );
+  }
+});
+
 test("matches the pinned default Raydium Token-2022 extension allowlist", () => {
   const result = classifyRaydiumCpmmToken2022MintPolicy(input({
     extensionTypes: [1, 10, 18, 19, 25]
