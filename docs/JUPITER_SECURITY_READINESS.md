@@ -1,5 +1,25 @@
 # Jupiter Security Readiness — PR #79 baseline
 
+## Latest review update — Solana v1 settlement compatibility
+
+- Latest code and test snapshot before this documentation update: `e464958bd62c42cb07b73a8da90d6b283ece83d5` (PR #79, Draft).
+- The finalized settlement RPC now requests `maxSupportedTransactionVersion: 1`, matching the transaction parser's legacy/v0/v1 support. A regression test asserts both the version ceiling and finalized commitment.
+- Exact-head Node tests for that snapshot passed: 226/226 (run 46210327848).
+- Exact-head Cloudflare Worker build-only validation passed (run 46210327857; no deploy).
+- Devnet identity/read-only validation was still running when this snapshot was documented (run 46210327861); do not claim it passed until the exact run completes.
+- Funded Devnet lifecycle remains skipped unless separately authorized.
+- The separate external Deno Deploy context `deploy/hesamtanya75-stack/solana-smart-bot-17` has previously reported failure; this is not a Node test or Worker build result.
+
+## Jupiter API architecture finding
+
+- Jupiter Swap API V2 `/order` is the Meta-Aggregator path. It can route through Metis, JupiterZ, Dflow, and OKX; `maxSupportedTransactionVersion=1` is a ceiling, not a force.
+- Jupiter Swap API V2 `/build` is the Metis-only Router path. It returns raw instructions, setup/cleanup instructions, compute-budget fields, and lookup-table data for an integrator that composes, simulates, signs, and submits its own transaction.
+- The current repository integration still calls `/order`, excludes non-Metis routers, and accepts only `router === "metis"`. It has **not** been migrated to `/build`.
+- Because the bot's intended safety model requires inspecting every instruction and controlling transaction composition, the Router `/build` path should be evaluated as the target integration before implementing a production instruction allowlist. Do not infer that a Metis `/order` transaction is equivalent to the raw `/build` instruction bundle.
+- The official Jupiter V6 instruction-parser IDL is useful reference material for route instruction variants, but its documented parser package is specifically versioned for the V6 contract. Pin and verify the exact program/IDL version against the Swap V2 Router response before using it as an allowlist. Provider labels and `program-id-to-label` responses are descriptive data, not a trust root.
+- References: [Jupiter Swap API V2 overview](https://developers.jup.ag/docs/swap), [Jupiter /build API](https://developers.jup.ag/docs/api-reference/swap/build), [Jupiter V6 instruction parser](https://github.com/jup-ag/instruction-parser), [Solana transaction versions](https://solana.com/docs/core/transactions/versioned-transactions).
+
+
 ## Verified baseline
 - PR: #79 (Draft; do not merge)
 - Branch: fix/pr44-scan-retry-cooldown
