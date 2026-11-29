@@ -1350,7 +1350,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     if (stackHeightFields.some(Boolean) && !groupHasStackHeights) {
       throw new Error("Finalized CPI trace contains incomplete invocation stack metadata");
     }
-    if (!groupHasStackHeights) stackHeightComplete = false;
+    if (!groupHasStackHeights) {
+      throw new Error("Finalized CPI trace is missing required invocation stack height metadata");
+    }
     let previousStackHeight = 1;
     for (const instruction of group.instructions) {
       if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
