@@ -943,6 +943,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let omitInnerStackHeights = false;
+  let addUntracedJupiterInstruction = false;
   let nativeBalanceOverride;
   const fetchImpl = async (_url, options) => {
     const { method, params } = JSON.parse(options.body);
@@ -960,7 +961,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 writableIndexes: [],
                 readonlyIndexes: [0, 1]
               }],
-              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+              instructions: [
+                { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
+                ...(addUntracedJupiterInstruction
+                  ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+                  : [])
+              ]
             }
           },
           meta: {
@@ -1013,6 +1019,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.slot, 123);
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
   assert.equal(proof.cpiTrace.stackHeightComplete, true);
+  addUntracedJupiterInstruction = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /exactly one supported Jupiter V6 route invocation/);
+  addUntracedJupiterInstruction = false;
   nativeBalanceOverride = { pre: [Number.MAX_SAFE_INTEGER + 1, 0, 0, 0], post: [89_995_000, 0, 0, 0] };
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
