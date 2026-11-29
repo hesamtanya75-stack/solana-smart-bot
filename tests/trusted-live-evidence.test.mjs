@@ -912,8 +912,10 @@ test("Jupiter transaction requiring an additional signer is rejected", () => {
 test("settlement proof requires finalized status and exact owner-scoped balance deltas", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  let transactionRequestConfig;
   const fetchImpl = async (_url, options) => {
-    const { method } = JSON.parse(options.body);
+    const { method, params } = JSON.parse(options.body);
+    if (method === "getTransaction") transactionRequestConfig = params[1];
     const result = method === "getSignatureStatuses"
       ? { value: [{ err: null, confirmationStatus: "finalized" }] }
       : {
@@ -957,6 +959,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.verified, true);
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
+  assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
+  assert.equal(transactionRequestConfig.commitment, "finalized");
   // The native SOL balance delta includes the 10,000,000-lamport wrapped-SOL
   // input and 5,000-lamport base fee in this fixture. The verifier does not
   // yet attest priority fees, rent, tips, or every other native outflow.
