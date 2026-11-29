@@ -9,6 +9,19 @@ const RUGCHECK_URL = "https://api.rugcheck.xyz/v1/tokens/";
 const DEVNET_OR_MAINNET_RPC = "https://api.mainnet-beta.solana.com";
 const EXPECTED_TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]);
 
+function isCanonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let significantBytes = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) significantBytes++;
+  return value.match(/^1*/)[0].length + significantBytes === 32;
+}
+
 function decodeBase58(value) {
   let number = 0n;
   for (const char of value) {
@@ -209,10 +222,10 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
     for (const row of rows) {
       const rawAmount = String(row.amount);
       const accountAddress = row.address || row.pubkey;
-      if (row.mint !== mint || typeof row.owner !== "string" ||
-          typeof accountAddress !== "string" || accountAddress.length < 32 ||
+      if (row.mint !== mint || !isCanonicalPublicKey(row.owner) ||
+          !isCanonicalPublicKey(accountAddress) ||
           seenAccounts.has(accountAddress) || !/^\d+$/.test(rawAmount) || BigInt(rawAmount) <= 0n) {
-        throw new Error("Alchemy holder page contains incomplete, duplicate, or mismatched account data");
+        throw new Error("Alchemy holder page contains incomplete, duplicate, invalid public-key, or mismatched account data");
       }
       seenAccounts.add(accountAddress);
       accounts.push({ address: accountAddress, owner: row.owner, amount: BigInt(rawAmount) });    }
