@@ -187,3 +187,9 @@ This is a documentation-only security boundary update. It does not approve any D
 - If no instruction in a group supplies stack-height metadata, the trace may still be structurally inspected, but `cpiTrace.stackHeightComplete` is false. If all groups supply complete metadata, it is true.
 - This is a consistency check over RPC-reported depth values, not cryptographic evidence and not a complete reconstruction of every invocation edge. It does not bind individual Jupiter route-plan steps to DEX CPI calls, authenticate deployed DEX binaries, establish pool ownership, or verify all account privileges and value-moving effects. The CPI and semantic verification flags therefore remain false.
 - Tests cover a valid nested depth sequence and reject a depth jump from 2 to 4. This change does not enable signing, submission, reservations, funded Devnet activity, or Mainnet trading.
+
+### Finalized native lamport balance input validation — PR #83 follow-up
+
+- Settlement verification now rejects any native pre/post balance entry that is negative, fractional, non-finite, or outside JavaScript's safe-integer range. The RPC JSON numeric representation must be exact before it can be used by future native SOL outflow and fee reconciliation logic.
+- Regression tests cover both a negative balance and a value above `Number.MAX_SAFE_INTEGER`. Existing settlement checks still validate that both arrays exactly match the resolved static + address-lookup account-key count.
+- This closes an input-integrity gap only. Native SOL outflow attribution, rent/tip/priority-fee decomposition, and full economic reconciliation remain unimplemented; CPI and semantic verification remain false.
