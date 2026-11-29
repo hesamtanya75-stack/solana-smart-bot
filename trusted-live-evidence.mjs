@@ -996,9 +996,11 @@ export async function resolveJupiterAddressLookupTables(lookups, fetchImpl = fet
   const resolved = [];
   for (let i = 0; i < lookups.length; i++) {
     const account = accounts[i];
-    if (!account || account.owner !== ADDRESS_LOOKUP_TABLE_PROGRAM_ID ||
-        !Array.isArray(account.data) || typeof account.data[0] !== "string" ||
-        account.data[1] !== "base64") {
+    if (!account || typeof account !== "object" || Array.isArray(account) ||
+        account.owner !== ADDRESS_LOOKUP_TABLE_PROGRAM_ID || account.executable !== false ||
+        !Number.isSafeInteger(account.lamports) || account.lamports <= 0 ||
+        !Array.isArray(account.data) || account.data.length !== 2 ||
+        typeof account.data[0] !== "string" || account.data[1] !== "base64") {
       throw new Error("Address lookup table is missing, malformed, or owned by an unexpected program");
     }
     // Bound encoded account data before base64 decoding to cap RPC-controlled memory use.
