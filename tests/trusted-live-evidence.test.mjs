@@ -1154,6 +1154,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
 
 test("settlement proof rejects duplicate finalized static and ALT account keys", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(8));
+  let includeLookupDescriptor = true;
   const inputMint = "So11111111111111111111111111111111111111112";
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const fetchImpl = async (_url, options) => {
@@ -1168,6 +1169,10 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
               encodeBase58(new Uint8Array(32).fill(22)),
               encodeBase58(new Uint8Array(32).fill(23))
             ],
+            ...(includeLookupDescriptor ? { addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: [0], readonlyIndexes: []
+            }] } : {}),
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
@@ -1184,6 +1189,11 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl), /invalid or duplicate addresses/);
+
+  includeLookupDescriptor = false;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /loaded addresses without lookup descriptors/);
 });
 
 test("settlement proof rejects duplicate owner-scoped token balance account rows", async () => {
