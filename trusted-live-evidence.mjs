@@ -1461,8 +1461,9 @@ export async function verifyFinalizedJupiterSettlement({
     [signature], { searchTransactionHistory: true }
   ]);
   const status = statusResult?.value?.[0];
-  if (!status || status.err !== null || status.confirmationStatus !== "finalized") {
-    throw new Error("Swap signature is not successfully finalized");
+  if (!status || status.err !== null || status.confirmationStatus !== "finalized" ||
+      !Number.isSafeInteger(status.slot) || status.slot < 1) {
+    throw new Error("Swap signature is not successfully finalized at a valid slot");
   }
 
   const transaction = await rpc(fetchImpl, "getTransaction", [
@@ -1477,6 +1478,7 @@ export async function verifyFinalizedJupiterSettlement({
   const signatures = transaction?.transaction?.signatures;
   const accountKeys = message?.accountKeys;
   if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
+      transaction.slot !== status.slot ||
       !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
       !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
       !Array.isArray(meta.postBalances) ||
@@ -1543,6 +1545,8 @@ export async function verifyFinalizedJupiterSettlement({
     signature,
     slot: transaction.slot,
     confirmationStatus: "finalized",
+    signatureStatusSlot: status.slot,
+    signatureStatusSlotMatchesTransaction: true,
     inputMint,
     inputAmount,
     outputMint,
