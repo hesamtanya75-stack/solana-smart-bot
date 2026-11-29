@@ -1170,7 +1170,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
   };
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
-  }, fetchImpl), /duplicate owned token balance rows/);
+  }, fetchImpl), /duplicate token balance account rows/);
 });
 
 test("settlement proof rejects missing and out-of-range owned token account indexes", async () => {
