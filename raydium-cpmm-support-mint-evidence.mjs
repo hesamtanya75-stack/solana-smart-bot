@@ -1,8 +1,12 @@
 import { findSolanaProgramAddress } from "./raydium-cpmm-pda.mjs";
-import { normalizeRaydiumCpmmFinalizedAccountInfo, normalizeSolanaAccountInfo } from "./raydium-cpmm-rpc-snapshot.mjs";
+import {
+  normalizeRaydiumCpmmFinalizedAccountInfo,
+  normalizeSolanaAccountInfo
+} from "./raydium-cpmm-rpc-snapshot.mjs";
 import { decodeSplTokenMintAccount } from "./spl-token-mint-layout.mjs";
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SUPPORT_MINT_SEED = new TextEncoder().encode("support_mint");
 const SUPPORT_MINT_ASSOCIATED_DISCRIMINATOR = Uint8Array.of(
   0x86, 0x28, 0xb7, 0x4f, 0x0c, 0x70, 0xa2, 0x35
@@ -102,10 +106,10 @@ function equalBytes(left, right) {
  *
  * Upstream behavior: is_supported_mint returns true for a Token-2022 mint when
  * this PDA is present and its stored mint matches, before applying the default
- * extension allowlist. This helper only checks the supplied account envelope,
- * canonical PDA, Anchor discriminator, bump, mint, and zeroed padding. It does
- * not authenticate the RPC provider, independently prove finalized commitment,
- * or approve a mint for trading.
+ * extension allowlist. This helper validates supplied mint and association
+ * account snapshots, their shared context slot, the canonical PDA, Anchor
+ * discriminator, bump, stored mint, and zeroed padding. It does not authenticate
+ * the RPC provider, independently prove finalized commitment, or approve a mint.
  */
 export async function verifyRaydiumCpmmSupportMintAssociated(input) {
   const value = readInput(input);
@@ -117,9 +121,6 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
   }
 
   const mintBytes = decodeBase58(value.mintAddress, "mintAddress");
-  if (value.mintOwnerProgramId !== "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
-    throw new Error("SupportMintAssociated evidence requires a Token-2022-owned mint");
-  }
   decodeBase58(value.supportMintAssociatedAddress, "supportMintAssociatedAddress");
   const programId = value.cluster === "devnet"
     ? "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb"
@@ -135,7 +136,7 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
   const mintAccount = normalizeSolanaAccountInfo({
     cluster: value.cluster,
     requestedCommitment: value.requestedCommitment,
-    expectedOwnerProgramId: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    expectedOwnerProgramId: TOKEN_2022_PROGRAM_ID,
     response: value.mintAccountResponse
   });
   const mint = decodeSplTokenMintAccount({
@@ -148,9 +149,13 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     requestedCommitment: value.requestedCommitment,
     response: value.response
   });
-  if (account.contextSlot !== mintAccount.contextSlot) {\n    throw new Error("Mint and SupportMintAssociated snapshots must share the same RPC context slot");\n  }\n  if (account.accountOwnerProgramId !== programId) {
+  if (account.contextSlot !== mintAccount.contextSlot) {
+    throw new Error("Mint and SupportMintAssociated snapshots must share the same RPC context slot");
+  }
+  if (account.accountOwnerProgramId !== programId) {
     throw new Error("SupportMintAssociated account owner does not match the Raydium CPMM program");
   }
+
   const data = decodeCanonicalBase64(account.dataBase64);
   if (data.length !== SUPPORT_MINT_ASSOCIATED_LENGTH) {
     throw new Error("SupportMintAssociated account data has an invalid exact length");
@@ -173,7 +178,10 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     cluster: value.cluster,
     programId,
     mintAddress: value.mintAddress,
-    mintOwnerProgramId: value.mintOwnerProgramId,
+    mintTokenProgramId: mintAccount.accountOwnerProgramId,
+    mintDecimals: mint.decimals,
+    mintExtensionTypes: mint.extensionTypes,
+    mintExtensionsSemanticallyVerified: false,
     supportMintAssociatedAddress: value.supportMintAssociatedAddress,
     contextSlot: account.contextSlot,
     accountDataLength: data.length,
@@ -186,6 +194,8 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     finalizedCommitmentIndependentlyVerified: false,
     rpcProviderAuthenticated: false,
     accountResponseIntegrityVerified: false,
+    mintAccountAddressCryptographicallyBound: false,
+    supportAccountAddressCryptographicallyBound: false,
     token2022ExtensionSemanticsVerified: false,
     mintApprovedForTrading: false,
     cpiVerification: false,
