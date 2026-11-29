@@ -5,6 +5,7 @@ import { verifyRaydiumCpmmSupportMintAssociated } from "../raydium-cpmm-support-
 
 const CLUSTER = "devnet";
 const PROGRAM_ID = "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb";
+const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const MINT = "So11111111111111111111111111111111111111112";
 const DISCRIMINATOR = Uint8Array.of(0x86, 0x28, 0xb7, 0x4f, 0x0c, 0x70, 0xa2, 0x35);
 const text = value => new TextEncoder().encode(value);
@@ -51,6 +52,7 @@ async function fixture({ mint = MINT, owner = PROGRAM_ID, mutateData, addressOve
       cluster: CLUSTER,
       requestedCommitment: "finalized",
       mintAddress: mint,
+      mintOwnerProgramId: TOKEN_2022_PROGRAM_ID,
       supportMintAssociatedAddress,
       response: {
         jsonrpc: "2.0",
@@ -86,7 +88,7 @@ test("validates canonical Raydium SupportMintAssociated PDA and Anchor account l
 });
 
 test("rejects a non-canonical SupportMintAssociated PDA address", async () => {
-  const { input } = await fixture({ addressOverride: "11111111111111111111111111111111" });
+  const { input } = await fixture({ addressOverride: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" });
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(input), /canonical Raydium PDA/);
 });
 
@@ -121,6 +123,17 @@ test("rejects nonzero reserved padding and incorrect account length", async () =
   const short = await fixture();
   short.input.response.result.value.data[0] = Buffer.from(decodeBase58(MINT).slice(0, 20)).toString("base64");
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(short.input), /invalid exact length/);
+});
+
+test("rejects mints not owned by Token-2022", async () => {
+  const { input } = await fixture();
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated({
+      ...input,
+      mintOwnerProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    }),
+    /requires a Token-2022-owned mint/
+  );
 });
 
 test("requires explicit finalized commitment and a supported cluster", async () => {
