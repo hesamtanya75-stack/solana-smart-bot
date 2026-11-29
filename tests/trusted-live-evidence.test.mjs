@@ -274,6 +274,22 @@ test("legacy instruction evidence resolves program IDs, account roles, and raw d
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
+test("legacy and v1 instruction program accounts must be readonly and nonsigner", async () => {
+  const legacy = Buffer.from(validUnsignedTransaction(), "base64");
+  legacy[67] = 0; // Mark the second static key (the invoked program) writable.
+  await assert.rejects(
+    validateAndResolveUnsignedJupiterTransaction(legacy.toString("base64"), BOT_WALLET),
+    /program account must be readonly and nonsigner/
+  );
+
+  const v1 = Buffer.from(validUnsignedV1Transaction(), "base64");
+  v1[3] = 0; // Mark the second inline key (the invoked program) writable.
+  await assert.rejects(
+    validateAndResolveUnsignedJupiterTransaction(v1.toString("base64"), BOT_WALLET),
+    /program account must be readonly and nonsigner/
+  );
+});
+
 test("combined transaction validation resolves ALT and keeps instruction semantics untrusted", async () => {
   const parsed = await validateAndResolveUnsignedJupiterTransaction(
     validUnsignedV0TransactionWithLookup(), BOT_WALLET,
