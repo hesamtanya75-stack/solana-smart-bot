@@ -198,3 +198,46 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
     "registry entry could not be safely inspected"
   ]);
 });
+
+test("registry rejects sparse, accessor-backed, and decorated swap variant arrays", () => {
+  const sparse = new Array(2);
+  sparse[0] = "Raydium";
+  const sparseResult = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    supportedSwapVariants: sparse
+  });
+  assert.equal(sparseResult.accepted, false);
+
+  let getterExecuted = false;
+  const accessorArray = [];
+  Object.defineProperty(accessorArray, "0", {
+    enumerable: true,
+    get() {
+      getterExecuted = true;
+      throw new Error("variant getter must not execute");
+    }
+  });
+  accessorArray.length = 1;
+  const accessorResult = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    supportedSwapVariants: accessorArray
+  });
+  assert.equal(getterExecuted, false);
+  assert.equal(accessorResult.accepted, false);
+  assert.equal(accessorResult.approved, false);
+
+  const decorated = ["Raydium"];
+  decorated.unreviewed = "InjectedVariant";
+  const decoratedResult = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    supportedSwapVariants: decorated
+  });
+  assert.equal(decoratedResult.accepted, false);
+
+  class VariantList extends Array {}
+  const subclassResult = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    supportedSwapVariants: new VariantList("Raydium")
+  });
+  assert.equal(subclassResult.accepted, false);
+});
