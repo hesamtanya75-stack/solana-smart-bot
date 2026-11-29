@@ -1287,6 +1287,13 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   }
   const seenOuterIndexes = new Set();
   const programIds = new Set();
+  const jupiterOuterIndexes = topLevel.flatMap((instruction, index) =>
+    instruction && Number.isInteger(instruction.programIdIndex) &&
+    instruction.programIdIndex >= 0 && instruction.programIdIndex < accountKeys.length &&
+    accountKeys[instruction.programIdIndex] === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+      ? [index]
+      : []
+  );
   let instructionCount = 0;
   let jupiterRouteGroupCount = 0;
   let stackHeightComplete = true;
@@ -1385,8 +1392,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       }
     }
   }
-  if (jupiterRouteGroupCount !== 1) {
-    throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation");
+  if (jupiterOuterIndexes.length !== 1 || jupiterRouteGroupCount !== 1 ||
+      !seenOuterIndexes.has(jupiterOuterIndexes[0])) {
+    throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation with its complete inner-instruction group");
   }
   return Object.freeze({
     observed: true,
