@@ -1133,7 +1133,8 @@ test("settlement proof rejects missing and out-of-range owned token account inde
     { mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
     { accountIndex: -1, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
     { accountIndex: 256, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: 1.5, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+    { accountIndex: 1.5, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 3, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
   ];
   for (const invalidRow of invalidRows) {
     const fetchImpl = async (_url, options) => {
