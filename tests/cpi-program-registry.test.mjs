@@ -90,6 +90,31 @@ test("registry rejects empty, duplicate, or malformed swap variant mappings", ()
   }
 });
 
+test("registry rejects oversized and control-character evidence strings", () => {
+  const oversizedFields = [
+    { decoderVersion: "v".repeat(129) },
+    { evidenceVersion: "v".repeat(65) },
+    { reviewReference: "r".repeat(513) },
+    { supportedSwapVariants: ["x".repeat(65)] }
+  ];
+  for (const mutation of oversizedFields) {
+    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    assert.equal(result.accepted, false, JSON.stringify(mutation).slice(0, 100));
+    assert.equal(result.approved, false);
+  }
+
+  for (const mutation of [
+    { decoderVersion: "decoder\\nversion" },
+    { evidenceVersion: "version\\u0000" },
+    { reviewReference: "review\\u007fref" },
+    { supportedSwapVariants: ["Raydium\\u001b"] }
+  ]) {
+    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    assert.equal(result.accepted, false);
+    assert.equal(result.approved, false);
+  }
+});
+
 test("upgradeable evidence requires a pinned canonical authority", () => {
   const valid = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
