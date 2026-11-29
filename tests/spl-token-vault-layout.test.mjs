@@ -220,3 +220,13 @@ test("rejects native rent reserve on non-native mints and missing or invalid WSO
     token2022: true, mint: NATIVE_MINT, nativeReserve: 2039280n
   }), NATIVE_MINT), /classic token program/);
 });
+
+
+test("rejects Token-2022 mint-only and unknown extension types in vault accounts", () => {
+  assert.throws(() => decode(TOKEN_2022, fixture({
+    token2022: true, extensionType: 1, extensionValue: [1]
+  })), /not valid for Account data/);
+  assert.throws(() => decode(TOKEN_2022, fixture({
+    token2022: true, extensionType: 65535, extensionValue: [1]
+  })), /unknown or not valid for Account data/);
+});
