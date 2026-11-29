@@ -484,6 +484,12 @@ test("v1 priority fee requires both mask bits and preserves config offsets", () 
     unsignedV1TransactionWithPriorityFee(5000), BOT_WALLET
   );
   assert.equal(parsed.messageVersion, 1);
+  assert.deepEqual(parsed.transactionConfig, {
+    priorityFeeLamports: "5000",
+    computeUnitLimit: 20000,
+    loadedAccountsDataSizeLimit: 4 * 1024 * 1024,
+    heapSize: null
+  });
   assert.equal(parsed.semanticInstructionVerification, false);
   const bytes = Buffer.from(validUnsignedV1Transaction(), "base64");
   bytes[4] = 0x0d; // only one of the two priority-fee mask bits
@@ -498,6 +504,12 @@ test("v1 priority fee and heap config values are parsed in wire order", () => {
     unsignedV1TransactionWithPriorityFeeAndHeap(5000, 32768), BOT_WALLET
   );
   assert.equal(parsed.messageVersion, 1);
+  assert.deepEqual(parsed.transactionConfig, {
+    priorityFeeLamports: "5000",
+    computeUnitLimit: 20000,
+    loadedAccountsDataSizeLimit: 4 * 1024 * 1024,
+    heapSize: 32768
+  });
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
