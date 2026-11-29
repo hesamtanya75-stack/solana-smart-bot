@@ -128,6 +128,19 @@ function comparePublicKeys(left, right, leftName, rightName) {
 
 
 /**
+ * Finds the canonical Solana PDA and bump for supplied seeds and program ID.
+ * Exported for deterministic, independent fixture construction and audits.
+ */
+export async function findSolanaProgramAddress(seeds, programId) {
+  const programIdBytes = decodeBase58(programId, "programId");
+  const result = await findProgramAddress(seeds, programIdBytes);
+  return Object.freeze({
+    address: result.address,
+    bump: result.bump
+  });
+}
+
+/**
  * Computes a Solana program address for a supplied seed list. This low-level
  * primitive is exported so its output can be checked against independent
  * Solana SDK golden vectors; application callers should prefer the
