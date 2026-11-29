@@ -63,7 +63,9 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     const legacy = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: "not-applicable",
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 456,
       upgradeAuthorityPolicy: "immutable-only",
       upgradeAuthority: null
     });
@@ -73,14 +75,25 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     const legacyWithProgramData = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: keyA
+      programDataAddress: keyA,
+      deploymentSlot: null,
+      observedAtSlot: 456
     });
     assert.equal(legacyWithProgramData.accepted, false, loaderOwner);
+
+    const fabricatedLegacyDeploymentSlot = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(), loaderOwner, programDataAddress: null,
+      deploymentSlot: 123, observedAtSlot: 456,
+      upgradeAuthorityPolicy: "immutable-only", upgradeAuthority: null
+    });
+    assert.equal(fabricatedLegacyDeploymentSlot.accepted, false, loaderOwner);
 
     const legacyWithPinnedAuthority = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: "not-applicable",
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 456,
       upgradeAuthorityPolicy: "pinned-authority",
       upgradeAuthority: keyB
     });
