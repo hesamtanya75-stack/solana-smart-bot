@@ -112,7 +112,7 @@ test("rejects unsupported vault owners and malformed or non-canonical base64", a
   unsupported.value[1].owner = PROGRAM;
   await assert.rejects(() => request(async () => unsupported), /Input vault account/);
 
-  for (const data of ["%%%", "AQI", "AQI=", ""]) {
+  for (const data of ["%%%", "AQI", "AR==", ""]) {
     const malformed = rpcResult();
     malformed.value[0].data[0] = data;
     await assert.rejects(() => request(async () => malformed));
