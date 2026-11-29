@@ -226,6 +226,5 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 - The Jupiter V6 route decoder's swap-enum ordinals and variant payload lengths are regression-tested against the pinned public IDL snapshot at [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/blob/e6f77951377847c579112e6a16d8c17c5c092485/src/idl/jupiter.ts).
 - The regression exercises all 62 enum ordinals (0–61), including parameterized variants and the WhirlpoolSwapV2 remaining-account option, and verifies that ordinal 62 is rejected.
-- This pins instruction-byte parsing to a reproducible IDL snapshot;
-- Additional malformed-payload regression cases reject invalid boolean and side enums, invalid WhirlpoolSwapV2 option tags, oversized remaining-account slice counts, zero-length slices, and malformed slice account types.
- it does not map a swap enum to a trusted deployed DEX program, verify pool ownership or account privileges, establish binary identity, or prove CPI value-flow semantics. CPI and semantic verification remain false.
+- This pins instruction-byte parsing to a reproducible IDL snapshot. Additional malformed-payload regression cases reject invalid boolean and side enums, invalid WhirlpoolSwapV2 option tags, oversized remaining-account slice counts, zero-length slices, and malformed slice account types.
+- This does not map a swap enum to a trusted deployed DEX program, verify pool ownership or account privileges, establish binary identity, or prove CPI value-flow semantics. CPI and semantic verification remain false.
