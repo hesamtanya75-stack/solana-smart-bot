@@ -119,7 +119,7 @@ test("fetches Program and ProgramData together at one finalized RPC context", as
   assert.equal(proof.commitment, "finalized");
   assert.equal(proof.contextSlot, 123);
   assert.equal(proof.programDataDeploymentSlot, 90);
-  assert.equal(proof.historicalProgramIdentityBound, true);
+  assert.equal(proof.historicalProgramIdentityBound, false);
   assert.equal(proof.approved, false);
   assert.equal(proof.cpiVerification, false);
   assert.equal(proof.semanticInstructionVerification, false);
@@ -139,7 +139,7 @@ test("immutable ProgramData retains the loader's fixed 45-byte metadata prefix",
   assert.equal(proof.binaryIdentityVerified, false);
 });
 
-test("does not claim historical identity binding without a transaction slot", async () => {
+test("never claims historical identity binding from a current finalized snapshot", async () => {
   const proof = await fetchFinalizedUpgradeableProgramEvidence({
     programId: PROGRAM_ID
   }, mockRpc(fixture()));
