@@ -133,6 +133,13 @@ test("rejects truncated Token-2022 extension padding and nonzero padding bytes",
 });
 
 
+test("rejects extension discriminant 28 absent from spl-token-2022-interface 2.1.0", () => {
+  assert.throws(() => decodeSplTokenMintAccount({
+    accountOwnerProgramId: TOKEN_2022,
+    dataBase64: fixture({ token2022: true, extensionType: 28, extensionValue: [1] })
+  }), /unknown or not valid for Mint data/);
+});
+
 test("rejects Token-2022 account-only and unknown extension types in mint accounts", () => {
   assert.throws(() => decodeSplTokenMintAccount({
     accountOwnerProgramId: TOKEN_2022,
