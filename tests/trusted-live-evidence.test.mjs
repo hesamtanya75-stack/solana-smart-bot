@@ -1230,11 +1230,15 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
       : {
           slot: 124,
           transaction: { signatures: [signature], message: {
-            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            accountKeys: [
+              BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+              encodeBase58(new Uint8Array(32).fill(24)),
+              encodeBase58(new Uint8Array(32).fill(25))
+            ],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
-            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             innerInstructions: [{ index: 0, instructions: [
               { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
