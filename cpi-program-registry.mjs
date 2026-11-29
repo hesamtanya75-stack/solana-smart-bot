@@ -64,7 +64,7 @@ const STRING_FIELD_LIMITS = Object.freeze({
   evidenceVersion: 64,
   reviewReference: 512
 });
-const CONTROL_CHARACTERS = /[\\u0000-\\u001f\\u007f]/;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /**
  * Validates the shape and consistency of a proposed DEX CPI evidence record.
