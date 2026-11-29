@@ -851,6 +851,16 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       }
     );
   }
+  holderRowsOverride = Array.from({ length: 101 }, (_, index) => ({
+    ...validHolderRow,
+    address: publicKey((index % 250) + 1)
+  }));
+  await assert.rejects(
+    fetchTrustedTokenRisk(
+      mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+    ),
+    /Alchemy holder page has an invalid response shape/
+  );
   holderRowsOverride = null;
 });
 
