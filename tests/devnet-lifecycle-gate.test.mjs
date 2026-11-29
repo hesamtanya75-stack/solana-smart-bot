@@ -29,7 +29,8 @@ test("unapproved manual Devnet dispatch reports skipped without signing or submi
   const skippedStart = workflow.indexOf("  report-funded-devnet-skipped:");
   assert.notEqual(skippedStart, -1);
   const skippedJob = workflow.slice(skippedStart);
-  assert.match(skippedJob, /github\\.ref\\s*!=\\s*'refs\\/heads\\/main'/);\n  assert.match(skippedJob, /inputs\.run_funded_devnet_lifecycle\s*!=\s*true/);
+  assert.match(skippedJob, /github\.ref\s*!=\s*'refs\/heads\/main'/);
+  assert.match(skippedJob, /inputs\.run_funded_devnet_lifecycle\s*!=\s*true/);
   assert.match(skippedJob, /status.*skipped/);
   assert.match(skippedJob, /No signing or transaction submission was attempted/);
   assert.match(skippedJob, /transactionsSubmitted.*0/);
