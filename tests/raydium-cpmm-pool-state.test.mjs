@@ -82,9 +82,13 @@ test("decodes official Raydium CPMM PoolState fields and preserves unverified sa
   assert.equal(result.creatorFeesToken0, "15");
   assert.equal(result.creatorFeesToken1, "16");
   assert.equal(result.poolStateLayoutDecoded, true);
+  assert.equal(result.poolAddressMayBeSignerCreated, true);
+  assert.equal(result.poolPdaRequiredForAllPools, false);
   assert.equal(result.poolPdaVerified, false);
   assert.equal(result.authorityPdaVerified, false);
   assert.equal(result.vaultPdasVerified, false);
+  assert.equal(result.lpMintPdaVerified, false);
+  assert.equal(result.observationPdaVerified, false);
   assert.equal(result.vaultContentsVerified, false);
   assert.equal(result.authenticatedRpcProvenance, false);
   assert.equal(result.sourceBinaryReproducibilityVerified, false);
