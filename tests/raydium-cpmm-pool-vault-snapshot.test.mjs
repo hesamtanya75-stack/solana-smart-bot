@@ -34,6 +34,14 @@ function encodeBase58(bytes) {
   return "1".repeat(zeroes) + encoded;
 }
 
+function observationData(poolId) {
+  const data = new Uint8Array(4075);
+  data.set([0x7a, 0xae, 0xc5, 0x35, 0x81, 0x09, 0xa5, 0x84], 0);
+  data[8] = 0;
+  data.set(decodeBase58(poolId), 11);
+  return Buffer.from(data).toString("base64");
+}
+
 function mintResponse(slot, owner, decimals, authority = null) {
   const data = new Uint8Array(82);
   const view = new DataView(data.buffer);
@@ -92,6 +100,7 @@ function snapshot({ token0Slot = 500, token1Slot = 500 } = {}) {
     token0MintAddress: encodeBase58(new Uint8Array(32).fill(6)),
     token1MintAddress: encodeBase58(new Uint8Array(32).fill(7)),
     lpMintAddress: encodeBase58(new Uint8Array(32).fill(5)),
+    observationAddress: encodeBase58(new Uint8Array(32).fill(8)),
     poolStateResponse: rpcResponse(
       500,
       RAYDIUM_CPMM_PROGRAM_IDS["mainnet-beta"],
@@ -101,7 +110,8 @@ function snapshot({ token0Slot = 500, token1Slot = 500 } = {}) {
     token1VaultResponse: rpcResponse(token1Slot, TOKEN_2022, Buffer.from(new Uint8Array(170)).toString("base64")),
     token0MintResponse: mintResponse(500, TOKEN, 6),
     token1MintResponse: mintResponse(500, TOKEN_2022, 6),
-    lpMintResponse: mintResponse(500, TOKEN, 9)
+    lpMintResponse: mintResponse(500, TOKEN, 9),
+    observationResponse: rpcResponse(500, RAYDIUM_CPMM_PROGRAM_IDS["mainnet-beta"], observationData("Vote111111111111111111111111111111111111111"))
   };
 }
 
@@ -208,12 +218,14 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     token0MintAddress: mint0,
     token1MintAddress: mint1,
     lpMintAddress: lpMint.address,
+    observationAddress: observation.address,
     poolStateResponse: poolResponse,
     token0VaultResponse: rpcResponse(700, TOKEN, tokenAccount(token0Bytes, 123, false)),
     token1VaultResponse: rpcResponse(700, TOKEN_2022, tokenAccount(token1Bytes, 456, true)),
     token0MintResponse: mintResponse(700, TOKEN, 6),
     token1MintResponse: mintResponse(700, TOKEN_2022, 8),
-    lpMintResponse: mintResponse(700, TOKEN, 9, auth.address)
+    lpMintResponse: mintResponse(700, TOKEN, 9, auth.address),
+    observationResponse: rpcResponse(700, programId, observationData(poolAddress))
   };
   await assert.rejects(
     verifyRaydiumCpmmPoolVaultSnapshot({ ...request, token0VaultAddress: mint0 }),
@@ -232,6 +244,13 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
       lpMintResponse: mintResponse(700, TOKEN, 9)
     }),
     /LP mint authority/
+  );
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot({
+      ...request,
+      observationResponse: rpcResponse(700, programId, observationData("SysvarRent111111111111111111111111111111111"))
+    }),
+    /pool ID does not match/
   );
 
   const mismatchedPoolBytes = Buffer.from(poolResponse.result.value.data[0], "base64");
@@ -263,6 +282,10 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
   assert.equal(result.lpMintDecimals, 9);
   assert.equal(result.lpMintAuthorityMatchesDerivedAuthority, true);
   assert.equal(result.lpMintFreezeAuthorityAbsent, true);
+  assert.equal(result.observationAccountContentsDecoded, true);
+  assert.equal(result.observationPoolIdMatches, true);
+  assert.equal(result.observationInitialized, false);
+  assert.equal(result.observationIndex, 0);
   assert.equal(result.finalizedCommitmentIndependentlyVerified, false);
   assert.equal(result.rpcProviderAuthenticated, false);
   assert.equal(result.approved, false);
