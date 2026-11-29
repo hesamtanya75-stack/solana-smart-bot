@@ -176,13 +176,24 @@ function parseProgramDataAccount(account) {
   }
   const authorityOption = bytes[12];
   let upgradeAuthority = null;
+  let metadataLength;
   if (authorityOption === 1) {
+    if (bytes.length <= PROGRAMDATA_METADATA_LENGTH) {
+      throw new Error("ProgramData account contains no deployed binary");
+    }
     upgradeAuthority = encodeBase58(bytes.slice(13, 45));
-  } else if (authorityOption !== 0) {
+    metadataLength = PROGRAMDATA_METADATA_LENGTH;
+  } else if (authorityOption === 0) {
+    // Bincode serializes Option::None as only its one-byte variant tag.
+    // It does not reserve 32 bytes for a missing Pubkey.
+    metadataLength = 13;
+    if (bytes.length <= metadataLength) {
+      throw new Error("ProgramData account contains no deployed binary");
+    }
+  } else {
     throw new Error("ProgramData account has an unsupported upgrade-authority option");
   }
-  // Loader-v3 metadata is a fixed 45-byte prefix even when authority is None.
-  const payload = bytes.slice(PROGRAMDATA_METADATA_LENGTH);
+  const payload = bytes.slice(metadataLength);
   if (payload.length === 0 || payload.length > MAX_PROGRAM_BYTES) {
     throw new Error("ProgramData deployed binary is empty or exceeds the program size limit");
   }
