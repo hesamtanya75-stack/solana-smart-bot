@@ -162,6 +162,7 @@ async function getJupiterOrder({
     inputMint, outputMint, amount: String(amountLamports),
     taker: policy.wallet,
     excludeRouters: "jupiterz,dflow,okx",
+    maxSupportedTransactionVersion: "1",
     slippageBps: String(policy.maxSlippageBps)
   });
   const response = await fetchImpl("https://api.jup.ag/swap/v2/order?" + params.toString(), {
@@ -175,7 +176,7 @@ async function getJupiterOrder({
   if (!order || typeof order !== "object" ||
       typeof order.requestId !== "string" || !/^[!-~]{1,256}$/.test(order.requestId) ||
       typeof order.transaction !== "string" || order.transaction.length === 0 ||
-      order.transaction.length > 1644 ||
+      order.transaction.length > 5464 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(order.transaction) ||
       !/^[0-9]+$/.test(String(order.inAmount || "")) ||
       String(order.inAmount) !== String(amountLamports) ||
