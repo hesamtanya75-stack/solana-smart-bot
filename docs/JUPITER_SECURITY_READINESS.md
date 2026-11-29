@@ -2,15 +2,14 @@
 
 ## Latest review update — Jupiter v1 Router /build foundation
 
-- Latest source snapshot: `67be9e04f7e87b7e628a61b089ac6657bce49e20` (PR #79, Draft/open).
+- Latest implementation snapshot: `2729e98f93089035df59a493b60859984a748fcb` (PR #79, Draft/open; follow-up test-title-only commit: `b882d1c4d8e3ba8afba2acaf45de45dea3878d2b`).
 - Added `getJupiterBuild()` in `live-trading.mjs` as a fail-closed retrieval client for Jupiter Swap API V2 `/build`.
-- The client reuses server-side live-policy and eligibility gates, requests `transactionVersion=1`, accepts only `ExactIn`, and validates requested mints/input amount, response envelope, and minimum-output consistency.
-- The v1 validator now preserves `computeUnitPrice` after strict canonical u64-decimal validation; malformed numeric, noncanonical, missing, or out-of-range values fail closed. This is a raw micro-lamports-per-CU quote value, **not** an approved fee budget; no fee cap or compute-unit simulation has been implemented.
-- v1 build response shape requires no compute-budget instructions and no ALTs. The current client returns raw instruction data only; it does not assemble a v1 message, simulate, sign, or submit.
+- The client reuses server-side live-policy and eligibility gates, requests `transactionVersion=1`, accepts only `ExactIn`, and validates requested mints/input amount, response envelope, minimum-output consistency, and the exact Jupiter V6 aggregator program ID `JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4` on the main swap instruction.
+- The program-ID pin is a structural check only. It does not decode the Jupiter instruction, prove the route, validate DEX CPI programs, or trust any account meta.
+- The v1 validator preserves `computeUnitPrice` after strict canonical u64-decimal validation; malformed numeric, noncanonical, missing, or out-of-range values fail closed. This is a raw micro-lamports-per-CU quote value, **not** an approved fee budget; no fee cap or compute-unit simulation has been implemented.
+- v1 build response shape requires no compute-budget instructions and no ALTs. The current client returns raw instruction data only; it does not assemble a v1 message, simulate, sign, or submit. Jupiter's v1 build/sign documentation requires `@solana/kit` v8 or later; this repository has not added v1 transaction composition or signing.
 - `semanticInstructionVerification` remains `false`; `routeVerification` remains `build-envelope-only`.
-- Exact-head Node tests passed: 232/232 (run 46210860552).
-- Exact-head Cloudflare Worker build-only validation and Devnet identity/read-only preflight were still running when this section was updated; check exact SHA CI before claiming those jobs passed. Funded Devnet lifecycle remains skipped.
-- Jupiter's v1 signing/build documentation requires `@solana/kit` v8 or later; this repository has not added v1 transaction composition or signing.
+- Exact-head Node tests passed: 232/232 (run 46210959354). Exact-head Cloudflare Worker build-only validation passed (run 46210959360; no deployment). Devnet identity/read-only preflight was still in progress at documentation time; funded Devnet lifecycle remains skipped.
 - External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure from GitHub Actions.
 - The old `/order` client remains present and unchanged; no live caller has been switched to `/build`.
 
