@@ -49,6 +49,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     reasons: Object.freeze(reasonList)
   });
 
+  try {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
     return rejectedResult(["registry entry must be an object"]);
   }
@@ -157,6 +158,10 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     semanticInstructionVerification: false,
     reasons: Object.freeze(reasons)
   });
+  } catch {
+    // Hostile Proxy traps or revoked proxies must reject, never escape validation.
+    return rejectedResult(["registry entry could not be safely inspected"]);
+  }
 }
 
 /**
