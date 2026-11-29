@@ -159,6 +159,14 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
     semanticInstructionVerification: false
   };
 }
+function exactTokenAmount(value) {
+  if (typeof value === "string" && /^\\d+$/.test(value)) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return String(value);
+  }
+  throw new Error("Alchemy token amount must be an exact decimal string or safe integer");
+}
+
 function positive(value, label) {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) throw new Error(label + " is missing or invalid");
@@ -220,7 +228,7 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
       throw new Error("Alchemy holder page reported indexing errors");
     }
     for (const row of rows) {
-      const rawAmount = String(row.amount);
+      const rawAmount = exactTokenAmount(row.amount);
       const accountAddress = row.address || row.pubkey;
       if (row.mint !== mint || !isCanonicalPublicKey(row.owner) ||
           !isCanonicalPublicKey(accountAddress) ||
