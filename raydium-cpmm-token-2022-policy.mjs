@@ -4,9 +4,9 @@ const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 // Raydium CP-Swap utils/token.rs is_supported_mint default Token-2022 allowlist.
 const RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS = new Set([1, 10, 18, 19, 25]);
-const KNOWN_TOKEN_2022_EXTENSION_TYPES = new Set([
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
+// Mint-side ExtensionType discriminants from spl-token-2022-interface 2.1.0.
+const KNOWN_TOKEN_2022_MINT_EXTENSION_TYPES = new Set([
+  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26
 ]);
 
 
@@ -68,8 +68,8 @@ function readExtensionTypes(value) {
       throw new Error("Token-2022 extensionTypes must be a dense data array");
     }
     const type = descriptor.value;
-    if (!Number.isInteger(type) || !KNOWN_TOKEN_2022_EXTENSION_TYPES.has(type)) {
-      throw new Error("Token-2022 extensionTypes contains an unknown extension ID");
+    if (!Number.isInteger(type) || !KNOWN_TOKEN_2022_MINT_EXTENSION_TYPES.has(type)) {
+      throw new Error("Token-2022 extensionTypes contains an unknown or non-mint extension ID");
     }
     if (seen.has(type)) {
       throw new Error("Token-2022 extensionTypes must not contain duplicates");
