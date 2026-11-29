@@ -182,6 +182,6 @@ Account addresses and finalized commitment remain caller-declared claims: `getAc
 
 ## Raydium CPMM ObservationState checks
 
-`raydium-cpmm-observation-state.mjs` decodes the Raydium CP-Swap observation account's 8-byte Anchor discriminator, initialized flag, circular-buffer index, linked pool ID, 100 observations, and four-u64 padding region. Each observation contains a u64 block timestamp and two u128 cumulative Q32.32 price values. The decoder returns the selected current index entry as raw integer strings; it does not convert these values into a display price or claim freshness.
+`raydium-cpmm-observation-state.mjs` decodes the Raydium CP-Swap observation account's 8-byte Anchor discriminator, initialized flag, circular-buffer index, linked pool ID, 100 observations, a u64 last-update timestamp, and three-u64 padding region. Each observation contains a u64 block timestamp and two u128 cumulative Q32.32 price values. The decoder returns the selected current index entry as raw integer strings; it does not convert these values into a display price or claim freshness.
 
 The composed snapshot now requires the caller-declared observation address to match PoolState, checks the observation account owner against the explicit cluster's Raydium CPMM program, requires its RPC context slot to match the other supplied accounts, and verifies the embedded pool ID equals the supplied PoolState address. This is structural linkage only: no price freshness, manipulation resistance, market quality, or trading suitability is inferred.
