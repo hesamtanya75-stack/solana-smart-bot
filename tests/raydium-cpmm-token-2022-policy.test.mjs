@@ -175,7 +175,7 @@ test("rejects Proxy arrays before invoking a forged length get trap", () => {
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
     /non-Proxy array/
   );
-  assert.equal(trapInvoked, true);
+  assert.equal(trapInvoked, false);
 });
 
 test("rejects Proxy arrays after descriptor inspection", () => {
@@ -197,5 +197,5 @@ test("rejects Proxy arrays after descriptor inspection", () => {
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
     /non-Proxy array/
   );
-  assert.equal(trapInvoked, false);
+  assert.equal(trapInvoked, true);
 });
