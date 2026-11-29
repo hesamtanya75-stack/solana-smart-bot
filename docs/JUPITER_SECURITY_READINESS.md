@@ -10,6 +10,7 @@
 - Follow-up documentation commit `a5077733a6ac5ed8e51f11092760c6e97694f40b`: exact-head Node tests passed (run 46203689188); Cloudflare Worker build passed (run 46203689186; build only, no deploy); Devnet read-only job passed (run 46203689249).
 - Funded Devnet lifecycle: skipped on both reviewed snapshots; no funded transfer was attempted.
 - The exact-head runs above validate commit `a507773`. Any subsequent commit must receive fresh exact-head CI before its validation is claimed.
+- Latest implementation snapshot reviewed before this documentation follow-up: `75a24ef301ea458ac3cf8be536cb0fe42af3f58b` (PR #79 head at review time). Exact-head Node tests passed (run 46204039220), Cloudflare Worker build validation passed (run 46204039228; build only, no deploy), and Devnet identity/read-only preflight passed (run 46204039242); funded Devnet lifecycle was skipped. These results validate `75a24ef`, not this documentation follow-up commit.
 - External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` reports failure; this is separate from the passing Node tests, Worker build, and read-only Devnet job.
 
 ## Findings
