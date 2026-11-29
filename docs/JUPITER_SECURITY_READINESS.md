@@ -1,17 +1,18 @@
 # Jupiter Security Readiness — PR #79 baseline
 
-## Latest review update — Jupiter v1 Router /build foundation
+## Latest review update — Jupiter V1 /build and V6 instruction decoding
 
-- Latest implementation snapshot: `2729e98f93089035df59a493b60859984a748fcb` (PR #79, Draft/open; follow-up test-title-only commit: `b882d1c4d8e3ba8afba2acaf45de45dea3878d2b`).
-- Added `getJupiterBuild()` in `live-trading.mjs` as a fail-closed retrieval client for Jupiter Swap API V2 `/build`.
-- The client reuses server-side live-policy and eligibility gates, requests `transactionVersion=1`, accepts only `ExactIn`, and validates requested mints/input amount, response envelope, minimum-output consistency, and the exact Jupiter V6 aggregator program ID `JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4` on the main swap instruction.
-- The program-ID pin is a structural check only. It does not decode the Jupiter instruction, prove the route, validate DEX CPI programs, or trust any account meta.
-- The v1 validator preserves `computeUnitPrice` after strict canonical u64-decimal validation; malformed numeric, noncanonical, missing, or out-of-range values fail closed. This is a raw micro-lamports-per-CU quote value, **not** an approved fee budget; no fee cap or compute-unit simulation has been implemented.
-- v1 build response shape requires no compute-budget instructions and no ALTs. The current client returns raw instruction data only; it does not assemble a v1 message, simulate, sign, or submit. Jupiter's v1 build/sign documentation requires `@solana/kit` v8 or later; this repository has not added v1 transaction composition or signing.
-- `semanticInstructionVerification` remains `false`; `routeVerification` remains `build-envelope-only`.
-- Exact-head Node tests passed: 232/232 (run 46210959354). Exact-head Cloudflare Worker build-only validation passed (run 46210959360; no deployment). Devnet identity/read-only preflight was still in progress at documentation time; funded Devnet lifecycle remains skipped.
+- Latest implementation snapshot: `026875c62d9fd37c4e260f2b5131e8c3d8bb1a0e` (PR #79, Draft/open).
+- `getJupiterBuild()` is a fail-closed retrieval client for Jupiter Swap API V2 `/build`. It reuses the live-policy and eligibility gates and requests `transactionVersion=1`.
+- Added a local decoder for the version-pinned Jupiter V6 IDL source snapshot from [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/tree/e6f77951377847c579112e6a16d8c17c5c092485). It recognizes only the V6 `route` and `sharedAccountsRoute` discriminators and validates the single-step exact-in route payload, input/output amounts, slippage, zero platform fee, signer authority, destination mint, and the IDL-declared account privilege positions.
+- Decoder scope is deliberately narrow: exactly one route step with 100% flow; all other V6 instruction variants and multi-hop/branched route plans are rejected. The decoder does not verify pool account ownership/state or DEX program IDs selected for CPI.
+- V1 compute price is preserved only after canonical u64 validation. A required `LIVE_MAX_PRIORITY_FEE_LAMPORTS` policy setting caps worst-case priority fee using the Solana 1.4M CU ceiling: `ceil(computeUnitPrice × 1,400,000 ÷ 1,000,000)`. This is a conservative quote-time cap, not a final fee reconciliation.
+- To avoid executing unreviewed instructions, `getJupiterBuild()` rejects any non-empty setup, compute-budget, other, cleanup, or tip instruction. This also means swaps needing ATA creation or WSOL setup/cleanup are intentionally unsupported by this narrow path.
+- V1 message composition, simulation, compute-unit-limit sizing, loaded-accounts-data-size config, signing, and submission are not implemented. V1 requires these message-config fields; no executable transaction is produced here.
+- `semanticInstructionVerification` and `cpiVerification` remain `false`; route state is labeled `v6-exact-in-decoded-cpi-unverified`. Coordinator must continue to reject reservations.
+- Exact-head Node, Worker build-only, and Devnet read-only checks for the latest source commit must be verified against `026875c62d9fd37c4e260f2b5131e8c3d8bb1a0e` before this snapshot is treated as CI-complete. Funded Devnet lifecycle remains skipped.
 - External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure from GitHub Actions.
-- The old `/order` client remains present and unchanged; no live caller has been switched to `/build`.
+- The existing `/order` client remains present; no live caller has been switched to `/build`.
 
 
 ## Jupiter API architecture finding
