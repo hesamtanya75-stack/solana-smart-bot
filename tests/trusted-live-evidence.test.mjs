@@ -950,13 +950,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           slot: 123,
           transaction: {
             signatures: [signature],
-            message: { accountKeys: [BOT_WALLET] }
+            message: {
+              accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              instructions: [{ programIdIndex: 1, accounts: [0], data: "" }]
+            }
           },
           meta: {
             err: null,
             fee: 5000,
-            preBalances: [100_000_000],
-            postBalances: [89_995_000],
+            preBalances: [100_000_000, 0],
+            postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
             preTokenBalances: [{
               mint: "So11111111111111111111111111111111111111112",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
