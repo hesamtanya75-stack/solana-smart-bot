@@ -1081,7 +1081,7 @@ test("settlement proof rejects native balance arrays that omit ALT-loaded keys",
               encodeBase58(new Uint8Array(32).fill(34))
             ] },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1115,7 +1115,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1149,7 +1149,7 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
             err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             loadedAddresses: { writable: [BOT_WALLET], readonly: [] },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1186,7 +1186,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
               encodeBase58(new Uint8Array(32).fill(21))
             ] },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
             ] }],
             preTokenBalances: [
               { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
@@ -1237,7 +1237,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
               err: null, fee: 5000, preBalances: [100_000_000, 0, 0], postBalances: [89_995_000, 0, 0],
               loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
               innerInstructions: [{ index: 0, instructions: [
-                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
               ] }],
               preTokenBalances: invalidRow.uiTokenAmount?.decimals === 8
                 ? [invalidRow, {
@@ -1298,7 +1298,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
                 encodeBase58(new Uint8Array(32).fill(42))
               ] },
               innerInstructions: [{ index: 0, instructions: [
-                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
               ] }],
               preTokenBalances: [invalidRow],
               postTokenBalances: [
@@ -1408,7 +1408,7 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
             ] }],
             preTokenBalances: [{
               accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -1495,7 +1495,7 @@ test("settlement proof rejects unknown Jupiter outer instruction discriminators"
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1524,7 +1524,7 @@ test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", as
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1553,7 +1553,7 @@ test("settlement proof rejects finalized Jupiter route amounts that differ from 
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1582,7 +1582,7 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [2], data: "" }
+              { programIdIndex: 1, accounts: [2], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
