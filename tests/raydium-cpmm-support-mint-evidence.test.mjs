@@ -228,3 +228,25 @@ test("rejects non-finalized or non-base64 request metadata", async () => {
     /finalized base64 getAccountInfo/
   );
 });
+
+test("rejects duplicate JSON-RPC request IDs across mint and SupportMintAssociated reads", async () => {
+  const duplicateNumericId = await fixture();
+  duplicateNumericId.input.supportMintAssociatedRequest.id =
+    duplicateNumericId.input.mintAccountRequest.id;
+  duplicateNumericId.input.response.id =
+    duplicateNumericId.input.mintAccountRequest.id;
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(duplicateNumericId.input),
+    /request IDs must be unique/
+  );
+
+  const duplicateStringId = await fixture();
+  duplicateStringId.input.mintAccountRequest.id = "same-request";
+  duplicateStringId.input.supportMintAssociatedRequest.id = "same-request";
+  duplicateStringId.input.mintAccountResponse.id = "same-request";
+  duplicateStringId.input.response.id = "same-request";
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(duplicateStringId.input),
+    /request IDs must be unique/
+  );
+});
