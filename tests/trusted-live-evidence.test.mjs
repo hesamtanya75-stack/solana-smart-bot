@@ -1206,7 +1206,12 @@ test("settlement proof rejects missing and out-of-range owned token account inde
               innerInstructions: [{ index: 0, instructions: [
                 { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
               ] }],
-              preTokenBalances: [invalidRow],
+              preTokenBalances: invalidRow.uiTokenAmount?.decimals === 8
+                ? [invalidRow, {
+                    ...invalidRow, accountIndex: 3,
+                    uiTokenAmount: { amount: "1", decimals: 9 }
+                  }]
+                : [invalidRow],
               postTokenBalances: [
                 { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
                 { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
@@ -1233,6 +1238,8 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
     { accountIndex: 2, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
     { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: -1 } },
     { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 256 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 7 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 8 } },
     { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: 10000000, decimals: 9 } }
   ];
   for (const invalidRow of invalidRows) {
@@ -1271,7 +1278,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
     };
     await assert.rejects(() => verifyFinalizedJupiterSettlement({
       signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
-    }, fetchImpl), /invalid mint|invalid owner|unsupported or missing token program ID|invalid token balance amount or decimals/);
+    }, fetchImpl), /invalid mint|invalid owner|unsupported or missing token program ID|invalid token balance amount or decimals|inconsistent token balance decimals|mint decimals changed/);
   }
 });
 
