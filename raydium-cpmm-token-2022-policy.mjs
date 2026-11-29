@@ -37,8 +37,10 @@ function readExtensionTypes(value) {
   }
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
-  const length = descriptors.length?.value;
-  if (!Number.isSafeInteger(length) || length < 0 || length > 64 ||
+  const lengthDescriptor = descriptors.length;
+  const length = lengthDescriptor?.value;
+  if (!lengthDescriptor || !Object.hasOwn(lengthDescriptor, "value") ||
+      !Number.isSafeInteger(length) || length < 0 || length > 64 ||
       keys.length !== length + 1 ||
       keys.some(key => typeof key !== "string" ||
         (key !== "length" && !/^(0|[1-9]\d*)$/.test(key)))) {
