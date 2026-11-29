@@ -1006,7 +1006,11 @@ export async function resolveJupiterAddressLookupTables(lookups, fetchImpl = fet
     if (account.data[0].length > maxLookupTableBase64Length) {
       throw new Error("Address lookup table account data exceeds the maximum encoded size");
     }
-    const data = Uint8Array.from(atob(account.data[0]), char => char.charCodeAt(0));
+    const decodedLookupData = atob(account.data[0]);
+    if (btoa(decodedLookupData) !== account.data[0]) {
+      throw new Error("Address lookup table account data is not canonical base64");
+    }
+    const data = Uint8Array.from(decodedLookupData, char => char.charCodeAt(0));
     if (data.length < 56 || (data.length - 56) % 32 !== 0 ||
         data.length > 56 + 256 * 32) {
       throw new Error("Address lookup table account data length is invalid");
