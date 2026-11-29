@@ -877,15 +877,19 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
       throw new Error("Alchemy holder page reported indexing errors");
     }
     for (const row of rows) {
-      const rawAmount = String(row.amount);
-      const accountAddress = row.address || row.pubkey;
-      if (row.mint !== mint || typeof row.owner !== "string" ||
-          typeof accountAddress !== "string" || accountAddress.length < 32 ||
-          seenAccounts.has(accountAddress) || !/^\d+$/.test(rawAmount) || BigInt(rawAmount) <= 0n) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        throw new Error("Alchemy holder page contains a malformed token-account row");
+      }
+      const rawAmount = row.amount;
+      const accountAddress = row.address ?? row.pubkey;
+      if (row.mint !== mint || !isCanonicalPublicKey(row.owner) ||
+          !isCanonicalPublicKey(accountAddress) || seenAccounts.has(accountAddress) ||
+          !isU64DecimalString(rawAmount) || BigInt(rawAmount) <= 0n) {
         throw new Error("Alchemy holder page contains incomplete, duplicate, or mismatched account data");
       }
       seenAccounts.add(accountAddress);
-      accounts.push({ address: accountAddress, owner: row.owner, amount: BigInt(rawAmount) });    }
+      accounts.push({ address: accountAddress, owner: row.owner, amount: BigInt(rawAmount) });
+    }
     if (rows.length < limit) {
       if (accounts.length === 0) throw new Error("No positive-balance token accounts were found");
       return accounts;
