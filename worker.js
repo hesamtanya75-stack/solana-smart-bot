@@ -519,7 +519,7 @@ function classifyInspectionFailure(error) {
   if (/No Solana market pair|Holder data unavailable|Mint account unavailable|market data unavailable|token account data unavailable/i.test(message)) {
     return "evidence-unavailable";
   }
-  if (/HTTP 429|HTTP 5\\d\\d|network error|fetch failed|timed? out|timeout|providers failed|cooldown active|temporarily unavailable|ECONNRESET|ENOTFOUND|EAI_AGAIN|AbortError/i.test(message)) {
+  if (/HTTP 429|HTTP 5\d\d|network error|fetch failed|timed? out|timeout|providers failed|cooldown active|temporarily unavailable|ECONNRESET|ENOTFOUND|EAI_AGAIN|AbortError/i.test(message)) {
     return "provider-transient";
   }
   return "unexpected-inspection-error";
