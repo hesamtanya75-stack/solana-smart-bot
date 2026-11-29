@@ -183,10 +183,7 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   ]);
 
   const hostileArrayProxy = new Proxy(["Raydium"], {
-    get(target, property, receiver) {
-      if (property === "length") throw new Error("hostile array proxy trap");
-      return Reflect.get(target, property, receiver);
-    }
+    ownKeys() { throw new Error("hostile array proxy trap"); }
   });
   const arrayProxyResult = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
