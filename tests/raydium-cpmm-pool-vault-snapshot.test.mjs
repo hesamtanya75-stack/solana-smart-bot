@@ -217,7 +217,7 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
   };
   await assert.rejects(
     verifyRaydiumCpmmPoolVaultSnapshot({ ...request, token0VaultAddress: mint0 }),
-    /caller-declared vault and mint addresses/
+    /Caller-declared vault and mint addresses/
   );
   await assert.rejects(
     verifyRaydiumCpmmPoolVaultSnapshot({
