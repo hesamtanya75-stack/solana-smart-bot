@@ -875,8 +875,9 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
     if (!Array.isArray(rows) || rows.length > limit) {
       throw new Error("Alchemy holder page has an invalid response shape");
     }
-    if (Array.isArray(result.errors) && result.errors.length > 0) {
-      throw new Error("Alchemy holder page reported indexing errors");
+    if (result.errors !== undefined &&
+        (!Array.isArray(result.errors) || result.errors.length > 0)) {
+      throw new Error("Alchemy holder page reported invalid or non-empty indexing errors");
     }
     for (const row of rows) {
       if (!row || typeof row !== "object" || Array.isArray(row)) {
