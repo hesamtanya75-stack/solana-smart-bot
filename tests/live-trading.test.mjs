@@ -57,7 +57,7 @@ function validBuildResponse(overrides = {}) {
     computeBudgetInstructions: [],
     setupInstructions: [],
     swapInstruction: {
-      programId: "11111111111111111111111111111111",
+      programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       accounts: [{ pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: true }],
       data: ""
     },
@@ -209,7 +209,7 @@ test("Router build retrieval requests pinned exact-input v0 instructions and rem
   assert.equal(build.swapMode, "ExactIn");
   assert.equal(build.semanticInstructionVerification, false);
   assert.equal(build.routeVerification, "build-envelope-only");
-  assert.equal(build.swapInstruction.programId, "11111111111111111111111111111111");
+  assert.equal(build.swapInstruction.programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
 });
 
 test("Router build retrieval rejects quote mismatches and unsupported build modes", async () => {
@@ -217,6 +217,10 @@ test("Router build retrieval rejects quote mismatches and unsupported build mode
     validBuildResponse({ inAmount: "1000001" }),
     validBuildResponse({ transactionVersion: 0 }),
     validBuildResponse({ computeUnitPrice: undefined }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      programId: "11111111111111111111111111111111"
+    } }),
     validBuildResponse({ transactionVersion: 1, computeBudgetInstructions: [{
       programId: "11111111111111111111111111111111", accounts: [], data: ""
     }] }),
