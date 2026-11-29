@@ -1287,9 +1287,21 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   }
   const seenOuterIndexes = new Set();
   const programIds = new Set();
+  // Validate every compiled outer instruction before identifying the Jupiter
+  // route. Otherwise a malformed extra instruction could evade route counting.
+  for (const instruction of topLevel) {
+    if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
+        instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
+        !Array.isArray(instruction.accounts) || instruction.accounts.length > 256 ||
+        !instruction.accounts.every(index =>
+          Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
+        typeof instruction.data !== "string" || instruction.data.length > 16384 ||
+        !/^(?:[1-9A-HJ-NP-Za-km-z]+)$/.test(instruction.data) ||
+        encodeBase58(decodeBase58(instruction.data)) !== instruction.data) {
+      throw new Error("Finalized transaction contains a malformed outer instruction");
+    }
+  }
   const jupiterOuterIndexes = topLevel.flatMap((instruction, index) =>
-    instruction && Number.isInteger(instruction.programIdIndex) &&
-    instruction.programIdIndex >= 0 && instruction.programIdIndex < accountKeys.length &&
     accountKeys[instruction.programIdIndex] === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
       ? [index]
       : []
