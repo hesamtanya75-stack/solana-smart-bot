@@ -22,7 +22,7 @@ function decodeBase58(value) {
 }
 
 function fixture({ token2022 = false, mint = MINT, authority = AUTHORITY, state = 1 } = {}) {
-  const data = new Uint8Array(token2022 ? 166 : 165);
+  const data = new Uint8Array(token2022 ? 170 : 165);
   data.set(decodeBase58(mint), 0);
   data.set(decodeBase58(authority), 32);
   new DataView(data.buffer).setBigUint64(64, 987654321n, true);
@@ -75,12 +75,25 @@ test("rejects unsupported owners, malformed base64, and non-canonical base64", (
 
 test("rejects truncated data and invalid Token-2022 extension account markers", () => {
   assert.throws(() => decode(TOKEN, Buffer.from(new Uint8Array(164)).toString("base64")), /shorter/);
-  const badExtension = new Uint8Array(166);
+  const badExtension = new Uint8Array(170);
   badExtension.set(decodeBase58(MINT), 0);
   badExtension.set(decodeBase58(AUTHORITY), 32);
   badExtension[108] = 1;
   badExtension[165] = 1;
   assert.throws(() => decode(TOKEN_2022, Buffer.from(badExtension).toString("base64")), /Account type marker/);
+});
+
+
+test("rejects truncated Token-2022 extension TLV headers and oversized account data", () => {
+  const truncated = new Uint8Array(166);
+  truncated.set(decodeBase58(MINT), 0);
+  truncated.set(decodeBase58(AUTHORITY), 32);
+  truncated[108] = 1;
+  truncated[165] = 2;
+  assert.throws(() => decode(TOKEN_2022, Buffer.from(truncated).toString("base64")), /TLV header is truncated/);
+
+  const oversized = Buffer.from(new Uint8Array(4097)).toString("base64");
+  assert.throws(() => decode(TOKEN_2022, oversized), /size limit|canonical base64/);
 });
 
 test("rejects classic accounts with trailing extension bytes", () => {
