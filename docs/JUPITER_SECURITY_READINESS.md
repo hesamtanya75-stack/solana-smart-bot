@@ -1,27 +1,19 @@
 # Jupiter Security Readiness — PR #79 baseline
 
-## Latest review update — Router /build retrieval foundation
+## Latest review update — Jupiter v1 Router /build foundation
 
-- Exact source snapshot: `b8b6608506f959102d2f92b54bea30c24c869a3d` (PR #79, Draft/open).
+- Latest source snapshot: `67be9e04f7e87b7e628a61b089ac6657bce49e20` (PR #79, Draft/open).
 - Added `getJupiterBuild()` in `live-trading.mjs` as a fail-closed retrieval client for Jupiter Swap API V2 `/build`.
-- The client reuses the server-side live-policy and eligibility gates, pins `transactionVersion=0`, accepts only `ExactIn`, and validates requested input/output mints, exact input amount, response envelope, and minimum-output consistency.
-- It returns raw instructions as envelope-validated data only. It does not compose, sign, simulate, or submit a transaction; `semanticInstructionVerification` remains `false` and `routeVerification` remains `build-envelope-only`.
-- Added five focused Router client tests. Exact-head Node tests passed: 232/232 (run 46210689050).
-- Exact-head Cloudflare Worker build-only validation passed (run 46210689063; no deployment).
-- Exact-head Devnet identity/read-only preflight passed (run 46210689071). The funded Devnet lifecycle job was skipped.
-- The external Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` continues to report failure separately from the passing GitHub Actions checks.
-- This is only an API retrieval foundation. The existing `/order` client remains present; no caller has been switched to `/build`, and no semantic instruction/CPI policy has been implemented.
+- The client reuses server-side live-policy and eligibility gates, requests `transactionVersion=1`, accepts only `ExactIn`, and validates requested mints/input amount, response envelope, and minimum-output consistency.
+- The v1 validator now preserves `computeUnitPrice` after strict canonical u64-decimal validation; malformed numeric, noncanonical, missing, or out-of-range values fail closed. This is a raw micro-lamports-per-CU quote value, **not** an approved fee budget; no fee cap or compute-unit simulation has been implemented.
+- v1 build response shape requires no compute-budget instructions and no ALTs. The current client returns raw instruction data only; it does not assemble a v1 message, simulate, sign, or submit.
+- `semanticInstructionVerification` remains `false`; `routeVerification` remains `build-envelope-only`.
+- Exact-head Node tests passed: 232/232 (run 46210860552).
+- Exact-head Cloudflare Worker build-only validation and Devnet identity/read-only preflight were still running when this section was updated; check exact SHA CI before claiming those jobs passed. Funded Devnet lifecycle remains skipped.
+- Jupiter's v1 signing/build documentation requires `@solana/kit` v8 or later; this repository has not added v1 transaction composition or signing.
+- External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure from GitHub Actions.
+- The old `/order` client remains present and unchanged; no live caller has been switched to `/build`.
 
-
-## Latest review update — Solana v1 settlement compatibility
-
-- Latest code and test snapshot before this documentation update: `e464958bd62c42cb07b73a8da90d6b283ece83d5` (PR #79, Draft).
-- The finalized settlement RPC now requests `maxSupportedTransactionVersion: 1`, matching the transaction parser's legacy/v0/v1 support. A regression test asserts both the version ceiling and finalized commitment.
-- Exact-head Node tests for that snapshot passed: 226/226 (run 46210327848).
-- Exact-head Cloudflare Worker build-only validation passed (run 46210327857; no deploy).
-- Devnet identity/read-only validation was still running when this snapshot was documented (run 46210327861); do not claim it passed until the exact run completes.
-- Funded Devnet lifecycle remains skipped unless separately authorized.
-- The separate external Deno Deploy context `deploy/hesamtanya75-stack/solana-smart-bot-17` has previously reported failure; this is not a Node test or Worker build result.
 
 ## Jupiter API architecture finding
 
