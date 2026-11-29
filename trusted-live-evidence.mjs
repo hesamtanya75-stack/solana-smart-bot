@@ -1183,6 +1183,9 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
     if (!isCanonicalPublicKey(row.owner)) {
       throw new Error("Finalized transaction contains a token balance with an invalid owner");
     }
+    if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(row.programId)) {
+      throw new Error("Finalized transaction contains a token balance with an unsupported or missing token program ID");
+    }
     const amount = row?.uiTokenAmount?.amount;
     const decimals = row?.uiTokenAmount?.decimals;
     if (typeof amount !== "string" || !/^\d+$/.test(amount) ||
