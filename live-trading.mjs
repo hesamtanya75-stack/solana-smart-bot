@@ -3,6 +3,7 @@
  * Server-side Jupiter V2 order retrieval only; no signing or submission.
  */
 const SOL_MINT = "So11111111111111111111111111111111111111112";
+const JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -176,9 +177,10 @@ async function getJupiterBuild({
     inputMint, outputMint, amount: String(amountLamports)
   });
   if (build.transactionVersion !== 1 || build.swapMode !== "ExactIn" ||
+      build.swapInstruction.programId !== JUPITER_V6_PROGRAM_ID ||
       typeof build.computeUnitPrice !== "string" ||
       BigInt(build.otherAmountThreshold) > BigInt(build.outAmount)) {
-    throw new Error("Jupiter build response does not satisfy the pinned exact-input v1 policy");
+    throw new Error("Jupiter build response does not satisfy the pinned Metis v1 instruction policy");
   }
   return Object.freeze({
     ...build,
