@@ -2,6 +2,15 @@ const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvw
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const NON_EMPTY = /\S/;
 
+function isCleanEvidenceString(value, maxLength) {
+  return typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    value.trim() === value &&
+    NON_EMPTY.test(value) &&
+    !CONTROL_CHARACTERS.test(value);
+}
+
 function isCanonicalPublicKey(value) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) {
     return false;
@@ -136,9 +145,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   // All later reads use a sanitized snapshot containing only own data
   // properties. Inherited and accessor-backed values are never read.
   for (const field of REQUIRED_STRING_FIELDS) {
-    if (typeof data[field] !== "string" || !NON_EMPTY.test(data[field] ?? "") ||
-        data[field].length > STRING_FIELD_LIMITS[field] ||
-        CONTROL_CHARACTERS.test(data[field])) {
+    if (!isCleanEvidenceString(data[field], STRING_FIELD_LIMITS[field])) {
       reject(field + " is missing or invalid");
     }
   }
@@ -165,8 +172,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   const supportedSwapVariants = readDenseStringArray(data.supportedSwapVariants);
   if (!supportedSwapVariants ||
       supportedSwapVariants.some(value =>
-        typeof value !== "string" || !NON_EMPTY.test(value) ||
-        value.length > 64 || CONTROL_CHARACTERS.test(value)) ||
+        !isCleanEvidenceString(value, 64)) ||
       new Set(supportedSwapVariants).size !== supportedSwapVariants.length) {
     reject("supportedSwapVariants must be a dense, non-empty unique string array");
   } else {
@@ -194,9 +200,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   ]) {
     if (data[field] !== true) reject(field + " must be explicitly true");
   }
-  if (typeof data.reviewReference !== "string" || !NON_EMPTY.test(data.reviewReference ?? "") ||
-      data.reviewReference.length > STRING_FIELD_LIMITS.reviewReference ||
-      CONTROL_CHARACTERS.test(data.reviewReference)) {
+  if (!isCleanEvidenceString(data.reviewReference, STRING_FIELD_LIMITS.reviewReference)) {
     reject("reviewReference is missing or invalid");
   }
 
