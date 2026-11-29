@@ -1182,16 +1182,16 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
               { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
             preTokenBalances: [{
-              mint: "So11111111111111111111111111111111111111112",
+              accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
             postTokenBalances: [
               {
-                mint: "So11111111111111111111111111111111111111112",
+                accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                mint: outputMint, owner: BOT_WALLET,
+                accountIndex: 3, mint: outputMint, owner: BOT_WALLET,
                 uiTokenAmount: { amount: "12344", decimals: 6 }
               }
             ]
