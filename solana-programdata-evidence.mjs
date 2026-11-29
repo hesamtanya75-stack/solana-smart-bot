@@ -277,8 +277,8 @@ export async function fetchFinalizedUpgradeableProgramEvidence({
     throw new Error("ProgramData upgrade authority does not match the pinned authority");
   }
   if (transactionSlot != null &&
-      (transactionSlot > result.context.slot || programData.deploymentSlot > transactionSlot)) {
-    throw new Error("Current finalized ProgramData state cannot prove the program identity at the transaction slot");
+      (transactionSlot > result.context.slot || programData.deploymentSlot >= transactionSlot)) {
+    throw new Error("ProgramData deployed in the transaction slot is not active until the next slot");
   }
 
   // The loader account may reserve more capacity than the ELF occupies. Hash
