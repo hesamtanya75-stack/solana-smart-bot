@@ -1399,6 +1399,11 @@ export async function verifyFinalizedJupiterSettlement({
       !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
     throw new Error("Finalized transaction metadata is incomplete or indicates failure");
   }
+  // Transaction signatures are ordered by required signer account index. The bot is
+  // pinned as fee payer (account key 0), so the requested signature must be first.
+  if (signatures[0] !== signature) {
+    throw new Error("Requested settlement signature is not the bot fee-payer signature");
+  }
   const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
