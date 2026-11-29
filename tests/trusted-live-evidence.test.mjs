@@ -942,6 +942,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
+  let nativeBalanceOverride;
   const fetchImpl = async (_url, options) => {
     const { method, params } = JSON.parse(options.body);
     if (method === "getTransaction") transactionRequestConfig = params[1];
@@ -964,8 +965,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           meta: {
             err: null,
             fee: 5000,
-            preBalances: [100_000_000, 0, 0, 0],
-            postBalances: [89_995_000, 0, 0, 0],
+            preBalances: nativeBalanceOverride?.pre ?? [100_000_000, 0, 0, 0],
+            postBalances: nativeBalanceOverride?.post ?? [89_995_000, 0, 0, 0],
             loadedAddresses: {
               writable: [],
               readonly: [
@@ -1011,6 +1012,17 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.slot, 123);
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
   assert.equal(proof.cpiTrace.stackHeightComplete, true);
+  nativeBalanceOverride = { pre: [Number.MAX_SAFE_INTEGER + 1, 0, 0, 0], post: [89_995_000, 0, 0, 0] };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /invalid or unsafe native lamport balance/);
+  nativeBalanceOverride = { pre: [-1, 0, 0, 0], post: [89_995_000, 0, 0, 0] };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /invalid or unsafe native lamport balance/);
+  nativeBalanceOverride = undefined;
   innerStackHeights = [2, 4];
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature,
