@@ -55,7 +55,8 @@ function makeCoordinator(evidenceProvider = async () => trustedEvidence(), settl
         const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
           costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
         return { ...proof, costs: { ...costs, totalFeeLamports,
-          totalLamports: Number(args.inputAmount) + totalFeeLamports } };
+          totalLamports: Number(args.inputAmount) + totalFeeLamports },
+          nativeCostReconciliationComplete: true, allInCostsVerified: true };
       }
       return proof;
     }
@@ -1036,6 +1037,34 @@ test("confirmation independently enforces every semantic CPI attestation field",
   }
 });
 
+test("confirmation rejects cost fields unless the verifier explicitly attests complete native-cost reconciliation", async () => {
+  const verifier = async args => {
+    const costs = trustedEvidence().costs;
+    const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
+      costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
+    return {
+      verified: true, signature: args.signature, inputMint: args.inputMint,
+      inputAmount: args.inputAmount, outputMint: args.outputMint,
+      outputAmount: args.outputAmount, owner: args.expectedOwner,
+      confirmationStatus: "finalized", cpiVerification: true,
+      semanticInstructionVerification: true, routeVerification: "semantically-verified",
+      costs: { ...costs, totalFeeLamports, totalLamports: Number(args.inputAmount) + totalFeeLamports },
+      nativeCostReconciliationComplete: false, allInCostsVerified: false
+    };
+  };
+  const { coordinator } = makeCoordinator(undefined, verifier);
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+  const result = await post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001", signature: "A".repeat(64), outputAmount: "987654"
+  });
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /matching independently verified all-in cost evidence/);
+  const status = await coordinator.status();
+  assert.equal(status.openPositions, 1);
+  assert.equal(status.dailySpendUsdCents, 201);
+});
+
 test("confirmation fails closed when finalized settlement has no independently verified all-in costs", async () => {
   const verifier = async args => ({
     verified: true, signature: args.signature, inputMint: args.inputMint,
@@ -1071,7 +1100,8 @@ test("confirmation rejects finalized all-in cost evidence that differs from the 
       confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified",
       costs: { ...costs, baseFeeLamports: costs.baseFeeLamports + 1,
         totalFeeLamports: totalFeeLamports + 1,
-        totalLamports: Number(args.inputAmount) + totalFeeLamports + 1 }
+        totalLamports: Number(args.inputAmount) + totalFeeLamports + 1 },
+      nativeCostReconciliationComplete: true, allInCostsVerified: true
     };
   };
   const { coordinator } = makeCoordinator(undefined, verifier);
