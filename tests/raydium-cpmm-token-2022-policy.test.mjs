@@ -123,11 +123,11 @@ test("rejects duplicate, unknown, and uninitialized extension IDs", () => {
   );
   assert.throws(
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [28] })),
-    /unknown extension ID/
+    /unknown or non-mint extension ID/
   );
   assert.throws(
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [0] })),
-    /unknown extension ID/
+    /unknown or non-mint extension ID/
   );
 });
 
