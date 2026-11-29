@@ -160,7 +160,7 @@ const IDENTIFIED_CORE_PROGRAM_IDS = new Set([
  * evidence. This is address mapping only: it does not establish executable
  * code identity, DEX identity, CPI semantics, or an approved program registry.
  */
-export function inventoryUnsignedInstructionPrograms(evidence) {
+function inventoryUnsignedInstructionPrograms(evidence) {
   const metas = evidence?.resolvedAccountMetas;
   const instructions = evidence?.compiledInstructions;
   if (!Array.isArray(metas) || metas.length < 2 || metas.length > 256 ||
