@@ -888,6 +888,9 @@ function attachResolvedInstructionEvidence(parsed, writableAddresses, readonlyAd
   const compiledInstructions = parsed.compiledInstructions.map((instruction, instructionIndex) => {
     const program = accountMetas[instruction.programIdIndex];
     if (!program) throw new Error("Jupiter instruction program index is outside the resolved account-key layout");
+    if (program.isSigner || program.isWritable) {
+      throw new Error("Jupiter instruction program account must be readonly and nonsigner");
+    }
     const accounts = instruction.accountIndexes.map(index => {
       const meta = accountMetas[index];
       if (!meta) throw new Error("Jupiter instruction account index is outside the resolved account-key layout");
