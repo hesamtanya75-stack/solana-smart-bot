@@ -384,10 +384,22 @@ function validateJupiterV6RouteAccounts(instruction, name, expected) {
 export function decodeJupiterV6ExactInInstruction(instruction, expected = {}) {
   if (!instruction || instruction.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" ||
       typeof instruction.data !== "string" ||
-      !Array.isArray(instruction.accounts)) {
-    throw new Error("Jupiter V6 swap instruction is missing or has an unexpected program");
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(instruction.data) ||
+      !Array.isArray(instruction.accounts) ||
+      !isCanonicalPublicKey(expected.inputMint) ||
+      !isCanonicalPublicKey(expected.outputMint) ||
+      !isCanonicalPublicKey(expected.taker) ||
+      !isU64DecimalString(expected.amount) ||
+      !isU64DecimalString(expected.outAmount) ||
+      !Number.isInteger(expected.slippageBps) || expected.slippageBps < 0 ||
+      expected.slippageBps > 10000) {
+    throw new Error("Jupiter V6 swap instruction or expected quote context is invalid");
   }
-  const bytes = Uint8Array.from(atob(instruction.data), char => char.charCodeAt(0));
+  const decoded = atob(instruction.data);
+  if (btoa(decoded) !== instruction.data) {
+    throw new Error("Jupiter V6 swap instruction data is non-canonical");
+  }
+  const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
   if (bytes.length < 8) throw new Error("Jupiter V6 route instruction discriminator is truncated");
   const discriminator = Array.from(bytes.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
   const name = Object.keys(JUPITER_V6_ROUTE_DISCRIMINATORS)
@@ -414,9 +426,9 @@ export function decodeJupiterV6ExactInInstruction(instruction, expected = {}) {
   if (cursor.offset !== bytes.length || platformFeeBps !== 0) {
     throw new Error("Jupiter V6 route instruction has trailing data or unsupported platform fees");
   }
-  if ((expected.amount != null && inAmount !== BigInt(expected.amount)) ||
-      (expected.outAmount != null && quotedOutAmount !== BigInt(expected.outAmount)) ||
-      (expected.slippageBps != null && slippageBps !== expected.slippageBps)) {
+  if (inAmount !== BigInt(expected.amount) ||
+      quotedOutAmount !== BigInt(expected.outAmount) ||
+      slippageBps !== expected.slippageBps) {
     throw new Error("Jupiter V6 route instruction amounts or slippage do not match the validated quote");
   }
   const accountEvidence = validateJupiterV6RouteAccounts(instruction, name, expected);
