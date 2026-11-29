@@ -25,7 +25,6 @@ function readInput(value) {
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
-  const length = descriptors.length?.value;
   if (keys.some(key => typeof key !== "string" || !allowed.includes(key)) ||
       allowed.some(key => !Object.hasOwn(descriptors, key))) {
     throw new Error("Raydium transfer policy input has missing or unsupported fields");
