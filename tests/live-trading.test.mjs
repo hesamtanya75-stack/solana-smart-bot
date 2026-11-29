@@ -115,7 +115,7 @@ test("enabled policy requires pinned wallet and explicit bounded risk configurat
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_SLIPPAGE_BPS: "500" }));
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_DAILY_LAMPORTS: "1" }));
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_PRIORITY_FEE_LAMPORTS: "0" }));
-  assert.throws(() => readLivePolicy(({ LIVE_MAX_PRIORITY_FEE_LAMPORTS: undefined, ...goodEnv })));
+  assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_PRIORITY_FEE_LAMPORTS: undefined }));
   assert.throws(() => readLivePolicy({ ...goodEnv, BOT_WALLET_PUBLIC_KEY: "BbUEve9uvdrhG2oKq9VKP8xdEGwR8ZeimYHxBtvFRrh9" }), /does not match/);
 });
 
