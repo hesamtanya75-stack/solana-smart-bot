@@ -29,7 +29,7 @@ function readDenseStringArray(value) {
   const keys = Reflect.ownKeys(descriptors);
   if (keys.length !== length + 1 ||
       keys.some(key => key !== "length" &&
-        (typeof key !== "string" || !/^(?:0|[1-9]\\d*)$/.test(key) ||
+        (typeof key !== "string" || !/^(?:0|[1-9]\d*)$/.test(key) ||
          Number(key) >= length))) {
     return null;
   }
