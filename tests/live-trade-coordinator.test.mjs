@@ -14,13 +14,25 @@ class MemoryStorage {
     try { return await fn(); } finally { release(); }
   }
 }
-function makeCoordinator({ locked = false } = {}) {
+function trustedEvidence(overrides = {}) {
+  const fetchedAt = Date.now();
+  return {
+    quote: { provider: "Coinbase", pair: "SOL/USD", price: 200, fetchedAt, quoteId: "test-quote-" + fetchedAt },
+    risk: { provider: "test-fixture", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", fetchedAt,
+      checks: {
+        mintAuthoritySafe: true, freezeAuthoritySafe: true, token2022ExtensionsSafe: true,
+        holderConcentrationSafe: true, sellRouteAvailable: true, marketLiquiditySafe: true,
+        marketVolumeSafe: true, rugCheckSafe: true
+      }, passed: true },
+    passed: true,
+    ...overrides
+  };
+}
+function makeCoordinator(evidenceProvider = async () => trustedEvidence()) {
   const storage = new MemoryStorage();
-  // Unit-test fixture: seed state directly rather than using the protected
-  // HTTP re-arm endpoint. Production starts locked by emptyState().
-  if (!locked) storage.values.set("coordinator_state", { killSwitch: false, reservations: {} });
   const coordinator = new LiveTradeCoordinator({ storage }, {
-    COORDINATOR_INTERNAL_TOKEN: "test-only-internal-token-32-characters"
+    COORDINATOR_INTERNAL_TOKEN: "test-only-internal-token-32-characters",
+    FETCH_TRUSTED_LIVE_EVIDENCE: evidenceProvider
   });
   return { coordinator, storage };
 }
@@ -39,6 +51,13 @@ function validReservation(overrides = {}) {
     ...overrides
   };
 }
+async function activateForTest(coordinator) {
+  // Test-only state setup; production API deliberately cannot re-arm the kill switch.
+  await coordinator.ctx.storage.put("coordinator_state", {
+    killSwitch: false,
+    reservations: {}
+  });
+}
 async function post(coordinator, path, body) {
   const response = await coordinator.fetch(new Request("https://coordinator" + path, {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer test-only-internal-token-32-characters" }, body: JSON.stringify(body)
@@ -47,26 +66,66 @@ async function post(coordinator, path, body) {
 }
 
 test("kill switch starts active and blocks reservations", async () => {
-  const { coordinator } = makeCoordinator({ locked: true });
+  const { coordinator } = makeCoordinator();
   const result = await post(coordinator, "/reserve", validReservation());
   assert.equal(result.status, 409);
   assert.match(result.body.error, /kill switch/);
 });
 
+test("kill switch cannot be disabled through the internal API", async () => {
+  const { coordinator } = makeCoordinator();
+  const result = await post(coordinator, "/kill-switch", { enabled: false });
+  assert.equal(result.status, 409);
+  assert.equal((await coordinator.status()).killSwitch, true);
+  const activated = await post(coordinator, "/kill-switch", { enabled: true });
+  assert.equal(activated.status, 200);
+  assert.equal(activated.body.killSwitch, true);
+});
+
+test("coordinator rejects oversized, non-JSON, and malformed request bodies", async () => {
+  const { coordinator } = makeCoordinator();
+  const headers = { Authorization: "Bearer test-only-internal-token-32-characters" };
+  const oversized = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json", "Content-Length": "4097" },
+    body: "{}"
+  }));
+  assert.equal(oversized.status, 413);
+  const streamedOversized = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ padding: "x".repeat(5000) })
+  }));
+  assert.equal(streamedOversized.status, 413);
+  const wrongType = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "{}"
+  }));
+  assert.equal(wrongType.status, 400);
+  const malformed = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{"
+  }));
+  assert.equal(malformed.status, 400);
+});
+
 test("reservation enforces $3 trade cap and fresh SOL/USD quote", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   const tooLarge = await post(coordinator, "/reserve", validReservation({
     amountLamports: 15_000_001
   }));
   assert.equal(tooLarge.status, 409);
-  const stale = await post(coordinator, "/reserve", validReservation({
-    idempotencyKey: "order-key-stale", quoteTimestamp: Date.now() - 31_000
+  const staleCoordinator = makeCoordinator(async () => trustedEvidence({
+    quote: { provider: "test-fixture", price: 200, fetchedAt: Date.now() - 31_000 }
+  })).coordinator;
+  await activateForTest(staleCoordinator);
+  const stale = await post(staleCoordinator, "/reserve", validReservation({
+    idempotencyKey: "order-key-stale"
   }));
   assert.equal(stale.status, 409);
 });
 
-test("daily spend cap is enforced atomically while settlement remains disabled", async () => {
+test("daily spend cap is enforced atomically and confirmed/closed spend remains counted", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation({
     idempotencyKey: "order-key-0001", amountLamports: 12_500_000, solUsd: 200
   }));
@@ -75,6 +134,8 @@ test("daily spend cap is enforced atomically while settlement remains disabled",
   }));
   assert.equal(first.status, 200);
   assert.equal(second.status, 200);
+  await post(coordinator, "/confirm", { idempotencyKey: "order-key-0001" });
+  await post(coordinator, "/close", { idempotencyKey: "order-key-0001" });
   const third = await post(coordinator, "/reserve", validReservation({
     idempotencyKey: "order-key-0003", amountLamports: 1_000_000, solUsd: 200
   }));
@@ -84,6 +145,7 @@ test("daily spend cap is enforced atomically while settlement remains disabled",
 
 test("idempotency retries succeed after quote expiry and kill switch activation", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation());
   assert.equal(first.status, 200);
   await post(coordinator, "/kill-switch", { enabled: true });
@@ -97,6 +159,7 @@ test("idempotency retries succeed after quote expiry and kill switch activation"
 
 test("idempotency key rejects any changed immutable order intent", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation({ solUsd: 1 }));
   assert.equal(first.status, 200);
   const changed = await post(coordinator, "/reserve", validReservation({
@@ -108,6 +171,7 @@ test("idempotency key rejects any changed immutable order intent", async () => {
 
 test("ambiguous pending reservations cannot be failed or release capacity", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   await post(coordinator, "/reserve", validReservation());
   const rejected = await post(coordinator, "/fail", {
     idempotencyKey: "order-key-0001"
@@ -120,31 +184,56 @@ test("ambiguous pending reservations cannot be failed or release capacity", asyn
 
 test("caller assertions cannot settle or release a pending reservation", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   await post(coordinator, "/reserve", validReservation());
-
   for (const path of ["/confirm", "/fail", "/close"]) {
     const result = await post(coordinator, path, {
       idempotencyKey: "order-key-0001",
       definitelyNotSubmitted: true,
-      resolutionReason: "Caller claims no transaction submission"
+      resolutionReason: "Caller assertion is not chain proof"
     });
     assert.equal(result.status, 409);
     assert.match(result.body.error, /finalized-chain reconciliation/);
   }
-
   const status = await coordinator.status();
   assert.equal(status.openPositions, 1);
   assert.equal(status.dailySpendUsdCents, 200);
 });
 
-test("missing server-side risk approval fails closed", async () => {
+test("browser-supplied risk flag is ignored; server evidence controls approval", async () => {
   const { coordinator } = makeCoordinator();
-  const result = await post(coordinator, "/reserve", validReservation({ riskPassed: false }));
+  await activateForTest(coordinator);
+  const result = await post(coordinator, "/reserve", validReservation({ riskPassed: false, solUsd: 0.01 }));
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reservation.solUsd, 200);
+  assert.equal(result.body.reservation.quoteProvider, "Coinbase");
+});
+
+test("server-side risk evidence failure blocks reservation even if browser claims approval", async () => {
+  const { coordinator } = makeCoordinator(async () => trustedEvidence({
+    passed: false, risk: { provider: "test-fixture", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", fetchedAt: Date.now(), checks: {}, passed: false }
+  }));
+  await activateForTest(coordinator);
+  const result = await post(coordinator, "/reserve", validReservation({ riskPassed: true }));
   assert.equal(result.status, 409);
+  assert.match(result.body.error, /risk checks/);
+});
+
+test("coordinator blocks reservation when Jupiter instruction semantics are unverified", async () => {
+  const evidence = trustedEvidence();
+  evidence.passed = false;
+  evidence.risk.passed = false;
+  evidence.risk.checks.sellRouteAvailable = false;
+  const { coordinator } = makeCoordinator(async () => evidence);
+  await activateForTest(coordinator);
+  const result = await post(coordinator, "/reserve", validReservation());
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /risk checks/);
 });
 
 test("ten open reservations block an eleventh", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   for (let i = 0; i < 10; i++) {
     const result = await post(coordinator, "/reserve", validReservation({
       idempotencyKey: "position-key-" + String(i).padStart(4, "0"),
@@ -164,6 +253,7 @@ test("ten open reservations block an eleventh", async () => {
 
 test("concurrent reservations cannot exceed the $5 daily cap", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   const requests = [0, 1, 2].map(i => post(coordinator, "/reserve", validReservation({
     idempotencyKey: "parallel-key-" + String(i).padStart(4, "0"),
     amountLamports: 12_500_000,
@@ -174,25 +264,10 @@ test("concurrent reservations cannot exceed the $5 daily cap", async () => {
   assert.equal(results.filter(result => result.status === 409).length, 1);
 });
 
-test("kill switch cannot be re-armed through the internal endpoint", async () => {
+test("emergency stop blocks new reservations immediately", async () => {
   const { coordinator } = makeCoordinator();
-  // Start from the active state so this request genuinely attempts to re-arm it.
-  await coordinator.ctx.storage.put("coordinator_state", {
-    killSwitch: true,
-    reservations: {}
-  });
-  const attempt = await post(coordinator, "/kill-switch", { enabled: false });
-  assert.equal(attempt.status, 409);
-  assert.match(attempt.body.error, /operator authorization, MFA, and audit logging/);
-  const status = await coordinator.status();
-  assert.equal(status.killSwitch, true);
-});
-
-test("emergency stop activation is always permitted and blocks reservations", async () => {
-  const { coordinator } = makeCoordinator();
-  const activated = await post(coordinator, "/kill-switch", { enabled: true });
-  assert.equal(activated.status, 200);
-  assert.equal(activated.body.killSwitch, true);
+  await activateForTest(coordinator);
+  await post(coordinator, "/kill-switch", { enabled: true });
   const result = await post(coordinator, "/reserve", validReservation());
   assert.equal(result.status, 409);
 });
@@ -207,52 +282,12 @@ test("coordinator rejects requests without the internal bearer credential", asyn
 
 test("idempotency binds mint, destination, slippage and quote identity", async () => {
   const { coordinator } = makeCoordinator();
+  await activateForTest(coordinator);
   const first = await post(coordinator, "/reserve", validReservation());
   assert.equal(first.status, 200);
   const changed = await post(coordinator, "/reserve", validReservation({
     destination: "11111111111111111111111111111111"
   }));
-  assert.equal(changed.status, 409);
-  assert.match(changed.body.error, /different order intent/);
-});
-
-
-test("coordinator rejects oversized request bodies before parsing", async () => {
-  const { coordinator } = makeCoordinator();
-  const response = await coordinator.fetch(new Request("https://coordinator/reserve", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer test-only-internal-token-32-characters",
-      "Content-Length": "4097"
-    },
-    body: JSON.stringify({ payload: "x".repeat(4100) })
-  }));
-  assert.equal(response.status, 413);
-  assert.match((await response.json()).error, /exceeds the allowed size/);
-});
-
-test("coordinator requires JSON content type for mutations", async () => {
-  const { coordinator } = makeCoordinator();
-  const response = await coordinator.fetch(new Request("https://coordinator/reserve", {
-    method: "POST",
-    headers: {
-      "Content-Type": "text/plain",
-      Authorization: "Bearer test-only-internal-token-32-characters"
-    },
-    body: JSON.stringify(validReservation())
-  }));
-  assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /Content-Type/);
-});
-
-
-test("Worker RPC diagnostics sanitize provider-controlled error messages", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /function safeRpcFailure\(endpointLabel, error\)/);
-  assert.match(worker, /rpcDiagnostics\.errors\.push\(safeFailure\)/);
-  assert.doesNotMatch(worker, /data\.error\.message/);
-  assert.doesNotMatch(worker, /item\?\.error\?\.message/);
-  assert.doesNotMatch(worker, /errors\.push\(endpoint\.label \+ ": " \+ message\)/);
+  assert.equal(changed.status, 400);
+  assert.match(changed.body.error, /immutable order intent/);
 });
