@@ -65,7 +65,8 @@ function validBuildResponse(overrides = {}) {
     otherInstructions: [],
     tipInstruction: null,
     addressesByLookupTableAddress: {},
-    transactionVersion: 0,
+    transactionVersion: 1,
+    computeUnitPrice: "12000",
     blockhashWithMetadata: { blockhash: new Array(32).fill(1), lastValidBlockHeight: 123456 },
     ...overrides
   };
@@ -200,10 +201,11 @@ test("Router build retrieval requests pinned exact-input v0 instructions and rem
   assert.equal(requestedUrl.searchParams.get("outputMint"), OUTPUT_MINT);
   assert.equal(requestedUrl.searchParams.get("amount"), "1000000");
   assert.equal(requestedUrl.searchParams.get("taker"), EXPECTED_BOT_WALLET);
-  assert.equal(requestedUrl.searchParams.get("transactionVersion"), "0");
+  assert.equal(requestedUrl.searchParams.get("transactionVersion"), "1");
   assert.equal(build.router, "metis");
   assert.equal(build.taker, EXPECTED_BOT_WALLET);
-  assert.equal(build.transactionVersion, 0);
+  assert.equal(build.transactionVersion, 1);
+  assert.equal(build.computeUnitPrice, "12000");
   assert.equal(build.swapMode, "ExactIn");
   assert.equal(build.semanticInstructionVerification, false);
   assert.equal(build.routeVerification, "build-envelope-only");
@@ -213,7 +215,11 @@ test("Router build retrieval requests pinned exact-input v0 instructions and rem
 test("Router build retrieval rejects quote mismatches and unsupported build modes", async () => {
   for (const responseBody of [
     validBuildResponse({ inAmount: "1000001" }),
-    validBuildResponse({ transactionVersion: 1, computeBudgetInstructions: [], computeUnitPrice: "1000" }),
+    validBuildResponse({ transactionVersion: 0 }),
+    validBuildResponse({ computeUnitPrice: undefined }),
+    validBuildResponse({ transactionVersion: 1, computeBudgetInstructions: [{
+      programId: "11111111111111111111111111111111", accounts: [], data: ""
+    }] }),
     validBuildResponse({ swapMode: "ExactOut" }),
     validBuildResponse({ otherAmountThreshold: "12346" })
   ]) {
