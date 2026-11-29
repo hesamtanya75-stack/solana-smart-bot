@@ -32,11 +32,22 @@ function readInput(value) {
 }
 
 function readExtensionTypes(value) {
-  if (!Array.isArray(value)) {
-    throw new Error("Token-2022 extensionTypes must be an array");
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
+    throw new Error("Token-2022 extensionTypes must be a plain array");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => typeof key !== "string" ||
+      (key !== "length" && !/^(0|[1-9]\\d*)$/.test(key)))) {
+    throw new Error("Token-2022 extensionTypes must not contain custom properties");
   }
   const seen = new Set();
-  for (const type of value) {
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = descriptors[String(index)];
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("Token-2022 extensionTypes must be a dense data array");
+    }
+    const type = descriptor.value;
     if (!Number.isInteger(type) || !KNOWN_TOKEN_2022_EXTENSION_TYPES.has(type)) {
       throw new Error("Token-2022 extensionTypes contains an unknown extension ID");
     }
@@ -54,15 +65,27 @@ function associationEvidenceMatches(value, mintAddress) {
       Object.getPrototypeOf(value) !== Object.prototype) {
     throw new Error("SupportMintAssociated evidence must be null or a plain object");
   }
-  return value.status === "raydium-support-mint-associated-structure-consistent-unverified" &&
-    value.mintAddress === mintAddress &&
-    value.mintTokenProgramId === TOKEN_2022_PROGRAM_ID &&
-    value.protocolAssociationPresentInSuppliedSnapshot === true &&
-    value.canonicalPdaMatches === true &&
-    value.canonicalBumpMatches === true &&
-    value.storedMintMatches === true &&
-    value.approved === false &&
-    value.mintApprovedForTrading === false;
+  const required = [
+    "status", "mintAddress", "mintTokenProgramId",
+    "protocolAssociationPresentInSuppliedSnapshot", "canonicalPdaMatches",
+    "canonicalBumpMatches", "storedMintMatches", "approved", "mintApprovedForTrading"
+  ];
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  for (const key of required) {
+    const descriptor = descriptors[key];
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("SupportMintAssociated evidence is missing a required data field");
+    }
+  }
+  return descriptors.status.value === "raydium-support-mint-associated-structure-consistent-unverified" &&
+    descriptors.mintAddress.value === mintAddress &&
+    descriptors.mintTokenProgramId.value === TOKEN_2022_PROGRAM_ID &&
+    descriptors.protocolAssociationPresentInSuppliedSnapshot.value === true &&
+    descriptors.canonicalPdaMatches.value === true &&
+    descriptors.canonicalBumpMatches.value === true &&
+    descriptors.storedMintMatches.value === true &&
+    descriptors.approved.value === false &&
+    descriptors.mintApprovedForTrading.value === false;
 }
 
 /**
