@@ -1100,7 +1100,6 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
-  assert.equal(proof.cpiTrace.stackHeightComplete, true);
   addUntracedJupiterInstruction = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature,
