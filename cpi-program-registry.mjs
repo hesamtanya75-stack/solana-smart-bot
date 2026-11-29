@@ -116,9 +116,9 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   const descriptors = Object.getOwnPropertyDescriptors(entry);
   const allowedFields = new Set([
     ...REQUIRED_STRING_FIELDS,
+    "programDataAddress",
     "deploymentSlot",
     "observedAtSlot",
-    "programDataAddress",
     "upgradeAuthority",
     "supportedSwapVariants",
     "finalizedEvidence",
@@ -164,7 +164,6 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   }
   if (data.loaderOwner === UPGRADEABLE_BPF_LOADER_ID) {
     if (typeof data.programDataAddress !== "string" ||
-        data.programDataAddress === "not-applicable" ||
         !isCanonicalPublicKey(data.programDataAddress)) {
       reject("upgradeable BPF loader requires a canonical ProgramData address");
     }
@@ -174,22 +173,22 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
       reject("upgradeable BPF loader requires a positive deploymentSlot");
     }
-    if (data.observedAtSlot != null &&
-        (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < data.deploymentSlot)) {
-      reject("observedAtSlot must be a safe integer at or after deploymentSlot");
+    if (data.observedAtSlot !== undefined &&
+        (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1)) {
+      reject("observedAtSlot must be a positive safe integer when supplied");
     }
   } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(data.loaderOwner)) {
-    // Legacy loaders store executable bytes directly in the program account.
-    // Runtime evidence therefore has no ProgramData account or deployment slot;
-    // observedAtSlot records the finalized program-account snapshot instead.
-    if (data.programDataAddress !== null || data.deploymentSlot !== null) {
-      reject("non-upgradeable BPF loader requires null ProgramData and deploymentSlot");
+    if (data.programDataAddress !== null) {
+      reject("non-upgradeable BPF loader must use a null ProgramData address");
+    }
+    if (data.deploymentSlot !== null) {
+      reject("non-upgradeable BPF loader must not claim a deploymentSlot");
     }
     if (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1) {
       reject("non-upgradeable BPF loader requires a positive observedAtSlot");
     }
-    if (data.upgradeAuthorityPolicy !== "immutable-only" || data.upgradeAuthority !== null) {
-      reject("non-upgradeable BPF loader requires immutable-only policy and null upgradeAuthority");
+    if (data.upgradeAuthorityPolicy !== "immutable-only") {
+      reject("non-upgradeable BPF loader requires immutable-only policy");
     }
   } else {
     reject("loaderOwner is not a supported BPF loader");
