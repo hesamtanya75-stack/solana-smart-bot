@@ -345,7 +345,7 @@ test("ALT resolver rejects more than 256 aggregate loaded addresses", async () =
     data.writeBigUInt64LE(90n, 12);
     data[20] = 129;
     for (let i = 0; i < 129; i++) data.fill(start + i, 56 + i * 32, 56 + (i + 1) * 32);
-    return { owner: "AddressLookupTab1e1111111111111111111111111", data: [data.toString("base64"), "base64"] };
+    return { owner: "AddressLookupTab1e1111111111111111111111111", executable: false, lamports: 1, data: [data.toString("base64"), "base64"] };
   };
   await assert.rejects(resolveJupiterAddressLookupTables(tableKeys.map(accountKey => ({
     accountKey,
