@@ -165,6 +165,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   }));
   let holderPages = 0;
   let supplyAmount = "1001";
+  let secondPageAmount = "1";
   const mockFetch = async (url, options = {}) => {
     const value = String(url);
     if (value.includes("dexscreener.com")) return Response.json({ pairs: [{
@@ -191,7 +192,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       return Response.json({ result: {
         token_accounts: request.params.page === 1 ? firstPage : [{
           address: testPublicKey(101),
-          mint, owner: testPublicKey(201), amount: "1"
+          mint, owner: testPublicKey(201), amount: secondPageAmount
         }],
         errors: []
       } });
@@ -259,6 +260,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   // A concentration just above 50% must not be rounded down to a passing value.
   firstPage.forEach(row => { row.amount = "10000"; });
   supplyAmount = "2000001";
+  secondPageAmount = "1000001";
   const justOverHalf = await fetchTrustedTokenRisk(
     mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
   );
