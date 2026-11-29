@@ -3,6 +3,7 @@ const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]);
 const BASE_ACCOUNT_LENGTH = 165;
+const MAX_TOKEN_ACCOUNT_BYTES = 4096;
 
 function decodePublicKey(value, label) {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
@@ -41,6 +42,7 @@ function encodePublicKey(bytes) {
 
 function decodeCanonicalBase64(value) {
   if (typeof value !== "string" || value.length === 0 ||
+      value.length > 4 * Math.ceil(MAX_TOKEN_ACCOUNT_BYTES / 3) ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
     throw new Error("Vault account data must be canonical base64");
   }
@@ -51,6 +53,7 @@ function decodeCanonicalBase64(value) {
     throw new Error("Vault account data is invalid base64");
   }
   if (btoa(binary) !== value) throw new Error("Vault account data is non-canonical base64");
+  if (binary.length > MAX_TOKEN_ACCOUNT_BYTES) throw new Error("Vault account data exceeds the size limit");
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
@@ -84,9 +87,13 @@ export function decodeSplTokenVaultAccount({
     throw new Error("Classic SPL Token account data must be exactly 165 bytes");
   }
   const extensionsPresent = data.length > BASE_ACCOUNT_LENGTH;
-  if (accountOwnerProgramId === TOKEN_2022_PROGRAM_ID &&
-      extensionsPresent && data[BASE_ACCOUNT_LENGTH] !== 2) {
-    throw new Error("Token-2022 extended account is missing the Account type marker");
+  if (accountOwnerProgramId === TOKEN_2022_PROGRAM_ID && extensionsPresent) {
+    if (data[BASE_ACCOUNT_LENGTH] !== 2) {
+      throw new Error("Token-2022 extended account is missing the Account type marker");
+    }
+    if (data.length < BASE_ACCOUNT_LENGTH + 5) {
+      throw new Error("Token-2022 extension TLV header is truncated");
+    }
   }
 
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
