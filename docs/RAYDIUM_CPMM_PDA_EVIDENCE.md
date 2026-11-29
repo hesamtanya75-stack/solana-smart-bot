@@ -178,3 +178,10 @@ any real on-chain pool.
 The composed Pool/Vault/Mint snapshot now also requires caller-declared token and LP mint addresses to match the keys stored in PoolState, checks each mint-account owner against its expected token program, compares token decimals with PoolState, and compares LP decimals with the PoolState LP decimal field. The pinned Raydium initialize account constraints create the LP mint under the classic SPL Token program with 9 decimals and the derived pool authority as mint authority; the verifier checks those constraints and requires no freeze authority. It deliberately does not equate LP mint total supply with `PoolState.lp_supply`, which the upstream layout describes as circulating supply excluding burns and locked tokens.
 
 Account addresses and finalized commitment remain caller-declared claims: `getAccountInfo` does not echo the requested account address or commitment. The module makes no RPC request and cannot prove that a supplied response belongs to the caller-declared address or that its provider is authenticated. Mint extensions, transfer-fee behavior, transfer hooks, metadata extensions, and all approval/CPI flags remain unverified.
+
+
+## Raydium CPMM ObservationState checks
+
+`raydium-cpmm-observation-state.mjs` decodes the Raydium CP-Swap observation account's 8-byte Anchor discriminator, initialized flag, circular-buffer index, linked pool ID, 100 observations, and four-u64 padding region. Each observation contains a u64 block timestamp and two u128 cumulative Q32.32 price values. The decoder returns the selected current index entry as raw integer strings; it does not convert these values into a display price or claim freshness.
+
+The composed snapshot now requires the caller-declared observation address to match PoolState, checks the observation account owner against the explicit cluster's Raydium CPMM program, requires its RPC context slot to match the other supplied accounts, and verifies the embedded pool ID equals the supplied PoolState address. This is structural linkage only: no price freshness, manipulation resistance, market quality, or trading suitability is inferred.
