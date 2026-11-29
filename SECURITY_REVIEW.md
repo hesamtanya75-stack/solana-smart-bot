@@ -12,11 +12,13 @@ Review target: `live-trade-coordinator-prep` at the current PR head.
 
 The Worker does not call `LiveTradeCoordinator`; no route exposes it. The parent branch contains `live-trading.mjs`, which can retrieve and parse an unsigned Jupiter V2 order, but `executeLiveOrder()` deliberately throws and there is no transaction message decoder, signer, submitter, confirmation reconciler, or chain-state settlement verification. This is safe as a preparation prototype, but it does not demonstrate that a live order can be constrained end to end.
 
-### High — quote and risk claims are caller-supplied
+### High — trusted quote and risk evidence is now server-side, but end-to-end integration remains blocked
 
-`reserve()` currently trusts `solUsd`, `quoteTimestamp`, and `riskPassed` from its request body. A caller that can invoke the Durable Object can provide a fabricated price, timestamp, or `riskPassed: true`. The timestamp check only checks the supplied timestamp; it does not establish the quote's source or authenticity.
+The current `reserve()` path calls `fetchTrustedLiveEvidence()` inside the coordinator. It no longer trusts browser-supplied `solUsd`, `quoteTimestamp`, `quoteId`, or `riskPassed`; it checks the Coinbase SOL/USD quote identity and fetch time, exact output-mint match, risk evidence freshness, and all eight required risk flags before reserving. The latest code also blocks reservation when any check is false or missing.
 
-Required: obtain the SOL/USD quote inside trusted server-side code from an allowlisted provider; validate currency, positive finite price, response shape, and fetch-time freshness. Run token risk inspection server-side for the exact mint immediately before reservation. Never accept a client boolean as risk approval. The parent `getJupiterOrder()` also accepts an `eligibility` object from its caller; before any integration, its values must be built inside the trusted Worker from fresh scanner data and serialized spend state, never from browser input. Bind the quote and risk evidence to the reservation and order identity.
+Holder concentration now uses paginated Alchemy DAS token-account data, aggregates balances by owner, requires the total to reconcile exactly with on-chain supply, and applies an integer-only 50% threshold. This is stronger than the earlier top-20-account estimate, but still depends on the completeness and integrity of the upstream provider response; it is not an independent proof of all token ownership.
+
+Remaining boundary: `getJupiterOrder()` still accepts an `eligibility` object as a function argument. Any future Worker integration must construct that object from trusted, fresh server-side evidence and serialized spend state, never browser input. The Jupiter order remains unsigned and semantically unverified; sell-route verification stays false, so the coordinator reservation path remains fail-closed.
 
 ### High — coordinator endpoints require a provisioned internal credential
 
@@ -34,9 +36,9 @@ The coordinator now requires and compares amount, input mint, output mint, desti
 
 The full reservation map is read and rewritten under one storage key. It grows indefinitely and makes each transaction increasingly expensive. Use indexed SQLite tables with bounded retention/archival and database constraints; test migrations and recovery.
 
-### Medium — holder concentration is an approximation
+### Medium — holder concentration depends on complete provider pagination
 
-The market inspection resolves only the largest 20 token accounts and aggregates owners represented in that limited set. It does not prove full wallet-level top-10 concentration because a wallet may hold additional token accounts outside the returned set. Label it as an estimate or implement a complete, defensible holder aggregation source before using it as a hard safety gate.
+The current implementation requests paginated Alchemy DAS token-account data for the mint, aggregates multiple token accounts by wallet owner, and rejects the evidence unless the summed balances exactly equal on-chain supply. The top-ten threshold is compared with integer arithmetic, avoiding percentage-rounding errors. Treat this as provider-backed evidence, not an independently authenticated ownership census; provider completeness, account ordering, and source integrity remain assumptions that require independent review.
 
 ### Medium — external market/risk feeds are not a complete security oracle
 
@@ -46,7 +48,7 @@ DexScreener liquidity/volume/sells and RugCheck score are useful signals, not pr
 
 - Kill switch defaults active.
 - Per-trade cap is $3; daily cap is $5; open-position cap is 10.
-- Quote timestamp age is limited to 30 seconds, but the timestamp, price, and risk assertion are currently caller-supplied and not trusted.
+- Trusted Coinbase quote and token-risk evidence are fetched server-side and checked for source identity, freshness, exact mint, and required risk flags before reservation. The 30-second freshness limit is applied to server-recorded fetch times.
 - Idempotency binds amount, input/output mint, destination, slippage, and quote identity; changed immutable order intent is rejected.
 - Settlement transitions (`/confirm`, `/close`, `/fail`) fail closed until trusted finalized-chain reconciliation exists; caller assertions cannot release reserved spend or position capacity.
 - Storage mutations use a Durable Object storage transaction.
