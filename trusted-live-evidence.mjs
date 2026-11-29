@@ -995,7 +995,7 @@ export async function verifyFinalizedJupiterSettlement({
     signature, {
       commitment: "finalized",
       encoding: "json",
-      maxSupportedTransactionVersion: 0
+      maxSupportedTransactionVersion: 1
     }
   ]);
   const meta = transaction?.meta;
