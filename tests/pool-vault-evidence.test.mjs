@@ -92,7 +92,7 @@ test("rejects vault authority substitution and token-program ownership mismatch"
 test("requires one shared finalized context for pool and both vaults", () => {
   const stale = validEvidence();
   stale.vaults[1].contextSlot = 499;
-  assert.match(evaluatePoolVaultEvidence(stale).reasons[0], /same finalized RPC context/);
+  assert.match(evaluatePoolVaultEvidence(stale).reasons[0], /share one finalized RPC context/);
 
   const confirmedOnly = validEvidence();
   confirmedOnly.pool.commitment = "confirmed";
