@@ -5,6 +5,9 @@ const NATIVE_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]);
 const BASE_ACCOUNT_LENGTH = 165;
 const MAX_TOKEN_ACCOUNT_BYTES = 4096;
+// ExtensionType discriminants from spl-token-2022-interface 2.1.0.
+// Only account-side variants are valid in a Token-2022 token-account TLV.
+const TOKEN_ACCOUNT_EXTENSION_TYPES = new Set([2, 5, 7, 8, 11, 13, 15, 17, 27]);
 
 function decodePublicKey(value, label) {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
@@ -106,6 +109,9 @@ function parseToken2022ExtensionTlv(data) {
     }
     if (type === 0 || seen.has(type)) {
       throw new Error("Token-2022 extension type is invalid or duplicated");
+    }
+    if (!TOKEN_ACCOUNT_EXTENSION_TYPES.has(type)) {
+      throw new Error("Token-2022 vault extension type is unknown or not valid for Account data");
     }
     const end = offset + 4 + length;
     if (end > data.length) {
