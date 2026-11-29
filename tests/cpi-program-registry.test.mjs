@@ -171,4 +171,30 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   assert.ok(customPrototypeResult.reasons.includes(
     "registry entry must have a plain object prototype"
   ));
+
+  const hostilePrototypeProxy = new Proxy(validEvidence(), {
+    getPrototypeOf() { throw new Error("hostile proxy trap"); }
+  });
+  const proxyResult = evaluateCpiProgramRegistryEvidence(hostilePrototypeProxy);
+  assert.equal(proxyResult.accepted, false);
+  assert.equal(proxyResult.approved, false);
+  assert.deepEqual(proxyResult.reasons, [
+    "registry entry could not be safely inspected"
+  ]);
+
+  const hostileArrayProxy = new Proxy(["Raydium"], {
+    get(target, property, receiver) {
+      if (property === "length") throw new Error("hostile array proxy trap");
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const arrayProxyResult = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    supportedSwapVariants: hostileArrayProxy
+  });
+  assert.equal(arrayProxyResult.accepted, false);
+  assert.equal(arrayProxyResult.approved, false);
+  assert.deepEqual(arrayProxyResult.reasons, [
+    "registry entry could not be safely inspected"
+  ]);
 });
