@@ -977,17 +977,17 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             ] }],
             preTokenBalances: [{
               accountIndex: 2,
-              mint: "So11111111111111111111111111111111111111112",
+              mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
             postTokenBalances: [
               {
                 accountIndex: 2,
-                mint: "So11111111111111111111111111111111111111112",
+                mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                accountIndex: 3, mint: outputMint, owner: BOT_WALLET,
+                accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
                 uiTokenAmount: { amount: "12345", decimals: 6 }
               }
             ]
@@ -1156,13 +1156,13 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
               { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
             preTokenBalances: [
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-              { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ],
             postTokenBalances: [
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ]
           }
         };
@@ -1178,11 +1178,11 @@ test("settlement proof rejects missing and out-of-range owned token account inde
   const inputMint = "So11111111111111111111111111111111111111112";
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const invalidRows = [
-    { mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: -1, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: 256, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: 1.5, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: 3, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+    { mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: -1, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 256, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 1.5, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 3, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
   ];
   for (const invalidRow of invalidRows) {
     const fetchImpl = async (_url, options) => {
@@ -1207,8 +1207,8 @@ test("settlement proof rejects missing and out-of-range owned token account inde
               ] }],
               preTokenBalances: [invalidRow],
               postTokenBalances: [
-                { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-                { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+                { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+                { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
               ]
             }
           };
@@ -1225,9 +1225,10 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
   const inputMint = "So11111111111111111111111111111111111111112";
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v";
   const invalidRows = [
-    { accountIndex: 2, mint: inputMint, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: -1 } },
-    { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 256 } }
+    { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: -1 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 256 } }
   ];
   for (const invalidRow of invalidRows) {
     const fetchImpl = async (_url, options) => {
@@ -1256,8 +1257,8 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
               ] }],
               preTokenBalances: [invalidRow],
               postTokenBalances: [
-                { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-                { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+                { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+                { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
               ]
             }
           };
@@ -1287,11 +1288,11 @@ test("settlement proof rejects a transaction where the bot wallet is not the fee
             err: null, fee: 5000,
             preBalances: [1, 100_000_000, 1, 1], postBalances: [1, 89_995_000, 1, 1],
             preTokenBalances: [
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
             ],
             postTokenBalances: [
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ]
           }
         };
@@ -1364,16 +1365,16 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
               { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
             preTokenBalances: [{
-              accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
+              accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
             postTokenBalances: [
               {
-                accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
+                accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                accountIndex: 3, mint: outputMint, owner: BOT_WALLET,
+                accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
                 uiTokenAmount: { amount: "12344", decimals: 6 }
               }
             ]
