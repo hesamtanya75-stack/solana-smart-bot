@@ -1148,9 +1148,16 @@ test("Jupiter /build v1 requires inline-account response shape and compute unit 
     computeUnitPrice: "12000"
   }));
   assert.equal(parsed.transactionVersion, 1);
+  assert.equal(parsed.computeUnitPrice, "12000");
   assert.deepEqual(parsed.addressesByLookupTableAddress, {});
   assert.equal(parsed.computeBudgetInstructions.length, 0);
   assert.equal(parsed.semanticInstructionVerification, false);
+  for (const invalidPrice of [undefined, 12000, "01", "18446744073709551616"]) {
+    assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+      transactionVersion: 1,
+      computeUnitPrice: invalidPrice
+    })), /v1 build response has invalid/);
+  }
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
     transactionVersion: 1,
     computeBudgetInstructions: [{ programId: "11111111111111111111111111111111", accounts: [], data: "" }],
