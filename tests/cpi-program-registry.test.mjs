@@ -232,10 +232,11 @@ test("registry validates base58 addresses decode to exactly 32 bytes", () => {
     assert.equal(result.accepted, false, programId);
   }
 
-  for (const programId of [keyA, keyB]) {
+  for (const [programId, programDataAddress] of [[keyA, keyB], [keyB, keyA]]) {
     const result = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
-      programId
+      programId,
+      programDataAddress
     });
     assert.equal(result.evidenceComplete, true, programId);
     assert.equal(result.approved, false);
