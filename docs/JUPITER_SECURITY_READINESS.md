@@ -176,6 +176,7 @@ This is a documentation-only security boundary update. It does not approve any D
 - Added `cpi-program-registry.mjs` with a pure evidence-shape evaluator. It rejects missing/malformed identity, loader, ProgramData, deployment slot, binary hash, swap-variant mapping, finalized-evidence, pool-ownership, account-privilege, and review fields.
 - A structurally complete record returns `evidence-complete-unapproved`; it can never set `approved`, `cpiVerification`, or `semanticInstructionVerification` to true.
 - `APPROVED_CPI_PROGRAM_REGISTRY` is intentionally empty. No production DEX has been approved.
-- Added isolated unit tests for empty registry, malformed entries, missing review evidence, invalid upgrade policy, duplicate variants, and upgrade-authority policy.
+- Added isolated unit tests for empty registry, malformed entries, missing review evidence, invalid upgrade policy, duplicate variants, upgrade-authority policy, and Base58 addresses that must decode to exactly 32 bytes.
 - This module is not wired into transaction parsing, settlement, coordinator, reservation, signing, or submission. It is a guardrail contract only, not proof of on-chain program/pool state.
+- Public-key shape validation decodes Base58 and requires exactly 32 bytes; regex length alone is not treated as address validation.
 - Exact-head CI for the current PR #83 head must pass before this code is considered validated.
