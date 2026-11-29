@@ -454,7 +454,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     mintAuthoritySafe: mintSafety.mintAuthoritySafe,
     freezeAuthoritySafe: mintSafety.freezeAuthoritySafe,
     token2022ExtensionsSafe: mintSafety.token2022ExtensionsSafe,
-    holderConcentrationSafe: top10OwnerConcentrationPct <= 50,
+    holderConcentrationSafe: topTenBalance * 2n <= supplyAmount,
     // Structure alone does not verify programs, recipients, or lookup-table addresses.
     sellRouteAvailable: sellRoute.semanticInstructionVerification === true,
     marketLiquiditySafe: liquidityUsd >= 10000,

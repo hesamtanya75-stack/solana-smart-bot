@@ -164,6 +164,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     mint, owner: testPublicKey(200), amount: "10"
   }));
   let holderPages = 0;
+  let supplyAmount = "1001";
   const mockFetch = async (url, options = {}) => {
     const value = String(url);
     if (value.includes("dexscreener.com")) return Response.json({ pairs: [{
@@ -211,7 +212,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       }
     } });
     if (request.method === "getTokenSupply") return Response.json({ result: {
-      value: { amount: "1001", decimals: 0 }
+      value: { amount: supplyAmount, decimals: 0 }
     } });
     throw new Error("Unexpected RPC method " + request.method);
   };
@@ -254,4 +255,14 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
     /exact decimal string or safe integer/
   );
+
+  // A concentration just above 50% must not be rounded down to a passing value.
+  firstPage.forEach(row => { row.amount = "10000"; });
+  supplyAmount = "2000001";
+  const justOverHalf = await fetchTrustedTokenRisk(
+    mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+  );
+  assert.equal(justOverHalf.top10OwnerConcentrationPct, 50);
+  assert.equal(justOverHalf.checks.holderConcentrationSafe, false);
+  assert.equal(justOverHalf.passed, false);
 });
