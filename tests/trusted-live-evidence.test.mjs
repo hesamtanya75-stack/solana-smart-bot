@@ -3,6 +3,25 @@ import assert from "node:assert/strict";
 import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, validateUnsignedJupiterTransaction } from "../trusted-live-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+function encodeBase58(bytes) {
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  let encoded = "";
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    encoded = alphabet[remainder] + encoded;
+    value /= 58n;
+  }
+  let leadingZeroes = 0;
+  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
+  return "1".repeat(leadingZeroes) + encoded;
+}
+function testPublicKey(suffix) {
+  const bytes = new Uint8Array(32);
+  bytes[31] = suffix;
+  return encodeBase58(bytes);
+}
 function decodeBase58(value) {
   let number = 0n;
   for (const char of value) number = number * 58n +
@@ -141,8 +160,8 @@ test("holder verification fails closed when Alchemy credentials are absent", asy
 test("risk inspection pages the complete Alchemy holder census and reconciles supply", async () => {
   const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const firstPage = Array.from({ length: 100 }, (_, i) => ({
-    address: "TokenAccountAddress" + String(i).padStart(20, "0"),
-    mint, owner: "11111111111111111111111111111111", amount: "10"
+    address: testPublicKey(i + 1),
+    mint, owner: testPublicKey(200), amount: "10"
   }));
   let holderPages = 0;
   const mockFetch = async (url, options = {}) => {
@@ -170,8 +189,8 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       holderPages++;
       return Response.json({ result: {
         token_accounts: request.params.page === 1 ? firstPage : [{
-          address: "TokenAccountAddress" + "100".padStart(20, "0"),
-          mint, owner: "11111111111111111111111111111112", amount: "1"
+          address: testPublicKey(101),
+          mint, owner: testPublicKey(201), amount: "1"
         }],
         errors: []
       } });
@@ -212,4 +231,19 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.sellRoute.semanticInstructionVerification, false);
   assert.equal(risk.sellRoute.routeVerification, "unsigned-transaction-structure-only");
   assert.equal(risk.passed, false);
+
+  holderPages = 0;
+  firstPage[0].owner = "not-a-canonical-public-key";
+  await assert.rejects(
+    fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+    /invalid public-key/
+  );
+
+  holderPages = 0;
+  firstPage[0].owner = testPublicKey(200);
+  firstPage[0].address = "TokenAccountAddress-invalid";
+  await assert.rejects(
+    fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+    /invalid public-key/
+  );
 });
