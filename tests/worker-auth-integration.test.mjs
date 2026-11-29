@@ -523,7 +523,7 @@ test("scheduled scan defers transient inspection failures so later tokens are no
   const originalGetDexJson = workerContext.getDexJson;
   const originalInspectMint = workerContext.inspectMint;
   workerContext.getDexJson = async url => {
-    assert.match(url, /token-profiles\/latest\/v1$/);
+    assert.ok(url.endsWith("/token-profiles/latest/v1"));
     return mints.map(tokenAddress => ({ chainId: "solana", tokenAddress }));
   };
   workerContext.inspectMint = async mint => {
@@ -592,7 +592,7 @@ test("scheduled scan defers transient inspection failures so later tokens are no
       assert.equal(failureEnabled.status, 200);
       let inspectCalls = 0;
       workerContext.getDexJson = async url => {
-        assert.match(url, /token-profiles\\/latest\\/v1$/);
+        assert.ok(url.endsWith("/token-profiles/latest/v1"));
         return [{ chainId: "solana", tokenAddress: mints[0] }];
       };
       workerContext.inspectMint = async () => {
