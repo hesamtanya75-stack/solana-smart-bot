@@ -1,5 +1,10 @@
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const SHA256_HEX = /^[a-f0-9]{64}$/;
+const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
+const NON_UPGRADEABLE_BPF_LOADER_IDS = new Set([
+  "BPFLoader1111111111111111111111111111111111",
+  "BPFLoader2111111111111111111111111111111111"
+]);
 const NON_EMPTY = /\S/;
 
 function isCleanEvidenceString(value, maxLength) {
@@ -156,10 +161,21 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   if (typeof data.loaderOwner === "string" && !isCanonicalPublicKey(data.loaderOwner)) {
     reject("loaderOwner is not a canonical public key");
   }
-  if (typeof data.programDataAddress === "string" &&
-      data.programDataAddress !== "not-applicable" &&
-      !isCanonicalPublicKey(data.programDataAddress)) {
-    reject("programDataAddress must be a canonical public key or not-applicable");
+  if (data.loaderOwner === UPGRADEABLE_BPF_LOADER_ID) {
+    if (typeof data.programDataAddress !== "string" ||
+        data.programDataAddress === "not-applicable" ||
+        !isCanonicalPublicKey(data.programDataAddress)) {
+      reject("upgradeable BPF loader requires a canonical ProgramData address");
+    }
+  } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(data.loaderOwner)) {
+    if (data.programDataAddress !== "not-applicable") {
+      reject("non-upgradeable BPF loader must use not-applicable ProgramData");
+    }
+    if (data.upgradeAuthorityPolicy !== "immutable-only") {
+      reject("non-upgradeable BPF loader requires immutable-only policy");
+    }
+  } else {
+    reject("loaderOwner is not a supported BPF loader");
   }
   if (typeof data.deployedBinarySha256 === "string" &&
       !SHA256_HEX.test(data.deployedBinarySha256)) {
