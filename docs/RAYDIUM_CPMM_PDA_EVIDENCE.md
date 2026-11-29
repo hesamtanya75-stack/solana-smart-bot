@@ -82,3 +82,33 @@ have all been implemented and reviewed.
 - [PoolState layout](https://github.com/raydium-io/raydium-cp-swap/blob/3d69122790e97cd6aff24e8ba95940793773f58c/programs/cp-swap/src/states/pool.rs)
 - [Initialize account constraints](https://github.com/raydium-io/raydium-cp-swap/blob/3d69122790e97cd6aff24e8ba95940793773f58c/programs/cp-swap/src/instructions/initialize.rs)
 - [Official PDA seed helpers](https://github.com/raydium-io/raydium-cp-swap/blob/3d69122790e97cd6aff24e8ba95940793773f58c/tests/utils/pda.ts)
+
+
+## Read-only PDA derivation implementation
+
+`raydium-cpmm-pda.mjs` now implements the Solana program-address hash
+recipe using WebCrypto SHA-256 and Ed25519 compressed-point validation from the
+directly pinned `@noble/curves@1.9.7` dependency. The Raydium wrapper
+derives the authority, deterministic pool candidate, both vaults, LP mint, and
+observation addresses from the seed recipes above, then compares the derived
+addresses with caller-supplied decoded PoolState fields.
+
+The low-level address primitive is tested against two golden vectors in the
+Solana web3.js `test/publickey.test.ts` suite:
+- Seeds `Talking` and `Squirrels` with the BPF Loader program ID
+  produce `HwRVBufQ4haG5XSgpspwKtNd3PC9GM9m1196uJW36vds`.
+- The Solana issue #11950 seed/program vector produces
+  `12rqwuEgBYiGhBrDJStCiqEtzQpTTiZbh7teNVLuYcFA`.
+
+This is still **address derivation evidence only**. A matching derived address
+does not prove that an account exists at the requested commitment, that its
+owner or bytes are correct, or that the RPC response is authentic. The helper
+therefore leaves account existence, finalized RPC provenance, account owners,
+account contents, and approval explicitly false. `authBumpMatchesDerivedAuthority`
+only compares the stored bump with the independently derived bump; it does not
+by itself verify an on-chain authority account.
+
+The deterministic pool address is returned as a candidate only. A mismatch is
+not automatically a failure because the pinned Raydium initialize path permits
+a signer-created pool-state account; that exception requires transaction
+signer evidence, which this helper does not fetch or verify.
