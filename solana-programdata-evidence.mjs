@@ -167,7 +167,7 @@ function parseProgramDataAccount(account) {
     throw new Error("ProgramData account is missing or has invalid loader ownership/executable metadata");
   }
   const bytes = decodeCanonicalBase64(account.data[0], MAX_PROGRAM_BYTES + PROGRAMDATA_METADATA_LENGTH);
-  if (bytes.length <= PROGRAMDATA_METADATA_LENGTH || readU32LE(bytes, 0) !== 3) {
+  if (bytes.length <= 13 || readU32LE(bytes, 0) !== 3) {
     throw new Error("ProgramData account has an invalid loader state layout or empty deployed binary");
   }
   const deploymentSlotBig = readU64LE(bytes, 4);
