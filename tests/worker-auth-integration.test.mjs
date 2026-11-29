@@ -568,6 +568,34 @@ test("automation endpoint bounds payloads and rejects unknown or mistyped settin
 });
 
 
+test("Worker migration rejects blank scanned mint entries without changing the paper ledger", async () => {
+  const { env } = makeEnvironment();
+  const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const initial = await (await get("/api/state", env, token)).json();
+  assert.equal(initial.canMigrateLegacy, true);
+
+  for (const mint of ["", "   "]) {
+    const rejected = await put("/api/state", {
+      expectedRevision: initial.revision,
+      balance: 82.5,
+      trades: [],
+      autoEnabled: false,
+      paused: false,
+      scannedMints: [mint]
+    }, env, token);
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).error, /Invalid migration scanned mints/);
+  }
+
+  const unchanged = await (await get("/api/state", env, token)).json();
+  assert.equal(unchanged.balance, 100);
+  assert.deepEqual(unchanged.trades, []);
+  assert.equal(unchanged.revision, initial.revision);
+  assert.equal(unchanged.canMigrateLegacy, true);
+});
+
 test("Worker exposes one-time paper-state migration and rejects stale repeat writes", async () => {
   const { env } = makeEnvironment();
   const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
