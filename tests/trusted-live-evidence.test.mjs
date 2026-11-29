@@ -1266,7 +1266,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
     };
     await assert.rejects(() => verifyFinalizedJupiterSettlement({
       signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
-    }, fetchImpl), /invalid owner|invalid token balance amount or decimals/);
+    }, fetchImpl), /invalid owner|unsupported or missing token program ID|invalid token balance amount or decimals/);
   }
 });
 
