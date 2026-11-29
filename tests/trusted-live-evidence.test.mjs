@@ -1149,14 +1149,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl), /missing required invocation stack height metadata/);
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
-  // The native SOL balance delta includes the 10,000,000-lamport wrapped-SOL
-  // input and 5,000-lamport base fee in this fixture. The verifier does not
-  // yet attest priority fees, rent, tips, or every other native outflow.
-  for (const field of [
-    "costs", "allInCosts", "nativeSolOutflowLamports",
-    "baseFeeLamports", "priorityFeeLamports", "rentLamports",
-    "tipLamports", "totalLamports"
-  ]) {
+  // Expose the finalized base fee and signed fee-payer native delta, but
+  // explicitly do not claim priority-fee, rent, tip, or all-in reconciliation.
+  assert.equal(proof.baseFeeLamports, "5000");
+  assert.equal(proof.feePayerNativeBalanceDeltaLamports, "-10005000");
+  assert.equal(proof.feePayerDeltaExcludingBaseFeeLamports, "-10000000");
+  assert.equal(proof.nativeCostReconciliationComplete, false);
+  assert.equal(proof.allInCostsVerified, false);
+  for (const field of ["priorityFeeLamports", "rentLamports", "tipLamports", "totalLamports"]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
 });
