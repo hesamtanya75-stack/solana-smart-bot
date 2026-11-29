@@ -1289,6 +1289,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   const programIds = new Set();
   let instructionCount = 0;
   let jupiterRouteGroupCount = 0;
+  let stackHeightComplete = true;
   for (const group of groups) {
     if (!group || !Number.isInteger(group.index) ||
         group.index < 0 || group.index >= topLevel.length ||
@@ -1342,6 +1343,15 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       }
       jupiterRouteGroupCount++;
     }
+    const stackHeightFields = group.instructions.map(instruction =>
+      instruction && Object.hasOwn(instruction, "stackHeight")
+    );
+    const groupHasStackHeights = stackHeightFields.every(Boolean);
+    if (stackHeightFields.some(Boolean) && !groupHasStackHeights) {
+      throw new Error("Finalized CPI trace contains incomplete invocation stack metadata");
+    }
+    if (!groupHasStackHeights) stackHeightComplete = false;
+    let previousStackHeight = 1;
     for (const instruction of group.instructions) {
       if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
           instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
@@ -1354,6 +1364,13 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
           (instruction.data !== "" &&
             encodeBase58(decodeBase58(instruction.data)) !== instruction.data)) {
         throw new Error("Finalized CPI trace contains a malformed inner instruction");
+      }
+      if (groupHasStackHeights) {
+        if (!Number.isInteger(instruction.stackHeight) || instruction.stackHeight < 2 ||
+            instruction.stackHeight > 16 || instruction.stackHeight > previousStackHeight + 1) {
+          throw new Error("Finalized CPI trace contains an invalid invocation stack height");
+        }
+        previousStackHeight = instruction.stackHeight;
       }
       const programId = accountKeys[instruction.programIdIndex];
       if (!isCanonicalPublicKey(programId)) {
@@ -1374,7 +1391,8 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     instructionCount,
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
-    jupiterRouteGroupCount
+    jupiterRouteGroupCount,
+    stackHeightComplete
   });
 }
 /**
