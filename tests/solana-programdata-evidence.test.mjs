@@ -128,6 +128,17 @@ test("fetches Program and ProgramData together at one finalized RPC context", as
     createHash("sha256").update(Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])).digest("hex"));
 });
 
+test("immutable ProgramData uses the compact 13-byte Option::None metadata prefix", async () => {
+  const proof = await fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID,
+    expectedUpgradeAuthorityPolicy: "immutable-only"
+  }, mockRpc(fixture()));
+  assert.equal(proof.upgradeAuthority, null);
+  assert.equal(proof.programDataPayloadSha256,
+    createHash("sha256").update(Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])).digest("hex"));
+  assert.equal(proof.binaryIdentityVerified, false);
+});
+
 test("does not claim historical identity binding without a transaction slot", async () => {
   const proof = await fetchFinalizedUpgradeableProgramEvidence({
     programId: PROGRAM_ID
