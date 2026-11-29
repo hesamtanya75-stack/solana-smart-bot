@@ -989,6 +989,39 @@ test("confirmation fails closed when finalized settlement lacks semantic CPI ver
   assert.equal(status.dailySpendUsdCents, 201);
 });
 
+test("confirmation independently enforces every semantic CPI attestation field", async () => {
+  const invalidProofs = [
+    { name: "CPI verification", override: { cpiVerification: false }, signature: "4".repeat(64) },
+    { name: "semantic instruction verification", override: { semanticInstructionVerification: false }, signature: "5".repeat(64) },
+    { name: "route verification label", override: { routeVerification: "unsigned-transaction-structure-only" }, signature: "6".repeat(64) }
+  ];
+  for (const scenario of invalidProofs) {
+    const verifier = async args => ({
+      verified: true, signature: args.signature, inputMint: args.inputMint,
+      inputAmount: args.inputAmount, outputMint: args.outputMint,
+      outputAmount: args.outputAmount, owner: args.expectedOwner,
+      confirmationStatus: "finalized",
+      cpiVerification: true,
+      semanticInstructionVerification: true,
+      routeVerification: "semantically-verified",
+      ...scenario.override
+    });
+    const { coordinator } = makeCoordinator(undefined, verifier);
+    await post(coordinator, "/kill-switch", { enabled: false });
+    await post(coordinator, "/reserve", validReservation());
+    const result = await post(coordinator, "/confirm", {
+      idempotencyKey: "order-key-0001",
+      signature: scenario.signature,
+      outputAmount: "987654"
+    });
+    assert.equal(result.status, 409, scenario.name);
+    assert.match(result.body.error, /lacks semantic CPI verification/, scenario.name);
+    const status = await coordinator.status();
+    assert.equal(status.openPositions, 1, scenario.name);
+    assert.equal(status.dailySpendUsdCents, 201, scenario.name);
+  }
+});
+
 test("confirmation fails closed when finalized settlement has no independently verified all-in costs", async () => {
   const verifier = async args => ({
     verified: true, signature: args.signature, inputMint: args.inputMint,
