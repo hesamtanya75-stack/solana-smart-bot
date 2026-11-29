@@ -19,6 +19,32 @@ function isCanonicalPublicKey(value) {
 }
 
 
+function readDenseStringArray(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
+    return null;
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const length = descriptors.length?.value;
+  if (!Number.isSafeInteger(length) || length < 1 || length > 64) return null;
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.length !== length + 1 ||
+      keys.some(key => key !== "length" &&
+        (typeof key !== "string" || !/^(?:0|[1-9]\\d*)$/.test(key) ||
+         Number(key) >= length))) {
+    return null;
+  }
+  const values = [];
+  for (let index = 0; index < length; index++) {
+    const descriptor = descriptors[String(index)];
+    if (!descriptor || !Object.hasOwn(descriptor, "value") ||
+        descriptor.enumerable !== true) {
+      return null;
+    }
+    values.push(descriptor.value);
+  }
+  return values;
+}
+
 const REQUIRED_STRING_FIELDS = Object.freeze([
   "programId",
   "loaderOwner",
@@ -117,11 +143,14 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 0) {
     reject("deploymentSlot must be a non-negative safe integer");
   }
-  if (!Array.isArray(data.supportedSwapVariants) ||
-      data.supportedSwapVariants.length === 0 ||
-      data.supportedSwapVariants.some(value => typeof value !== "string" || !NON_EMPTY.test(value)) ||
-      new Set(data.supportedSwapVariants).size !== data.supportedSwapVariants.length) {
-    reject("supportedSwapVariants must be a non-empty unique string array");
+  const supportedSwapVariants = readDenseStringArray(data.supportedSwapVariants);
+  if (!supportedSwapVariants ||
+      supportedSwapVariants.some(value => typeof value !== "string" || !NON_EMPTY.test(value)) ||
+      new Set(supportedSwapVariants).size !== supportedSwapVariants.length) {
+    reject("supportedSwapVariants must be a dense, non-empty unique string array");
+  } else {
+    // Keep only a sanitized copy; never retain a caller-owned mutable array.
+    data.supportedSwapVariants = Object.freeze([...supportedSwapVariants]);
   }
   if (data.upgradeAuthorityPolicy !== "immutable-only" &&
       data.upgradeAuthorityPolicy !== "pinned-authority") {
