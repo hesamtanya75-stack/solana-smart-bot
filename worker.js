@@ -1004,12 +1004,15 @@ export default {
               !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0) {
             return json({ error: "Unsupported state fields or revision" }, 400);
           }
-          // Do not let cleanState silently preserve blank entries in the
-          // one-time migration list; reject the whole migration before any write.
+          // Migration lists must contain unique, trimmed Solana-style
+          // public-key strings. cleanState is intentionally permissive for
+          // legacy reads, so validate the entire incoming list before writing.
           if (body.scannedMints !== undefined &&
               (!Array.isArray(body.scannedMints) || body.scannedMints.length > 1000 ||
                body.scannedMints.some(mint =>
-                 typeof mint !== "string" || !mint.trim() || mint.length > 64))) {
+                 typeof mint !== "string" || mint !== mint.trim() ||
+                 !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) ||
+               new Set(body.scannedMints).size !== body.scannedMints.length)) {
             return json({ error: "Invalid migration scanned mints" }, 400);
           }
           let migrationError = null;
