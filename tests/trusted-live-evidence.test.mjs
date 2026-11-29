@@ -1180,6 +1180,11 @@ const v6Expected = {
 
 test("Jupiter V6 exact-in route decoder checks discriminator, amounts, topology and signer roles", () => {
   const decoded = decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), v6Expected);
+  assert.throws(() => decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), {}),
+    /expected quote context is invalid/);
+  assert.throws(() => decodeJupiterV6ExactInInstruction({
+    ...makeV6RouteInstruction(), data: "not-base64!"
+  }, v6Expected), /expected quote context is invalid/);
   assert.equal(decoded.instructionName, "route");
   assert.equal(decoded.inAmount, "1000000");
   assert.equal(decoded.quotedOutAmount, "12345");
