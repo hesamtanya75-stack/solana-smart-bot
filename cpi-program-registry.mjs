@@ -62,7 +62,6 @@ function readDenseStringArray(value) {
 const REQUIRED_STRING_FIELDS = Object.freeze([
   "programId",
   "loaderOwner",
-  "programDataAddress",
   "upgradeAuthorityPolicy",
   "deployedBinarySha256",
   "decoderVersion",
@@ -118,6 +117,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   const allowedFields = new Set([
     ...REQUIRED_STRING_FIELDS,
     "deploymentSlot",
+    "observedAtSlot",
     "upgradeAuthority",
     "supportedSwapVariants",
     "finalizedEvidence",
@@ -163,16 +163,28 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   }
   if (data.loaderOwner === UPGRADEABLE_BPF_LOADER_ID) {
     if (typeof data.programDataAddress !== "string" ||
-        data.programDataAddress === "not-applicable" ||
         !isCanonicalPublicKey(data.programDataAddress)) {
       reject("upgradeable BPF loader requires a canonical ProgramData address");
     }
     if (data.programDataAddress === data.programId) {
       reject("ProgramData address must differ from the program address");
     }
+    if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
+      reject("upgradeable BPF loader requires a positive deploymentSlot");
+    }
+    if (data.observedAtSlot !== undefined &&
+        (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1)) {
+      reject("observedAtSlot must be a positive safe integer when supplied");
+    }
   } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(data.loaderOwner)) {
-    if (data.programDataAddress !== "not-applicable") {
-      reject("non-upgradeable BPF loader must use not-applicable ProgramData");
+    if (data.programDataAddress !== null) {
+      reject("non-upgradeable BPF loader must use a null ProgramData address");
+    }
+    if (data.deploymentSlot !== null) {
+      reject("non-upgradeable BPF loader must not claim a deploymentSlot");
+    }
+    if (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1) {
+      reject("non-upgradeable BPF loader requires a positive observedAtSlot");
     }
     if (data.upgradeAuthorityPolicy !== "immutable-only") {
       reject("non-upgradeable BPF loader requires immutable-only policy");
@@ -185,9 +197,6 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     reject("deployedBinarySha256 must be a lowercase SHA-256 hex digest");
   }
 
-  if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
-    reject("deploymentSlot must be a positive safe integer");
-  }
   const supportedSwapVariants = readDenseStringArray(data.supportedSwapVariants);
   if (!supportedSwapVariants ||
       supportedSwapVariants.some(value =>
