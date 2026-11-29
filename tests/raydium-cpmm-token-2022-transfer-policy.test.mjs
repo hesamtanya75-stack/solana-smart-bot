@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { classifyRaydiumCpmmToken2022TransferPath } from "../raydium-cpmm-token-2022-transfer-policy.mjs";
+
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+function input(overrides = {}) {
+  return {
+    tokenProgramId: TOKEN_2022_PROGRAM_ID,
+    extensionTypes: [],
+    defaultAccountState: null,
+    pausableState: null,
+    ...overrides
+  };
+}
+
+test("classifies a Token-2022 mint with no transfer blockers as structurally compatible only", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input());
+  assert.equal(result.status, "raydium-token-2022-transfer-path-compatible-unverified");
+  assert.equal(result.transferPathStructurallyCompatible, true);
+  assert.deepEqual(result.blockers, []);
+  assert.equal(result.approved, false);
+});
+
+test("recognizes TransferFeeConfig as handled by Raydium while leaving fee semantics unverified", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [1]
+  }));
+  assert.equal(result.transferFeeConfigPresent, true);
+  assert.equal(result.transferFeeHandledByRaydium, true);
+  assert.equal(result.transferFeeEpochAndPayloadSemanticsVerified, false);
+  assert.equal(result.transferPathStructurallyCompatible, true);
+  assert.equal(result.approved, false);
+});
+
+test("fails closed for TransferHook because Raydium does not forward hook extra accounts", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [14]
+  }));
+  assert.equal(result.transferHookPresent, true);
+  assert.equal(result.transferHookExtraAccountsForwarded, false);
+  assert.deepEqual(result.blockers, ["transfer-hook-extra-accounts-not-forwarded"]);
+  assert.equal(result.transferPathStructurallyCompatible, false);
+  assert.equal(result.supportMintAssociatedDoesNotOverrideTransferBlockers, true);
+});
+
+test("fails closed for NonTransferable even if a protocol admission exception exists elsewhere", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [9]
+  }));
+  assert.equal(result.nonTransferable, true);
+  assert.ok(result.blockers.includes("non-transferable-mint-cannot-swap"));
+  assert.equal(result.approved, false);
+});
+
+test("requires default account state to be proven Initialized", () => {
+  const unknown = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [6]
+  }));
+  assert.deepEqual(unknown.blockers, ["default-account-state-not-proven-initialized"]);
+
+  const frozen = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [6],
+    defaultAccountState: "frozen"
+  }));
+  assert.equal(frozen.transferPathStructurallyCompatible, false);
+
+  const initialized = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [6],
+    defaultAccountState: "initialized"
+  }));
+  assert.equal(initialized.transferPathStructurallyCompatible, true);
+});
+
+test("requires Pausable mint to be proven unpaused", () => {
+  const unknown = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [26]
+  }));
+  assert.deepEqual(unknown.blockers, ["pausable-mint-not-proven-unpaused"]);
+
+  const paused = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [26],
+    pausableState: "paused"
+  }));
+  assert.equal(paused.transferPathStructurallyCompatible, false);
+
+  const unpaused = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [26],
+    pausableState: "unpaused"
+  }));
+  assert.equal(unpaused.transferPathStructurallyCompatible, true);
+});
+
+test("combines independent blockers and rejects invalid extension IDs", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [6, 9, 14, 26]
+  }));
+  assert.deepEqual(result.blockers, [
+    "transfer-hook-extra-accounts-not-forwarded",
+    "non-transferable-mint-cannot-swap",
+    "default-account-state-not-proven-initialized",
+    "pausable-mint-not-proven-unpaused"
+  ]);
+
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [14, 14] })),
+    /must not contain duplicates/
+  );
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [2] })),
+    /unknown or invalid for Mint data/
+  );
+});
+
+test("classifies classic SPL Token separately and rejects unsupported programs", () => {
+  const classic = classifyRaydiumCpmmToken2022TransferPath(input({
+    tokenProgramId: TOKEN_PROGRAM_ID
+  }));
+  assert.equal(classic.transferPathStructurallyCompatible, true);
+  assert.equal(classic.transferHookExtraAccountsForwarded, false);
+  assert.equal(classic.approved, false);
+
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({
+      tokenProgramId: "11111111111111111111111111111111"
+    })),
+    /supported SPL Token program/
+  );
+});
