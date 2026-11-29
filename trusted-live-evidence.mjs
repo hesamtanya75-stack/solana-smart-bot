@@ -1260,8 +1260,8 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
           !Array.isArray(table.writableIndexes) ||
           !Array.isArray(table.readonlyIndexes) ||
           table.writableIndexes.length + table.readonlyIndexes.length === 0 ||
-          !table.writableIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
-          !table.readonlyIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          !Array.from(table.writableIndexes).every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          !Array.from(table.readonlyIndexes).every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
           new Set([...table.writableIndexes, ...table.readonlyIndexes]).size !==
             table.writableIndexes.length + table.readonlyIndexes.length) {
         throw new Error("Finalized transaction contains malformed address lookup descriptors");
