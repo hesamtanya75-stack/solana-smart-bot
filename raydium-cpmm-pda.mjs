@@ -123,6 +123,19 @@ function comparePublicKeys(left, right, leftName, rightName) {
   return 0;
 }
 
+
+/**
+ * Computes a Solana program address for a supplied seed list. This low-level
+ * primitive is exported so its output can be checked against independent
+ * Solana SDK golden vectors; application callers should prefer the
+ * Raydium-specific evidence function below.
+ */
+export async function createSolanaProgramAddress(seeds, programId) {
+  const programIdBytes = decodeBase58(programId, "programId");
+  const address = await createProgramAddress(seeds, programIdBytes);
+  return encodeBase58(address);
+}
+
 /**
  * Derives Raydium CP-Swap PDAs from the pinned upstream seed recipes.
  *
