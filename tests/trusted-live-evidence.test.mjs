@@ -952,6 +952,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             signatures: [signature],
             message: {
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              addressTableLookups: [{
+                accountKey: "AddressLookupTab1e1111111111111111111111111",
+                writableIndexes: [],
+                readonlyIndexes: [0]
+              }],
               instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
             }
           },
@@ -1010,6 +1015,40 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   ]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
+});
+
+test("settlement proof rejects missing loaded address metadata for versioned CPI keys", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(10));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 132,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: [],
+              readonlyIndexes: [0]
+            }],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /missing loaded address metadata/);
 });
 
 test("settlement proof rejects duplicate finalized static and ALT account keys", async () => {
