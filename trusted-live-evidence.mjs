@@ -383,9 +383,14 @@ function validateJupiterV6RouteAccounts(instruction, name, expected) {
  */
 export function decodeJupiterV6ExactInInstruction(instruction, expected = {}) {
   if (!instruction || instruction.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" ||
-      typeof instruction.data !== "string" ||
+      typeof instruction.data !== "string" || instruction.data.length > 16384 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(instruction.data) ||
-      !Array.isArray(instruction.accounts) ||
+      !Array.isArray(instruction.accounts) || instruction.accounts.length > 256 ||
+      !Array.from(instruction.accounts).every(account =>
+        account && typeof account === "object" &&
+        isCanonicalPublicKey(account.pubkey) &&
+        typeof account.isSigner === "boolean" &&
+        typeof account.isWritable === "boolean") ||
       !isCanonicalPublicKey(expected.inputMint) ||
       !isCanonicalPublicKey(expected.outputMint) ||
       !isCanonicalPublicKey(expected.taker) ||
@@ -867,20 +872,27 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
     }
     const result = payload.result;
     const rows = result?.token_accounts;
-    if (!Array.isArray(rows)) throw new Error("Alchemy holder page has an invalid response shape");
-    if (Array.isArray(result.errors) && result.errors.length > 0) {
-      throw new Error("Alchemy holder page reported indexing errors");
+    if (!Array.isArray(rows) || rows.length > limit) {
+      throw new Error("Alchemy holder page has an invalid response shape");
+    }
+    if (result.errors !== undefined &&
+        (!Array.isArray(result.errors) || result.errors.length > 0)) {
+      throw new Error("Alchemy holder page reported invalid or non-empty indexing errors");
     }
     for (const row of rows) {
-      const rawAmount = String(row.amount);
-      const accountAddress = row.address || row.pubkey;
-      if (row.mint !== mint || typeof row.owner !== "string" ||
-          typeof accountAddress !== "string" || accountAddress.length < 32 ||
-          seenAccounts.has(accountAddress) || !/^\d+$/.test(rawAmount) || BigInt(rawAmount) <= 0n) {
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        throw new Error("Alchemy holder page contains a malformed token-account row");
+      }
+      const rawAmount = row.amount;
+      const accountAddress = row.address ?? row.pubkey;
+      if (row.mint !== mint || !isCanonicalPublicKey(row.owner) ||
+          !isCanonicalPublicKey(accountAddress) || seenAccounts.has(accountAddress) ||
+          !isU64DecimalString(rawAmount) || BigInt(rawAmount) <= 0n) {
         throw new Error("Alchemy holder page contains incomplete, duplicate, or mismatched account data");
       }
       seenAccounts.add(accountAddress);
-      accounts.push({ address: accountAddress, owner: row.owner, amount: BigInt(rawAmount) });    }
+      accounts.push({ address: accountAddress, owner: row.owner, amount: BigInt(rawAmount) });
+    }
     if (rows.length < limit) {
       if (accounts.length === 0) throw new Error("No positive-balance token accounts were found");
       return accounts;
@@ -984,9 +996,11 @@ export async function resolveJupiterAddressLookupTables(lookups, fetchImpl = fet
   const resolved = [];
   for (let i = 0; i < lookups.length; i++) {
     const account = accounts[i];
-    if (!account || account.owner !== ADDRESS_LOOKUP_TABLE_PROGRAM_ID ||
-        !Array.isArray(account.data) || typeof account.data[0] !== "string" ||
-        account.data[1] !== "base64") {
+    if (!account || typeof account !== "object" || Array.isArray(account) ||
+        account.owner !== ADDRESS_LOOKUP_TABLE_PROGRAM_ID || account.executable !== false ||
+        !Number.isSafeInteger(account.lamports) || account.lamports <= 0 ||
+        !Array.isArray(account.data) || account.data.length !== 2 ||
+        typeof account.data[0] !== "string" || account.data[1] !== "base64") {
       throw new Error("Address lookup table is missing, malformed, or owned by an unexpected program");
     }
     // Bound encoded account data before base64 decoding to cap RPC-controlled memory use.
@@ -994,7 +1008,11 @@ export async function resolveJupiterAddressLookupTables(lookups, fetchImpl = fet
     if (account.data[0].length > maxLookupTableBase64Length) {
       throw new Error("Address lookup table account data exceeds the maximum encoded size");
     }
-    const data = Uint8Array.from(atob(account.data[0]), char => char.charCodeAt(0));
+    const decodedLookupData = atob(account.data[0]);
+    if (btoa(decodedLookupData) !== account.data[0]) {
+      throw new Error("Address lookup table account data is not canonical base64");
+    }
+    const data = Uint8Array.from(decodedLookupData, char => char.charCodeAt(0));
     if (data.length < 56 || (data.length - 56) % 32 !== 0 ||
         data.length > 56 + 256 * 32) {
       throw new Error("Address lookup table account data length is invalid");
@@ -1246,6 +1264,10 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
       resolvedLoaded.writable.length + resolvedLoaded.readonly.length + staticAddresses.length > 256) {
     throw new Error("Finalized transaction loaded address metadata is malformed");
   }
+  if (!hasLookups &&
+      (resolvedLoaded.writable.length !== 0 || resolvedLoaded.readonly.length !== 0)) {
+    throw new Error("Finalized transaction reports loaded addresses without lookup descriptors");
+  }
   if (hasLookups) {
     const seenLookupTables = new Set();
     let expectedWritable = 0;
@@ -1256,8 +1278,8 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
           !Array.isArray(table.writableIndexes) ||
           !Array.isArray(table.readonlyIndexes) ||
           table.writableIndexes.length + table.readonlyIndexes.length === 0 ||
-          !table.writableIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
-          !table.readonlyIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          !Array.from(table.writableIndexes).every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          !Array.from(table.readonlyIndexes).every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
           new Set([...table.writableIndexes, ...table.readonlyIndexes]).size !==
             table.writableIndexes.length + table.readonlyIndexes.length) {
         throw new Error("Finalized transaction contains malformed address lookup descriptors");
@@ -1287,6 +1309,25 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   }
   const seenOuterIndexes = new Set();
   const programIds = new Set();
+  // Validate every compiled outer instruction before identifying the Jupiter
+  // route. Otherwise a malformed extra instruction could evade route counting.
+  for (const instruction of topLevel) {
+    if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
+        instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
+        !Array.isArray(instruction.accounts) || instruction.accounts.length > 256 ||
+        !instruction.accounts.every(index =>
+          Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
+        typeof instruction.data !== "string" || instruction.data.length > 16384 ||
+        !/^(?:[1-9A-HJ-NP-Za-km-z]+)$/.test(instruction.data) ||
+        encodeBase58(decodeBase58(instruction.data)) !== instruction.data) {
+      throw new Error("Finalized transaction contains a malformed outer instruction");
+    }
+  }
+  const jupiterOuterIndexes = topLevel.flatMap((instruction, index) =>
+    accountKeys[instruction.programIdIndex] === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+      ? [index]
+      : []
+  );
   let instructionCount = 0;
   let jupiterRouteGroupCount = 0;
   for (const group of groups) {
@@ -1342,6 +1383,17 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       }
       jupiterRouteGroupCount++;
     }
+    const stackHeightFields = group.instructions.map(instruction =>
+      instruction && Object.hasOwn(instruction, "stackHeight")
+    );
+    const groupHasStackHeights = stackHeightFields.every(Boolean);
+    if (stackHeightFields.some(Boolean) && !groupHasStackHeights) {
+      throw new Error("Finalized CPI trace contains incomplete invocation stack metadata");
+    }
+    if (!groupHasStackHeights) {
+      throw new Error("Finalized CPI trace is missing required invocation stack height metadata");
+    }
+    let previousStackHeight = 1;
     for (const instruction of group.instructions) {
       if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
           instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
@@ -1355,6 +1407,13 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
             encodeBase58(decodeBase58(instruction.data)) !== instruction.data)) {
         throw new Error("Finalized CPI trace contains a malformed inner instruction");
       }
+      if (groupHasStackHeights) {
+        if (!Number.isInteger(instruction.stackHeight) || instruction.stackHeight < 2 ||
+            instruction.stackHeight > 16 || instruction.stackHeight > previousStackHeight + 1) {
+          throw new Error("Finalized CPI trace contains an invalid invocation stack height");
+        }
+        previousStackHeight = instruction.stackHeight;
+      }
       const programId = accountKeys[instruction.programIdIndex];
       if (!isCanonicalPublicKey(programId)) {
         throw new Error("Finalized CPI trace references an invalid program account");
@@ -1366,8 +1425,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       }
     }
   }
-  if (jupiterRouteGroupCount !== 1) {
-    throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation");
+  if (jupiterOuterIndexes.length !== 1 || jupiterRouteGroupCount !== 1 ||
+      !seenOuterIndexes.has(jupiterOuterIndexes[0])) {
+    throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation with its complete inner-instruction group");
   }
   return Object.freeze({
     observed: true,
@@ -1433,6 +1493,13 @@ export async function verifyFinalizedJupiterSettlement({
   if (meta.preBalances.length !== keyStrings.length || meta.postBalances.length !== keyStrings.length) {
     throw new Error("Finalized transaction native balance arrays do not match the resolved account-key layout");
   }
+  // JSON-RPC lamport balances are represented as JavaScript numbers. Reject
+  // negative, fractional, non-finite, or unsafe integers rather than allowing
+  // precision loss to contaminate any later native-outflow accounting.
+  if (![...meta.preBalances, ...meta.postBalances].every(balance =>
+    Number.isSafeInteger(balance) && balance >= 0)) {
+    throw new Error("Finalized transaction contains an invalid or unsafe native lamport balance");
+  }
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
@@ -1462,6 +1529,15 @@ export async function verifyFinalizedJupiterSettlement({
     throw new Error("Finalized input token balance delta does not match the reserved amount");
   }
 
+  // Report only transaction facts that the finalized RPC response proves.
+  // The fee-payer delta is signed: rent refunds or incoming SOL can offset
+  // debits. It is not an all-in swap cost and must not be used as one.
+  const feePayerNativeDeltaLamports =
+    BigInt(meta.postBalances[ownerIndex]) - BigInt(meta.preBalances[ownerIndex]);
+  const baseFeeLamports = BigInt(meta.fee);
+  const feePayerDeltaExcludingBaseFeeLamports =
+    feePayerNativeDeltaLamports + baseFeeLamports;
+
   return Object.freeze({
     verified: true,
     signature,
@@ -1472,6 +1548,11 @@ export async function verifyFinalizedJupiterSettlement({
     outputMint,
     outputAmount,
     owner: expectedOwner,
+    baseFeeLamports: baseFeeLamports.toString(),
+    feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
+    feePayerDeltaExcludingBaseFeeLamports: feePayerDeltaExcludingBaseFeeLamports.toString(),
+    nativeCostReconciliationComplete: false,
+    allInCostsVerified: false,
     cpiTrace,
     // Structural trace presence is not semantic CPI verification.
     cpiVerification: false,

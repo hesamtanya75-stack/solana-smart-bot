@@ -66,6 +66,7 @@
 - `verifyFinalizedJupiterSettlement()` verifies finalized status, requires the requested signature to be the first transaction signature (the pinned bot fee payer), checks the fee-payer account key, and verifies owner-scoped SPL token balance deltas.
 - Settlement request `inputAmount` and `outputAmount` must each be canonical positive decimal strings bounded to SPL `u64` (`1` through `18446744073709551615`). Zero, leading-zero forms, overflow, and oversized strings are rejected before any RPC request.
 - Every transaction token-balance row must first contain a canonical mint so malformed rows cannot be silently omitted from mint filtering. For rows matching the requested mint, it requires a canonical owner public key, an explicit supported SPL Token or Token-2022 `programId`, canonical decimal-string amount bounded to the SPL token `u64` range (including zero), integer decimals in the 0–255 range, and an integer `accountIndex` in the byte range (0–255) strictly below the resolved transaction account-key count. Every token-balance row must have a valid account index, and duplicate indexes are rejected across the entire pre- or post-balance snapshot—even when conflicting rows claim different mints—before mint filtering or owner-scoped totals are accumulated. Rows for the same mint must also agree on decimals within each snapshot and across pre/post snapshots when both sides contain rows. Missing/malformed owner, program, or amount metadata can no longer be silently skipped. **Remaining gap:** the RPC-reported program ID and owner are still transaction metadata, not an independently verified historical account-state proof of token-account program ownership/authority at the transaction slot; no current-state account lookup is accepted as a substitute for historical proof. Rows for distinct account indexes are still aggregated for owners with multiple token accounts. It checks the transaction metadata fee exists, but the returned proof does not include a verified cost breakdown.
+- Coordinator confirmation now independently requires all three settlement attestations: `cpiVerification === true`, `semanticInstructionVerification === true`, and `routeVerification === "semantically-verified"`, in addition to matching finalized signature/owner/mint/amount fields. Missing or downgraded values reject confirmation and retain the open reservation; tests exercise each attestation independently. The current finalized settlement verifier deliberately returns both verification flags as `false`, so this gate remains closed until reviewed DEX/CPI semantic evidence is implemented.
 - The coordinator requires exact independently verified values for compute-unit price/limit, priority fee, base fee, tip, rent, other outflows, total fees, and total lamports.
 - Therefore production settlement confirmation remains blocked. Unit-test helpers that synthesize costs must not be treated as production evidence.
 
@@ -90,3 +91,145 @@
 - Do not enable Mainnet signing, submission, or trading.
 - Do not mutate/delete Cloudflare namespaces, KV, Durable Objects, secrets, or live state.
 - Do not run funded Devnet lifecycle without explicit, separately scoped authorization.
+
+## Follow-up review — CPI program identity boundary (2026-11-29)
+
+Reviewed the exact pinned Jupiter V6 IDL source at
+`jup-ag/instruction-parser` commit
+`e6f77951377847c579112e6a16d8c17c5c092485` and compared it with
+`trusted-live-evidence.mjs` at the PR #79 baseline
+`2bf43b5ac2e7dccfa7579f06d205fcf30c53dcf1`.
+
+### Confirmed boundary
+
+- The local `skipV6SwapVariant()` decoder validates the payload shape for a bounded set of V6 swap enum variants. It does not map a decoded swap enum to an independently trusted DEX program ID.
+- `inspectFinalizedInnerInstructions()` validates CPI instruction index/data shape and collects a sorted set of observed inner `programIds`. It does not associate each CPI invocation with a specific Jupiter route-plan step or prove that the observed program is the expected program for that swap variant.
+- The V6 IDL defines the `Swap` enum and its variants, but that enum alone is not a trust registry for deployed DEX program IDs, deployed bytecode, pool ownership, or account privileges.
+- The finalized trace currently requires one supported Jupiter parent route and checks its amounts/topology, but it does not decode every inner instruction's value-moving semantics or verify a complete invocation tree.
+- Therefore neither an observed CPI program ID nor a Jupiter swap enum may be promoted to trusted DEX identity by itself.
+
+### Registry admission requirements
+
+A DEX program entry must remain rejected unless a reviewed, versioned evidence record binds all of the following:
+
+1. Canonical program public key and expected loader owner.
+2. ProgramData address (where applicable), deployment slot, and executable account state at a finalized context.
+3. Upgrade authority status and an explicit policy for upgradeable programs; unknown or changed authority rejects.
+4. Reviewed deployed program binary hash and independently reproducible/verified-build evidence where available. A source/IDL hash alone is not a deployed-binary identity proof.
+5. Exact supported Jupiter swap enum variants and a reviewed mapping from each variant to the expected CPI program identity.
+6. Pool account owner/program relationship and the required account roles, signer/writable privileges, authorities, mints, and destinations.
+7. A reviewed decoder version and negative fixtures for unknown programs, changed binaries, altered pools, account substitution, aliasing, and privilege escalation.
+
+No production DEX entries are approved by this review. Provider labels, route-plan labels, `ammKey`, and observed CPI program IDs are descriptive inputs only, not trust roots.
+
+### Required implementation sequence
+
+- First add a pure, fail-closed registry contract and tests with an empty approved registry. Unknown, missing, duplicate, stale, or incomplete evidence must reject.
+- Add program/ProgramData evidence acquisition as a separate read-only component; never silently fall back to current account state when finalized historical evidence is required.
+- Add variant-to-program and route-step-to-inner-invocation binding only after each mapping is independently reviewed.
+- Add pool/account ownership and privilege verification before allowing any registry entry to become approved.
+- Keep `cpiVerification=false`, `semanticInstructionVerification=false`, reservation blocked, and signing/submission disabled until the complete chain is proven.
+
+This is a documentation-only security boundary update. It does not approve any DEX, change runtime behavior, enable execution, or claim CPI verification is complete.
+
+### Pure registry contract added on PR #83
+
+- Added `cpi-program-registry.mjs` with a pure evidence-shape evaluator. It rejects missing/malformed identity, loader, ProgramData, deployment slot, binary hash, swap-variant mapping, finalized-evidence, pool-ownership, account-privilege, and review fields.
+- A structurally complete record returns `evidence-complete-unapproved`; it can never set `approved`, `cpiVerification`, or `semanticInstructionVerification` to true.
+- `APPROVED_CPI_PROGRAM_REGISTRY` is intentionally empty. No production DEX has been approved.
+- Added isolated unit tests for empty registry, malformed entries, missing review evidence, invalid upgrade policy, duplicate variants, upgrade-authority policy, and Base58 addresses that must decode to exactly 32 bytes.
+- This module is not wired into transaction parsing, settlement, coordinator, reservation, signing, or submission. It is a guardrail contract only, not proof of on-chain program/pool state.
+- Public-key shape validation decodes Base58 and requires exactly 32 bytes; regex length alone is not treated as address validation.
+- Exact-head CI for the current PR #83 head must pass before this code is considered validated.
+
+### Finalized CPI invocation stack metadata — PR #83 follow-up
+
+- The finalized inner-instruction trace now checks Solana `stackHeight` metadata when the RPC response supplies it. A group with a mixture of present and missing stack heights is rejected; supplied heights must be integers from 2 through 16, and the first observed CPI must be at depth 2 with no subsequent jump deeper by more than one level.
+- Every inner-instruction group must supply `stackHeight` on every instruction. A group with all heights absent or a mixture of present/missing heights is rejected. Heights must be integers from 2 through 16, the first observed CPI must be at depth 2, and no subsequent instruction may jump deeper by more than one level. Therefore a returned trace has complete stack-height metadata; this flag is a structural assertion, not cryptographic evidence.
+- This is a consistency check over RPC-reported depth values, not cryptographic evidence and not a complete reconstruction of every invocation edge. It does not bind individual Jupiter route-plan steps to DEX CPI calls, authenticate deployed DEX binaries, establish pool ownership, or verify all account privileges and value-moving effects. The CPI and semantic verification flags therefore remain false.
+- Tests cover a valid nested depth sequence and reject a depth jump from 2 to 4. This change does not enable signing, submission, reservations, funded Devnet activity, or Mainnet trading.
+
+### Finalized native lamport balance input validation — PR #83 follow-up
+
+- Settlement verification now rejects any native pre/post balance entry that is negative, fractional, non-finite, or outside JavaScript's safe-integer range. The RPC JSON numeric representation must be exact before it can be used by future native SOL outflow and fee reconciliation logic.
+- Regression tests cover both a negative balance and a value above `Number.MAX_SAFE_INTEGER`. Existing settlement checks still validate that both arrays exactly match the resolved static + address-lookup account-key count.
+- This closes an input-integrity gap only. Native SOL outflow attribution, rent/tip/priority-fee decomposition, and full economic reconciliation remain unimplemented; CPI and semantic verification remain false.
+
+### CPI registry nested-array hardening — PR #83 follow-up
+
+- The evidence evaluator now inspects the supported swap-variant list through own property descriptors and builds a sanitized snapshot. Sparse arrays, accessor-backed elements, array subclasses, and extra own properties reject without invoking untrusted getters.
+- Variant arrays are bounded to 64 entries and must contain unique, non-empty strings. This is evidence-input hardening only; the approved production registry remains empty and all CPI/semantic verification flags remain false.
+
+
+### Finalized ALT descriptor and Jupiter route-decoder input hardening — PR #83 follow-up
+
+- Finalized transaction account-key resolution rejects loaded writable/readonly addresses when the message has no lookup-table descriptors. When descriptors exist, lookup-table identities must be unique, index arrays must be dense and contain only integer indexes in the byte range, descriptor counts must match the RPC-loaded writable/readonly arrays, and the final static + loaded key list must contain only canonical, unique public keys.
+- Regression tests exercise orphaned loaded addresses and sparse writable/readonly lookup-index arrays. This is metadata-shape validation; it does not independently fetch or authenticate the lookup-table account state for a historical transaction.
+- The exported Jupiter V6 exact-in route decoder now bounds instruction data to 16,384 base64 characters and account metadata to 256 entries. It rejects sparse account arrays, non-canonical account public keys, and non-boolean signer/writable flags before route account-role checks.
+- Regression tests cover invalid account addresses, sparse account arrays, and oversized decoder input.
+- These changes harden untrusted RPC/decoder input only. They do not map swap variants to trusted deployed DEX programs, prove CPI value-flow semantics, verify pool ownership or binary identity, or change the fail-closed reservation/signing/submission boundary. `cpiVerification` and `semanticInstructionVerification` remain false; the production DEX registry remains empty.
+
+
+### Coordinator fail-closed gate audit — 2026-11-29
+
+Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the finalized CPI/ALT input-hardening changes.
+
+- Reservation requires trusted server-fetched risk evidence for the exact output mint, every expected risk check to be true, and an explicit `sellRoute.semanticInstructionVerification === true` plus `routeVerification === "semantically-verified"` attestation. The current trusted evidence implementation does not provide that completed semantic attestation, so reservation remains blocked.
+- Reservation also requires fresh quote/risk timestamps, a reviewed priority-fee cap, internally supplied compute-budget/all-in cost evidence, and the configured per-trade, daily-spend, and open-position limits. Browser-supplied quote/risk/cost claims are not used as authority.
+- Confirmation requires a finalized settlement proof bound to the reserved mints, amounts, owner, and signature, plus an independently verified all-in fee/outflow breakdown matching the reservation. The current finalized settlement verifier deliberately returns no cost breakdown and keeps CPI/semantic flags false, so confirmation cannot pass this complete gate yet.
+- Failure and close transitions explicitly remain disabled because independent non-submission/exit proofs are not implemented. The coordinator does not build, sign, or submit transactions.
+- This was a code-review/documentation update only. It does not change coordinator behavior, authorize a reservation, enable execution, approve a DEX, or make the bot live-ready.
+
+
+### CPI registry loader and ProgramData consistency — PR #83 follow-up
+
+- The pure evidence evaluator now recognizes only the documented BPF Loader v1, BPF Loader v2, and BPF Upgradeable Loader owner IDs. Unknown loader owners reject.
+- Upgradeable-loader evidence must provide a canonical ProgramData address distinct from the Program account address. The ProgramData address cannot be replaced with the `not-applicable` sentinel.
+- Legacy non-upgradeable BPF loader evidence must use `not-applicable` for ProgramData and `immutable-only` upgrade policy. It rejects pinned-authority claims and any ProgramData address.
+- Regression tests cover loader/ProgramData mismatches, unknown loader IDs, and Program/ProgramData address aliasing.
+- A separate read-only `solana-programdata-evidence.mjs` component now derives the canonical upgradeable-loader ProgramData PDA from the Program ID, fetches Program and ProgramData together with `getMultipleAccounts` at `finalized`, validates loader ownership/executable flags and both loader state tags, checks the embedded ProgramData pointer, deployment slot, and optional pinned upgrade-authority policy, and returns a bounded SHA-256 digest of the post-metadata ProgramData payload. The ProgramData parser preserves the loader's fixed 45-byte metadata offset for both `None` and `Some` upgrade-authority states; the 32-byte authority region remains reserved when the option is `None`. This digest is explicitly **not** a deployed ELF identity/reproducible-build proof (`binaryIdentityVerified: false`); current finalized account data is not a substitute for historical state proofs beyond the deployment-slot guard. RPC evidence is read-only. No registry entry is approved; CPI/semantic verification, reservations, signing, and submission remain disabled.
+
+
+### Finalized ALT and ProgramData account metadata hardening — PR #83 follow-up
+
+- The finalized ALT resolver now requires each lookup-table RPC account to be a non-executable account with a positive safe-integer lamport balance, the expected ALT program owner, and exactly the two-element base64 data tuple. Executable, zero/invalid-balance, and extra-field account records reject before decoding.
+- Regression tests cover executable ALT accounts, invalid lamport metadata, and malformed data tuple length.
+- The ProgramData parser also rejects nonzero reserved authority bytes when the upgrade-authority option is `None`, with a dedicated negative fixture.
+- These are RPC account-input integrity checks only. They do not establish historical ALT state, authenticate DEX binaries, prove pool ownership, or verify CPI semantics. CPI/semantic flags remain false; no DEX registry entry is approved, and signing/submission remain disabled.
+
+
+### Bounded finalized native-fee evidence — PR #83 follow-up
+
+- The finalized settlement verifier now exposes the exact RPC-reported base transaction fee and the signed native lamport balance delta for the pinned fee payer, using integer-safe balance inputs. It also reports the fee-payer delta after adding back the base fee; this is a diagnostic decomposition, not an attribution of rent, priority fees, tips, or swap value flows.
+- The verifier explicitly returns `nativeCostReconciliationComplete: false` and `allInCostsVerified: false`. It does not infer priority fees, rent, tips, or total native outflow from the fee-payer balance delta.
+- Regression tests assert the base fee and signed delta values and ensure the incomplete-reconciliation flags remain false. The coordinator's existing all-in cost and semantic-CPI gates remain closed; this evidence does not authorize settlement, signing, submission, or trading.
+
+
+### Explicit all-in cost attestation at settlement — PR #83 follow-up
+
+- The coordinator confirmation gate now requires both `nativeCostReconciliationComplete === true` and `allInCostsVerified === true` from the independent finalized-transaction verifier before it will compare and accept the detailed fee/outflow fields reserved earlier.
+- A verifier that merely supplies a cost-shaped object, but does not explicitly attest complete native-cost reconciliation, is rejected. Regression coverage proves that a matching-looking breakdown with both attestations false cannot confirm a reservation.
+- The production settlement verifier currently returns both attestations as false, so this additional gate preserves fail-closed behavior. Test-only fixtures explicitly mark their synthetic verifier output as complete where a positive coordinator path is being exercised; this is not production evidence.
+
+### Independent native-cost attestation regression coverage — PR #83 follow-up
+
+- Confirmation tests now exercise each required settlement attestation independently: a false `nativeCostReconciliationComplete` is rejected even when `allInCostsVerified` is true, and a false `allInCostsVerified` is rejected even when `nativeCostReconciliationComplete` is true.
+- Both negative cases use a matching-looking synthetic cost breakdown and assert that confirmation returns a conflict while the reservation remains pending/open and continues to count against spend and position limits.
+- These are test-fixture assertions of the coordinator's fail-closed contract only. The production finalized verifier still returns both flags as false; no all-in native-cost proof or live execution capability is claimed.
+
+### Positive ProgramData deployment-slot evidence — PR #83 follow-up
+
+- The CPI registry evidence-shape validator now rejects deployment slot zero. The finalized Upgradeable Loader ProgramData reader already requires a positive deployment slot, so the registry boundary now matches the on-chain evidence parser instead of accepting an impossible zero-slot claim as evidence-complete.
+- Regression coverage includes zero, negative, and unsafe-integer deployment slots. This remains evidence-shape validation only: no registry entry is approved and CPI/semantic verification remains false.
+
+### Jupiter V6 swap-enum decoder snapshot regression — PR #83 follow-up
+
+- The Jupiter V6 route decoder's swap-enum ordinals and variant payload lengths are regression-tested against the pinned public IDL snapshot at [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/blob/e6f77951377847c579112e6a16d8c17c5c092485/src/idl/jupiter.ts).
+- The regression exercises all 62 enum ordinals (0–61), including parameterized variants and the WhirlpoolSwapV2 remaining-account option, and verifies that ordinal 62 is rejected.
+- This pins instruction-byte parsing to a reproducible IDL snapshot. Additional malformed-payload regression cases reject invalid boolean and side enums, invalid WhirlpoolSwapV2 option tags, oversized remaining-account slice counts, zero-length slices, and malformed slice account types.
+- This does not map a swap enum to a trusted deployed DEX program, verify pool ownership or account privileges, establish binary identity, or prove CPI value-flow semantics. CPI and semantic verification remain false.
+
+### Jupiter route-plan AMM metadata trust boundary — PR #83 follow-up
+
+- A regression test supplies a syntactically valid `ammKey` and provider label in the Jupiter `/build` route plan. The parser retains the AMM key only as untrusted route metadata and discards the provider label; the result remains `build-envelope-only`, with `semanticInstructionVerification: false` and no CPI-verification approval claim.
+- Provider-supplied AMM keys and labels are not proof of the invoked executable program, its deployed binary identity, or the pool account owner. They must not populate or approve the CPI registry. The production registry remains empty.

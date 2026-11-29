@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+const publicKey = byte => encodeBase58(new Uint8Array(32).fill(byte));
 function decodeBase58(value) {
   let number = 0n;
   for (const char of value) number = number * 58n +
@@ -344,7 +345,7 @@ test("ALT resolver rejects more than 256 aggregate loaded addresses", async () =
     data.writeBigUInt64LE(90n, 12);
     data[20] = 129;
     for (let i = 0; i < 129; i++) data.fill(start + i, 56 + i * 32, 56 + (i + 1) * 32);
-    return { owner: "AddressLookupTab1e1111111111111111111111111", data: [data.toString("base64"), "base64"] };
+    return { owner: "AddressLookupTab1e1111111111111111111111111", executable: false, lamports: 1, data: [data.toString("base64"), "base64"] };
   };
   await assert.rejects(resolveJupiterAddressLookupTables(tableKeys.map(accountKey => ({
     accountKey,
@@ -418,6 +419,23 @@ test("ALT resolver rejects tables not owned by the Address Lookup Table program"
   } })), /unexpected program/);
 });
 
+test("ALT resolver rejects executable, unfunded, and malformed account metadata", async () => {
+  const tableKey = encodeBase58(new Uint8Array(32).fill(42));
+  const invalidAccounts = [
+    { ...mockLookupTableAccount(), executable: true },
+    { ...mockLookupTableAccount(), lamports: 0 },
+    { ...mockLookupTableAccount(), lamports: Number.MAX_SAFE_INTEGER + 1 },
+    { ...mockLookupTableAccount(), data: [...mockLookupTableAccount().data, "unexpected"] }
+  ];
+  for (const account of invalidAccounts) {
+    await assert.rejects(resolveJupiterAddressLookupTables([{
+      accountKey: tableKey, writableIndexes: [0], readonlyIndexes: []
+    }], async () => Response.json({ jsonrpc: "2.0", id: 1, result: {
+      context: { slot: 100 }, value: [account]
+    } })), /malformed, or owned by an unexpected program/);
+  }
+});
+
 test("ALT resolver rejects oversized encoded account data before decoding", async () => {
   const tableKey = encodeBase58(new Uint8Array(32).fill(42));
   const oversized = mockLookupTableAccount();
@@ -429,6 +447,17 @@ test("ALT resolver rejects oversized encoded account data before decoding", asyn
   } })), /exceeds the maximum encoded size/);
 });
 
+
+test("ALT resolver rejects non-canonical base64 account data", async () => {
+  const tableKey = encodeBase58(new Uint8Array(32).fill(42));
+  const malformed = mockLookupTableAccount();
+  malformed.data = [malformed.data[0] + String.fromCharCode(10), "base64"];
+  await assert.rejects(resolveJupiterAddressLookupTables([{
+    accountKey: tableKey, writableIndexes: [0], readonlyIndexes: []
+  }], async () => Response.json({ jsonrpc: "2.0", id: 1, result: {
+    context: { slot: 100 }, value: [malformed]
+  } })), /not canonical base64/);
+});
 
 test("ALT resolver rejects nonzero reserved authority bytes when authority is absent", async () => {
   const tableKey = encodeBase58(new Uint8Array(32).fill(42));
@@ -702,11 +731,13 @@ test("holder verification fails closed when Alchemy credentials are absent", asy
 test("risk inspection pages the complete Alchemy holder census and reconciles supply", async () => {
   const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const firstPage = Array.from({ length: 100 }, (_, i) => ({
-    address: "TokenAccountAddress" + String(i).padStart(20, "0"),
+    address: publicKey(i + 1),
     mint, owner: "11111111111111111111111111111111", amount: "10"
   }));
   let holderPages = 0;
   let jupiterResponseOverride = null;
+  let holderRowsOverride = null;
+  let holderErrorsOverride = null;
   let clock = 1000;
   const originalNow = Date.now;
   Date.now = () => clock;
@@ -731,7 +762,11 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
         outputMint: "So11111111111111111111111111111111111111112",
         inAmount: amount,
         outAmount: "1000000",
-        routePlan: [{ swapInfo: { label: "test-route" } }]
+        routePlan: [{ swapInfo: { label: "test-route" } }],
+        // Provider-supplied trust claims must never override the local fail-closed result.
+        cpiVerification: true,
+        semanticInstructionVerification: true,
+        routeVerification: "semantically-verified"
       });
     }
     const request = JSON.parse(options.body);
@@ -739,11 +774,11 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       assert.equal(request.method, "getTokenAccounts");
       holderPages++;
       return Response.json({ jsonrpc: "2.0", id: request.id, result: {
-        token_accounts: request.params.page === 1 ? firstPage : [{
-          address: "TokenAccountAddress" + "100".padStart(20, "0"),
+        token_accounts: request.params.page === 1 ? (holderRowsOverride || firstPage) : [{
+          address: publicKey(101),
           mint, owner: "11111111111111111111111111111112", amount: "1"
         }],
-        errors: []
+        errors: holderErrorsOverride ?? []
       } });
     }
     if (request.method === "getAccountInfo") {
@@ -818,9 +853,55 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.sellRoute.walletTokenBalance, undefined);
   assert.equal(risk.sellRoute.routeVerification, "quote-only-no-transaction");
   assert.equal(risk.passed, false);
+
+  // Alchemy holder rows are untrusted input: reject malformed addresses/owners,
+  // non-canonical decimal forms, and values outside the SPL u64 range.
+  jupiterResponseOverride = null;
+  const validHolderRow = {
+    address: publicKey(102),
+    mint,
+    owner: "11111111111111111111111111111111",
+    amount: "1"
+  };
+  for (const [label, patch, pattern] of [
+    ["account address", { address: "not-a-public-key" }, /incomplete, duplicate, or mismatched/],
+    ["owner", { owner: "not-a-public-key" }, /incomplete, duplicate, or mismatched/],
+    ["leading-zero amount", { amount: "01" }, /incomplete, duplicate, or mismatched/],
+    ["u64 overflow", { amount: "18446744073709551616" }, /incomplete, duplicate, or mismatched/]
+  ]) {
+    holderRowsOverride = [{ ...validHolderRow, ...patch }];
+    await assert.rejects(
+      fetchTrustedTokenRisk(
+        mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+      ),
+      error => {
+        assert.match(error.message, pattern, label);
+        return true;
+      }
+    );
+  }
+  holderRowsOverride = Array.from({ length: 101 }, (_, index) => ({
+    ...validHolderRow,
+    address: publicKey((index % 250) + 1)
+  }));
+  await assert.rejects(
+    fetchTrustedTokenRisk(
+      mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+    ),
+    /Alchemy holder page has an invalid response shape/
+  );
+  holderRowsOverride = null;
+  holderErrorsOverride = { indexing: "partial" };
+  await assert.rejects(
+    fetchTrustedTokenRisk(
+      mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+    ),
+    /invalid or non-empty indexing errors/
+  );
+  holderErrorsOverride = null;
 });
 
-
+ 
 test("v0 transaction with address lookup tables remains structurally parsed but semantically untrusted", () => {
   const signer = decodeBase58(BOT_WALLET);
   const message = Uint8Array.from([
@@ -941,6 +1022,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   let transactionRequestConfig;
+  let innerStackHeights = [2, 3];
+  let omitInnerStackHeights = false;
+  let addUntracedJupiterInstruction = false;
+  let malformedOuterInstruction = false;
+  let nativeBalanceOverride;
   const fetchImpl = async (_url, options) => {
     const { method, params } = JSON.parse(options.body);
     if (method === "getTransaction") transactionRequestConfig = params[1];
@@ -957,14 +1043,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 writableIndexes: [],
                 readonlyIndexes: [0, 1]
               }],
-              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+              instructions: [
+                { programIdIndex: malformedOuterInstruction ? 99 : 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
+                ...(addUntracedJupiterInstruction
+                  ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+                  : [])
+              ]
             }
           },
           meta: {
             err: null,
             fee: 5000,
-            preBalances: [100_000_000, 0, 0, 0],
-            postBalances: [89_995_000, 0, 0, 0],
+            preBalances: nativeBalanceOverride?.pre ?? [100_000_000, 0, 0, 0],
+            postBalances: nativeBalanceOverride?.post ?? [89_995_000, 0, 0, 0],
             loadedAddresses: {
               writable: [],
               readonly: [
@@ -973,7 +1064,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ]
             },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), ...(omitInnerStackHeights ? {} : { stackHeight: innerStackHeights[0] }) },
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), ...(omitInnerStackHeights ? {} : { stackHeight: innerStackHeights[1] }) }
             ] }],
             preTokenBalances: [{
               accountIndex: 2,
@@ -1008,16 +1100,62 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
+  addUntracedJupiterInstruction = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /exactly one supported Jupiter V6 route invocation/);
+  addUntracedJupiterInstruction = false;
+  malformedOuterInstruction = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /malformed outer instruction/);
+  malformedOuterInstruction = false;
+  nativeBalanceOverride = { pre: [Number.MAX_SAFE_INTEGER + 1, 0, 0, 0], post: [89_995_000, 0, 0, 0] };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /invalid or unsafe native lamport balance/);
+  nativeBalanceOverride = { pre: [-1, 0, 0, 0], post: [89_995_000, 0, 0, 0] };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /invalid or unsafe native lamport balance/);
+  nativeBalanceOverride = undefined;
+  innerStackHeights = [2, 4];
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /invalid invocation stack height/);
+  innerStackHeights = [2, 3];
+  omitInnerStackHeights = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /missing required invocation stack height metadata/);
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
-  // The native SOL balance delta includes the 10,000,000-lamport wrapped-SOL
-  // input and 5,000-lamport base fee in this fixture. The verifier does not
-  // yet attest priority fees, rent, tips, or every other native outflow.
-  for (const field of [
-    "costs", "allInCosts", "nativeSolOutflowLamports",
-    "baseFeeLamports", "priorityFeeLamports", "rentLamports",
-    "tipLamports", "totalLamports"
-  ]) {
+  // Expose the finalized base fee and signed fee-payer native delta, but
+  // explicitly do not claim priority-fee, rent, tip, or all-in reconciliation.
+  assert.equal(proof.baseFeeLamports, "5000");
+  assert.equal(proof.feePayerNativeBalanceDeltaLamports, "-10005000");
+  assert.equal(proof.feePayerDeltaExcludingBaseFeeLamports, "-10000000");
+  assert.equal(proof.nativeCostReconciliationComplete, false);
+  assert.equal(proof.allInCostsVerified, false);
+  for (const field of ["priorityFeeLamports", "rentLamports", "tipLamports", "totalLamports"]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
 });
@@ -1048,7 +1186,7 @@ test("settlement proof rejects native balance arrays that omit ALT-loaded keys",
               encodeBase58(new Uint8Array(32).fill(34))
             ] },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1082,7 +1220,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1096,6 +1234,8 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
 
 test("settlement proof rejects duplicate finalized static and ALT account keys", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(8));
+  let includeLookupDescriptor = true;
+  let sparseLookupIndexField = null;
   const inputMint = "So11111111111111111111111111111111111111112";
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const fetchImpl = async (_url, options) => {
@@ -1110,13 +1250,18 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
               encodeBase58(new Uint8Array(32).fill(22)),
               encodeBase58(new Uint8Array(32).fill(23))
             ],
+            ...(includeLookupDescriptor ? { addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: sparseLookupIndexField === "writableIndexes" ? new Array(1) : [0],
+              readonlyIndexes: sparseLookupIndexField === "readonlyIndexes" ? new Array(1) : []
+            }] } : {}),
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             loadedAddresses: { writable: [BOT_WALLET], readonly: [] },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1126,6 +1271,21 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl), /invalid or duplicate addresses/);
+
+  includeLookupDescriptor = false;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /loaded addresses without lookup descriptors/);
+
+  includeLookupDescriptor = true;
+  sparseLookupIndexField = "writableIndexes";
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /malformed address lookup descriptors/);
+  sparseLookupIndexField = "readonlyIndexes";
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /malformed address lookup descriptors/);
 });
 
 test("settlement proof rejects duplicate owner-scoped token balance account rows", async () => {
@@ -1153,7 +1313,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
               encodeBase58(new Uint8Array(32).fill(21))
             ] },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
             ] }],
             preTokenBalances: [
               { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
@@ -1204,7 +1364,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
               err: null, fee: 5000, preBalances: [100_000_000, 0, 0], postBalances: [89_995_000, 0, 0],
               loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
               innerInstructions: [{ index: 0, instructions: [
-                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
               ] }],
               preTokenBalances: invalidRow.uiTokenAmount?.decimals === 8
                 ? [invalidRow, {
@@ -1265,7 +1425,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
                 encodeBase58(new Uint8Array(32).fill(42))
               ] },
               innerInstructions: [{ index: 0, instructions: [
-                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
               ] }],
               preTokenBalances: [invalidRow],
               postTokenBalances: [
@@ -1375,7 +1535,7 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: 2 }
             ] }],
             preTokenBalances: [{
               accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -1462,7 +1622,7 @@ test("settlement proof rejects unknown Jupiter outer instruction discriminators"
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1491,7 +1651,7 @@ test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", as
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1520,7 +1680,7 @@ test("settlement proof rejects finalized Jupiter route amounts that differ from 
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "" }
+              { programIdIndex: 1, accounts: [0], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1549,7 +1709,7 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [2], data: "" }
+              { programIdIndex: 1, accounts: [2], data: "", stackHeight: 2 }
             ] }],
             preTokenBalances: [], postTokenBalances: []
           }
@@ -1655,7 +1815,8 @@ function makeFinalizedJupiterRouteData({ amount = 10000000n, outAmount = 12345n,
 
 function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount = 12345n,
   slippageBps = 50, platformFeeBps = 0, percent = 100, inputIndex = 0, outputIndex = 1,
-  authority = BOT_WALLET, authoritySigner = true, destinationMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  swapVariant = 7, variantData = [], authority = BOT_WALLET, authoritySigner = true,
+  destinationMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   discriminator, trailing = [] } = {}) {
   const u64 = value => Array.from({ length: 8 }, (_, i) =>
     Number((BigInt(value) >> BigInt(i * 8)) & 255n));
@@ -1665,7 +1826,7 @@ function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount =
       : [0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a])),
     ...(shared ? [1] : []),
     1, 0, 0, 0,
-    7, percent, inputIndex, outputIndex,
+    swapVariant, ...variantData, percent, inputIndex, outputIndex,
     ...u64(amount), ...u64(outAmount),
     slippageBps & 255, (slippageBps >> 8) & 255,
     platformFeeBps, ...trailing
@@ -1700,6 +1861,52 @@ const v6Expected = {
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   amount: "1000000", outAmount: "12345", slippageBps: 50, taker: BOT_WALLET
 };
+
+// Swap enum ordinals and argument layouts are pinned to Jupiter's published
+// IDL snapshot: jup-ag/instruction-parser@e6f77951377847c579112e6a16d8c17c5c092485.
+test("Jupiter V6 route decoder matches every pinned swap enum payload layout", () => {
+  const payloadFor = variant => {
+    if ([8, 17, 18, 21, 23, 58, 60, 61].includes(variant)) return [1];
+    if ([12, 15, 16, 24, 27, 28, 39].includes(variant)) return [1];
+    if (variant === 29) return new Array(16).fill(0);
+    if ([33, 41].includes(variant)) return new Array(4).fill(0);
+    if (variant === 42) return [0, 1, 0];
+    if (variant === 43) return new Array(10).fill(0);
+    if ([44, 45].includes(variant)) return new Array(5).fill(0);
+    if (variant === 47) return [1, 1, 1, 0, 0, 0, 0, 1];
+    return [];
+  };
+  for (let swapVariant = 0; swapVariant <= 61; swapVariant++) {
+    const decoded = decodeJupiterV6ExactInInstruction(
+      makeV6RouteInstruction({ swapVariant, variantData: payloadFor(swapVariant) }),
+      v6Expected
+    );
+    assert.equal(decoded.swapVariant, swapVariant, `variant ${swapVariant}`);
+    assert.equal(decoded.semanticInstructionVerification, false, `variant ${swapVariant}`);
+  }
+  assert.throws(() => decodeJupiterV6ExactInInstruction(
+    makeV6RouteInstruction({ swapVariant: 62 }), v6Expected
+  ), /unknown swap enum variant/);
+});
+
+test("Jupiter V6 parameterized swap variants reject malformed enum payloads", () => {
+  const invalidPayloads = [
+    [8, [2]], [17, [2]], [18, [2]], [21, [2]], [23, [2]],
+    [58, [2]], [60, [2]], [61, [2]],
+    [12, [2]], [15, [2]], [16, [2]], [24, [2]], [27, [2]], [28, [2]], [39, [2]],
+    [42, [0, 2, 0]], [42, [0, 1, 2]],
+    [47, [2, 0]], [47, [1, 2]],
+    [47, [1, 1, 65, 0, 0, 0]],
+    [47, [1, 1, 1, 0, 0, 0, 0, 0]],
+    [47, [1, 1, 1, 2, 1]],
+    [47, [1, 1, 1, 0, 0]]
+  ];
+  for (const [swapVariant, variantData] of invalidPayloads) {
+    assert.throws(() => decodeJupiterV6ExactInInstruction(
+      makeV6RouteInstruction({ swapVariant, variantData }), v6Expected
+    ), `variant ${swapVariant} must reject malformed payload ${variantData}`);
+  }
+});
 
 test("Jupiter V6 exact-in route decoder checks discriminator, amounts, topology and signer roles", () => {
   const decoded = decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), v6Expected);
@@ -1752,6 +1959,21 @@ test("Jupiter V6 route decoder rejects account privilege escalation and wrong de
   const wrongMint = makeV6RouteInstruction({ destinationMint: "11111111111111111111111111111111" });
   assert.throws(() => decodeJupiterV6ExactInInstruction(wrongMint, v6Expected),
     /account role mismatch/);
+
+  const invalidAddress = makeV6RouteInstruction();
+  invalidAddress.accounts[2] = { ...invalidAddress.accounts[2], pubkey: "not-a-public-key" };
+  assert.throws(() => decodeJupiterV6ExactInInstruction(invalidAddress, v6Expected),
+    /swap instruction or expected quote context is invalid/);
+
+  const sparseAccounts = makeV6RouteInstruction();
+  sparseAccounts.accounts = new Array(7);
+  assert.throws(() => decodeJupiterV6ExactInInstruction(sparseAccounts, v6Expected),
+    /swap instruction or expected quote context is invalid/);
+
+  const oversizedData = makeV6RouteInstruction();
+  oversizedData.data = "A".repeat(16388);
+  assert.throws(() => decodeJupiterV6ExactInInstruction(oversizedData, v6Expected),
+    /swap instruction or expected quote context is invalid/);
 });
 
 test("Jupiter /build response envelope is structurally validated without semantic trust", () => {
@@ -1764,6 +1986,30 @@ test("Jupiter /build response envelope is structurally validated without semanti
   assert.equal(parsed.swapInstruction.programId, "11111111111111111111111111111111");
   assert.equal(parsed.semanticInstructionVerification, false);
   assert.equal(parsed.routeVerification, "build-envelope-only");
+});
+
+test("Jupiter /build ammKey metadata never establishes DEX identity or semantic trust", () => {
+  const ammKey = "So11111111111111111111111111111111111111112";
+  const parsed = validateJupiterBuildResponse(validBuildResponse({
+    routePlan: [{
+      percent: 100,
+      bps: 10000,
+      swapInfo: {
+        ...validBuildResponse().routePlan[0].swapInfo,
+        ammKey,
+        label: "untrusted-provider-label"
+      }
+    }]
+  }), {
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amount: "1000000"
+  });
+  assert.equal(parsed.routePlan[0].swapInfo.ammKey, ammKey);
+  assert.equal(parsed.routePlan[0].swapInfo.label, undefined, "provider labels are discarded");
+  assert.equal(parsed.routeVerification, "build-envelope-only");
+  assert.equal(parsed.semanticInstructionVerification, false);
+  assert.notEqual(parsed.cpiVerification, true, "build envelope must never claim CPI verification");
 });
 
 test("Jupiter /build v1 requires inline-account response shape and compute unit price", () => {
@@ -2077,7 +2323,7 @@ test("production trusted evidence integration never claims semantic trust or all
       return Response.json({
         jsonrpc: "2.0", id: request.id,
         result: { token_accounts: [{
-          address: "TokenAccountAddress111111111111111111111",
+          address: publicKey(103),
           mint, owner, amount: "1001"
         }], errors: [] }
       });

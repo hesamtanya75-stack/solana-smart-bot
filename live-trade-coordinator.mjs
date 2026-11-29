@@ -111,8 +111,10 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
       fields.some(field => !Object.prototype.hasOwnProperty.call(costs, field))) {
     throw new Error("Trusted all-in transaction cost evidence is missing; reservation blocked");
   }
-  const priceText = String(costs.computeUnitPriceMicroLamports);
-  if (!/^\d{1,20}$/.test(priceText) ||
+  const priceText = costs.computeUnitPriceMicroLamports;
+  if (typeof priceText !== "string" ||
+      !/^(?:0|[1-9]\d{0,19})$/.test(priceText) ||
+      BigInt(priceText) > 18446744073709551615n ||
       !Number.isSafeInteger(costs.computeUnitLimit) || costs.computeUnitLimit < 1 ||
       costs.computeUnitLimit > 1_400_000) {
     throw new Error("Trusted compute budget evidence is invalid");
@@ -442,8 +444,11 @@ export class LiveTradeCoordinator {
         proof.outputMint !== reservation.item.outputMint ||
         proof.outputAmount !== outputAmount ||
         proof.owner !== EXPECTED_BOT_WALLET ||
-        proof.confirmationStatus !== "finalized") {
-      throw new Error("Independent finalized settlement proof is incomplete or mismatched");
+        proof.confirmationStatus !== "finalized" ||
+        proof.cpiVerification !== true ||
+        proof.semanticInstructionVerification !== true ||
+        proof.routeVerification !== "semantically-verified") {
+      throw new Error("Independent finalized settlement proof is incomplete or mismatched, or lacks semantic CPI verification");
     }
     // A token-balance proof alone cannot settle the reserved all-in spend.
     // Require the finalized-transaction verifier to independently attest the
@@ -455,7 +460,9 @@ export class LiveTradeCoordinator {
       "maxPriorityFeeLamports", "baseFeeLamports", "tipLamports",
       "rentLamports", "otherOutflowLamports", "totalFeeLamports", "totalLamports"
     ];
-    if (!expectedCosts || !settledCosts || typeof settledCosts !== "object" ||
+    if (proof.nativeCostReconciliationComplete !== true ||
+        proof.allInCostsVerified !== true ||
+        !expectedCosts || !settledCosts || typeof settledCosts !== "object" ||
         Array.isArray(settledCosts) ||
         costFields.some(field => !Object.prototype.hasOwnProperty.call(settledCosts, field) ||
           settledCosts[field] !== expectedCosts[field])) {
