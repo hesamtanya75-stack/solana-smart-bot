@@ -1,0 +1,140 @@
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+// Raydium CP-Swap utils/token.rs is_supported_mint default Token-2022 allowlist.
+const RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS = new Set([1, 10, 18, 19, 25]);
+const KNOWN_TOKEN_2022_EXTENSION_TYPES = new Set([
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
+]);
+
+function readInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.getPrototypeOf(value) !== Object.prototype) {
+    throw new Error("Raydium mint policy input must be a plain object");
+  }
+  const allowed = ["mintAddress", "tokenProgramId", "extensionTypes", "supportMintAssociatedEvidence"];
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => typeof key !== "string" || !allowed.includes(key)) ||
+      allowed.some(key => !Object.hasOwn(descriptors, key))) {
+    throw new Error("Raydium mint policy input has missing or unsupported fields");
+  }
+  const result = Object.create(null);
+  for (const key of keys) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("Raydium mint policy input cannot contain accessors or hidden fields");
+    }
+    result[key] = descriptor.value;
+  }
+  return result;
+}
+
+function readExtensionTypes(value) {
+  if (!Array.isArray(value)) {
+    throw new Error("Token-2022 extensionTypes must be an array");
+  }
+  const seen = new Set();
+  for (const type of value) {
+    if (!Number.isInteger(type) || !KNOWN_TOKEN_2022_EXTENSION_TYPES.has(type)) {
+      throw new Error("Token-2022 extensionTypes contains an unknown extension ID");
+    }
+    if (seen.has(type)) {
+      throw new Error("Token-2022 extensionTypes must not contain duplicates");
+    }
+    seen.add(type);
+  }
+  return [...seen].sort((left, right) => left - right);
+}
+
+function associationEvidenceMatches(value, mintAddress) {
+  if (value === null) return false;
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.getPrototypeOf(value) !== Object.prototype) {
+    throw new Error("SupportMintAssociated evidence must be null or a plain object");
+  }
+  return value.status === "raydium-support-mint-associated-structure-consistent-unverified" &&
+    value.mintAddress === mintAddress &&
+    value.mintTokenProgramId === TOKEN_2022_PROGRAM_ID &&
+    value.protocolAssociationPresentInSuppliedSnapshot === true &&
+    value.canonicalPdaMatches === true &&
+    value.canonicalBumpMatches === true &&
+    value.storedMintMatches === true &&
+    value.approved === false &&
+    value.mintApprovedForTrading === false;
+}
+
+/**
+ * Classifies the upstream Raydium CP-Swap Token-2022 mint admission path.
+ *
+ * This is policy classification only. It does not verify extension payload
+ * semantics, authenticate SupportMintAssociated evidence, prove RPC finality,
+ * or approve a mint/pool/swap for live trading.
+ */
+export function classifyRaydiumCpmmToken2022MintPolicy(input) {
+  const value = readInput(input);
+  if (typeof value.mintAddress !== "string" || value.mintAddress.length < 32 ||
+      value.mintAddress.length > 44) {
+    throw new Error("Raydium mint policy requires a public-key-shaped mintAddress");
+  }
+  const extensionTypes = readExtensionTypes(value.extensionTypes);
+
+  if (value.tokenProgramId === TOKEN_PROGRAM_ID) {
+    if (extensionTypes.length !== 0 || value.supportMintAssociatedEvidence !== null) {
+      throw new Error("Classic SPL Token mint policy cannot include Token-2022 extensions or support PDA evidence");
+    }
+    return Object.freeze({
+      status: "raydium-classic-token-policy-compatible-unverified",
+      mintAddress: value.mintAddress,
+      tokenProgramId: TOKEN_PROGRAM_ID,
+      extensionTypes,
+      defaultExtensionAllowlistMatch: true,
+      supportMintAssociatedEvidencePresent: false,
+      supportMintAssociatedEvidenceShapeMatches: false,
+      upstreamAdmissionPath: "classic-token",
+      extensionSemanticsVerified: false,
+      mintApprovedForTrading: false,
+      approved: false
+    });
+  }
+
+  if (value.tokenProgramId !== TOKEN_2022_PROGRAM_ID) {
+    throw new Error("Raydium mint policy requires a supported SPL Token program ID");
+  }
+
+  const unsupportedExtensions = extensionTypes.filter(
+    type => !RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS.has(type)
+  );
+  const associationPresent = value.supportMintAssociatedEvidence !== null;
+  const associationMatches = associationEvidenceMatches(
+    value.supportMintAssociatedEvidence,
+    value.mintAddress
+  );
+  const defaultAllowlistMatch = unsupportedExtensions.length === 0;
+
+  let upstreamAdmissionPath = "default-extension-allowlist";
+  if (!defaultAllowlistMatch && associationMatches) {
+    upstreamAdmissionPath = "support-mint-associated-exception-unverified";
+  } else if (!defaultAllowlistMatch) {
+    upstreamAdmissionPath = "unsupported-extension-fail-closed";
+  }
+
+  return Object.freeze({
+    status: "raydium-token-2022-policy-classified-unverified",
+    mintAddress: value.mintAddress,
+    tokenProgramId: TOKEN_2022_PROGRAM_ID,
+    extensionTypes: Object.freeze(extensionTypes),
+    defaultSupportedExtensionTypes: Object.freeze([...RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS].sort((a, b) => a - b)),
+    unsupportedExtensionTypes: Object.freeze(unsupportedExtensions),
+    defaultExtensionAllowlistMatch: defaultAllowlistMatch,
+    supportMintAssociatedEvidencePresent: associationPresent,
+    supportMintAssociatedEvidenceShapeMatches: associationMatches,
+    upstreamAdmissionPath,
+    protocolWouldUseAssociationExceptionIfEvidenceIsAuthentic: !defaultAllowlistMatch && associationMatches,
+    extensionSemanticsVerified: false,
+    supportMintAssociatedProvenanceVerified: false,
+    mintApprovedForTrading: false,
+    approved: false
+  });
+}
