@@ -1,5 +1,21 @@
 import { RAYDIUM_CPMM_PROGRAM_IDS } from "./raydium-cpmm-pool-state.mjs";
 
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function isCanonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let significantBytes = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) significantBytes++;
+  const leadingZeroBytes = value.match(/^1*/)[0].length;
+  return leadingZeroBytes + significantBytes === 32;
+}
+
 function plainRecord(value, label, allowedKeys, requiredKeys) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       Object.getPrototypeOf(value) !== Object.prototype) {
@@ -70,7 +86,8 @@ function normalizeAccountInfo(cluster, rawResponse, expectedOwner = RAYDIUM_CPMM
   if (!Number.isSafeInteger(account.rentEpoch) || account.rentEpoch < 0) {
     throw new Error("Solana account rentEpoch must be a non-negative safe integer");
   }
-  if (typeof account.owner !== "string" ||
+  if (!isCanonicalPublicKey(account.owner) ||
+      !isCanonicalPublicKey(expectedOwner) ||
       account.owner !== expectedOwner) {
     throw new Error("Solana account owner does not match the explicit expected program ID");
   }
@@ -115,10 +132,8 @@ export function normalizeSolanaAccountInfo(input) {
   if (request.requestedCommitment !== "finalized") {
     throw new Error("Solana account evidence requires requested commitment finalized");
   }
-  if (typeof request.expectedOwnerProgramId !== "string" ||
-      request.expectedOwnerProgramId.length < 32 ||
-      request.expectedOwnerProgramId.length > 44) {
-    throw new Error("Solana account snapshot requires an explicit expected owner program ID");
+  if (!isCanonicalPublicKey(request.expectedOwnerProgramId)) {
+    throw new Error("Solana account snapshot requires a canonical expected owner program ID");
   }
   const normalized = normalizeAccountInfo(
     request.cluster,
