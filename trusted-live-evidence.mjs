@@ -1199,6 +1199,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
   const seenOuterIndexes = new Set();
   const programIds = new Set();
   let instructionCount = 0;
+  let jupiterRouteGroupCount = 0;
   for (const group of groups) {
     if (!group || !Number.isInteger(group.index) ||
         group.index < 0 || group.index >= topLevel.length ||
@@ -1207,6 +1208,28 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
       throw new Error("Finalized CPI trace contains an invalid or duplicate instruction group");
     }
     seenOuterIndexes.add(group.index);
+    const outer = topLevel[group.index];
+    if (!outer || !Number.isInteger(outer.programIdIndex) ||
+        outer.programIdIndex < 0 || outer.programIdIndex >= accountKeys.length ||
+        !Array.isArray(outer.accounts) || outer.accounts.length > 256 ||
+        !outer.accounts.every(index => Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
+        typeof outer.data !== "string" || outer.data.length > 16384 ||
+        !/^(?:[1-9A-HJ-NP-Za-km-z]+)$/.test(outer.data) ||
+        encodeBase58(decodeBase58(outer.data)) !== outer.data) {
+      throw new Error("Finalized CPI trace references a malformed outer instruction");
+    }
+    const outerProgramId = accountKeys[outer.programIdIndex];
+    if (!isCanonicalPublicKey(outerProgramId)) {
+      throw new Error("Finalized CPI trace references an invalid outer program account");
+    }
+    if (outerProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") {
+      const outerData = decodeBase58(outer.data);
+      const discriminator = Array.from(outerData.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+      if (!["e517cb977ae3ad2a", "c1209b3341d69c81"].includes(discriminator)) {
+        throw new Error("Finalized Jupiter CPI group is not a supported V6 route instruction");
+      }
+      jupiterRouteGroupCount++;
+    }
     for (const instruction of group.instructions) {
       if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
           instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
@@ -1231,14 +1254,17 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
       }
     }
   }
+  if (jupiterRouteGroupCount !== 1) {
+    throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation");
+  }
   return Object.freeze({
     observed: true,
     instructionCount,
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
-    programIds: Object.freeze([...programIds].sort())
+    programIds: Object.freeze([...programIds].sort()),
+    jupiterRouteGroupCount
   });
 }
-
 /**
  * Independently verifies a finalized swap using signature status and the
  * transaction's owner-scoped pre/post balances. It never trusts caller-supplied
