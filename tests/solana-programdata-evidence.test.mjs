@@ -186,6 +186,14 @@ test("rejects ProgramData deployments newer than the transaction slot", async ()
   /cannot prove the program identity at the transaction slot/);
 });
 
+test("rejects a ProgramData upgrade in the transaction slot itself", async () => {
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID,
+    transactionSlot: 90
+  }, mockRpc(fixture({ deploymentSlot: 90 }))),
+  /not active until the next slot/);
+});
+
 test("pins upgrade authority policy and expected deployment slot", async () => {
   const pinned = await fetchFinalizedUpgradeableProgramEvidence({
     programId: PROGRAM_ID,
