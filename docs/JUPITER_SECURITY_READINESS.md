@@ -231,5 +231,5 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 ### Jupiter route-plan AMM metadata trust boundary — PR #83 follow-up
 
-- A regression test supplies a syntactically valid `ammKey` and provider label in the Jupiter `/build` route plan. The parser retains the AMM key only as untrusted route metadata and discards the provider label; the result remains `build-envelope-only`, with `semanticInstructionVerification: false` and `cpiVerification: false`.
+- A regression test supplies a syntactically valid `ammKey` and provider label in the Jupiter `/build` route plan. The parser retains the AMM key only as untrusted route metadata and discards the provider label; the result remains `build-envelope-only`, with `semanticInstructionVerification: false` and no CPI-verification approval claim.
 - Provider-supplied AMM keys and labels are not proof of the invoked executable program, its deployed binary identity, or the pool account owner. They must not populate or approve the CPI registry. The production registry remains empty.
