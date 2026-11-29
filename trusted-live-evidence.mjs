@@ -1531,6 +1531,15 @@ export async function verifyFinalizedJupiterSettlement({
     throw new Error("Finalized input token balance delta does not match the reserved amount");
   }
 
+  // Report only transaction facts that the finalized RPC response proves.
+  // The fee-payer delta is signed: rent refunds or incoming SOL can offset
+  // debits. It is not an all-in swap cost and must not be used as one.
+  const feePayerNativeDeltaLamports =
+    BigInt(meta.postBalances[ownerIndex]) - BigInt(meta.preBalances[ownerIndex]);
+  const baseFeeLamports = BigInt(meta.fee);
+  const feePayerDeltaExcludingBaseFeeLamports =
+    feePayerNativeDeltaLamports + baseFeeLamports;
+
   return Object.freeze({
     verified: true,
     signature,
@@ -1541,6 +1550,11 @@ export async function verifyFinalizedJupiterSettlement({
     outputMint,
     outputAmount,
     owner: expectedOwner,
+    baseFeeLamports: baseFeeLamports.toString(),
+    feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
+    feePayerDeltaExcludingBaseFeeLamports: feePayerDeltaExcludingBaseFeeLamports.toString(),
+    nativeCostReconciliationComplete: false,
+    allInCostsVerified: false,
     cpiTrace,
     // Structural trace presence is not semantic CPI verification.
     cpiVerification: false,
