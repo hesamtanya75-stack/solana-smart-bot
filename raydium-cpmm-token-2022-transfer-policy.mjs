@@ -11,6 +11,9 @@ const EXTENSION = Object.freeze({
 const KNOWN_MINT_EXTENSIONS = new Set([
   1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
 ]);
+// Extensions with an explicitly reviewed Raydium transfer-path treatment.
+// Any other known Mint extension is blocked rather than assumed compatible.
+const CLASSIFIED_TRANSFER_EXTENSIONS = new Set([1, 6, 9, 10, 14, 18, 19, 25, 26]);
 
 function readInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -125,6 +128,11 @@ export function classifyRaydiumCpmmToken2022TransferPath(input) {
   const stateClaimsMatchExpected = defaultStateClaimMatches && pausableStateClaimMatches;
 
   const blockers = [];
+  for (const type of extensionTypes) {
+    if (!CLASSIFIED_TRANSFER_EXTENSIONS.has(type)) {
+      blockers.push("unsupported-transfer-extension-" + type);
+    }
+  }
   if (transferHookPresent) {
     blockers.push("transfer-hook-extra-accounts-not-forwarded");
   }
