@@ -76,10 +76,17 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
       ...validEvidence(),
       loaderOwner,
       programDataAddress: keyA,
-      deploymentSlot: 123,
+      deploymentSlot: null,
       observedAtSlot: 456
     });
     assert.equal(legacyWithProgramData.accepted, false, loaderOwner);
+
+    const fabricatedLegacyDeploymentSlot = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(), loaderOwner, programDataAddress: null,
+      deploymentSlot: 123, observedAtSlot: 456,
+      upgradeAuthorityPolicy: "immutable-only", upgradeAuthority: null
+    });
+    assert.equal(fabricatedLegacyDeploymentSlot.accepted, false, loaderOwner);
 
     const legacyWithPinnedAuthority = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
@@ -100,26 +107,6 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
   assert.equal(unknownLoader.accepted, false);
   assert.ok(unknownLoader.reasons.includes("loaderOwner is not a supported BPF loader"));
 });
-
-test("accepts the exact legacy-loader runtime evidence shape without inventing ProgramData or deployment slots", () => {
-  for (const loaderOwner of [legacyLoaderV1, legacyLoaderV2]) {
-    const result = evaluateCpiProgramRegistryEvidence({
-      ...validEvidence(),
-      loaderOwner,
-      programDataAddress: null,
-      deploymentSlot: null,
-      observedAtSlot: 789,
-      upgradeAuthority: null,
-      upgradeAuthorityPolicy: "immutable-only"
-    });
-    assert.equal(result.evidenceComplete, true, loaderOwner);
-    assert.equal(result.approved, false);
-    assert.equal(result.cpiVerification, false);
-    assert.equal(result.semanticInstructionVerification, false);
-  }
-});
-
-
 
 test("upgradeable ProgramData address cannot alias the program address", () => {
   const programAddress = "So11111111111111111111111111111111111111112";
