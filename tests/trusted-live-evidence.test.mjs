@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 function decodeBase58(value) {
@@ -1129,6 +1129,102 @@ function validBuildResponse(overrides = {}) {
     ...overrides
   };
 }
+
+function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount = 12345n,
+  slippageBps = 50, platformFeeBps = 0, percent = 100, inputIndex = 0, outputIndex = 1,
+  authority = BOT_WALLET, authoritySigner = true, destinationMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  discriminator, trailing = [] } = {}) {
+  const u64 = value => Array.from({ length: 8 }, (_, i) =>
+    Number((BigInt(value) >> BigInt(i * 8)) & 255n));
+  const data = [
+    ...(discriminator || (shared
+      ? [0xc1, 0x20, 0x9b, 0x33, 0x41, 0xd6, 0x9c, 0x81]
+      : [0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a])),
+    ...(shared ? [1] : []),
+    1, 0, 0, 0,
+    7, percent, inputIndex, outputIndex,
+    ...u64(amount), ...u64(outAmount),
+    slippageBps & 255, (slippageBps >> 8) & 255,
+    platformFeeBps, ...trailing
+  ];
+  const accounts = shared ? [
+    { pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isSigner: false, isWritable: false },
+    { pubkey: "SysvarRent111111111111111111111111111111111", isSigner: false, isWritable: false },
+    { pubkey: authority, isSigner: authoritySigner, isWritable: false },
+    { pubkey: "So11111111111111111111111111111111111111112", isSigner: false, isWritable: true },
+    { pubkey: "SysvarC1ock11111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: "ComputeBudget111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy", isSigner: false, isWritable: true },
+    { pubkey: "So11111111111111111111111111111111111111112", isSigner: false, isWritable: false },
+    { pubkey: destinationMint, isSigner: false, isWritable: false },
+    { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: false }
+  ] : [
+    { pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isSigner: false, isWritable: false },
+    { pubkey: authority, isSigner: authoritySigner, isWritable: false },
+    { pubkey: "So11111111111111111111111111111111111111112", isSigner: false, isWritable: true },
+    { pubkey: "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy", isSigner: false, isWritable: true },
+    { pubkey: "ComputeBudget111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: destinationMint, isSigner: false, isWritable: false },
+    { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: true }
+  ];
+  return { programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    accounts, data: Buffer.from(data).toString("base64") };
+}
+
+const v6Expected = {
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  amount: "1000000", outAmount: "12345", slippageBps: 50, taker: BOT_WALLET
+};
+
+test("Jupiter V6 exact-in route decoder checks discriminator, amounts, topology and signer roles", () => {
+  const decoded = decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), v6Expected);
+  assert.equal(decoded.instructionName, "route");
+  assert.equal(decoded.inAmount, "1000000");
+  assert.equal(decoded.quotedOutAmount, "12345");
+  assert.equal(decoded.transferAuthority, BOT_WALLET);
+  assert.equal(decoded.platformFeeBps, 0);
+  assert.equal(decoded.semanticInstructionVerification, false);
+  assert.equal(decoded.cpiVerification, false);
+});
+
+test("Jupiter V6 sharedAccountsRoute decoder checks both mint accounts and taker authority", () => {
+  const decoded = decodeJupiterV6ExactInInstruction(
+    makeV6RouteInstruction({ shared: true }), v6Expected
+  );
+  assert.equal(decoded.instructionName, "sharedAccountsRoute");
+  assert.equal(decoded.sourceMint, v6Expected.inputMint);
+  assert.equal(decoded.destinationMint, v6Expected.outputMint);
+});
+
+test("Jupiter V6 route decoder rejects unknown variants, mismatched amounts and fee-bearing routes", () => {
+  const invalid = [
+    makeV6RouteInstruction({ discriminator: [1,2,3,4,5,6,7,8] }),
+    makeV6RouteInstruction({ amount: 1000001n }),
+    makeV6RouteInstruction({ outAmount: 12346n }),
+    makeV6RouteInstruction({ slippageBps: 51 }),
+    makeV6RouteInstruction({ platformFeeBps: 1 }),
+    makeV6RouteInstruction({ inputIndex: 1 }),
+    makeV6RouteInstruction({ outputIndex: 2 }),
+    makeV6RouteInstruction({ trailing: [0] }),
+    makeV6RouteInstruction({ authoritySigner: false }),
+    makeV6RouteInstruction({ authority: "11111111111111111111111111111111" })
+  ];
+  for (const instruction of invalid) {
+    assert.throws(() => decodeJupiterV6ExactInInstruction(instruction, v6Expected));
+  }
+});
+
+test("Jupiter V6 route decoder rejects account privilege escalation and wrong destination mint", () => {
+  const writableAuthority = makeV6RouteInstruction();
+  writableAuthority.accounts[1] = { ...writableAuthority.accounts[1], isWritable: true };
+  assert.throws(() => decodeJupiterV6ExactInInstruction(writableAuthority, v6Expected),
+    /account role mismatch/);
+  const wrongMint = makeV6RouteInstruction({ destinationMint: "11111111111111111111111111111111" });
+  assert.throws(() => decodeJupiterV6ExactInInstruction(wrongMint, v6Expected),
+    /account role mismatch/);
+});
 
 test("Jupiter /build response envelope is structurally validated without semantic trust", () => {
   const parsed = validateJupiterBuildResponse(validBuildResponse(), {
