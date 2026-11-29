@@ -442,8 +442,11 @@ export class LiveTradeCoordinator {
         proof.outputMint !== reservation.item.outputMint ||
         proof.outputAmount !== outputAmount ||
         proof.owner !== EXPECTED_BOT_WALLET ||
-        proof.confirmationStatus !== "finalized") {
-      throw new Error("Independent finalized settlement proof is incomplete or mismatched");
+        proof.confirmationStatus !== "finalized" ||
+        proof.cpiVerification !== true ||
+        proof.semanticInstructionVerification !== true ||
+        proof.routeVerification !== "semantically-verified") {
+      throw new Error("Independent finalized settlement proof lacks semantic CPI verification or is incomplete/mismatched");
     }
     // A token-balance proof alone cannot settle the reserved all-in spend.
     // Require the finalized-transaction verifier to independently attest the
