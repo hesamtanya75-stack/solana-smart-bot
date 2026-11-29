@@ -38,7 +38,17 @@ test("rejects malformed seed lengths and invalid program IDs", async () => {
   );
 });
 
-test("Raydium evidence requires explicit cluster and complete account identities", async () => {
+test("rejects all-zero default keys instead of treating them as account identities", async () => {
+  await assert.rejects(
+    createSolanaProgramAddress(
+      [text("seed")],
+      "11111111111111111111111111111111"
+    ),
+    /all-zero default public key/
+  );
+});
+
+test("Raydium evidence rejects incomplete input before attempting derivation", async () => {
   await assert.rejects(
     deriveRaydiumCpmmPdaEvidence({ cluster: "testnet" }),
     /missing or unsupported fields/
