@@ -191,9 +191,16 @@ export function decodeRaydiumCpmmPoolState(input) {
     creatorFeesToken1: view.getBigUint64(405, true).toString(),
     ...keys,
     poolStateLayoutDecoded: true,
+    // Raydium's initialize path permits either the deterministic pool PDA or
+    // a signer-created pool account. Therefore pool-PDA matching is conditional,
+    // while authority/vault/LP-mint/observation PDA checks are mandatory.
+    poolAddressMayBeSignerCreated: true,
+    poolPdaRequiredForAllPools: false,
     poolPdaVerified: false,
     authorityPdaVerified: false,
     vaultPdasVerified: false,
+    lpMintPdaVerified: false,
+    observationPdaVerified: false,
     vaultContentsVerified: false,
     authenticatedRpcProvenance: false,
     sourceBinaryReproducibilityVerified: false,
