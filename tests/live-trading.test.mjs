@@ -203,7 +203,7 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
           requestId: "req-v0-alt", transaction: validUnsignedV0TransactionWithLookup(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
           inAmount: "1000000", outAmount: "12345",
-          routePlan: validRoutePlan(), router: "metis",
+          routePlan: validRoutePlan("US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"), router: "metis",
           transactionVersion: 0, feeBps: 0
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -235,7 +235,7 @@ test("Jupiter v0 order fails closed when its ALT owner is not the lookup-table p
           requestId: "req-v0-bad-alt", transaction: validUnsignedV0TransactionWithLookup(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
           inAmount: "1000000", outAmount: "12345",
-          routePlan: validRoutePlan(), router: "metis",
+          routePlan: validRoutePlan("US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"), router: "metis",
           transactionVersion: 0, feeBps: 0
         }), { status: 200 });
       }
