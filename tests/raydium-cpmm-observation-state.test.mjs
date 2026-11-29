@@ -25,13 +25,15 @@ function fixture({ initialized = 1, index = 99, poolId = POOL } = {}) {
   data[8] = initialized;
   new DataView(data.buffer).setUint16(9, index, true);
   data.set(decodeBase58(poolId), 11);
-  const offset = 43 + index * 40;
-  const view = new DataView(data.buffer);
-  view.setBigUint64(offset, 1700000000n, true);
-  view.setBigUint64(offset + 8, 123n, true);
-  view.setBigUint64(offset + 16, 4n, true);
-  view.setBigUint64(offset + 24, 456n, true);
-  view.setBigUint64(offset + 32, 7n, true);
+  if (index < 100) {
+    const offset = 43 + index * 40;
+    const view = new DataView(data.buffer);
+    view.setBigUint64(offset, 1700000000n, true);
+    view.setBigUint64(offset + 8, 123n, true);
+    view.setBigUint64(offset + 16, 4n, true);
+    view.setBigUint64(offset + 24, 456n, true);
+    view.setBigUint64(offset + 32, 7n, true);
+  }
   return Buffer.from(data).toString("base64");
 }
 
