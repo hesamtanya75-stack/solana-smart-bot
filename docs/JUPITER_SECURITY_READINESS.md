@@ -41,6 +41,8 @@
 
 ## Latest exact-head validation — 2026-11-29
 
+- Follow-up hardening after this snapshot adds the resolved-account-key upper bound for token-balance indexes; this follow-up requires its own exact-head CI before it can be considered validated.
+
 - PR #79 head `5b15cc91aba15b3285f4ec7470fd14b75e8f48f5`: Node tests PASS, Cloudflare Worker build validation PASS, and Devnet signed lifecycle validation PASS.
 - Devnet validation completed its read-only cluster/RPC checks; funded lifecycle remained skipped without explicit opt-in.
 - External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure and is not one of the passing GitHub Actions workflows.
@@ -62,7 +64,7 @@
 
 ### Blocking: all-in settlement costs are not attested
 - `verifyFinalizedJupiterSettlement()` verifies finalized status, transaction signature, fee payer, and owner-scoped SPL token balance deltas.
-- For every matching owner/mint token-balance row, it requires an integer `accountIndex` in the byte range (0–255) and rejects missing, negative, out-of-range, or duplicate indexes. This prevents duplicate-row double counting and malformed index values. **Remaining gap:** it does not yet prove each token-balance `accountIndex` is below the actual resolved account-key count or correlate the token-balance index to a verified token-account owner/program record. Rows for distinct account indexes are still aggregated for owners with multiple token accounts. It checks the transaction metadata fee exists, but the returned proof does not include a verified cost breakdown.
+- For every matching owner/mint token-balance row, it requires an integer `accountIndex` in the byte range (0–255) and strictly below the resolved transaction account-key count; missing, negative, byte-range-exceeding, transaction-key-out-of-range, or duplicate indexes are rejected. This prevents malformed RPC metadata from double-counting or referring to a nonexistent transaction account. **Remaining gap:** it does not yet correlate each token-balance index to an independently fetched and verified token-account owner/program record. Rows for distinct account indexes are still aggregated for owners with multiple token accounts. It checks the transaction metadata fee exists, but the returned proof does not include a verified cost breakdown.
 - The coordinator requires exact independently verified values for compute-unit price/limit, priority fee, base fee, tip, rent, other outflows, total fees, and total lamports.
 - Therefore production settlement confirmation remains blocked. Unit-test helpers that synthesize costs must not be treated as production evidence.
 
