@@ -118,6 +118,7 @@ export function decodeRaydiumCpmmObservationState(input) {
     throw new Error("Raydium ObservationState pool ID does not match the requested PoolState");
   }
   const poolId = encodePublicKey(poolIdBytes);
+  const lastUpdateTimestamp = view.getBigUint64(43 + (OBSERVATION_LENGTH * OBSERVATION_COUNT), true).toString();
   const latestOffset = 43 + (observationIndex * OBSERVATION_LENGTH);
   const latestObservation = Object.freeze({
     blockTimestamp: view.getBigUint64(latestOffset, true).toString(),
@@ -139,6 +140,7 @@ export function decodeRaydiumCpmmObservationState(input) {
     initialized: initializedByte === 1,
     observationIndex,
     observationsCount: OBSERVATION_COUNT,
+    lastUpdateTimestamp,
     poolId,
     latestObservation,
     poolIdMatchesExpected: true,
