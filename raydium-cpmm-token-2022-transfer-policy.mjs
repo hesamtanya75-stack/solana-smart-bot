@@ -11,6 +11,9 @@ const EXTENSION = Object.freeze({
 const KNOWN_MINT_EXTENSIONS = new Set([
   1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
 ]);
+// Extensions with an explicitly reviewed Raydium transfer-path treatment.
+// Any other known Mint extension is blocked rather than assumed compatible.
+const CLASSIFIED_TRANSFER_EXTENSIONS = new Set([1, 6, 9, 10, 14, 18, 19, 25, 26]);
 
 function readInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -72,8 +75,8 @@ function readExtensionTypes(value) {
  * Upstream transfer helpers invoke transfer_checked with only the standard
  * from/to/authority/mint accounts; they do not forward transfer-hook extra
  * accounts. TransferFeeConfig is handled by Raydium's fee calculation helpers.
- * State-dependent extensions require separately decoded state and fail closed
- * when that state is absent.
+ * State-dependent extension values are caller-supplied claims, not decoded or
+ * authenticated on-chain evidence. Missing or non-matching claims fail closed.
  *
  * This helper does not parse extension payloads, authenticate RPC evidence,
  * approve a mint, or authorize a live swap.
@@ -99,7 +102,9 @@ export function classifyRaydiumCpmmToken2022TransferPath(input) {
       nonTransferable: false,
       defaultAccountState: null,
       pausableState: null,
-      stateDependentExtensionsVerified: true,
+      stateEvidenceSource: "not-applicable",
+      stateDependentExtensionClaimsMatchExpected: true,
+      stateDependentExtensionsVerified: false,
       mintApprovedForTrading: false,
       approved: false
     });
@@ -114,28 +119,34 @@ export function classifyRaydiumCpmmToken2022TransferPath(input) {
   const nonTransferable = has(EXTENSION.NON_TRANSFERABLE);
   const hasDefaultAccountState = has(EXTENSION.DEFAULT_ACCOUNT_STATE);
   const hasPausable = has(EXTENSION.PAUSABLE);
-  const defaultStateValid = hasDefaultAccountState
+  const defaultStateClaimMatches = hasDefaultAccountState
     ? value.defaultAccountState === "initialized"
     : value.defaultAccountState === null;
-  const pausableStateValid = hasPausable
+  const pausableStateClaimMatches = hasPausable
     ? value.pausableState === "unpaused"
     : value.pausableState === null;
+  const stateClaimsMatchExpected = defaultStateClaimMatches && pausableStateClaimMatches;
 
   const blockers = [];
+  for (const type of extensionTypes) {
+    if (!CLASSIFIED_TRANSFER_EXTENSIONS.has(type)) {
+      blockers.push("unsupported-transfer-extension-" + type);
+    }
+  }
   if (transferHookPresent) {
     blockers.push("transfer-hook-extra-accounts-not-forwarded");
   }
   if (nonTransferable) {
     blockers.push("non-transferable-mint-cannot-swap");
   }
-  if (!defaultStateValid) {
+  if (!defaultStateClaimMatches) {
     blockers.push(
       hasDefaultAccountState
         ? "default-account-state-not-proven-initialized"
         : "unexpected-default-account-state-evidence"
     );
   }
-  if (!pausableStateValid) {
+  if (!pausableStateClaimMatches) {
     blockers.push(
       hasPausable
         ? "pausable-mint-not-proven-unpaused"
@@ -159,7 +170,9 @@ export function classifyRaydiumCpmmToken2022TransferPath(input) {
     nonTransferable,
     defaultAccountState: hasDefaultAccountState ? value.defaultAccountState : null,
     pausableState: hasPausable ? value.pausableState : null,
-    stateDependentExtensionsVerified: defaultStateValid && pausableStateValid,
+    stateEvidenceSource: "caller-supplied-unverified-claims",
+    stateDependentExtensionClaimsMatchExpected: stateClaimsMatchExpected,
+    stateDependentExtensionsVerified: false,
     supportMintAssociatedDoesNotOverrideTransferBlockers: true,
     mintApprovedForTrading: false,
     approved: false
