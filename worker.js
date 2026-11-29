@@ -576,7 +576,7 @@ async function autoBuy(state, env, diagnostics = null) {
   const noNewTokens = checked === 0
     ? " No unscanned new Solana tokens were available in the latest profile list; " + skippedExisting + " already-seen tokens skipped."
     : "";
-  return "Checked " + checked + " new tokens (max 10 per cycle); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for a Solana market; reasons saved in scan report." + noNewTokens;
+  return "Checked " + checked + " new tokens (max 10 per cycle); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " deferred for retry; reasons saved in scan report." + noNewTokens;
 }
 
 
