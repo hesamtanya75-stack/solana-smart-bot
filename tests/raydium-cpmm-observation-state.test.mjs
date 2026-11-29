@@ -34,6 +34,7 @@ function fixture({ initialized = 1, index = 99, poolId = POOL } = {}) {
     view.setBigUint64(offset + 24, 456n, true);
     view.setBigUint64(offset + 32, 7n, true);
   }
+  new DataView(data.buffer).setBigUint64(4043, 1700000001n, true);
   return Buffer.from(data).toString("base64");
 }
 
@@ -55,6 +56,7 @@ test("decodes Raydium CPMM ObservationState and current circular-buffer entry", 
   assert.equal(result.initialized, true);
   assert.equal(result.observationIndex, 99);
   assert.equal(result.observationsCount, 100);
+  assert.equal(result.lastUpdateTimestamp, "1700000001");
   assert.equal(result.poolId, POOL);
   assert.equal(result.latestObservation.blockTimestamp, "1700000000");
   assert.equal(result.latestObservation.cumulativeToken0PriceX32, ((4n << 64n) + 123n).toString());
