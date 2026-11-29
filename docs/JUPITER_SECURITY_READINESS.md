@@ -179,3 +179,12 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - Confirmation requires a finalized settlement proof bound to the reserved mints, amounts, owner, and signature, plus an independently verified all-in fee/outflow breakdown matching the reservation. The current finalized settlement verifier deliberately returns no cost breakdown and keeps CPI/semantic flags false, so confirmation cannot pass this complete gate yet.
 - Failure and close transitions explicitly remain disabled because independent non-submission/exit proofs are not implemented. The coordinator does not build, sign, or submit transactions.
 - This was a code-review/documentation update only. It does not change coordinator behavior, authorize a reservation, enable execution, approve a DEX, or make the bot live-ready.
+
+
+### CPI registry loader and ProgramData consistency — PR #83 follow-up
+
+- The pure evidence evaluator now recognizes only the documented BPF Loader v1, BPF Loader v2, and BPF Upgradeable Loader owner IDs. Unknown loader owners reject.
+- Upgradeable-loader evidence must provide a canonical ProgramData address distinct from the Program account address. The ProgramData address cannot be replaced with the `not-applicable` sentinel.
+- Legacy non-upgradeable BPF loader evidence must use `not-applicable` for ProgramData and `immutable-only` upgrade policy. It rejects pinned-authority claims and any ProgramData address.
+- Regression tests cover loader/ProgramData mismatches, unknown loader IDs, and Program/ProgramData address aliasing.
+- This remains a necessary-shape check only. It does **not** derive and verify the ProgramData PDA from the Program ID, fetch either account at a finalized context, parse loader state bytes, verify the executable flag, or authenticate deployed bytecode. Those checks require a separate read-only on-chain evidence acquisition and parser component. No registry entry is approved; CPI/semantic verification, reservations, signing, and submission remain disabled.
