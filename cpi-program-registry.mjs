@@ -185,8 +185,8 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     reject("deployedBinarySha256 must be a lowercase SHA-256 hex digest");
   }
 
-  if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 0) {
-    reject("deploymentSlot must be a non-negative safe integer");
+  if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
+    reject("deploymentSlot must be a positive safe integer");
   }
   const supportedSwapVariants = readDenseStringArray(data.supportedSwapVariants);
   if (!supportedSwapVariants ||
