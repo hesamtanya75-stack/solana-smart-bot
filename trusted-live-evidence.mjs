@@ -1176,7 +1176,12 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   let total = 0n;
   const seenAccountIndexes = new Set();
   for (const row of rows) {
-    if (row?.mint !== mint) continue;
+    // The mint is required to decide whether a row belongs in this calculation.
+    // Never silently discard malformed rows whose mint cannot be identified.
+    if (!row || typeof row !== "object" || !isCanonicalPublicKey(row.mint)) {
+      throw new Error("Finalized transaction contains a token balance with an invalid mint");
+    }
+    if (row.mint !== mint) continue;
     // Validate every row for the requested mint before filtering by owner. An
     // omitted/malformed owner must not silently hide a potentially bot-owned
     // token account from the settlement delta calculation.
