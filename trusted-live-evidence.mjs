@@ -1477,9 +1477,13 @@ export async function verifyFinalizedJupiterSettlement({
   const message = transaction?.transaction?.message;
   const signatures = transaction?.transaction?.signatures;
   const accountKeys = message?.accountKeys;
-  if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
-      transaction.slot !== status.slot ||
-      !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
+  if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1) {
+    throw new Error("Finalized transaction metadata is incomplete or indicates failure");
+  }
+  if (transaction.slot !== status.slot) {
+    throw new Error("Finalized signature status slot does not match transaction slot");
+  }
+  if (!meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
       !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
       !Array.isArray(meta.postBalances) ||
       !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
