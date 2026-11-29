@@ -102,3 +102,43 @@ test("reports an observed upgrade authority as unpinned until an expected author
   assert.equal(result.approved, false);
   assert.equal(result.dexProgramIdentityVerified, false);
 });
+
+
+test("rejects sparse and accessor-backed program ID arrays without invoking getters", async () => {
+  let getterCalled = false;
+  const accessorIds = [PROGRAM];
+  Object.defineProperty(accessorIds, "0", {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      return PROGRAM;
+    }
+  });
+  await assert.rejects(
+    () => fetchFinalizedExecutableProgramEvidence(accessorIds, async () => ({}), { cryptoImpl: webcrypto }),
+    /own data entries/
+  );
+  assert.equal(getterCalled, false);
+
+  const sparseIds = [];
+  sparseIds.length = 1;
+  await assert.rejects(
+    () => fetchFinalizedExecutableProgramEvidence(sparseIds, async () => ({}), { cryptoImpl: webcrypto }),
+    /unsupported properties/
+  );
+});
+
+test("rejects decorated and custom-prototype program ID arrays", async () => {
+  const decorated = [PROGRAM];
+  decorated.extra = true;
+  await assert.rejects(
+    () => fetchFinalizedExecutableProgramEvidence(decorated, async () => ({}), { cryptoImpl: webcrypto }),
+    /unsupported properties/
+  );
+  const custom = [PROGRAM];
+  Object.setPrototypeOf(custom, { inherited: true });
+  await assert.rejects(
+    () => fetchFinalizedExecutableProgramEvidence(custom, async () => ({}), { cryptoImpl: webcrypto }),
+    /plain dense array/
+  );
+});
