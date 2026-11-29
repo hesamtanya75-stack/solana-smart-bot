@@ -419,6 +419,23 @@ test("ALT resolver rejects tables not owned by the Address Lookup Table program"
   } })), /unexpected program/);
 });
 
+test("ALT resolver rejects executable, unfunded, and malformed account metadata", async () => {
+  const tableKey = encodeBase58(new Uint8Array(32).fill(42));
+  const invalidAccounts = [
+    { ...mockLookupTableAccount(), executable: true },
+    { ...mockLookupTableAccount(), lamports: 0 },
+    { ...mockLookupTableAccount(), lamports: Number.MAX_SAFE_INTEGER + 1 },
+    { ...mockLookupTableAccount(), data: [...mockLookupTableAccount().data, "unexpected"] }
+  ];
+  for (const account of invalidAccounts) {
+    await assert.rejects(resolveJupiterAddressLookupTables([{
+      accountKey: tableKey, writableIndexes: [0], readonlyIndexes: []
+    }], async () => Response.json({ jsonrpc: "2.0", id: 1, result: {
+      context: { slot: 100 }, value: [account]
+    } })), /malformed, or owned by an unexpected program/);
+  }
+});
+
 test("ALT resolver rejects oversized encoded account data before decoding", async () => {
   const tableKey = encodeBase58(new Uint8Array(32).fill(42));
   const oversized = mockLookupTableAccount();
