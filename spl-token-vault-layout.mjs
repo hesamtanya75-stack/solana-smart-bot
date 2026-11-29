@@ -1,0 +1,132 @@
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]);
+const BASE_ACCOUNT_LENGTH = 165;
+
+function decodePublicKey(value, label) {
+  if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
+    throw new Error(label + " must be a canonical 32-byte public key");
+  }
+  let number = 0n;
+  for (const character of value) {
+    const digit = BASE58.indexOf(character);
+    if (digit < 0) throw new Error(label + " contains an invalid base58 character");
+    number = number * 58n + BigInt(digit);
+  }
+  const bytes = [];
+  while (number > 0n) {
+    bytes.unshift(Number(number & 255n));
+    number >>= 8n;
+  }
+  const leadingZeroes = value.match(/^1*/)[0].length;
+  const decoded = [...new Array(leadingZeroes).fill(0), ...bytes];
+  if (decoded.length !== 32) throw new Error(label + " must decode to exactly 32 bytes");
+  return Uint8Array.from(decoded);
+}
+
+function encodePublicKey(bytes) {
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    const remainder = Number(number % 58n);
+    encoded = BASE58[remainder] + encoded;
+    number /= 58n;
+  }
+  let leadingZeroes = 0;
+  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
+  return "1".repeat(leadingZeroes) + encoded;
+}
+
+function decodeCanonicalBase64(value) {
+  if (typeof value !== "string" || value.length === 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("Vault account data must be canonical base64");
+  }
+  let binary;
+  try {
+    binary = atob(value);
+  } catch {
+    throw new Error("Vault account data is invalid base64");
+  }
+  if (btoa(binary) !== value) throw new Error("Vault account data is non-canonical base64");
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+function assertCOptionTag(view, offset, label) {
+  const tag = view.getUint32(offset, true);
+  if (tag !== 0 && tag !== 1) throw new Error(label + " COption tag is invalid");
+}
+
+/**
+ * Decodes only the common SPL Token account base layout (165 bytes).
+ * Token-2022 extension payloads are detected but deliberately not interpreted.
+ * Expected mint/authority are caller inputs and must themselves come from a
+ * separately verified pool-state decoder before this result can be trusted.
+ */
+export function decodeSplTokenVaultAccount({
+  accountOwnerProgramId,
+  dataBase64,
+  expectedMint,
+  expectedAuthority
+}) {
+  if (!TOKEN_PROGRAMS.has(accountOwnerProgramId)) {
+    throw new Error("Vault account owner is not a supported SPL Token program");
+  }
+  const expectedMintBytes = decodePublicKey(expectedMint, "Expected mint");
+  const expectedAuthorityBytes = decodePublicKey(expectedAuthority, "Expected authority");
+  const data = decodeCanonicalBase64(dataBase64);
+  if (data.length < BASE_ACCOUNT_LENGTH) {
+    throw new Error("Vault account data is shorter than the SPL Token base layout");
+  }
+  if (accountOwnerProgramId === TOKEN_PROGRAM_ID && data.length !== BASE_ACCOUNT_LENGTH) {
+    throw new Error("Classic SPL Token account data must be exactly 165 bytes");
+  }
+  const extensionsPresent = data.length > BASE_ACCOUNT_LENGTH;
+  if (accountOwnerProgramId === TOKEN_2022_PROGRAM_ID &&
+      extensionsPresent && data[BASE_ACCOUNT_LENGTH] !== 2) {
+    throw new Error("Token-2022 extended account is missing the Account type marker");
+  }
+
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  assertCOptionTag(view, 72, "Delegate");
+  assertCOptionTag(view, 109, "Native");
+  assertCOptionTag(view, 129, "Close authority");
+
+  const mint = encodePublicKey(data.slice(0, 32));
+  const authority = encodePublicKey(data.slice(32, 64));
+  if (mint !== expectedMint || expectedMintBytes.some((byte, index) => byte !== data[index])) {
+    throw new Error("Vault mint does not match the expected mint");
+  }
+  if (authority !== expectedAuthority ||
+      expectedAuthorityBytes.some((byte, index) => byte !== data[index + 32])) {
+    throw new Error("Vault authority does not match the expected pool authority");
+  }
+
+  const state = data[108];
+  if (state !== 1) {
+    throw new Error("Vault token account must be initialized and not frozen");
+  }
+
+  return Object.freeze({
+    status: "token-vault-layout-consistent-unverified",
+    tokenProgramId: accountOwnerProgramId,
+    mint,
+    authority,
+    amountAtomic: view.getBigUint64(64, true).toString(),
+    state: "initialized",
+    dataLength: data.length,
+    extensionsPresent,
+    extensionsParsed: false,
+    transferFeeVerified: false,
+    transferHookVerified: false,
+    mintMatchesExpected: true,
+    authorityMatchesExpected: true,
+    poolStateLayoutVerified: false,
+    authenticatedRpcProvenance: false,
+    approved: false,
+    cpiVerification: false,
+    semanticInstructionVerification: false
+  });
+}
