@@ -14,7 +14,7 @@ function readInput(value) {
     throw new Error("Raydium support-mint evidence input must be a plain object");
   }
   const allowed = [
-    "cluster", "requestedCommitment", "mintAddress",
+    "cluster", "requestedCommitment", "mintAddress", "mintOwnerProgramId",
     "supportMintAssociatedAddress", "response"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -116,6 +116,9 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
   }
 
   const mintBytes = decodeBase58(value.mintAddress, "mintAddress");
+  if (value.mintOwnerProgramId !== "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
+    throw new Error("SupportMintAssociated evidence requires a Token-2022-owned mint");
+  }
   decodeBase58(value.supportMintAssociatedAddress, "supportMintAssociatedAddress");
   const programId = value.cluster === "devnet"
     ? "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb"
@@ -158,6 +161,7 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     cluster: value.cluster,
     programId,
     mintAddress: value.mintAddress,
+    mintOwnerProgramId: value.mintOwnerProgramId,
     supportMintAssociatedAddress: value.supportMintAssociatedAddress,
     contextSlot: account.contextSlot,
     accountDataLength: data.length,
