@@ -7,9 +7,12 @@ import {
 
 const keyA = "11111111111111111111111111111111";
 const keyB = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const upgradeableLoader = "BPFLoaderUpgradeab1e11111111111111111111111";
+const legacyLoaderV1 = "BPFLoader1111111111111111111111111111111111";
+const legacyLoaderV2 = "BPFLoader2111111111111111111111111111111111";
 const validEvidence = () => ({
   programId: keyA,
-  loaderOwner: keyB,
+  loaderOwner: upgradeableLoader,
   programDataAddress: keyA,
   deploymentSlot: 123,
   upgradeAuthority: null,
@@ -44,6 +47,52 @@ test("registry rejects missing, malformed, and non-object evidence", () => {
     assert.equal(result.approved, false);
     assert.ok(result.reasons.length > 0);
   }
+});
+
+test("registry binds ProgramData requirements to recognized BPF loader types", () => {
+  const upgradeableWithoutProgramData = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    programDataAddress: "not-applicable"
+  });
+  assert.equal(upgradeableWithoutProgramData.accepted, false);
+  assert.ok(upgradeableWithoutProgramData.reasons.includes(
+    "upgradeable BPF loader requires a canonical ProgramData address"
+  ));
+
+  for (const loaderOwner of [legacyLoaderV1, legacyLoaderV2]) {
+    const legacy = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      loaderOwner,
+      programDataAddress: "not-applicable",
+      upgradeAuthorityPolicy: "immutable-only",
+      upgradeAuthority: null
+    });
+    assert.equal(legacy.evidenceComplete, true, loaderOwner);
+    assert.equal(legacy.approved, false);
+
+    const legacyWithProgramData = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      loaderOwner,
+      programDataAddress: keyA
+    });
+    assert.equal(legacyWithProgramData.accepted, false, loaderOwner);
+
+    const legacyWithPinnedAuthority = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      loaderOwner,
+      programDataAddress: "not-applicable",
+      upgradeAuthorityPolicy: "pinned-authority",
+      upgradeAuthority: keyB
+    });
+    assert.equal(legacyWithPinnedAuthority.accepted, false, loaderOwner);
+  }
+
+  const unknownLoader = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    loaderOwner: keyB
+  });
+  assert.equal(unknownLoader.accepted, false);
+  assert.ok(unknownLoader.reasons.includes("loaderOwner is not a supported BPF loader"));
 });
 
 test("registry rejects malformed keys, deployment slots, and binary hashes", () => {
