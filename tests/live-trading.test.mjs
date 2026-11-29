@@ -238,6 +238,7 @@ test("Router build retrieval requests pinned exact-input v1 instructions and rem
   assert.equal(build.decodedInstruction.instructionName, "route");
   assert.equal(build.decodedInstruction.inAmount, "1000000");
   assert.equal(build.decodedInstruction.quotedOutAmount, "12345");
+  assert.equal(build.worstCasePriorityFeeLamports, "16800");
   assert.equal(build.decodedInstruction.transferAuthority, EXPECTED_BOT_WALLET);
   assert.equal(build.swapInstruction.programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
 });
