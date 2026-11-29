@@ -1,0 +1,217 @@
+import { ed25519 } from "@noble/curves/ed25519";
+
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
+const SEED_AUTH = new TextEncoder().encode("vault_and_lp_mint_auth_seed");
+const SEED_POOL = new TextEncoder().encode("pool");
+const SEED_VAULT = new TextEncoder().encode("pool_vault");
+const SEED_LP_MINT = new TextEncoder().encode("pool_lp_mint");
+const SEED_OBSERVATION = new TextEncoder().encode("observation");
+
+const PROGRAM_IDS = Object.freeze({
+  "mainnet-beta": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+  devnet: "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb"
+});
+
+function decodeBase58(value, field) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) {
+    throw new Error(field + " must be a base58-encoded 32-byte public key");
+  }
+  let number = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) throw new Error(field + " contains an invalid base58 character");
+    number = number * 58n + BigInt(digit);
+  }
+  const tail = [];
+  while (number > 0n) {
+    tail.unshift(Number(number & 255n));
+    number >>= 8n;
+  }
+  let zeroes = 0;
+  while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+  const bytes = Uint8Array.from([...new Array(zeroes).fill(0), ...tail]);
+  if (bytes.length !== 32 || encodeBase58(bytes) !== value) {
+    throw new Error(field + " is not a canonical 32-byte public key");
+  }
+  return bytes;
+}
+
+function encodeBase58(bytes) {
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = BASE58_ALPHABET[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  let zeroes = 0;
+  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+  return "1".repeat(zeroes) + encoded;
+}
+
+function concatBytes(parts) {
+  const length = parts.reduce((sum, part) => sum + part.length, 0);
+  const result = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
+function isEd25519Point(bytes) {
+  try {
+    ed25519.ExtendedPoint.fromHex(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function createProgramAddress(seeds, programIdBytes) {
+  if (!Array.isArray(seeds) || seeds.length < 1 || seeds.length > 16) {
+    throw new Error("Solana PDA derivation requires between 1 and 16 seeds");
+  }
+  for (const seed of seeds) {
+    if (!(seed instanceof Uint8Array) || seed.length > 32) {
+      throw new Error("Every Solana PDA seed must be a Uint8Array of at most 32 bytes");
+    }
+  }
+  const message = concatBytes([...seeds, programIdBytes, PDA_MARKER]);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error("WebCrypto SHA-256 is unavailable for Solana PDA derivation");
+  const digest = new Uint8Array(await subtle.digest("SHA-256", message));
+  if (isEd25519Point(digest)) {
+    throw new Error("Derived Solana program address is on the Ed25519 curve");
+  }
+  return digest;
+}
+
+async function findProgramAddress(seeds, programIdBytes) {
+  if (!Array.isArray(seeds) || seeds.length < 1 || seeds.length > 15) {
+    throw new Error("Solana PDA search requires between 1 and 15 caller seeds");
+  }
+  for (const seed of seeds) {
+    if (!(seed instanceof Uint8Array) || seed.length > 32) {
+      throw new Error("Every Solana PDA seed must be a Uint8Array of at most 32 bytes");
+    }
+  }
+  for (let bump = 255; bump > 0; bump--) {
+    try {
+      const address = await createProgramAddress(
+        [...seeds, Uint8Array.of(bump)],
+        programIdBytes
+      );
+      return Object.freeze({ address: encodeBase58(address), bump });
+    } catch (error) {
+      if (error?.message !== "Derived Solana program address is on the Ed25519 curve") {
+        throw error;
+      }
+    }
+  }
+  throw new Error("Unable to find a viable Solana PDA bump");
+}
+
+function comparePublicKeys(left, right, leftName, rightName) {
+  const leftBytes = decodeBase58(left, leftName);
+  const rightBytes = decodeBase58(right, rightName);
+  for (let index = 0; index < 32; index++) {
+    if (leftBytes[index] !== rightBytes[index]) return leftBytes[index] - rightBytes[index];
+  }
+  return 0;
+}
+
+/**
+ * Derives Raydium CP-Swap PDAs from the pinned upstream seed recipes.
+ *
+ * This checks address derivation only. It does not prove that the corresponding
+ * accounts exist, are finalized, have the expected owner/data, or came from an
+ * authenticated RPC response. A non-deterministic pool-state address is valid
+ * only when its creation transaction independently proves the required signer.
+ */
+export async function deriveRaydiumCpmmPdaEvidence(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.getPrototypeOf(input) !== Object.prototype) {
+    throw new Error("Raydium CPMM PDA input must be a plain object");
+  }
+  const allowed = new Set([
+    "cluster", "poolStateAddress", "ammConfig", "token0Mint", "token1Mint",
+    "token0Vault", "token1Vault", "lpMint", "observation", "authBump"
+  ]);
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => typeof key !== "string" || !allowed.has(key)) ||
+      [...allowed].some(key => !Object.hasOwn(descriptors, key))) {
+    throw new Error("Raydium CPMM PDA input has missing or unsupported fields");
+  }
+  for (const key of keys) {
+    if (!Object.hasOwn(descriptors[key], "value") || descriptors[key].enumerable !== true) {
+      throw new Error("Raydium CPMM PDA input cannot contain accessors or hidden fields");
+    }
+  }
+  if (input.cluster !== "mainnet-beta" && input.cluster !== "devnet") {
+    throw new Error("Raydium CPMM PDA cluster must be mainnet-beta or devnet");
+  }
+  if (!Number.isInteger(input.authBump) || input.authBump < 0 || input.authBump > 255) {
+    throw new Error("Raydium CPMM authBump must be an unsigned byte");
+  }
+
+  const programId = decodeBase58(PROGRAM_IDS[input.cluster], "programId");
+  const poolState = decodeBase58(input.poolStateAddress, "poolStateAddress");
+  const ammConfig = decodeBase58(input.ammConfig, "ammConfig");
+  const token0Mint = decodeBase58(input.token0Mint, "token0Mint");
+  const token1Mint = decodeBase58(input.token1Mint, "token1Mint");
+  const token0Vault = decodeBase58(input.token0Vault, "token0Vault");
+  const token1Vault = decodeBase58(input.token1Vault, "token1Vault");
+  const lpMint = decodeBase58(input.lpMint, "lpMint");
+  const observation = decodeBase58(input.observation, "observation");
+
+  if (comparePublicKeys(input.token0Mint, input.token1Mint, "token0Mint", "token1Mint") >= 0) {
+    throw new Error("Raydium CPMM token0Mint must sort before token1Mint");
+  }
+
+  const [authority, expectedPool, expectedToken0Vault, expectedToken1Vault,
+    expectedLpMint, expectedObservation] = await Promise.all([
+    findProgramAddress([SEED_AUTH], programId),
+    findProgramAddress([SEED_POOL, ammConfig, token0Mint, token1Mint], programId),
+    findProgramAddress([SEED_VAULT, poolState, token0Mint], programId),
+    findProgramAddress([SEED_VAULT, poolState, token1Mint], programId),
+    findProgramAddress([SEED_LP_MINT, poolState], programId),
+    findProgramAddress([SEED_OBSERVATION, poolState], programId)
+  ]);
+
+  const deterministicPoolAddressMatches =
+    expectedPool.address === input.poolStateAddress;
+  return Object.freeze({
+    cluster: input.cluster,
+    programId: PROGRAM_IDS[input.cluster],
+    authorityAddress: authority.address,
+    expectedPoolAddress: expectedPool.address,
+    deterministicPoolAddressMatches,
+    poolAddressMayBeSignerCreated: true,
+    authBumpMatchesDerivedAuthority: input.authBump === authority.bump,
+    expectedToken0VaultAddress: expectedToken0Vault.address,
+    token0VaultAddressMatches: expectedToken0Vault.address === input.token0Vault,
+    expectedToken1VaultAddress: expectedToken1Vault.address,
+    token1VaultAddressMatches: expectedToken1Vault.address === input.token1Vault,
+    expectedLpMintAddress: expectedLpMint.address,
+    lpMintAddressMatches: expectedLpMint.address === input.lpMint,
+    expectedObservationAddress: expectedObservation.address,
+    observationAddressMatches: expectedObservation.address === input.observation,
+    bumps: Object.freeze({
+      authority: authority.bump,
+      deterministicPool: expectedPool.bump,
+      token0Vault: expectedToken0Vault.bump,
+      token1Vault: expectedToken1Vault.bump,
+      lpMint: expectedLpMint.bump,
+      observation: expectedObservation.bump
+    }),
+    accountExistenceVerified: false,
+    finalizedRpcProvenanceVerified: false,
+    accountOwnersVerified: false,
+    accountContentsVerified: false,
+    approved: false
+  });
+}
