@@ -90,3 +90,43 @@
 - Do not enable Mainnet signing, submission, or trading.
 - Do not mutate/delete Cloudflare namespaces, KV, Durable Objects, secrets, or live state.
 - Do not run funded Devnet lifecycle without explicit, separately scoped authorization.
+
+## Follow-up review — CPI program identity boundary (2026-11-29)
+
+Reviewed the exact pinned Jupiter V6 IDL source at
+`jup-ag/instruction-parser` commit
+`e6f77951377847c579112e6a16d8c17c5c092485` and compared it with
+`trusted-live-evidence.mjs` at the PR #79 baseline
+`2bf43b5ac2e7dccfa7579f06d205fcf30c53dcf1`.
+
+### Confirmed boundary
+
+- The local `skipV6SwapVariant()` decoder validates the payload shape for a bounded set of V6 swap enum variants. It does not map a decoded swap enum to an independently trusted DEX program ID.
+- `inspectFinalizedInnerInstructions()` validates CPI instruction index/data shape and collects a sorted set of observed inner `programIds`. It does not associate each CPI invocation with a specific Jupiter route-plan step or prove that the observed program is the expected program for that swap variant.
+- The V6 IDL defines the `Swap` enum and its variants, but that enum alone is not a trust registry for deployed DEX program IDs, deployed bytecode, pool ownership, or account privileges.
+- The finalized trace currently requires one supported Jupiter parent route and checks its amounts/topology, but it does not decode every inner instruction's value-moving semantics or verify a complete invocation tree.
+- Therefore neither an observed CPI program ID nor a Jupiter swap enum may be promoted to trusted DEX identity by itself.
+
+### Registry admission requirements
+
+A DEX program entry must remain rejected unless a reviewed, versioned evidence record binds all of the following:
+
+1. Canonical program public key and expected loader owner.
+2. ProgramData address (where applicable), deployment slot, and executable account state at a finalized context.
+3. Upgrade authority status and an explicit policy for upgradeable programs; unknown or changed authority rejects.
+4. Reviewed deployed program binary hash and independently reproducible/verified-build evidence where available. A source/IDL hash alone is not a deployed-binary identity proof.
+5. Exact supported Jupiter swap enum variants and a reviewed mapping from each variant to the expected CPI program identity.
+6. Pool account owner/program relationship and the required account roles, signer/writable privileges, authorities, mints, and destinations.
+7. A reviewed decoder version and negative fixtures for unknown programs, changed binaries, altered pools, account substitution, aliasing, and privilege escalation.
+
+No production DEX entries are approved by this review. Provider labels, route-plan labels, `ammKey`, and observed CPI program IDs are descriptive inputs only, not trust roots.
+
+### Required implementation sequence
+
+- First add a pure, fail-closed registry contract and tests with an empty approved registry. Unknown, missing, duplicate, stale, or incomplete evidence must reject.
+- Add program/ProgramData evidence acquisition as a separate read-only component; never silently fall back to current account state when finalized historical evidence is required.
+- Add variant-to-program and route-step-to-inner-invocation binding only after each mapping is independently reviewed.
+- Add pool/account ownership and privilege verification before allowing any registry entry to become approved.
+- Keep `cpiVerification=false`, `semanticInstructionVerification=false`, reservation blocked, and signing/submission disabled until the complete chain is proven.
+
+This is a documentation-only security boundary update. It does not approve any DEX, change runtime behavior, enable execution, or claim CPI verification is complete.
