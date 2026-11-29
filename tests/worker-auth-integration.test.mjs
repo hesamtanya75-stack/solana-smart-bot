@@ -576,14 +576,24 @@ test("Worker migration rejects blank scanned mint entries without changing the p
   const initial = await (await get("/api/state", env, token)).json();
   assert.equal(initial.canMigrateLegacy, true);
 
-  for (const mint of ["", "   "]) {
+  const invalidLists = [
+    [""],
+    ["   "],
+    ["not-a-solana-mint"],
+    ["So11111111111111111111111111111111111111112 "],
+    ["0".repeat(32)],
+    ["1".repeat(65)],
+    ["So11111111111111111111111111111111111111112",
+      "So11111111111111111111111111111111111111112"]
+  ];
+  for (const scannedMints of invalidLists) {
     const rejected = await put("/api/state", {
       expectedRevision: initial.revision,
       balance: 82.5,
       trades: [],
       autoEnabled: false,
       paused: false,
-      scannedMints: [mint]
+      scannedMints
     }, env, token);
     assert.equal(rejected.status, 400);
     assert.match((await rejected.json()).error, /Invalid migration scanned mints/);
@@ -614,11 +624,12 @@ test("Worker exposes one-time paper-state migration and rejects stale repeat wri
     trades: [],
     autoEnabled: false,
     paused: false,
-    scannedMints: []
+    scannedMints: ["So11111111111111111111111111111111111111112"]
   }, env, token);
   assert.equal(migration.status, 200);
   const migrated = await migration.json();
   assert.equal(migrated.state.balance, 82.5);
+  assert.deepEqual(migrated.state.scannedMints, ["So11111111111111111111111111111111111111112"]);
   assert.equal(migrated.revision, 1);
 
   const stale = await put("/api/state", {
