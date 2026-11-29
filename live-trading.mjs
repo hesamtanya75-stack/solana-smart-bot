@@ -163,7 +163,7 @@ async function getJupiterBuild({
     amount: String(amountLamports),
     taker: policy.wallet,
     slippageBps: String(policy.maxSlippageBps),
-    transactionVersion: "0"
+    transactionVersion: "1"
   });
   const response = await fetchImpl("https://api.jup.ag/swap/v2/build?" + params.toString(), {
     method: "GET",
@@ -175,9 +175,10 @@ async function getJupiterBuild({
   const build = validateJupiterBuildResponse(rawBuild, {
     inputMint, outputMint, amount: String(amountLamports)
   });
-  if (build.transactionVersion !== 0 || build.swapMode !== "ExactIn" ||
+  if (build.transactionVersion !== 1 || build.swapMode !== "ExactIn" ||
+      typeof build.computeUnitPrice !== "string" ||
       BigInt(build.otherAmountThreshold) > BigInt(build.outAmount)) {
-    throw new Error("Jupiter build response does not satisfy the pinned exact-input v0 policy");
+    throw new Error("Jupiter build response does not satisfy the pinned exact-input v1 policy");
   }
   return Object.freeze({
     ...build,
