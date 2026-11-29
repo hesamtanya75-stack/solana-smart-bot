@@ -160,3 +160,41 @@ test("classifies classic SPL Token separately and rejects unsupported programs",
     /supported SPL Token program/
   );
 });
+
+test("rejects Proxy arrays before invoking a forged length get trap", () => {
+  let trapInvoked = false;
+  const extensionTypes = new Proxy([14], {
+    get(target, property, receiver) {
+      trapInvoked = true;
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
+    /non-Proxy array/
+  );
+  assert.equal(trapInvoked, false);
+});
+
+test("rejects Proxy arrays after descriptor inspection", () => {
+  let trapInvoked = false;
+  const extensionTypes = new Proxy([14], {
+    ownKeys() {
+      trapInvoked = true;
+      return ["length"];
+    },
+    getOwnPropertyDescriptor(target, property) {
+      trapInvoked = true;
+      if (property === "length") {
+        return { value: 0, writable: true, enumerable: false, configurable: false };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, property);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
+    /non-Proxy array/
+  );
+  assert.equal(trapInvoked, true);
+});
