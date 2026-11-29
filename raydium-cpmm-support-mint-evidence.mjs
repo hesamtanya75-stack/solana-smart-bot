@@ -20,7 +20,8 @@ function readInput(value) {
   }
   const allowed = [
     "cluster", "requestedCommitment", "mintAddress",
-    "supportMintAssociatedAddress", "mintAccountResponse", "response"
+    "supportMintAssociatedAddress", "mintAccountRequest",
+    "supportMintAssociatedRequest", "mintAccountResponse", "response"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
@@ -37,6 +38,49 @@ function readInput(value) {
     result[key] = descriptor.value;
   }
   return result;
+}
+
+function validateGetAccountInfoRequest(value, address, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.getPrototypeOf(value) !== Object.prototype) {
+    throw new Error(label + " must be a plain request metadata object");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const allowed = ["id", "method", "address", "commitment", "encoding"];
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => typeof key !== "string" || !allowed.includes(key)) ||
+      allowed.some(key => !Object.hasOwn(descriptors, key))) {
+    throw new Error(label + " has missing or unsupported fields");
+  }
+  const fields = Object.create(null);
+  for (const key of keys) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error(label + " cannot contain accessors or hidden fields");
+    }
+    fields[key] = descriptor.value;
+  }
+  if (!(typeof fields.id === "string" && fields.id.length > 0) &&
+      !(Number.isSafeInteger(fields.id) && fields.id >= 0)) {
+    throw new Error(label + " id must be a non-empty string or non-negative safe integer");
+  }
+  if (fields.method !== "getAccountInfo" || fields.address !== address ||
+      fields.commitment !== "finalized" || fields.encoding !== "base64") {
+    throw new Error(label + " must target the expected address with finalized base64 getAccountInfo");
+  }
+  return fields.id;
+}
+
+function assertRpcResponseId(response, expectedId, label) {
+  if (!response || typeof response !== "object" || Array.isArray(response) ||
+      Object.getPrototypeOf(response) !== Object.prototype) {
+    throw new Error(label + " must be a plain JSON-RPC response object");
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(response, "id");
+  if (!descriptor || !Object.hasOwn(descriptor, "value") ||
+      descriptor.enumerable !== true || descriptor.value !== expectedId) {
+    throw new Error(label + " JSON-RPC response id does not match its request id");
+  }
 }
 
 function decodeBase58(value, label) {
@@ -108,7 +152,11 @@ function equalBytes(left, right) {
  * this PDA is present and its stored mint matches, before applying the default
  * extension allowlist. This helper validates supplied mint and association
  * account snapshots, their shared context slot, the canonical PDA, Anchor
- * discriminator, bump, stored mint, and zeroed padding. It does not authenticate
+ * discriminator, bump, stored mint, and zeroed padding. It also checks that
+ * caller-supplied getAccountInfo request metadata targets each expected address
+ * and that each JSON-RPC response ID matches its recorded request ID. These
+ * request metadata fields are caller claims, not a cryptographic proof of the
+ * actual network request. It does not authenticate
  * the RPC provider, independently prove finalized commitment, or approve a mint.
  */
 export async function verifyRaydiumCpmmSupportMintAssociated(input) {
@@ -119,6 +167,17 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
   if (value.requestedCommitment !== "finalized") {
     throw new Error("Raydium support-mint evidence requires requested commitment finalized");
   }
+
+  const mintRequestId = validateGetAccountInfoRequest(
+    value.mintAccountRequest, value.mintAddress, "Mint getAccountInfo request"
+  );
+  const supportRequestId = validateGetAccountInfoRequest(
+    value.supportMintAssociatedRequest,
+    value.supportMintAssociatedAddress,
+    "SupportMintAssociated getAccountInfo request"
+  );
+  assertRpcResponseId(value.mintAccountResponse, mintRequestId, "Mint");
+  assertRpcResponseId(value.response, supportRequestId, "SupportMintAssociated");
 
   const mintBytes = decodeBase58(value.mintAddress, "mintAddress");
   decodeBase58(value.supportMintAssociatedAddress, "supportMintAssociatedAddress");
@@ -178,6 +237,8 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     cluster: value.cluster,
     programId,
     mintAddress: value.mintAddress,
+    requestResponseIdsMatched: true,
+    requestMetadataAuthenticated: false,
     mintTokenProgramId: mintAccount.accountOwnerProgramId,
     mintDecimals: mint.decimals,
     mintExtensionTypes: mint.extensionTypes,

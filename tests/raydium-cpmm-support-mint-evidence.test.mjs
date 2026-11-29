@@ -50,6 +50,20 @@ async function fixture({
       requestedCommitment: "finalized",
       mintAddress: mint,
       supportMintAssociatedAddress: addressOverride ?? pda.address,
+      mintAccountRequest: {
+        id: 2,
+        method: "getAccountInfo",
+        address: mint,
+        commitment: "finalized",
+        encoding: "base64"
+      },
+      supportMintAssociatedRequest: {
+        id: 1,
+        method: "getAccountInfo",
+        address: addressOverride ?? pda.address,
+        commitment: "finalized",
+        encoding: "base64"
+      },
       mintAccountResponse: {
         jsonrpc: "2.0",
         id: 2,
@@ -88,6 +102,8 @@ test("validates canonical SupportMintAssociated PDA and same-slot Token-2022 min
   const evidence = await verifyRaydiumCpmmSupportMintAssociated(input);
   assert.equal(evidence.status, "raydium-support-mint-associated-structure-consistent-unverified");
   assert.equal(evidence.contextSlot, 123456);
+  assert.equal(evidence.requestResponseIdsMatched, true);
+  assert.equal(evidence.requestMetadataAuthenticated, false);
   assert.equal(evidence.canonicalPdaMatches, true);
   assert.equal(evidence.canonicalBumpMatches, true);
   assert.equal(evidence.storedMintMatches, true);
@@ -162,5 +178,53 @@ test("requires explicit finalized commitment and a supported cluster", async () 
   await assert.rejects(
     verifyRaydiumCpmmSupportMintAssociated({ ...input, cluster: "testnet" }),
     /mainnet-beta or devnet/
+  );
+});
+
+test("binds each JSON-RPC response ID to caller-supplied getAccountInfo request metadata", async () => {
+  const wrongMintId = await fixture();
+  wrongMintId.input.mintAccountResponse.id = 99;
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(wrongMintId.input),
+    /Mint JSON-RPC response id does not match/
+  );
+
+  const wrongSupportId = await fixture();
+  wrongSupportId.input.response.id = 99;
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(wrongSupportId.input),
+    /SupportMintAssociated JSON-RPC response id does not match/
+  );
+});
+
+test("requires request metadata to name the exact mint and SupportMintAssociated addresses", async () => {
+  const wrongMintAddress = await fixture();
+  wrongMintAddress.input.mintAccountRequest.address = TOKEN_PROGRAM_ID;
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(wrongMintAddress.input),
+    /Mint getAccountInfo request must target the expected address/
+  );
+
+  const wrongSupportAddress = await fixture();
+  wrongSupportAddress.input.supportMintAssociatedRequest.address = TOKEN_PROGRAM_ID;
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(wrongSupportAddress.input),
+    /SupportMintAssociated getAccountInfo request must target the expected address/
+  );
+});
+
+test("rejects non-finalized or non-base64 request metadata", async () => {
+  const wrongCommitment = await fixture();
+  wrongCommitment.input.mintAccountRequest.commitment = "confirmed";
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(wrongCommitment.input),
+    /finalized base64 getAccountInfo/
+  );
+
+  const wrongEncoding = await fixture();
+  wrongEncoding.input.supportMintAssociatedRequest.encoding = "jsonParsed";
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(wrongEncoding.input),
+    /finalized base64 getAccountInfo/
   );
 });
