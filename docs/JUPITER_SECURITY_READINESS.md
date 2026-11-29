@@ -193,3 +193,8 @@ This is a documentation-only security boundary update. It does not approve any D
 - Settlement verification now rejects any native pre/post balance entry that is negative, fractional, non-finite, or outside JavaScript's safe-integer range. The RPC JSON numeric representation must be exact before it can be used by future native SOL outflow and fee reconciliation logic.
 - Regression tests cover both a negative balance and a value above `Number.MAX_SAFE_INTEGER`. Existing settlement checks still validate that both arrays exactly match the resolved static + address-lookup account-key count.
 - This closes an input-integrity gap only. Native SOL outflow attribution, rent/tip/priority-fee decomposition, and full economic reconciliation remain unimplemented; CPI and semantic verification remain false.
+
+### CPI registry nested-array hardening — PR #83 follow-up
+
+- The evidence evaluator now inspects the supported swap-variant list through own property descriptors and builds a sanitized snapshot. Sparse arrays, accessor-backed elements, array subclasses, and extra own properties reject without invoking untrusted getters.
+- Variant arrays are bounded to 64 entries and must contain unique, non-empty strings. This is evidence-input hardening only; the approved production registry remains empty and all CPI/semantic verification flags remain false.
