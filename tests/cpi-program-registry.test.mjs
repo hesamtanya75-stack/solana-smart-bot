@@ -224,9 +224,8 @@ test("upgradeable evidence requires a pinned canonical authority", () => {
   const valid = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
     upgradeAuthorityPolicy: "pinned-authority",
-    upgradeAuthority: keyB,
-    expectedUpgradeAuthority: keyB
-  });
+    upgradeAuthority: keyB
+  }, keyB);
   assert.equal(valid.evidenceComplete, true);
   assert.equal(valid.approved, false);
 });
@@ -404,26 +403,24 @@ test("pinned upgrade authority requires an independent expected key and exact ma
   });
   assert.equal(missingExpected.accepted, false);
   assert.ok(missingExpected.reasons.includes(
-    "pinned-authority policy requires a separately supplied canonical expectedUpgradeAuthority"
+    "pinned-authority policy requires a separately supplied canonical expected authority argument"
   ));
 
   const mismatchedExpected = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
     upgradeAuthorityPolicy: "pinned-authority",
-    upgradeAuthority: keyB,
-    expectedUpgradeAuthority: "Vote111111111111111111111111111111111111111"
-  });
+    upgradeAuthority: keyB
+  }, "Vote111111111111111111111111111111111111111");
   assert.equal(mismatchedExpected.accepted, false);
   assert.ok(mismatchedExpected.reasons.includes(
-    "observed upgradeAuthority does not match the independently pinned expectedUpgradeAuthority"
+    "observed upgradeAuthority does not match the separately supplied expected authority"
   ));
 
   const matchingExpected = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
     upgradeAuthorityPolicy: "pinned-authority",
-    upgradeAuthority: keyB,
-    expectedUpgradeAuthority: keyB
-  });
+    upgradeAuthority: keyB
+  }, keyB);
   assert.equal(matchingExpected.evidenceComplete, true);
   assert.equal(matchingExpected.approved, false);
 });
