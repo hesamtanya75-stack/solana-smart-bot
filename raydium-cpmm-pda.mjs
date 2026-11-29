@@ -13,7 +13,7 @@ const PROGRAM_IDS = Object.freeze({
   devnet: "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb"
 });
 
-function decodeBase58(value, field) {
+function decodeBase58(value, field, { allowZero = false } = {}) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) {
     throw new Error(field + " must be a base58-encoded 32-byte public key");
   }
@@ -34,7 +34,7 @@ function decodeBase58(value, field) {
   if (bytes.length !== 32 || encodeBase58(bytes) !== value) {
     throw new Error(field + " is not a canonical 32-byte public key");
   }
-  if (bytes.every(byte => byte === 0)) {
+  if (!allowZero && bytes.every(byte => byte === 0)) {
     throw new Error(field + " must not be the all-zero default public key");
   }
   return bytes;
@@ -132,7 +132,8 @@ function comparePublicKeys(left, right, leftName, rightName) {
  * Exported for deterministic, independent fixture construction and audits.
  */
 export async function findSolanaProgramAddress(seeds, programId) {
-  const programIdBytes = decodeBase58(programId, "programId");
+  // The all-zero public key is the valid Solana System Program ID.
+  const programIdBytes = decodeBase58(programId, "programId", { allowZero: true });
   const result = await findProgramAddress(seeds, programIdBytes);
   return Object.freeze({
     address: result.address,
@@ -147,7 +148,8 @@ export async function findSolanaProgramAddress(seeds, programId) {
  * Raydium-specific evidence function below.
  */
 export async function createSolanaProgramAddress(seeds, programId) {
-  const programIdBytes = decodeBase58(programId, "programId");
+  // The all-zero public key is the valid Solana System Program ID.
+  const programIdBytes = decodeBase58(programId, "programId", { allowZero: true });
   const address = await createProgramAddress(seeds, programIdBytes);
   return encodeBase58(address);
 }
