@@ -184,7 +184,7 @@ This is a documentation-only security boundary update. It does not approve any D
 ### Finalized CPI invocation stack metadata — PR #83 follow-up
 
 - The finalized inner-instruction trace now checks Solana `stackHeight` metadata when the RPC response supplies it. A group with a mixture of present and missing stack heights is rejected; supplied heights must be integers from 2 through 16, and the first observed CPI must be at depth 2 with no subsequent jump deeper by more than one level.
-- If no instruction in a group supplies stack-height metadata, the trace may still be structurally inspected, but `cpiTrace.stackHeightComplete` is false. If all groups supply complete metadata, it is true.
+- Every inner-instruction group must supply `stackHeight` on every instruction. A group with all heights absent or a mixture of present/missing heights is rejected. Heights must be integers from 2 through 16, the first observed CPI must be at depth 2, and no subsequent instruction may jump deeper by more than one level. Therefore a returned trace has complete stack-height metadata; this flag is a structural assertion, not cryptographic evidence.
 - This is a consistency check over RPC-reported depth values, not cryptographic evidence and not a complete reconstruction of every invocation edge. It does not bind individual Jupiter route-plan steps to DEX CPI calls, authenticate deployed DEX binaries, establish pool ownership, or verify all account privileges and value-moving effects. The CPI and semantic verification flags therefore remain false.
 - Tests cover a valid nested depth sequence and reject a depth jump from 2 to 4. This change does not enable signing, submission, reservations, funded Devnet activity, or Mainnet trading.
 
@@ -198,3 +198,12 @@ This is a documentation-only security boundary update. It does not approve any D
 
 - The evidence evaluator now inspects the supported swap-variant list through own property descriptors and builds a sanitized snapshot. Sparse arrays, accessor-backed elements, array subclasses, and extra own properties reject without invoking untrusted getters.
 - Variant arrays are bounded to 64 entries and must contain unique, non-empty strings. This is evidence-input hardening only; the approved production registry remains empty and all CPI/semantic verification flags remain false.
+
+
+### Finalized ALT descriptor and Jupiter route-decoder input hardening — PR #83 follow-up
+
+- Finalized transaction account-key resolution rejects loaded writable/readonly addresses when the message has no lookup-table descriptors. When descriptors exist, lookup-table identities must be unique, index arrays must be dense and contain only integer indexes in the byte range, descriptor counts must match the RPC-loaded writable/readonly arrays, and the final static + loaded key list must contain only canonical, unique public keys.
+- Regression tests exercise orphaned loaded addresses and sparse writable/readonly lookup-index arrays. This is metadata-shape validation; it does not independently fetch or authenticate the lookup-table account state for a historical transaction.
+- The exported Jupiter V6 exact-in route decoder now bounds instruction data to 16,384 base64 characters and account metadata to 256 entries. It rejects sparse account arrays, non-canonical account public keys, and non-boolean signer/writable flags before route account-role checks.
+- Regression tests cover invalid account addresses, sparse account arrays, and oversized decoder input.
+- These changes harden untrusted RPC/decoder input only. They do not map swap variants to trusted deployed DEX programs, prove CPI value-flow semantics, verify pool ownership or binary identity, or change the fail-closed reservation/signing/submission boundary. `cpiVerification` and `semanticInstructionVerification` remain false; the production DEX registry remains empty.
