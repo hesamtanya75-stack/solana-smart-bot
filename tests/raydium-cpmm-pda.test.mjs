@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createSolanaProgramAddress,
+  findSolanaProgramAddress,
   deriveRaydiumCpmmPdaEvidence
 } from "../raydium-cpmm-pda.mjs";
 
 const PROGRAM_ID = "BPFLoader1111111111111111111111111111111111";
+const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
 const text = value => new TextEncoder().encode(value);
 
 test("matches the official Solana web3.js createProgramAddress golden vector", async () => {
@@ -38,14 +40,10 @@ test("rejects malformed seed lengths and invalid program IDs", async () => {
   );
 });
 
-test("rejects all-zero default keys instead of treating them as account identities", async () => {
-  await assert.rejects(
-    createSolanaProgramAddress(
-      [text("seed")],
-      "11111111111111111111111111111111"
-    ),
-    /all-zero default public key/
-  );
+test("accepts the all-zero public key as the valid Solana System Program ID", async () => {
+  const result = await findSolanaProgramAddress([text("seed")], SYSTEM_PROGRAM_ID);
+  assert.match(result.address, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  assert.ok(Number.isInteger(result.bump) && result.bump >= 0 && result.bump <= 255);
 });
 
 test("Raydium evidence rejects incomplete input before attempting derivation", async () => {
