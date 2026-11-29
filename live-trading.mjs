@@ -4,6 +4,7 @@
  */
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+const V1_MAX_COMPUTE_UNIT_LIMIT = 1_400_000n;
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -50,6 +51,7 @@ function readLivePolicy(env = {}) {
   const minLiquidityUsd = Number(env.LIVE_MIN_LIQUIDITY_USD);
   const minVolume24hUsd = Number(env.LIVE_MIN_VOLUME_24H_USD);
   const maxOpenPositions = Number(env.LIVE_MAX_OPEN_POSITIONS);
+  const maxPriorityFeeLamports = Number(env.LIVE_MAX_PRIORITY_FEE_LAMPORTS);
 
   if (!Number.isSafeInteger(maxTradeLamports) || maxTradeLamports <= 0) throw new Error("LIVE_MAX_TRADE_LAMPORTS must be a positive integer");
   if (!Number.isSafeInteger(maxDailyLamports) || maxDailyLamports < maxTradeLamports) throw new Error("LIVE_MAX_DAILY_LAMPORTS must be an integer at least as large as the trade limit");
@@ -57,12 +59,15 @@ function readLivePolicy(env = {}) {
   finitePositive(minLiquidityUsd, "LIVE_MIN_LIQUIDITY_USD");
   finitePositive(minVolume24hUsd, "LIVE_MIN_VOLUME_24H_USD");
   if (!Number.isInteger(maxOpenPositions) || maxOpenPositions < 1 || maxOpenPositions > 10) throw new Error("LIVE_MAX_OPEN_POSITIONS must be between 1 and 10");
+  if (!Number.isSafeInteger(maxPriorityFeeLamports) || maxPriorityFeeLamports <= 0) {
+    throw new Error("LIVE_MAX_PRIORITY_FEE_LAMPORTS must be a positive integer");
+  }
   if (!String(env.JUPITER_API_KEY || "").trim()) throw new Error("JUPITER_API_KEY is required");
 
   return Object.freeze({
     enabled: true, wallet: EXPECTED_BOT_WALLET, maxTradeLamports,
     maxDailyLamports, maxSlippageBps, minLiquidityUsd, minVolume24hUsd,
-    maxOpenPositions
+    maxOpenPositions, maxPriorityFeeLamports
   });
 }
 
@@ -185,6 +190,16 @@ async function getJupiterBuild({
       build.routePlan.length !== 1 || build.routePlan[0].percent !== 100 ||
       (build.routePlan[0].bps != null && build.routePlan[0].bps !== 10000)) {
     throw new Error("Jupiter build response does not satisfy the pinned Metis v1 single-hop policy");
+  }
+  const worstCasePriorityFeeLamports =
+    (BigInt(build.computeUnitPrice) * V1_MAX_COMPUTE_UNIT_LIMIT + 999_999n) / 1_000_000n;
+  if (worstCasePriorityFeeLamports > BigInt(policy.maxPriorityFeeLamports)) {
+    throw new Error("Jupiter v1 priority fee exceeds the configured worst-case fee cap");
+  }
+  if (build.computeBudgetInstructions.length !== 0 || build.setupInstructions.length !== 0 ||
+      build.otherInstructions.length !== 0 || build.cleanupInstruction !== null ||
+      build.tipInstruction !== null) {
+    throw new Error("Jupiter v1 build contains unsupported non-swap instructions");
   }
   const decodedInstruction = decodeJupiterV6ExactInInstruction(build.swapInstruction, {
     inputMint, outputMint, amount: String(amountLamports),
