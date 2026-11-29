@@ -142,3 +142,18 @@ test("rejects decorated and custom-prototype program ID arrays", async () => {
     /plain dense array/
   );
 });
+
+
+test("uses the immutable program ID snapshot if the caller mutates the input array during RPC", async () => {
+  const programIds = [PROGRAM];
+  const result = await fetchFinalizedExecutableProgramEvidence(programIds, async () => {
+    programIds.length = 0;
+    return {
+      context: { slot: 77 },
+      value: [account(LEGACY_LOADER, [1, 2, 3, 4], true)]
+    };
+  }, { cryptoImpl: webcrypto });
+  assert.equal(result.programs.length, 1);
+  assert.equal(result.programs[0].programId, PROGRAM);
+  assert.equal(result.programs[0].observedAtSlot, 77);
+});
