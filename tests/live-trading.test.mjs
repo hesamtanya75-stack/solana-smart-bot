@@ -275,6 +275,7 @@ test("valid Jupiter order is parsed but never executed", async () => {
   assert.equal(orderUrl.searchParams.get("taker"), EXPECTED_BOT_WALLET);
   assert.equal(orderUrl.searchParams.has("receiver"), false);
   assert.equal(orderUrl.searchParams.get("excludeRouters"), "jupiterz,dflow,okx");
+  assert.equal(orderUrl.searchParams.get("maxSupportedTransactionVersion"), "1");
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
 });
@@ -367,7 +368,8 @@ test("Jupiter order bounds request identifiers and serialized transaction size",
   for (const overrides of [
     { requestId: "bad\nrequest" },
     { requestId: "x".repeat(257) },
-    { transaction: "A".repeat(1648) }
+    { transaction: "A".repeat(1648) },
+    { transaction: "A".repeat(5468) }
   ]) {
     await assert.rejects(() => getJupiterOrder({
       env: goodEnv, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
