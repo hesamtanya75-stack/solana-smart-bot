@@ -87,7 +87,7 @@ test("does not accept association evidence for a different mint or Token program
 });
 
 test("rejects Token-2022 account-only and unknown extension IDs in mint policy input", () => {
-  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 65535, 0]) {
+  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 28, 65535, 0]) {
     assert.throws(
       () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [extensionType] })),
       /unknown or non-mint extension ID/
@@ -159,5 +159,18 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
       supportMintAssociatedEvidence: evidence
     })),
     /missing a required data field/
+  );
+});
+
+test("rejects extension arrays whose Proxy get trap lies about length", () => {
+  const extensionTypes = new Proxy([14], {
+    get(target, property, receiver) {
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
+    /unknown or non-mint extension ID/
   );
 });
