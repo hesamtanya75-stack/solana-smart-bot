@@ -182,7 +182,7 @@ test("Router build retrieval enforces eligibility before network access", async 
   assert.equal(called, false);
 });
 
-test("Router build retrieval requests pinned exact-input v0 instructions and remains untrusted", async () => {
+test("Router build retrieval requests pinned exact-input v1 instructions and remains untrusted", async () => {
   let requestedUrl;
   const build = await getJupiterBuild({
     env: goodEnv,
