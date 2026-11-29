@@ -20,6 +20,33 @@ function decodeBase58(value) {
   return Uint8Array.from([...new Array(zeroes).fill(0), ...bytes]);
 }
 
+function encodeBase58(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = alphabet[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  let zeroes = 0;
+  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+  return "1".repeat(zeroes) + encoded;
+}
+
+function mintResponse(slot, owner, decimals, authority = null) {
+  const data = new Uint8Array(82);
+  const view = new DataView(data.buffer);
+  view.setBigUint64(36, 987654321n, true);
+  data[44] = decimals;
+  data[45] = 1;
+  if (authority) {
+    view.setUint32(0, 1, true);
+    data.set(decodeBase58(authority), 4);
+  }
+  return rpcResponse(slot, owner, Buffer.from(data).toString("base64"));
+}
+
 function poolData() {
   const data = new Uint8Array(637);
   data.set(DISCRIMINATOR);
@@ -30,6 +57,9 @@ function poolData() {
   data.set(decodeBase58(TOKEN), 232);
   data.set(decodeBase58(TOKEN_2022), 264);
   data.set(new Uint8Array(32).fill(8), 296);
+  data[330] = 9;
+  data[331] = 6;
+  data[332] = 6;
   data[328] = 254;
   data[329] = 0;
   return Buffer.from(data).toString("base64");
@@ -57,13 +87,21 @@ function snapshot({ token0Slot = 500, token1Slot = 500 } = {}) {
     cluster: "mainnet-beta",
     requestedCommitment: "finalized",
     poolStateAddress: "Vote111111111111111111111111111111111111111",
+    token0VaultAddress: encodeBase58(new Uint8Array(32).fill(3)),
+    token1VaultAddress: encodeBase58(new Uint8Array(32).fill(4)),
+    token0MintAddress: encodeBase58(new Uint8Array(32).fill(6)),
+    token1MintAddress: encodeBase58(new Uint8Array(32).fill(7)),
+    lpMintAddress: encodeBase58(new Uint8Array(32).fill(5)),
     poolStateResponse: rpcResponse(
       500,
       RAYDIUM_CPMM_PROGRAM_IDS["mainnet-beta"],
       poolData()
     ),
     token0VaultResponse: rpcResponse(token0Slot, TOKEN, Buffer.from(new Uint8Array(165)).toString("base64")),
-    token1VaultResponse: rpcResponse(token1Slot, TOKEN_2022, Buffer.from(new Uint8Array(170)).toString("base64"))
+    token1VaultResponse: rpcResponse(token1Slot, TOKEN_2022, Buffer.from(new Uint8Array(170)).toString("base64")),
+    token0MintResponse: mintResponse(500, TOKEN, 6),
+    token1MintResponse: mintResponse(500, TOKEN_2022, 6),
+    lpMintResponse: mintResponse(500, TOKEN, 9)
   };
 }
 
@@ -147,6 +185,9 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
   putKey(296, decodeBase58(observation.address));
   data[328] = auth.bump;
   data[329] = 0;
+  data[330] = 9;
+  data[331] = 6;
+  data[332] = 8;
   const poolResponse = rpcResponse(700, programId, Buffer.from(data).toString("base64"));
 
   const tokenAccount = (mintBytes, amount, extended) => {
@@ -162,9 +203,17 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     cluster: "mainnet-beta",
     requestedCommitment: "finalized",
     poolStateAddress: poolAddress,
+    token0VaultAddress: vault0.address,
+    token1VaultAddress: vault1.address,
+    token0MintAddress: mint0,
+    token1MintAddress: mint1,
+    lpMintAddress: lpMint.address,
     poolStateResponse: poolResponse,
     token0VaultResponse: rpcResponse(700, TOKEN, tokenAccount(token0Bytes, 123, false)),
-    token1VaultResponse: rpcResponse(700, TOKEN_2022, tokenAccount(token1Bytes, 456, true))
+    token1VaultResponse: rpcResponse(700, TOKEN_2022, tokenAccount(token1Bytes, 456, true)),
+    token0MintResponse: mintResponse(700, TOKEN, 6),
+    token1MintResponse: mintResponse(700, TOKEN_2022, 8),
+    lpMintResponse: mintResponse(700, TOKEN, 9, auth.address)
   });
 
   assert.equal(result.status, "raydium-cpmm-pool-vault-snapshot-consistent-unverified");
@@ -178,6 +227,11 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
   assert.equal(result.allVaultBaseContentsMatch, true);
   assert.equal(result.token0VaultAmountAtomic, "123");
   assert.equal(result.token1VaultAmountAtomic, "456");
+  assert.equal(result.token0MintDecimals, 6);
+  assert.equal(result.token1MintDecimals, 8);
+  assert.equal(result.lpMintDecimals, 9);
+  assert.equal(result.lpMintAuthorityMatchesDerivedAuthority, true);
+  assert.equal(result.lpMintFreezeAuthorityAbsent, true);
   assert.equal(result.finalizedCommitmentIndependentlyVerified, false);
   assert.equal(result.rpcProviderAuthenticated, false);
   assert.equal(result.approved, false);
