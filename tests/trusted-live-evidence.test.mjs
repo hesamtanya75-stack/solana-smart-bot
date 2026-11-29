@@ -709,6 +709,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   let holderPages = 0;
   let jupiterResponseOverride = null;
   let holderRowsOverride = null;
+  let holderErrorsOverride = null;
   let clock = 1000;
   const originalNow = Date.now;
   Date.now = () => clock;
@@ -749,7 +750,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
           address: publicKey(101),
           mint, owner: "11111111111111111111111111111112", amount: "1"
         }],
-        errors: []
+        errors: holderErrorsOverride ?? []
       } });
     }
     if (request.method === "getAccountInfo") {
@@ -862,6 +863,14 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     /Alchemy holder page has an invalid response shape/
   );
   holderRowsOverride = null;
+  holderErrorsOverride = { indexing: "partial" };
+  await assert.rejects(
+    fetchTrustedTokenRisk(
+      mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+    ),
+    /invalid or non-empty indexing errors/
+  );
+  holderErrorsOverride = null;
 });
 
  
