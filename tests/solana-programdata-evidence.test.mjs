@@ -52,7 +52,8 @@ function fixture({
   malformedProgramState = false,
   malformedProgramDataState = false,
   programDataAddress = PROGRAM_DATA,
-  authorityOption = authority ? 1 : 0
+  authorityOption = authority ? 1 : 0,
+  reservedAuthorityByte = 0
 } = {}) {
   const programDataBytes = decodeBase58(programDataAddress);
   const programBytes = new Uint8Array([
@@ -62,7 +63,7 @@ function fixture({
   const binary = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
   const authorityBytes = authority
     ? [...decodeBase58(authority)]
-    : new Array(32).fill(0);
+    : new Array(32).fill(reservedAuthorityByte);
   const programData = new Uint8Array([
     ...u32(malformedProgramDataState ? 8 : 3),
     ...u64(deploymentSlot),
@@ -126,6 +127,14 @@ test("fetches Program and ProgramData together at one finalized RPC context", as
   assert.equal(proof.binaryIdentityVerified, false);
   assert.equal(proof.programDataPayloadSha256,
     createHash("sha256").update(Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])).digest("hex"));
+});
+
+test("immutable ProgramData rejects nonzero reserved upgrade-authority bytes", async () => {
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID,
+    expectedUpgradeAuthorityPolicy: "immutable-only"
+  }, mockRpc(fixture({ reservedAuthorityByte: 1 }))),
+  /nonzero reserved upgrade-authority bytes/);
 });
 
 test("immutable ProgramData retains the loader's fixed 45-byte metadata prefix", async () => {
