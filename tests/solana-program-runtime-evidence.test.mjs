@@ -5,7 +5,6 @@ import { fetchFinalizedExecutableProgramEvidence } from "../solana-program-runti
 
 const UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
 const PROGRAM = "11111111111111111111111111111111";
-const PROGRAM_DATA = "SysvarRent111111111111111111111111111111111";
 const OWNER = "Vote111111111111111111111111111111111111111";
 
 function b64(bytes) {
@@ -51,9 +50,13 @@ test("finalized program evidence rejects writable or non-executable program acco
 });
 
 test("finalized program evidence rejects malformed ProgramData state and unsupported loader", async () => {
-  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
-    context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)]
-  }), { cryptoImpl: webcrypto }), /ProgramData snapshot/);
+  let calls = 0;
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
+    calls++;
+    return calls === 1
+      ? { context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)] }
+      : { context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], false)] };
+  }, { cryptoImpl: webcrypto }), /ProgramData state header is invalid/);
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
     context: { slot: 2 }, value: [account(OWNER, [1, 2, 3], true)]
   }), { cryptoImpl: webcrypto }), /unsupported loader/);
