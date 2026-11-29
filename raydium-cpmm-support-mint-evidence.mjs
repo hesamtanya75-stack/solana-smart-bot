@@ -1,5 +1,6 @@
 import { findSolanaProgramAddress } from "./raydium-cpmm-pda.mjs";
-import { normalizeRaydiumCpmmFinalizedAccountInfo } from "./raydium-cpmm-rpc-snapshot.mjs";
+import { normalizeRaydiumCpmmFinalizedAccountInfo, normalizeSolanaAccountInfo } from "./raydium-cpmm-rpc-snapshot.mjs";
+import { decodeSplTokenMintAccount } from "./spl-token-mint-layout.mjs";
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const SUPPORT_MINT_SEED = new TextEncoder().encode("support_mint");
@@ -14,8 +15,8 @@ function readInput(value) {
     throw new Error("Raydium support-mint evidence input must be a plain object");
   }
   const allowed = [
-    "cluster", "requestedCommitment", "mintAddress", "mintOwnerProgramId",
-    "supportMintAssociatedAddress", "response"
+    "cluster", "requestedCommitment", "mintAddress",
+    "supportMintAssociatedAddress", "mintAccountResponse", "response"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
@@ -131,12 +132,23 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     throw new Error("SupportMintAssociated address does not match the canonical Raydium PDA");
   }
 
+  const mintAccount = normalizeSolanaAccountInfo({
+    cluster: value.cluster,
+    requestedCommitment: value.requestedCommitment,
+    expectedOwnerProgramId: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    response: value.mintAccountResponse
+  });
+  const mint = decodeSplTokenMintAccount({
+    accountOwnerProgramId: mintAccount.accountOwnerProgramId,
+    dataBase64: mintAccount.dataBase64
+  });
+
   const account = normalizeRaydiumCpmmFinalizedAccountInfo({
     cluster: value.cluster,
     requestedCommitment: value.requestedCommitment,
     response: value.response
   });
-  if (account.accountOwnerProgramId !== programId) {
+  if (account.contextSlot !== mintAccount.contextSlot) {\n    throw new Error("Mint and SupportMintAssociated snapshots must share the same RPC context slot");\n  }\n  if (account.accountOwnerProgramId !== programId) {
     throw new Error("SupportMintAssociated account owner does not match the Raydium CPMM program");
   }
   const data = decodeCanonicalBase64(account.dataBase64);
