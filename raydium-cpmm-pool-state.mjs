@@ -1,3 +1,9 @@
+// Layout and cluster program IDs reviewed against upstream Raydium source at:
+// https://github.com/raydium-io/raydium-cp-swap/tree/3d69122790e97cd6aff24e8ba95940793773f58c
+//   programs/cp-swap/src/lib.rs (mainnet-beta/devnet declare_id!)
+//   programs/cp-swap/src/states/pool.rs (PoolState fields and LEN = 637)
+// The upstream Anchor account discriminator is sha256("account:PoolState")[0..8].
+// Program address inventory: https://github.com/raydium-io/raydium-docs-v1/blob/main/reference/program-addresses.mdx
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
