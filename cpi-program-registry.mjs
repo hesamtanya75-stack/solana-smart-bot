@@ -120,6 +120,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     "deploymentSlot",
     "observedAtSlot",
     "upgradeAuthority",
+    "expectedUpgradeAuthority",
     "supportedSwapVariants",
     "finalizedEvidence",
     "binaryIdentityReviewed",
@@ -212,13 +213,21 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
       data.upgradeAuthorityPolicy !== "pinned-authority") {
     reject("upgradeAuthorityPolicy must be immutable-only or pinned-authority");
   }
-  if (data.upgradeAuthorityPolicy === "immutable-only" && data.upgradeAuthority !== null) {
-    reject("immutable-only policy requires a null upgradeAuthority");
+  if (data.upgradeAuthorityPolicy === "immutable-only" &&
+      (data.upgradeAuthority !== null || data.expectedUpgradeAuthority != null)) {
+    reject("immutable-only policy requires null observed and expected upgrade authorities");
   }
-  if (data.upgradeAuthorityPolicy === "pinned-authority" &&
-      (typeof data.upgradeAuthority !== "string" ||
-       !isCanonicalPublicKey(data.upgradeAuthority))) {
-    reject("pinned-authority policy requires a canonical upgradeAuthority");
+  if (data.upgradeAuthorityPolicy === "pinned-authority") {
+    if (typeof data.upgradeAuthority !== "string" ||
+        !isCanonicalPublicKey(data.upgradeAuthority)) {
+      reject("pinned-authority policy requires a canonical observed upgradeAuthority");
+    }
+    if (typeof data.expectedUpgradeAuthority !== "string" ||
+        !isCanonicalPublicKey(data.expectedUpgradeAuthority)) {
+      reject("pinned-authority policy requires a separately supplied canonical expectedUpgradeAuthority");
+    } else if (data.upgradeAuthority !== data.expectedUpgradeAuthority) {
+      reject("observed upgradeAuthority does not match the independently pinned expectedUpgradeAuthority");
+    }
   }
   for (const field of [
     "finalizedEvidence",
