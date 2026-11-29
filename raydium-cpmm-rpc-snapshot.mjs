@@ -22,16 +22,9 @@ function plainRecord(value, label, allowedKeys, requiredKeys) {
   return output;
 }
 
-/**
- * Strictly normalizes a caller-supplied Solana getAccountInfo JSON-RPC result.
- *
- * This function does not perform network I/O and cannot authenticate the RPC
- * provider or prove the caller actually requested commitment=finalized. The
- * caller's request declaration is retained as an unverified claim only.
- */
-export function normalizeRaydiumCpmmFinalizedAccountInfo(input) {
+function normalizeAccountInfo(cluster, rawResponse) {
   const response = plainRecord(
-    input,
+    rawResponse,
     "Solana RPC response",
     ["jsonrpc", "id", "result", "error"],
     ["jsonrpc", "id", "result"]
@@ -78,7 +71,7 @@ export function normalizeRaydiumCpmmFinalizedAccountInfo(input) {
     throw new Error("Solana account rentEpoch must be a non-negative safe integer");
   }
   if (typeof account.owner !== "string" ||
-      account.owner !== RAYDIUM_CPMM_PROGRAM_IDS[input.cluster]) {
+      account.owner !== RAYDIUM_CPMM_PROGRAM_IDS[cluster]) {
     throw new Error("Solana account owner does not match the explicit Raydium CPMM cluster");
   }
   if (!Array.isArray(account.data) || account.data.length !== 2 ||
@@ -87,7 +80,7 @@ export function normalizeRaydiumCpmmFinalizedAccountInfo(input) {
   }
 
   return Object.freeze({
-    cluster: input.cluster,
+    cluster,
     contextSlot: context.slot,
     accountOwnerProgramId: account.owner,
     dataBase64: account.data[0],
@@ -105,9 +98,13 @@ export function normalizeRaydiumCpmmFinalizedAccountInfo(input) {
 }
 
 /**
- * Validate the outer request declaration before the RPC response is read.
+ * Strictly normalizes a caller-supplied Solana getAccountInfo JSON-RPC result.
+ *
+ * This function does not perform network I/O and cannot authenticate the RPC
+ * provider or prove the caller actually requested commitment=finalized. The
+ * caller's request declaration is retained as an unverified claim only.
  */
-export function normalizeRaydiumCpmmRpcSnapshot(input) {
+export function normalizeRaydiumCpmmFinalizedAccountInfo(input) {
   const request = plainRecord(
     input,
     "Raydium CPMM RPC snapshot input",
@@ -120,11 +117,5 @@ export function normalizeRaydiumCpmmRpcSnapshot(input) {
   if (request.requestedCommitment !== "finalized") {
     throw new Error("Raydium CPMM account evidence requires requested commitment finalized");
   }
-  if (!Object.hasOwn(request.response, "result")) {
-    throw new Error("Solana RPC response is missing its result");
-  }
-  return normalizeRaydiumCpmmFinalizedAccountInfo({
-    ...request.response,
-    cluster: request.cluster
-  });
+  return normalizeAccountInfo(request.cluster, request.response);
 }
