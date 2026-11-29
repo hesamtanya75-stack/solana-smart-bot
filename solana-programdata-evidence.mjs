@@ -178,7 +178,11 @@ function parseProgramDataAccount(account) {
   let upgradeAuthority = null;
   if (authorityOption === 1) {
     upgradeAuthority = encodeBase58(bytes.slice(13, 45));
-  } else if (authorityOption !== 0) {
+  } else if (authorityOption === 0) {
+    if (bytes.subarray(13, 45).some(byte => byte !== 0)) {
+      throw new Error("ProgramData account has nonzero reserved upgrade-authority bytes");
+    }
+  } else {
     throw new Error("ProgramData account has an unsupported upgrade-authority option");
   }
   // Loader-v3 reserves a fixed 45-byte metadata prefix, including when the
