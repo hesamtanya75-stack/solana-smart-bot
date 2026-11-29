@@ -1345,6 +1345,7 @@ test("settlement proof requires the requested signature to be the bot fee-payer 
 test("settlement proof rejects a finalized transaction with mismatched output", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(8));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  let outputBalanceAmount = "12344";
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
@@ -1375,7 +1376,7 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
               },
               {
                 accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
-                uiTokenAmount: { amount: "12344", decimals: 6 }
+                uiTokenAmount: { amount: outputBalanceAmount, decimals: 6 }
               }
             ]
           }
@@ -1389,6 +1390,21 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
     inputAmount: "10000000",
     outputAmount: "12345"
   }, fetchImpl), /output token balance delta does not match/);
+
+  for (const malformedAmount of [
+    "01",
+    "18446744073709551616",
+    "9".repeat(100000)
+  ]) {
+    outputBalanceAmount = malformedAmount;
+    await assert.rejects(() => verifyFinalizedJupiterSettlement({
+      signature,
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint,
+      inputAmount: "10000000",
+      outputAmount: "12345"
+    }, fetchImpl), /invalid token balance amount or decimals/);
+  }
 });
 
 test("settlement proof fails closed when finalized CPI inner instructions are unavailable", async () => {
