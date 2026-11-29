@@ -116,10 +116,7 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
   }
 
   const mintBytes = decodeBase58(value.mintAddress, "mintAddress");
-  const declaredAddressBytes = decodeBase58(
-    value.supportMintAssociatedAddress,
-    "supportMintAssociatedAddress"
-  );
+  decodeBase58(value.supportMintAssociatedAddress, "supportMintAssociatedAddress");
   const programId = value.cluster === "devnet"
     ? "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb"
     : "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
