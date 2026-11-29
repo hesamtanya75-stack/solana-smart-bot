@@ -131,3 +131,15 @@ test("rejects truncated Token-2022 extension padding and nonzero padding bytes",
     dataBase64: Buffer.from(nonzeroPadding).toString("base64")
   }), /padding must be zero/);
 });
+
+
+test("rejects Token-2022 account-only and unknown extension types in mint accounts", () => {
+  assert.throws(() => decodeSplTokenMintAccount({
+    accountOwnerProgramId: TOKEN_2022,
+    dataBase64: fixture({ token2022: true, extensionType: 7, extensionValue: [1] })
+  }), /not valid for Mint data/);
+  assert.throws(() => decodeSplTokenMintAccount({
+    accountOwnerProgramId: TOKEN_2022,
+    dataBase64: fixture({ token2022: true, extensionType: 65535, extensionValue: [1] })
+  }), /unknown or not valid for Mint data/);
+});
