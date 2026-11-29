@@ -174,6 +174,21 @@ test("registry rejects unknown evidence fields instead of silently ignoring clai
   assert.ok(result.reasons.some(reason => reason === "unknown evidence field: approved"));
 });
 
+test("registry rejects hidden non-enumerable evidence claims", () => {
+  const entry = validEvidence();
+  Object.defineProperty(entry, "deployedBinarySha256", {
+    value: "a".repeat(64),
+    enumerable: false,
+    configurable: true
+  });
+  const result = evaluateCpiProgramRegistryEvidence(entry);
+  assert.equal(result.accepted, false);
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.includes(
+    "non-enumerable evidence property is not allowed: deployedBinarySha256"
+  ));
+});
+
 test("registry rejects symbol-keyed evidence claims", () => {
   const entry = validEvidence();
   entry[Symbol("approved")] = true;
