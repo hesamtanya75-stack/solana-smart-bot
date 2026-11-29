@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  APPROVED_CPI_PROGRAM_REGISTRY,
+  evaluateCpiProgramRegistryEvidence
+} from "../cpi-program-registry.mjs";
+
+const keyA = "11111111111111111111111111111111";
+const keyB = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const validEvidence = () => ({
+  programId: keyA,
+  loaderOwner: keyB,
+  programDataAddress: keyA,
+  deploymentSlot: 123,
+  upgradeAuthority: null,
+  upgradeAuthorityPolicy: "immutable-only",
+  deployedBinarySha256: "a".repeat(64),
+  decoderVersion: "jupiter-v6-reviewed-decoder-1",
+  evidenceVersion: "registry-evidence-v1",
+  supportedSwapVariants: ["Raydium"],
+  finalizedEvidence: true,
+  binaryIdentityReviewed: true,
+  variantMappingReviewed: true,
+  poolOwnershipReviewed: true,
+  accountPrivilegesReviewed: true,
+  reviewReference: "security-review-2026-11-29"
+});
+
+test("production CPI registry is empty and cannot approve entries", () => {
+  assert.deepEqual(APPROVED_CPI_PROGRAM_REGISTRY, []);
+  const result = evaluateCpiProgramRegistryEvidence(validEvidence());
+  assert.equal(result.evidenceComplete, true);
+  assert.equal(result.status, "evidence-complete-unapproved");
+  assert.equal(result.approved, false);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.semanticInstructionVerification, false);
+});
+
+test("registry rejects missing, malformed, and non-object evidence", () => {
+  for (const input of [null, [], "program", {}]) {
+    const result = evaluateCpiProgramRegistryEvidence(input);
+    assert.equal(result.accepted, false);
+    assert.equal(result.status, "rejected");
+    assert.equal(result.approved, false);
+    assert.ok(result.reasons.length > 0);
+  }
+});
+
+test("registry rejects malformed keys, deployment slots, and binary hashes", () => {
+  const mutations = [
+    { programId: "not-a-key" },
+    { loaderOwner: "not-a-key" },
+    { programDataAddress: "not-a-key" },
+    { deploymentSlot: -1 },
+    { deploymentSlot: Number.MAX_SAFE_INTEGER + 1 },
+    { deployedBinarySha256: "A".repeat(64) },
+    { deployedBinarySha256: "not-a-hash" }
+  ];
+  for (const mutation of mutations) {
+    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    assert.equal(result.accepted, false, JSON.stringify(mutation));
+  }
+});
+
+test("registry rejects missing review evidence and unknown upgrade policy", () => {
+  const mutations = [
+    { finalizedEvidence: false },
+    { binaryIdentityReviewed: false },
+    { variantMappingReviewed: false },
+    { poolOwnershipReviewed: false },
+    { accountPrivilegesReviewed: false },
+    { reviewReference: "" },
+    { upgradeAuthorityPolicy: "unknown" },
+    { upgradeAuthorityPolicy: "immutable-only", upgradeAuthority: keyA },
+    { upgradeAuthorityPolicy: "pinned-authority", upgradeAuthority: null }
+  ];
+  for (const mutation of mutations) {
+    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    assert.equal(result.accepted, false, JSON.stringify(mutation));
+  }
+});
+
+test("registry rejects empty, duplicate, or malformed swap variant mappings", () => {
+  for (const supportedSwapVariants of [[], ["Raydium", "Raydium"], ["Raydium", ""], "Raydium"]) {
+    const result = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      supportedSwapVariants
+    });
+    assert.equal(result.accepted, false);
+  }
+});
+
+test("upgradeable evidence requires a pinned canonical authority", () => {
+  const valid = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB
+  });
+  assert.equal(valid.evidenceComplete, true);
+  assert.equal(valid.approved, false);
+});
