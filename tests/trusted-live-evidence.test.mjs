@@ -952,7 +952,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             signatures: [signature],
             message: {
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-              instructions: [{ programIdIndex: 1, accounts: [0], data: "fKVLd548UPT" }]
+              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
             }
           },
           meta: {
@@ -961,7 +961,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             preBalances: [100_000_000, 0],
             postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "fKVLd548UPT" }
+              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
             preTokenBalances: [{
               mint: "So11111111111111111111111111111111111111112",
@@ -1056,12 +1056,12 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
           slot: 124,
           transaction: { signatures: [signature], message: {
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-            instructions: [{ programIdIndex: 1, accounts: [0], data: "fKVLd548UPT" }]
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: "fKVLd548UPT" }
+              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
             preTokenBalances: [{
               mint: "So11111111111111111111111111111111111111112",
@@ -1102,7 +1102,7 @@ test("settlement proof fails closed when finalized CPI inner instructions are un
           slot: 126,
           transaction: { signatures: [signature], message: {
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-            instructions: [{ programIdIndex: 1, accounts: [0], data: "fKVLd548UPT" }]
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
@@ -1186,7 +1186,7 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
           slot: 127,
           transaction: { signatures: [signature], message: {
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-            instructions: [{ programIdIndex: 1, accounts: [0], data: "fKVLd548UPT" }]
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
@@ -1253,6 +1253,18 @@ function validBuildResponse(overrides = {}) {
     blockhashWithMetadata: { blockhash: new Array(32).fill(1), lastValidBlockHeight: 123456 },
     ...overrides
   };
+}
+
+function makeFinalizedJupiterRouteData({ amount = 10000000n, outAmount = 12345n,
+  percent = 100, inputIndex = 0, outputIndex = 1, platformFeeBps = 0, trailing = [] } = {}) {
+  const u64 = value => Array.from({ length: 8 }, (_, i) =>
+    Number((BigInt(value) >> BigInt(i * 8)) & 255n));
+  const bytes = [
+    0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a,
+    1, 0, 0, 0, 7, percent, inputIndex, outputIndex,
+    ...u64(amount), ...u64(outAmount), 50, 0, platformFeeBps, ...trailing
+  ];
+  return encodeBase58(Uint8Array.from(bytes));
 }
 
 function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount = 12345n,
