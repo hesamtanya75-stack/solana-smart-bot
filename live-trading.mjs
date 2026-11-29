@@ -394,6 +394,5 @@ async function executeLiveOrder() {
 
 export {
   SOL_MINT, EXPECTED_BOT_WALLET, readLivePolicy,
-  evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
-  inventoryUnsignedInstructionPrograms, executeLiveOrder
+  evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder, executeLiveOrder
 };
