@@ -1183,12 +1183,13 @@ function sumOwnedTokenBalance(rows, mint, owner) {
     }
     // A token account appears at most once per side of the transaction balance
     // snapshot. Reject duplicate rows instead of double-counting RPC data.
-    if (Number.isInteger(row.accountIndex)) {
-      if (row.accountIndex < 0 || seenAccountIndexes.has(row.accountIndex)) {
-        throw new Error("Finalized transaction contains duplicate owned token balance rows");
-      }
-      seenAccountIndexes.add(row.accountIndex);
+    if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255) {
+      throw new Error("Finalized transaction contains an invalid owned token balance account index");
     }
+    if (seenAccountIndexes.has(row.accountIndex)) {
+      throw new Error("Finalized transaction contains duplicate owned token balance rows");
+    }
+    seenAccountIndexes.add(row.accountIndex);
     total += BigInt(amount);
   }
   return total;
