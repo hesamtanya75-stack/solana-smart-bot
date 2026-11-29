@@ -1,5 +1,18 @@
 # Jupiter Security Readiness — PR #79 baseline
 
+## Latest review update — Router /build retrieval foundation
+
+- Exact source snapshot: `b8b6608506f959102d2f92b54bea30c24c869a3d` (PR #79, Draft/open).
+- Added `getJupiterBuild()` in `live-trading.mjs` as a fail-closed retrieval client for Jupiter Swap API V2 `/build`.
+- The client reuses the server-side live-policy and eligibility gates, pins `transactionVersion=0`, accepts only `ExactIn`, and validates requested input/output mints, exact input amount, response envelope, and minimum-output consistency.
+- It returns raw instructions as envelope-validated data only. It does not compose, sign, simulate, or submit a transaction; `semanticInstructionVerification` remains `false` and `routeVerification` remains `build-envelope-only`.
+- Added five focused Router client tests. Exact-head Node tests passed: 232/232 (run 46210689050).
+- Exact-head Cloudflare Worker build-only validation passed (run 46210689063; no deployment).
+- Exact-head Devnet identity/read-only preflight passed (run 46210689071). The funded Devnet lifecycle job was skipped.
+- The external Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` continues to report failure separately from the passing GitHub Actions checks.
+- This is only an API retrieval foundation. The existing `/order` client remains present; no caller has been switched to `/build`, and no semantic instruction/CPI policy has been implemented.
+
+
 ## Latest review update — Solana v1 settlement compatibility
 
 - Latest code and test snapshot before this documentation update: `e464958bd62c42cb07b73a8da90d6b283ece83d5` (PR #79, Draft).
