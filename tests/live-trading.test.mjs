@@ -33,6 +33,19 @@ function validUnsignedLegacyTransaction() {
   return Buffer.from([1,...new Array(64).fill(0),...message]).toString("base64");
 }
 
+function buildV6RouteData({ amount = 1000000n, outAmount = 12345n, slippageBps = 50 } = {}) {
+  const u64 = value => Array.from({ length: 8 }, (_, i) =>
+    Number((BigInt(value) >> BigInt(i * 8)) & 255n));
+  return Buffer.from([
+    0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a,
+    1, 0, 0, 0, // one RoutePlanStep
+    7, 100, 0, 1, // Raydium, 100%, input token index 0 -> output index 1
+    ...u64(amount), ...u64(outAmount),
+    slippageBps & 255, (slippageBps >> 8) & 255,
+    0 // no platform fee
+  ]).toString("base64");
+}
+
 function validBuildResponse(overrides = {}) {
   return {
     inputMint: SOL_MINT,
@@ -58,8 +71,16 @@ function validBuildResponse(overrides = {}) {
     setupInstructions: [],
     swapInstruction: {
       programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
-      accounts: [{ pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: true }],
-      data: ""
+      accounts: [
+        { pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isSigner: false, isWritable: false },
+        { pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: false },
+        { pubkey: SOL_MINT, isSigner: false, isWritable: true },
+        { pubkey: OUTPUT_MINT, isSigner: false, isWritable: true },
+        { pubkey: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", isSigner: false, isWritable: true },
+        { pubkey: OUTPUT_MINT, isSigner: false, isWritable: false },
+        { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: true }
+      ],
+      data: buildV6RouteData()
     },
     cleanupInstruction: null,
     otherInstructions: [],
@@ -208,7 +229,13 @@ test("Router build retrieval requests pinned exact-input v1 instructions and rem
   assert.equal(build.computeUnitPrice, "12000");
   assert.equal(build.swapMode, "ExactIn");
   assert.equal(build.semanticInstructionVerification, false);
-  assert.equal(build.routeVerification, "build-envelope-only");
+  assert.equal(build.routeVerification, "v6-exact-in-decoded-cpi-unverified");
+  assert.equal(build.semanticInstructionVerification, false);
+  assert.equal(build.cpiVerification, false);
+  assert.equal(build.decodedInstruction.instructionName, "route");
+  assert.equal(build.decodedInstruction.inAmount, "1000000");
+  assert.equal(build.decodedInstruction.quotedOutAmount, "12345");
+  assert.equal(build.decodedInstruction.transferAuthority, EXPECTED_BOT_WALLET);
   assert.equal(build.swapInstruction.programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
 });
 
