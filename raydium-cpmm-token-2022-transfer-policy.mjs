@@ -44,7 +44,7 @@ function readExtensionTypes(value) {
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
   if (keys.some(key => typeof key !== "string" ||
-      (key !== "length" && !/^(0|[1-9]\\d*)$/.test(key)))) {
+      (key !== "length" && !/^(0|[1-9]\d*)$/.test(key)))) {
     throw new Error("Token-2022 extensionTypes must not contain custom properties");
   }
   const seen = new Set();
