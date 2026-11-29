@@ -36,6 +36,17 @@ function encodeBase58(bytes) {
   return encoded || "1";
 }
 
+function isCanonicalSignature(value) {
+  if (typeof value !== "string" ||
+      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
+  try {
+    const decoded = decodeBase58(value);
+    return decoded.length === 64 && encodeBase58(decoded) === value;
+  } catch {
+    return false;
+  }
+}
+
 function isCanonicalPublicKey(value) {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) return false;
   try {
@@ -1450,7 +1461,7 @@ export async function verifyFinalizedJupiterSettlement({
   const validAddress = value => typeof value === "string" &&
     /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value) && decodeBase58(value).length === 32;
   const validAmount = value => isU64DecimalString(value);
-  if (typeof signature !== "string" || decodeBase58(signature).length !== 64 ||
+  if (!isCanonicalSignature(signature) ||
       !validAddress(inputMint) || !validAddress(outputMint) || inputMint === outputMint ||
       !validAddress(expectedOwner) || expectedOwner !== EXPECTED_BOT_WALLET ||
       !validAmount(inputAmount) || !validAmount(outputAmount)) {
