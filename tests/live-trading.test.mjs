@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  readLivePolicy, evaluateLiveTradeEligibility, getJupiterOrder,
+  readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
   executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
 
@@ -31,6 +31,44 @@ function validUnsignedLegacyTransaction() {
   const key = decode(EXPECTED_BOT_WALLET);
   const message = Buffer.from([1,0,1,2,...key,...new Array(32).fill(9),...new Array(32).fill(0),1,1,1,0,0]);
   return Buffer.from([1,...new Array(64).fill(0),...message]).toString("base64");
+}
+
+function validBuildResponse(overrides = {}) {
+  return {
+    inputMint: SOL_MINT,
+    outputMint: OUTPUT_MINT,
+    inAmount: "1000000",
+    outAmount: "12345",
+    otherAmountThreshold: "12000",
+    swapMode: "ExactIn",
+    slippageBps: 50,
+    routePlan: [{
+      swapInfo: {
+        ammKey: EXPECTED_BOT_WALLET,
+        label: "test",
+        inputMint: SOL_MINT,
+        outputMint: OUTPUT_MINT,
+        inAmount: "1000000",
+        outAmount: "12345"
+      },
+      percent: 100,
+      bps: 10000
+    }],
+    computeBudgetInstructions: [],
+    setupInstructions: [],
+    swapInstruction: {
+      programId: "11111111111111111111111111111111",
+      accounts: [{ pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: true }],
+      data: ""
+    },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    tipInstruction: null,
+    addressesByLookupTableAddress: {},
+    transactionVersion: 0,
+    blockhashWithMetadata: { blockhash: new Array(32).fill(1), lastValidBlockHeight: 123456 },
+    ...overrides
+  };
 }
 
 const goodEligibility = {
@@ -119,6 +157,84 @@ test("eligibility gate rejects missing or invalid server-side state", () => {
   assert.throws(() => evaluateLiveTradeEligibility({
     policy, amountLamports: 1000000, ...goodEligibility, liquidityUsd: Number.NaN
   }), /liquidity/);
+});
+
+test("Router build retrieval is blocked while live trading is disabled", async () => {
+  await assert.rejects(() => getJupiterBuild({
+    env: { ...goodEnv, LIVE_TRADING_ENABLED: "false" },
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => { throw new Error("fetch must not run"); }
+  }), /not explicitly enabled/);
+});
+
+test("Router build retrieval enforces eligibility before network access", async () => {
+  let called = false;
+  await assert.rejects(() => getJupiterBuild({
+    env: goodEnv,
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: { ...goodEligibility, dailySpentLamports: 49500000 },
+    fetchImpl: async () => { called = true; throw new Error("fetch must not run"); }
+  }), /daily spend limit/);
+  assert.equal(called, false);
+});
+
+test("Router build retrieval requests pinned exact-input v0 instructions and remains untrusted", async () => {
+  let requestedUrl;
+  const build = await getJupiterBuild({
+    env: goodEnv,
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async (url, options) => {
+      requestedUrl = new URL(url);
+      assert.equal(options.method, "GET");
+      assert.equal(options.headers["x-api-key"], "test-only");
+      return Response.json(validBuildResponse());
+    }
+  });
+  assert.equal(requestedUrl.pathname, "/swap/v2/build");
+  assert.equal(requestedUrl.searchParams.get("inputMint"), SOL_MINT);
+  assert.equal(requestedUrl.searchParams.get("outputMint"), OUTPUT_MINT);
+  assert.equal(requestedUrl.searchParams.get("amount"), "1000000");
+  assert.equal(requestedUrl.searchParams.get("taker"), EXPECTED_BOT_WALLET);
+  assert.equal(requestedUrl.searchParams.get("transactionVersion"), "0");
+  assert.equal(build.router, "metis");
+  assert.equal(build.taker, EXPECTED_BOT_WALLET);
+  assert.equal(build.transactionVersion, 0);
+  assert.equal(build.swapMode, "ExactIn");
+  assert.equal(build.semanticInstructionVerification, false);
+  assert.equal(build.routeVerification, "build-envelope-only");
+  assert.equal(build.swapInstruction.programId, "11111111111111111111111111111111");
+});
+
+test("Router build retrieval rejects quote mismatches and unsupported build modes", async () => {
+  for (const responseBody of [
+    validBuildResponse({ inAmount: "1000001" }),
+    validBuildResponse({ transactionVersion: 1, computeBudgetInstructions: [], computeUnitPrice: "1000" }),
+    validBuildResponse({ swapMode: "ExactOut" }),
+    validBuildResponse({ otherAmountThreshold: "12346" })
+  ]) {
+    await assert.rejects(() => getJupiterBuild({
+      env: goodEnv,
+      outputMint: OUTPUT_MINT,
+      amountLamports: 1000000,
+      eligibility: goodEligibility,
+      fetchImpl: async () => Response.json(responseBody)
+    }));
+  }
+});
+
+test("Router build retrieval reports upstream HTTP failures without accepting a body", async () => {
+  await assert.rejects(() => getJupiterBuild({
+    env: goodEnv,
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => new Response("unavailable", { status: 503 })
+  }), /HTTP 503/);
 });
 
 test("order request is blocked while live trading is disabled", async () => {
