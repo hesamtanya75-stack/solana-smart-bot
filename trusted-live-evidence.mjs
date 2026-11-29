@@ -1211,13 +1211,13 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
           !instruction.accounts.every(index => Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
           typeof instruction.data !== "string" ||
           instruction.data.length > 16384 ||
-          !/^(?:[1-9A-HJ-NP-Za-km-z]+)?$/.test(instruction.data)) {
+          !/^(?:[1-9A-HJ-NP-Za-km-z]+)?$/.test(instruction.data) ||
+          (instruction.data !== "" &&
+            encodeBase58(decodeBase58(instruction.data)) !== instruction.data)) {
         throw new Error("Finalized CPI trace contains a malformed inner instruction");
       }
       const programId = accountKeys[instruction.programIdIndex];
-      if (typeof programId !== "string" ||
-          !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(programId) ||
-          decodeBase58(programId).length !== 32) {
+      if (!isCanonicalPublicKey(programId)) {
         throw new Error("Finalized CPI trace references an invalid program account");
       }
       programIds.add(programId);
