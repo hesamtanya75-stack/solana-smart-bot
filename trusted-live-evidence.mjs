@@ -1185,6 +1185,10 @@ function sumOwnedTokenBalance(rows, mint, owner) {
   return total;
 }
 
+/**
+ * Validates only the shape and index integrity of RPC-reported CPI metadata.
+ * Program/pool trust and CPI value-flow semantics remain deliberately unverified.
+ */
 function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
