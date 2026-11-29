@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  normalizeRaydiumCpmmFinalizedAccountInfo
+  normalizeRaydiumCpmmFinalizedAccountInfo,
+  normalizeSolanaAccountInfo
 } from "../raydium-cpmm-rpc-snapshot.mjs";
 import { RAYDIUM_CPMM_PROGRAM_IDS } from "../raydium-cpmm-pool-state.mjs";
 
@@ -121,4 +122,29 @@ test("rejects accessors and unknown RPC fields without invoking getters", () => 
     () => normalizeRaydiumCpmmFinalizedAccountInfo(extra),
     /missing or unsupported fields/
   );
+});
+
+test("generic account normalization requires canonical expected and observed owner program IDs", () => {
+  const tokenProgramId = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const valid = normalizeSolanaAccountInfo({
+    cluster: "mainnet-beta",
+    requestedCommitment: "finalized",
+    expectedOwnerProgramId: tokenProgramId,
+    response: response({ owner: tokenProgramId })
+  });
+  assert.equal(valid.accountOwnerProgramId, tokenProgramId);
+
+  assert.throws(() => normalizeSolanaAccountInfo({
+    cluster: "mainnet-beta",
+    requestedCommitment: "finalized",
+    expectedOwnerProgramId: "not-a-public-key",
+    response: response({ owner: "not-a-public-key" })
+  }), /canonical expected owner program ID/);
+
+  assert.throws(() => normalizeSolanaAccountInfo({
+    cluster: "mainnet-beta",
+    requestedCommitment: "finalized",
+    expectedOwnerProgramId: tokenProgramId,
+    response: response({ owner: "not-a-public-key" })
+  }), /owner does not match/);
 });
