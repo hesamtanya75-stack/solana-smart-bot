@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches:
+      - live-trade-coordinator-prep
       - trusted-server-risk-evidence
   workflow_dispatch:
 
