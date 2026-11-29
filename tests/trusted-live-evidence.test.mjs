@@ -963,8 +963,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           meta: {
             err: null,
             fee: 5000,
-            preBalances: [100_000_000, 0],
-            postBalances: [89_995_000, 0],
+            preBalances: [100_000_000, 0, 0, 0],
+            postBalances: [89_995_000, 0, 0, 0],
             loadedAddresses: {
               writable: [],
               readonly: [
@@ -1020,6 +1020,44 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   ]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
+});
+
+test("settlement proof rejects native balance arrays that omit ALT-loaded keys", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(33));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 135,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: [], readonlyIndexes: [0, 1]
+            }],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000,
+            preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            loadedAddresses: { writable: [], readonly: [
+              "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              encodeBase58(new Uint8Array(32).fill(34))
+            ] },
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /native balance arrays do not match the resolved account-key layout/);
 });
 
 test("settlement proof rejects missing loaded address metadata for versioned CPI keys", async () => {
@@ -1109,7 +1147,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
-            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             loadedAddresses: { writable: [], readonly: [
               "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               encodeBase58(new Uint8Array(32).fill(21))
@@ -1162,8 +1200,8 @@ test("settlement proof rejects missing and out-of-range owned token account inde
               instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
             } },
             meta: {
-              err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
-              loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
+              err: null, fee: 5000, preBalances: [100_000_000, 0, 0], postBalances: [89_995_000, 0, 0],
+              loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXuCWuBvf9Ss623VQ5DA"] },
               innerInstructions: [{ index: 0, instructions: [
                 { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
               ] }],
