@@ -1549,6 +1549,34 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
   }, fetchImpl), /malformed inner instruction/);
 });
 
+test("settlement proof rejects noncanonical or out-of-range request amounts before RPC", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(12));
+  const base = {
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v",
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  };
+  const fetchImpl = async () => {
+    throw new Error("RPC must not be called for an invalid settlement amount");
+  };
+  const invalidAmounts = [
+    "0",
+    "01",
+    "18446744073709551616",
+    "9".repeat(100000)
+  ];
+  for (const field of ["inputAmount", "outputAmount"]) {
+    for (const value of invalidAmounts) {
+      await assert.rejects(
+        () => verifyFinalizedJupiterSettlement({ ...base, [field]: value }, fetchImpl),
+        /Settlement proof request is incomplete or invalid/
+      );
+    }
+  }
+});
+
 test("settlement proof rejects confirmed but non-finalized signatures", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(9));
   const fetchImpl = async (_url, options) => {
