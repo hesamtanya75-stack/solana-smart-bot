@@ -104,10 +104,10 @@ test("registry rejects oversized and control-character evidence strings", () => 
   }
 
   for (const mutation of [
-    { decoderVersion: "decoder\\nversion" },
-    { evidenceVersion: "version\\u0000" },
-    { reviewReference: "review\\u007fref" },
-    { supportedSwapVariants: ["Raydium\\u001b"] }
+    { decoderVersion: "decoder\nversion" },
+    { evidenceVersion: "version\u0000" },
+    { reviewReference: "review\u007fref" },
+    { supportedSwapVariants: ["Raydium\u001b"] }
   ]) {
     const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
     assert.equal(result.accepted, false);
