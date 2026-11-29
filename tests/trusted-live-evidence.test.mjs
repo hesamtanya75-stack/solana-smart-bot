@@ -1201,7 +1201,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
             } },
             meta: {
               err: null, fee: 5000, preBalances: [100_000_000, 0, 0], postBalances: [89_995_000, 0, 0],
-              loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXuCWuBvf9Ss623VQ5DA"] },
+              loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
               innerInstructions: [{ index: 0, instructions: [
                 { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
               ] }],
