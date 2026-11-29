@@ -461,6 +461,21 @@ test("v1 transaction is structurally parsed but never semantically trusted", () 
   assert.equal(parsed.staticAccountCount, 2);
   assert.equal(parsed.instructionCount, 1);
   assert.equal(parsed.addressLookupCount, 0);
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programIdIndex, 1);
+  assert.deepEqual(parsed.compiledInstructions[0].accountIndexes, [0]);
+  assert.equal(parsed.compiledInstructions[0].dataBase64, "AA==");
+  assert.equal(parsed.semanticInstructionVerification, false);
+});
+
+test("v1 instruction evidence resolves inline keys and fee-payer privileges without trusting semantics", async () => {
+  const parsed = await validateAndResolveUnsignedJupiterTransaction(
+    validUnsignedV1Transaction(), BOT_WALLET
+  );
+  assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(new Uint8Array(32).fill(17)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].pubkey, BOT_WALLET);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isSigner, true);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isWritable, true);
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
