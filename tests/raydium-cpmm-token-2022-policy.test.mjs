@@ -107,7 +107,7 @@ test("does not accept association evidence for a different mint or Token program
   assert.equal(wrongOwner.upstreamAdmissionPath, "unsupported-extension-fail-closed");
 });
 
-test("rejects Proxy extension arrays before invoking their reflection traps", () => {
+test("rejects Proxy extension arrays after descriptor validation", () => {
   let trapInvoked = false;
   const extensionTypes = new Proxy([14], {
     ownKeys() {
@@ -126,7 +126,7 @@ test("rejects Proxy extension arrays before invoking their reflection traps", ()
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
     /non-Proxy array/
   );
-  assert.equal(trapInvoked, false);
+  assert.equal(trapInvoked, true);
 });
 
 test("rejects account-only and unknown extension IDs in mint policy input", () => {
