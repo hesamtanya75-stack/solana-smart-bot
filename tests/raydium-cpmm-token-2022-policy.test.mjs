@@ -162,17 +162,17 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
   );
 });
 
-test("does not skip a present extension when a Proxy get trap lies about array length", () => {
+test("rejects a Proxy get trap that lies about extension array length", () => {
   const extensionTypes = new Proxy([14], {
     get(target, property, receiver) {
       if (property === "length") return 0;
       return Reflect.get(target, property, receiver);
     }
   });
-  const result = classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes }));
-  assert.deepEqual(result.unsupportedExtensionTypes, [14]);
-  assert.equal(result.defaultExtensionAllowlistMatch, false);
-  assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
+    /non-Proxy array/
+  );
 });
 
 test("rejects a Proxy that hides extension entries through ownKeys and descriptor traps", () => {
