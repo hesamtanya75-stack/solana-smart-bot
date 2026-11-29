@@ -263,6 +263,20 @@ test("reservation fails closed when the reviewed priority-fee ceiling is absent 
   assert.match(exceeded.body.error, /Priority fee exceeds the reviewed maximum/);
 });
 
+test("reservation rejects non-canonical and overflowing compute-unit price evidence", async () => {
+  for (const price of ["010000", "18446744073709551616", 10000]) {
+    const { coordinator } = makeCoordinator(async () => trustedEvidence({
+      costs: { ...trustedEvidence().costs, computeUnitPriceMicroLamports: price }
+    }));
+    await post(coordinator, "/kill-switch", { enabled: false });
+    const result = await post(coordinator, "/reserve", validReservation({
+      idempotencyKey: "order-key-price-" + String(typeof price === "number" ? "number" : price.slice(0, 6))
+    }));
+    assert.equal(result.status, 409);
+    assert.match(result.body.error, /compute budget evidence is invalid/);
+  }
+});
+
 test("reservation stores the complete all-in lamport cost breakdown", async () => {
   const { coordinator } = makeCoordinator();
   await post(coordinator, "/kill-switch", { enabled: false });
