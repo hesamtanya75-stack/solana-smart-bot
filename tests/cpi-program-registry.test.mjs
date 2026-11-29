@@ -11,7 +11,7 @@ const upgradeableLoader = "BPFLoaderUpgradeab1e11111111111111111111111";
 const legacyLoaderV1 = "BPFLoader1111111111111111111111111111111111";
 const legacyLoaderV2 = "BPFLoader2111111111111111111111111111111111";
 const validEvidence = () => ({
-  programId: keyA,
+  programId: "So11111111111111111111111111111111111111112",
   loaderOwner: upgradeableLoader,
   programDataAddress: keyA,
   deploymentSlot: 123,
@@ -93,6 +93,19 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
   });
   assert.equal(unknownLoader.accepted, false);
   assert.ok(unknownLoader.reasons.includes("loaderOwner is not a supported BPF loader"));
+});
+
+test("upgradeable ProgramData address cannot alias the program address", () => {
+  const programAddress = "So11111111111111111111111111111111111111112";
+  const result = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    programId: programAddress,
+    programDataAddress: programAddress
+  });
+  assert.equal(result.accepted, false);
+  assert.ok(result.reasons.includes(
+    "ProgramData address must differ from the program address"
+  ));
 });
 
 test("registry rejects malformed keys, deployment slots, and binary hashes", () => {
