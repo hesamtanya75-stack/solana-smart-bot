@@ -34,6 +34,9 @@ function decodeBase58(value, field) {
   if (bytes.length !== 32 || encodeBase58(bytes) !== value) {
     throw new Error(field + " is not a canonical 32-byte public key");
   }
+  if (bytes.every(byte => byte === 0)) {
+    throw new Error(field + " must not be the all-zero default public key");
+  }
   return bytes;
 }
 
