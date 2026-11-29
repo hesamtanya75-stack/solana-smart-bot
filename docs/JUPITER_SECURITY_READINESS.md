@@ -203,3 +203,10 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - The finalized settlement verifier now exposes the exact RPC-reported base transaction fee and the signed native lamport balance delta for the pinned fee payer, using integer-safe balance inputs. It also reports the fee-payer delta after adding back the base fee; this is a diagnostic decomposition, not an attribution of rent, priority fees, tips, or swap value flows.
 - The verifier explicitly returns `nativeCostReconciliationComplete: false` and `allInCostsVerified: false`. It does not infer priority fees, rent, tips, or total native outflow from the fee-payer balance delta.
 - Regression tests assert the base fee and signed delta values and ensure the incomplete-reconciliation flags remain false. The coordinator's existing all-in cost and semantic-CPI gates remain closed; this evidence does not authorize settlement, signing, submission, or trading.
+
+
+### Explicit all-in cost attestation at settlement — PR #83 follow-up
+
+- The coordinator confirmation gate now requires both `nativeCostReconciliationComplete === true` and `allInCostsVerified === true` from the independent finalized-transaction verifier before it will compare and accept the detailed fee/outflow fields reserved earlier.
+- A verifier that merely supplies a cost-shaped object, but does not explicitly attest complete native-cost reconciliation, is rejected. Regression coverage proves that a matching-looking breakdown with both attestations false cannot confirm a reservation.
+- The production settlement verifier currently returns both attestations as false, so this additional gate preserves fail-closed behavior. Test-only fixtures explicitly mark their synthetic verifier output as complete where a positive coordinator path is being exercised; this is not production evidence.
