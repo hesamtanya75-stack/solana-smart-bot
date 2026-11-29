@@ -114,6 +114,7 @@ test("registry rejects malformed keys, deployment slots, and binary hashes", () 
     { loaderOwner: "not-a-key" },
     { programDataAddress: "not-a-key" },
     { deploymentSlot: -1 },
+    { deploymentSlot: 0 },
     { deploymentSlot: Number.MAX_SAFE_INTEGER + 1 },
     { deployedBinarySha256: "A".repeat(64) },
     { deployedBinarySha256: "not-a-hash" }
