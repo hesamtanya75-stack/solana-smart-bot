@@ -22,7 +22,7 @@ function isCanonicalPublicKey(value) {
   for (let i = 0; i < value.length && value[i] === "1"; i++) byteLength++;
   return byteLength === 32;
 }
-import { validateAndResolveUnsignedJupiterTransaction } from "./trusted-live-evidence.mjs";
+import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse } from "./trusted-live-evidence.mjs";
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 
 function finitePositive(value, name) {
@@ -140,6 +140,55 @@ function normalizeUntrustedRoutePlan(routePlan) {
 }
 
 /**
+ * Retrieves Jupiter Swap V2 Router /build raw instructions for offline review.
+ * This is envelope validation only: no instruction semantics are trusted,
+ * and this function never composes, signs, or submits a transaction.
+ */
+async function getJupiterBuild({
+  env, inputMint = SOL_MINT, outputMint, amountLamports, eligibility,
+  fetchImpl = fetch
+}) {
+  const policy = readLivePolicy(env);
+  if (!policy.enabled) throw new Error(policy.reason || "Live trading is disabled");
+  evaluateLiveTradeEligibility({ ...(eligibility || {}), policy, amountLamports });
+
+  if (!isCanonicalPublicKey(inputMint) || !isCanonicalPublicKey(outputMint)) {
+    throw new Error("Invalid token mint");
+  }
+  if (inputMint === outputMint) throw new Error("Input and output mints must differ");
+
+  const params = new URLSearchParams({
+    inputMint,
+    outputMint,
+    amount: String(amountLamports),
+    taker: policy.wallet,
+    slippageBps: String(policy.maxSlippageBps),
+    transactionVersion: "0"
+  });
+  const response = await fetchImpl("https://api.jup.ag/swap/v2/build?" + params.toString(), {
+    method: "GET",
+    headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error("Jupiter build request failed with HTTP " + response.status);
+  const rawBuild = await readBoundedJsonResponse(response);
+  const build = validateJupiterBuildResponse(rawBuild, {
+    inputMint, outputMint, amount: String(amountLamports)
+  });
+  if (build.transactionVersion !== 0 || build.swapMode !== "ExactIn" ||
+      BigInt(build.otherAmountThreshold) > BigInt(build.outAmount)) {
+    throw new Error("Jupiter build response does not satisfy the pinned exact-input v0 policy");
+  }
+  return Object.freeze({
+    ...build,
+    taker: policy.wallet,
+    router: "metis",
+    semanticInstructionVerification: false,
+    routeVerification: "build-envelope-only"
+  });
+}
+
+/**
  * Retrieves an unsigned Jupiter V2 order only. It does not decode or approve
  * transaction instructions, sign, or submit a transaction.
  */
@@ -230,5 +279,5 @@ async function executeLiveOrder() {
 
 export {
   SOL_MINT, EXPECTED_BOT_WALLET, readLivePolicy,
-  evaluateLiveTradeEligibility, getJupiterOrder, executeLiveOrder
+  evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder, executeLiveOrder
 };
