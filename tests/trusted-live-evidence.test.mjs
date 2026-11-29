@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+const publicKey = byte => encodeBase58(new Uint8Array(32).fill(byte));
 function decodeBase58(value) {
   let number = 0n;
   for (const char of value) number = number * 58n +
@@ -702,11 +703,12 @@ test("holder verification fails closed when Alchemy credentials are absent", asy
 test("risk inspection pages the complete Alchemy holder census and reconciles supply", async () => {
   const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const firstPage = Array.from({ length: 100 }, (_, i) => ({
-    address: "TokenAccountAddress" + String(i).padStart(20, "0"),
+    address: publicKey(i + 1),
     mint, owner: "11111111111111111111111111111111", amount: "10"
   }));
   let holderPages = 0;
   let jupiterResponseOverride = null;
+  let holderRowsOverride = null;
   let clock = 1000;
   const originalNow = Date.now;
   Date.now = () => clock;
@@ -743,8 +745,8 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       assert.equal(request.method, "getTokenAccounts");
       holderPages++;
       return Response.json({ jsonrpc: "2.0", id: request.id, result: {
-        token_accounts: request.params.page === 1 ? firstPage : [{
-          address: "TokenAccountAddress" + "100".padStart(20, "0"),
+        token_accounts: request.params.page === 1 ? (holderRowsOverride || firstPage) : [{
+          address: publicKey(101),
           mint, owner: "11111111111111111111111111111112", amount: "1"
         }],
         errors: []
@@ -822,9 +824,37 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.sellRoute.walletTokenBalance, undefined);
   assert.equal(risk.sellRoute.routeVerification, "quote-only-no-transaction");
   assert.equal(risk.passed, false);
+
+  // Alchemy holder rows are untrusted input: reject malformed addresses/owners,
+  // non-canonical decimal forms, and values outside the SPL u64 range.
+  jupiterResponseOverride = null;
+  const validHolderRow = {
+    address: publicKey(102),
+    mint,
+    owner: "11111111111111111111111111111111",
+    amount: "1"
+  };
+  for (const [label, patch, pattern] of [
+    ["account address", { address: "not-a-public-key" }, /incomplete, duplicate, or mismatched/],
+    ["owner", { owner: "not-a-public-key" }, /incomplete, duplicate, or mismatched/],
+    ["leading-zero amount", { amount: "01" }, /incomplete, duplicate, or mismatched/],
+    ["u64 overflow", { amount: "18446744073709551616" }, /incomplete, duplicate, or mismatched/]
+  ]) {
+    holderRowsOverride = [{ ...validHolderRow, ...patch }];
+    await assert.rejects(
+      fetchTrustedTokenRisk(
+        mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+      ),
+      error => {
+        assert.match(error.message, pattern, label);
+        return true;
+      }
+    );
+  }
+  holderRowsOverride = null;
 });
 
-
+ 
 test("v0 transaction with address lookup tables remains structurally parsed but semantically untrusted", () => {
   const signer = decodeBase58(BOT_WALLET);
   const message = Uint8Array.from([
