@@ -80,6 +80,15 @@ test("registry rejects missing review evidence and unknown upgrade policy", () =
   }
 });
 
+test("registry accepts multiple dense supported swap variants", () => {
+  const result = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    supportedSwapVariants: ["Raydium", "Orca", "Meteora"]
+  });
+  assert.equal(result.evidenceComplete, true);
+  assert.equal(result.approved, false);
+});
+
 test("registry rejects empty, duplicate, or malformed swap variant mappings", () => {
   for (const supportedSwapVariants of [[], ["Raydium", "Raydium"], ["Raydium", ""], "Raydium"]) {
     const result = evaluateCpiProgramRegistryEvidence({
