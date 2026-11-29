@@ -99,13 +99,13 @@ test("finalized program evidence rejects older ProgramData snapshot", async () =
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
     calls++;
     return calls === 1
-      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)] }
+      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, await validProgramAccountBytes(), true)] }
       : { context: { slot: 11 }, value: [account(UPGRADEABLE, [...u32(3), ...u64(10), 0, 9], false)] };
   }, { cryptoImpl: webcrypto }), /older than/);
 });
 
 test("reports an observed upgrade authority as unpinned until an expected authority is independently supplied", async () => {
-  const programBytes = [...u32(2), ...new Uint8Array(32).fill(1)];
+  const programBytes = await validProgramAccountBytes();
   const authorityBytes = new Uint8Array(32).fill(2);
   const dataBytes = [
     ...u32(3), ...u64(10), 1, ...authorityBytes, ...new Uint8Array([4, 5, 6])
