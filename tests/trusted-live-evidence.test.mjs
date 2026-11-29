@@ -1815,7 +1815,8 @@ function makeFinalizedJupiterRouteData({ amount = 10000000n, outAmount = 12345n,
 
 function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount = 12345n,
   slippageBps = 50, platformFeeBps = 0, percent = 100, inputIndex = 0, outputIndex = 1,
-  authority = BOT_WALLET, authoritySigner = true, destinationMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  swapVariant = 7, variantData = [], authority = BOT_WALLET, authoritySigner = true,
+  destinationMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   discriminator, trailing = [] } = {}) {
   const u64 = value => Array.from({ length: 8 }, (_, i) =>
     Number((BigInt(value) >> BigInt(i * 8)) & 255n));
@@ -1825,7 +1826,7 @@ function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount =
       : [0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a])),
     ...(shared ? [1] : []),
     1, 0, 0, 0,
-    7, percent, inputIndex, outputIndex,
+    swapVariant, ...variantData, percent, inputIndex, outputIndex,
     ...u64(amount), ...u64(outAmount),
     slippageBps & 255, (slippageBps >> 8) & 255,
     platformFeeBps, ...trailing
@@ -1860,6 +1861,33 @@ const v6Expected = {
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   amount: "1000000", outAmount: "12345", slippageBps: 50, taker: BOT_WALLET
 };
+
+// Swap enum ordinals and argument layouts are pinned to Jupiter's published
+// IDL snapshot: jup-ag/instruction-parser@e6f77951377847c579112e6a16d8c17c5c092485.
+test("Jupiter V6 route decoder matches every pinned swap enum payload layout", () => {
+  const payloadFor = variant => {
+    if ([8, 17, 18, 21, 23, 58, 60, 61].includes(variant)) return [1];
+    if ([12, 15, 16, 24, 27, 28, 39].includes(variant)) return [1];
+    if (variant === 29) return new Array(16).fill(0);
+    if ([33, 41].includes(variant)) return new Array(4).fill(0);
+    if (variant === 42) return [0, 1, 0];
+    if (variant === 43) return new Array(10).fill(0);
+    if ([44, 45].includes(variant)) return new Array(5).fill(0);
+    if (variant === 47) return [1, 1, 1, 0, 0, 0, 0, 1];
+    return [];
+  };
+  for (let swapVariant = 0; swapVariant <= 61; swapVariant++) {
+    const decoded = decodeJupiterV6ExactInInstruction(
+      makeV6RouteInstruction({ swapVariant, variantData: payloadFor(swapVariant) }),
+      v6Expected
+    );
+    assert.equal(decoded.swapVariant, swapVariant, `variant ${swapVariant}`);
+    assert.equal(decoded.semanticInstructionVerification, false, `variant ${swapVariant}`);
+  }
+  assert.throws(() => decodeJupiterV6ExactInInstruction(
+    makeV6RouteInstruction({ swapVariant: 62 }), v6Expected
+  ), /unknown swap enum variant/);
+});
 
 test("Jupiter V6 exact-in route decoder checks discriminator, amounts, topology and signer roles", () => {
   const decoded = decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), v6Expected);
