@@ -1189,6 +1189,24 @@ function sumOwnedTokenBalance(rows, mint, owner) {
  * Validates only the shape and index integrity of RPC-reported CPI metadata.
  * Program/pool trust and CPI value-flow semantics remain deliberately unverified.
  */
+function resolveFinalizedTransactionAccountKeys(meta, message) {
+  const staticKeys = message?.accountKeys;
+  if (!Array.isArray(staticKeys) || staticKeys.length === 0 || staticKeys.length > 256) {
+    throw new Error("Finalized transaction static account keys are unavailable or invalid");
+  }
+  const staticAddresses = staticKeys.map(key => typeof key === "string" ? key : key?.pubkey);
+  const loaded = meta?.loadedAddresses ?? { writable: [], readonly: [] };
+  if (!loaded || !Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly) ||
+      loaded.writable.length + loaded.readonly.length + staticAddresses.length > 256) {
+    throw new Error("Finalized transaction loaded address metadata is malformed");
+  }
+  const allKeys = [...staticAddresses, ...loaded.writable, ...loaded.readonly];
+  if (!allKeys.every(isCanonicalPublicKey) || new Set(allKeys).size !== allKeys.length) {
+    throw new Error("Finalized transaction account keys contain invalid or duplicate addresses");
+  }
+  return allKeys;
+}
+
 function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
@@ -1335,7 +1353,7 @@ export async function verifyFinalizedJupiterSettlement({
       !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
     throw new Error("Finalized transaction metadata is incomplete or indicates failure");
   }
-  const keyStrings = accountKeys.map(key => typeof key === "string" ? key : key?.pubkey);
+  const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
