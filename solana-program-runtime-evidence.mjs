@@ -134,7 +134,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
   const records = [];
   const programDataAddresses = [];
   let programDataSnapshotSlot = null;
-  for (let i = 0; i < programIds.length; i++) {
+  for (let i = 0; i < requestedProgramIds.length; i++) {
     const account = programSnapshot.value[i];
     if (!account || typeof account !== "object" || Array.isArray(account) ||
         typeof account.owner !== "string") {
