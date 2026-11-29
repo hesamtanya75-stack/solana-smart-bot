@@ -6,10 +6,10 @@ import {
 } from "../live-trading.mjs";
 
 const OUTPUT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-function validRoutePlan() {
+function validRoutePlan(ammKey = EXPECTED_BOT_WALLET) {
   return [{
     swapInfo: {
-      ammKey: EXPECTED_BOT_WALLET, label: "test",
+      ammKey, label: "test",
       inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
       inAmount: "1000000", outAmount: "12345"
     },
@@ -435,6 +435,19 @@ test("Jupiter order rejects route-plan fields outside the documented bounded sch
       }), { status: 200 })
     }), /route plan step/);
   }
+});
+
+test("Jupiter order rejects route-plan AMM accounts absent from compiled transaction accounts", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-amm-mismatch", transaction: validUnsignedLegacyTransaction(),
+      transactionVersion: 0, inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+      inAmount: "1000000", outAmount: "12345", router: "metis",
+      feeBps: 0, routePlan: validRoutePlan(OUTPUT_MINT)
+    }), { status: 200 })
+  }), /AMM account is absent or not writable/);
 });
 
 test("Jupiter order rejects a response transactionVersion that disagrees with message bytes", async () => {
