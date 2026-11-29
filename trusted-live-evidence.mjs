@@ -1174,6 +1174,7 @@ async function rpc(fetchImpl, method, params) {
 function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   if (!Array.isArray(rows)) throw new Error("Finalized transaction token balance metadata is unavailable");
   let total = 0n;
+  let observedDecimals;
   const seenAccountIndexes = new Set();
   for (const row of rows) {
     // The mint is required to decide whether a row belongs in this calculation.
@@ -1210,9 +1211,15 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
         !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
       throw new Error("Finalized transaction contains an invalid token balance amount or decimals");
     }
+    // A mint has one immutable decimal precision. Conflicting RPC rows for
+    // separate token accounts must not be aggregated as if they shared units.
+    if (observedDecimals !== undefined && observedDecimals !== decimals) {
+      throw new Error("Finalized transaction contains inconsistent token balance decimals for a mint");
+    }
+    observedDecimals = decimals;
     if (row.owner === owner) total += BigInt(amount);
   }
-  return total;
+  return Object.freeze({ total, decimals: observedDecimals });
 }
 /**
  * Validates only the shape and index integrity of RPC-reported CPI metadata.
@@ -1434,7 +1441,11 @@ export async function verifyFinalizedJupiterSettlement({
 
   const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
   const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner, keyStrings.length);
-  if (postOutput - preOutput !== BigInt(outputAmount)) {
+  if (preOutput.decimals !== undefined && postOutput.decimals !== undefined &&
+      preOutput.decimals !== postOutput.decimals) {
+    throw new Error("Finalized output mint decimals changed between balance snapshots");
+  }
+  if (postOutput.total - preOutput.total !== BigInt(outputAmount)) {
     throw new Error("Finalized output token balance delta does not match the reserved amount");
   }
 
@@ -1443,7 +1454,11 @@ export async function verifyFinalizedJupiterSettlement({
   // input mint; native lamport deltas also include fees and account rent.
   const preInput = sumOwnedTokenBalance(meta.preTokenBalances, inputMint, expectedOwner, keyStrings.length);
   const postInput = sumOwnedTokenBalance(meta.postTokenBalances, inputMint, expectedOwner, keyStrings.length);
-  if (preInput - postInput !== BigInt(inputAmount)) {
+  if (preInput.decimals !== undefined && postInput.decimals !== undefined &&
+      preInput.decimals !== postInput.decimals) {
+    throw new Error("Finalized input mint decimals changed between balance snapshots");
+  }
+  if (preInput.total - postInput.total !== BigInt(inputAmount)) {
     throw new Error("Finalized input token balance delta does not match the reserved amount");
   }
 
