@@ -9,7 +9,7 @@ const EXTENSION = Object.freeze({
   PAUSABLE: 26
 });
 const KNOWN_MINT_EXTENSIONS = new Set([
-  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
+  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26
 ]);
 // Extensions with an explicitly reviewed Raydium transfer-path treatment.
 // Any other known Mint extension is blocked rather than assumed compatible.
