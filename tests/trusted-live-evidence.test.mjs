@@ -2006,7 +2006,7 @@ test("Jupiter /build ammKey metadata never establishes DEX identity or semantic 
     amount: "1000000"
   });
   assert.equal(parsed.routePlan[0].swapInfo.ammKey, ammKey);
-  assert.equal(parsed.routePlan[0].swapInfo.label, "untrusted-provider-label");
+  assert.equal(parsed.routePlan[0].swapInfo.label, undefined, "provider labels are discarded");
   assert.equal(parsed.routeVerification, "build-envelope-only");
   assert.equal(parsed.semanticInstructionVerification, false);
   assert.equal(parsed.cpiVerification, false);
