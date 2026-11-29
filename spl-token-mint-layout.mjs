@@ -9,7 +9,7 @@ const MAX_MINT_ACCOUNT_BYTES = 4096;
 // ExtensionType discriminants from spl-token-2022-interface 2.1.0.
 // Only mint-side variants are valid in a Token-2022 mint TLV.
 const TOKEN_MINT_EXTENSION_TYPES = new Set([
-  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
+  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26
 ]);
 
 function decodePublicKey(value, label) {
