@@ -60,7 +60,9 @@ function fixture({
     ...programDataBytes
   ]);
   const binary = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
-  const authorityBytes = authority ? [...decodeBase58(authority)] : new Array(32).fill(0);
+  const authorityBytes = authorityOption === 1
+    ? (authority ? [...decodeBase58(authority)] : new Array(32).fill(0))
+    : [];
   const programData = new Uint8Array([
     ...u32(malformedProgramDataState ? 8 : 3),
     ...u64(deploymentSlot),
