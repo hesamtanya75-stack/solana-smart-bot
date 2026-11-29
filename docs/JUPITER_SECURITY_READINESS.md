@@ -210,3 +210,9 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - The coordinator confirmation gate now requires both `nativeCostReconciliationComplete === true` and `allInCostsVerified === true` from the independent finalized-transaction verifier before it will compare and accept the detailed fee/outflow fields reserved earlier.
 - A verifier that merely supplies a cost-shaped object, but does not explicitly attest complete native-cost reconciliation, is rejected. Regression coverage proves that a matching-looking breakdown with both attestations false cannot confirm a reservation.
 - The production settlement verifier currently returns both attestations as false, so this additional gate preserves fail-closed behavior. Test-only fixtures explicitly mark their synthetic verifier output as complete where a positive coordinator path is being exercised; this is not production evidence.
+
+### Independent native-cost attestation regression coverage — PR #83 follow-up
+
+- Confirmation tests now exercise each required settlement attestation independently: a false `nativeCostReconciliationComplete` is rejected even when `allInCostsVerified` is true, and a false `allInCostsVerified` is rejected even when `nativeCostReconciliationComplete` is true.
+- Both negative cases use a matching-looking synthetic cost breakdown and assert that confirmation returns a conflict while the reservation remains pending/open and continues to count against spend and position limits.
+- These are test-fixture assertions of the coordinator's fail-closed contract only. The production finalized verifier still returns both flags as false; no all-in native-cost proof or live execution capability is claimed.
