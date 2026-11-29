@@ -183,7 +183,7 @@ test("rejects ProgramData deployments newer than the transaction slot", async ()
     programId: PROGRAM_ID,
     transactionSlot: 80
   }, mockRpc(fixture({ deploymentSlot: 90 }))),
-  /cannot prove the program identity at the transaction slot/);
+  /not active until the next slot/);
 });
 
 test("rejects a ProgramData upgrade in the transaction slot itself", async () => {
