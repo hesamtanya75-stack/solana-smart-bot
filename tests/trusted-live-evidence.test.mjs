@@ -955,7 +955,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
-                readonlyIndexes: [0]
+                readonlyIndexes: [0, 1]
               }],
               instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
             }
@@ -967,7 +967,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             postBalances: [89_995_000, 0],
             loadedAddresses: {
               writable: [],
-              readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]
+              readonly: [
+                "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                encodeBase58(new Uint8Array(32).fill(20))
+              ]
             },
             innerInstructions: [{ index: 0, instructions: [
               { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
@@ -1064,11 +1067,15 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
       : {
           slot: 131,
           transaction: { signatures: [signature], message: {
-            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            accountKeys: [
+              BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+              encodeBase58(new Uint8Array(32).fill(22)),
+              encodeBase58(new Uint8Array(32).fill(23))
+            ],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
-            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
             loadedAddresses: { writable: [BOT_WALLET], readonly: [] },
             innerInstructions: [{ index: 0, instructions: [
               { programIdIndex: 1, accounts: [0], data: "" }
@@ -1097,13 +1104,16 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
-              writableIndexes: [], readonlyIndexes: [0]
+              writableIndexes: [], readonlyIndexes: [0, 1]
             }],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
           meta: {
             err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
-            loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
+            loadedAddresses: { writable: [], readonly: [
+              "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              encodeBase58(new Uint8Array(32).fill(21))
+            ] },
             innerInstructions: [{ index: 0, instructions: [
               { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
