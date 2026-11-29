@@ -86,7 +86,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
  * record remains unapproved until an independent review and runtime account
  * proof system exist. Callers must never use this result to authorize trading.
  */
-export function evaluateCpiProgramRegistryEvidence(entry) {
+export function evaluateCpiProgramRegistryEvidence(entry, expectedUpgradeAuthority) {
   const reasons = [];
   const reject = reason => reasons.push(reason);
   const rejectedResult = reasonList => Object.freeze({
@@ -120,7 +120,6 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     "deploymentSlot",
     "observedAtSlot",
     "upgradeAuthority",
-    "expectedUpgradeAuthority",
     "supportedSwapVariants",
     "finalizedEvidence",
     "binaryIdentityReviewed",
@@ -214,19 +213,19 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     reject("upgradeAuthorityPolicy must be immutable-only or pinned-authority");
   }
   if (data.upgradeAuthorityPolicy === "immutable-only" &&
-      (data.upgradeAuthority !== null || data.expectedUpgradeAuthority != null)) {
-    reject("immutable-only policy requires null observed and expected upgrade authorities");
+      (data.upgradeAuthority !== null || expectedUpgradeAuthority != null)) {
+    reject("immutable-only policy requires null observed and external expected upgrade authorities");
   }
   if (data.upgradeAuthorityPolicy === "pinned-authority") {
     if (typeof data.upgradeAuthority !== "string" ||
         !isCanonicalPublicKey(data.upgradeAuthority)) {
       reject("pinned-authority policy requires a canonical observed upgradeAuthority");
     }
-    if (typeof data.expectedUpgradeAuthority !== "string" ||
-        !isCanonicalPublicKey(data.expectedUpgradeAuthority)) {
-      reject("pinned-authority policy requires a separately supplied canonical expectedUpgradeAuthority");
-    } else if (data.upgradeAuthority !== data.expectedUpgradeAuthority) {
-      reject("observed upgradeAuthority does not match the independently pinned expectedUpgradeAuthority");
+    if (typeof expectedUpgradeAuthority !== "string" ||
+        !isCanonicalPublicKey(expectedUpgradeAuthority)) {
+      reject("pinned-authority policy requires a separately supplied canonical expected authority argument");
+    } else if (data.upgradeAuthority !== expectedUpgradeAuthority) {
+      reject("observed upgradeAuthority does not match the separately supplied expected authority");
     }
   }
   for (const field of [
