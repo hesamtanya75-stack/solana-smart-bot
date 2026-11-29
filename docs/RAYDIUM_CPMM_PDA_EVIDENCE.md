@@ -160,3 +160,12 @@ The test suite rejects mismatched context slots, wrong vault token-program
 owners, incomplete inputs, and non-finalized request declarations. A full
 positive fixture still requires independently sourced account bytes and PDA
 vectors for a real pool; fabricated fixtures must not be used as live evidence.
+
+
+A positive synthetic consistency fixture now derives all required PDAs using
+the same pinned Raydium seed recipe and verifies both classic SPL Token and
+Token-2022 vault base layouts, mint/authority matching, and atomic balances.
+It deliberately asserts that provider authentication, independently verified
+finalized commitment, Token-2022 extension semantics, and approval remain
+false. This fixture validates internal composition and is not evidence about
+any real on-chain pool.
