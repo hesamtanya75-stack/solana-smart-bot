@@ -1,5 +1,6 @@
 import { decodeRaydiumCpmmPoolState } from "./raydium-cpmm-pool-state.mjs";
 import { decodeSplTokenVaultAccount } from "./spl-token-vault-layout.mjs";
+import { decodeSplTokenMintAccount } from "./spl-token-mint-layout.mjs";
 import { deriveRaydiumCpmmPdaEvidence } from "./raydium-cpmm-pda.mjs";
 import {
   normalizeRaydiumCpmmFinalizedAccountInfo,
@@ -21,7 +22,10 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   }
   const allowed = [
     "cluster", "requestedCommitment", "poolStateAddress",
-    "poolStateResponse", "token0VaultResponse", "token1VaultResponse"
+    "token0VaultAddress", "token1VaultAddress", "token0MintAddress",
+    "token1MintAddress", "lpMintAddress", "poolStateResponse",
+    "token0VaultResponse", "token1VaultResponse", "token0MintResponse",
+    "token1MintResponse", "lpMintResponse"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(input);
   const keys = Reflect.ownKeys(descriptors);
@@ -51,6 +55,14 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     accountOwnerProgramId: poolAccount.accountOwnerProgramId,
     dataBase64: poolAccount.dataBase64
   });
+  if (input.token0VaultAddress !== pool.token0Vault ||
+      input.token1VaultAddress !== pool.token1Vault ||
+      input.token0MintAddress !== pool.token0Mint ||
+      input.token1MintAddress !== pool.token1Mint ||
+      input.lpMintAddress !== pool.lpMint) {
+    throw new Error("Caller-declared vault and mint addresses must match the decoded PoolState keys");
+  }
+
   const pda = await deriveRaydiumCpmmPdaEvidence({
     cluster: input.cluster,
     poolStateAddress: input.poolStateAddress,
@@ -77,7 +89,26 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     response: input.token1VaultResponse
   });
 
-  const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot];
+  const token0MintAccount = normalizeSolanaAccountInfo({
+    cluster: input.cluster,
+    requestedCommitment: input.requestedCommitment,
+    expectedOwnerProgramId: pool.token0Program,
+    response: input.token0MintResponse
+  });
+  const token1MintAccount = normalizeSolanaAccountInfo({
+    cluster: input.cluster,
+    requestedCommitment: input.requestedCommitment,
+    expectedOwnerProgramId: pool.token1Program,
+    response: input.token1MintResponse
+  });
+  const lpMintAccount = normalizeSolanaAccountInfo({
+    cluster: input.cluster,
+    requestedCommitment: input.requestedCommitment,
+    expectedOwnerProgramId: pool.token0Program,
+    response: input.lpMintResponse
+  });
+
+  const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot];
   if (slots.some(slot => slot !== slots[0])) {
     throw new Error("PoolState and vault snapshots must share the same RPC context slot");
   }
@@ -94,6 +125,28 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     expectedMint: pool.token1Mint,
     expectedAuthority: pda.authorityAddress
   });
+
+  const token0Mint = decodeSplTokenMintAccount({
+    accountOwnerProgramId: token0MintAccount.accountOwnerProgramId,
+    dataBase64: token0MintAccount.dataBase64
+  });
+  const token1Mint = decodeSplTokenMintAccount({
+    accountOwnerProgramId: token1MintAccount.accountOwnerProgramId,
+    dataBase64: token1MintAccount.dataBase64
+  });
+  const lpMint = decodeSplTokenMintAccount({
+    accountOwnerProgramId: lpMintAccount.accountOwnerProgramId,
+    dataBase64: lpMintAccount.dataBase64
+  });
+  if (token0Mint.decimals !== pool.mint0Decimals) {
+    throw new Error("Token-0 mint decimals do not match the decoded PoolState");
+  }
+  if (token1Mint.decimals !== pool.mint1Decimals) {
+    throw new Error("Token-1 mint decimals do not match the decoded PoolState");
+  }
+  if (lpMint.decimals !== pool.lpMintDecimals) {
+    throw new Error("LP mint decimals do not match the decoded PoolState");
+  }
 
   const vaultPdasMatch = pda.token0VaultAddressMatches && pda.token1VaultAddressMatches;
   const vaultContentsMatch = token0Vault.mintMatchesExpected &&
@@ -116,6 +169,13 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     token1VaultContentsMatch: token1Vault.mintMatchesExpected && token1Vault.authorityMatchesExpected,
     token0VaultAmountAtomic: token0Vault.amountAtomic,
     token1VaultAmountAtomic: token1Vault.amountAtomic,
+    token0MintDecimals: token0Mint.decimals,
+    token1MintDecimals: token1Mint.decimals,
+    lpMintDecimals: lpMint.decimals,
+    lpMintSupplyAtomic: lpMint.supplyAtomic,
+    lpMintAuthority: lpMint.mintAuthority,
+    lpMintFreezeAuthority: lpMint.freezeAuthority,
+    token2022MintExtensionsPresent: token0Mint.extensionsPresent || token1Mint.extensionsPresent || lpMint.extensionsPresent,
     deterministicPoolAddressMatches: pda.deterministicPoolAddressMatches,
     poolAddressMayBeSignerCreated: true,
     allDerivedVaultPdasMatch: vaultPdasMatch,
@@ -124,6 +184,7 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     finalizedCommitmentIndependentlyVerified: false,
     rpcProviderAuthenticated: false,
     token2022ExtensionsSemanticallyVerified: false,
+    mintAccountContentsStructurallyDecoded: true,
     mintAccountContentsVerified: false,
     lpMintAccountContentsVerified: false,
     observationAccountContentsVerified: false,
