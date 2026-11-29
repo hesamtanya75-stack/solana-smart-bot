@@ -11,10 +11,11 @@ on:
       - "package-lock.json"
   workflow_dispatch:
     inputs:
-      confirmation:
-        description: "Type DEVNET_ONLY to run the ephemeral-key Devnet transfer test"
+      run_funded_devnet_lifecycle:
+        description: "Explicitly authorize the faucet-funded Devnet signing and transfer test"
         required: true
-        type: string
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -141,9 +142,12 @@ jobs:
           fi
 
   funded-devnet-lifecycle:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEVNET_ONLY' }}
+    # A PR-controlled branch must never receive the repository RPC secret.
+    # The devnet-funded environment must require reviewers and scope its secret.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.run_funded_devnet_lifecycle == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    environment: devnet-funded
     env:
       DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
       DEVNET_MANUAL_FUNDING: '1'
@@ -151,7 +155,7 @@ jobs:
       - name: Check out the live-trading preparation branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -184,11 +188,12 @@ jobs:
             echo "- Transfer: 0.001 SOL on Devnet only, after manual funding is detected"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  require-explicit-confirmation:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation != 'DEVNET_ONLY' }}
+  report-funded-devnet-skipped:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_funded_devnet_lifecycle != true }}
     runs-on: ubuntu-latest
     steps:
-      - name: Fail closed when explicit confirmation is missing
+      - name: Report that funded Devnet lifecycle was not authorized
         run: |
-          echo "::error::Confirmation must equal DEVNET_ONLY. No signing or transaction submission was attempted."
-          exit 1
+          echo "### Funded Devnet lifecycle: skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "No signing or transaction submission was attempted." >> "$GITHUB_STEP_SUMMARY"
+          echo '{"status":"skipped","signing":"not performed","transactionsSubmitted":0,"mainnetTouched":false}'
