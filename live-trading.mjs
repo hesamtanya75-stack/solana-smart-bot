@@ -199,6 +199,18 @@ async function getJupiterOrder({
   if (parsedTransactionVersion !== order.transactionVersion) {
     throw new Error("Jupiter order transactionVersion does not match the serialized message");
   }
+  // The route plan is provider-supplied evidence, not semantic proof. Still,
+  // every declared AMM pool must be present as a writable account in the
+  // compiled transaction instructions; otherwise quote and message disagree.
+  const instructionAccounts = transactionEvidence.compiledInstructions.flatMap(
+    instruction => instruction.accounts
+  );
+  for (const step of routePlan) {
+    const ammAccount = instructionAccounts.find(account => account.pubkey === step.swapInfo.ammKey);
+    if (!ammAccount || ammAccount.isWritable !== true) {
+      throw new Error("Jupiter route-plan AMM account is absent or not writable in the transaction");
+    }
+  }
   return Object.freeze({
     requestId: order.requestId, transaction: order.transaction,
     inputMint, outputMint, inputAmount: String(amountLamports),
