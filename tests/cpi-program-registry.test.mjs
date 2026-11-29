@@ -165,6 +165,15 @@ test("registry rejects unknown evidence fields instead of silently ignoring clai
   assert.ok(result.reasons.some(reason => reason === "unknown evidence field: approved"));
 });
 
+test("registry rejects symbol-keyed evidence claims", () => {
+  const entry = validEvidence();
+  entry[Symbol("approved")] = true;
+  const result = evaluateCpiProgramRegistryEvidence(entry);
+  assert.equal(result.accepted, false);
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.includes("unknown evidence field: [symbol]"));
+});
+
 test("registry rejects accessor-backed and prototype-inherited evidence fields", () => {
   const inherited = Object.assign(Object.create({ programId: keyA }), validEvidence());
   delete inherited.programId;
