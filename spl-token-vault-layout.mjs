@@ -1,6 +1,7 @@
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const NATIVE_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]);
 const BASE_ACCOUNT_LENGTH = 165;
 const MAX_TOKEN_ACCOUNT_BYTES = 4096;
@@ -57,9 +58,32 @@ function decodeCanonicalBase64(value) {
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
-function assertCOptionTag(view, offset, label) {
+function readCOptionPublicKey(view, data, offset, label) {
   const tag = view.getUint32(offset, true);
-  if (tag !== 0 && tag !== 1) throw new Error(label + " COption tag is invalid");
+  const bytes = data.slice(offset + 4, offset + 36);
+  if (tag === 0) {
+    if (bytes.some(byte => byte !== 0)) {
+      throw new Error(label + " None COption must contain zero key bytes");
+    }
+    return null;
+  }
+  if (tag !== 1) throw new Error(label + " COption tag is invalid");
+  const key = encodePublicKey(bytes);
+  if (key === "11111111111111111111111111111111") {
+    throw new Error(label + " Some COption cannot contain the default key");
+  }
+  return key;
+}
+
+function readCOptionU64(view, offset, label) {
+  const tag = view.getUint32(offset, true);
+  const value = view.getBigUint64(offset + 4, true);
+  if (tag === 0) {
+    if (value !== 0n) throw new Error(label + " None COption must contain zero value");
+    return null;
+  }
+  if (tag !== 1) throw new Error(label + " COption tag is invalid");
+  return value;
 }
 
 function parseToken2022ExtensionTlv(data) {
@@ -131,9 +155,19 @@ export function decodeSplTokenVaultAccount({
   }
 
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  assertCOptionTag(view, 72, "Delegate");
-  assertCOptionTag(view, 109, "Native");
-  assertCOptionTag(view, 129, "Close authority");
+  const delegate = readCOptionPublicKey(view, data, 72, "Delegate");
+  const nativeReserve = readCOptionU64(view, 109, "Native");
+  const closeAuthority = readCOptionPublicKey(view, data, 129, "Close authority");
+  const delegatedAmount = view.getBigUint64(121, true);
+  if (delegate !== null) {
+    throw new Error("Raydium pool vault must not have a delegate authority");
+  }
+  if (delegatedAmount !== 0n) {
+    throw new Error("Raydium pool vault delegated amount must be zero");
+  }
+  if (closeAuthority !== null) {
+    throw new Error("Raydium pool vault must not have a close authority");
+  }
 
   const mint = encodePublicKey(data.slice(0, 32));
   const authority = encodePublicKey(data.slice(32, 64));
@@ -143,6 +177,14 @@ export function decodeSplTokenVaultAccount({
   if (authority !== expectedAuthority ||
       expectedAuthorityBytes.some((byte, index) => byte !== data[index + 32])) {
     throw new Error("Vault authority does not match the expected pool authority");
+  }
+  if (mint === NATIVE_MINT) {
+    if (accountOwnerProgramId !== TOKEN_PROGRAM_ID ||
+        nativeReserve === null || nativeReserve === 0n) {
+      throw new Error("Wrapped SOL vault must use the classic token program and a positive native rent reserve");
+    }
+  } else if (nativeReserve !== null) {
+    throw new Error("Non-native Raydium vault must not have a native rent reserve");
   }
 
   const state = data[108];
@@ -156,6 +198,10 @@ export function decodeSplTokenVaultAccount({
     mint,
     authority,
     amountAtomic: view.getBigUint64(64, true).toString(),
+    delegateAuthority: delegate,
+    delegatedAmount: delegatedAmount.toString(),
+    closeAuthority,
+    nativeRentReserveLamports: nativeReserve?.toString() ?? null,
     state: "initialized",
     dataLength: data.length,
     extensionsPresent,
