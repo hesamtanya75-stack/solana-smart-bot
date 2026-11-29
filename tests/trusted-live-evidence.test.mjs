@@ -1735,6 +1735,32 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
   }, fetchImpl), /malformed inner instruction/);
 });
 
+test("settlement proof rejects malformed or noncanonical base58 signatures before RPC", async () => {
+  const base = {
+    signature: encodeBase58(new Uint8Array(64).fill(12)),
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  };
+  let rpcCalled = false;
+  const fetchImpl = async () => {
+    rpcCalled = true;
+    throw new Error("RPC must not be called for an invalid signature");
+  };
+  for (const signature of [
+    "1".repeat(64) + "!",
+    "z".repeat(100),
+    "1".repeat(63)
+  ]) {
+    await assert.rejects(
+      () => verifyFinalizedJupiterSettlement({ ...base, signature }, fetchImpl),
+      /Settlement proof request is incomplete or invalid/
+    );
+  }
+  assert.equal(rpcCalled, false);
+});
+
 test("settlement proof rejects noncanonical or out-of-range request amounts before RPC", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(12));
   const base = {
