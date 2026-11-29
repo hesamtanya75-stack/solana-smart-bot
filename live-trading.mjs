@@ -208,6 +208,7 @@ async function getJupiterBuild({
   return Object.freeze({
     ...build,
     decodedInstruction,
+    worstCasePriorityFeeLamports: worstCasePriorityFeeLamports.toString(),
     taker: policy.wallet,
     router: "metis",
     semanticInstructionVerification: false,
