@@ -174,3 +174,21 @@ test("does not skip a present extension when a Proxy get trap lies about array l
   assert.equal(result.defaultExtensionAllowlistMatch, false);
   assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
 });
+
+test("rejects a Proxy that hides extension entries through ownKeys and descriptor traps", () => {
+  const extensionTypes = new Proxy([14], {
+    ownKeys() {
+      return ["length"];
+    },
+    getOwnPropertyDescriptor(target, property) {
+      if (property === "length") {
+        return { value: 0, writable: true, enumerable: false, configurable: false };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, property);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
+    /non-Proxy array/
+  );
+});
