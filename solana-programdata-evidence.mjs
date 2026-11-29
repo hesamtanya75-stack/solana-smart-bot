@@ -182,11 +182,11 @@ function parseProgramDataAccount(account) {
     throw new Error("ProgramData account has an unsupported upgrade-authority option");
   }
   // Loader-v3 metadata is a fixed 45-byte prefix even when authority is None.
-  const binary = bytes.slice(PROGRAMDATA_METADATA_LENGTH);
-  if (binary.length === 0 || binary.length > MAX_PROGRAM_BYTES) {
+  const payload = bytes.slice(PROGRAMDATA_METADATA_LENGTH);
+  if (payload.length === 0 || payload.length > MAX_PROGRAM_BYTES) {
     throw new Error("ProgramData deployed binary is empty or exceeds the program size limit");
   }
-  return { deploymentSlot: Number(deploymentSlotBig), upgradeAuthority, binary };
+  return { deploymentSlot: Number(deploymentSlotBig), upgradeAuthority, payload };
 }
 
 async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
@@ -224,7 +224,6 @@ export async function fetchFinalizedUpgradeableProgramEvidence({
   programId,
   expectedProgramDataAddress,
   expectedDeploymentSlot,
-  expectedDeployedBinarySha256,
   expectedUpgradeAuthorityPolicy,
   expectedUpgradeAuthority,
   transactionSlot,
@@ -247,11 +246,6 @@ export async function fetchFinalizedUpgradeableProgramEvidence({
   if (expectedDeploymentSlot != null &&
       (!Number.isSafeInteger(expectedDeploymentSlot) || expectedDeploymentSlot < 1)) {
     throw new Error("Expected ProgramData deployment slot is invalid");
-  }
-  if (expectedDeployedBinarySha256 != null &&
-      (typeof expectedDeployedBinarySha256 !== "string" ||
-       !/^[a-f0-9]{64}$/.test(expectedDeployedBinarySha256))) {
-    throw new Error("Expected deployed binary SHA-256 is invalid");
   }
   if (expectedUpgradeAuthorityPolicy != null &&
       !["immutable-only", "pinned-authority"].includes(expectedUpgradeAuthorityPolicy)) {
@@ -287,11 +281,10 @@ export async function fetchFinalizedUpgradeableProgramEvidence({
     throw new Error("Current finalized ProgramData state cannot prove the program identity at the transaction slot");
   }
 
-  const deployedBinarySha256 = toHex(await sha256(programData.binary));
-  if (expectedDeployedBinarySha256 != null &&
-      deployedBinarySha256 !== expectedDeployedBinarySha256) {
-    throw new Error("Deployed ProgramData binary hash does not match the pinned evidence");
-  }
+  // The loader account may reserve more capacity than the ELF occupies. Hash
+  // the full post-metadata payload, including any trailing zero padding; this
+  // digest is not a deployed-ELF identity or reproducible-build proof.
+  const programDataPayloadSha256 = toHex(await sha256(programData.payload));
   return Object.freeze({
     verified: true,
     approved: false,
@@ -306,7 +299,8 @@ export async function fetchFinalizedUpgradeableProgramEvidence({
     programDataExecutable: false,
     programDataDeploymentSlot: programData.deploymentSlot,
     upgradeAuthority: programData.upgradeAuthority,
-    deployedBinarySha256,
+    programDataPayloadSha256,
+    binaryIdentityVerified: false,
     programDataBump: derived.bump,
     transactionSlot: transactionSlot ?? null,
     historicalProgramIdentityBound: transactionSlot != null
