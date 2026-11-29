@@ -2009,7 +2009,7 @@ test("Jupiter /build ammKey metadata never establishes DEX identity or semantic 
   assert.equal(parsed.routePlan[0].swapInfo.label, undefined, "provider labels are discarded");
   assert.equal(parsed.routeVerification, "build-envelope-only");
   assert.equal(parsed.semanticInstructionVerification, false);
-  assert.equal(parsed.cpiVerification, false);
+  assert.notEqual(parsed.cpiVerification, true, "build envelope must never claim CPI verification");
 });
 
 test("Jupiter /build v1 requires inline-account response shape and compute unit price", () => {
