@@ -221,3 +221,9 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 - The CPI registry evidence-shape validator now rejects deployment slot zero. The finalized Upgradeable Loader ProgramData reader already requires a positive deployment slot, so the registry boundary now matches the on-chain evidence parser instead of accepting an impossible zero-slot claim as evidence-complete.
 - Regression coverage includes zero, negative, and unsafe-integer deployment slots. This remains evidence-shape validation only: no registry entry is approved and CPI/semantic verification remains false.
+
+### Jupiter V6 swap-enum decoder snapshot regression — PR #83 follow-up
+
+- The Jupiter V6 route decoder's swap-enum ordinals and variant payload lengths are regression-tested against the pinned public IDL snapshot at [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/blob/e6f77951377847c579112e6a16d8c17c5c092485/src/idl/jupiter.ts).
+- The regression exercises all 62 enum ordinals (0–61), including parameterized variants and the WhirlpoolSwapV2 remaining-account option, and verifies that ordinal 62 is rejected.
+- This pins instruction-byte parsing to a reproducible IDL snapshot; it does not map a swap enum to a trusted deployed DEX program, verify pool ownership or account privileges, establish binary identity, or prove CPI value-flow semantics. CPI and semantic verification remain false.
