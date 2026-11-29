@@ -178,7 +178,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
       record.deploymentSlot = Number(deploymentSlot);
       record.deployedBinarySha256 = await sha256Hex(deployedBinary, cryptoImpl);
       record.upgradeAuthority = upgradeAuthority;
-      record.upgradeAuthorityPolicy = upgradeAuthority === null ? "immutable-only" : "pinned-authority";
+      record.upgradeAuthorityPolicy = upgradeAuthority === null ? "immutable-only" : "upgrade-authority-present-unpinned";
     }
   }
   return Object.freeze({
