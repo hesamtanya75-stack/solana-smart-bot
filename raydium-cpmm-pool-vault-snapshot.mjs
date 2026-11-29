@@ -1,6 +1,7 @@
 import { decodeRaydiumCpmmPoolState } from "./raydium-cpmm-pool-state.mjs";
 import { decodeSplTokenVaultAccount } from "./spl-token-vault-layout.mjs";
 import { decodeSplTokenMintAccount } from "./spl-token-mint-layout.mjs";
+import { decodeRaydiumCpmmObservationState } from "./raydium-cpmm-observation-state.mjs";
 import { deriveRaydiumCpmmPdaEvidence } from "./raydium-cpmm-pda.mjs";
 import {
   normalizeRaydiumCpmmFinalizedAccountInfo,
@@ -23,9 +24,9 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   const allowed = [
     "cluster", "requestedCommitment", "poolStateAddress",
     "token0VaultAddress", "token1VaultAddress", "token0MintAddress",
-    "token1MintAddress", "lpMintAddress", "poolStateResponse",
+    "token1MintAddress", "lpMintAddress", "observationAddress", "poolStateResponse",
     "token0VaultResponse", "token1VaultResponse", "token0MintResponse",
-    "token1MintResponse", "lpMintResponse"
+    "token1MintResponse", "lpMintResponse", "observationResponse"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(input);
   const keys = Reflect.ownKeys(descriptors);
@@ -59,7 +60,8 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
       input.token1VaultAddress !== pool.token1Vault ||
       input.token0MintAddress !== pool.token0Mint ||
       input.token1MintAddress !== pool.token1Mint ||
-      input.lpMintAddress !== pool.lpMint) {
+      input.lpMintAddress !== pool.lpMint ||
+      input.observationAddress !== pool.observation) {
     throw new Error("Caller-declared vault and mint addresses must match the decoded PoolState keys");
   }
 
@@ -108,7 +110,13 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     response: input.lpMintResponse
   });
 
-  const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot];
+  const observationAccount = normalizeRaydiumCpmmFinalizedAccountInfo({
+    cluster: input.cluster,
+    requestedCommitment: input.requestedCommitment,
+    response: input.observationResponse
+  });
+
+  const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot, observationAccount.contextSlot];
   if (slots.some(slot => slot !== slots[0])) {
     throw new Error("PoolState and vault snapshots must share the same RPC context slot");
   }
@@ -120,6 +128,13 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
       !pda.lpMintAddressMatches || !pda.observationAddressMatches) {
     throw new Error("One or more mandatory Raydium vault, LP mint, or observation PDAs do not match");
   }
+
+  const observation = decodeRaydiumCpmmObservationState({
+    cluster: input.cluster,
+    accountOwnerProgramId: observationAccount.accountOwnerProgramId,
+    dataBase64: observationAccount.dataBase64,
+    expectedPoolId: input.poolStateAddress
+  });
 
   const token0Vault = decodeSplTokenVaultAccount({
     accountOwnerProgramId: token0Account.accountOwnerProgramId,
@@ -179,6 +194,11 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     token1VaultPdaMatches: pda.token1VaultAddressMatches,
     lpMintPdaMatches: pda.lpMintAddressMatches,
     observationPdaMatches: pda.observationAddressMatches,
+    observationAccountContentsDecoded: true,
+    observationPoolIdMatches: observation.poolIdMatchesExpected,
+    observationInitialized: observation.initialized,
+    observationIndex: observation.observationIndex,
+    latestObservation: observation.latestObservation,
     token0VaultContentsMatch: token0Vault.mintMatchesExpected && token0Vault.authorityMatchesExpected,
     token1VaultContentsMatch: token1Vault.mintMatchesExpected && token1Vault.authorityMatchesExpected,
     token0VaultAmountAtomic: token0Vault.amountAtomic,
@@ -203,6 +223,7 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     mintAccountContentsStructurallyDecoded: true,
     mintAccountContentsVerified: false,
     lpMintAccountContentsVerified: false,
+    observationAccountContentsStructurallyDecoded: true,
     observationAccountContentsVerified: false,
     cpiVerification: false,
     semanticInstructionVerification: false,
