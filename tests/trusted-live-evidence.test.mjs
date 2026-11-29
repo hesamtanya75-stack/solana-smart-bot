@@ -201,6 +201,10 @@ test("unknown instruction program is parsed structurally but never semantically 
     BOT_WALLET
   );
   assert.equal(parsed.instructionCount, 1);
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programIdIndex, 1);
+  assert.deepEqual(parsed.compiledInstructions[0].accountIndexes, [0]);
+  assert.equal(parsed.compiledInstructions[0].dataBase64, "");
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
@@ -254,6 +258,22 @@ test("malformed Jupiter instruction program index is rejected", () => {
 });
 
 
+test("legacy instruction evidence resolves program IDs, account roles, and raw data without trusting semantics", async () => {
+  const unknownProgram = new Array(32).fill(17);
+  const parsed = await validateAndResolveUnsignedJupiterTransaction(
+    validUnsignedTransaction(unknownProgram), BOT_WALLET
+  );
+  assert.equal(parsed.lookupTableResolution, "not-required");
+  assert.equal(parsed.resolvedAccountKeys.length, 2);
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(Uint8Array.from(unknownProgram)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].pubkey, BOT_WALLET);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isSigner, true);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isWritable, true);
+  assert.equal(parsed.compiledInstructions[0].dataBase64, "");
+  assert.equal(parsed.semanticInstructionVerification, false);
+});
+
 test("combined transaction validation resolves ALT and keeps instruction semantics untrusted", async () => {
   const parsed = await validateAndResolveUnsignedJupiterTransaction(
     validUnsignedV0TransactionWithLookup(), BOT_WALLET,
@@ -266,6 +286,13 @@ test("combined transaction validation resolves ALT and keeps instruction semanti
   assert.equal(parsed.lookupContextSlot, 100);
   assert.equal(parsed.resolvedWritableAddresses[0], encodeBase58(new Uint8Array(32).fill(7)));
   assert.equal(parsed.resolvedReadonlyAddresses[0], encodeBase58(new Uint8Array(32).fill(8)));
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(new Uint8Array(32).fill(17)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].pubkey, encodeBase58(new Uint8Array(32).fill(7)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isWritable, true);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].source, "lookup-writable");
+  assert.equal(parsed.resolvedAccountMetas[0].isSigner, true);
+  assert.equal(parsed.resolvedAccountMetas[0].isWritable, true);
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
