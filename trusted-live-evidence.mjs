@@ -1195,12 +1195,32 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
     throw new Error("Finalized transaction static account keys are unavailable or invalid");
   }
   const staticAddresses = staticKeys.map(key => typeof key === "string" ? key : key?.pubkey);
-  const loaded = meta?.loadedAddresses ?? { writable: [], readonly: [] };
-  if (!loaded || !Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly) ||
-      loaded.writable.length + loaded.readonly.length + staticAddresses.length > 256) {
+  const lookupDescriptors = message?.addressTableLookups;
+  const hasLookups = Array.isArray(lookupDescriptors) && lookupDescriptors.length > 0;
+  if (lookupDescriptors !== undefined && !Array.isArray(lookupDescriptors)) {
+    throw new Error("Finalized transaction address lookup descriptors are malformed");
+  }
+  const loaded = meta?.loadedAddresses;
+  if (hasLookups && !loaded) {
+    throw new Error("Finalized transaction is missing loaded address metadata for its lookup tables");
+  }
+  const resolvedLoaded = loaded ?? { writable: [], readonly: [] };
+  if (!resolvedLoaded || !Array.isArray(resolvedLoaded.writable) ||
+      !Array.isArray(resolvedLoaded.readonly) ||
+      resolvedLoaded.writable.length + resolvedLoaded.readonly.length + staticAddresses.length > 256) {
     throw new Error("Finalized transaction loaded address metadata is malformed");
   }
-  const allKeys = [...staticAddresses, ...loaded.writable, ...loaded.readonly];
+  if (hasLookups) {
+    const expectedWritable = lookupDescriptors.reduce((sum, table) =>
+      sum + (Array.isArray(table?.writableIndexes) ? table.writableIndexes.length : -1000), 0);
+    const expectedReadonly = lookupDescriptors.reduce((sum, table) =>
+      sum + (Array.isArray(table?.readonlyIndexes) ? table.readonlyIndexes.length : -1000), 0);
+    if (expectedWritable !== resolvedLoaded.writable.length ||
+        expectedReadonly !== resolvedLoaded.readonly.length) {
+      throw new Error("Finalized transaction loaded address counts do not match lookup descriptors");
+    }
+  }
+  const allKeys = [...staticAddresses, ...resolvedLoaded.writable, ...resolvedLoaded.readonly];
   if (!allKeys.every(isCanonicalPublicKey) || new Set(allKeys).size !== allKeys.length) {
     throw new Error("Finalized transaction account keys contain invalid or duplicate addresses");
   }
