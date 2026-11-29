@@ -207,3 +207,14 @@ This is a documentation-only security boundary update. It does not approve any D
 - The exported Jupiter V6 exact-in route decoder now bounds instruction data to 16,384 base64 characters and account metadata to 256 entries. It rejects sparse account arrays, non-canonical account public keys, and non-boolean signer/writable flags before route account-role checks.
 - Regression tests cover invalid account addresses, sparse account arrays, and oversized decoder input.
 - These changes harden untrusted RPC/decoder input only. They do not map swap variants to trusted deployed DEX programs, prove CPI value-flow semantics, verify pool ownership or binary identity, or change the fail-closed reservation/signing/submission boundary. `cpiVerification` and `semanticInstructionVerification` remain false; the production DEX registry remains empty.
+
+
+### Coordinator fail-closed gate audit — 2026-11-29
+
+Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the finalized CPI/ALT input-hardening changes.
+
+- Reservation requires trusted server-fetched risk evidence for the exact output mint, every expected risk check to be true, and an explicit `sellRoute.semanticInstructionVerification === true` plus `routeVerification === "semantically-verified"` attestation. The current trusted evidence implementation does not provide that completed semantic attestation, so reservation remains blocked.
+- Reservation also requires fresh quote/risk timestamps, a reviewed priority-fee cap, internally supplied compute-budget/all-in cost evidence, and the configured per-trade, daily-spend, and open-position limits. Browser-supplied quote/risk/cost claims are not used as authority.
+- Confirmation requires a finalized settlement proof bound to the reserved mints, amounts, owner, and signature, plus an independently verified all-in fee/outflow breakdown matching the reservation. The current finalized settlement verifier deliberately returns no cost breakdown and keeps CPI/semantic flags false, so confirmation cannot pass this complete gate yet.
+- Failure and close transitions explicitly remain disabled because independent non-submission/exit proofs are not implemented. The coordinator does not build, sign, or submit transactions.
+- This was a code-review/documentation update only. It does not change coordinator behavior, authorize a reservation, enable execution, approve a DEX, or make the bot live-ready.
