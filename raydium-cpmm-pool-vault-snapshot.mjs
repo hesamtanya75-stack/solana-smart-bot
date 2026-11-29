@@ -104,7 +104,7 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   const lpMintAccount = normalizeSolanaAccountInfo({
     cluster: input.cluster,
     requestedCommitment: input.requestedCommitment,
-    expectedOwnerProgramId: pool.token0Program,
+    expectedOwnerProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     response: input.lpMintResponse
   });
 
@@ -147,6 +147,12 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   if (lpMint.decimals !== pool.lpMintDecimals) {
     throw new Error("LP mint decimals do not match the decoded PoolState");
   }
+  if (lpMint.mintAuthority !== pda.authorityAddress) {
+    throw new Error("LP mint authority does not match the derived Raydium pool authority");
+  }
+  if (lpMint.freezeAuthority !== null) {
+    throw new Error("Raydium LP mint must not have a freeze authority");
+  }
 
   const vaultPdasMatch = pda.token0VaultAddressMatches && pda.token1VaultAddressMatches;
   const vaultContentsMatch = token0Vault.mintMatchesExpected &&
@@ -174,6 +180,8 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     lpMintDecimals: lpMint.decimals,
     lpMintSupplyAtomic: lpMint.supplyAtomic,
     lpMintAuthority: lpMint.mintAuthority,
+    lpMintAuthorityMatchesDerivedAuthority: true,
+    lpMintFreezeAuthorityAbsent: true,
     lpMintFreezeAuthority: lpMint.freezeAuthority,
     token2022MintExtensionsPresent: token0Mint.extensionsPresent || token1Mint.extensionsPresent || lpMint.extensionsPresent,
     deterministicPoolAddressMatches: pda.deterministicPoolAddressMatches,
