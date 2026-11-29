@@ -145,6 +145,103 @@ function normalizeUntrustedRoutePlan(routePlan) {
   }));
 }
 
+
+const IDENTIFIED_CORE_PROGRAM_IDS = new Set([
+  "11111111111111111111111111111111",
+  "ComputeBudget111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  JUPITER_V6_PROGRAM_ID
+]);
+
+/**
+ * Inventory program addresses from the parser's resolved compiled-instruction
+ * evidence. This is address mapping only: it does not establish executable
+ * code identity, DEX identity, CPI semantics, or an approved program registry.
+ */
+function inventoryUnsignedInstructionPrograms(evidence) {
+  const metas = evidence?.resolvedAccountMetas;
+  const instructions = evidence?.compiledInstructions;
+  if (!Array.isArray(metas) || metas.length < 2 || metas.length > 256 ||
+      !Array.isArray(instructions) || instructions.length < 1 || instructions.length > 256) {
+    throw new Error("Unsigned instruction program inventory evidence is incomplete");
+  }
+  const counts = new Map();
+  for (let i = 0; i < instructions.length; i++) {
+    const instruction = instructions[i];
+    if (!instruction || typeof instruction !== "object" || Array.isArray(instruction) ||
+        instruction.instructionIndex !== i ||
+        !Number.isInteger(instruction.programIdIndex) ||
+        instruction.programIdIndex < 1 || instruction.programIdIndex >= metas.length ||
+        !isCanonicalPublicKey(instruction.programId) ||
+        !Array.isArray(instruction.accounts) || instruction.accounts.length > 256 ||
+        typeof instruction.dataBase64 !== "string") {
+      throw new Error("Unsigned instruction program inventory contains malformed instruction evidence");
+    }
+    const programMeta = metas[instruction.programIdIndex];
+    if (!programMeta || programMeta.index !== instruction.programIdIndex ||
+        programMeta.pubkey !== instruction.programId ||
+        programMeta.isSigner !== false || programMeta.isWritable !== false ||
+        !["static", "lookup-readonly"].includes(programMeta.source)) {
+      throw new Error("Unsigned instruction program address does not match its resolved readonly account");
+    }
+    for (const account of instruction.accounts) {
+      if (!account || typeof account !== "object" ||
+          !Number.isInteger(account.index) || account.index < 0 || account.index >= metas.length) {
+        throw new Error("Unsigned instruction inventory contains an invalid account reference");
+      }
+      const resolved = metas[account.index];
+      if (!resolved || resolved.index !== account.index ||
+          resolved.pubkey !== account.pubkey ||
+          resolved.isSigner !== account.isSigner ||
+          resolved.isWritable !== account.isWritable ||
+          !isCanonicalPublicKey(account.pubkey) ||
+          typeof account.isSigner !== "boolean" || typeof account.isWritable !== "boolean") {
+        throw new Error("Unsigned instruction account does not match its resolved message key");
+      }
+    }
+    const prior = counts.get(instruction.programId);
+    if (prior && prior.programIdIndex !== instruction.programIdIndex) {
+      throw new Error("One program address resolved to conflicting message-key indexes");
+    }
+    counts.set(instruction.programId, {
+      programIdIndex: instruction.programIdIndex,
+      messageKeySource: programMeta.source,
+      instructionCount: (prior?.instructionCount || 0) + 1
+    });
+  }
+  const programIds = [...counts.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([programId, record]) => Object.freeze({
+      programId,
+      programIdIndex: record.programIdIndex,
+      messageKeySource: record.messageKeySource,
+      isSigner: false,
+      isWritable: false,
+      instructionCount: record.instructionCount,
+      knownCoreProgramId: IDENTIFIED_CORE_PROGRAM_IDS.has(programId)
+    }));
+  const unclassifiedProgramIds = programIds
+    .filter(item => !item.knownCoreProgramId)
+    .map(item => item.programId);
+  return Object.freeze({
+    scope: "resolved-compiled-program-address-inventory-only",
+    instructionCount: instructions.length,
+    programIds: Object.freeze(programIds),
+    unclassifiedProgramIds: Object.freeze(unclassifiedProgramIds),
+    allProgramIdsKnownCore: unclassifiedProgramIds.length === 0,
+    instructionProgramAddressMappingVerified: true,
+    executableCodeIdentityVerified: false,
+    dexProgramIdentityVerified: false,
+    approvedRegistryMatch: false,
+    cpiProgramIdsVerified: false,
+    semanticInstructionVerification: false,
+    tokenBalanceEffectsVerified: false,
+    accountPrivilegesVerified: false
+  });
+}
+
 /**
  * Retrieves Jupiter Swap V2 Router /build raw instructions for offline review.
  * This is envelope validation only: no instruction semantics are trusted,
@@ -272,6 +369,7 @@ async function getJupiterOrder({
   const transactionEvidence = await validateAndResolveUnsignedJupiterTransaction(
     order.transaction, policy.wallet, fetchImpl
   );
+  const instructionProgramInventory = inventoryUnsignedInstructionPrograms(transactionEvidence);
   const parsedTransactionVersion = transactionEvidence.messageVersion === "legacy"
     ? 0 : transactionEvidence.messageVersion;
   if (parsedTransactionVersion !== order.transactionVersion) {
@@ -297,6 +395,7 @@ async function getJupiterOrder({
     feeBps: Number.isFinite(Number(order.feeBps)) ? Number(order.feeBps) : null,
     routePlan,
     transactionEvidence,
+    instructionProgramInventory,
     semanticInstructionVerification: false,
     routeVerification: "unsigned-structure-and-alt-only"
   });
