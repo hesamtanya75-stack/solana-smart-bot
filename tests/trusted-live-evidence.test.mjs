@@ -1012,6 +1012,36 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }
 });
 
+test("settlement proof rejects duplicate finalized static and ALT account keys", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(8));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 131,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            loadedAddresses: { writable: [BOT_WALLET], readonly: [] },
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /invalid or duplicate addresses/);
+});
+
 test("settlement proof rejects a transaction where the bot wallet is not the fee payer", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(9));
   const inputMint = "So11111111111111111111111111111111111111112";
