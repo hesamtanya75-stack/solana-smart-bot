@@ -141,7 +141,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
       throw new Error("Multiple executable programs unexpectedly reference one ProgramData account");
     }
     const dataSnapshot = validateRpcSnapshot(
-      await rpc("getMultipleAccounts", [programDataAddresses, { commitment: "finalized", encoding: "base64" }]),
+      await rpc("getMultipleAccounts", [programDataAddresses, { commitment: "finalized", encoding: "base64", minContextSlot: programSnapshot.context.slot }]),
       programDataAddresses.length,
       "ProgramData"
     );
