@@ -170,3 +170,12 @@ No production DEX entries are approved by this review. Provider labels, route-pl
 - Keep `cpiVerification=false`, `semanticInstructionVerification=false`, reservation blocked, and signing/submission disabled until the complete chain is proven.
 
 This is a documentation-only security boundary update. It does not approve any DEX, change runtime behavior, enable execution, or claim CPI verification is complete.
+
+### Pure registry contract added on PR #83
+
+- Added `cpi-program-registry.mjs` with a pure evidence-shape evaluator. It rejects missing/malformed identity, loader, ProgramData, deployment slot, binary hash, swap-variant mapping, finalized-evidence, pool-ownership, account-privilege, and review fields.
+- A structurally complete record returns `evidence-complete-unapproved`; it can never set `approved`, `cpiVerification`, or `semanticInstructionVerification` to true.
+- `APPROVED_CPI_PROGRAM_REGISTRY` is intentionally empty. No production DEX has been approved.
+- Added isolated unit tests for empty registry, malformed entries, missing review evidence, invalid upgrade policy, duplicate variants, and upgrade-authority policy.
+- This module is not wired into transaction parsing, settlement, coordinator, reservation, signing, or submission. It is a guardrail contract only, not proof of on-chain program/pool state.
+- Exact-head CI for the current PR #83 head must pass before this code is considered validated.
