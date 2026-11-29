@@ -22,7 +22,7 @@ function decodeBase58(value) {
 
 function fixture({ token2022 = false, mintAuthority = null, freezeAuthority = null,
   initialized = 1, decimals = 6, extensionType = null, extensionValue = [] } = {}) {
-  const data = new Uint8Array(token2022 ? 87 + (extensionType == null ? 0 : 4 + extensionValue.length) : 82);
+  const data = new Uint8Array(token2022 ? 166 + (extensionType == null ? 0 : 4 + extensionValue.length) : 82);
   const view = new DataView(data.buffer);
   if (mintAuthority) {
     view.setUint32(0, 1, true);
@@ -36,13 +36,13 @@ function fixture({ token2022 = false, mintAuthority = null, freezeAuthority = nu
     data.set(decodeBase58(freezeAuthority), 50);
   }
   if (token2022) {
-    data[82] = 1;
+    data[165] = 1;
     if (extensionType != null) {
-      data[83] = extensionType & 255;
-      data[84] = extensionType >>> 8;
-      data[85] = extensionValue.length & 255;
-      data[86] = extensionValue.length >>> 8;
-      data.set(extensionValue, 87);
+      data[166] = extensionType & 255;
+      data[167] = extensionType >>> 8;
+      data[168] = extensionValue.length & 255;
+      data[169] = extensionValue.length >>> 8;
+      data.set(extensionValue, 170);
     }
   }
   return Buffer.from(data).toString("base64");
@@ -87,8 +87,8 @@ test("rejects invalid length, Token-2022 marker, and uninitialized mints", () =>
   assert.throws(() => decodeSplTokenMintAccount({
     accountOwnerProgramId: TOKEN, dataBase64: Buffer.from(new Uint8Array(81)).toString("base64")
   }), /shorter/);
-  const badMarker = new Uint8Array(87);
-  badMarker[82] = 2;
+  const badMarker = new Uint8Array(166);
+  badMarker[165] = 2;
   assert.throws(() => decodeSplTokenMintAccount({
     accountOwnerProgramId: TOKEN_2022, dataBase64: Buffer.from(badMarker).toString("base64")
   }), /Mint account type marker/);
@@ -105,11 +105,29 @@ test("rejects malformed COption values and Token-2022 TLV framing", () => {
     accountOwnerProgramId: TOKEN, dataBase64: Buffer.from(invalidOption).toString("base64")
   }), /Mint authority COption tag/);
 
-  const malformedTlv = new Uint8Array(87);
+  const malformedTlv = new Uint8Array(170);
   malformedTlv[45] = 1;
-  malformedTlv[82] = 1;
-  malformedTlv.set([18, 0, 8, 0], 83);
+  malformedTlv[165] = 1;
+  malformedTlv.set([18, 0, 8, 0], 166);
   assert.throws(() => decodeSplTokenMintAccount({
     accountOwnerProgramId: TOKEN_2022, dataBase64: Buffer.from(malformedTlv).toString("base64")
   }), /exceeds account data bounds/);
+});
+
+
+test("rejects truncated Token-2022 extension padding and nonzero padding bytes", () => {
+  for (const length of [83, 165]) {
+    const truncated = new Uint8Array(length);
+    assert.throws(() => decodeSplTokenMintAccount({
+      accountOwnerProgramId: TOKEN_2022,
+      dataBase64: Buffer.from(truncated).toString("base64")
+    }), /padded account-type layout/);
+  }
+  const nonzeroPadding = new Uint8Array(166);
+  nonzeroPadding[82] = 1;
+  nonzeroPadding[165] = 1;
+  assert.throws(() => decodeSplTokenMintAccount({
+    accountOwnerProgramId: TOKEN_2022,
+    dataBase64: Buffer.from(nonzeroPadding).toString("base64")
+  }), /padding must be zero/);
 });
