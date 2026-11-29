@@ -4,7 +4,8 @@ import { decodeSplTokenVaultAccount } from "../spl-token-vault-layout.mjs";
 
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-const MINT = "So11111111111111111111111111111111111111112";
+const MINT = "Vote111111111111111111111111111111111111111";
+const NATIVE_MINT = "So11111111111111111111111111111111111111112";
 const AUTHORITY = "Vote111111111111111111111111111111111111111";
 const OTHER = "SysvarRent111111111111111111111111111111111";
 
@@ -21,11 +22,27 @@ function decodeBase58(value) {
   return Uint8Array.from([...new Array(leadingZeroes).fill(0), ...bytes]);
 }
 
-function fixture({ token2022 = false, mint = MINT, authority = AUTHORITY, state = 1, extensionType = null, extensionValue = [] } = {}) {
+function fixture({ token2022 = false, mint = MINT, authority = AUTHORITY, state = 1,
+  delegate = null, delegatedAmount = 0n, closeAuthority = null,
+  nativeReserve = null, extensionType = null, extensionValue = [] } = {}) {
   const data = new Uint8Array(token2022 ? 170 + (extensionType == null ? 0 : 4 + extensionValue.length) : 165);
+  const view = new DataView(data.buffer);
   data.set(decodeBase58(mint), 0);
   data.set(decodeBase58(authority), 32);
-  new DataView(data.buffer).setBigUint64(64, 987654321n, true);
+  view.setBigUint64(64, 987654321n, true);
+  if (delegate) {
+    view.setUint32(72, 1, true);
+    data.set(decodeBase58(delegate), 76);
+  }
+  if (nativeReserve !== null) {
+    view.setUint32(109, 1, true);
+    view.setBigUint64(113, BigInt(nativeReserve), true);
+  }
+  view.setBigUint64(121, BigInt(delegatedAmount), true);
+  if (closeAuthority) {
+    view.setUint32(129, 1, true);
+    data.set(decodeBase58(closeAuthority), 133);
+  }
   data[108] = state;
   if (token2022) {
     data[165] = 2;
@@ -40,11 +57,11 @@ function fixture({ token2022 = false, mint = MINT, authority = AUTHORITY, state 
   return Buffer.from(data).toString("base64");
 }
 
-function decode(accountOwnerProgramId = TOKEN, dataBase64 = fixture()) {
+function decode(accountOwnerProgramId = TOKEN, dataBase64 = fixture(), expectedMint = MINT) {
   return decodeSplTokenVaultAccount({
     accountOwnerProgramId,
     dataBase64,
-    expectedMint: MINT,
+    expectedMint,
     expectedAuthority: AUTHORITY
   });
 }
@@ -56,6 +73,10 @@ test("decodes classic SPL Token vault mint, authority, amount, and initialized s
   assert.equal(result.mint, MINT);
   assert.equal(result.authority, AUTHORITY);
   assert.equal(result.amountAtomic, "987654321");
+  assert.equal(result.delegateAuthority, null);
+  assert.equal(result.delegatedAmount, "0");
+  assert.equal(result.closeAuthority, null);
+  assert.equal(result.nativeRentReserveLamports, null);
   assert.equal(result.state, "initialized");
   assert.equal(result.dataLength, 165);
   assert.equal(result.extensionsPresent, false);
@@ -162,4 +183,40 @@ test("rejects uninitialized or frozen vault state and malformed COption tags", (
   const invalidOption = Buffer.from(fixture(), "base64");
   invalidOption[72] = 2;
   assert.throws(() => decode(TOKEN, invalidOption.toString("base64")), /Delegate COption tag/);
+});
+
+
+test("accepts a correctly initialized wrapped-SOL vault with its native rent reserve", () => {
+  const result = decode(TOKEN, fixture({
+    mint: NATIVE_MINT,
+    nativeReserve: 2039280n
+  }), NATIVE_MINT);
+  assert.equal(result.mint, NATIVE_MINT);
+  assert.equal(result.nativeRentReserveLamports, "2039280");
+});
+
+test("rejects delegated or close-authority vaults and inconsistent optional fields", () => {
+  assert.throws(() => decode(TOKEN, fixture({ delegate: OTHER })), /must not have a delegate authority/);
+  assert.throws(() => decode(TOKEN, fixture({ closeAuthority: OTHER })), /must not have a close authority/);
+  assert.throws(() => decode(TOKEN, fixture({ delegatedAmount: 1n })), /delegated amount must be zero/);
+
+  const badDelegateNone = Buffer.from(fixture(), "base64");
+  badDelegateNone[76] = 1;
+  assert.throws(() => decode(TOKEN, badDelegateNone.toString("base64")), /None COption must contain zero key bytes/);
+
+  const badNativeNone = Buffer.from(fixture(), "base64");
+  badNativeNone[113] = 1;
+  assert.throws(() => decode(TOKEN, badNativeNone.toString("base64")), /None COption must contain zero value/);
+
+  const badCloseNone = Buffer.from(fixture(), "base64");
+  badCloseNone[133] = 1;
+  assert.throws(() => decode(TOKEN, badCloseNone.toString("base64")), /None COption must contain zero key bytes/);
+});
+
+test("rejects native rent reserve on non-native mints and missing or invalid WSOL reserve", () => {
+  assert.throws(() => decode(TOKEN, fixture({ nativeReserve: 2039280n })), /Non-native Raydium vault/);
+  assert.throws(() => decode(TOKEN, fixture({ mint: NATIVE_MINT }), NATIVE_MINT), /positive native rent reserve/);
+  assert.throws(() => decode(TOKEN_2022, fixture({
+    token2022: true, mint: NATIVE_MINT, nativeReserve: 2039280n
+  }), NATIVE_MINT), /classic token program/);
 });
