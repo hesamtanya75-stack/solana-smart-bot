@@ -1125,6 +1125,52 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
   }, fetchImpl), /duplicate owned token balance rows/);
 });
 
+test("settlement proof rejects missing and out-of-range owned token account indexes", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(12));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const invalidRows = [
+    { mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: -1, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 256, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 1.5, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+  ];
+  for (const invalidRow of invalidRows) {
+    const fetchImpl = async (_url, options) => {
+      const { method } = JSON.parse(options.body);
+      const result = method === "getSignatureStatuses"
+        ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+        : {
+            slot: 134,
+            transaction: { signatures: [signature], message: {
+              accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              addressTableLookups: [{
+                accountKey: "AddressLookupTab1e1111111111111111111111111",
+                writableIndexes: [], readonlyIndexes: [0]
+              }],
+              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+            } },
+            meta: {
+              err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+              loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
+              innerInstructions: [{ index: 0, instructions: [
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              ] }],
+              preTokenBalances: [invalidRow],
+              postTokenBalances: [
+                { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+                { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              ]
+            }
+          };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+    };
+    await assert.rejects(() => verifyFinalizedJupiterSettlement({
+      signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl), /invalid owned token balance account index/);
+  }
+});
+
 test("settlement proof rejects a transaction where the bot wallet is not the fee payer", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(9));
   const inputMint = "So11111111111111111111111111111111111111112";
