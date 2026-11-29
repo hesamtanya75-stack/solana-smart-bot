@@ -112,3 +112,25 @@ The deterministic pool address is returned as a candidate only. A mismatch is
 not automatically a failure because the pinned Raydium initialize path permits
 a signer-created pool-state account; that exception requires transaction
 signer evidence, which this helper does not fetch or verify.
+
+
+## Finalized RPC account-envelope boundary
+
+`raydium-cpmm-rpc-snapshot.mjs` validates the structure of a
+caller-supplied `getAccountInfo` JSON-RPC response: explicit cluster,
+caller-declared `finalized` commitment, positive context slot,
+non-null account value, expected Raydium program owner, non-executable account,
+lamports/rent-epoch types, and the base64 data tuple.
+
+This module performs **no network request**. A JSON-RPC response does not echo
+the requested commitment, so the commitment is recorded only as a caller claim.
+The result deliberately keeps `finalizedCommitmentIndependentlyVerified`,
+`rpcProviderAuthenticated`, and `responseIntegrityVerified` false.
+It must not be treated as authenticated finalized state. The normalized
+`dataBase64` must still pass the PoolState decoder, and the account
+must still be cross-checked against independently derived PDAs and associated
+vault/mint snapshots.
+
+Tests cover missing accounts, wrong owner/cluster, invalid slots, executable
+accounts, malformed base64 tuple, unsafe balances, unknown fields, and
+accessors without invoking getters.
