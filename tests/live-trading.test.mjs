@@ -5,6 +5,18 @@ import {
   executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
 
+const OUTPUT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+function validRoutePlan() {
+  return [{
+    swapInfo: {
+      ammKey: EXPECTED_BOT_WALLET, label: "test",
+      inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+      inAmount: "1000000", outAmount: "12345"
+    },
+    percent: 100, bps: 10000
+  }];
+}
+
 const goodEnv = {
   LIVE_TRADING_ENABLED: "true", LIVE_TRADING_KILL_SWITCH: "false",
   BOT_WALLET_PUBLIC_KEY: EXPECTED_BOT_WALLET,
@@ -191,7 +203,7 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
           requestId: "req-v0-alt", transaction: validUnsignedV0TransactionWithLookup(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
           inAmount: "1000000", outAmount: "12345",
-          routePlan: [{ swapInfo: { label: "test" } }], router: "metis",
+          routePlan: validRoutePlan(), router: "metis",
           transactionVersion: 0, feeBps: 0
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -223,7 +235,7 @@ test("Jupiter v0 order fails closed when its ALT owner is not the lookup-table p
           requestId: "req-v0-bad-alt", transaction: validUnsignedV0TransactionWithLookup(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
           inAmount: "1000000", outAmount: "12345",
-          routePlan: [{ swapInfo: { label: "test" } }], router: "metis",
+          routePlan: validRoutePlan(), router: "metis",
           transactionVersion: 0, feeBps: 0
         }), { status: 200 });
       }
@@ -245,7 +257,7 @@ test("valid Jupiter order is parsed but never executed", async () => {
         requestId: "req-test", transaction: validUnsignedLegacyTransaction(),
         inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         inAmount: "1000000", outAmount: "12345",
-        routePlan: [{ swapInfo: { label: "test" } }], router: "metis",
+        routePlan: validRoutePlan(), router: "metis",
         transactionVersion: 0, feeBps: 0
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -276,8 +288,8 @@ test("Jupiter v1 order reports the parsed message version, not provider metadata
         return new Response(JSON.stringify({
           requestId: "req-v1", transaction: validUnsignedV1Transaction(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-          inAmount: "1000000", outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }],
-          router: "metis", transactionVersion: 0, feeBps: 0
+          inAmount: "1000000", outAmount: "12345", routePlan: validRoutePlan(),
+          router: "metis", transactionVersion: 1, feeBps: 0
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       throw new Error("v1 transactions must not trigger ALT RPC lookup");
@@ -297,7 +309,7 @@ test("Jupiter order rejects every router except a returned Metis route", async (
       requestId: "req-dflow", transaction: validUnsignedLegacyTransaction(),
       inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inAmount: "1000000", outAmount: "12345",
-      routePlan: [{ swapInfo: { label: "test" } }], router: "dflow",
+      routePlan: validRoutePlan(), router: "dflow",
       transactionVersion: 0, feeBps: 0
     }), { status: 200, headers: { "Content-Type": "application/json" } })
   }), /incomplete or non-executable/);
@@ -321,7 +333,7 @@ test("Jupiter cannot silently change the requested input amount or mint", async 
       requestId: "req-test", transaction: "dGVzdA==", outAmount: "12345",
       inAmount: "999", inputMint: SOL_MINT,
       outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      routePlan: [{ swapInfo: { label: "test" } }]
+      routePlan: validRoutePlan()
     }), { status: 200 })
   }), /incomplete or non-executable/);
 });
@@ -334,7 +346,7 @@ test("empty or malformed unsigned transaction is rejected", async () => {
       requestId: "req-test", transaction: "", inputMint: SOL_MINT,
       outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inAmount: "1000000", outAmount: "12345",
-      routePlan: [{ swapInfo: { label: "test" } }]
+      routePlan: validRoutePlan()
     }), { status: 200 })
   }), /incomplete or non-executable/);
 });
@@ -344,10 +356,11 @@ test("Jupiter order bounds request identifiers and serialized transaction size",
   const base = {
     requestId: "req-bounded",
     transaction: validUnsignedLegacyTransaction(),
+    transactionVersion: 0,
     inputMint: SOL_MINT,
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inAmount: "1000000", outAmount: "12345",
-    routePlan: [{ swapInfo: { label: "test" } }],
+    routePlan: validRoutePlan(),
     router: "metis", feeBps: 0
   };
   for (const overrides of [
@@ -376,7 +389,7 @@ test("Jupiter order rejects output amounts outside canonical u64 bounds", async 
       fetchImpl: async () => new Response(JSON.stringify({
         requestId: "req-bad-output", transaction: validUnsignedLegacyTransaction(),
         inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-        inAmount: "1000000", outAmount, routePlan: [{ swapInfo: { label: "test" } }],
+        inAmount: "1000000", outAmount, routePlan: validRoutePlan(),
         router: "metis", feeBps: 0
       }), { status: 200 })
     }), /incomplete or non-executable/);
@@ -392,7 +405,7 @@ test("Jupiter order rejects invalid fee basis points", async () => {
         requestId: "req-bad-fee", transaction: validUnsignedLegacyTransaction(),
         inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         inAmount: "1000000", outAmount: "12345",
-        routePlan: [{ swapInfo: { label: "test" } }],
+        routePlan: validRoutePlan(),
         router: "metis", feeBps
       }), { status: 200 })
     }), /incomplete or non-executable/);
@@ -408,7 +421,7 @@ test("Jupiter order rejects route plans exceeding the bounded entry count", asyn
       requestId: "req-too-many-routes", transaction: validUnsignedLegacyTransaction(),
       inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inAmount: "1000000", outAmount: "12345",
-      routePlan: Array.from({ length: 65 }, () => ({ swapInfo: { label: "test" } })),
+      routePlan: Array.from({ length: 65 }, () => validRoutePlan()[0]),
       router: "metis", feeBps: 0
     }), { status: 200 })
   }), /incomplete or non-executable/);
