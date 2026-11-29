@@ -23,7 +23,7 @@ function isCanonicalPublicKey(value) {
   for (let i = 0; i < value.length && value[i] === "1"; i++) byteLength++;
   return byteLength === 32;
 }
-import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse } from "./trusted-live-evidence.mjs";
+import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction } from "./trusted-live-evidence.mjs";
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 
 function finitePositive(value, name) {
@@ -179,15 +179,25 @@ async function getJupiterBuild({
   if (build.transactionVersion !== 1 || build.swapMode !== "ExactIn" ||
       build.swapInstruction.programId !== JUPITER_V6_PROGRAM_ID ||
       typeof build.computeUnitPrice !== "string" ||
-      BigInt(build.otherAmountThreshold) > BigInt(build.outAmount)) {
-    throw new Error("Jupiter build response does not satisfy the pinned Metis v1 instruction policy");
+      build.slippageBps > policy.maxSlippageBps ||
+      BigInt(build.otherAmountThreshold) === 0n ||
+      BigInt(build.otherAmountThreshold) > BigInt(build.outAmount) ||
+      build.routePlan.length !== 1 || build.routePlan[0].percent !== 100 ||
+      (build.routePlan[0].bps != null && build.routePlan[0].bps !== 10000)) {
+    throw new Error("Jupiter build response does not satisfy the pinned Metis v1 single-hop policy");
   }
+  const decodedInstruction = decodeJupiterV6ExactInInstruction(build.swapInstruction, {
+    inputMint, outputMint, amount: String(amountLamports),
+    outAmount: build.outAmount, slippageBps: build.slippageBps, taker: policy.wallet
+  });
   return Object.freeze({
     ...build,
+    decodedInstruction,
     taker: policy.wallet,
     router: "metis",
     semanticInstructionVerification: false,
-    routeVerification: "build-envelope-only"
+    cpiVerification: false,
+    routeVerification: "v6-exact-in-decoded-cpi-unverified"
   });
 }
 
