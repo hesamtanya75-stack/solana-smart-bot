@@ -115,16 +115,13 @@ function normalizeAccountInfo(cluster, rawResponse, expectedOwner = RAYDIUM_CPMM
       account.owner !== expectedOwner) {
     throw new Error("Solana account owner does not match the explicit expected program ID");
   }
-  if (!Array.isArray(account.data) || account.data.length !== 2 ||
-      typeof account.data[0] !== "string" || account.data[1] !== "base64") {
-    throw new Error("Solana account data must be a base64 tuple [data, encoding]");
-  }
+  const dataBase64 = readBase64Tuple(account.data);
 
   return Object.freeze({
     cluster,
     contextSlot: context.slot,
     accountOwnerProgramId: account.owner,
-    dataBase64: account.data[0],
+    dataBase64,
     lamports: account.lamports,
     executable: account.executable,
     rentEpoch: account.rentEpoch,
