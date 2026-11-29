@@ -121,10 +121,14 @@ export function decodeRaydiumCpmmObservationState(input) {
   const latestOffset = 43 + (observationIndex * OBSERVATION_LENGTH);
   const latestObservation = Object.freeze({
     blockTimestamp: view.getBigUint64(latestOffset, true).toString(),
-    cumulativeToken0PriceX32: view.getBigUint64(latestOffset + 8, true).toString() +
-      ":" + view.getBigUint64(latestOffset + 16, true).toString(),
-    cumulativeToken1PriceX32: view.getBigUint64(latestOffset + 24, true).toString() +
-      ":" + view.getBigUint64(latestOffset + 32, true).toString()
+    cumulativeToken0PriceX32: (
+      view.getBigUint64(latestOffset + 8, true) +
+      (view.getBigUint64(latestOffset + 16, true) << 64n)
+    ).toString(),
+    cumulativeToken1PriceX32: (
+      view.getBigUint64(latestOffset + 24, true) +
+      (view.getBigUint64(latestOffset + 32, true) << 64n)
+    ).toString()
   });
   return Object.freeze({
     status: "raydium-cpmm-observation-state-decoded-unverified",
