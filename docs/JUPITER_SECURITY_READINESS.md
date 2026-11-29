@@ -2,15 +2,15 @@
 
 ## Latest review update — Jupiter V1 /build and V6 instruction decoding
 
-- Latest implementation snapshot: `026875c62d9fd37c4e260f2b5131e8c3d8bb1a0e` (PR #79, Draft/open).
+- Latest implementation snapshot: `448740ef7047f865a8af64b1649f4c99ebdc08ff` (PR #79, Draft/open).
 - `getJupiterBuild()` is a fail-closed retrieval client for Jupiter Swap API V2 `/build`. It reuses the live-policy and eligibility gates and requests `transactionVersion=1`.
-- Added a local decoder for the version-pinned Jupiter V6 IDL source snapshot from [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/tree/e6f77951377847c579112e6a16d8c17c5c092485). It recognizes only the V6 `route` and `sharedAccountsRoute` discriminators and validates the single-step exact-in route payload, input/output amounts, slippage, zero platform fee, signer authority, destination mint, and the IDL-declared account privilege positions.
+- Added a local decoder for the version-pinned Jupiter V6 IDL source snapshot from [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/tree/e6f77951377847c579112e6a16d8c17c5c092485). It recognizes only the V6 `route` and `sharedAccountsRoute` discriminators and validates the single-step exact-in route payload, input/output amounts, slippage, zero platform fee, signer authority, destination mint, and IDL-declared account privilege positions. Decoder requires complete, canonical quote context and canonical base64 instruction data.
 - Decoder scope is deliberately narrow: exactly one route step with 100% flow; all other V6 instruction variants and multi-hop/branched route plans are rejected. The decoder does not verify pool account ownership/state or DEX program IDs selected for CPI.
-- V1 compute price is preserved only after canonical u64 validation. A required `LIVE_MAX_PRIORITY_FEE_LAMPORTS` policy setting caps worst-case priority fee using the Solana 1.4M CU ceiling: `ceil(computeUnitPrice × 1,400,000 ÷ 1,000,000)`. This is a conservative quote-time cap, not a final fee reconciliation.
-- To avoid executing unreviewed instructions, `getJupiterBuild()` rejects any non-empty setup, compute-budget, other, cleanup, or tip instruction. This also means swaps needing ATA creation or WSOL setup/cleanup are intentionally unsupported by this narrow path.
+- V1 compute price is preserved only after canonical u64 validation. A required `LIVE_MAX_PRIORITY_FEE_LAMPORTS` policy setting caps worst-case priority fee using the Solana 1.4M CU ceiling: `ceil(computeUnitPrice × 1,400,000 ÷ 1,000,000)`. The returned evidence includes `worstCasePriorityFeeLamports`. This is a conservative quote-time cap, not final fee reconciliation.
+- To avoid executing unreviewed instructions, `getJupiterBuild()` rejects any non-empty setup, compute-budget, other, cleanup, or tip instruction. Swaps needing ATA creation or WSOL setup/cleanup are intentionally unsupported by this narrow path.
 - V1 message composition, simulation, compute-unit-limit sizing, loaded-accounts-data-size config, signing, and submission are not implemented. V1 requires these message-config fields; no executable transaction is produced here.
 - `semanticInstructionVerification` and `cpiVerification` remain `false`; route state is labeled `v6-exact-in-decoded-cpi-unverified`. Coordinator must continue to reject reservations.
-- Exact-head Node, Worker build-only, and Devnet read-only checks for the latest source commit must be verified against `026875c62d9fd37c4e260f2b5131e8c3d8bb1a0e` before this snapshot is treated as CI-complete. Funded Devnet lifecycle remains skipped.
+- Exact-head checks for `448740ef7047f865a8af64b1649f4c99ebdc08ff`: Node tests 236/236 PASS; Cloudflare Worker build-only PASS; Devnet identity/read-only PASS; funded Devnet lifecycle SKIPPED. No Worker deployment was performed.
 - External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure from GitHub Actions.
 - The existing `/order` client remains present; no live caller has been switched to `/build`.
 
