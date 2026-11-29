@@ -1988,6 +1988,30 @@ test("Jupiter /build response envelope is structurally validated without semanti
   assert.equal(parsed.routeVerification, "build-envelope-only");
 });
 
+test("Jupiter /build ammKey metadata never establishes DEX identity or semantic trust", () => {
+  const ammKey = "So11111111111111111111111111111111111111112";
+  const parsed = validateJupiterBuildResponse(validBuildResponse({
+    routePlan: [{
+      percent: 100,
+      bps: 10000,
+      swapInfo: {
+        ...validBuildResponse().routePlan[0].swapInfo,
+        ammKey,
+        label: "untrusted-provider-label"
+      }
+    }]
+  }), {
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amount: "1000000"
+  });
+  assert.equal(parsed.routePlan[0].swapInfo.ammKey, ammKey);
+  assert.equal(parsed.routePlan[0].swapInfo.label, "untrusted-provider-label");
+  assert.equal(parsed.routeVerification, "build-envelope-only");
+  assert.equal(parsed.semanticInstructionVerification, false);
+  assert.equal(parsed.cpiVerification, false);
+});
+
 test("Jupiter /build v1 requires inline-account response shape and compute unit price", () => {
   const parsed = validateJupiterBuildResponse(validBuildResponse({
     transactionVersion: 1,
