@@ -6,7 +6,7 @@ const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS = new Set([1, 10, 18, 19, 25]);
 const KNOWN_TOKEN_2022_EXTENSION_TYPES = new Set([
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
+  15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
 ]);
 
 
@@ -54,12 +54,15 @@ function readExtensionTypes(value) {
   }
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
-  if (keys.some(key => typeof key !== "string" ||
-      (key !== "length" && !/^(0|[1-9]\d*)$/.test(key)))) {
-    throw new Error("Token-2022 extensionTypes must not contain custom properties");
+  const length = descriptors.length?.value;
+  if (!Number.isSafeInteger(length) || length < 0 || length > 64 ||
+      keys.length !== length + 1 ||
+      keys.some(key => typeof key !== "string" ||
+        (key !== "length" && !/^(0|[1-9]\\d*)$/.test(key)))) {
+    throw new Error("Token-2022 extensionTypes must be a dense data array with a bounded length");
   }
   const seen = new Set();
-  for (let index = 0; index < value.length; index++) {
+  for (let index = 0; index < length; index++) {
     const descriptor = descriptors[String(index)];
     if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error("Token-2022 extensionTypes must be a dense data array");
