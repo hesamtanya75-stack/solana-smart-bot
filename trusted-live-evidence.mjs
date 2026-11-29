@@ -383,9 +383,14 @@ function validateJupiterV6RouteAccounts(instruction, name, expected) {
  */
 export function decodeJupiterV6ExactInInstruction(instruction, expected = {}) {
   if (!instruction || instruction.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" ||
-      typeof instruction.data !== "string" ||
+      typeof instruction.data !== "string" || instruction.data.length > 16384 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(instruction.data) ||
-      !Array.isArray(instruction.accounts) ||
+      !Array.isArray(instruction.accounts) || instruction.accounts.length > 256 ||
+      !Array.from(instruction.accounts).every(account =>
+        account && typeof account === "object" &&
+        isCanonicalPublicKey(account.pubkey) &&
+        typeof account.isSigner === "boolean" &&
+        typeof account.isWritable === "boolean") ||
       !isCanonicalPublicKey(expected.inputMint) ||
       !isCanonicalPublicKey(expected.outputMint) ||
       !isCanonicalPublicKey(expected.taker) ||
