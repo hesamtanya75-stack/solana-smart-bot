@@ -1178,7 +1178,7 @@ function sumOwnedTokenBalance(rows, mint, owner) {
   for (const row of rows) {
     if (row?.mint !== mint || row?.owner !== owner) continue;
     const amount = row?.uiTokenAmount?.amount;
-    if (typeof amount !== "string" || !/^\\d+$/.test(amount)) {
+    if (typeof amount !== "string" || !/^\d+$/.test(amount)) {
       throw new Error("Finalized transaction contains an invalid owned token balance");
     }
     // A token account appears at most once per side of the transaction balance
