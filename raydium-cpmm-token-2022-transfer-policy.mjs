@@ -41,12 +41,6 @@ function readInput(value) {
 }
 
 function readExtensionTypes(value) {
-  // Reject Proxy objects before any reflective operation can invoke their traps.
-  try {
-    structuredClone(value);
-  } catch {
-    throw new Error("Token-2022 extensionTypes must be a non-Proxy array");
-  }
   if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
     throw new Error("Token-2022 extensionTypes must be a plain array");
   }
@@ -75,6 +69,11 @@ function readExtensionTypes(value) {
       throw new Error("Token-2022 mint extension IDs must not contain duplicates");
     }
     seen.add(type);
+  }
+  try {
+    structuredClone(value);
+  } catch {
+    throw new Error("Token-2022 extensionTypes must be a non-Proxy array");
   }
   return [...seen].sort((a, b) => a - b);
 }
