@@ -115,11 +115,13 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   ]);
   const data = Object.create(null);
 
-  for (const [field, descriptor] of Object.entries(descriptors)) {
-    if (!allowedFields.has(field)) {
-      reject("unknown evidence field: " + field);
+  for (const field of Reflect.ownKeys(descriptors)) {
+    if (typeof field !== "string" || !allowedFields.has(field)) {
+      reject("unknown evidence field: " +
+        (typeof field === "string" ? field : "[symbol]"));
       continue;
     }
+    const descriptor = descriptors[field];
     if (!Object.hasOwn(descriptor, "value")) {
       reject("accessor property is not allowed: " + field);
       continue;
