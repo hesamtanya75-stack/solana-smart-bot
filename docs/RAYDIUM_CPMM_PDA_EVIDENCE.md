@@ -169,3 +169,12 @@ It deliberately asserts that provider authentication, independently verified
 finalized commitment, Token-2022 extension semantics, and approval remain
 false. This fixture validates internal composition and is not evidence about
 any real on-chain pool.
+
+
+## SPL Mint and Raydium LP mint checks
+
+`spl-token-mint-layout.mjs` decodes the common 82-byte SPL Mint base layout: optional mint/freeze authorities, supply, decimals, and initialized state. For Token-2022, it validates the Mint account-type marker and TLV framing but does not interpret extension semantics.
+
+The composed Pool/Vault/Mint snapshot now also requires caller-declared token and LP mint addresses to match the keys stored in PoolState, checks each mint-account owner against its expected token program, compares token decimals with PoolState, and compares LP decimals with the PoolState LP decimal field. The pinned Raydium initialize account constraints create the LP mint under the classic SPL Token program with 9 decimals and the derived pool authority as mint authority; the verifier checks those constraints and requires no freeze authority. It deliberately does not equate LP mint total supply with `PoolState.lp_supply`, which the upstream layout describes as circulating supply excluding burns and locked tokens.
+
+Account addresses and finalized commitment remain caller-declared claims: `getAccountInfo` does not echo the requested account address or commitment. The module makes no RPC request and cannot prove that a supplied response belongs to the caller-declared address or that its provider is authenticated. Mint extensions, transfer-fee behavior, transfer hooks, metadata extensions, and all approval/CPI flags remain unverified.
