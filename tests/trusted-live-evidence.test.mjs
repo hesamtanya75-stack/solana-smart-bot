@@ -1832,6 +1832,21 @@ test("Jupiter V6 route decoder rejects account privilege escalation and wrong de
   const wrongMint = makeV6RouteInstruction({ destinationMint: "11111111111111111111111111111111" });
   assert.throws(() => decodeJupiterV6ExactInInstruction(wrongMint, v6Expected),
     /account role mismatch/);
+
+  const invalidAddress = makeV6RouteInstruction();
+  invalidAddress.accounts[2] = { ...invalidAddress.accounts[2], pubkey: "not-a-public-key" };
+  assert.throws(() => decodeJupiterV6ExactInInstruction(invalidAddress, v6Expected),
+    /swap instruction or expected quote context is invalid/);
+
+  const sparseAccounts = makeV6RouteInstruction();
+  sparseAccounts.accounts = new Array(7);
+  assert.throws(() => decodeJupiterV6ExactInInstruction(sparseAccounts, v6Expected),
+    /swap instruction or expected quote context is invalid/);
+
+  const oversizedData = makeV6RouteInstruction();
+  oversizedData.data = "A".repeat(16388);
+  assert.throws(() => decodeJupiterV6ExactInInstruction(oversizedData, v6Expected),
+    /swap instruction or expected quote context is invalid/);
 });
 
 test("Jupiter /build response envelope is structurally validated without semantic trust", () => {
