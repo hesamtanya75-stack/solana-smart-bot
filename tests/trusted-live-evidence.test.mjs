@@ -1234,7 +1234,8 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
     { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: -1 } },
     { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 256 } },
     { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: 10000000, decimals: 9 } }
-  ];  for (const invalidRow of invalidRows) {
+  ];
+  for (const invalidRow of invalidRows) {
     const fetchImpl = async (_url, options) => {
       const { method } = JSON.parse(options.body);
       const result = method === "getSignatureStatuses"
