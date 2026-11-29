@@ -124,6 +124,26 @@ test("registry rejects oversized and control-character evidence strings", () => 
   }
 });
 
+test("registry rejects leading and trailing whitespace in evidence strings", () => {
+  const mutations = [
+    { decoderVersion: " decoder-v1" },
+    { evidenceVersion: "registry-v1 " },
+    { reviewReference: " review-123" },
+    { supportedSwapVariants: ["Raydium "] },
+    { supportedSwapVariants: ["   "] }
+  ];
+  for (const mutation of mutations) {
+    const result = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      ...mutation
+    });
+    assert.equal(result.accepted, false, JSON.stringify(mutation));
+    assert.equal(result.approved, false);
+    assert.equal(result.cpiVerification, false);
+    assert.equal(result.semanticInstructionVerification, false);
+  }
+});
+
 test("upgradeable evidence requires a pinned canonical authority", () => {
   const valid = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
