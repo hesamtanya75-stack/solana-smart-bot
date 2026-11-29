@@ -1188,7 +1188,9 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
     }
     const amount = row?.uiTokenAmount?.amount;
     const decimals = row?.uiTokenAmount?.decimals;
-    if (typeof amount !== "string" || !/^\d+$/.test(amount) ||
+    // SPL token account amounts are u64 base-unit integers. Bound and canonicalize
+    // the RPC value before BigInt conversion to reject oversized or alternate forms.
+    if (!isU64DecimalString(amount, true) ||
         !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
       throw new Error("Finalized transaction contains an invalid token balance amount or decimals");
     }
