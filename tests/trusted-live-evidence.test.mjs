@@ -960,8 +960,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             fee: 5000,
             preBalances: [100_000_000, 0],
             postBalances: [89_995_000, 0],
+            loadedAddresses: {
+              writable: [],
+              readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]
+            },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
             ] }],
             preTokenBalances: [{
               mint: "So11111111111111111111111111111111111111112",
@@ -993,6 +997,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.verified, true);
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
+  assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
   // The native SOL balance delta includes the 10,000,000-lamport wrapped-SOL
