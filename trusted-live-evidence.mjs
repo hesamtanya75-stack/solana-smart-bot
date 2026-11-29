@@ -1171,7 +1171,7 @@ async function rpc(fetchImpl, method, params) {
   return payload.result;
 }
 
-function sumOwnedTokenBalance(rows, mint, owner) {
+function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   if (!Array.isArray(rows)) throw new Error("Finalized transaction token balance metadata is unavailable");
   let total = 0n;
   const seenAccountIndexes = new Set();
@@ -1183,7 +1183,8 @@ function sumOwnedTokenBalance(rows, mint, owner) {
     }
     // A token account appears at most once per side of the transaction balance
     // snapshot. Reject duplicate rows instead of double-counting RPC data.
-    if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255) {
+    if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        row.accountIndex > 255 || row.accountIndex >= accountKeyCount) {
       throw new Error("Finalized transaction contains an invalid owned token balance account index");
     }
     if (seenAccountIndexes.has(row.accountIndex)) {
@@ -1405,8 +1406,8 @@ export async function verifyFinalizedJupiterSettlement({
   if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
   const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings, { inputAmount, outputAmount });
 
-  const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner);
-  const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner);
+  const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
+  const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner, keyStrings.length);
   if (postOutput - preOutput !== BigInt(outputAmount)) {
     throw new Error("Finalized output token balance delta does not match the reserved amount");
   }
@@ -1414,8 +1415,8 @@ export async function verifyFinalizedJupiterSettlement({
   // Jupiter's SOL mint is wrapped SOL (an SPL token), not the wallet's
   // native lamport balance. Verify the exact token-account delta for every
   // input mint; native lamport deltas also include fees and account rent.
-  const preInput = sumOwnedTokenBalance(meta.preTokenBalances, inputMint, expectedOwner);
-  const postInput = sumOwnedTokenBalance(meta.postTokenBalances, inputMint, expectedOwner);
+  const preInput = sumOwnedTokenBalance(meta.preTokenBalances, inputMint, expectedOwner, keyStrings.length);
+  const postInput = sumOwnedTokenBalance(meta.postTokenBalances, inputMint, expectedOwner, keyStrings.length);
   if (preInput - postInput !== BigInt(inputAmount)) {
     throw new Error("Finalized input token balance delta does not match the reserved amount");
   }
