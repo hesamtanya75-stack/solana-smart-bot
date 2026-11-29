@@ -1,4 +1,4 @@
-const CANONICAL_PUBLIC_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const NON_EMPTY = /\S/;
 
@@ -40,15 +40,15 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     }
   }
 
-  if (typeof entry.programId === "string" && !CANONICAL_PUBLIC_KEY.test(entry.programId)) {
+  if (typeof entry.programId === "string" && !isCanonicalPublicKey(entry.programId)) {
     reasons.push("programId is not a canonical public key");
   }
-  if (typeof entry.loaderOwner === "string" && !CANONICAL_PUBLIC_KEY.test(entry.loaderOwner)) {
+  if (typeof entry.loaderOwner === "string" && !isCanonicalPublicKey(entry.loaderOwner)) {
     reasons.push("loaderOwner is not a canonical public key");
   }
   if (typeof entry.programDataAddress === "string" &&
       entry.programDataAddress !== "not-applicable" &&
-      !CANONICAL_PUBLIC_KEY.test(entry.programDataAddress)) {
+      !isCanonicalPublicKey(entry.programDataAddress)) {
     reasons.push("programDataAddress must be a canonical public key or not-applicable");
   }
   if (typeof entry.deployedBinarySha256 === "string" &&
@@ -73,7 +73,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   }
   if (entry.upgradeAuthorityPolicy === "pinned-authority" &&
       (typeof entry.upgradeAuthority !== "string" ||
-       !CANONICAL_PUBLIC_KEY.test(entry.upgradeAuthority))) {
+       !isCanonicalPublicKey(entry.upgradeAuthority))) {
     reasons.push("pinned-authority policy requires a canonical upgradeAuthority");
   }
   if (entry.finalizedEvidence !== true) {
