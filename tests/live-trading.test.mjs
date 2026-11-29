@@ -399,6 +399,13 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
   assert.equal(rpcRequest.params[1].commitment, "finalized");
   assert.equal(result.semanticInstructionVerification, false);
   assert.equal(result.routeVerification, "unsigned-structure-and-alt-only");
+  assert.equal(result.instructionProgramInventory.scope, "resolved-compiled-program-address-inventory-only");
+  assert.equal(result.instructionProgramInventory.instructionProgramAddressMappingVerified, true);
+  assert.equal(result.instructionProgramInventory.executableCodeIdentityVerified, false);
+  assert.equal(result.instructionProgramInventory.dexProgramIdentityVerified, false);
+  assert.equal(result.instructionProgramInventory.approvedRegistryMatch, false);
+  assert.equal(result.instructionProgramInventory.cpiProgramIdsVerified, false);
+  assert.equal(result.instructionProgramInventory.semanticInstructionVerification, false);
 });
 
 test("Jupiter v0 order fails closed when its ALT owner is not the lookup-table program", async () => {
@@ -680,4 +687,63 @@ test("Jupiter order response is rejected before reading an oversized provider bo
     })
   }), /exceeds the 2097152-byte limit/);
   assert.equal(reads, 0);
+});
+
+
+test("program inventory rejects a compiled program address that differs from its resolved key", () => {
+  const systemProgram = "11111111111111111111111111111111";
+  const wallet = EXPECTED_BOT_WALLET;
+  const metas = [
+    { index: 0, pubkey: wallet, isSigner: true, isWritable: true, source: "static" },
+    { index: 1, pubkey: systemProgram, isSigner: false, isWritable: false, source: "static" }
+  ];
+  const evidence = {
+    resolvedAccountMetas: metas,
+    compiledInstructions: [{
+      instructionIndex: 0,
+      programIdIndex: 1,
+      programId: systemProgram,
+      accounts: [{ ...metas[0] }],
+      dataBase64: ""
+    }]
+  };
+  const inventory = inventoryUnsignedInstructionPrograms(evidence);
+  assert.equal(inventory.instructionProgramAddressMappingVerified, true);
+  assert.equal(inventory.programIds[0].knownCoreProgramId, true);
+  assert.equal(inventory.executableCodeIdentityVerified, false);
+  assert.equal(inventory.approvedRegistryMatch, false);
+  assert.equal(inventory.semanticInstructionVerification, false);
+
+  assert.throws(() => inventoryUnsignedInstructionPrograms({
+    ...evidence,
+    compiledInstructions: [{
+      ...evidence.compiledInstructions[0],
+      programId: wallet
+    }]
+  }), /does not match its resolved readonly account/);
+});
+
+test("program inventory keeps unknown DEX addresses unclassified and never approves them", () => {
+  const wallet = EXPECTED_BOT_WALLET;
+  const dexProgram = "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN";
+  const metas = [
+    { index: 0, pubkey: wallet, isSigner: true, isWritable: true, source: "static" },
+    { index: 1, pubkey: dexProgram, isSigner: false, isWritable: false, source: "static" }
+  ];
+  const inventory = inventoryUnsignedInstructionPrograms({
+    resolvedAccountMetas: metas,
+    compiledInstructions: [{
+      instructionIndex: 0,
+      programIdIndex: 1,
+      programId: dexProgram,
+      accounts: [],
+      dataBase64: ""
+    }]
+  });
+  assert.deepEqual(inventory.unclassifiedProgramIds, [dexProgram]);
+  assert.equal(inventory.allProgramIdsKnownCore, false);
+  assert.equal(inventory.dexProgramIdentityVerified, false);
+  assert.equal(inventory.approvedRegistryMatch, false);
+  assert.equal(inventory.cpiProgramIdsVerified, false);
+  assert.equal(inventory.semanticInstructionVerification, false);
 });
