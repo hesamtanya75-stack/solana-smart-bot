@@ -62,7 +62,6 @@ function readDenseStringArray(value) {
 const REQUIRED_STRING_FIELDS = Object.freeze([
   "programId",
   "loaderOwner",
-  "programDataAddress",
   "upgradeAuthorityPolicy",
   "deployedBinarySha256",
   "decoderVersion",
@@ -87,7 +86,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
  * record remains unapproved until an independent review and runtime account
  * proof system exist. Callers must never use this result to authorize trading.
  */
-export function evaluateCpiProgramRegistryEvidence(entry) {
+export function evaluateCpiProgramRegistryEvidence(entry, expectedUpgradeAuthority) {
   const reasons = [];
   const reject = reason => reasons.push(reason);
   const rejectedResult = reasonList => Object.freeze({
@@ -117,7 +116,9 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   const descriptors = Object.getOwnPropertyDescriptors(entry);
   const allowedFields = new Set([
     ...REQUIRED_STRING_FIELDS,
+    "programDataAddress",
     "deploymentSlot",
+    "observedAtSlot",
     "upgradeAuthority",
     "supportedSwapVariants",
     "finalizedEvidence",
@@ -163,16 +164,28 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   }
   if (data.loaderOwner === UPGRADEABLE_BPF_LOADER_ID) {
     if (typeof data.programDataAddress !== "string" ||
-        data.programDataAddress === "not-applicable" ||
         !isCanonicalPublicKey(data.programDataAddress)) {
       reject("upgradeable BPF loader requires a canonical ProgramData address");
     }
     if (data.programDataAddress === data.programId) {
       reject("ProgramData address must differ from the program address");
     }
+    if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
+      reject("upgradeable BPF loader requires a positive deploymentSlot");
+    }
+    if (data.observedAtSlot !== undefined &&
+        (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1)) {
+      reject("observedAtSlot must be a positive safe integer when supplied");
+    }
   } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(data.loaderOwner)) {
-    if (data.programDataAddress !== "not-applicable") {
-      reject("non-upgradeable BPF loader must use not-applicable ProgramData");
+    if (data.programDataAddress !== null) {
+      reject("non-upgradeable BPF loader must use a null ProgramData address");
+    }
+    if (data.deploymentSlot !== null) {
+      reject("non-upgradeable BPF loader must not claim a deploymentSlot");
+    }
+    if (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1) {
+      reject("non-upgradeable BPF loader requires a positive observedAtSlot");
     }
     if (data.upgradeAuthorityPolicy !== "immutable-only") {
       reject("non-upgradeable BPF loader requires immutable-only policy");
@@ -185,9 +198,6 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     reject("deployedBinarySha256 must be a lowercase SHA-256 hex digest");
   }
 
-  if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
-    reject("deploymentSlot must be a positive safe integer");
-  }
   const supportedSwapVariants = readDenseStringArray(data.supportedSwapVariants);
   if (!supportedSwapVariants ||
       supportedSwapVariants.some(value =>
@@ -202,13 +212,21 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
       data.upgradeAuthorityPolicy !== "pinned-authority") {
     reject("upgradeAuthorityPolicy must be immutable-only or pinned-authority");
   }
-  if (data.upgradeAuthorityPolicy === "immutable-only" && data.upgradeAuthority !== null) {
-    reject("immutable-only policy requires a null upgradeAuthority");
+  if (data.upgradeAuthorityPolicy === "immutable-only" &&
+      (data.upgradeAuthority !== null || expectedUpgradeAuthority != null)) {
+    reject("immutable-only policy requires null observed and external expected upgrade authorities");
   }
-  if (data.upgradeAuthorityPolicy === "pinned-authority" &&
-      (typeof data.upgradeAuthority !== "string" ||
-       !isCanonicalPublicKey(data.upgradeAuthority))) {
-    reject("pinned-authority policy requires a canonical upgradeAuthority");
+  if (data.upgradeAuthorityPolicy === "pinned-authority") {
+    if (typeof data.upgradeAuthority !== "string" ||
+        !isCanonicalPublicKey(data.upgradeAuthority)) {
+      reject("pinned-authority policy requires a canonical observed upgradeAuthority");
+    }
+    if (typeof expectedUpgradeAuthority !== "string" ||
+        !isCanonicalPublicKey(expectedUpgradeAuthority)) {
+      reject("pinned-authority policy requires a separately supplied canonical expected authority argument");
+    } else if (data.upgradeAuthority !== expectedUpgradeAuthority) {
+      reject("observed upgradeAuthority does not match the separately supplied expected authority");
+    }
   }
   for (const field of [
     "finalizedEvidence",

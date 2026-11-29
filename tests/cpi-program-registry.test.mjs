@@ -63,7 +63,9 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     const legacy = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: "not-applicable",
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 456,
       upgradeAuthorityPolicy: "immutable-only",
       upgradeAuthority: null
     });
@@ -73,14 +75,25 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     const legacyWithProgramData = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: keyA
+      programDataAddress: keyA,
+      deploymentSlot: null,
+      observedAtSlot: 456
     });
     assert.equal(legacyWithProgramData.accepted, false, loaderOwner);
+
+    const fabricatedLegacyDeploymentSlot = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(), loaderOwner, programDataAddress: null,
+      deploymentSlot: 123, observedAtSlot: 456,
+      upgradeAuthorityPolicy: "immutable-only", upgradeAuthority: null
+    });
+    assert.equal(fabricatedLegacyDeploymentSlot.accepted, false, loaderOwner);
 
     const legacyWithPinnedAuthority = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: "not-applicable",
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 456,
       upgradeAuthorityPolicy: "pinned-authority",
       upgradeAuthority: keyB
     });
@@ -212,7 +225,7 @@ test("upgradeable evidence requires a pinned canonical authority", () => {
     ...validEvidence(),
     upgradeAuthorityPolicy: "pinned-authority",
     upgradeAuthority: keyB
-  });
+  }, keyB);
   assert.equal(valid.evidenceComplete, true);
   assert.equal(valid.approved, false);
 });
@@ -379,4 +392,35 @@ test("registry rejects sparse, accessor-backed, and decorated swap variant array
     supportedSwapVariants: new VariantList("Raydium")
   });
   assert.equal(subclassResult.accepted, false);
+});
+
+
+test("pinned upgrade authority requires an independent expected key and exact match", () => {
+  const missingExpected = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB
+  });
+  assert.equal(missingExpected.accepted, false);
+  assert.ok(missingExpected.reasons.includes(
+    "pinned-authority policy requires a separately supplied canonical expected authority argument"
+  ));
+
+  const mismatchedExpected = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB
+  }, "Vote111111111111111111111111111111111111111");
+  assert.equal(mismatchedExpected.accepted, false);
+  assert.ok(mismatchedExpected.reasons.includes(
+    "observed upgradeAuthority does not match the separately supplied expected authority"
+  ));
+
+  const matchingExpected = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB
+  }, keyB);
+  assert.equal(matchingExpected.evidenceComplete, true);
+  assert.equal(matchingExpected.approved, false);
 });

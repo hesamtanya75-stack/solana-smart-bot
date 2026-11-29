@@ -100,7 +100,8 @@ const goodEligibility = {
   riskChecks: {
     mintAuthoritySafe: true, freezeAuthoritySafe: true,
     token2022ExtensionsSafe: true, holderConcentrationSafe: true,
-    sellRouteAvailable: true
+    sellRouteAvailable: true, marketLiquiditySafe: true,
+    marketVolumeSafe: true, rugCheckSafe: true
   }
 };
 
@@ -140,6 +141,18 @@ test("eligibility gate enforces daily spend, open positions, liquidity, volume a
     policy, amountLamports: 1000000, ...goodEligibility,
     riskChecks: { ...goodEligibility.riskChecks, freezeAuthoritySafe: false }
   }), /Token safety checks/);
+});
+
+
+test("eligibility gate rejects each missing market and RugCheck evidence flag", () => {
+  const policy = readLivePolicy(goodEnv);
+  for (const key of ["marketLiquiditySafe", "marketVolumeSafe", "rugCheckSafe"]) {
+    const riskChecks = { ...goodEligibility.riskChecks };
+    delete riskChecks[key];
+    assert.throws(() => evaluateLiveTradeEligibility({
+      policy, amountLamports: 1000000, ...goodEligibility, riskChecks
+    }), /Token safety checks/);
+  }
 });
 
 test("eligibility gate enforces the exact per-trade cap and accepts its boundary", () => {
