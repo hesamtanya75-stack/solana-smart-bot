@@ -261,8 +261,13 @@ export async function fetchFinalizedExecutableProgramEvidence(
         throw new Error("ProgramData upgrade authority option tag is invalid");
       }
       const deployedBinary = bytes.slice(binaryOffset);
-      if (deployedBinary.length === 0 || deploymentSlot < 1n ||
-          deploymentSlot > BigInt(dataSnapshot.context.slot)) {
+      if (deployedBinary.length === 0 || deploymentSlot < 1n) {
+        throw new Error("ProgramData deployment slot or deployed binary is invalid");
+      }
+      if (deploymentSlot > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error("ProgramData deployment slot exceeds the safe integer range");
+      }
+      if (deploymentSlot > BigInt(dataSnapshot.context.slot)) {
         throw new Error("ProgramData deployment slot or deployed binary is invalid");
       }
       record.deploymentSlot = Number(deploymentSlot);
