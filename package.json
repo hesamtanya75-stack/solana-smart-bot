@@ -10,6 +10,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@noble/curves": "1.9.7",
     "better-sqlite3": "^12.4.1"
   }
 }
