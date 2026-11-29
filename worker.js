@@ -94,7 +94,13 @@ function cleanState(value) {
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000).flatMap(item =>
       item && typeof item === "object" && !Array.isArray(item) &&
       typeof item.mint === "string" && item.mint.length <= 64 && Number.isFinite(Number(item.retryAt))
-        ? [{ mint: item.mint, retryAt: Number(item.retryAt) }] : []) : [],
+        ? [{
+            mint: item.mint,
+            retryAt: Number(item.retryAt),
+            failureClass: ["provider-transient", "evidence-unavailable", "unexpected-inspection-error"].includes(item.failureClass)
+              ? item.failureClass : "evidence-unavailable",
+            attempts: Math.max(1, Math.min(100, Math.floor(finite(item.attempts) || 1)))
+          }] : []) : [],
     lastRunAt: typeof s.lastRunAt === "string" ? s.lastRunAt.slice(0, 64) : null,
     lastMessage: typeof s.lastMessage === "string" ? s.lastMessage.slice(0, 2000) : DEFAULT_STATE.lastMessage,
     lastScanReport: Array.isArray(s.lastScanReport) ? s.lastScanReport.slice(-20).flatMap(item =>
@@ -508,6 +514,17 @@ async function refreshTrades(state, env) {
   }
   return sold;
 }
+function classifyInspectionFailure(error) {
+  const message = String(error?.message || error || "");
+  if (/No Solana market pair|Holder data unavailable|Mint account unavailable|market data unavailable|token account data unavailable/i.test(message)) {
+    return "evidence-unavailable";
+  }
+  if (/HTTP 429|HTTP 5\\d\\d|network error|fetch failed|timed? out|timeout|providers failed|cooldown active|temporarily unavailable|ECONNRESET|ENOTFOUND|EAI_AGAIN|AbortError/i.test(message)) {
+    return "provider-transient";
+  }
+  return "unexpected-inspection-error";
+}
+
 async function autoBuy(state, env, diagnostics = null) {
   if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) return "Auto-buy inactive, paused, or limit reached.";
   const profiles = await getDexJson("https://api.dexscreener.com/token-profiles/latest/v1", env, 15);
@@ -549,23 +566,25 @@ async function autoBuy(state, env, diagnostics = null) {
       report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"] });
     } catch (error) {
       const message = String(error?.message || "داتای پشکنین بەردەست نییە");
-      // Any thrown inspection error means trusted evidence was incomplete or
-      // unavailable. Defer it briefly so the same first candidates cannot
-      // monopolize every cron cycle, but do not mark it permanently scanned.
-      // Explicit safety rejections (inspectMint returns { ok: false }) remain
-      // recorded as scanned above and are not retried on every cycle.
+      const failureClass = classifyInspectionFailure(error);
+      const attempts = Math.min(100, Math.max(1, Number(deferred?.attempts) || 0) + 1);
+      const baseDelay = failureClass === "unexpected-inspection-error" ? 15 * 60 * 1000 : 5 * 60 * 1000;
+      const retryDelay = Math.min(60 * 60 * 1000, baseDelay * (2 ** Math.min(attempts - 1, 4)));
+      // Persist bounded retry metadata. Unexpected inspection failures are
+      // visible as blocked-error (not disguised as provider outages), while
+      // remaining fail-closed and eligible for a capped, delayed re-check.
       state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
-      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
-      if (message === "No Solana market pair") {
-        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
-      } else {
-        report.push({
-          mint,
-          status: "deferred",
-          reasons: ["پشکنینی سەلامەتی تەواو نەبوو؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت: " + message]
-        });
-      }
-      // Unknown or unavailable data always means no simulated purchase.
+      state.deferredMints.push({
+        mint, retryAt: Date.now() + retryDelay, failureClass, attempts
+      });
+      const status = failureClass === "unexpected-inspection-error" ? "blocked-error" : "deferred";
+      const delayMinutes = Math.ceil(retryDelay / 60000);
+      report.push({
+        mint,
+        status,
+        reasons: [failureClass + "; retry in " + delayMinutes + "m: " + message]
+      });
+      // Incomplete or unexpected inspection failures never produce a paper buy.
     }
   }
   state.scannedMints = state.scannedMints.slice(-1000);
