@@ -944,6 +944,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let innerStackHeights = [2, 3];
   let omitInnerStackHeights = false;
   let addUntracedJupiterInstruction = false;
+  let malformedOuterInstruction = false;
   let nativeBalanceOverride;
   const fetchImpl = async (_url, options) => {
     const { method, params } = JSON.parse(options.body);
@@ -962,7 +963,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 readonlyIndexes: [0, 1]
               }],
               instructions: [
-                { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
+                { programIdIndex: malformedOuterInstruction ? 99 : 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
                 ...(addUntracedJupiterInstruction
                   ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
                   : [])
@@ -1028,6 +1029,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     outputAmount: "12345"
   }, fetchImpl), /exactly one supported Jupiter V6 route invocation/);
   addUntracedJupiterInstruction = false;
+  malformedOuterInstruction = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /malformed outer instruction/);
+  malformedOuterInstruction = false;
   nativeBalanceOverride = { pre: [Number.MAX_SAFE_INTEGER + 1, 0, 0, 0], post: [89_995_000, 0, 0, 0] };
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
