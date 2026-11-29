@@ -228,3 +228,8 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - The regression exercises all 62 enum ordinals (0–61), including parameterized variants and the WhirlpoolSwapV2 remaining-account option, and verifies that ordinal 62 is rejected.
 - This pins instruction-byte parsing to a reproducible IDL snapshot. Additional malformed-payload regression cases reject invalid boolean and side enums, invalid WhirlpoolSwapV2 option tags, oversized remaining-account slice counts, zero-length slices, and malformed slice account types.
 - This does not map a swap enum to a trusted deployed DEX program, verify pool ownership or account privileges, establish binary identity, or prove CPI value-flow semantics. CPI and semantic verification remain false.
+
+### Jupiter route-plan AMM metadata trust boundary — PR #83 follow-up
+
+- A regression test now supplies a syntactically valid `ammKey` and provider label in the Jupiter `/build` route plan and asserts that they remain metadata only: the parsed result is still `build-envelope-only`, with `semanticInstructionVerification: false` and `cpiVerification: false`.
+- Provider-supplied AMM keys and labels are not proof of the invoked executable program, its deployed binary identity, or the pool account owner. They must not populate or approve the CPI registry. The production registry remains empty.
