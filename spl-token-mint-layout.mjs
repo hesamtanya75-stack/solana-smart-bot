@@ -3,6 +3,8 @@ const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID]);
 const BASE_MINT_LENGTH = 82;
+const TOKEN_2022_ACCOUNT_TYPE_OFFSET = 165;
+const TOKEN_2022_TLV_OFFSET = 166;
 const MAX_MINT_ACCOUNT_BYTES = 4096;
 
 function decodePublicKey(value, label) {
@@ -73,7 +75,7 @@ function readCOption(view, data, offset, label) {
 function parseToken2022MintExtensions(data) {
   const extensionTypes = [];
   const seen = new Set();
-  let offset = BASE_MINT_LENGTH + 1;
+  let offset = TOKEN_2022_TLV_OFFSET;
   while (offset < data.length) {
     const remaining = data.length - offset;
     if (remaining < 4) {
@@ -120,8 +122,14 @@ export function decodeSplTokenMintAccount({ accountOwnerProgramId, dataBase64 })
   const extensionsPresent = data.length > BASE_MINT_LENGTH;
   let extensionTypes = Object.freeze([]);
   if (accountOwnerProgramId === TOKEN_2022_PROGRAM_ID && extensionsPresent) {
-    if (data.length < BASE_MINT_LENGTH + 5 || data[BASE_MINT_LENGTH] !== 1) {
-      throw new Error("Token-2022 extended mint is missing the Mint account type marker or TLV header");
+    if (data.length < TOKEN_2022_TLV_OFFSET) {
+      throw new Error("Token-2022 extended mint is shorter than the padded account-type layout");
+    }
+    if (data.subarray(BASE_MINT_LENGTH, TOKEN_2022_ACCOUNT_TYPE_OFFSET).some(byte => byte !== 0)) {
+      throw new Error("Token-2022 extended mint padding must be zero");
+    }
+    if (data[TOKEN_2022_ACCOUNT_TYPE_OFFSET] !== 1) {
+      throw new Error("Token-2022 extended mint has an invalid Mint account type marker");
     }
     extensionTypes = parseToken2022MintExtensions(data);
   }
