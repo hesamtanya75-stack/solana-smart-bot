@@ -191,3 +191,16 @@ test("rejects an upgradeable ProgramData pointer that is not the canonical loade
   }, { cryptoImpl: webcrypto }), /does not match its canonical loader PDA/);
   assert.equal(calls, 1);
 });
+
+test("rejects deployment slots above the JavaScript safe integer range before conversion", async () => {
+  const programBytes = await validProgramAccountBytes();
+  const unsafeSlot = BigInt(Number.MAX_SAFE_INTEGER) + 1n;
+  let calls = 0;
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
+    calls++;
+    return calls === 1
+      ? { context: { slot: 42 }, value: [account(UPGRADEABLE, programBytes, true)] }
+      : { context: { slot: 42 }, value: [account(UPGRADEABLE, [...u32(3), ...u64(unsafeSlot), 0, 9], false)] };
+  }, { cryptoImpl: webcrypto }), /deployment slot exceeds the safe integer range/);
+  assert.equal(calls, 2);
+});
