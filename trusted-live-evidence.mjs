@@ -371,16 +371,26 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
     }
     headers.push({ programIdIndex, accountCount, dataLength });
   }
+  const compiledInstructions = [];
   for (const header of headers) {
     if (cursor + header.accountCount + header.dataLength > bytes.length) {
       throw new Error("V1 Jupiter instruction payload is truncated");
     }
+    const accountIndexes = [];
     for (let i = 0; i < header.accountCount; i++) {
-      if (bytes[cursor++] >= addressCount) {
+      const accountIndex = bytes[cursor++];
+      if (accountIndex >= addressCount) {
         throw new Error("V1 Jupiter instruction account index is invalid");
       }
+      accountIndexes.push(accountIndex);
     }
+    const data = bytes.slice(cursor, cursor + header.dataLength);
     cursor += header.dataLength;
+    compiledInstructions.push(Object.freeze({
+      programIdIndex: header.programIdIndex,
+      accountIndexes: Object.freeze(accountIndexes),
+      dataBase64: btoa(String.fromCharCode(...data))
+    }));
   }
   const signaturesLength = requiredSignatures * 64;
   if (cursor + signaturesLength !== bytes.length) {
@@ -389,10 +399,18 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
   for (let i = cursor; i < bytes.length; i++) {
     if (bytes[i] !== 0) throw new Error("Jupiter order transaction must be unsigned");
   }
+  const staticAccountKeys = Array.from({ length: addressCount }, (_, i) =>
+    encodeBase58(bytes.slice(addressesStart + i * 32, addressesStart + (i + 1) * 32))
+  );
   return {
     signatureCount: requiredSignatures,
+    requiredSignatures,
+    readonlySigned,
+    readonlyUnsigned,
     staticAccountCount: addressCount,
+    staticAccountKeys: Object.freeze(staticAccountKeys),
     instructionCount,
+    compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount: 0,
     messageVersion: 1,
     semanticInstructionVerification: false
@@ -480,6 +498,7 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
   const instructionCount = instructionHeader.value;
   cursor = instructionHeader.offset;
   const instructionAccountIndexes = [];
+  const compiledInstructions = [];
   if (instructionCount < 1 || instructionCount > 256) {
     throw new Error("Jupiter transaction has no instructions or an invalid instruction count");
   }
@@ -495,15 +514,24 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
     if (accountHeader.value > 256 || cursor + accountHeader.value > bytes.length) {
       throw new Error("Jupiter instruction account list is invalid");
     }
+    const accountIndexes = [];
     for (let j = 0; j < accountHeader.value; j++) {
-      instructionAccountIndexes.push(bytes[cursor++]);
+      const accountIndex = bytes[cursor++];
+      instructionAccountIndexes.push(accountIndex);
+      accountIndexes.push(accountIndex);
     }
     const dataHeader = readShortVector(bytes, cursor);
     cursor = dataHeader.offset;
     if (dataHeader.value > 1232 || cursor + dataHeader.value > bytes.length) {
       throw new Error("Jupiter instruction data is invalid");
     }
+    const data = bytes.slice(cursor, cursor + dataHeader.value);
     cursor += dataHeader.value;
+    compiledInstructions.push(Object.freeze({
+      programIdIndex,
+      accountIndexes: Object.freeze(accountIndexes),
+      dataBase64: btoa(String.fromCharCode(...data))
+    }));
   }
   let addressLookupCount = 0;
   let loadedAddressCount = 0;
@@ -544,13 +572,17 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
   if (cursor !== bytes.length) throw new Error("Jupiter transaction contains trailing or unparsed bytes");
   return {
     signatureCount,
+    requiredSignatures,
+    readonlySigned,
+    readonlyUnsigned,
     staticAccountCount: keyCount,
     staticAccountKeys: Object.freeze(staticAccountKeys),
     instructionCount,
+    compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount,
     addressLookups,
     messageVersion,
-    // Lookup descriptors are retained for independent RPC resolution; semantics stay untrusted.
+    // Compiled instruction bytes and account roles are evidence only; semantics stay untrusted.
     semanticInstructionVerification: false
   };
 }
@@ -813,6 +845,60 @@ export async function resolveJupiterAddressLookupTables(lookups, fetchImpl = fet
   });
 }
 
+function attachResolvedInstructionEvidence(parsed, writableAddresses, readonlyAddresses) {
+  const allAccountKeys = [
+    ...parsed.staticAccountKeys,
+    ...writableAddresses,
+    ...readonlyAddresses
+  ];
+  if (allAccountKeys.length !== parsed.staticAccountCount + writableAddresses.length + readonlyAddresses.length ||
+      allAccountKeys.length > 256 || new Set(allAccountKeys).size !== allAccountKeys.length) {
+    throw new Error("Resolved Jupiter transaction account-key layout is ambiguous");
+  }
+  const accountMetas = allAccountKeys.map((pubkey, index) => {
+    let isSigner = false;
+    let isWritable = false;
+    let source = "static";
+    if (index < parsed.staticAccountCount) {
+      isSigner = index < parsed.requiredSignatures;
+      isWritable = index < parsed.requiredSignatures
+        ? index < parsed.requiredSignatures - parsed.readonlySigned
+        : index < parsed.staticAccountCount - parsed.readonlyUnsigned;
+    } else if (index < parsed.staticAccountCount + writableAddresses.length) {
+      isWritable = true;
+      source = "lookup-writable";
+    } else {
+      source = "lookup-readonly";
+    }
+    return Object.freeze({ index, pubkey, isSigner, isWritable, source });
+  });
+  const compiledInstructions = parsed.compiledInstructions.map((instruction, instructionIndex) => {
+    const program = accountMetas[instruction.programIdIndex];
+    if (!program) throw new Error("Jupiter instruction program index is outside the resolved account-key layout");
+    const accounts = instruction.accountIndexes.map(index => {
+      const meta = accountMetas[index];
+      if (!meta) throw new Error("Jupiter instruction account index is outside the resolved account-key layout");
+      return meta;
+    });
+    return Object.freeze({
+      instructionIndex,
+      programIdIndex: instruction.programIdIndex,
+      programId: program.pubkey,
+      accounts: Object.freeze(accounts),
+      dataBase64: instruction.dataBase64
+    });
+  });
+  return Object.freeze({
+    ...parsed,
+    resolvedWritableAddresses: Object.freeze([...writableAddresses]),
+    resolvedReadonlyAddresses: Object.freeze([...readonlyAddresses]),
+    resolvedAccountMetas: Object.freeze(accountMetas),
+    resolvedAccountKeys: Object.freeze(allAccountKeys),
+    compiledInstructions: Object.freeze(compiledInstructions),
+    semanticInstructionVerification: false
+  });
+}
+
 /**
  * Validates the unsigned message and resolves every v0 ALT against finalized
  * RPC state. The result remains structurally trusted only; instruction
@@ -824,10 +910,8 @@ export async function validateAndResolveUnsignedJupiterTransaction(
   const parsed = validateUnsignedJupiterTransaction(encoded, expectedSigner);
   if (parsed.addressLookupCount === 0) {
     return Object.freeze({
-      ...parsed,
-      lookupTableResolution: "not-required",
-      resolvedWritableAddresses: Object.freeze([]),
-      resolvedReadonlyAddresses: Object.freeze([])
+      ...attachResolvedInstructionEvidence(parsed, [], []),
+      lookupTableResolution: "not-required"
     });
   }
   if (!Array.isArray(parsed.addressLookups) ||
@@ -845,12 +929,9 @@ export async function validateAndResolveUnsignedJupiterTransaction(
     throw new Error("Jupiter address lookup tables duplicate a static transaction account key");
   }
   return Object.freeze({
-    ...parsed,
+    ...attachResolvedInstructionEvidence(parsed, resolution.writableAddresses, resolution.readonlyAddresses),
     lookupTableResolution: "finalized-resolved",
-    lookupContextSlot: resolution.contextSlot,
-    resolvedWritableAddresses: resolution.writableAddresses,
-    resolvedReadonlyAddresses: resolution.readonlyAddresses,
-    semanticInstructionVerification: false
+    lookupContextSlot: resolution.contextSlot
   });
 }
 
