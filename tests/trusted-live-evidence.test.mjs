@@ -731,7 +731,11 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
         outputMint: "So11111111111111111111111111111111111111112",
         inAmount: amount,
         outAmount: "1000000",
-        routePlan: [{ swapInfo: { label: "test-route" } }]
+        routePlan: [{ swapInfo: { label: "test-route" } }],
+        // Provider-supplied trust claims must never override the local fail-closed result.
+        cpiVerification: true,
+        semanticInstructionVerification: true,
+        routeVerification: "semantically-verified"
       });
     }
     const request = JSON.parse(options.body);
