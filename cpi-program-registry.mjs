@@ -126,6 +126,10 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
       reject("accessor property is not allowed: " + field);
       continue;
     }
+    if (descriptor.enumerable !== true) {
+      reject("non-enumerable evidence property is not allowed: " + field);
+      continue;
+    }
     data[field] = descriptor.value;
   }
 
