@@ -1,3 +1,5 @@
+import { ed25519 } from "@noble/curves/ed25519";
+
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const NON_UPGRADEABLE_BPF_LOADER_IDS = new Set([
@@ -6,6 +8,61 @@ const NON_UPGRADEABLE_BPF_LOADER_IDS = new Set([
 ]);
 const MAX_PROGRAM_ACCOUNT_BYTES = 16 * 1024 * 1024;
 const MAX_PROGRAM_DATA_BYTES = 64 * 1024 * 1024;
+
+const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
+
+function decodeBase58Bytes(value, label) {
+  if (!isCanonicalPublicKey(value)) throw new Error(label + " must be a canonical 32-byte public key");
+  let number = 0n;
+  for (const character of value) {
+    number = number * 58n + BigInt(BASE58_ALPHABET.indexOf(character));
+  }
+  const bytes = [];
+  while (number > 0n) {
+    bytes.unshift(Number(number & 255n));
+    number >>= 8n;
+  }
+  const zeroes = value.match(/^1*/)[0].length;
+  const decoded = Uint8Array.from([...new Array(zeroes).fill(0), ...bytes]);
+  if (decoded.length !== 32) throw new Error(label + " must decode to exactly 32 bytes");
+  return decoded;
+}
+
+function concatBytes(parts) {
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.length;
+  }
+  return output;
+}
+
+function isEd25519Point(bytes) {
+  try {
+    ed25519.ExtendedPoint.fromHex(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deriveUpgradeableProgramDataAddress(programId, { cryptoImpl = globalThis.crypto } = {}) {
+  const programBytes = decodeBase58Bytes(programId, "programId");
+  const loaderBytes = decodeBase58Bytes(UPGRADEABLE_BPF_LOADER_ID, "upgradeable loader ID");
+  if (!cryptoImpl?.subtle?.digest) throw new Error("WebCrypto SHA-256 is unavailable");
+  for (let bump = 255; bump >= 0; bump--) {
+    const message = concatBytes([
+      programBytes, Uint8Array.of(bump), loaderBytes, PDA_MARKER
+    ]);
+    const digest = new Uint8Array(await cryptoImpl.subtle.digest("SHA-256", message));
+    if (!isEd25519Point(digest)) {
+      return Object.freeze({ address: encodeBase58(digest), bump });
+    }
+  }
+  throw new Error("Unable to derive the canonical ProgramData PDA");
+}
 
 function isCanonicalPublicKey(value) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
@@ -148,6 +205,12 @@ export async function fetchFinalizedExecutableProgramEvidence(
       const address = encodeBase58(programBytes.slice(4, 36));
       if (!isCanonicalPublicKey(address) || address === requestedProgramIds[i]) {
         throw new Error("Upgradeable program ProgramData address is invalid");
+      }
+      const expectedProgramData = await deriveUpgradeableProgramDataAddress(
+        requestedProgramIds[i], { cryptoImpl }
+      );
+      if (address !== expectedProgramData.address) {
+        throw new Error("Upgradeable program ProgramData address does not match its canonical loader PDA");
       }
       programDataAddresses.push(address);
       records.push({ programId: requestedProgramIds[i], loaderOwner: account.owner, programDataAddress: address });
