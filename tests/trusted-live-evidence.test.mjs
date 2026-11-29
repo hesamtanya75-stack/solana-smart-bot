@@ -1155,6 +1155,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
 test("settlement proof rejects duplicate finalized static and ALT account keys", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(8));
   let includeLookupDescriptor = true;
+  let sparseLookupIndexField = null;
   const inputMint = "So11111111111111111111111111111111111111112";
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const fetchImpl = async (_url, options) => {
@@ -1171,7 +1172,8 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
             ],
             ...(includeLookupDescriptor ? { addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
-              writableIndexes: [0], readonlyIndexes: []
+              writableIndexes: sparseLookupIndexField === "writableIndexes" ? new Array(1) : [0],
+              readonlyIndexes: sparseLookupIndexField === "readonlyIndexes" ? new Array(1) : []
             }] } : {}),
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
@@ -1194,6 +1196,16 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl), /loaded addresses without lookup descriptors/);
+
+  includeLookupDescriptor = true;
+  sparseLookupIndexField = "writableIndexes";
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /malformed address lookup descriptors/);
+  sparseLookupIndexField = "readonlyIndexes";
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /malformed address lookup descriptors/);
 });
 
 test("settlement proof rejects duplicate owner-scoped token balance account rows", async () => {
