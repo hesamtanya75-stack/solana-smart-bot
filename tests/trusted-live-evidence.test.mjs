@@ -1182,7 +1182,8 @@ test("settlement proof rejects missing and out-of-range owned token account inde
     { accountIndex: -1, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
     { accountIndex: 256, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
     { accountIndex: 1.5, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-    { accountIndex: 3, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+    { accountIndex: 3, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
   ];
   for (const invalidRow of invalidRows) {
     const fetchImpl = async (_url, options) => {
@@ -1216,7 +1217,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
     };
     await assert.rejects(() => verifyFinalizedJupiterSettlement({
       signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
-    }, fetchImpl), /invalid owned token balance account index/);
+    }, fetchImpl), /Finalized transaction contains/);
   }
 });
 
