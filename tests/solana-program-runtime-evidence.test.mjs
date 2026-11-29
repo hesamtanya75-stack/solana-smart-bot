@@ -4,6 +4,7 @@ import { webcrypto } from "node:crypto";
 import { fetchFinalizedExecutableProgramEvidence } from "../solana-program-runtime-evidence.mjs";
 
 const UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
+const LEGACY_LOADER = "BPFLoader1111111111111111111111111111111111";
 const PROGRAM = "11111111111111111111111111111111";
 const OWNER = "Vote111111111111111111111111111111111111111";
 
@@ -41,6 +42,19 @@ test("finalized program evidence hashes upgradeable ProgramData and reports auth
   assert.equal(result.rpcProvenanceAuthenticated, false);
   assert.equal(result.approved, false);
   assert.equal(result.cpiVerification, false);
+});
+
+test("non-upgradeable loader reports observation slot without fabricating a deployment slot", async () => {
+  const result = await fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
+    context: { slot: 42 },
+    value: [account(LEGACY_LOADER, [1, 2, 3, 4], true)]
+  }), { cryptoImpl: webcrypto });
+  assert.equal(result.programs[0].deploymentSlot, null);
+  assert.equal(result.programs[0].observedAtSlot, 42);
+  assert.match(result.programs[0].deployedBinarySha256, /^[a-f0-9]{64}$/);
+  assert.equal(result.programs[0].upgradeAuthorityPolicy, "immutable-only");
+  assert.equal(result.dexProgramIdentityVerified, false);
+  assert.equal(result.approved, false);
 });
 
 test("finalized program evidence rejects writable or non-executable program accounts", async () => {
