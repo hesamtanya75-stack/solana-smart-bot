@@ -29,7 +29,7 @@ function validUnsignedLegacyTransaction() {
   // Build the minimal unsigned legacy message with the pinned signer and one program key.
   const decode = value => { const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; let n = 0n; for (const ch of value) n = n * 58n + BigInt(alphabet.indexOf(ch)); const out=[]; while(n>0n){out.unshift(Number(n & 255n));n >>= 8n;} for(let i=0;i<value.length && value[i]==="1";i++) out.unshift(0); return Buffer.from(out); };
   const key = decode(EXPECTED_BOT_WALLET);
-  const message = Buffer.from([1,0,1,2,...key,...new Array(32).fill(9),...new Array(32).fill(0),1,1,0,0]);
+  const message = Buffer.from([1,0,1,2,...key,...new Array(32).fill(9),...new Array(32).fill(0),1,1,1,0,0]);
   return Buffer.from([1,...new Array(64).fill(0),...message]).toString("base64");
 }
 
