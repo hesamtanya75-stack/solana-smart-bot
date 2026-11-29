@@ -1181,6 +1181,17 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
     if (!row || typeof row !== "object" || !isCanonicalPublicKey(row.mint)) {
       throw new Error("Finalized transaction contains a token balance with an invalid mint");
     }
+    // A transaction account index identifies one account, so it cannot
+    // appear twice in the same pre- or post-balance snapshot, even under
+    // conflicting mint metadata. Validate this before filtering by mint.
+    if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        row.accountIndex > 255 || row.accountIndex >= accountKeyCount) {
+      throw new Error("Finalized transaction contains an invalid token balance account index");
+    }
+    if (seenAccountIndexes.has(row.accountIndex)) {
+      throw new Error("Finalized transaction contains duplicate token balance account rows");
+    }
+    seenAccountIndexes.add(row.accountIndex);
     if (row.mint !== mint) continue;
     // Validate every row for the requested mint before filtering by owner. An
     // omitted/malformed owner must not silently hide a potentially bot-owned
@@ -1199,17 +1210,6 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
         !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
       throw new Error("Finalized transaction contains an invalid token balance amount or decimals");
     }
-    // A token account appears at most once per mint and side of the transaction
-    // balance snapshot, regardless of owner. Reject duplicate rows instead of
-    // allowing malformed RPC metadata to obscure or double-count an account.
-    if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
-        row.accountIndex > 255 || row.accountIndex >= accountKeyCount) {
-      throw new Error("Finalized transaction contains an invalid owned token balance account index");
-    }
-    if (seenAccountIndexes.has(row.accountIndex)) {
-      throw new Error("Finalized transaction contains duplicate owned token balance rows");
-    }
-    seenAccountIndexes.add(row.accountIndex);
     if (row.owner === owner) total += BigInt(amount);
   }
   return total;
