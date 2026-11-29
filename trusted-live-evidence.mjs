@@ -1174,11 +1174,20 @@ async function rpc(fetchImpl, method, params) {
 function sumOwnedTokenBalance(rows, mint, owner) {
   if (!Array.isArray(rows)) throw new Error("Finalized transaction token balance metadata is unavailable");
   let total = 0n;
+  const seenAccountIndexes = new Set();
   for (const row of rows) {
     if (row?.mint !== mint || row?.owner !== owner) continue;
     const amount = row?.uiTokenAmount?.amount;
-    if (typeof amount !== "string" || !/^\d+$/.test(amount)) {
+    if (typeof amount !== "string" || !/^\\d+$/.test(amount)) {
       throw new Error("Finalized transaction contains an invalid owned token balance");
+    }
+    // A token account appears at most once per side of the transaction balance
+    // snapshot. Reject duplicate rows instead of double-counting RPC data.
+    if (Number.isInteger(row.accountIndex)) {
+      if (row.accountIndex < 0 || seenAccountIndexes.has(row.accountIndex)) {
+        throw new Error("Finalized transaction contains duplicate owned token balance rows");
+      }
+      seenAccountIndexes.add(row.accountIndex);
     }
     total += BigInt(amount);
   }
