@@ -246,4 +246,12 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
     /invalid public-key/
   );
+
+  holderPages = 0;
+  firstPage[0].address = testPublicKey(1);
+  firstPage[0].amount = 9007199254740992;
+  await assert.rejects(
+    fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+    /exact decimal string or safe integer/
+  );
 });
