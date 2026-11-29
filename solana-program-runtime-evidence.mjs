@@ -20,6 +20,20 @@ function isCanonicalPublicKey(value) {
   return value.match(/^1*/)[0].length + significantBytes === 32;
 }
 
+function encodeBase58(bytes) {
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  let encoded = "";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    encoded = BASE58_ALPHABET[remainder] + encoded;
+    value /= 58n;
+  }
+  let leadingZeroes = 0;
+  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
+  return "1".repeat(leadingZeroes) + encoded;
+}
+
 function decodeCanonicalBase64(value, maxBytes, label) {
   if (typeof value !== "string" || value.length === 0 ||
       value.length > Math.ceil(maxBytes / 3) * 4 ||
@@ -92,6 +106,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
   );
   const records = [];
   const programDataAddresses = [];
+  let programDataSnapshotSlot = null;
   for (let i = 0; i < programIds.length; i++) {
     const account = programSnapshot.value[i];
     if (!account || typeof account !== "object" || Array.isArray(account) ||
@@ -130,6 +145,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
       programDataAddresses.length,
       "ProgramData"
     );
+    programDataSnapshotSlot = dataSnapshot.context.slot;
     if (dataSnapshot.context.slot < programSnapshot.context.slot) {
       throw new Error("ProgramData snapshot is older than the executable program snapshot");
     }
@@ -167,7 +183,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
   return Object.freeze({
     status: "finalized-executable-program-bytes-hashed-unverified",
     programSnapshotSlot: programSnapshot.context.slot,
-    programDataSnapshotSlot: programDataAddresses.length ? undefined : null,
+    programDataSnapshotSlot,
     rpcProvenanceAuthenticated: false,
     executableProgramIdentityObserved: true,
     deployedBinaryHashesComputed: true,
