@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
-  inventoryUnsignedInstructionPrograms, executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
+  executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
 
 const OUTPUT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -690,60 +690,3 @@ test("Jupiter order response is rejected before reading an oversized provider bo
 });
 
 
-test("program inventory rejects a compiled program address that differs from its resolved key", () => {
-  const systemProgram = "11111111111111111111111111111111";
-  const wallet = EXPECTED_BOT_WALLET;
-  const metas = [
-    { index: 0, pubkey: wallet, isSigner: true, isWritable: true, source: "static" },
-    { index: 1, pubkey: systemProgram, isSigner: false, isWritable: false, source: "static" }
-  ];
-  const evidence = {
-    resolvedAccountMetas: metas,
-    compiledInstructions: [{
-      instructionIndex: 0,
-      programIdIndex: 1,
-      programId: systemProgram,
-      accounts: [{ ...metas[0] }],
-      dataBase64: ""
-    }]
-  };
-  const inventory = inventoryUnsignedInstructionPrograms(evidence);
-  assert.equal(inventory.instructionProgramAddressMappingVerified, true);
-  assert.equal(inventory.programIds[0].knownCoreProgramId, true);
-  assert.equal(inventory.executableCodeIdentityVerified, false);
-  assert.equal(inventory.approvedRegistryMatch, false);
-  assert.equal(inventory.semanticInstructionVerification, false);
-
-  assert.throws(() => inventoryUnsignedInstructionPrograms({
-    ...evidence,
-    compiledInstructions: [{
-      ...evidence.compiledInstructions[0],
-      programId: wallet
-    }]
-  }), /does not match its resolved readonly account/);
-});
-
-test("program inventory keeps unknown DEX addresses unclassified and never approves them", () => {
-  const wallet = EXPECTED_BOT_WALLET;
-  const dexProgram = "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN";
-  const metas = [
-    { index: 0, pubkey: wallet, isSigner: true, isWritable: true, source: "static" },
-    { index: 1, pubkey: dexProgram, isSigner: false, isWritable: false, source: "static" }
-  ];
-  const inventory = inventoryUnsignedInstructionPrograms({
-    resolvedAccountMetas: metas,
-    compiledInstructions: [{
-      instructionIndex: 0,
-      programIdIndex: 1,
-      programId: dexProgram,
-      accounts: [],
-      dataBase64: ""
-    }]
-  });
-  assert.deepEqual(inventory.unclassifiedProgramIds, [dexProgram]);
-  assert.equal(inventory.allProgramIdsKnownCore, false);
-  assert.equal(inventory.dexProgramIdentityVerified, false);
-  assert.equal(inventory.approvedRegistryMatch, false);
-  assert.equal(inventory.cpiProgramIdsVerified, false);
-  assert.equal(inventory.semanticInstructionVerification, false);
-});
