@@ -1185,6 +1185,56 @@ function sumOwnedTokenBalance(rows, mint, owner) {
   return total;
 }
 
+function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
+  const topLevel = message?.instructions;
+  const groups = meta?.innerInstructions;
+  if (!Array.isArray(topLevel) || topLevel.length === 0 ||
+      !Array.isArray(groups) || groups.length === 0) {
+    throw new Error("Finalized CPI trace is unavailable; inner instructions are required");
+  }
+  const seenOuterIndexes = new Set();
+  const programIds = new Set();
+  let instructionCount = 0;
+  for (const group of groups) {
+    if (!group || !Number.isInteger(group.index) ||
+        group.index < 0 || group.index >= topLevel.length ||
+        seenOuterIndexes.has(group.index) ||
+        !Array.isArray(group.instructions) || group.instructions.length === 0) {
+      throw new Error("Finalized CPI trace contains an invalid or duplicate instruction group");
+    }
+    seenOuterIndexes.add(group.index);
+    for (const instruction of group.instructions) {
+      if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
+          instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
+          !Array.isArray(instruction.accounts) ||
+          instruction.accounts.length > 256 ||
+          !instruction.accounts.every(index => Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
+          typeof instruction.data !== "string" ||
+          instruction.data.length > 16384 ||
+          !/^(?:[1-9A-HJ-NP-Za-km-z]+)?$/.test(instruction.data)) {
+        throw new Error("Finalized CPI trace contains a malformed inner instruction");
+      }
+      const programId = accountKeys[instruction.programIdIndex];
+      if (typeof programId !== "string" ||
+          !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(programId) ||
+          decodeBase58(programId).length !== 32) {
+        throw new Error("Finalized CPI trace references an invalid program account");
+      }
+      programIds.add(programId);
+      instructionCount++;
+      if (instructionCount > 1024) {
+        throw new Error("Finalized CPI trace exceeds the supported instruction limit");
+      }
+    }
+  }
+  return Object.freeze({
+    observed: true,
+    instructionCount,
+    outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
+    programIds: Object.freeze([...programIds].sort())
+  });
+}
+
 /**
  * Independently verifies a finalized swap using signature status and the
  * transaction's owner-scoped pre/post balances. It never trusts caller-supplied
@@ -1233,6 +1283,7 @@ export async function verifyFinalizedJupiterSettlement({
     throw new Error("Finalized transaction metadata is incomplete or indicates failure");
   }
   const keyStrings = accountKeys.map(key => typeof key === "string" ? key : key?.pubkey);
+  const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings);
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
@@ -1262,7 +1313,11 @@ export async function verifyFinalizedJupiterSettlement({
     inputAmount,
     outputMint,
     outputAmount,
-    owner: expectedOwner
+    owner: expectedOwner,
+    cpiTrace,
+    // Structural trace presence is not semantic CPI verification.
+    cpiVerification: false,
+    semanticInstructionVerification: false
   });
 }
 
