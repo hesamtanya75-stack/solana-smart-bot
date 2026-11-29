@@ -1246,6 +1246,10 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
       resolvedLoaded.writable.length + resolvedLoaded.readonly.length + staticAddresses.length > 256) {
     throw new Error("Finalized transaction loaded address metadata is malformed");
   }
+  if (!hasLookups &&
+      (resolvedLoaded.writable.length !== 0 || resolvedLoaded.readonly.length !== 0)) {
+    throw new Error("Finalized transaction reports loaded addresses without lookup descriptors");
+  }
   if (hasLookups) {
     const seenLookupTables = new Set();
     let expectedWritable = 0;
