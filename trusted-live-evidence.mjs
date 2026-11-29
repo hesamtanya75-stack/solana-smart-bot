@@ -328,6 +328,9 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
   // Config values are encoded in ascending bit order: priority fee (u64),
   // compute-unit limit (u32), loaded-account data limit (u32), heap size (u32).
   let configOffset = cursor;
+  const priorityFeeLamports = (configMask & 0x3) !== 0
+    ? new DataView(bytes.buffer, bytes.byteOffset + configOffset, 8).getBigUint64(0, true)
+    : 0n;
   if ((configMask & 0x3) !== 0) configOffset += 8;
   const computeUnitLimit = (configMask & 0x4) !== 0
     ? (bytes[configOffset] | (bytes[configOffset + 1] << 8) |
@@ -339,6 +342,10 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
       (bytes[configOffset + 2] << 16) | (bytes[configOffset + 3] << 24)) >>> 0
     : null;
   if (loadedAccountsDataSizeLimit !== null) configOffset += 4;
+  const heapSize = (configMask & 0x10) !== 0
+    ? (bytes[configOffset] | (bytes[configOffset + 1] << 8) |
+      (bytes[configOffset + 2] << 16) | (bytes[configOffset + 3] << 24)) >>> 0
+    : null;
   if (computeUnitLimit < 1 || computeUnitLimit > 1400000) {
     throw new Error("V1 transaction compute-unit limit is outside the supported range");
   }
@@ -413,6 +420,12 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
     compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount: 0,
     messageVersion: 1,
+    transactionConfig: Object.freeze({
+      priorityFeeLamports: priorityFeeLamports.toString(),
+      computeUnitLimit,
+      loadedAccountsDataSizeLimit,
+      heapSize
+    }),
     semanticInstructionVerification: false
   };
 }
