@@ -41,7 +41,7 @@ function readExtensionTypes(value) {
   if (!Number.isSafeInteger(length) || length < 0 || length > 64 ||
       keys.length !== length + 1 ||
       keys.some(key => typeof key !== "string" ||
-        (key !== "length" && !/^(0|[1-9]\\d*)$/.test(key)))) {
+        (key !== "length" && !/^(0|[1-9]\d*)$/.test(key)))) {
     throw new Error("Token-2022 extensionTypes must be a dense bounded data array");
   }
   const seen = new Set();
