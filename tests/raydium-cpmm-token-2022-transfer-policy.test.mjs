@@ -161,9 +161,11 @@ test("classifies classic SPL Token separately and rejects unsupported programs",
   );
 });
 
-test("rejects a Proxy get trap that lies about extension array length", () => {
+test("rejects Proxy arrays before invoking a forged length get trap", () => {
+  let trapInvoked = false;
   const extensionTypes = new Proxy([14], {
     get(target, property, receiver) {
+      trapInvoked = true;
       if (property === "length") return 0;
       return Reflect.get(target, property, receiver);
     }
@@ -172,14 +174,18 @@ test("rejects a Proxy get trap that lies about extension array length", () => {
     () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
     /non-Proxy array/
   );
+  assert.equal(trapInvoked, false);
 });
 
-test("rejects a Proxy that hides extension entries through ownKeys and descriptor traps", () => {
+test("rejects Proxy arrays before invoking forged ownKeys and descriptor traps", () => {
+  let trapInvoked = false;
   const extensionTypes = new Proxy([14], {
     ownKeys() {
+      trapInvoked = true;
       return ["length"];
     },
     getOwnPropertyDescriptor(target, property) {
+      trapInvoked = true;
       if (property === "length") {
         return { value: 0, writable: true, enumerable: false, configurable: false };
       }
@@ -190,4 +196,5 @@ test("rejects a Proxy that hides extension entries through ownKeys and descripto
     () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
     /non-Proxy array/
   );
+  assert.equal(trapInvoked, false);
 });
