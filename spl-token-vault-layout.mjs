@@ -62,6 +62,38 @@ function assertCOptionTag(view, offset, label) {
   if (tag !== 0 && tag !== 1) throw new Error(label + " COption tag is invalid");
 }
 
+function parseToken2022ExtensionTlv(data) {
+  const extensionTypes = [];
+  const seen = new Set();
+  let offset = BASE_ACCOUNT_LENGTH + 1;
+  while (offset < data.length) {
+    const remaining = data.length - offset;
+    if (remaining < 4) {
+      if (data.subarray(offset).every(byte => byte === 0)) break;
+      throw new Error("Token-2022 extension TLV header is truncated");
+    }
+    const type = data[offset] | (data[offset + 1] << 8);
+    const length = data[offset + 2] | (data[offset + 3] << 8);
+    if (type === 0 && length === 0) {
+      if (data.subarray(offset).some(byte => byte !== 0)) {
+        throw new Error("Token-2022 extension padding contains nonzero bytes");
+      }
+      break;
+    }
+    if (type === 0 || seen.has(type)) {
+      throw new Error("Token-2022 extension type is invalid or duplicated");
+    }
+    const end = offset + 4 + length;
+    if (end > data.length) {
+      throw new Error("Token-2022 extension value exceeds account data bounds");
+    }
+    seen.add(type);
+    extensionTypes.push(type);
+    offset = end;
+  }
+  return Object.freeze(extensionTypes);
+}
+
 /**
  * Decodes only the common SPL Token account base layout (165 bytes).
  * Token-2022 extension payloads are detected but deliberately not interpreted.
@@ -87,6 +119,7 @@ export function decodeSplTokenVaultAccount({
     throw new Error("Classic SPL Token account data must be exactly 165 bytes");
   }
   const extensionsPresent = data.length > BASE_ACCOUNT_LENGTH;
+  let extensionTypes = Object.freeze([]);
   if (accountOwnerProgramId === TOKEN_2022_PROGRAM_ID && extensionsPresent) {
     if (data[BASE_ACCOUNT_LENGTH] !== 2) {
       throw new Error("Token-2022 extended account is missing the Account type marker");
@@ -94,6 +127,7 @@ export function decodeSplTokenVaultAccount({
     if (data.length < BASE_ACCOUNT_LENGTH + 5) {
       throw new Error("Token-2022 extension TLV header is truncated");
     }
+    extensionTypes = parseToken2022ExtensionTlv(data);
   }
 
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -125,6 +159,8 @@ export function decodeSplTokenVaultAccount({
     state: "initialized",
     dataLength: data.length,
     extensionsPresent,
+    extensionStructureParsed: true,
+    extensionTypes,
     extensionsParsed: false,
     transferFeeVerified: false,
     transferHookVerified: false,
