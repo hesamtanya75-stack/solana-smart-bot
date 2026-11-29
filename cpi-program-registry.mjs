@@ -116,6 +116,7 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
   const descriptors = Object.getOwnPropertyDescriptors(entry);
   const allowedFields = new Set([
     ...REQUIRED_STRING_FIELDS,
+    "programDataAddress",
     "deploymentSlot",
     "observedAtSlot",
     "upgradeAuthority",
