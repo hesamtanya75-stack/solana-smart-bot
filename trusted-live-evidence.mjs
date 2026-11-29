@@ -241,6 +241,199 @@ export function validateJupiterBuildResponse(build, expected = {}) {
   });
 }
 
+
+const JUPITER_V6_ROUTE_DISCRIMINATORS = Object.freeze({
+  route: "e517cb977ae3ad2a",
+  sharedAccountsRoute: "c1209b3341d69c81"
+});
+const JUPITER_V6_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const JUPITER_V6_TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const JUPITER_V6_SYSTEM_PROGRAM = "11111111111111111111111111111111";
+
+function readV6U8(bytes, cursor) {
+  if (cursor.offset >= bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  return bytes[cursor.offset++];
+}
+function readV6U16(bytes, cursor) {
+  if (cursor.offset + 2 > bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  const value = bytes[cursor.offset] | (bytes[cursor.offset + 1] << 8);
+  cursor.offset += 2;
+  return value;
+}
+function readV6U32(bytes, cursor) {
+  if (cursor.offset + 4 > bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  const value = bytes[cursor.offset] + bytes[cursor.offset + 1] * 256 +
+    bytes[cursor.offset + 2] * 65536 + bytes[cursor.offset + 3] * 16777216;
+  cursor.offset += 4;
+  return value;
+}
+function readV6U64(bytes, cursor) {
+  if (cursor.offset + 8 > bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  let value = 0n;
+  for (let i = 7; i >= 0; i--) value = (value << 8n) | BigInt(bytes[cursor.offset + i]);
+  cursor.offset += 8;
+  return value;
+}
+function readV6Bool(bytes, cursor) {
+  const value = readV6U8(bytes, cursor);
+  if (value !== 0 && value !== 1) throw new Error("Jupiter V6 route instruction contains an invalid boolean");
+}
+function skipV6SwapVariant(bytes, cursor, variant) {
+  const readSide = () => {
+    const side = readV6U8(bytes, cursor);
+    if (side !== 0 && side !== 1) throw new Error("Jupiter V6 route instruction contains an invalid side enum");
+  };
+  if ([8, 17, 18, 21, 23, 58, 60, 61].includes(variant)) {
+    readV6Bool(bytes, cursor);
+  } else if ([12, 15, 16, 24, 27, 28, 39].includes(variant)) {
+    readSide();
+  } else if (variant === 29) {
+    readV6U64(bytes, cursor); readV6U64(bytes, cursor);
+  } else if (variant === 33 || variant === 41) {
+    readV6U32(bytes, cursor);
+  } else if (variant === 42) {
+    readV6U8(bytes, cursor); readV6Bool(bytes, cursor); readV6Bool(bytes, cursor);
+  } else if (variant === 43) {
+    readV6U8(bytes, cursor); readV6U8(bytes, cursor);
+    readV6U32(bytes, cursor); readV6U32(bytes, cursor);
+  } else if (variant === 44 || variant === 45) {
+    readV6U8(bytes, cursor); readV6U32(bytes, cursor);
+  } else if (variant === 47) {
+    readV6Bool(bytes, cursor);
+    const option = readV6U8(bytes, cursor);
+    if (option > 1) throw new Error("Jupiter V6 route instruction has invalid remaining-account option");
+    if (option === 1) {
+      const count = readV6U32(bytes, cursor);
+      if (count > 64) throw new Error("Jupiter V6 route instruction has too many remaining-account slices");
+      for (let i = 0; i < count; i++) {
+        const accountType = readV6U8(bytes, cursor);
+        const length = readV6U8(bytes, cursor);
+        if (accountType > 1 || length === 0) {
+          throw new Error("Jupiter V6 route instruction has malformed remaining-account slice");
+        }
+      }
+    }
+  } else if (![0,1,2,3,4,5,6,7,9,10,11,13,14,19,20,22,25,26,30,31,32,34,35,36,37,38,40,46,48,49,50,51,52,53,54,55,56,57,59].includes(variant)) {
+    throw new Error("Jupiter V6 route instruction uses an unknown swap enum variant");
+  }
+}
+function assertV6AccountMeta(meta, name, { signer = false, writable = false, pubkey } = {}) {
+  if (!meta || meta.isSigner !== signer || meta.isWritable !== writable ||
+      (pubkey && meta.pubkey !== pubkey)) {
+    throw new Error("Jupiter V6 route account role mismatch: " + name);
+  }
+}
+function validateJupiterV6RouteAccounts(instruction, name, expected) {
+  const accounts = instruction.accounts;
+  if (name === "route") {
+    if (accounts.length !== 7) throw new Error("Jupiter V6 route account count is unsupported");
+    if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(accounts[0].pubkey)) {
+      throw new Error("Jupiter V6 route token program is unsupported");
+    }
+    assertV6AccountMeta(accounts[0], "tokenProgram");
+    assertV6AccountMeta(accounts[1], "userTransferAuthority", { signer: true, pubkey: expected.taker });
+    assertV6AccountMeta(accounts[2], "userSourceTokenAccount", { writable: true });
+    assertV6AccountMeta(accounts[3], "userDestinationTokenAccount", { writable: true });
+    assertV6AccountMeta(accounts[4], "destinationTokenAccount", { writable: true });
+    assertV6AccountMeta(accounts[5], "destinationMint", { pubkey: expected.outputMint });
+    assertV6AccountMeta(accounts[6], "platformFeeAccount", { writable: true });
+    if (accounts[2].pubkey === accounts[3].pubkey) {
+      throw new Error("Jupiter V6 route source and destination token accounts alias");
+    }
+    return Object.freeze({
+      transferAuthority: accounts[1].pubkey,
+      sourceTokenAccount: accounts[2].pubkey,
+      destinationTokenAccount: accounts[3].pubkey,
+      destinationMint: accounts[5].pubkey
+    });
+  }
+  if (accounts.length !== 11) throw new Error("Jupiter V6 shared route account count is unsupported");
+  if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(accounts[0].pubkey)) {
+    throw new Error("Jupiter V6 shared route token program is unsupported");
+  }
+  assertV6AccountMeta(accounts[0], "tokenProgram");
+  assertV6AccountMeta(accounts[1], "programAuthority");
+  assertV6AccountMeta(accounts[2], "userTransferAuthority", { signer: true, pubkey: expected.taker });
+  for (const [index, name] of [[3,"sourceTokenAccount"],[4,"programSourceTokenAccount"],
+    [5,"programDestinationTokenAccount"],[6,"destinationTokenAccount"],[9,"platformFeeAccount"]]) {
+    assertV6AccountMeta(accounts[index], name, { writable: true });
+  }
+  assertV6AccountMeta(accounts[7], "sourceMint", { pubkey: expected.inputMint });
+  assertV6AccountMeta(accounts[8], "destinationMint", { pubkey: expected.outputMint });
+  if (![JUPITER_V6_TOKEN_2022_PROGRAM, JUPITER_V6_SYSTEM_PROGRAM].includes(accounts[10].pubkey)) {
+    throw new Error("Jupiter V6 shared route Token-2022 program slot is unsupported");
+  }
+  assertV6AccountMeta(accounts[10], "token2022Program");
+  if (new Set([accounts[3].pubkey, accounts[4].pubkey, accounts[5].pubkey, accounts[6].pubkey]).size !== 4) {
+    throw new Error("Jupiter V6 shared route token accounts alias");
+  }
+  return Object.freeze({
+    transferAuthority: accounts[2].pubkey,
+    sourceTokenAccount: accounts[3].pubkey,
+    destinationTokenAccount: accounts[6].pubkey,
+    sourceMint: accounts[7].pubkey,
+    destinationMint: accounts[8].pubkey
+  });
+}
+
+/**
+ * Decodes only Jupiter V6 exact-in route / sharedAccountsRoute instructions
+ * using the version-pinned public IDL. CPI programs and route execution are
+ * not verified by this decoder.
+ */
+export function decodeJupiterV6ExactInInstruction(instruction, expected = {}) {
+  if (!instruction || instruction.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" ||
+      typeof instruction.data !== "string" ||
+      !Array.isArray(instruction.accounts)) {
+    throw new Error("Jupiter V6 swap instruction is missing or has an unexpected program");
+  }
+  const bytes = Uint8Array.from(atob(instruction.data), char => char.charCodeAt(0));
+  if (bytes.length < 8) throw new Error("Jupiter V6 route instruction discriminator is truncated");
+  const discriminator = Array.from(bytes.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+  const name = Object.keys(JUPITER_V6_ROUTE_DISCRIMINATORS)
+    .find(key => JUPITER_V6_ROUTE_DISCRIMINATORS[key] === discriminator);
+  if (!name) throw new Error("Jupiter V6 swap instruction is not an allowed exact-in route variant");
+  const cursor = { offset: 8 };
+  if (name === "sharedAccountsRoute") readV6U8(bytes, cursor); // authority PDA seed
+  const routeCount = readV6U32(bytes, cursor);
+  if (routeCount !== 1) {
+    throw new Error("Jupiter V6 route decoder currently permits exactly one top-level swap step");
+  }
+  const swapVariant = readV6U8(bytes, cursor);
+  skipV6SwapVariant(bytes, cursor, swapVariant);
+  const percent = readV6U8(bytes, cursor);
+  const inputIndex = readV6U8(bytes, cursor);
+  const outputIndex = readV6U8(bytes, cursor);
+  if (percent !== 100 || inputIndex !== 0 || outputIndex !== 1) {
+    throw new Error("Jupiter V6 route topology is outside the supported single-hop policy");
+  }
+  const inAmount = readV6U64(bytes, cursor);
+  const quotedOutAmount = readV6U64(bytes, cursor);
+  const slippageBps = readV6U16(bytes, cursor);
+  const platformFeeBps = readV6U8(bytes, cursor);
+  if (cursor.offset !== bytes.length || platformFeeBps !== 0) {
+    throw new Error("Jupiter V6 route instruction has trailing data or unsupported platform fees");
+  }
+  if ((expected.amount != null && inAmount !== BigInt(expected.amount)) ||
+      (expected.outAmount != null && quotedOutAmount !== BigInt(expected.outAmount)) ||
+      (expected.slippageBps != null && slippageBps !== expected.slippageBps)) {
+    throw new Error("Jupiter V6 route instruction amounts or slippage do not match the validated quote");
+  }
+  const accountEvidence = validateJupiterV6RouteAccounts(instruction, name, expected);
+  return Object.freeze({
+    instructionName: name,
+    swapVariant,
+    routePlan: Object.freeze([{ swapVariant, percent, inputIndex, outputIndex }]),
+    inAmount: inAmount.toString(),
+    quotedOutAmount: quotedOutAmount.toString(),
+    slippageBps,
+    platformFeeBps,
+    ...accountEvidence,
+    semanticInstructionVerification: false,
+    cpiVerification: false
+  });
+}
+
 function readShortVector(bytes, offset) {
   let value = 0, shift = 0, cursor = offset;
   for (let i = 0; i < 3; i++) {
