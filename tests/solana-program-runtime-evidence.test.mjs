@@ -85,3 +85,20 @@ test("finalized program evidence rejects older ProgramData snapshot", async () =
       : { context: { slot: 11 }, value: [account(UPGRADEABLE, [...u32(3), ...u64(10), 0, 9], false)] };
   }, { cryptoImpl: webcrypto }), /older than/);
 });
+
+test("reports an observed upgrade authority as unpinned until an expected authority is independently supplied", async () => {
+  const programBytes = [...u32(2), ...new Uint8Array(32).fill(1)];
+  const authorityBytes = new Uint8Array(32).fill(2);
+  const dataBytes = [
+    ...u32(3), ...u64(10), 1, ...authorityBytes, ...new Uint8Array([4, 5, 6])
+  ];
+  const result = await fetchFinalizedExecutableProgramEvidence([PROGRAM], async (method, params) =>
+    params[0][0] === PROGRAM
+      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, programBytes, true)] }
+      : { context: { slot: 12 }, value: [account(UPGRADEABLE, dataBytes, false)] },
+  { cryptoImpl: webcrypto });
+  assert.equal(typeof result.programs[0].upgradeAuthority, "string");
+  assert.equal(result.programs[0].upgradeAuthorityPolicy, "upgrade-authority-present-unpinned");
+  assert.equal(result.approved, false);
+  assert.equal(result.dexProgramIdentityVerified, false);
+});
