@@ -213,12 +213,12 @@ export async function fetchFinalizedExecutableProgramEvidence(
         throw new Error("Upgradeable program ProgramData address does not match its canonical loader PDA");
       }
       programDataAddresses.push(address);
-      records.push({ programId: requestedProgramIds[i], loaderOwner: account.owner, programDataAddress: address });
+      records.push({ programId: requestedProgramIds[i], loaderOwner: account.owner, programDataAddress: address, programDataAddressPdaVerified: true, programDataAddressBump: expectedProgramData.bump });
     } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(account.owner)) {
       const deployedBinarySha256 = await sha256Hex(programBytes, cryptoImpl);
       records.push({
         programId: requestedProgramIds[i], loaderOwner: account.owner,
-        programDataAddress: null, deploymentSlot: null,
+        programDataAddress: null, programDataAddressPdaVerified: null, programDataAddressBump: null, deploymentSlot: null,
         observedAtSlot: programSnapshot.context.slot,
         deployedBinarySha256, upgradeAuthority: null,
         upgradeAuthorityPolicy: "immutable-only"
