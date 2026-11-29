@@ -55,6 +55,8 @@ test("finalized program evidence hashes upgradeable ProgramData and reports auth
   assert.equal(calls[0].params[1].commitment, "finalized");
   assert.equal(result.status, "finalized-executable-program-bytes-hashed-unverified");
   assert.equal(result.programs[0].deploymentSlot, 10);
+  assert.equal(result.programs[0].programDataAddressPdaVerified, true);
+  assert.equal(result.programs[0].programDataAddressBump, (await deriveUpgradeableProgramDataAddress(PROGRAM, { cryptoImpl: webcrypto })).bump);
   assert.equal(result.programs[0].upgradeAuthority, null);
   assert.match(result.programs[0].deployedBinarySha256, /^[a-f0-9]{64}$/);
   assert.equal(result.rpcProvenanceAuthenticated, false);
@@ -68,6 +70,7 @@ test("non-upgradeable loader reports observation slot without fabricating a depl
     value: [account(LEGACY_LOADER, [1, 2, 3, 4], true)]
   }), { cryptoImpl: webcrypto });
   assert.equal(result.programs[0].deploymentSlot, null);
+  assert.equal(result.programs[0].programDataAddressPdaVerified, null);
   assert.equal(result.programs[0].observedAtSlot, 42);
   assert.match(result.programs[0].deployedBinarySha256, /^[a-f0-9]{64}$/);
   assert.equal(result.programs[0].upgradeAuthorityPolicy, "immutable-only");
