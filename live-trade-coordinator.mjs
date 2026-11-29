@@ -111,8 +111,10 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
       fields.some(field => !Object.prototype.hasOwnProperty.call(costs, field))) {
     throw new Error("Trusted all-in transaction cost evidence is missing; reservation blocked");
   }
-  const priceText = String(costs.computeUnitPriceMicroLamports);
-  if (!/^\d{1,20}$/.test(priceText) ||
+  const priceText = costs.computeUnitPriceMicroLamports;
+  if (typeof priceText !== "string" ||
+      !/^(?:0|[1-9]\d{0,19})$/.test(priceText) ||
+      BigInt(priceText) > 18446744073709551615n ||
       !Number.isSafeInteger(costs.computeUnitLimit) || costs.computeUnitLimit < 1 ||
       costs.computeUnitLimit > 1_400_000) {
     throw new Error("Trusted compute budget evidence is invalid");
