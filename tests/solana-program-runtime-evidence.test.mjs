@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { fetchFinalizedExecutableProgramEvidence } from "../solana-program-runtime-evidence.mjs";
+
+const UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
+const PROGRAM = "11111111111111111111111111111111";
+const PROGRAM_DATA = "SysvarRent111111111111111111111111111111111";
+const OWNER = "Vote111111111111111111111111111111111111111";
+
+function b64(bytes) {
+  return btoa(String.fromCharCode(...bytes));
+}
+function u32(value) {
+  return [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, (value >>> 24) & 255];
+}
+function u64(value) {
+  let n = BigInt(value), out = [];
+  for (let i = 0; i < 8; i++) { out.push(Number(n & 255n)); n >>= 8n; }
+  return out;
+}
+function account(owner, bytes, executable) {
+  return { owner, lamports: 1, executable, data: [b64(bytes), "base64"] };
+}
+
+test("finalized program evidence hashes upgradeable ProgramData and reports authority without approval", async () => {
+  const programBytes = [...u32(2), ...new Uint8Array(32).fill(1)];
+  const dataBytes = [...u32(3), ...u64(10), 0, ...new Uint8Array([9, 8, 7])];
+  const calls = [];
+  const result = await fetchFinalizedExecutableProgramEvidence([PROGRAM], async (method, params) => {
+    calls.push({ method, params });
+    return calls.length === 1
+      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, programBytes, true)] }
+      : { context: { slot: 12 }, value: [account(UPGRADEABLE, dataBytes, false)] };
+  }, { cryptoImpl: webcrypto });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].params[1].commitment, "finalized");
+  assert.equal(result.status, "finalized-executable-program-bytes-hashed-unverified");
+  assert.equal(result.programs[0].deploymentSlot, 10);
+  assert.equal(result.programs[0].upgradeAuthority, null);
+  assert.match(result.programs[0].deployedBinarySha256, /^[a-f0-9]{64}$/);
+  assert.equal(result.rpcProvenanceAuthenticated, false);
+  assert.equal(result.approved, false);
+  assert.equal(result.cpiVerification, false);
+});
+
+test("finalized program evidence rejects writable or non-executable program accounts", async () => {
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
+    context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], false)]
+  }), { cryptoImpl: webcrypto }), /metadata or owner is invalid/);
+});
+
+test("finalized program evidence rejects malformed ProgramData state and unsupported loader", async () => {
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
+    context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)]
+  }), { cryptoImpl: webcrypto }), /ProgramData snapshot/);
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
+    context: { slot: 2 }, value: [account(OWNER, [1, 2, 3], true)]
+  }), { cryptoImpl: webcrypto }), /unsupported loader/);
+});
+
+test("finalized program evidence rejects older ProgramData snapshot", async () => {
+  let calls = 0;
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
+    calls++;
+    return calls === 1
+      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)] }
+      : { context: { slot: 11 }, value: [account(UPGRADEABLE, [...u32(3), ...u64(10), 0, 9], false)] };
+  }, { cryptoImpl: webcrypto }), /older than/);
+});
