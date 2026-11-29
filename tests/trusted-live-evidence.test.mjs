@@ -1889,6 +1889,25 @@ test("Jupiter V6 route decoder matches every pinned swap enum payload layout", (
   ), /unknown swap enum variant/);
 });
 
+test("Jupiter V6 parameterized swap variants reject malformed enum payloads", () => {
+  const invalidPayloads = [
+    [8, [2]], [17, [2]], [18, [2]], [21, [2]], [23, [2]],
+    [58, [2]], [60, [2]], [61, [2]],
+    [12, [2]], [15, [2]], [16, [2]], [24, [2]], [27, [2]], [28, [2]], [39, [2]],
+    [42, [0, 2, 0]], [42, [0, 1, 2]],
+    [47, [2, 0]], [47, [1, 2]],
+    [47, [1, 1, 65, 0, 0, 0]],
+    [47, [1, 1, 1, 0, 0, 0, 0, 0]],
+    [47, [1, 1, 1, 2, 1]],
+    [47, [1, 1, 1, 0, 0]]
+  ];
+  for (const [swapVariant, variantData] of invalidPayloads) {
+    assert.throws(() => decodeJupiterV6ExactInInstruction(
+      makeV6RouteInstruction({ swapVariant, variantData }), v6Expected
+    ), `variant ${swapVariant} must reject malformed payload ${variantData}`);
+  }
+});
+
 test("Jupiter V6 exact-in route decoder checks discriminator, amounts, topology and signer roles", () => {
   const decoded = decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), v6Expected);
   assert.throws(() => decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), {}),
