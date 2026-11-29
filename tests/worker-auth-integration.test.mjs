@@ -572,65 +572,57 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     assert.equal(state.balance, 90);
     assert.equal(state.deferredMints.length, 10);
     assert.equal(state.scannedMints.length, 2);
+
+    // Keep these global VM mocks inside this test: the worker VM is shared by
+    // this file, so separate top-level tests would race while replacing them.
+    const scanGetDexJson = workerContext.getDexJson;
+    const scanInspectMint = workerContext.inspectMint;
+    const failureCases = [
+      { message: "HTTP 429", failureClass: "provider-transient", status: "deferred", minimumDelay: 5 * 60 * 1000 },
+      { message: "Holder data unavailable", failureClass: "evidence-unavailable", status: "deferred", minimumDelay: 5 * 60 * 1000 },
+      { message: "Unexpected parser invariant violation", failureClass: "unexpected-inspection-error", status: "blocked-error", minimumDelay: 15 * 60 * 1000 }
+    ];
+    for (const scenario of failureCases) {
+      const failureEnvironment = makeEnvironment();
+      const failureEnabled = await failureEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
+      }));
+      assert.equal(failureEnabled.status, 200);
+      let inspectCalls = 0;
+      workerContext.getDexJson = async url => {
+        assert.match(url, /token-profiles\\/latest\\/v1$/);
+        return [{ chainId: "solana", tokenAddress: mints[0] }];
+      };
+      workerContext.inspectMint = async () => {
+        inspectCalls++;
+        throw new Error(scenario.message);
+      };
+      let failurePending;
+      worker.scheduled({}, failureEnvironment.env, { waitUntil: promise => { failurePending = promise; } });
+      assert.ok(failurePending);
+      await failurePending;
+      const failureStateResponse = await failureEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation: "get" })
+      }));
+      const failureState = (await failureStateResponse.json()).state;
+      assert.equal(inspectCalls, 1);
+      assert.equal(failureState.trades.length, 0);
+      assert.equal(failureState.scannedMints.length, 0);
+      assert.equal(failureState.deferredMints.length, 1);
+      assert.equal(failureState.deferredMints[0].failureClass, scenario.failureClass);
+      assert.equal(failureState.deferredMints[0].attempts, 1);
+      assert.ok(failureState.deferredMints[0].retryAt >= Date.now() + scenario.minimumDelay - 1000);
+      assert.equal(failureState.lastScanReport[0].status, scenario.status);
+      workerContext.getDexJson = scanGetDexJson;
+      workerContext.inspectMint = scanInspectMint;
+    }
   } finally {
     workerContext.getDexJson = originalGetDexJson;
     workerContext.inspectMint = originalInspectMint;
   }
 });
 
-
-test("scheduled scan classifies evidence and unexpected failures and persists bounded retry metadata", async () => {
-  const cases = [
-    { message: "HTTP 429", failureClass: "provider-transient", status: "deferred", minimumDelay: 5 * 60 * 1000 },
-    { message: "Holder data unavailable", failureClass: "evidence-unavailable", status: "deferred", minimumDelay: 5 * 60 * 1000 },
-    { message: "Unexpected parser invariant violation", failureClass: "unexpected-inspection-error", status: "blocked-error", minimumDelay: 15 * 60 * 1000 }
-  ];
-  const mint = "11111111111111111111111111111112";
-  for (const scenario of cases) {
-    const { env, paperState } = makeEnvironment();
-    const enabled = await paperState.fetch(new Request("https://paper-state.internal/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
-    }));
-    assert.equal(enabled.status, 200);
-
-    const originalGetDexJson = workerContext.getDexJson;
-    const originalInspectMint = workerContext.inspectMint;
-    let inspectCalls = 0;
-    workerContext.getDexJson = async url => {
-      assert.match(url, /token-profiles\/latest\/v1$/);
-      return [{ chainId: "solana", tokenAddress: mint }];
-    };
-    workerContext.inspectMint = async () => {
-      inspectCalls++;
-      throw new Error(scenario.message);
-    };
-
-    try {
-      let pending;
-      worker.scheduled({}, env, { waitUntil: promise => { pending = promise; } });
-      assert.ok(pending);
-      await pending;
-
-      const stateResponse = await paperState.fetch(new Request("https://paper-state.internal/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ operation: "get" })
-      }));
-      const state = (await stateResponse.json()).state;
-      assert.equal(state.trades.length, 0, scenario.failureClass + " must never paper-buy");
-      assert.equal(state.scannedMints.length, 0, scenario.failureClass + " must not mark incomplete inspection scanned");
-      assert.equal(state.deferredMints.length, 1);
-      assert.equal(state.deferredMints[0].failureClass, scenario.failureClass);
-      assert.equal(state.deferredMints[0].attempts, 1);
-      assert.ok(state.deferredMints[0].retryAt >= Date.now() + scenario.minimumDelay - 1000);
-      assert.equal(state.lastScanReport[0].status, scenario.status);
-
-      assert.equal(inspectCalls, 1, scenario.failureClass + " inspect calls: " + inspectCalls);
-    } finally {
-      workerContext.getDexJson = originalGetDexJson;
-      workerContext.inspectMint = originalInspectMint;
-    }
-  }
-});
