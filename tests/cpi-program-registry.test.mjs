@@ -147,10 +147,28 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   assert.equal(inheritedResult.accepted, false);
   assert.ok(inheritedResult.reasons.includes("programId is missing or invalid"));
 
+  let getterExecuted = false;
   const accessor = validEvidence();
   Object.defineProperty(accessor, "deployedBinarySha256", {
     enumerable: true,
-    get() { throw new Error("untrusted getter executed"); }
+    get() {
+      getterExecuted = true;
+      throw new Error("untrusted getter executed");
+    }
   });
-  assert.throws(() => evaluateCpiProgramRegistryEvidence(accessor), /untrusted getter executed/);
+  const accessorResult = evaluateCpiProgramRegistryEvidence(accessor);
+  assert.equal(getterExecuted, false, "validation must not invoke untrusted accessors");
+  assert.equal(accessorResult.accepted, false);
+  assert.equal(accessorResult.approved, false);
+  assert.ok(accessorResult.reasons.includes(
+    "accessor property is not allowed: deployedBinarySha256"
+  ));
+
+  const customPrototype = Object.assign(Object.create({}), validEvidence());
+  const customPrototypeResult = evaluateCpiProgramRegistryEvidence(customPrototype);
+  assert.equal(customPrototypeResult.accepted, false);
+  assert.equal(customPrototypeResult.approved, false);
+  assert.ok(customPrototypeResult.reasons.includes(
+    "registry entry must have a plain object prototype"
+  ));
 });
