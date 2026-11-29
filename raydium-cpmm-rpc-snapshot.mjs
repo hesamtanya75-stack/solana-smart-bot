@@ -38,6 +38,30 @@ function plainRecord(value, label, allowedKeys, requiredKeys) {
   return output;
 }
 
+function readBase64Tuple(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
+    throw new Error("Solana account data must be a standard base64 tuple array");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => key !== "0" && key !== "1" && key !== "length") ||
+      !Object.hasOwn(descriptors, "0") || !Object.hasOwn(descriptors, "1")) {
+    throw new Error("Solana account data must be a dense two-element base64 tuple");
+  }
+  const length = descriptors.length;
+  const encoded = descriptors["0"];
+  const encoding = descriptors["1"];
+  if (!Object.hasOwn(length, "value") || length.value !== 2 ||
+      !Object.hasOwn(encoded, "value") || encoded.enumerable !== true ||
+      !Object.hasOwn(encoding, "value") || encoding.enumerable !== true) {
+    throw new Error("Solana account data tuple cannot contain accessors, holes, or hidden fields");
+  }
+  if (typeof encoded.value !== "string" || encoding.value !== "base64") {
+    throw new Error("Solana account data must be a base64 tuple [data, encoding]");
+  }
+  return encoded.value;
+}
+
 function normalizeAccountInfo(cluster, rawResponse, expectedOwner = RAYDIUM_CPMM_PROGRAM_IDS[cluster]) {
   const response = plainRecord(
     rawResponse,
