@@ -586,7 +586,7 @@ test("Worker migration rejects blank scanned mint entries without changing the p
       scannedMints: [mint]
     }, env, token);
     assert.equal(rejected.status, 400);
-    assert.match((await rejected.json()).error, /Invalid state/);
+    assert.match((await rejected.json()).error, /Invalid migration scanned mints/);
   }
 
   const unchanged = await (await get("/api/state", env, token)).json();
