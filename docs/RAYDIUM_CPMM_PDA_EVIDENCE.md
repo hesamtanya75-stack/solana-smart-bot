@@ -134,3 +134,29 @@ vault/mint snapshots.
 Tests cover missing accounts, wrong owner/cluster, invalid slots, executable
 accounts, malformed base64 tuple, unsafe balances, unknown fields, and
 accessors without invoking getters.
+
+
+## Pool + vault snapshot consistency gate
+
+`raydium-cpmm-pool-vault-snapshot.mjs` composes the reviewed
+PoolState decoder, PDA derivation helper, RPC envelope normalizers, and SPL
+Token vault base-layout decoder. It requires caller-supplied PoolState,
+token-0 vault, and token-1 vault responses; validates the explicit cluster and
+caller-declared finalized commitment; checks each account owner against the
+program ID in PoolState; requires all three RPC context slots to match; derives
+the mandatory vault PDAs and authority; and checks each vault's mint,
+authority, initialized state, and atomic amount.
+
+This remains a **read-only consistency check**, not a trust or approval gate:
+- No RPC requests are performed by this module.
+- Same context slot does not prove the request commitment or provider identity.
+- Token-2022 extension framing may be recognized by the base decoder, but
+  extension semantics such as transfer fees/hooks are not approved here.
+- Mint account data, LP mint account data, observation account data, and the
+  signer transaction for a non-deterministic pool address are not yet verified.
+- All approval, CPI, and semantic-instruction flags remain false.
+
+The test suite rejects mismatched context slots, wrong vault token-program
+owners, incomplete inputs, and non-finalized request declarations. A full
+positive fixture still requires independently sourced account bytes and PDA
+vectors for a real pool; fabricated fixtures must not be used as live evidence.
