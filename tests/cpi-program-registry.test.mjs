@@ -63,7 +63,9 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     const legacy = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: "not-applicable",
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 456,
       upgradeAuthorityPolicy: "immutable-only",
       upgradeAuthority: null
     });
@@ -73,14 +75,18 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     const legacyWithProgramData = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: keyA
+      programDataAddress: keyA,
+      deploymentSlot: 123,
+      observedAtSlot: 456
     });
     assert.equal(legacyWithProgramData.accepted, false, loaderOwner);
 
     const legacyWithPinnedAuthority = evaluateCpiProgramRegistryEvidence({
       ...validEvidence(),
       loaderOwner,
-      programDataAddress: "not-applicable",
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 456,
       upgradeAuthorityPolicy: "pinned-authority",
       upgradeAuthority: keyB
     });
@@ -93,6 +99,24 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
   });
   assert.equal(unknownLoader.accepted, false);
   assert.ok(unknownLoader.reasons.includes("loaderOwner is not a supported BPF loader"));
+});
+
+test("accepts the exact legacy-loader runtime evidence shape without inventing ProgramData or deployment slots", () => {
+  for (const loaderOwner of [legacyLoaderV1, legacyLoaderV2]) {
+    const result = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      loaderOwner,
+      programDataAddress: null,
+      deploymentSlot: null,
+      observedAtSlot: 789,
+      upgradeAuthority: null,
+      upgradeAuthorityPolicy: "immutable-only"
+    });
+    assert.equal(result.evidenceComplete, true, loaderOwner);
+    assert.equal(result.approved, false);
+    assert.equal(result.cpiVerification, false);
+    assert.equal(result.semanticInstructionVerification, false);
+  }
 });
 
 test("upgradeable ProgramData address cannot alias the program address", () => {
