@@ -76,7 +76,7 @@ function normalizeAccountInfo(cluster, rawResponse) {
   }
   if (!Array.isArray(account.data) || account.data.length !== 2 ||
       typeof account.data[0] !== "string" || account.data[1] !== "base64") {
-    throw new Error("Solana account data must be a [base64, base64] tuple");
+    throw new Error("Solana account data must be a base64 tuple [data, encoding]");
   }
 
   return Object.freeze({
