@@ -38,7 +38,7 @@ function encodeBase58(bytes) {
   return "1".repeat(zeroes) + encoded;
 }
 
-async function fixture({ mint = MINT, owner = PROGRAM_ID, mutateData, addressOverride } = {}) {
+async function fixture({ mint = MINT, owner = PROGRAM_ID, mintOwner = TOKEN_2022_PROGRAM_ID, mutateData, addressOverride } = {}) {
   const mintBytes = decodeBase58(mint);
   const pda = await findSolanaProgramAddress([text("support_mint"), mintBytes], PROGRAM_ID);
   const data = new Uint8Array(105);
@@ -47,14 +47,16 @@ async function fixture({ mint = MINT, owner = PROGRAM_ID, mutateData, addressOve
   data.set(mintBytes, 9);
   mutateData?.(data);
   const supportMintAssociatedAddress = addressOverride ?? pda.address;
+  const mintData = new Uint8Array(166);
+  mintData[45] = 1;
+  mintData[165] = 1;
   return {
     input: {
       cluster: CLUSTER,
       requestedCommitment: "finalized",
       mintAddress: mint,
-      mintOwnerProgramId: TOKEN_2022_PROGRAM_ID,
       supportMintAssociatedAddress,
-      response: {
+      mintAccountResponse: {\n        jsonrpc: "2.0",\n        id: 2,\n        result: {\n          context: { slot: 123456 },\n          value: {\n            lamports: 1_000_000,\n            owner: mintOwner,\n            data: [Buffer.from(mintData).toString("base64"), "base64"],\n            executable: false,\n            rentEpoch: 0\n          }\n        }\n      },\n      response: {
         jsonrpc: "2.0",
         id: 1,
         result: {
@@ -125,14 +127,22 @@ test("rejects nonzero reserved padding and incorrect account length", async () =
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(short.input), /invalid exact length/);
 });
 
-test("rejects mints not owned by Token-2022", async () => {
-  const { input } = await fixture();
+test("rejects mint accounts not owned by Token-2022", async () => {
+  const { input } = await fixture({
+    mintOwner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+  });
   await assert.rejects(
-    verifyRaydiumCpmmSupportMintAssociated({
-      ...input,
-      mintOwnerProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-    }),
-    /requires a Token-2022-owned mint/
+    verifyRaydiumCpmmSupportMintAssociated(input),
+    /owner does not match the explicit expected program ID/
+  );
+});
+
+test("requires mint and SupportMintAssociated snapshots from the same context slot", async () => {
+  const { input } = await fixture();
+  input.mintAccountResponse.result.context.slot += 1;
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(input),
+    /must share the same RPC context slot/
   );
 });
 
