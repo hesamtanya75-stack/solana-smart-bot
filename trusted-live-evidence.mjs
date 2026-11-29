@@ -1451,6 +1451,13 @@ export async function verifyFinalizedJupiterSettlement({
   if (meta.preBalances.length !== keyStrings.length || meta.postBalances.length !== keyStrings.length) {
     throw new Error("Finalized transaction native balance arrays do not match the resolved account-key layout");
   }
+  // JSON-RPC lamport balances are represented as JavaScript numbers. Reject
+  // negative, fractional, non-finite, or unsafe integers rather than allowing
+  // precision loss to contaminate any later native-outflow accounting.
+  if (![...meta.preBalances, ...meta.postBalances].every(balance =>
+    Number.isSafeInteger(balance) && balance >= 0)) {
+    throw new Error("Finalized transaction contains an invalid or unsafe native lamport balance");
+  }
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
