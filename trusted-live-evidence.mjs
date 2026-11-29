@@ -1330,7 +1330,6 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   );
   let instructionCount = 0;
   let jupiterRouteGroupCount = 0;
-  let stackHeightComplete = true;
   for (const group of groups) {
     if (!group || !Number.isInteger(group.index) ||
         group.index < 0 || group.index >= topLevel.length ||
@@ -1435,8 +1434,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     instructionCount,
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
-    jupiterRouteGroupCount,
-    stackHeightComplete
+    jupiterRouteGroupCount
   });
 }
 /**
