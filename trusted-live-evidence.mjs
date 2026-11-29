@@ -160,7 +160,7 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
   };
 }
 function exactTokenAmount(value) {
-  if (typeof value === "string" && /^\\d+$/.test(value)) return value;
+  if (typeof value === "string" && /^\d+$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
     return String(value);
   }
