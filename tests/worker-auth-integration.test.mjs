@@ -549,9 +549,12 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     }));
     let state = (await stateResponse.json()).state;
     assert.equal(state.deferredMints.length, 10);
-    assert.equal(state.deferredMints.every(item =>
-      item.retryAt > Date.now() && item.failureClass === "provider-transient" && item.attempts === 1
-    ), true);
+    assert.equal(state.deferredMints.every(item => item.retryAt > Date.now()), true,
+      "retryAt must persist: " + JSON.stringify(state.deferredMints));
+    assert.equal(state.deferredMints.every(item => item.failureClass === "provider-transient"), true,
+      "failureClass must persist: " + JSON.stringify(state.deferredMints));
+    assert.equal(state.deferredMints.every(item => item.attempts === 1), true,
+      "attempt count must persist: " + JSON.stringify(state.deferredMints));
     assert.equal(state.lastScanReport.every(item => item.status === "deferred"), true);
     assert.equal(state.scannedMints.length, 0);
     assert.match(state.lastMessage, /10 deferred for retry/);
@@ -624,7 +627,7 @@ test("scheduled scan classifies evidence and unexpected failures and persists bo
       assert.ok(state.deferredMints[0].retryAt >= Date.now() + scenario.minimumDelay - 1000);
       assert.equal(state.lastScanReport[0].status, scenario.status);
 
-      assert.equal(inspectCalls, 1, "one candidate should be inspected once per cycle");
+      assert.equal(inspectCalls, 1, scenario.failureClass + " inspect calls: " + inspectCalls);
     } finally {
       workerContext.getDexJson = originalGetDexJson;
       workerContext.inspectMint = originalInspectMint;
