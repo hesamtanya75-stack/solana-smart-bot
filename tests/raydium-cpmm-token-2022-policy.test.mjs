@@ -107,6 +107,24 @@ test("does not accept association evidence for a different mint or Token program
   assert.equal(wrongOwner.upstreamAdmissionPath, "unsupported-extension-fail-closed");
 });
 
+test("rejects Proxy extension arrays with forged ownKeys and length descriptors", () => {
+  const extensionTypes = new Proxy([14], {
+    ownKeys() {
+      return ["length"];
+    },
+    getOwnPropertyDescriptor(target, property) {
+      if (property === "length") {
+        return { value: 0, writable: true, enumerable: false, configurable: false };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, property);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
+    /non-Proxy array/
+  );
+});
+
 test("rejects account-only and unknown extension IDs in mint policy input", () => {
   for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 28, 65535, 0]) {
     assert.throws(
