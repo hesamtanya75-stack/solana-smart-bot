@@ -20,6 +20,32 @@ function isCanonicalPublicKey(value) {
   return value.match(/^1*/)[0].length + significantBytes === 32;
 }
 
+function readDenseProgramIds(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
+    throw new Error("Executable program IDs must be a plain dense array");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const length = descriptors.length?.value;
+  if (!Number.isSafeInteger(length) || length < 1 || length > 64) {
+    throw new Error("Executable program ID count is outside the supported bounds");
+  }
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.length !== length + 1 || keys.some(key =>
+    key !== "length" && (typeof key !== "string" ||
+      !/^(?:0|[1-9]\\d*)$/.test(key) || Number(key) >= length))) {
+    throw new Error("Executable program ID array contains unsupported properties");
+  }
+  const snapshot = [];
+  for (let index = 0; index < length; index++) {
+    const descriptor = descriptors[String(index)];
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("Executable program ID array must contain own data entries");
+    }
+    snapshot.push(descriptor.value);
+  }
+  return snapshot;
+}
+
 function encodeBase58(bytes) {
   let value = 0n;
   for (const byte of bytes) value = (value << 8n) | BigInt(byte);
@@ -94,14 +120,15 @@ function validateAccount(account, expectedOwner, label, maxBytes) {
 export async function fetchFinalizedExecutableProgramEvidence(
   programIds, rpc, { cryptoImpl = globalThis.crypto } = {}
 ) {
-  if (!Array.isArray(programIds) || programIds.length < 1 || programIds.length > 64 ||
-      !programIds.every(isCanonicalPublicKey) || new Set(programIds).size !== programIds.length ||
+  const requestedProgramIds = readDenseProgramIds(programIds);
+  if (!requestedProgramIds.every(isCanonicalPublicKey) ||
+      new Set(requestedProgramIds).size !== requestedProgramIds.length ||
       typeof rpc !== "function") {
     throw new Error("Executable program evidence requires unique canonical program IDs and an RPC function");
   }
   const programSnapshot = validateRpcSnapshot(
-    await rpc("getMultipleAccounts", [programIds, { commitment: "finalized", encoding: "base64" }]),
-    programIds.length,
+    await rpc("getMultipleAccounts", [requestedProgramIds, { commitment: "finalized", encoding: "base64" }]),
+    requestedProgramIds.length,
     "program"
   );
   const records = [];
@@ -119,15 +146,15 @@ export async function fetchFinalizedExecutableProgramEvidence(
         throw new Error("Upgradeable program account state header is invalid");
       }
       const address = encodeBase58(programBytes.slice(4, 36));
-      if (!isCanonicalPublicKey(address) || address === programIds[i]) {
+      if (!isCanonicalPublicKey(address) || address === requestedProgramIds[i]) {
         throw new Error("Upgradeable program ProgramData address is invalid");
       }
       programDataAddresses.push(address);
-      records.push({ programId: programIds[i], loaderOwner: account.owner, programDataAddress: address });
+      records.push({ programId: requestedProgramIds[i], loaderOwner: account.owner, programDataAddress: address });
     } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(account.owner)) {
       const deployedBinarySha256 = await sha256Hex(programBytes, cryptoImpl);
       records.push({
-        programId: programIds[i], loaderOwner: account.owner,
+        programId: requestedProgramIds[i], loaderOwner: account.owner,
         programDataAddress: null, deploymentSlot: null,
         observedAtSlot: programSnapshot.context.slot,
         deployedBinarySha256, upgradeAuthority: null,
