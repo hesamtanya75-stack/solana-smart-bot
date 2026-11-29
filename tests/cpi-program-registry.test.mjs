@@ -224,7 +224,8 @@ test("upgradeable evidence requires a pinned canonical authority", () => {
   const valid = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
     upgradeAuthorityPolicy: "pinned-authority",
-    upgradeAuthority: keyB
+    upgradeAuthority: keyB,
+    expectedUpgradeAuthority: keyB
   });
   assert.equal(valid.evidenceComplete, true);
   assert.equal(valid.approved, false);
@@ -392,4 +393,37 @@ test("registry rejects sparse, accessor-backed, and decorated swap variant array
     supportedSwapVariants: new VariantList("Raydium")
   });
   assert.equal(subclassResult.accepted, false);
+});
+
+
+test("pinned upgrade authority requires an independent expected key and exact match", () => {
+  const missingExpected = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB
+  });
+  assert.equal(missingExpected.accepted, false);
+  assert.ok(missingExpected.reasons.includes(
+    "pinned-authority policy requires a separately supplied canonical expectedUpgradeAuthority"
+  ));
+
+  const mismatchedExpected = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB,
+    expectedUpgradeAuthority: "Vote111111111111111111111111111111111111111"
+  });
+  assert.equal(mismatchedExpected.accepted, false);
+  assert.ok(mismatchedExpected.reasons.includes(
+    "observed upgradeAuthority does not match the independently pinned expectedUpgradeAuthority"
+  ));
+
+  const matchingExpected = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    upgradeAuthorityPolicy: "pinned-authority",
+    upgradeAuthority: keyB,
+    expectedUpgradeAuthority: keyB
+  });
+  assert.equal(matchingExpected.evidenceComplete, true);
+  assert.equal(matchingExpected.approved, false);
 });
