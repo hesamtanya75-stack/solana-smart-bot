@@ -199,7 +199,7 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     if (extended) account[165] = 2;
     return Buffer.from(account).toString("base64");
   };
-  const result = await verifyRaydiumCpmmPoolVaultSnapshot({
+  const request = {
     cluster: "mainnet-beta",
     requestedCommitment: "finalized",
     poolStateAddress: poolAddress,
@@ -214,7 +214,38 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     token0MintResponse: mintResponse(700, TOKEN, 6),
     token1MintResponse: mintResponse(700, TOKEN_2022, 8),
     lpMintResponse: mintResponse(700, TOKEN, 9, auth.address)
-  });
+  };
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot({ ...request, token0VaultAddress: mint0 }),
+    /caller-declared vault and mint addresses/
+  );
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot({
+      ...request,
+      token0MintResponse: mintResponse(700, TOKEN, 7)
+    }),
+    /Token-0 mint decimals/
+  );
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot({
+      ...request,
+      lpMintResponse: mintResponse(700, TOKEN, 9)
+    }),
+    /LP mint authority/
+  );
+
+  const mismatchedPoolBytes = Buffer.from(poolData(), "base64");
+  mismatchedPoolBytes.set(new Uint8Array(32).fill(10), 72);
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot({
+      ...request,
+      token0VaultAddress: encodeBase58(new Uint8Array(32).fill(10)),
+      poolStateResponse: rpcResponse(700, programId, mismatchedPoolBytes.toString("base64"))
+    }),
+    /mandatory Raydium vault, LP mint, or observation PDAs/
+  );
+
+  const result = await verifyRaydiumCpmmPoolVaultSnapshot(request);
 
   assert.equal(result.status, "raydium-cpmm-pool-vault-snapshot-consistent-unverified");
   assert.equal(result.sameContextSlot, true);
