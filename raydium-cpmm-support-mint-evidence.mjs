@@ -176,6 +176,9 @@ export async function verifyRaydiumCpmmSupportMintAssociated(input) {
     value.supportMintAssociatedAddress,
     "SupportMintAssociated getAccountInfo request"
   );
+  if (mintRequestId === supportRequestId) {
+    throw new Error("Mint and SupportMintAssociated getAccountInfo request IDs must be unique");
+  }
   assertRpcResponseId(value.mintAccountResponse, mintRequestId, "Mint");
   assertRpcResponseId(value.response, supportRequestId, "SupportMintAssociated");
 
