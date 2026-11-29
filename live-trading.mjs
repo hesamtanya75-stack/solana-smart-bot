@@ -5,6 +5,23 @@
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function isCanonicalPublicKey(value) {
+  if (typeof value !== "string" || !BASE58.test(value)) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let byteLength = 0;
+  while (decoded > 0n) {
+    byteLength++;
+    decoded >>= 8n;
+  }
+  for (let i = 0; i < value.length && value[i] === "1"; i++) byteLength++;
+  return byteLength === 32;
+}
 import { validateAndResolveUnsignedJupiterTransaction } from "./trusted-live-evidence.mjs";
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 
@@ -88,7 +105,7 @@ function normalizeUntrustedRoutePlan(routePlan) {
   if (!Array.isArray(routePlan) || routePlan.length < 1 || routePlan.length > 64) {
     throw new Error("Jupiter route plan is missing or exceeds the supported step limit");
   }
-  const validAddress = value => typeof value === "string" && BASE58.test(value);
+  const validAddress = isCanonicalPublicKey;
   const validAmount = value => typeof value === "string" &&
     /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) > 0n &&
     BigInt(value) <= 18446744073709551615n;
@@ -134,7 +151,7 @@ async function getJupiterOrder({
   if (!policy.enabled) throw new Error(policy.reason || "Live trading is disabled");
   evaluateLiveTradeEligibility({ ...(eligibility || {}), policy, amountLamports });
 
-  if (!BASE58.test(String(inputMint)) || !BASE58.test(String(outputMint))) throw new Error("Invalid token mint");
+  if (!isCanonicalPublicKey(inputMint) || !isCanonicalPublicKey(outputMint)) throw new Error("Invalid token mint");
   if (inputMint === outputMint) throw new Error("Input and output mints must differ");
 
   // Do not set receiver: Jupiter requires it to differ from taker, while this
