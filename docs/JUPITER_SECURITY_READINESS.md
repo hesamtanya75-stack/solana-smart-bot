@@ -196,3 +196,10 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - Regression tests cover executable ALT accounts, invalid lamport metadata, and malformed data tuple length.
 - The ProgramData parser also rejects nonzero reserved authority bytes when the upgrade-authority option is `None`, with a dedicated negative fixture.
 - These are RPC account-input integrity checks only. They do not establish historical ALT state, authenticate DEX binaries, prove pool ownership, or verify CPI semantics. CPI/semantic flags remain false; no DEX registry entry is approved, and signing/submission remain disabled.
+
+
+### Bounded finalized native-fee evidence — PR #83 follow-up
+
+- The finalized settlement verifier now exposes the exact RPC-reported base transaction fee and the signed native lamport balance delta for the pinned fee payer, using integer-safe balance inputs. It also reports the fee-payer delta after adding back the base fee; this is a diagnostic decomposition, not an attribution of rent, priority fees, tips, or swap value flows.
+- The verifier explicitly returns `nativeCostReconciliationComplete: false` and `allInCostsVerified: false`. It does not infer priority fees, rent, tips, or total native outflow from the fee-payer balance delta.
+- Regression tests assert the base fee and signed delta values and ensure the incomplete-reconciliation flags remain false. The coordinator's existing all-in cost and semantic-CPI gates remain closed; this evidence does not authorize settlement, signing, submission, or trading.
