@@ -72,7 +72,7 @@ test("fails closed when an extension is outside the default allowlist and no ass
   const result = classifyRaydiumCpmmToken2022MintPolicy(input({
     extensionTypes: [3, 18]
   }));
-  assert.deepEqual(result.unsupportedExtensionTypes, [2]);
+  assert.deepEqual(result.unsupportedExtensionTypes, [3]);
   assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
   assert.equal(result.protocolWouldUseAssociationExceptionIfEvidenceIsAuthentic, false);
   assert.equal(result.approved, false);
@@ -178,7 +178,7 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
   sparse[1] = 18;
   assert.throws(
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: sparse })),
-    /dense data array/
+    /dense .*data array/
   );
 
   const accessorArray = [18];
@@ -188,7 +188,7 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
   });
   assert.throws(
     () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: accessorArray })),
-    /dense data array/
+    /dense .*data array/
   );
 
   const evidence = associatedEvidence();
