@@ -128,7 +128,7 @@ test("combines independent blockers and rejects invalid extension IDs", () => {
 
 
 test("fails closed for known mint extensions without an explicitly reviewed Raydium transfer treatment", () => {
-  for (const extensionType of [3, 4, 12, 16, 20, 21, 22, 23, 24, 28]) {
+  for (const extensionType of [3, 4, 12, 16, 20, 21, 22, 23, 24]) {
     const result = classifyRaydiumCpmmToken2022TransferPath(input({
       extensionTypes: [extensionType]
     }));
@@ -136,6 +136,10 @@ test("fails closed for known mint extensions without an explicitly reviewed Rayd
     assert.ok(result.blockers.includes(`unsupported-transfer-extension-${extensionType}`));
     assert.equal(result.approved, false);
   }
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [28] })),
+    /unknown or invalid for Mint data/
+  );
 });
 
 test("classifies classic SPL Token separately and rejects unsupported programs", () => {
