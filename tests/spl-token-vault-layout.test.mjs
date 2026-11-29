@@ -200,15 +200,15 @@ test("rejects delegated or close-authority vaults and inconsistent optional fiel
   assert.throws(() => decode(TOKEN, fixture({ closeAuthority: OTHER })), /must not have a close authority/);
   assert.throws(() => decode(TOKEN, fixture({ delegatedAmount: 1n })), /delegated amount must be zero/);
 
-  const badDelegateNone = Buffer.from(fixture());
+  const badDelegateNone = Buffer.from(fixture(), "base64");
   badDelegateNone[76] = 1;
   assert.throws(() => decode(TOKEN, badDelegateNone.toString("base64")), /None COption must contain zero key bytes/);
 
-  const badNativeNone = Buffer.from(fixture());
+  const badNativeNone = Buffer.from(fixture(), "base64");
   badNativeNone[113] = 1;
   assert.throws(() => decode(TOKEN, badNativeNone.toString("base64")), /None COption must contain zero value/);
 
-  const badCloseNone = Buffer.from(fixture());
+  const badCloseNone = Buffer.from(fixture(), "base64");
   badCloseNone[133] = 1;
   assert.throws(() => decode(TOKEN, badCloseNone.toString("base64")), /None COption must contain zero key bytes/);
 });
