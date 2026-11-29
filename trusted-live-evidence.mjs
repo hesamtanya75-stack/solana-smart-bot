@@ -872,7 +872,9 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
     }
     const result = payload.result;
     const rows = result?.token_accounts;
-    if (!Array.isArray(rows)) throw new Error("Alchemy holder page has an invalid response shape");
+    if (!Array.isArray(rows) || rows.length > limit) {
+      throw new Error("Alchemy holder page has an invalid response shape");
+    }
     if (Array.isArray(result.errors) && result.errors.length > 0) {
       throw new Error("Alchemy holder page reported indexing errors");
     }
