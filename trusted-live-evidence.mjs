@@ -1394,8 +1394,7 @@ export async function verifyFinalizedJupiterSettlement({
   if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
       !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
       !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
-      !Array.isArray(meta.postBalances) || meta.preBalances.length !== accountKeys.length ||
-      meta.postBalances.length !== accountKeys.length ||
+      !Array.isArray(meta.postBalances) ||
       !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
     throw new Error("Finalized transaction metadata is incomplete or indicates failure");
   }
@@ -1405,6 +1404,10 @@ export async function verifyFinalizedJupiterSettlement({
     throw new Error("Requested settlement signature is not the bot fee-payer signature");
   }
   const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
+  // Native balance arrays index the complete transaction key list, including ALT-loaded keys.
+  if (meta.preBalances.length !== keyStrings.length || meta.postBalances.length !== keyStrings.length) {
+    throw new Error("Finalized transaction native balance arrays do not match the resolved account-key layout");
+  }
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
