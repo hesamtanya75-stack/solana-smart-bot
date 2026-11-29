@@ -84,6 +84,44 @@ function evaluateLiveTradeEligibility({
   return Object.freeze({ allowed: true });
 }
 
+function normalizeUntrustedRoutePlan(routePlan) {
+  if (!Array.isArray(routePlan) || routePlan.length < 1 || routePlan.length > 64) {
+    throw new Error("Jupiter route plan is missing or exceeds the supported step limit");
+  }
+  const validAddress = value => typeof value === "string" && BASE58.test(value);
+  const validAmount = value => typeof value === "string" &&
+    /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) > 0n &&
+    BigInt(value) <= 18446744073709551615n;
+  return Object.freeze(routePlan.map((step, index) => {
+    const info = step?.swapInfo;
+    if (!step || typeof step !== "object" || Array.isArray(step) ||
+        !info || typeof info !== "object" || Array.isArray(info) ||
+        !validAddress(info.ammKey) ||
+        typeof info.label !== "string" || info.label.length < 1 || info.label.length > 128 ||
+        !validAddress(info.inputMint) || !validAddress(info.outputMint) ||
+        info.inputMint === info.outputMint ||
+        !validAmount(info.inAmount) || !validAmount(info.outAmount) ||
+        !Number.isFinite(step.percent) || step.percent < 0 || step.percent > 100 ||
+        !Number.isInteger(step.bps) || step.bps < 0 || step.bps > 10000 ||
+        (step.usdValue != null && (!Number.isFinite(step.usdValue) || step.usdValue < 0))) {
+      throw new Error("Jupiter route plan step " + index + " is incomplete or malformed");
+    }
+    return Object.freeze({
+      swapInfo: Object.freeze({
+        ammKey: info.ammKey,
+        label: info.label,
+        inputMint: info.inputMint,
+        outputMint: info.outputMint,
+        inAmount: info.inAmount,
+        outAmount: info.outAmount
+      }),
+      percent: step.percent,
+      bps: step.bps,
+      ...(step.usdValue == null ? {} : { usdValue: step.usdValue })
+    });
+  }));
+}
+
 /**
  * Retrieves an unsigned Jupiter V2 order only. It does not decode or approve
  * transaction instructions, sign, or submit a transaction.
@@ -106,7 +144,7 @@ async function getJupiterOrder({
   const params = new URLSearchParams({
     inputMint, outputMint, amount: String(amountLamports),
     taker: policy.wallet,
-    excludeRouters: "jupiterz",
+    excludeRouters: "jupiterz,dflow,okx",
     slippageBps: String(policy.maxSlippageBps)
   });
   const response = await fetchImpl("https://api.jup.ag/swap/v2/order?" + params.toString(), {
@@ -130,18 +168,26 @@ async function getJupiterOrder({
       String(order.outAmount).length > 20 ||
       BigInt(order.outAmount) <= 0n || BigInt(order.outAmount) > 18446744073709551615n ||
       (order.feeBps != null && (!Number.isInteger(order.feeBps) || order.feeBps < 0 || order.feeBps > 10000)) ||
+      !Number.isInteger(order.transactionVersion) || ![0, 1].includes(order.transactionVersion) ||
       !Array.isArray(order.routePlan) || order.routePlan.length === 0 || order.routePlan.length > 64) {
     throw new Error("Jupiter returned an incomplete or non-executable order");
   }
+  const routePlan = normalizeUntrustedRoutePlan(order.routePlan);
   const transactionEvidence = await validateAndResolveUnsignedJupiterTransaction(
     order.transaction, policy.wallet, fetchImpl
   );
+  const parsedTransactionVersion = transactionEvidence.messageVersion === "legacy"
+    ? 0 : transactionEvidence.messageVersion;
+  if (parsedTransactionVersion !== order.transactionVersion) {
+    throw new Error("Jupiter order transactionVersion does not match the serialized message");
+  }
   return Object.freeze({
     requestId: order.requestId, transaction: order.transaction,
     inputMint, outputMint, inputAmount: String(amountLamports),
     outputAmount: String(order.outAmount), router: String(order.router || "unknown"),
-    transactionVersion: transactionEvidence.messageVersion,
+    transactionVersion: parsedTransactionVersion,
     feeBps: Number.isFinite(Number(order.feeBps)) ? Number(order.feeBps) : null,
+    routePlan,
     transactionEvidence,
     semanticInstructionVerification: false,
     routeVerification: "unsigned-structure-and-alt-only"
