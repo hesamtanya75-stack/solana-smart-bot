@@ -6,6 +6,11 @@ const BASE_MINT_LENGTH = 82;
 const TOKEN_2022_ACCOUNT_TYPE_OFFSET = 165;
 const TOKEN_2022_TLV_OFFSET = 166;
 const MAX_MINT_ACCOUNT_BYTES = 4096;
+// ExtensionType discriminants from spl-token-2022-interface 2.1.0.
+// Only mint-side variants are valid in a Token-2022 mint TLV.
+const TOKEN_MINT_EXTENSION_TYPES = new Set([
+  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
+]);
 
 function decodePublicKey(value, label) {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
@@ -92,6 +97,9 @@ function parseToken2022MintExtensions(data) {
     }
     if (type === 0 || seen.has(type)) {
       throw new Error("Token-2022 mint extension type is invalid or duplicated");
+    }
+    if (!TOKEN_MINT_EXTENSION_TYPES.has(type)) {
+      throw new Error("Token-2022 mint extension type is unknown or not valid for Mint data");
     }
     if (offset + 4 + length > data.length) {
       throw new Error("Token-2022 mint extension value exceeds account data bounds");
