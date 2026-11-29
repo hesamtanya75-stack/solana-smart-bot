@@ -8,7 +8,13 @@ const VAULT_A = "Vote111111111111111111111111111111111111111";
 const VAULT_B = "SysvarRent111111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-const b64 = bytes => {\n  let binary = \"\";\n  for (let offset = 0; offset < bytes.length; offset += 8192) {\n    binary += String.fromCharCode(...bytes.slice(offset, offset + 8192));\n  }\n  return btoa(binary);\n};
+const b64 = bytes => {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.slice(offset, offset + 8192));
+  }
+  return btoa(binary);
+};
 
 function rpcResult(overrides = {}) {
   return {
