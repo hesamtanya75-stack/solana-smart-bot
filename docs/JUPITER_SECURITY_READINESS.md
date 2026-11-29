@@ -216,3 +216,8 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - Confirmation tests now exercise each required settlement attestation independently: a false `nativeCostReconciliationComplete` is rejected even when `allInCostsVerified` is true, and a false `allInCostsVerified` is rejected even when `nativeCostReconciliationComplete` is true.
 - Both negative cases use a matching-looking synthetic cost breakdown and assert that confirmation returns a conflict while the reservation remains pending/open and continues to count against spend and position limits.
 - These are test-fixture assertions of the coordinator's fail-closed contract only. The production finalized verifier still returns both flags as false; no all-in native-cost proof or live execution capability is claimed.
+
+### Positive ProgramData deployment-slot evidence — PR #83 follow-up
+
+- The CPI registry evidence-shape validator now rejects deployment slot zero. The finalized Upgradeable Loader ProgramData reader already requires a positive deployment slot, so the registry boundary now matches the on-chain evidence parser instead of accepting an impossible zero-slot claim as evidence-complete.
+- Regression coverage includes zero, negative, and unsafe-integer deployment slots. This remains evidence-shape validation only: no registry entry is approved and CPI/semantic verification remains false.
