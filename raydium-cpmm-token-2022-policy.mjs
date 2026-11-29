@@ -1,5 +1,6 @@
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 // Raydium CP-Swap utils/token.rs is_supported_mint default Token-2022 allowlist.
 const RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS = new Set([1, 10, 18, 19, 25]);
@@ -7,6 +8,22 @@ const KNOWN_TOKEN_2022_EXTENSION_TYPES = new Set([
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
   15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
 ]);
+
+
+function isCanonicalMintAddress(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58.indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let significantBytes = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) significantBytes++;
+  const leadingZeroes = value.match(/^1*/)[0].length;
+  return leadingZeroes + significantBytes === 32 &&
+    !(leadingZeroes === 32 && significantBytes === 0);
+}
 
 function readInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -97,9 +114,8 @@ function associationEvidenceMatches(value, mintAddress) {
  */
 export function classifyRaydiumCpmmToken2022MintPolicy(input) {
   const value = readInput(input);
-  if (typeof value.mintAddress !== "string" || value.mintAddress.length < 32 ||
-      value.mintAddress.length > 44) {
-    throw new Error("Raydium mint policy requires a public-key-shaped mintAddress");
+  if (!isCanonicalMintAddress(value.mintAddress)) {
+    throw new Error("Raydium mint policy requires a canonical base58 32-byte mintAddress");
   }
   const extensionTypes = readExtensionTypes(value.extensionTypes);
 
