@@ -941,6 +941,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   let transactionRequestConfig;
+  let innerStackHeights = [2, 3];
   const fetchImpl = async (_url, options) => {
     const { method, params } = JSON.parse(options.body);
     if (method === "getTransaction") transactionRequestConfig = params[1];
@@ -973,7 +974,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ]
             },
             innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: innerStackHeights[0] },
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), stackHeight: innerStackHeights[1] }
             ] }],
             preTokenBalances: [{
               accountIndex: 2,
@@ -1008,6 +1010,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
+  assert.equal(proof.cpiTrace.stackHeightComplete, true);
+  innerStackHeights = [2, 4];
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /invalid invocation stack height/);
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
   // The native SOL balance delta includes the 10,000,000-lamport wrapped-SOL
