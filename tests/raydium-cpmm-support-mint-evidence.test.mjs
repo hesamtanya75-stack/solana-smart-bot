@@ -6,6 +6,7 @@ import { verifyRaydiumCpmmSupportMintAssociated } from "../raydium-cpmm-support-
 const CLUSTER = "devnet";
 const PROGRAM_ID = "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const MINT = "So11111111111111111111111111111111111111112";
 const DISCRIMINATOR = Uint8Array.of(0x86, 0x28, 0xb7, 0x4f, 0x0c, 0x70, 0xa2, 0x35);
 const text = value => new TextEncoder().encode(value);
@@ -24,39 +25,46 @@ function decodeBase58(value) {
   return Uint8Array.from([...new Array(zeroes).fill(0), ...tail]);
 }
 
-function encodeBase58(bytes) {
-  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  let number = 0n;
-  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
-  let encoded = "";
-  while (number > 0n) {
-    encoded = alphabet[Number(number % 58n)] + encoded;
-    number /= 58n;
-  }
-  let zeroes = 0;
-  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
-  return "1".repeat(zeroes) + encoded;
-}
-
-async function fixture({ mint = MINT, owner = PROGRAM_ID, mintOwner = TOKEN_2022_PROGRAM_ID, mutateData, addressOverride } = {}) {
+async function fixture({
+  mint = MINT,
+  owner = PROGRAM_ID,
+  mintOwner = TOKEN_2022_PROGRAM_ID,
+  mutateData,
+  addressOverride
+} = {}) {
   const mintBytes = decodeBase58(mint);
   const pda = await findSolanaProgramAddress([text("support_mint"), mintBytes], PROGRAM_ID);
-  const data = new Uint8Array(105);
-  data.set(DISCRIMINATOR, 0);
-  data[8] = pda.bump;
-  data.set(mintBytes, 9);
-  mutateData?.(data);
-  const supportMintAssociatedAddress = addressOverride ?? pda.address;
+  const supportData = new Uint8Array(105);
+  supportData.set(DISCRIMINATOR, 0);
+  supportData[8] = pda.bump;
+  supportData.set(mintBytes, 9);
+  mutateData?.(supportData);
+
   const mintData = new Uint8Array(166);
   mintData[45] = 1;
   mintData[165] = 1;
+
   return {
     input: {
       cluster: CLUSTER,
       requestedCommitment: "finalized",
       mintAddress: mint,
-      supportMintAssociatedAddress,
-      mintAccountResponse: {\n        jsonrpc: "2.0",\n        id: 2,\n        result: {\n          context: { slot: 123456 },\n          value: {\n            lamports: 1_000_000,\n            owner: mintOwner,\n            data: [Buffer.from(mintData).toString("base64"), "base64"],\n            executable: false,\n            rentEpoch: 0\n          }\n        }\n      },\n      response: {
+      supportMintAssociatedAddress: addressOverride ?? pda.address,
+      mintAccountResponse: {
+        jsonrpc: "2.0",
+        id: 2,
+        result: {
+          context: { slot: 123456 },
+          value: {
+            lamports: 1_000_000,
+            owner: mintOwner,
+            data: [Buffer.from(mintData).toString("base64"), "base64"],
+            executable: false,
+            rentEpoch: 0
+          }
+        }
+      },
+      response: {
         jsonrpc: "2.0",
         id: 1,
         result: {
@@ -64,7 +72,7 @@ async function fixture({ mint = MINT, owner = PROGRAM_ID, mintOwner = TOKEN_2022
           value: {
             lamports: 1_000_000,
             owner,
-            data: [Buffer.from(data).toString("base64"), "base64"],
+            data: [Buffer.from(supportData).toString("base64"), "base64"],
             executable: false,
             rentEpoch: 0
           }
@@ -75,7 +83,7 @@ async function fixture({ mint = MINT, owner = PROGRAM_ID, mintOwner = TOKEN_2022
   };
 }
 
-test("validates canonical Raydium SupportMintAssociated PDA and Anchor account layout", async () => {
+test("validates canonical SupportMintAssociated PDA and same-slot Token-2022 mint", async () => {
   const { input, pda } = await fixture();
   const evidence = await verifyRaydiumCpmmSupportMintAssociated(input);
   assert.equal(evidence.status, "raydium-support-mint-associated-structure-consistent-unverified");
@@ -84,19 +92,28 @@ test("validates canonical Raydium SupportMintAssociated PDA and Anchor account l
   assert.equal(evidence.canonicalBumpMatches, true);
   assert.equal(evidence.storedMintMatches, true);
   assert.equal(evidence.reservedPaddingZeroed, true);
+  assert.equal(evidence.mintTokenProgramId, TOKEN_2022_PROGRAM_ID);
   assert.equal(evidence.mintApprovedForTrading, false);
   assert.equal(evidence.approved, false);
   assert.equal(input.supportMintAssociatedAddress, pda.address);
 });
 
 test("rejects a non-canonical SupportMintAssociated PDA address", async () => {
-  const { input } = await fixture({ addressOverride: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" });
+  const { input } = await fixture({ addressOverride: TOKEN_PROGRAM_ID });
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(input), /canonical Raydium PDA/);
 });
 
 test("rejects an account not owned by the Raydium CPMM program", async () => {
-  const { input } = await fixture({ owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" });
+  const { input } = await fixture({ owner: TOKEN_PROGRAM_ID });
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(input), /owner does not match/);
+});
+
+test("rejects a mint account not owned by Token-2022", async () => {
+  const { input } = await fixture({ mintOwner: TOKEN_PROGRAM_ID });
+  await assert.rejects(
+    verifyRaydiumCpmmSupportMintAssociated(input),
+    /owner does not match the explicit expected program ID/
+  );
 });
 
 test("rejects an invalid Anchor discriminator", async () => {
@@ -125,16 +142,6 @@ test("rejects nonzero reserved padding and incorrect account length", async () =
   const short = await fixture();
   short.input.response.result.value.data[0] = Buffer.from(decodeBase58(MINT).slice(0, 20)).toString("base64");
   await assert.rejects(verifyRaydiumCpmmSupportMintAssociated(short.input), /invalid exact length/);
-});
-
-test("rejects mint accounts not owned by Token-2022", async () => {
-  const { input } = await fixture({
-    mintOwner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-  });
-  await assert.rejects(
-    verifyRaydiumCpmmSupportMintAssociated(input),
-    /owner does not match the explicit expected program ID/
-  );
 });
 
 test("requires mint and SupportMintAssociated snapshots from the same context slot", async () => {
