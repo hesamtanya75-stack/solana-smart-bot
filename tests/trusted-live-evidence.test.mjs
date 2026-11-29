@@ -1174,6 +1174,35 @@ test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", as
   }, fetchImpl), /exactly one supported Jupiter V6 route invocation/);
 });
 
+test("settlement proof rejects finalized Jupiter route amounts that differ from the reservation", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(3));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 130,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData({ amount: 10000001n }) }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /does not match reserved amounts or policy/);
+});
+
 test("settlement proof rejects malformed finalized CPI account indexes", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(6));
   const inputMint = "So11111111111111111111111111111111111111112";
