@@ -175,3 +175,21 @@ test("does not trust a Proxy get trap that lies about extension array length", (
   assert.equal(result.transferPathStructurallyCompatible, false);
   assert.ok(result.blockers.includes("transfer-hook-extra-accounts-not-forwarded"));
 });
+
+test("rejects a Proxy that hides extension entries through ownKeys and descriptor traps", () => {
+  const extensionTypes = new Proxy([14], {
+    ownKeys() {
+      return ["length"];
+    },
+    getOwnPropertyDescriptor(target, property) {
+      if (property === "length") {
+        return { value: 0, writable: true, enumerable: false, configurable: false };
+      }
+      return Reflect.getOwnPropertyDescriptor(target, property);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
+    /non-Proxy array/
+  );
+});

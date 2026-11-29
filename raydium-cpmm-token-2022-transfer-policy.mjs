@@ -70,6 +70,11 @@ function readExtensionTypes(value) {
     }
     seen.add(type);
   }
+  try {
+    structuredClone(value);
+  } catch {
+    throw new Error("Token-2022 extensionTypes must be a non-Proxy array");
+  }
   return [...seen].sort((a, b) => a - b);
 }
 
