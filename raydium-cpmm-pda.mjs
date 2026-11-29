@@ -101,7 +101,7 @@ async function findProgramAddress(seeds, programIdBytes) {
       throw new Error("Every Solana PDA seed must be a Uint8Array of at most 32 bytes");
     }
   }
-  for (let bump = 255; bump > 0; bump--) {
+  for (let bump = 255; bump >= 0; bump--) {
     try {
       const address = await createProgramAddress(
         [...seeds, Uint8Array.of(bump)],
