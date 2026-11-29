@@ -128,7 +128,8 @@ export async function fetchFinalizedExecutableProgramEvidence(
       const deployedBinarySha256 = await sha256Hex(programBytes, cryptoImpl);
       records.push({
         programId: programIds[i], loaderOwner: account.owner,
-        programDataAddress: null, deploymentSlot: programSnapshot.context.slot,
+        programDataAddress: null, deploymentSlot: null,
+        observedAtSlot: programSnapshot.context.slot,
         deployedBinarySha256, upgradeAuthority: null,
         upgradeAuthorityPolicy: "immutable-only"
       });
