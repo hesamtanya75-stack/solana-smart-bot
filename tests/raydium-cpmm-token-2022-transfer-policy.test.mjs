@@ -20,6 +20,9 @@ test("classifies a Token-2022 mint with no transfer blockers as structurally com
   assert.equal(result.status, "raydium-token-2022-transfer-path-compatible-unverified");
   assert.equal(result.transferPathStructurallyCompatible, true);
   assert.deepEqual(result.blockers, []);
+  assert.equal(result.stateEvidenceSource, "caller-supplied-unverified-claims");
+  assert.equal(result.stateDependentExtensionClaimsMatchExpected, true);
+  assert.equal(result.stateDependentExtensionsVerified, false);
   assert.equal(result.approved, false);
 });
 
@@ -54,42 +57,52 @@ test("fails closed for NonTransferable even if a protocol admission exception ex
   assert.equal(result.approved, false);
 });
 
-test("requires default account state to be proven Initialized", () => {
+test("requires default account state to be claimed Initialized without calling the claim verified", () => {
   const unknown = classifyRaydiumCpmmToken2022TransferPath(input({
     extensionTypes: [6]
   }));
   assert.deepEqual(unknown.blockers, ["default-account-state-not-proven-initialized"]);
+  assert.equal(unknown.stateDependentExtensionClaimsMatchExpected, false);
+  assert.equal(unknown.stateDependentExtensionsVerified, false);
 
   const frozen = classifyRaydiumCpmmToken2022TransferPath(input({
     extensionTypes: [6],
     defaultAccountState: "frozen"
   }));
   assert.equal(frozen.transferPathStructurallyCompatible, false);
+  assert.equal(frozen.stateDependentExtensionClaimsMatchExpected, false);
 
   const initialized = classifyRaydiumCpmmToken2022TransferPath(input({
     extensionTypes: [6],
     defaultAccountState: "initialized"
   }));
   assert.equal(initialized.transferPathStructurallyCompatible, true);
+  assert.equal(initialized.stateDependentExtensionClaimsMatchExpected, true);
+  assert.equal(initialized.stateDependentExtensionsVerified, false);
 });
 
-test("requires Pausable mint to be proven unpaused", () => {
+test("requires Pausable mint to be claimed unpaused without treating the claim as verified", () => {
   const unknown = classifyRaydiumCpmmToken2022TransferPath(input({
     extensionTypes: [26]
   }));
   assert.deepEqual(unknown.blockers, ["pausable-mint-not-proven-unpaused"]);
+  assert.equal(unknown.stateDependentExtensionClaimsMatchExpected, false);
+  assert.equal(unknown.stateDependentExtensionsVerified, false);
 
   const paused = classifyRaydiumCpmmToken2022TransferPath(input({
     extensionTypes: [26],
     pausableState: "paused"
   }));
   assert.equal(paused.transferPathStructurallyCompatible, false);
+  assert.equal(paused.stateDependentExtensionClaimsMatchExpected, false);
 
   const unpaused = classifyRaydiumCpmmToken2022TransferPath(input({
     extensionTypes: [26],
     pausableState: "unpaused"
   }));
   assert.equal(unpaused.transferPathStructurallyCompatible, true);
+  assert.equal(unpaused.stateDependentExtensionClaimsMatchExpected, true);
+  assert.equal(unpaused.stateDependentExtensionsVerified, false);
 });
 
 test("combines independent blockers and rejects invalid extension IDs", () => {
@@ -119,6 +132,9 @@ test("classifies classic SPL Token separately and rejects unsupported programs",
   }));
   assert.equal(classic.transferPathStructurallyCompatible, true);
   assert.equal(classic.transferHookExtraAccountsForwarded, false);
+  assert.equal(classic.stateEvidenceSource, "not-applicable");
+  assert.equal(classic.stateDependentExtensionClaimsMatchExpected, true);
+  assert.equal(classic.stateDependentExtensionsVerified, false);
   assert.equal(classic.approved, false);
 
   assert.throws(
