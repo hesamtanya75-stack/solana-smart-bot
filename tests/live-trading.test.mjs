@@ -23,6 +23,7 @@ const goodEnv = {
   LIVE_MAX_TRADE_LAMPORTS: "10000000", LIVE_MAX_DAILY_LAMPORTS: "50000000",
   LIVE_MAX_SLIPPAGE_BPS: "50", LIVE_MIN_LIQUIDITY_USD: "10000",
   LIVE_MIN_VOLUME_24H_USD: "1000", LIVE_MAX_OPEN_POSITIONS: "10",
+  LIVE_MAX_PRIORITY_FEE_LAMPORTS: "20000",
   JUPITER_API_KEY: "test-only"
 };
 function validUnsignedLegacyTransaction() {
@@ -113,6 +114,8 @@ test("enabled policy requires pinned wallet and explicit bounded risk configurat
   assert.equal(readLivePolicy(goodEnv).wallet, EXPECTED_BOT_WALLET);
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_SLIPPAGE_BPS: "500" }));
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_DAILY_LAMPORTS: "1" }));
+  assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_PRIORITY_FEE_LAMPORTS: "0" }));
+  assert.throws(() => readLivePolicy(({ LIVE_MAX_PRIORITY_FEE_LAMPORTS: undefined, ...goodEnv })));
   assert.throws(() => readLivePolicy({ ...goodEnv, BOT_WALLET_PUBLIC_KEY: "BbUEve9uvdrhG2oKq9VKP8xdEGwR8ZeimYHxBtvFRrh9" }), /does not match/);
 });
 
@@ -266,7 +269,12 @@ test("Router build retrieval rejects quote mismatches and unsupported build mode
         index === 5 ? { ...account, pubkey: SOL_MINT } : account)
     } }),
     validBuildResponse({ swapMode: "ExactOut" }),
-    validBuildResponse({ otherAmountThreshold: "12346" })
+    validBuildResponse({ otherAmountThreshold: "12346" }),
+    validBuildResponse({ computeUnitPrice: "15000" }), // 21,000 lamports at the 1.4M CU ceiling
+    validBuildResponse({ setupInstructions: [validBuildResponse().swapInstruction] }),
+    validBuildResponse({ otherInstructions: [validBuildResponse().swapInstruction] }),
+    validBuildResponse({ cleanupInstruction: validBuildResponse().swapInstruction }),
+    validBuildResponse({ tipInstruction: validBuildResponse().swapInstruction })
   ]) {
     await assert.rejects(() => getJupiterBuild({
       env: goodEnv,
