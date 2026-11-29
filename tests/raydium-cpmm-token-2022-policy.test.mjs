@@ -70,7 +70,7 @@ test("treats a Token-2022 mint with no extensions as default-policy compatible",
 
 test("fails closed when an extension is outside the default allowlist and no association evidence exists", () => {
   const result = classifyRaydiumCpmmToken2022MintPolicy(input({
-    extensionTypes: [2, 18]
+    extensionTypes: [3, 18]
   }));
   assert.deepEqual(result.unsupportedExtensionTypes, [2]);
   assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
@@ -80,7 +80,7 @@ test("fails closed when an extension is outside the default allowlist and no ass
 
 test("classifies the SupportMintAssociated exception without granting approval", () => {
   const result = classifyRaydiumCpmmToken2022MintPolicy(input({
-    extensionTypes: [2, 18],
+    extensionTypes: [3, 18],
     supportMintAssociatedEvidence: associatedEvidence()
   }));
   assert.equal(result.supportMintAssociatedEvidenceShapeMatches, true);
@@ -93,18 +93,40 @@ test("classifies the SupportMintAssociated exception without granting approval",
 
 test("does not accept association evidence for a different mint or Token program", () => {
   const wrongMint = classifyRaydiumCpmmToken2022MintPolicy(input({
-    extensionTypes: [2],
+    extensionTypes: [3],
     supportMintAssociatedEvidence: associatedEvidence({ mintAddress: TOKEN_PROGRAM_ID })
   }));
   assert.equal(wrongMint.supportMintAssociatedEvidenceShapeMatches, false);
   assert.equal(wrongMint.upstreamAdmissionPath, "unsupported-extension-fail-closed");
 
   const wrongOwner = classifyRaydiumCpmmToken2022MintPolicy(input({
-    extensionTypes: [2],
+    extensionTypes: [3],
     supportMintAssociatedEvidence: associatedEvidence({ mintTokenProgramId: TOKEN_PROGRAM_ID })
   }));
   assert.equal(wrongOwner.supportMintAssociatedEvidenceShapeMatches, false);
   assert.equal(wrongOwner.upstreamAdmissionPath, "unsupported-extension-fail-closed");
+});
+
+test("rejects account-only and unknown extension IDs in mint policy input", () => {
+  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 28, 65535, 0]) {
+    assert.throws(
+      () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [extensionType] })),
+      /unknown or non-mint extension ID/
+    );
+  }
+});
+
+test("rejects Proxy extension arrays before trusting descriptor snapshots", () => {
+  const extensionTypes = new Proxy([14], {
+    get(target, property, receiver) {
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes })),
+    /non-Proxy array/
+  );
 });
 
 test("rejects duplicate, unknown, and uninitialized extension IDs", () => {
@@ -176,7 +198,7 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
   });
   assert.throws(
     () => classifyRaydiumCpmmToken2022MintPolicy(input({
-      extensionTypes: [2],
+      extensionTypes: [3],
       supportMintAssociatedEvidence: evidence
     })),
     /missing a required data field/
