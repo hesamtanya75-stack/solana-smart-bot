@@ -42,7 +42,7 @@ function readExtensionTypes(value) {
       keys.length !== length + 1 ||
       keys.some(key => typeof key !== "string" ||
         (key !== "length" && !/^(0|[1-9]\d*)$/.test(key)))) {
-    throw new Error("Token-2022 extensionTypes must be a dense bounded data array");
+    throw new Error("Token-2022 extensionTypes must be a dense data array with a bounded length");
   }
   const seen = new Set();
   for (let index = 0; index < length; index++) {
