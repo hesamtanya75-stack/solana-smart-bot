@@ -234,7 +234,7 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     /LP mint authority/
   );
 
-  const mismatchedPoolBytes = Buffer.from(poolData(), "base64");
+  const mismatchedPoolBytes = Buffer.from(poolResponse.result.value.data[0], "base64");
   mismatchedPoolBytes.set(new Uint8Array(32).fill(10), 72);
   await assert.rejects(
     verifyRaydiumCpmmPoolVaultSnapshot({
