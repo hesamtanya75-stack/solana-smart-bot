@@ -1189,7 +1189,7 @@ function sumOwnedTokenBalance(rows, mint, owner) {
  * Validates only the shape and index integrity of RPC-reported CPI metadata.
  * Program/pool trust and CPI value-flow semantics remain deliberately unverified.
  */
-function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
+function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
   if (!Array.isArray(topLevel) || topLevel.length === 0 ||
@@ -1227,6 +1227,29 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys) {
       const discriminator = Array.from(outerData.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
       if (!["e517cb977ae3ad2a", "c1209b3341d69c81"].includes(discriminator)) {
         throw new Error("Finalized Jupiter CPI group is not a supported V6 route instruction");
+      }
+      // Independently decode the finalized Jupiter V6 route payload. This binds
+      // the observed CPI parent to the reserved exact-in amounts and one-hop policy.
+      const cursor = { offset: 8 };
+      if (discriminator === "c1209b3341d69c81") readV6U8(outerData, cursor);
+      const routeCount = readV6U32(outerData, cursor);
+      if (routeCount !== 1) {
+        throw new Error("Finalized Jupiter V6 route is outside the supported single-hop policy");
+      }
+      const swapVariant = readV6U8(outerData, cursor);
+      skipV6SwapVariant(outerData, cursor, swapVariant);
+      const percent = readV6U8(outerData, cursor);
+      const inputIndex = readV6U8(outerData, cursor);
+      const outputIndex = readV6U8(outerData, cursor);
+      const inAmount = readV6U64(outerData, cursor);
+      const outAmount = readV6U64(outerData, cursor);
+      readV6U16(outerData, cursor); // slippage is decoded, but route quote policy is checked upstream.
+      const platformFeeBps = readV6U8(outerData, cursor);
+      if (cursor.offset !== outerData.length || percent !== 100 ||
+          inputIndex !== 0 || outputIndex !== 1 || platformFeeBps !== 0 ||
+          inAmount !== BigInt(expectedSettlement.inputAmount) ||
+          outAmount !== BigInt(expectedSettlement.outputAmount)) {
+        throw new Error("Finalized Jupiter V6 route payload does not match reserved amounts or policy");
       }
       jupiterRouteGroupCount++;
     }
@@ -1317,7 +1340,7 @@ export async function verifyFinalizedJupiterSettlement({
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
   if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
-  const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings);
+  const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings, { inputAmount, outputAmount });
 
   const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner);
   const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner);
