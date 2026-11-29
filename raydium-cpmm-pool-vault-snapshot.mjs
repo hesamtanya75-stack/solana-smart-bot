@@ -76,14 +76,6 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     authBump: pool.authBump
   });
 
-  if (!pda.authBumpMatchesDerivedAuthority) {
-    throw new Error("PoolState authority bump does not match the derived Raydium authority PDA");
-  }
-  if (!pda.token0VaultAddressMatches || !pda.token1VaultAddressMatches ||
-      !pda.lpMintAddressMatches || !pda.observationAddressMatches) {
-    throw new Error("One or more mandatory Raydium vault, LP mint, or observation PDAs do not match");
-  }
-
   const token0Account = normalizeSolanaAccountInfo({
     cluster: input.cluster,
     requestedCommitment: input.requestedCommitment,
@@ -119,6 +111,14 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot];
   if (slots.some(slot => slot !== slots[0])) {
     throw new Error("PoolState and vault snapshots must share the same RPC context slot");
+  }
+
+  if (!pda.authBumpMatchesDerivedAuthority) {
+    throw new Error("PoolState authority bump does not match the derived Raydium authority PDA");
+  }
+  if (!pda.token0VaultAddressMatches || !pda.token1VaultAddressMatches ||
+      !pda.lpMintAddressMatches || !pda.observationAddressMatches) {
+    throw new Error("One or more mandatory Raydium vault, LP mint, or observation PDAs do not match");
   }
 
   const token0Vault = decodeSplTokenVaultAccount({
