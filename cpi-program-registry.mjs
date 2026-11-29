@@ -72,6 +72,24 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
       !SHA256_HEX.test(entry.deployedBinarySha256)) {
     reasons.push("deployedBinarySha256 must be a lowercase SHA-256 hex digest");
   }
+  // Evidence records must be closed schemas. Unknown fields can otherwise smuggle
+  // unreviewed approval claims into a record consumed by a future integration.
+  const allowedFields = new Set([
+    ...REQUIRED_STRING_FIELDS,
+    "deploymentSlot",
+    "upgradeAuthority",
+    "supportedSwapVariants",
+    "finalizedEvidence",
+    "binaryIdentityReviewed",
+    "variantMappingReviewed",
+    "poolOwnershipReviewed",
+    "accountPrivilegesReviewed",
+    "reviewReference"
+  ]);
+  for (const field of Object.keys(entry)) {
+    if (!allowedFields.has(field)) reasons.push("unknown evidence field: " + field);
+  }
+
   if (!Number.isSafeInteger(entry.deploymentSlot) || entry.deploymentSlot < 0) {
     reasons.push("deploymentSlot must be a non-negative safe integer");
   }

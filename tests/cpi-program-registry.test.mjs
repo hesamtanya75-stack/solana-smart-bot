@@ -125,3 +125,32 @@ test("registry validates base58 addresses decode to exactly 32 bytes", () => {
     assert.equal(result.approved, false);
   }
 });
+
+test("registry rejects unknown evidence fields instead of silently ignoring claims", () => {
+  const result = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    approved: true,
+    cpiVerification: true,
+    semanticInstructionVerification: true
+  });
+  assert.equal(result.accepted, false);
+  assert.equal(result.approved, false);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.semanticInstructionVerification, false);
+  assert.ok(result.reasons.some(reason => reason === "unknown evidence field: approved"));
+});
+
+test("registry rejects accessor-backed and prototype-inherited evidence fields", () => {
+  const inherited = Object.assign(Object.create({ programId: keyA }), validEvidence());
+  delete inherited.programId;
+  const inheritedResult = evaluateCpiProgramRegistryEvidence(inherited);
+  assert.equal(inheritedResult.accepted, false);
+  assert.ok(inheritedResult.reasons.includes("programId is missing or invalid"));
+
+  const accessor = validEvidence();
+  Object.defineProperty(accessor, "deployedBinarySha256", {
+    enumerable: true,
+    get() { throw new Error("untrusted getter executed"); }
+  });
+  assert.throws(() => evaluateCpiProgramRegistryEvidence(accessor), /untrusted getter executed/);
+});
