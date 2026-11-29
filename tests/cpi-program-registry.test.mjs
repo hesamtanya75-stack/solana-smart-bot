@@ -99,3 +99,29 @@ test("upgradeable evidence requires a pinned canonical authority", () => {
   assert.equal(valid.evidenceComplete, true);
   assert.equal(valid.approved, false);
 });
+
+
+test("registry validates base58 addresses decode to exactly 32 bytes", () => {
+  const invalidAddresses = [
+    "1111111111111111111111111111111",
+    "111111111111111111111111111111111",
+    "0".repeat(32),
+    "z".repeat(44)
+  ];
+  for (const programId of invalidAddresses) {
+    const result = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      programId
+    });
+    assert.equal(result.accepted, false, programId);
+  }
+
+  for (const programId of [keyA, keyB]) {
+    const result = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      programId
+    });
+    assert.equal(result.evidenceComplete, true, programId);
+    assert.equal(result.approved, false);
+  }
+});
