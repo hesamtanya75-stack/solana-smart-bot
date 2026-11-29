@@ -1211,10 +1211,25 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
     throw new Error("Finalized transaction loaded address metadata is malformed");
   }
   if (hasLookups) {
-    const expectedWritable = lookupDescriptors.reduce((sum, table) =>
-      sum + (Array.isArray(table?.writableIndexes) ? table.writableIndexes.length : -1000), 0);
-    const expectedReadonly = lookupDescriptors.reduce((sum, table) =>
-      sum + (Array.isArray(table?.readonlyIndexes) ? table.readonlyIndexes.length : -1000), 0);
+    const seenLookupTables = new Set();
+    let expectedWritable = 0;
+    let expectedReadonly = 0;
+    for (const table of lookupDescriptors) {
+      if (!table || !isCanonicalPublicKey(table.accountKey) ||
+          seenLookupTables.has(table.accountKey) ||
+          !Array.isArray(table.writableIndexes) ||
+          !Array.isArray(table.readonlyIndexes) ||
+          table.writableIndexes.length + table.readonlyIndexes.length === 0 ||
+          !table.writableIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          !table.readonlyIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          new Set([...table.writableIndexes, ...table.readonlyIndexes]).size !==
+            table.writableIndexes.length + table.readonlyIndexes.length) {
+        throw new Error("Finalized transaction contains malformed address lookup descriptors");
+      }
+      seenLookupTables.add(table.accountKey);
+      expectedWritable += table.writableIndexes.length;
+      expectedReadonly += table.readonlyIndexes.length;
+    }
     if (expectedWritable !== resolvedLoaded.writable.length ||
         expectedReadonly !== resolvedLoaded.readonly.length) {
       throw new Error("Finalized transaction loaded address counts do not match lookup descriptors");
