@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
-  executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
+  inventoryUnsignedInstructionPrograms, executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
 
 const OUTPUT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
