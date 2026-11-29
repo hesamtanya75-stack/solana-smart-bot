@@ -182,7 +182,8 @@ function inventoryUnsignedInstructionPrograms(evidence) {
     const programMeta = metas[instruction.programIdIndex];
     if (!programMeta || programMeta.index !== instruction.programIdIndex ||
         programMeta.pubkey !== instruction.programId ||
-        programMeta.isSigner !== false || programMeta.isWritable !== false) {
+        programMeta.isSigner !== false || programMeta.isWritable !== false ||
+        !["static", "lookup-readonly"].includes(programMeta.source)) {
       throw new Error("Unsigned instruction program address does not match its resolved readonly account");
     }
     for (const account of instruction.accounts) {
@@ -200,13 +201,25 @@ function inventoryUnsignedInstructionPrograms(evidence) {
         throw new Error("Unsigned instruction account does not match its resolved message key");
       }
     }
-    counts.set(instruction.programId, (counts.get(instruction.programId) || 0) + 1);
+    const prior = counts.get(instruction.programId);
+    if (prior && prior.programIdIndex !== instruction.programIdIndex) {
+      throw new Error("One program address resolved to conflicting message-key indexes");
+    }
+    counts.set(instruction.programId, {
+      programIdIndex: instruction.programIdIndex,
+      messageKeySource: programMeta.source,
+      instructionCount: (prior?.instructionCount || 0) + 1
+    });
   }
   const programIds = [...counts.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([programId, instructionCount]) => Object.freeze({
+    .map(([programId, record]) => Object.freeze({
       programId,
-      instructionCount,
+      programIdIndex: record.programIdIndex,
+      messageKeySource: record.messageKeySource,
+      isSigner: false,
+      isWritable: false,
+      instructionCount: record.instructionCount,
       knownCoreProgramId: IDENTIFIED_CORE_PROGRAM_IDS.has(programId)
     }));
   const unclassifiedProgramIds = programIds
