@@ -118,7 +118,7 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
 
   const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot, observationAccount.contextSlot];
   if (slots.some(slot => slot !== slots[0])) {
-    throw new Error("PoolState and vault snapshots must share the same RPC context slot");
+    throw new Error("PoolState, vault, mint, and observation snapshots must share the same RPC context slot");
   }
 
   if (!pda.authBumpMatchesDerivedAuthority) {
@@ -198,6 +198,7 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     observationPoolIdMatches: observation.poolIdMatchesExpected,
     observationInitialized: observation.initialized,
     observationIndex: observation.observationIndex,
+    observationLastUpdateTimestamp: observation.lastUpdateTimestamp,
     latestObservation: observation.latestObservation,
     token0VaultContentsMatch: token0Vault.mintMatchesExpected && token0Vault.authorityMatchesExpected,
     token1VaultContentsMatch: token1Vault.mintMatchesExpected && token1Vault.authorityMatchesExpected,
