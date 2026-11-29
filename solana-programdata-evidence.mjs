@@ -304,6 +304,8 @@ export async function fetchFinalizedUpgradeableProgramEvidence({
     binaryIdentityVerified: false,
     programDataBump: derived.bump,
     transactionSlot: transactionSlot ?? null,
-    historicalProgramIdentityBound: transactionSlot != null
+    // A current finalized account snapshot cannot establish the historical
+    // program binary or authority state at an earlier transaction slot.
+    historicalProgramIdentityBound: false
   });
 }
