@@ -156,3 +156,18 @@ test("classifies classic SPL Token separately and rejects unsupported programs",
     /supported SPL Token program/
   );
 });
+
+test("does not trust a Proxy get trap that lies about extension array length", () => {
+  const extensionTypes = new Proxy([14], {
+    get(target, property, receiver) {
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes
+  }));
+  assert.equal(result.transferHookPresent, true);
+  assert.equal(result.transferPathStructurallyCompatible, false);
+  assert.ok(result.blockers.includes("transfer-hook-extra-accounts-not-forwarded"));
+});
