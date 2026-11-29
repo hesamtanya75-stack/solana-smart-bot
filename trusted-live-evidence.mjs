@@ -36,6 +36,17 @@ function encodeBase58(bytes) {
   return encoded || "1";
 }
 
+function isCanonicalSignature(value) {
+  if (typeof value !== "string" ||
+      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
+  try {
+    const decoded = decodeBase58(value);
+    return decoded.length === 64 && encodeBase58(decoded) === value;
+  } catch {
+    return false;
+  }
+}
+
 function isCanonicalPublicKey(value) {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) return false;
   try {
@@ -1450,7 +1461,7 @@ export async function verifyFinalizedJupiterSettlement({
   const validAddress = value => typeof value === "string" &&
     /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value) && decodeBase58(value).length === 32;
   const validAmount = value => isU64DecimalString(value);
-  if (typeof signature !== "string" || decodeBase58(signature).length !== 64 ||
+  if (!isCanonicalSignature(signature) ||
       !validAddress(inputMint) || !validAddress(outputMint) || inputMint === outputMint ||
       !validAddress(expectedOwner) || expectedOwner !== EXPECTED_BOT_WALLET ||
       !validAmount(inputAmount) || !validAmount(outputAmount)) {
@@ -1461,8 +1472,9 @@ export async function verifyFinalizedJupiterSettlement({
     [signature], { searchTransactionHistory: true }
   ]);
   const status = statusResult?.value?.[0];
-  if (!status || status.err !== null || status.confirmationStatus !== "finalized") {
-    throw new Error("Swap signature is not successfully finalized");
+  if (!status || status.err !== null || status.confirmationStatus !== "finalized" ||
+      !Number.isSafeInteger(status.slot) || status.slot < 1) {
+    throw new Error("Swap signature is not successfully finalized at a valid slot");
   }
 
   const transaction = await rpc(fetchImpl, "getTransaction", [
@@ -1476,8 +1488,13 @@ export async function verifyFinalizedJupiterSettlement({
   const message = transaction?.transaction?.message;
   const signatures = transaction?.transaction?.signatures;
   const accountKeys = message?.accountKeys;
-  if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
-      !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
+  if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1) {
+    throw new Error("Finalized transaction metadata is incomplete or indicates failure");
+  }
+  if (transaction.slot !== status.slot) {
+    throw new Error("Finalized signature status slot does not match transaction slot");
+  }
+  if (!meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
       !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
       !Array.isArray(meta.postBalances) ||
       !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
@@ -1543,6 +1560,8 @@ export async function verifyFinalizedJupiterSettlement({
     signature,
     slot: transaction.slot,
     confirmationStatus: "finalized",
+    signatureStatusSlot: status.slot,
+    signatureStatusSlotMatchesTransaction: true,
     inputMint,
     inputAmount,
     outputMint,
