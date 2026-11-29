@@ -1004,6 +1004,14 @@ export default {
               !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0) {
             return json({ error: "Unsupported state fields or revision" }, 400);
           }
+          // Do not let cleanState silently preserve blank entries in the
+          // one-time migration list; reject the whole migration before any write.
+          if (body.scannedMints !== undefined &&
+              (!Array.isArray(body.scannedMints) || body.scannedMints.length > 1000 ||
+               body.scannedMints.some(mint =>
+                 typeof mint !== "string" || !mint.trim() || mint.length > 64))) {
+            return json({ error: "Invalid migration scanned mints" }, 400);
+          }
           let migrationError = null;
           for (let attempt = 0; attempt < 2; attempt++) {
             const current = await readState(env);
