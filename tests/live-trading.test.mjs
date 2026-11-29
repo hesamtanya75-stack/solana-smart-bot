@@ -251,6 +251,20 @@ test("Router build retrieval rejects quote mismatches and unsupported build mode
     validBuildResponse({ transactionVersion: 1, computeBudgetInstructions: [{
       programId: "11111111111111111111111111111111", accounts: [], data: ""
     }] }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      data: buildV6RouteData({ amount: 1000001n })
+    } }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      accounts: validBuildResponse().swapInstruction.accounts.map((account, index) =>
+        index === 1 ? { ...account, isSigner: false } : account)
+    } }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      accounts: validBuildResponse().swapInstruction.accounts.map((account, index) =>
+        index === 5 ? { ...account, pubkey: SOL_MINT } : account)
+    } }),
     validBuildResponse({ swapMode: "ExactOut" }),
     validBuildResponse({ otherAmountThreshold: "12346" })
   ]) {
