@@ -1176,13 +1176,22 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   let total = 0n;
   const seenAccountIndexes = new Set();
   for (const row of rows) {
-    if (row?.mint !== mint || row?.owner !== owner) continue;
-    const amount = row?.uiTokenAmount?.amount;
-    if (typeof amount !== "string" || !/^\d+$/.test(amount)) {
-      throw new Error("Finalized transaction contains an invalid owned token balance");
+    if (row?.mint !== mint) continue;
+    // Validate every row for the requested mint before filtering by owner. An
+    // omitted/malformed owner must not silently hide a potentially bot-owned
+    // token account from the settlement delta calculation.
+    if (!isCanonicalPublicKey(row.owner)) {
+      throw new Error("Finalized transaction contains a token balance with an invalid owner");
     }
-    // A token account appears at most once per side of the transaction balance
-    // snapshot. Reject duplicate rows instead of double-counting RPC data.
+    const amount = row?.uiTokenAmount?.amount;
+    const decimals = row?.uiTokenAmount?.decimals;
+    if (typeof amount !== "string" || !/^\d+$/.test(amount) ||
+        !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
+      throw new Error("Finalized transaction contains an invalid token balance amount or decimals");
+    }
+    // A token account appears at most once per mint and side of the transaction
+    // balance snapshot, regardless of owner. Reject duplicate rows instead of
+    // allowing malformed RPC metadata to obscure or double-count an account.
     if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
         row.accountIndex > 255 || row.accountIndex >= accountKeyCount) {
       throw new Error("Finalized transaction contains an invalid owned token balance account index");
@@ -1191,11 +1200,10 @@ function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
       throw new Error("Finalized transaction contains duplicate owned token balance rows");
     }
     seenAccountIndexes.add(row.accountIndex);
-    total += BigInt(amount);
+    if (row.owner === owner) total += BigInt(amount);
   }
   return total;
 }
-
 /**
  * Validates only the shape and index integrity of RPC-reported CPI metadata.
  * Program/pool trust and CPI value-flow semantics remain deliberately unverified.
