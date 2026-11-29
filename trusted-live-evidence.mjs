@@ -208,7 +208,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
   }
   if (version === "1" && (computeBudgetInstructions.length !== 0 ||
       Object.keys(lookupTables).length !== 0 ||
-      !/^\d+$/.test(String(build.computeUnitPrice ?? "")))) {
+      !isU64DecimalString(build.computeUnitPrice, true))) {
     throw new Error("Jupiter v1 build response has invalid inline-account compute-budget fields");
   }
   if (expected.amount != null && String(build.inAmount) !== String(expected.amount)) {
@@ -224,6 +224,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
     swapMode: build.swapMode,
     routePlan,
     transactionVersion: Number(version),
+    ...(version === "1" ? { computeUnitPrice: build.computeUnitPrice } : {}),
     computeBudgetInstructions,
     setupInstructions,
     swapInstruction,
