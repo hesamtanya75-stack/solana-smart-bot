@@ -406,6 +406,20 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
   assert.equal(result.instructionProgramInventory.approvedRegistryMatch, false);
   assert.equal(result.instructionProgramInventory.cpiProgramIdsVerified, false);
   assert.equal(result.instructionProgramInventory.semanticInstructionVerification, false);
+  assert.equal(result.instructionProgramInventory.allProgramIdsKnownCore, false);
+  assert.deepEqual(
+    result.instructionProgramInventory.unclassifiedProgramIds,
+    [result.transactionEvidence.compiledInstructions[0].programId]
+  );
+  assert.deepEqual(result.instructionProgramInventory.programIds, [{
+    programId: result.transactionEvidence.compiledInstructions[0].programId,
+    programIdIndex: 1,
+    messageKeySource: "static",
+    isSigner: false,
+    isWritable: false,
+    instructionCount: 1,
+    knownCoreProgramId: false
+  }]);
 });
 
 test("Jupiter v0 order fails closed when its ALT owner is not the lookup-table program", async () => {
