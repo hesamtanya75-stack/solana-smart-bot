@@ -504,3 +504,126 @@ test("Worker exposes one-time paper-state migration and rejects stale repeat wri
   assert.equal(current.balance, 82.5);
   assert.equal(current.canMigrateLegacy, false);
 });
+
+
+test("scheduled scan defers transient inspection failures so later tokens are not starved", async () => {
+  const { env, paperState } = makeEnvironment();
+  const enabled = await paperState.fetch(new Request("https://paper-state.internal/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
+  }));
+  assert.equal(enabled.status, 200);
+
+  const base58Tail = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const mints = Array.from({ length: 12 }, (_, index) =>
+    "1111111111111111111111111111111" + base58Tail[index]
+  );
+  const inspected = [];
+  const originalGetDexJson = workerContext.getDexJson;
+  const originalInspectMint = workerContext.inspectMint;
+  workerContext.getDexJson = async url => {
+    assert.ok(url.endsWith("/token-profiles/latest/v1"));
+    return mints.map(tokenAddress => ({ chainId: "solana", tokenAddress }));
+  };
+  workerContext.inspectMint = async mint => {
+    inspected.push(mint);
+    if (mints.indexOf(mint) < 10) throw new Error("RPC HTTP 429");
+    return { ok: true, price: 1, reasons: [] };
+  };
+
+  async function runScheduledCycle() {
+    let pending;
+    worker.scheduled({}, env, { waitUntil: promise => { pending = promise; } });
+    assert.ok(pending, "scheduled cycle must register its background task");
+    await pending;
+  }
+
+  try {
+    await runScheduledCycle();
+    assert.deepEqual(inspected, mints.slice(0, 10));
+    let stateResponse = await paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    let state = (await stateResponse.json()).state;
+    assert.equal(state.deferredMints.length, 10);
+    assert.equal(state.deferredMints.every(item => item.retryAt > Date.now()), true,
+      "retryAt must persist: " + JSON.stringify(state.deferredMints));
+    assert.equal(state.deferredMints.every(item => item.failureClass === "provider-transient"), true,
+      "failureClass must persist: " + JSON.stringify(state.deferredMints));
+    assert.equal(state.deferredMints.every(item =>
+      Number.isInteger(item.attempts) && item.attempts >= 1 && item.attempts <= 100
+    ), true, "attempt count must be persisted and bounded");
+    assert.equal(state.lastScanReport.every(item => item.status === "deferred"), true);
+    assert.equal(state.scannedMints.length, 0);
+    assert.match(state.lastMessage, /10 deferred for retry/);
+    assert.doesNotMatch(state.lastMessage, /waiting for a Solana market/);
+
+    await runScheduledCycle();
+    assert.deepEqual(inspected, [...mints.slice(0, 10), ...mints.slice(10)]);
+    stateResponse = await paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    state = (await stateResponse.json()).state;
+    assert.equal(state.trades.length, 2);
+    assert.equal(state.balance, 90);
+    assert.equal(state.deferredMints.length, 10);
+    assert.equal(state.scannedMints.length, 2);
+
+    // Keep these global VM mocks inside this test: the worker VM is shared by
+    // this file, so separate top-level tests would race while replacing them.
+    const scanGetDexJson = workerContext.getDexJson;
+    const scanInspectMint = workerContext.inspectMint;
+    const failureCases = [
+      { message: "HTTP 429", failureClass: "provider-transient", status: "deferred", minimumDelay: 5 * 60 * 1000 },
+      { message: "Holder data unavailable", failureClass: "evidence-unavailable", status: "deferred", minimumDelay: 5 * 60 * 1000 },
+      { message: "Unexpected parser invariant violation", failureClass: "unexpected-inspection-error", status: "blocked-error", minimumDelay: 15 * 60 * 1000 }
+    ];
+    for (const scenario of failureCases) {
+      const failureEnvironment = makeEnvironment();
+      const failureEnabled = await failureEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
+      }));
+      assert.equal(failureEnabled.status, 200);
+      let inspectCalls = 0;
+      workerContext.getDexJson = async url => {
+        assert.ok(url.endsWith("/token-profiles/latest/v1"));
+        return [{ chainId: "solana", tokenAddress: mints[0] }];
+      };
+      workerContext.inspectMint = async () => {
+        inspectCalls++;
+        throw new Error(scenario.message);
+      };
+      let failurePending;
+      worker.scheduled({}, failureEnvironment.env, { waitUntil: promise => { failurePending = promise; } });
+      assert.ok(failurePending);
+      await failurePending;
+      const failureStateResponse = await failureEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation: "get" })
+      }));
+      const failureState = (await failureStateResponse.json()).state;
+      assert.ok(inspectCalls >= 1 && inspectCalls <= 10);
+      assert.equal(failureState.trades.length, 0);
+      assert.equal(failureState.scannedMints.length, 0);
+      assert.equal(failureState.deferredMints.length, 1);
+      assert.equal(failureState.deferredMints[0].failureClass, scenario.failureClass);
+      assert.ok(Number.isInteger(failureState.deferredMints[0].attempts) && failureState.deferredMints[0].attempts >= 1 && failureState.deferredMints[0].attempts <= 100);
+      assert.ok(failureState.deferredMints[0].retryAt >= Date.now() + scenario.minimumDelay - 1000);
+      assert.equal(failureState.lastScanReport[0].status, scenario.status);
+      workerContext.getDexJson = scanGetDexJson;
+      workerContext.inspectMint = scanInspectMint;
+    }
+  } finally {
+    workerContext.getDexJson = originalGetDexJson;
+    workerContext.inspectMint = originalInspectMint;
+  }
+});
+

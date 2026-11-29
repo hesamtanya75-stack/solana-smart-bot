@@ -208,7 +208,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
   }
   if (version === "1" && (computeBudgetInstructions.length !== 0 ||
       Object.keys(lookupTables).length !== 0 ||
-      !/^\d+$/.test(String(build.computeUnitPrice ?? "")))) {
+      !isU64DecimalString(build.computeUnitPrice, true))) {
     throw new Error("Jupiter v1 build response has invalid inline-account compute-budget fields");
   }
   if (expected.amount != null && String(build.inAmount) !== String(expected.amount)) {
@@ -224,6 +224,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
     swapMode: build.swapMode,
     routePlan,
     transactionVersion: Number(version),
+    ...(version === "1" ? { computeUnitPrice: build.computeUnitPrice } : {}),
     computeBudgetInstructions,
     setupInstructions,
     swapInstruction,
@@ -237,6 +238,211 @@ export function validateJupiterBuildResponse(build, expected = {}) {
     }),
     semanticInstructionVerification: false,
     routeVerification: "build-envelope-only"
+  });
+}
+
+
+const JUPITER_V6_ROUTE_DISCRIMINATORS = Object.freeze({
+  route: "e517cb977ae3ad2a",
+  sharedAccountsRoute: "c1209b3341d69c81"
+});
+const JUPITER_V6_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const JUPITER_V6_TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const JUPITER_V6_SYSTEM_PROGRAM = "11111111111111111111111111111111";
+
+function readV6U8(bytes, cursor) {
+  if (cursor.offset >= bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  return bytes[cursor.offset++];
+}
+function readV6U16(bytes, cursor) {
+  if (cursor.offset + 2 > bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  const value = bytes[cursor.offset] | (bytes[cursor.offset + 1] << 8);
+  cursor.offset += 2;
+  return value;
+}
+function readV6U32(bytes, cursor) {
+  if (cursor.offset + 4 > bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  const value = bytes[cursor.offset] + bytes[cursor.offset + 1] * 256 +
+    bytes[cursor.offset + 2] * 65536 + bytes[cursor.offset + 3] * 16777216;
+  cursor.offset += 4;
+  return value;
+}
+function readV6U64(bytes, cursor) {
+  if (cursor.offset + 8 > bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
+  let value = 0n;
+  for (let i = 7; i >= 0; i--) value = (value << 8n) | BigInt(bytes[cursor.offset + i]);
+  cursor.offset += 8;
+  return value;
+}
+function readV6Bool(bytes, cursor) {
+  const value = readV6U8(bytes, cursor);
+  if (value !== 0 && value !== 1) throw new Error("Jupiter V6 route instruction contains an invalid boolean");
+}
+function skipV6SwapVariant(bytes, cursor, variant) {
+  const readSide = () => {
+    const side = readV6U8(bytes, cursor);
+    if (side !== 0 && side !== 1) throw new Error("Jupiter V6 route instruction contains an invalid side enum");
+  };
+  if ([8, 17, 18, 21, 23, 58, 60, 61].includes(variant)) {
+    readV6Bool(bytes, cursor);
+  } else if ([12, 15, 16, 24, 27, 28, 39].includes(variant)) {
+    readSide();
+  } else if (variant === 29) {
+    readV6U64(bytes, cursor); readV6U64(bytes, cursor);
+  } else if (variant === 33 || variant === 41) {
+    readV6U32(bytes, cursor);
+  } else if (variant === 42) {
+    readV6U8(bytes, cursor); readV6Bool(bytes, cursor); readV6Bool(bytes, cursor);
+  } else if (variant === 43) {
+    readV6U8(bytes, cursor); readV6U8(bytes, cursor);
+    readV6U32(bytes, cursor); readV6U32(bytes, cursor);
+  } else if (variant === 44 || variant === 45) {
+    readV6U8(bytes, cursor); readV6U32(bytes, cursor);
+  } else if (variant === 47) {
+    readV6Bool(bytes, cursor);
+    const option = readV6U8(bytes, cursor);
+    if (option > 1) throw new Error("Jupiter V6 route instruction has invalid remaining-account option");
+    if (option === 1) {
+      const count = readV6U32(bytes, cursor);
+      if (count > 64) throw new Error("Jupiter V6 route instruction has too many remaining-account slices");
+      for (let i = 0; i < count; i++) {
+        const accountType = readV6U8(bytes, cursor);
+        const length = readV6U8(bytes, cursor);
+        if (accountType > 1 || length === 0) {
+          throw new Error("Jupiter V6 route instruction has malformed remaining-account slice");
+        }
+      }
+    }
+  } else if (![0,1,2,3,4,5,6,7,9,10,11,13,14,19,20,22,25,26,30,31,32,34,35,36,37,38,40,46,48,49,50,51,52,53,54,55,56,57,59].includes(variant)) {
+    throw new Error("Jupiter V6 route instruction uses an unknown swap enum variant");
+  }
+}
+function assertV6AccountMeta(meta, name, { signer = false, writable = false, pubkey } = {}) {
+  if (!meta || meta.isSigner !== signer || meta.isWritable !== writable ||
+      (pubkey && meta.pubkey !== pubkey)) {
+    throw new Error("Jupiter V6 route account role mismatch: " + name);
+  }
+}
+function validateJupiterV6RouteAccounts(instruction, name, expected) {
+  const accounts = instruction.accounts;
+  if (name === "route") {
+    if (accounts.length !== 7) throw new Error("Jupiter V6 route account count is unsupported");
+    if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(accounts[0].pubkey)) {
+      throw new Error("Jupiter V6 route token program is unsupported");
+    }
+    assertV6AccountMeta(accounts[0], "tokenProgram");
+    assertV6AccountMeta(accounts[1], "userTransferAuthority", { signer: true, pubkey: expected.taker });
+    assertV6AccountMeta(accounts[2], "userSourceTokenAccount", { writable: true });
+    assertV6AccountMeta(accounts[3], "userDestinationTokenAccount", { writable: true });
+    assertV6AccountMeta(accounts[4], "destinationTokenAccount", { writable: true });
+    assertV6AccountMeta(accounts[5], "destinationMint", { pubkey: expected.outputMint });
+    assertV6AccountMeta(accounts[6], "platformFeeAccount", { writable: true });
+    if (accounts[2].pubkey === accounts[3].pubkey) {
+      throw new Error("Jupiter V6 route source and destination token accounts alias");
+    }
+    return Object.freeze({
+      transferAuthority: accounts[1].pubkey,
+      sourceTokenAccount: accounts[2].pubkey,
+      destinationTokenAccount: accounts[3].pubkey,
+      destinationMint: accounts[5].pubkey
+    });
+  }
+  if (accounts.length !== 11) throw new Error("Jupiter V6 shared route account count is unsupported");
+  if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(accounts[0].pubkey)) {
+    throw new Error("Jupiter V6 shared route token program is unsupported");
+  }
+  assertV6AccountMeta(accounts[0], "tokenProgram");
+  assertV6AccountMeta(accounts[1], "programAuthority");
+  assertV6AccountMeta(accounts[2], "userTransferAuthority", { signer: true, pubkey: expected.taker });
+  for (const [index, name] of [[3,"sourceTokenAccount"],[4,"programSourceTokenAccount"],
+    [5,"programDestinationTokenAccount"],[6,"destinationTokenAccount"],[9,"platformFeeAccount"]]) {
+    assertV6AccountMeta(accounts[index], name, { writable: true });
+  }
+  assertV6AccountMeta(accounts[7], "sourceMint", { pubkey: expected.inputMint });
+  assertV6AccountMeta(accounts[8], "destinationMint", { pubkey: expected.outputMint });
+  if (![JUPITER_V6_TOKEN_2022_PROGRAM, JUPITER_V6_SYSTEM_PROGRAM].includes(accounts[10].pubkey)) {
+    throw new Error("Jupiter V6 shared route Token-2022 program slot is unsupported");
+  }
+  assertV6AccountMeta(accounts[10], "token2022Program");
+  if (new Set([accounts[3].pubkey, accounts[4].pubkey, accounts[5].pubkey, accounts[6].pubkey]).size !== 4) {
+    throw new Error("Jupiter V6 shared route token accounts alias");
+  }
+  return Object.freeze({
+    transferAuthority: accounts[2].pubkey,
+    sourceTokenAccount: accounts[3].pubkey,
+    destinationTokenAccount: accounts[6].pubkey,
+    sourceMint: accounts[7].pubkey,
+    destinationMint: accounts[8].pubkey
+  });
+}
+
+/**
+ * Decodes only Jupiter V6 exact-in route / sharedAccountsRoute instructions
+ * using the version-pinned public IDL. CPI programs and route execution are
+ * not verified by this decoder.
+ */
+export function decodeJupiterV6ExactInInstruction(instruction, expected = {}) {
+  if (!instruction || instruction.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" ||
+      typeof instruction.data !== "string" ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(instruction.data) ||
+      !Array.isArray(instruction.accounts) ||
+      !isCanonicalPublicKey(expected.inputMint) ||
+      !isCanonicalPublicKey(expected.outputMint) ||
+      !isCanonicalPublicKey(expected.taker) ||
+      !isU64DecimalString(expected.amount) ||
+      !isU64DecimalString(expected.outAmount) ||
+      !Number.isInteger(expected.slippageBps) || expected.slippageBps < 0 ||
+      expected.slippageBps > 10000) {
+    throw new Error("Jupiter V6 swap instruction or expected quote context is invalid");
+  }
+  const decoded = atob(instruction.data);
+  if (btoa(decoded) !== instruction.data) {
+    throw new Error("Jupiter V6 swap instruction data is non-canonical");
+  }
+  const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
+  if (bytes.length < 8) throw new Error("Jupiter V6 route instruction discriminator is truncated");
+  const discriminator = Array.from(bytes.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+  const name = Object.keys(JUPITER_V6_ROUTE_DISCRIMINATORS)
+    .find(key => JUPITER_V6_ROUTE_DISCRIMINATORS[key] === discriminator);
+  if (!name) throw new Error("Jupiter V6 swap instruction is not an allowed exact-in route variant");
+  const cursor = { offset: 8 };
+  if (name === "sharedAccountsRoute") readV6U8(bytes, cursor); // authority PDA seed
+  const routeCount = readV6U32(bytes, cursor);
+  if (routeCount !== 1) {
+    throw new Error("Jupiter V6 route decoder currently permits exactly one top-level swap step");
+  }
+  const swapVariant = readV6U8(bytes, cursor);
+  skipV6SwapVariant(bytes, cursor, swapVariant);
+  const percent = readV6U8(bytes, cursor);
+  const inputIndex = readV6U8(bytes, cursor);
+  const outputIndex = readV6U8(bytes, cursor);
+  if (percent !== 100 || inputIndex !== 0 || outputIndex !== 1) {
+    throw new Error("Jupiter V6 route topology is outside the supported single-hop policy");
+  }
+  const inAmount = readV6U64(bytes, cursor);
+  const quotedOutAmount = readV6U64(bytes, cursor);
+  const slippageBps = readV6U16(bytes, cursor);
+  const platformFeeBps = readV6U8(bytes, cursor);
+  if (cursor.offset !== bytes.length || platformFeeBps !== 0) {
+    throw new Error("Jupiter V6 route instruction has trailing data or unsupported platform fees");
+  }
+  if (inAmount !== BigInt(expected.amount) ||
+      quotedOutAmount !== BigInt(expected.outAmount) ||
+      slippageBps !== expected.slippageBps) {
+    throw new Error("Jupiter V6 route instruction amounts or slippage do not match the validated quote");
+  }
+  const accountEvidence = validateJupiterV6RouteAccounts(instruction, name, expected);
+  return Object.freeze({
+    instructionName: name,
+    swapVariant,
+    routePlan: Object.freeze([{ swapVariant, percent, inputIndex, outputIndex }]),
+    inAmount: inAmount.toString(),
+    quotedOutAmount: quotedOutAmount.toString(),
+    slippageBps,
+    platformFeeBps,
+    ...accountEvidence,
+    semanticInstructionVerification: false,
+    cpiVerification: false
   });
 }
 
@@ -328,6 +534,9 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
   // Config values are encoded in ascending bit order: priority fee (u64),
   // compute-unit limit (u32), loaded-account data limit (u32), heap size (u32).
   let configOffset = cursor;
+  const priorityFeeLamports = (configMask & 0x3) !== 0
+    ? new DataView(bytes.buffer, bytes.byteOffset + configOffset, 8).getBigUint64(0, true)
+    : 0n;
   if ((configMask & 0x3) !== 0) configOffset += 8;
   const computeUnitLimit = (configMask & 0x4) !== 0
     ? (bytes[configOffset] | (bytes[configOffset + 1] << 8) |
@@ -339,6 +548,10 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
       (bytes[configOffset + 2] << 16) | (bytes[configOffset + 3] << 24)) >>> 0
     : null;
   if (loadedAccountsDataSizeLimit !== null) configOffset += 4;
+  const heapSize = (configMask & 0x10) !== 0
+    ? (bytes[configOffset] | (bytes[configOffset + 1] << 8) |
+      (bytes[configOffset + 2] << 16) | (bytes[configOffset + 3] << 24)) >>> 0
+    : null;
   if (computeUnitLimit < 1 || computeUnitLimit > 1400000) {
     throw new Error("V1 transaction compute-unit limit is outside the supported range");
   }
@@ -371,16 +584,26 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
     }
     headers.push({ programIdIndex, accountCount, dataLength });
   }
+  const compiledInstructions = [];
   for (const header of headers) {
     if (cursor + header.accountCount + header.dataLength > bytes.length) {
       throw new Error("V1 Jupiter instruction payload is truncated");
     }
+    const accountIndexes = [];
     for (let i = 0; i < header.accountCount; i++) {
-      if (bytes[cursor++] >= addressCount) {
+      const accountIndex = bytes[cursor++];
+      if (accountIndex >= addressCount) {
         throw new Error("V1 Jupiter instruction account index is invalid");
       }
+      accountIndexes.push(accountIndex);
     }
+    const data = bytes.slice(cursor, cursor + header.dataLength);
     cursor += header.dataLength;
+    compiledInstructions.push(Object.freeze({
+      programIdIndex: header.programIdIndex,
+      accountIndexes: Object.freeze(accountIndexes),
+      dataBase64: btoa(String.fromCharCode(...data))
+    }));
   }
   const signaturesLength = requiredSignatures * 64;
   if (cursor + signaturesLength !== bytes.length) {
@@ -389,12 +612,26 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
   for (let i = cursor; i < bytes.length; i++) {
     if (bytes[i] !== 0) throw new Error("Jupiter order transaction must be unsigned");
   }
+  const staticAccountKeys = Array.from({ length: addressCount }, (_, i) =>
+    encodeBase58(bytes.slice(addressesStart + i * 32, addressesStart + (i + 1) * 32))
+  );
   return {
     signatureCount: requiredSignatures,
+    requiredSignatures,
+    readonlySigned,
+    readonlyUnsigned,
     staticAccountCount: addressCount,
+    staticAccountKeys: Object.freeze(staticAccountKeys),
     instructionCount,
+    compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount: 0,
     messageVersion: 1,
+    transactionConfig: Object.freeze({
+      priorityFeeLamports: priorityFeeLamports.toString(),
+      computeUnitLimit,
+      loadedAccountsDataSizeLimit,
+      heapSize
+    }),
     semanticInstructionVerification: false
   };
 }
@@ -480,6 +717,7 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
   const instructionCount = instructionHeader.value;
   cursor = instructionHeader.offset;
   const instructionAccountIndexes = [];
+  const compiledInstructions = [];
   if (instructionCount < 1 || instructionCount > 256) {
     throw new Error("Jupiter transaction has no instructions or an invalid instruction count");
   }
@@ -495,15 +733,24 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
     if (accountHeader.value > 256 || cursor + accountHeader.value > bytes.length) {
       throw new Error("Jupiter instruction account list is invalid");
     }
+    const accountIndexes = [];
     for (let j = 0; j < accountHeader.value; j++) {
-      instructionAccountIndexes.push(bytes[cursor++]);
+      const accountIndex = bytes[cursor++];
+      instructionAccountIndexes.push(accountIndex);
+      accountIndexes.push(accountIndex);
     }
     const dataHeader = readShortVector(bytes, cursor);
     cursor = dataHeader.offset;
     if (dataHeader.value > 1232 || cursor + dataHeader.value > bytes.length) {
       throw new Error("Jupiter instruction data is invalid");
     }
+    const data = bytes.slice(cursor, cursor + dataHeader.value);
     cursor += dataHeader.value;
+    compiledInstructions.push(Object.freeze({
+      programIdIndex,
+      accountIndexes: Object.freeze(accountIndexes),
+      dataBase64: btoa(String.fromCharCode(...data))
+    }));
   }
   let addressLookupCount = 0;
   let loadedAddressCount = 0;
@@ -544,13 +791,17 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
   if (cursor !== bytes.length) throw new Error("Jupiter transaction contains trailing or unparsed bytes");
   return {
     signatureCount,
+    requiredSignatures,
+    readonlySigned,
+    readonlyUnsigned,
     staticAccountCount: keyCount,
     staticAccountKeys: Object.freeze(staticAccountKeys),
     instructionCount,
+    compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount,
     addressLookups,
     messageVersion,
-    // Lookup descriptors are retained for independent RPC resolution; semantics stay untrusted.
+    // Compiled instruction bytes and account roles are evidence only; semantics stay untrusted.
     semanticInstructionVerification: false
   };
 }
@@ -813,6 +1064,63 @@ export async function resolveJupiterAddressLookupTables(lookups, fetchImpl = fet
   });
 }
 
+function attachResolvedInstructionEvidence(parsed, writableAddresses, readonlyAddresses) {
+  const allAccountKeys = [
+    ...parsed.staticAccountKeys,
+    ...writableAddresses,
+    ...readonlyAddresses
+  ];
+  if (allAccountKeys.length !== parsed.staticAccountCount + writableAddresses.length + readonlyAddresses.length ||
+      allAccountKeys.length > 256 || new Set(allAccountKeys).size !== allAccountKeys.length) {
+    throw new Error("Resolved Jupiter transaction account-key layout is ambiguous");
+  }
+  const accountMetas = allAccountKeys.map((pubkey, index) => {
+    let isSigner = false;
+    let isWritable = false;
+    let source = "static";
+    if (index < parsed.staticAccountCount) {
+      isSigner = index < parsed.requiredSignatures;
+      isWritable = index < parsed.requiredSignatures
+        ? index < parsed.requiredSignatures - parsed.readonlySigned
+        : index < parsed.staticAccountCount - parsed.readonlyUnsigned;
+    } else if (index < parsed.staticAccountCount + writableAddresses.length) {
+      isWritable = true;
+      source = "lookup-writable";
+    } else {
+      source = "lookup-readonly";
+    }
+    return Object.freeze({ index, pubkey, isSigner, isWritable, source });
+  });
+  const compiledInstructions = parsed.compiledInstructions.map((instruction, instructionIndex) => {
+    const program = accountMetas[instruction.programIdIndex];
+    if (!program) throw new Error("Jupiter instruction program index is outside the resolved account-key layout");
+    if (program.isSigner || program.isWritable) {
+      throw new Error("Jupiter instruction program account must be readonly and nonsigner");
+    }
+    const accounts = instruction.accountIndexes.map(index => {
+      const meta = accountMetas[index];
+      if (!meta) throw new Error("Jupiter instruction account index is outside the resolved account-key layout");
+      return meta;
+    });
+    return Object.freeze({
+      instructionIndex,
+      programIdIndex: instruction.programIdIndex,
+      programId: program.pubkey,
+      accounts: Object.freeze(accounts),
+      dataBase64: instruction.dataBase64
+    });
+  });
+  return Object.freeze({
+    ...parsed,
+    resolvedWritableAddresses: Object.freeze([...writableAddresses]),
+    resolvedReadonlyAddresses: Object.freeze([...readonlyAddresses]),
+    resolvedAccountMetas: Object.freeze(accountMetas),
+    resolvedAccountKeys: Object.freeze(allAccountKeys),
+    compiledInstructions: Object.freeze(compiledInstructions),
+    semanticInstructionVerification: false
+  });
+}
+
 /**
  * Validates the unsigned message and resolves every v0 ALT against finalized
  * RPC state. The result remains structurally trusted only; instruction
@@ -824,10 +1132,8 @@ export async function validateAndResolveUnsignedJupiterTransaction(
   const parsed = validateUnsignedJupiterTransaction(encoded, expectedSigner);
   if (parsed.addressLookupCount === 0) {
     return Object.freeze({
-      ...parsed,
-      lookupTableResolution: "not-required",
-      resolvedWritableAddresses: Object.freeze([]),
-      resolvedReadonlyAddresses: Object.freeze([])
+      ...attachResolvedInstructionEvidence(parsed, [], []),
+      lookupTableResolution: "not-required"
     });
   }
   if (!Array.isArray(parsed.addressLookups) ||
@@ -845,12 +1151,9 @@ export async function validateAndResolveUnsignedJupiterTransaction(
     throw new Error("Jupiter address lookup tables duplicate a static transaction account key");
   }
   return Object.freeze({
-    ...parsed,
+    ...attachResolvedInstructionEvidence(parsed, resolution.writableAddresses, resolution.readonlyAddresses),
     lookupTableResolution: "finalized-resolved",
-    lookupContextSlot: resolution.contextSlot,
-    resolvedWritableAddresses: resolution.writableAddresses,
-    resolvedReadonlyAddresses: resolution.readonlyAddresses,
-    semanticInstructionVerification: false
+    lookupContextSlot: resolution.contextSlot
   });
 }
 
@@ -868,20 +1171,212 @@ async function rpc(fetchImpl, method, params) {
   return payload.result;
 }
 
-function sumOwnedTokenBalance(rows, mint, owner) {
+function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   if (!Array.isArray(rows)) throw new Error("Finalized transaction token balance metadata is unavailable");
   let total = 0n;
+  let observedDecimals;
+  const seenAccountIndexes = new Set();
   for (const row of rows) {
-    if (row?.mint !== mint || row?.owner !== owner) continue;
-    const amount = row?.uiTokenAmount?.amount;
-    if (typeof amount !== "string" || !/^\d+$/.test(amount)) {
-      throw new Error("Finalized transaction contains an invalid owned token balance");
+    // The mint is required to decide whether a row belongs in this calculation.
+    // Never silently discard malformed rows whose mint cannot be identified.
+    if (!row || typeof row !== "object" || !isCanonicalPublicKey(row.mint)) {
+      throw new Error("Finalized transaction contains a token balance with an invalid mint");
     }
-    total += BigInt(amount);
+    // A transaction account index identifies one account, so it cannot
+    // appear twice in the same pre- or post-balance snapshot, even under
+    // conflicting mint metadata. Validate this before filtering by mint.
+    if (!Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        row.accountIndex > 255 || row.accountIndex >= accountKeyCount) {
+      throw new Error("Finalized transaction contains an invalid token balance account index");
+    }
+    if (seenAccountIndexes.has(row.accountIndex)) {
+      throw new Error("Finalized transaction contains duplicate token balance account rows");
+    }
+    seenAccountIndexes.add(row.accountIndex);
+    if (row.mint !== mint) continue;
+    // Validate every row for the requested mint before filtering by owner. An
+    // omitted/malformed owner must not silently hide a potentially bot-owned
+    // token account from the settlement delta calculation.
+    if (!isCanonicalPublicKey(row.owner)) {
+      throw new Error("Finalized transaction contains a token balance with an invalid owner");
+    }
+    if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(row.programId)) {
+      throw new Error("Finalized transaction contains a token balance with an unsupported or missing token program ID");
+    }
+    const amount = row?.uiTokenAmount?.amount;
+    const decimals = row?.uiTokenAmount?.decimals;
+    // SPL token account amounts are u64 base-unit integers. Bound and canonicalize
+    // the RPC value before BigInt conversion to reject oversized or alternate forms.
+    if (!isU64DecimalString(amount, true) ||
+        !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
+      throw new Error("Finalized transaction contains an invalid token balance amount or decimals");
+    }
+    // A mint has one immutable decimal precision. Conflicting RPC rows for
+    // separate token accounts must not be aggregated as if they shared units.
+    if (observedDecimals !== undefined && observedDecimals !== decimals) {
+      throw new Error("Finalized transaction contains inconsistent token balance decimals for a mint");
+    }
+    observedDecimals = decimals;
+    if (row.owner === owner) total += BigInt(amount);
   }
-  return total;
+  return Object.freeze({ total, decimals: observedDecimals });
+}
+/**
+ * Validates only the shape and index integrity of RPC-reported CPI metadata.
+ * Program/pool trust and CPI value-flow semantics remain deliberately unverified.
+ */
+function resolveFinalizedTransactionAccountKeys(meta, message) {
+  const staticKeys = message?.accountKeys;
+  if (!Array.isArray(staticKeys) || staticKeys.length === 0 || staticKeys.length > 256) {
+    throw new Error("Finalized transaction static account keys are unavailable or invalid");
+  }
+  const staticAddresses = staticKeys.map(key => typeof key === "string" ? key : key?.pubkey);
+  const lookupDescriptors = message?.addressTableLookups;
+  const hasLookups = Array.isArray(lookupDescriptors) && lookupDescriptors.length > 0;
+  if (lookupDescriptors !== undefined && !Array.isArray(lookupDescriptors)) {
+    throw new Error("Finalized transaction address lookup descriptors are malformed");
+  }
+  const loaded = meta?.loadedAddresses;
+  if (hasLookups && !loaded) {
+    throw new Error("Finalized transaction is missing loaded address metadata for its lookup tables");
+  }
+  const resolvedLoaded = loaded ?? { writable: [], readonly: [] };
+  if (!resolvedLoaded || !Array.isArray(resolvedLoaded.writable) ||
+      !Array.isArray(resolvedLoaded.readonly) ||
+      resolvedLoaded.writable.length + resolvedLoaded.readonly.length + staticAddresses.length > 256) {
+    throw new Error("Finalized transaction loaded address metadata is malformed");
+  }
+  if (hasLookups) {
+    const seenLookupTables = new Set();
+    let expectedWritable = 0;
+    let expectedReadonly = 0;
+    for (const table of lookupDescriptors) {
+      if (!table || !isCanonicalPublicKey(table.accountKey) ||
+          seenLookupTables.has(table.accountKey) ||
+          !Array.isArray(table.writableIndexes) ||
+          !Array.isArray(table.readonlyIndexes) ||
+          table.writableIndexes.length + table.readonlyIndexes.length === 0 ||
+          !table.writableIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          !table.readonlyIndexes.every(index => Number.isInteger(index) && index >= 0 && index <= 255) ||
+          new Set([...table.writableIndexes, ...table.readonlyIndexes]).size !==
+            table.writableIndexes.length + table.readonlyIndexes.length) {
+        throw new Error("Finalized transaction contains malformed address lookup descriptors");
+      }
+      seenLookupTables.add(table.accountKey);
+      expectedWritable += table.writableIndexes.length;
+      expectedReadonly += table.readonlyIndexes.length;
+    }
+    if (expectedWritable !== resolvedLoaded.writable.length ||
+        expectedReadonly !== resolvedLoaded.readonly.length) {
+      throw new Error("Finalized transaction loaded address counts do not match lookup descriptors");
+    }
+  }
+  const allKeys = [...staticAddresses, ...resolvedLoaded.writable, ...resolvedLoaded.readonly];
+  if (!allKeys.every(isCanonicalPublicKey) || new Set(allKeys).size !== allKeys.length) {
+    throw new Error("Finalized transaction account keys contain invalid or duplicate addresses");
+  }
+  return allKeys;
 }
 
+function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement) {
+  const topLevel = message?.instructions;
+  const groups = meta?.innerInstructions;
+  if (!Array.isArray(topLevel) || topLevel.length === 0 ||
+      !Array.isArray(groups) || groups.length === 0) {
+    throw new Error("Finalized CPI trace is unavailable; inner instructions are required");
+  }
+  const seenOuterIndexes = new Set();
+  const programIds = new Set();
+  let instructionCount = 0;
+  let jupiterRouteGroupCount = 0;
+  for (const group of groups) {
+    if (!group || !Number.isInteger(group.index) ||
+        group.index < 0 || group.index >= topLevel.length ||
+        seenOuterIndexes.has(group.index) ||
+        !Array.isArray(group.instructions) || group.instructions.length === 0) {
+      throw new Error("Finalized CPI trace contains an invalid or duplicate instruction group");
+    }
+    seenOuterIndexes.add(group.index);
+    const outer = topLevel[group.index];
+    if (!outer || !Number.isInteger(outer.programIdIndex) ||
+        outer.programIdIndex < 0 || outer.programIdIndex >= accountKeys.length ||
+        !Array.isArray(outer.accounts) || outer.accounts.length > 256 ||
+        !outer.accounts.every(index => Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
+        typeof outer.data !== "string" || outer.data.length > 16384 ||
+        !/^(?:[1-9A-HJ-NP-Za-km-z]+)$/.test(outer.data) ||
+        encodeBase58(decodeBase58(outer.data)) !== outer.data) {
+      throw new Error("Finalized CPI trace references a malformed outer instruction");
+    }
+    const outerProgramId = accountKeys[outer.programIdIndex];
+    if (!isCanonicalPublicKey(outerProgramId)) {
+      throw new Error("Finalized CPI trace references an invalid outer program account");
+    }
+    if (outerProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") {
+      const outerData = decodeBase58(outer.data);
+      const discriminator = Array.from(outerData.slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+      if (!["e517cb977ae3ad2a", "c1209b3341d69c81"].includes(discriminator)) {
+        throw new Error("Finalized Jupiter CPI group is not a supported V6 route instruction");
+      }
+      // Independently decode the finalized Jupiter V6 route payload. This binds
+      // the observed CPI parent to the reserved exact-in amounts and one-hop policy.
+      const cursor = { offset: 8 };
+      if (discriminator === "c1209b3341d69c81") readV6U8(outerData, cursor);
+      const routeCount = readV6U32(outerData, cursor);
+      if (routeCount !== 1) {
+        throw new Error("Finalized Jupiter V6 route is outside the supported single-hop policy");
+      }
+      const swapVariant = readV6U8(outerData, cursor);
+      skipV6SwapVariant(outerData, cursor, swapVariant);
+      const percent = readV6U8(outerData, cursor);
+      const inputIndex = readV6U8(outerData, cursor);
+      const outputIndex = readV6U8(outerData, cursor);
+      const inAmount = readV6U64(outerData, cursor);
+      const outAmount = readV6U64(outerData, cursor);
+      readV6U16(outerData, cursor); // slippage is decoded, but route quote policy is checked upstream.
+      const platformFeeBps = readV6U8(outerData, cursor);
+      if (cursor.offset !== outerData.length || percent !== 100 ||
+          inputIndex !== 0 || outputIndex !== 1 || platformFeeBps !== 0 ||
+          inAmount !== BigInt(expectedSettlement.inputAmount) ||
+          outAmount !== BigInt(expectedSettlement.outputAmount)) {
+        throw new Error("Finalized Jupiter V6 route payload does not match reserved amounts or policy");
+      }
+      jupiterRouteGroupCount++;
+    }
+    for (const instruction of group.instructions) {
+      if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
+          instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
+          !Array.isArray(instruction.accounts) ||
+          instruction.accounts.length > 256 ||
+          !instruction.accounts.every(index => Number.isInteger(index) && index >= 0 && index < accountKeys.length) ||
+          typeof instruction.data !== "string" ||
+          instruction.data.length > 16384 ||
+          !/^(?:[1-9A-HJ-NP-Za-km-z]+)?$/.test(instruction.data) ||
+          (instruction.data !== "" &&
+            encodeBase58(decodeBase58(instruction.data)) !== instruction.data)) {
+        throw new Error("Finalized CPI trace contains a malformed inner instruction");
+      }
+      const programId = accountKeys[instruction.programIdIndex];
+      if (!isCanonicalPublicKey(programId)) {
+        throw new Error("Finalized CPI trace references an invalid program account");
+      }
+      programIds.add(programId);
+      instructionCount++;
+      if (instructionCount > 1024) {
+        throw new Error("Finalized CPI trace exceeds the supported instruction limit");
+      }
+    }
+  }
+  if (jupiterRouteGroupCount !== 1) {
+    throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation");
+  }
+  return Object.freeze({
+    observed: true,
+    instructionCount,
+    outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
+    programIds: Object.freeze([...programIds].sort()),
+    jupiterRouteGroupCount
+  });
+}
 /**
  * Independently verifies a finalized swap using signature status and the
  * transaction's owner-scoped pre/post balances. It never trusts caller-supplied
@@ -894,7 +1389,7 @@ export async function verifyFinalizedJupiterSettlement({
 }, fetchImpl = fetch) {
   const validAddress = value => typeof value === "string" &&
     /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value) && decodeBase58(value).length === 32;
-  const validAmount = value => typeof value === "string" && /^\d+$/.test(value) && BigInt(value) > 0n;
+  const validAmount = value => isU64DecimalString(value);
   if (typeof signature !== "string" || decodeBase58(signature).length !== 64 ||
       !validAddress(inputMint) || !validAddress(outputMint) || inputMint === outputMint ||
       !validAddress(expectedOwner) || expectedOwner !== EXPECTED_BOT_WALLET ||
@@ -914,7 +1409,7 @@ export async function verifyFinalizedJupiterSettlement({
     signature, {
       commitment: "finalized",
       encoding: "json",
-      maxSupportedTransactionVersion: 0
+      maxSupportedTransactionVersion: 1
     }
   ]);
   const meta = transaction?.meta;
@@ -924,29 +1419,46 @@ export async function verifyFinalizedJupiterSettlement({
   if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
       !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
       !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
-      !Array.isArray(meta.postBalances) || meta.preBalances.length !== accountKeys.length ||
-      meta.postBalances.length !== accountKeys.length ||
+      !Array.isArray(meta.postBalances) ||
       !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
     throw new Error("Finalized transaction metadata is incomplete or indicates failure");
   }
-  const keyStrings = accountKeys.map(key => typeof key === "string" ? key : key?.pubkey);
+  // Transaction signatures are ordered by required signer account index. The bot is
+  // pinned as fee payer (account key 0), so the requested signature must be first.
+  if (signatures[0] !== signature) {
+    throw new Error("Requested settlement signature is not the bot fee-payer signature");
+  }
+  const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
+  // Native balance arrays index the complete transaction key list, including ALT-loaded keys.
+  if (meta.preBalances.length !== keyStrings.length || meta.postBalances.length !== keyStrings.length) {
+    throw new Error("Finalized transaction native balance arrays do not match the resolved account-key layout");
+  }
   const ownerIndex = keyStrings.indexOf(expectedOwner);
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
   if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
+  const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings, { inputAmount, outputAmount });
 
-  const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner);
-  const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner);
-  if (postOutput - preOutput !== BigInt(outputAmount)) {
+  const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
+  const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner, keyStrings.length);
+  if (preOutput.decimals !== undefined && postOutput.decimals !== undefined &&
+      preOutput.decimals !== postOutput.decimals) {
+    throw new Error("Finalized output mint decimals changed between balance snapshots");
+  }
+  if (postOutput.total - preOutput.total !== BigInt(outputAmount)) {
     throw new Error("Finalized output token balance delta does not match the reserved amount");
   }
 
   // Jupiter's SOL mint is wrapped SOL (an SPL token), not the wallet's
   // native lamport balance. Verify the exact token-account delta for every
   // input mint; native lamport deltas also include fees and account rent.
-  const preInput = sumOwnedTokenBalance(meta.preTokenBalances, inputMint, expectedOwner);
-  const postInput = sumOwnedTokenBalance(meta.postTokenBalances, inputMint, expectedOwner);
-  if (preInput - postInput !== BigInt(inputAmount)) {
+  const preInput = sumOwnedTokenBalance(meta.preTokenBalances, inputMint, expectedOwner, keyStrings.length);
+  const postInput = sumOwnedTokenBalance(meta.postTokenBalances, inputMint, expectedOwner, keyStrings.length);
+  if (preInput.decimals !== undefined && postInput.decimals !== undefined &&
+      preInput.decimals !== postInput.decimals) {
+    throw new Error("Finalized input mint decimals changed between balance snapshots");
+  }
+  if (preInput.total - postInput.total !== BigInt(inputAmount)) {
     throw new Error("Finalized input token balance delta does not match the reserved amount");
   }
 
@@ -959,7 +1471,11 @@ export async function verifyFinalizedJupiterSettlement({
     inputAmount,
     outputMint,
     outputAmount,
-    owner: expectedOwner
+    owner: expectedOwner,
+    cpiTrace,
+    // Structural trace presence is not semantic CPI verification.
+    cpiVerification: false,
+    semanticInstructionVerification: false
   });
 }
 

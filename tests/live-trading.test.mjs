@@ -1,9 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  readLivePolicy, evaluateLiveTradeEligibility, getJupiterOrder,
+  readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
   executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
+
+const OUTPUT_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+function validRoutePlan(ammKey = EXPECTED_BOT_WALLET) {
+  return [{
+    swapInfo: {
+      ammKey, label: "test",
+      inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+      inAmount: "1000000", outAmount: "12345"
+    },
+    percent: 100, bps: 10000
+  }];
+}
 
 const goodEnv = {
   LIVE_TRADING_ENABLED: "true", LIVE_TRADING_KILL_SWITCH: "false",
@@ -11,14 +23,75 @@ const goodEnv = {
   LIVE_MAX_TRADE_LAMPORTS: "10000000", LIVE_MAX_DAILY_LAMPORTS: "50000000",
   LIVE_MAX_SLIPPAGE_BPS: "50", LIVE_MIN_LIQUIDITY_USD: "10000",
   LIVE_MIN_VOLUME_24H_USD: "1000", LIVE_MAX_OPEN_POSITIONS: "10",
+  LIVE_MAX_PRIORITY_FEE_LAMPORTS: "20000",
   JUPITER_API_KEY: "test-only"
 };
 function validUnsignedLegacyTransaction() {
   // Build the minimal unsigned legacy message with the pinned signer and one program key.
   const decode = value => { const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; let n = 0n; for (const ch of value) n = n * 58n + BigInt(alphabet.indexOf(ch)); const out=[]; while(n>0n){out.unshift(Number(n & 255n));n >>= 8n;} for(let i=0;i<value.length && value[i]==="1";i++) out.unshift(0); return Buffer.from(out); };
   const key = decode(EXPECTED_BOT_WALLET);
-  const message = Buffer.from([1,0,1,2,...key,...new Array(32).fill(9),...new Array(32).fill(0),1,1,0,0]);
+  const message = Buffer.from([1,0,1,2,...key,...new Array(32).fill(9),...new Array(32).fill(0),1,1,1,0,0]);
   return Buffer.from([1,...new Array(64).fill(0),...message]).toString("base64");
+}
+
+function buildV6RouteData({ amount = 1000000n, outAmount = 12345n, slippageBps = 50 } = {}) {
+  const u64 = value => Array.from({ length: 8 }, (_, i) =>
+    Number((BigInt(value) >> BigInt(i * 8)) & 255n));
+  return Buffer.from([
+    0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a,
+    1, 0, 0, 0, // one RoutePlanStep
+    7, 100, 0, 1, // Raydium, 100%, input token index 0 -> output index 1
+    ...u64(amount), ...u64(outAmount),
+    slippageBps & 255, (slippageBps >> 8) & 255,
+    0 // no platform fee
+  ]).toString("base64");
+}
+
+function validBuildResponse(overrides = {}) {
+  return {
+    inputMint: SOL_MINT,
+    outputMint: OUTPUT_MINT,
+    inAmount: "1000000",
+    outAmount: "12345",
+    otherAmountThreshold: "12000",
+    swapMode: "ExactIn",
+    slippageBps: 50,
+    routePlan: [{
+      swapInfo: {
+        ammKey: EXPECTED_BOT_WALLET,
+        label: "test",
+        inputMint: SOL_MINT,
+        outputMint: OUTPUT_MINT,
+        inAmount: "1000000",
+        outAmount: "12345"
+      },
+      percent: 100,
+      bps: 10000
+    }],
+    computeBudgetInstructions: [],
+    setupInstructions: [],
+    swapInstruction: {
+      programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      accounts: [
+        { pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isSigner: false, isWritable: false },
+        { pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: false },
+        { pubkey: SOL_MINT, isSigner: false, isWritable: true },
+        { pubkey: OUTPUT_MINT, isSigner: false, isWritable: true },
+        { pubkey: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", isSigner: false, isWritable: true },
+        { pubkey: OUTPUT_MINT, isSigner: false, isWritable: false },
+        { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: true }
+      ],
+      data: buildV6RouteData()
+    },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    tipInstruction: null,
+    addressesByLookupTableAddress: {},
+    transactionVersion: 1,
+    computeUnitPrice: "12000",
+    blockhashWithMetadata: { blockhash: new Array(32).fill(1), lastValidBlockHeight: 123456 },
+    ...overrides
+  };
 }
 
 const goodEligibility = {
@@ -41,6 +114,8 @@ test("enabled policy requires pinned wallet and explicit bounded risk configurat
   assert.equal(readLivePolicy(goodEnv).wallet, EXPECTED_BOT_WALLET);
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_SLIPPAGE_BPS: "500" }));
   assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_DAILY_LAMPORTS: "1" }));
+  assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_PRIORITY_FEE_LAMPORTS: "0" }));
+  assert.throws(() => readLivePolicy({ ...goodEnv, LIVE_MAX_PRIORITY_FEE_LAMPORTS: undefined }));
   assert.throws(() => readLivePolicy({ ...goodEnv, BOT_WALLET_PUBLIC_KEY: "BbUEve9uvdrhG2oKq9VKP8xdEGwR8ZeimYHxBtvFRrh9" }), /does not match/);
 });
 
@@ -107,6 +182,119 @@ test("eligibility gate rejects missing or invalid server-side state", () => {
   assert.throws(() => evaluateLiveTradeEligibility({
     policy, amountLamports: 1000000, ...goodEligibility, liquidityUsd: Number.NaN
   }), /liquidity/);
+});
+
+test("Router build retrieval is blocked while live trading is disabled", async () => {
+  await assert.rejects(() => getJupiterBuild({
+    env: { ...goodEnv, LIVE_TRADING_ENABLED: "false" },
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => { throw new Error("fetch must not run"); }
+  }), /not explicitly enabled/);
+});
+
+test("Router build retrieval enforces eligibility before network access", async () => {
+  let called = false;
+  await assert.rejects(() => getJupiterBuild({
+    env: goodEnv,
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: { ...goodEligibility, dailySpentLamports: 49500000 },
+    fetchImpl: async () => { called = true; throw new Error("fetch must not run"); }
+  }), /daily spend limit/);
+  assert.equal(called, false);
+});
+
+test("Router build retrieval requests pinned exact-input v1 instructions and remains untrusted", async () => {
+  let requestedUrl;
+  const build = await getJupiterBuild({
+    env: goodEnv,
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async (url, options) => {
+      requestedUrl = new URL(url);
+      assert.equal(options.method, "GET");
+      assert.equal(options.headers["x-api-key"], "test-only");
+      return Response.json(validBuildResponse());
+    }
+  });
+  assert.equal(requestedUrl.pathname, "/swap/v2/build");
+  assert.equal(requestedUrl.searchParams.get("inputMint"), SOL_MINT);
+  assert.equal(requestedUrl.searchParams.get("outputMint"), OUTPUT_MINT);
+  assert.equal(requestedUrl.searchParams.get("amount"), "1000000");
+  assert.equal(requestedUrl.searchParams.get("taker"), EXPECTED_BOT_WALLET);
+  assert.equal(requestedUrl.searchParams.get("transactionVersion"), "1");
+  assert.equal(build.router, "metis");
+  assert.equal(build.taker, EXPECTED_BOT_WALLET);
+  assert.equal(build.transactionVersion, 1);
+  assert.equal(build.computeUnitPrice, "12000");
+  assert.equal(build.swapMode, "ExactIn");
+  assert.equal(build.semanticInstructionVerification, false);
+  assert.equal(build.routeVerification, "v6-exact-in-decoded-cpi-unverified");
+  assert.equal(build.semanticInstructionVerification, false);
+  assert.equal(build.cpiVerification, false);
+  assert.equal(build.decodedInstruction.instructionName, "route");
+  assert.equal(build.decodedInstruction.inAmount, "1000000");
+  assert.equal(build.decodedInstruction.quotedOutAmount, "12345");
+  assert.equal(build.worstCasePriorityFeeLamports, "16800");
+  assert.equal(build.decodedInstruction.transferAuthority, EXPECTED_BOT_WALLET);
+  assert.equal(build.swapInstruction.programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+});
+
+test("Router build retrieval rejects quote mismatches and unsupported build modes", async () => {
+  for (const responseBody of [
+    validBuildResponse({ inAmount: "1000001" }),
+    validBuildResponse({ transactionVersion: 0 }),
+    validBuildResponse({ computeUnitPrice: undefined }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      programId: "11111111111111111111111111111111"
+    } }),
+    validBuildResponse({ transactionVersion: 1, computeBudgetInstructions: [{
+      programId: "11111111111111111111111111111111", accounts: [], data: ""
+    }] }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      data: buildV6RouteData({ amount: 1000001n })
+    } }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      accounts: validBuildResponse().swapInstruction.accounts.map((account, index) =>
+        index === 1 ? { ...account, isSigner: false } : account)
+    } }),
+    validBuildResponse({ swapInstruction: {
+      ...validBuildResponse().swapInstruction,
+      accounts: validBuildResponse().swapInstruction.accounts.map((account, index) =>
+        index === 5 ? { ...account, pubkey: SOL_MINT } : account)
+    } }),
+    validBuildResponse({ swapMode: "ExactOut" }),
+    validBuildResponse({ otherAmountThreshold: "12346" }),
+    validBuildResponse({ computeUnitPrice: "15000" }), // 21,000 lamports at the 1.4M CU ceiling
+    validBuildResponse({ setupInstructions: [validBuildResponse().swapInstruction] }),
+    validBuildResponse({ otherInstructions: [validBuildResponse().swapInstruction] }),
+    validBuildResponse({ cleanupInstruction: validBuildResponse().swapInstruction }),
+    validBuildResponse({ tipInstruction: validBuildResponse().swapInstruction })
+  ]) {
+    await assert.rejects(() => getJupiterBuild({
+      env: goodEnv,
+      outputMint: OUTPUT_MINT,
+      amountLamports: 1000000,
+      eligibility: goodEligibility,
+      fetchImpl: async () => Response.json(responseBody)
+    }));
+  }
+});
+
+test("Router build retrieval reports upstream HTTP failures without accepting a body", async () => {
+  await assert.rejects(() => getJupiterBuild({
+    env: goodEnv,
+    outputMint: OUTPUT_MINT,
+    amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => new Response("unavailable", { status: 503 })
+  }), /HTTP 503/);
 });
 
 test("order request is blocked while live trading is disabled", async () => {
@@ -191,7 +379,7 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
           requestId: "req-v0-alt", transaction: validUnsignedV0TransactionWithLookup(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
           inAmount: "1000000", outAmount: "12345",
-          routePlan: [{ swapInfo: { label: "test" } }], router: "metis",
+          routePlan: validRoutePlan("US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"), router: "metis",
           transactionVersion: 0, feeBps: 0
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -223,7 +411,7 @@ test("Jupiter v0 order fails closed when its ALT owner is not the lookup-table p
           requestId: "req-v0-bad-alt", transaction: validUnsignedV0TransactionWithLookup(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
           inAmount: "1000000", outAmount: "12345",
-          routePlan: [{ swapInfo: { label: "test" } }], router: "metis",
+          routePlan: validRoutePlan("US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx"), router: "metis",
           transactionVersion: 0, feeBps: 0
         }), { status: 200 });
       }
@@ -245,23 +433,25 @@ test("valid Jupiter order is parsed but never executed", async () => {
         requestId: "req-test", transaction: validUnsignedLegacyTransaction(),
         inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         inAmount: "1000000", outAmount: "12345",
-        routePlan: [{ swapInfo: { label: "test" } }], router: "metis",
+        routePlan: validRoutePlan(), router: "metis",
         transactionVersion: 0, feeBps: 0
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
   });
   assert.equal(result.requestId, "req-test");
   assert.equal(result.transactionEvidence.messageVersion, "legacy");
-  assert.equal(result.transactionVersion, result.transactionEvidence.messageVersion);
+  assert.equal(result.transactionVersion, 0);
   assert.equal(result.transactionEvidence.lookupTableResolution, "not-required");
   assert.equal(result.semanticInstructionVerification, false);
   assert.equal(result.routeVerification, "unsigned-structure-and-alt-only");
   assert.equal(result.inputMint, SOL_MINT);
+  assert.deepEqual(result.routePlan, validRoutePlan());
   assert.match(request.url, /taker=BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy/);
   const orderUrl = new URL(request.url);
   assert.equal(orderUrl.searchParams.get("taker"), EXPECTED_BOT_WALLET);
   assert.equal(orderUrl.searchParams.has("receiver"), false);
-  assert.equal(orderUrl.searchParams.get("excludeRouters"), "jupiterz");
+  assert.equal(orderUrl.searchParams.get("excludeRouters"), "jupiterz,dflow,okx");
+  assert.equal(orderUrl.searchParams.get("maxSupportedTransactionVersion"), "1");
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
 });
@@ -276,8 +466,8 @@ test("Jupiter v1 order reports the parsed message version, not provider metadata
         return new Response(JSON.stringify({
           requestId: "req-v1", transaction: validUnsignedV1Transaction(),
           inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-          inAmount: "1000000", outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }],
-          router: "metis", transactionVersion: 0, feeBps: 0
+          inAmount: "1000000", outAmount: "12345", routePlan: validRoutePlan(),
+          router: "metis", transactionVersion: 1, feeBps: 0
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       throw new Error("v1 transactions must not trigger ALT RPC lookup");
@@ -297,7 +487,7 @@ test("Jupiter order rejects every router except a returned Metis route", async (
       requestId: "req-dflow", transaction: validUnsignedLegacyTransaction(),
       inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inAmount: "1000000", outAmount: "12345",
-      routePlan: [{ swapInfo: { label: "test" } }], router: "dflow",
+      routePlan: validRoutePlan(), router: "dflow",
       transactionVersion: 0, feeBps: 0
     }), { status: 200, headers: { "Content-Type": "application/json" } })
   }), /incomplete or non-executable/);
@@ -321,7 +511,7 @@ test("Jupiter cannot silently change the requested input amount or mint", async 
       requestId: "req-test", transaction: "dGVzdA==", outAmount: "12345",
       inAmount: "999", inputMint: SOL_MINT,
       outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      routePlan: [{ swapInfo: { label: "test" } }]
+      routePlan: validRoutePlan()
     }), { status: 200 })
   }), /incomplete or non-executable/);
 });
@@ -334,7 +524,7 @@ test("empty or malformed unsigned transaction is rejected", async () => {
       requestId: "req-test", transaction: "", inputMint: SOL_MINT,
       outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inAmount: "1000000", outAmount: "12345",
-      routePlan: [{ swapInfo: { label: "test" } }]
+      routePlan: validRoutePlan()
     }), { status: 200 })
   }), /incomplete or non-executable/);
 });
@@ -344,16 +534,18 @@ test("Jupiter order bounds request identifiers and serialized transaction size",
   const base = {
     requestId: "req-bounded",
     transaction: validUnsignedLegacyTransaction(),
+    transactionVersion: 0,
     inputMint: SOL_MINT,
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inAmount: "1000000", outAmount: "12345",
-    routePlan: [{ swapInfo: { label: "test" } }],
+    routePlan: validRoutePlan(),
     router: "metis", feeBps: 0
   };
   for (const overrides of [
     { requestId: "bad\nrequest" },
     { requestId: "x".repeat(257) },
-    { transaction: "A".repeat(1648) }
+    { transaction: "A".repeat(1648) },
+    { transaction: "A".repeat(5468) }
   ]) {
     await assert.rejects(() => getJupiterOrder({
       env: goodEnv, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
@@ -376,7 +568,7 @@ test("Jupiter order rejects output amounts outside canonical u64 bounds", async 
       fetchImpl: async () => new Response(JSON.stringify({
         requestId: "req-bad-output", transaction: validUnsignedLegacyTransaction(),
         inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-        inAmount: "1000000", outAmount, routePlan: [{ swapInfo: { label: "test" } }],
+        inAmount: "1000000", outAmount, routePlan: validRoutePlan(),
         router: "metis", feeBps: 0
       }), { status: 200 })
     }), /incomplete or non-executable/);
@@ -392,13 +584,60 @@ test("Jupiter order rejects invalid fee basis points", async () => {
         requestId: "req-bad-fee", transaction: validUnsignedLegacyTransaction(),
         inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         inAmount: "1000000", outAmount: "12345",
-        routePlan: [{ swapInfo: { label: "test" } }],
+        routePlan: validRoutePlan(),
         router: "metis", feeBps
       }), { status: 200 })
     }), /incomplete or non-executable/);
   }
 });
 
+
+test("Jupiter order rejects route-plan fields outside the documented bounded schema", async () => {
+  const badPlans = [
+    [{ swapInfo: { ...validRoutePlan()[0].swapInfo, ammKey: "not-a-public-key" }, percent: 100, bps: 10000 }],
+    [{ swapInfo: { ...validRoutePlan()[0].swapInfo, outAmount: "01" }, percent: 100, bps: 10000 }],
+    [{ swapInfo: validRoutePlan()[0].swapInfo, percent: 101, bps: 10000 }],
+    [{ swapInfo: validRoutePlan()[0].swapInfo, percent: 100, bps: 10001 }]
+  ];
+  for (const routePlan of badPlans) {
+    await assert.rejects(() => getJupiterOrder({
+      env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+      eligibility: goodEligibility,
+      fetchImpl: async () => new Response(JSON.stringify({
+        requestId: "req-bad-route", transaction: validUnsignedLegacyTransaction(),
+        transactionVersion: 0, inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+        inAmount: "1000000", outAmount: "12345", router: "metis",
+        feeBps: 0, routePlan
+      }), { status: 200 })
+    }), /route plan step/);
+  }
+});
+
+test("Jupiter order rejects route-plan AMM accounts absent from compiled transaction accounts", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-amm-mismatch", transaction: validUnsignedLegacyTransaction(),
+      transactionVersion: 0, inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+      inAmount: "1000000", outAmount: "12345", router: "metis",
+      feeBps: 0, routePlan: validRoutePlan(OUTPUT_MINT)
+    }), { status: 200 })
+  }), /AMM account is absent or not writable/);
+});
+
+test("Jupiter order rejects a response transactionVersion that disagrees with message bytes", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-version-mismatch", transaction: validUnsignedLegacyTransaction(),
+      transactionVersion: 1, inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+      inAmount: "1000000", outAmount: "12345", router: "metis",
+      feeBps: 0, routePlan: validRoutePlan()
+    }), { status: 200 })
+  }), /transactionVersion does not match/);
+});
 
 test("Jupiter order rejects route plans exceeding the bounded entry count", async () => {
   await assert.rejects(() => getJupiterOrder({
@@ -408,7 +647,7 @@ test("Jupiter order rejects route plans exceeding the bounded entry count", asyn
       requestId: "req-too-many-routes", transaction: validUnsignedLegacyTransaction(),
       inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inAmount: "1000000", outAmount: "12345",
-      routePlan: Array.from({ length: 65 }, () => ({ swapInfo: { label: "test" } })),
+      routePlan: Array.from({ length: 65 }, () => validRoutePlan()[0]),
       router: "metis", feeBps: 0
     }), { status: 200 })
   }), /incomplete or non-executable/);

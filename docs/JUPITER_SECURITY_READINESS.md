@@ -1,0 +1,92 @@
+# Jupiter Security Readiness — PR #79 baseline
+
+## Latest review update — Jupiter V1 /build and V6 instruction decoding
+
+- Latest implementation snapshot: `448740ef7047f865a8af64b1649f4c99ebdc08ff` (PR #79, Draft/open).
+- `getJupiterBuild()` is a fail-closed retrieval client for Jupiter Swap API V2 `/build`. It reuses the live-policy and eligibility gates and requests `transactionVersion=1`.
+- Added a local decoder for the version-pinned Jupiter V6 IDL source snapshot from [jup-ag/instruction-parser commit e6f77951377847c579112e6a16d8c17c5c092485](https://github.com/jup-ag/instruction-parser/tree/e6f77951377847c579112e6a16d8c17c5c092485). It recognizes only the V6 `route` and `sharedAccountsRoute` discriminators and validates the single-step exact-in route payload, input/output amounts, slippage, zero platform fee, signer authority, destination mint, and IDL-declared account privilege positions. Decoder requires complete, canonical quote context and canonical base64 instruction data.
+- Decoder scope is deliberately narrow: exactly one route step with 100% flow; all other V6 instruction variants and multi-hop/branched route plans are rejected. The decoder does not verify pool account ownership/state or DEX program IDs selected for CPI.
+- V1 compute price is preserved only after canonical u64 validation. A required `LIVE_MAX_PRIORITY_FEE_LAMPORTS` policy setting caps worst-case priority fee using the Solana 1.4M CU ceiling: `ceil(computeUnitPrice × 1,400,000 ÷ 1,000,000)`. The returned evidence includes `worstCasePriorityFeeLamports`. This is a conservative quote-time cap, not final fee reconciliation.
+- To avoid executing unreviewed instructions, `getJupiterBuild()` rejects any non-empty setup, compute-budget, other, cleanup, or tip instruction. Swaps needing ATA creation or WSOL setup/cleanup are intentionally unsupported by this narrow path.
+- V1 message composition, simulation, compute-unit-limit sizing, loaded-accounts-data-size config, signing, and submission are not implemented. V1 requires these message-config fields; no executable transaction is produced here.
+- `semanticInstructionVerification` and `cpiVerification` remain `false`; route state is labeled `v6-exact-in-decoded-cpi-unverified`. Coordinator must continue to reject reservations.
+- New fail-closed settlement gate (implementation `0ade0a1281e7f0c9e8396ec4eb924e4dcc49bd8a`): finalized settlement requires non-empty `meta.innerInstructions`, validates outer-instruction group indexes, program/account indexes, canonical base58 data, and bounded trace size, and requires exactly one Jupiter V6 `route`/`sharedAccountsRoute` parent invocation. It decodes the finalized Jupiter route payload and matches exact-in input/output amounts to the reservation, requiring one 100% hop, indexes 0→1, zero platform fee, and no trailing bytes. It also builds the finalized transaction key index from static message keys followed by `meta.loadedAddresses.writable` and `meta.loadedAddresses.readonly`, validating canonical addresses, uniqueness, and the 256-key cap before resolving CPI program/account indexes. Native pre/post balance arrays must also match the complete resolved key count, including ALT-loaded keys. For versioned messages, lookup descriptors must be present, each lookup-table key and index list is validated (including duplicate/index bounds), and the loaded writable/readonly counts must exactly match descriptor index counts; missing or incomplete loaded-address metadata rejects settlement. This remains a partial structural/payload check: it does **not** authenticate DEX programs/pools, decode all value-moving CPI effects, or prove account ownership/privilege semantics; it explicitly returns `cpiVerification: false` and `semanticInstructionVerification: false`. Missing, malformed, unrelated, or amount-mismatched traces reject settlement.
+- Exact-head checks for `292c9e8370bc8f14af9fae96324a9868c6278146`: Node tests PASS; Cloudflare Worker build-only PASS; Devnet signed lifecycle validation PASS, including read-only checks; funded Devnet lifecycle SKIPPED without explicit opt-in. No Worker deployment was performed. This commit also validates native balance array lengths against the fully resolved static + ALT account-key layout.
+- External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure from GitHub Actions.
+- The existing `/order` client remains present; no live caller has been switched to `/build`.
+
+
+## Jupiter API architecture finding
+
+- Jupiter Swap API V2 `/order` is the Meta-Aggregator path. It can route through Metis, JupiterZ, Dflow, and OKX; `maxSupportedTransactionVersion=1` is a ceiling, not a force.
+- Jupiter Swap API V2 `/build` is the Metis-only Router path. It returns raw instructions, setup/cleanup instructions, compute-budget fields, and lookup-table data for an integrator that composes, simulates, signs, and submits its own transaction.
+- The current repository integration still calls `/order`, excludes non-Metis routers, and accepts only `router === "metis"`. It has **not** been migrated to `/build`.
+- Because the bot's intended safety model requires inspecting every instruction and controlling transaction composition, the Router `/build` path should be evaluated as the target integration before implementing a production instruction allowlist. Do not infer that a Metis `/order` transaction is equivalent to the raw `/build` instruction bundle.
+- The official Jupiter V6 instruction-parser IDL is useful reference material for route instruction variants, but its documented parser package is specifically versioned for the V6 contract. Pin and verify the exact program/IDL version against the Swap V2 Router response before using it as an allowlist. Provider labels and `program-id-to-label` responses are descriptive data, not a trust root.
+- References: [Jupiter Swap API V2 overview](https://developers.jup.ag/docs/swap), [Jupiter /build API](https://developers.jup.ag/docs/api-reference/swap/build), [Jupiter V6 instruction parser](https://github.com/jup-ag/instruction-parser), [Solana transaction versions](https://solana.com/docs/core/transactions/versioned-transactions).
+
+
+## Verified baseline
+- PR: #79 (Draft; do not merge)
+- Branch: fix/pr44-scan-retry-cooldown
+- Reviewed source snapshot: `fa7a10450ce9ffdf889f617f24291e114db1c058`
+- Exact-snapshot Node tests: passed (run 46203597342).
+- Exact-snapshot Cloudflare Worker build validation: passed (run 46203597349; build only, no deploy).
+- Exact-snapshot Devnet identity/read-only preflight: passed (run 46203597338).
+- Follow-up documentation commit `a5077733a6ac5ed8e51f11092760c6e97694f40b`: exact-head Node tests passed (run 46203689188); Cloudflare Worker build passed (run 46203689186; build only, no deploy); Devnet read-only job passed (run 46203689249).
+- Funded Devnet lifecycle: skipped on both reviewed snapshots; no funded transfer was attempted.
+- The exact-head runs above validate commit `a507773`. Any subsequent commit must receive fresh exact-head CI before its validation is claimed.
+- Latest implementation snapshot reviewed before this documentation follow-up: `75a24ef301ea458ac3cf8be536cb0fe42af3f58b` (PR #79 head at review time). Exact-head Node tests passed (run 46204039220), Cloudflare Worker build validation passed (run 46204039228; build only, no deploy), and Devnet identity/read-only preflight passed (run 46204039242); funded Devnet lifecycle was skipped. These results validate `75a24ef`, not this documentation follow-up commit.
+- External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` reports failure; this is separate from the passing Node tests, Worker build, and read-only Devnet job.
+
+## Latest exact-head validation — 2026-11-29
+
+- Follow-up hardening after this snapshot adds the resolved-account-key upper bound for token-balance indexes; this follow-up requires its own exact-head CI before it can be considered validated.
+
+- PR #79 head `5b15cc91aba15b3285f4ec7470fd14b75e8f48f5`: Node tests PASS, Cloudflare Worker build validation PASS, and Devnet signed lifecycle validation PASS.
+- Devnet validation completed its read-only cluster/RPC checks; funded lifecycle remained skipped without explicit opt-in.
+- External Deno Deploy status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains a separate failure and is not one of the passing GitHub Actions workflows.
+- These results apply only to the exact head above; any new commit requires fresh exact-head CI.
+
+## Findings
+
+### Blocking: semantic instruction verification is not implemented
+- `validateJupiterBuildResponse()` validates the /build envelope and records `semanticInstructionVerification: false`.
+- `validateUnsignedJupiterTransaction()` parses message structure and ALT descriptors, but deliberately returns semantic verification false.
+- `getJupiterOrder()` returns `routeVerification: "unsigned-structure-and-alt-only"`.
+- `fetchTrustedSellRoute()` performs quote-only route availability checks and returns `routeVerification: "quote-only-no-transaction"`.
+- The coordinator blocks reservations unless production evidence explicitly attests `semanticInstructionVerification: true` and `routeVerification: "semantically-verified"`.
+
+### Partially implemented: account/program and ALT checks
+- ALT resolver fetches tables at finalized commitment and checks Address Lookup Table Program ownership, table state, deactivation, warmup, selected index bounds, duplicates, and static-key collisions.
+- The resolved message still lacks an instruction-level policy proving that each program ID and each account role/privilege is expected for the selected swap route.
+- Build-envelope program IDs and account metas are syntactically validated but not trusted semantically.
+
+### Blocking: all-in settlement costs are not attested
+- `verifyFinalizedJupiterSettlement()` verifies finalized status, requires the requested signature to be the first transaction signature (the pinned bot fee payer), checks the fee-payer account key, and verifies owner-scoped SPL token balance deltas.
+- Settlement request `inputAmount` and `outputAmount` must each be canonical positive decimal strings bounded to SPL `u64` (`1` through `18446744073709551615`). Zero, leading-zero forms, overflow, and oversized strings are rejected before any RPC request.
+- Every transaction token-balance row must first contain a canonical mint so malformed rows cannot be silently omitted from mint filtering. For rows matching the requested mint, it requires a canonical owner public key, an explicit supported SPL Token or Token-2022 `programId`, canonical decimal-string amount bounded to the SPL token `u64` range (including zero), integer decimals in the 0–255 range, and an integer `accountIndex` in the byte range (0–255) strictly below the resolved transaction account-key count. Every token-balance row must have a valid account index, and duplicate indexes are rejected across the entire pre- or post-balance snapshot—even when conflicting rows claim different mints—before mint filtering or owner-scoped totals are accumulated. Rows for the same mint must also agree on decimals within each snapshot and across pre/post snapshots when both sides contain rows. Missing/malformed owner, program, or amount metadata can no longer be silently skipped. **Remaining gap:** the RPC-reported program ID and owner are still transaction metadata, not an independently verified historical account-state proof of token-account program ownership/authority at the transaction slot; no current-state account lookup is accepted as a substitute for historical proof. Rows for distinct account indexes are still aggregated for owners with multiple token accounts. It checks the transaction metadata fee exists, but the returned proof does not include a verified cost breakdown.
+- The coordinator requires exact independently verified values for compute-unit price/limit, priority fee, base fee, tip, rent, other outflows, total fees, and total lamports.
+- Therefore production settlement confirmation remains blocked. Unit-test helpers that synthesize costs must not be treated as production evidence.
+
+### Execution remains intentionally disabled
+- `executeLiveOrder()` throws and states that no transaction is signed or submitted.
+- No signing or submission should be added as part of this review.
+- Worker has no public live execution route wired to the coordinator.
+
+## Required safe work before live trading can be considered
+1. Define and independently review a strict instruction allowlist for each supported Jupiter route/program version.
+2. Decode every value-moving instruction, including token transfers, ATA setup/close, compute budget, tips, and any other SOL/token outflows.
+3. Resolve every static and ALT-loaded key, then enforce program ownership, account ownership, signer/writable privileges, authority, destination, and mint constraints.
+4. Validate exact route topology against the trusted quote/build response; never use provider labels or route metadata as program trust.
+5. Derive the complete all-in fee/outflow budget from transaction metadata and decoded instructions; compare it exactly with the reservation and configured ceilings.
+6. Strengthen settlement checks to include account-index-correlated pre/post balances, native lamport delta, fees, rent, tips, and all token outflows at finalized commitment.
+7. Add adversarial tests for unknown programs, unexpected writable accounts, malicious destinations, account aliasing, missing/duplicate token balance rows, native SOL leakage, fee manipulation, ALT substitution, and inconsistent route metadata.
+8. Keep all execution paths fail-closed until production evidence passes the same checks used by the coordinator.
+
+## Explicit safety constraints
+- Keep PRs Draft; never merge.
+- Do not deploy to Production.
+- Do not enable Mainnet signing, submission, or trading.
+- Do not mutate/delete Cloudflare namespaces, KV, Durable Objects, secrets, or live state.
+- Do not run funded Devnet lifecycle without explicit, separately scoped authorization.

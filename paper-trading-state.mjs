@@ -37,7 +37,13 @@ function cleanState(value) {
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000).flatMap(x =>
       x && typeof x === "object" && !Array.isArray(x) && typeof x.mint === "string" &&
       x.mint.length <= 64 && Number.isFinite(Number(x.retryAt))
-        ? [{ mint: x.mint, retryAt: Number(x.retryAt) }] : []) : [],
+        ? [{
+            mint: x.mint,
+            retryAt: Number(x.retryAt),
+            failureClass: ["provider-transient", "evidence-unavailable", "unexpected-inspection-error"].includes(x.failureClass)
+              ? x.failureClass : "evidence-unavailable",
+            attempts: Math.max(1, Math.min(100, Math.floor(finite(x.attempts) || 1)))
+          }] : []) : [],
     lastRunAt: typeof s.lastRunAt === "string" ? s.lastRunAt.slice(0, 64) : null,
     lastMessage: typeof s.lastMessage === "string" ? s.lastMessage.slice(0, 2000) : DEFAULT_STATE.lastMessage,
     lastScanReport: Array.isArray(s.lastScanReport) ? s.lastScanReport.slice(-20).flatMap(x =>

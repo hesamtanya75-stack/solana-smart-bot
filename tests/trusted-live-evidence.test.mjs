@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 function decodeBase58(value) {
@@ -201,6 +201,10 @@ test("unknown instruction program is parsed structurally but never semantically 
     BOT_WALLET
   );
   assert.equal(parsed.instructionCount, 1);
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programIdIndex, 1);
+  assert.deepEqual(parsed.compiledInstructions[0].accountIndexes, [0]);
+  assert.equal(parsed.compiledInstructions[0].dataBase64, "");
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
@@ -254,6 +258,38 @@ test("malformed Jupiter instruction program index is rejected", () => {
 });
 
 
+test("legacy instruction evidence resolves program IDs, account roles, and raw data without trusting semantics", async () => {
+  const unknownProgram = new Array(32).fill(17);
+  const parsed = await validateAndResolveUnsignedJupiterTransaction(
+    validUnsignedTransaction(unknownProgram), BOT_WALLET
+  );
+  assert.equal(parsed.lookupTableResolution, "not-required");
+  assert.equal(parsed.resolvedAccountKeys.length, 2);
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(Uint8Array.from(unknownProgram)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].pubkey, BOT_WALLET);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isSigner, true);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isWritable, true);
+  assert.equal(parsed.compiledInstructions[0].dataBase64, "");
+  assert.equal(parsed.semanticInstructionVerification, false);
+});
+
+test("legacy and v1 instruction program accounts must be readonly and nonsigner", async () => {
+  const legacy = Buffer.from(validUnsignedTransaction(), "base64");
+  legacy[67] = 0; // Mark the second static key (the invoked program) writable.
+  await assert.rejects(
+    validateAndResolveUnsignedJupiterTransaction(legacy.toString("base64"), BOT_WALLET),
+    /program account must be readonly and nonsigner/
+  );
+
+  const v1 = Buffer.from(validUnsignedV1Transaction(), "base64");
+  v1[3] = 0; // Mark the second inline key (the invoked program) writable.
+  await assert.rejects(
+    validateAndResolveUnsignedJupiterTransaction(v1.toString("base64"), BOT_WALLET),
+    /program account must be readonly and nonsigner/
+  );
+});
+
 test("combined transaction validation resolves ALT and keeps instruction semantics untrusted", async () => {
   const parsed = await validateAndResolveUnsignedJupiterTransaction(
     validUnsignedV0TransactionWithLookup(), BOT_WALLET,
@@ -266,6 +302,13 @@ test("combined transaction validation resolves ALT and keeps instruction semanti
   assert.equal(parsed.lookupContextSlot, 100);
   assert.equal(parsed.resolvedWritableAddresses[0], encodeBase58(new Uint8Array(32).fill(7)));
   assert.equal(parsed.resolvedReadonlyAddresses[0], encodeBase58(new Uint8Array(32).fill(8)));
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(new Uint8Array(32).fill(17)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].pubkey, encodeBase58(new Uint8Array(32).fill(7)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isWritable, true);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].source, "lookup-writable");
+  assert.equal(parsed.resolvedAccountMetas[0].isSigner, true);
+  assert.equal(parsed.resolvedAccountMetas[0].isWritable, true);
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
@@ -434,6 +477,21 @@ test("v1 transaction is structurally parsed but never semantically trusted", () 
   assert.equal(parsed.staticAccountCount, 2);
   assert.equal(parsed.instructionCount, 1);
   assert.equal(parsed.addressLookupCount, 0);
+  assert.equal(parsed.compiledInstructions.length, 1);
+  assert.equal(parsed.compiledInstructions[0].programIdIndex, 1);
+  assert.deepEqual(parsed.compiledInstructions[0].accountIndexes, [0]);
+  assert.equal(parsed.compiledInstructions[0].dataBase64, "AA==");
+  assert.equal(parsed.semanticInstructionVerification, false);
+});
+
+test("v1 instruction evidence resolves inline keys and fee-payer privileges without trusting semantics", async () => {
+  const parsed = await validateAndResolveUnsignedJupiterTransaction(
+    validUnsignedV1Transaction(), BOT_WALLET
+  );
+  assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(new Uint8Array(32).fill(17)));
+  assert.equal(parsed.compiledInstructions[0].accounts[0].pubkey, BOT_WALLET);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isSigner, true);
+  assert.equal(parsed.compiledInstructions[0].accounts[0].isWritable, true);
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
@@ -442,6 +500,12 @@ test("v1 priority fee requires both mask bits and preserves config offsets", () 
     unsignedV1TransactionWithPriorityFee(5000), BOT_WALLET
   );
   assert.equal(parsed.messageVersion, 1);
+  assert.deepEqual(parsed.transactionConfig, {
+    priorityFeeLamports: "5000",
+    computeUnitLimit: 20000,
+    loadedAccountsDataSizeLimit: 4 * 1024 * 1024,
+    heapSize: null
+  });
   assert.equal(parsed.semanticInstructionVerification, false);
   const bytes = Buffer.from(validUnsignedV1Transaction(), "base64");
   bytes[4] = 0x0d; // only one of the two priority-fee mask bits
@@ -456,6 +520,12 @@ test("v1 priority fee and heap config values are parsed in wire order", () => {
     unsignedV1TransactionWithPriorityFeeAndHeap(5000, 32768), BOT_WALLET
   );
   assert.equal(parsed.messageVersion, 1);
+  assert.deepEqual(parsed.transactionConfig, {
+    priorityFeeLamports: "5000",
+    computeUnitLimit: 20000,
+    loadedAccountsDataSizeLimit: 4 * 1024 * 1024,
+    heapSize: 32768
+  });
   assert.equal(parsed.semanticInstructionVerification, false);
 });
 
@@ -870,32 +940,54 @@ test("Jupiter transaction requiring an additional signer is rejected", () => {
 test("settlement proof requires finalized status and exact owner-scoped balance deltas", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  let transactionRequestConfig;
   const fetchImpl = async (_url, options) => {
-    const { method } = JSON.parse(options.body);
+    const { method, params } = JSON.parse(options.body);
+    if (method === "getTransaction") transactionRequestConfig = params[1];
     const result = method === "getSignatureStatuses"
       ? { value: [{ err: null, confirmationStatus: "finalized" }] }
       : {
           slot: 123,
           transaction: {
             signatures: [signature],
-            message: { accountKeys: [BOT_WALLET] }
+            message: {
+              accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              addressTableLookups: [{
+                accountKey: "AddressLookupTab1e1111111111111111111111111",
+                writableIndexes: [],
+                readonlyIndexes: [0, 1]
+              }],
+              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+            }
           },
           meta: {
             err: null,
             fee: 5000,
-            preBalances: [100_000_000],
-            postBalances: [89_995_000],
+            preBalances: [100_000_000, 0, 0, 0],
+            postBalances: [89_995_000, 0, 0, 0],
+            loadedAddresses: {
+              writable: [],
+              readonly: [
+                "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                encodeBase58(new Uint8Array(32).fill(20))
+              ]
+            },
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+            ] }],
             preTokenBalances: [{
-              mint: "So11111111111111111111111111111111111111112",
+              accountIndex: 2,
+              mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
             postTokenBalances: [
               {
-                mint: "So11111111111111111111111111111111111111112",
+                accountIndex: 2,
+                mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                mint: outputMint, owner: BOT_WALLET,
+                accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
                 uiTokenAmount: { amount: "12345", decimals: 6 }
               }
             ]
@@ -915,6 +1007,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.verified, true);
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
+  assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
+  assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
+  assert.equal(transactionRequestConfig.commitment, "finalized");
   // The native SOL balance delta includes the 10,000,000-lamport wrapped-SOL
   // input and 5,000-lamport base fee in this fixture. The verifier does not
   // yet attest priority fees, rent, tips, or every other native outflow.
@@ -924,6 +1019,266 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "tipLamports", "totalLamports"
   ]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
+  }
+});
+
+test("settlement proof rejects native balance arrays that omit ALT-loaded keys", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(33));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 135,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: [], readonlyIndexes: [0, 1]
+            }],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000,
+            preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            loadedAddresses: { writable: [], readonly: [
+              "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              encodeBase58(new Uint8Array(32).fill(34))
+            ] },
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /native balance arrays do not match the resolved account-key layout/);
+});
+
+test("settlement proof rejects missing loaded address metadata for versioned CPI keys", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(10));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 132,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: [],
+              readonlyIndexes: [0]
+            }],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /missing loaded address metadata/);
+});
+
+test("settlement proof rejects duplicate finalized static and ALT account keys", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(8));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 131,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [
+              BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+              encodeBase58(new Uint8Array(32).fill(22)),
+              encodeBase58(new Uint8Array(32).fill(23))
+            ],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
+            loadedAddresses: { writable: [BOT_WALLET], readonly: [] },
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /invalid or duplicate addresses/);
+});
+
+test("settlement proof rejects duplicate owner-scoped token balance account rows", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(11));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 133,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            addressTableLookups: [{
+              accountKey: "AddressLookupTab1e1111111111111111111111111",
+              writableIndexes: [], readonlyIndexes: [0, 1]
+            }],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
+            loadedAddresses: { writable: [], readonly: [
+              "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              encodeBase58(new Uint8Array(32).fill(21))
+            ] },
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+            ] }],
+            preTokenBalances: [
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 2, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
+            ],
+            postTokenBalances: [
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+            ]
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /duplicate token balance account rows/);
+});
+
+test("settlement proof rejects missing and out-of-range owned token account indexes", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(12));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const invalidRows = [
+    { mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: -1, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 256, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 1.5, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 3, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+  ];
+  for (const invalidRow of invalidRows) {
+    const fetchImpl = async (_url, options) => {
+      const { method } = JSON.parse(options.body);
+      const result = method === "getSignatureStatuses"
+        ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+        : {
+            slot: 134,
+            transaction: { signatures: [signature], message: {
+              accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              addressTableLookups: [{
+                accountKey: "AddressLookupTab1e1111111111111111111111111",
+                writableIndexes: [], readonlyIndexes: [0]
+              }],
+              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+            } },
+            meta: {
+              err: null, fee: 5000, preBalances: [100_000_000, 0, 0], postBalances: [89_995_000, 0, 0],
+              loadedAddresses: { writable: [], readonly: ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
+              innerInstructions: [{ index: 0, instructions: [
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              ] }],
+              preTokenBalances: invalidRow.uiTokenAmount?.decimals === 8
+                ? [invalidRow, {
+                    ...invalidRow, accountIndex: 3,
+                    uiTokenAmount: { amount: "1", decimals: 9 }
+                  }]
+                : [invalidRow],
+              postTokenBalances: [
+                { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+                { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              ]
+            }
+          };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+    };
+    await assert.rejects(() => verifyFinalizedJupiterSettlement({
+      signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl), /Finalized transaction contains/);
+  }
+});
+
+test("settlement proof rejects mint-scoped token rows with missing owner or invalid decimals", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(41));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v";
+  const invalidRows = [
+    { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, mint: "not-a-canonical-mint", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: -1 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 256 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 7 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 8 } },
+    { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: 10000000, decimals: 9 } }
+  ];
+  for (const invalidRow of invalidRows) {
+    const fetchImpl = async (_url, options) => {
+      const { method } = JSON.parse(options.body);
+      const result = method === "getSignatureStatuses"
+        ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+        : {
+            slot: 136,
+            transaction: { signatures: [signature], message: {
+              accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              addressTableLookups: [{
+                accountKey: "AddressLookupTab1e1111111111111111111111111",
+                writableIndexes: [], readonlyIndexes: [0, 1]
+              }],
+              instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+            } },
+            meta: {
+              err: null, fee: 5000,
+              preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
+              loadedAddresses: { writable: [], readonly: [
+                "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                encodeBase58(new Uint8Array(32).fill(42))
+              ] },
+              innerInstructions: [{ index: 0, instructions: [
+                { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData() }
+              ] }],
+              preTokenBalances: [invalidRow],
+              postTokenBalances: [
+                { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+                { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              ]
+            }
+          };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+    };
+    await assert.rejects(() => verifyFinalizedJupiterSettlement({
+      signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl), /invalid mint|invalid owner|unsupported or missing token program ID|invalid token balance amount or decimals|inconsistent token balance decimals|mint decimals changed/);
   }
 });
 
@@ -939,17 +1294,17 @@ test("settlement proof rejects a transaction where the bot wallet is not the fee
           slot: 125,
           transaction: {
             signatures: [signature],
-            message: { accountKeys: ["11111111111111111111111111111111", BOT_WALLET, "TokenAccountInput11111111111111111111111111111", "TokenAccountOutput1111111111111111111111111111"] }
+            message: { accountKeys: ["11111111111111111111111111111111", BOT_WALLET, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "SysvarRent111111111111111111111111111111111"] }
           },
           meta: {
             err: null, fee: 5000,
             preBalances: [1, 100_000_000, 1, 1], postBalances: [1, 89_995_000, 1, 1],
             preTokenBalances: [
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } }
             ],
             postTokenBalances: [
-              { accountIndex: 2, mint: inputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 3, mint: outputMint, owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              { accountIndex: 2, mint: inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ]
           }
         };
@@ -965,30 +1320,75 @@ test("settlement proof rejects a transaction where the bot wallet is not the fee
   );
 });
 
-test("settlement proof rejects a finalized transaction with mismatched output", async () => {
-  const signature = encodeBase58(new Uint8Array(64).fill(8));
+test("settlement proof requires the requested signature to be the bot fee-payer signature", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(31));
+  const otherSignerSignature = encodeBase58(new Uint8Array(64).fill(32));
+  const inputMint = "So11111111111111111111111111111111111111112";
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
       ? { value: [{ err: null, confirmationStatus: "finalized" }] }
       : {
-          slot: 124,
-          transaction: { signatures: [signature], message: { accountKeys: [BOT_WALLET] } },
+          slot: 127,
+          transaction: {
+            signatures: [otherSignerSignature, signature],
+            message: { accountKeys: [
+              BOT_WALLET,
+              "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+            ] }
+          },
           meta: {
-            err: null, fee: 5000, preBalances: [100_000_000], postBalances: [89_995_000],
+            err: null, fee: 5000,
+            preBalances: [100_000_000, 0],
+            postBalances: [89_995_000, 0],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+    });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /not the bot fee-payer signature/);
+});
+
+test("settlement proof rejects a finalized transaction with mismatched output", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(8));
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  let outputBalanceAmount = "12344";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 124,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [
+              BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+              encodeBase58(new Uint8Array(32).fill(24)),
+              encodeBase58(new Uint8Array(32).fill(25))
+            ],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0, 0, 0], postBalances: [89_995_000, 0, 0, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }
+            ] }],
             preTokenBalances: [{
-              mint: "So11111111111111111111111111111111111111112",
+              accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
             postTokenBalances: [
               {
-                mint: "So11111111111111111111111111111111111111112",
+                accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                mint: outputMint, owner: BOT_WALLET,
-                uiTokenAmount: { amount: "12344", decimals: 6 }
+                accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
+                uiTokenAmount: { amount: outputBalanceAmount, decimals: 6 }
               }
             ]
           }
@@ -1002,6 +1402,191 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
     inputAmount: "10000000",
     outputAmount: "12345"
   }, fetchImpl), /output token balance delta does not match/);
+
+  for (const malformedAmount of [
+    "01",
+    "18446744073709551616",
+    "9".repeat(100000)
+  ]) {
+    outputBalanceAmount = malformedAmount;
+    await assert.rejects(() => verifyFinalizedJupiterSettlement({
+      signature,
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint,
+      inputAmount: "10000000",
+      outputAmount: "12345"
+    }, fetchImpl), /invalid token balance amount or decimals/);
+  }
+});
+
+test("settlement proof fails closed when finalized CPI inner instructions are unavailable", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(7));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 126,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /inner instructions are required/);
+});
+
+test("settlement proof rejects unknown Jupiter outer instruction discriminators", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(4));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 129,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: "11111111" }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /not a supported V6 route instruction/);
+});
+
+test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(5));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 128,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "11111111111111111111111111111111"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: "11111111" }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /exactly one supported Jupiter V6 route invocation/);
+});
+
+test("settlement proof rejects finalized Jupiter route amounts that differ from the reservation", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(3));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 130,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData({ amount: 10000001n }) }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [0], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /does not match reserved amounts or policy/);
+});
+
+test("settlement proof rejects malformed finalized CPI account indexes", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(6));
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const fetchImpl = async (_url, options) => {
+    const { method } = JSON.parse(options.body);
+    const result = method === "getSignatureStatuses"
+      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      : {
+          slot: 127,
+          transaction: { signatures: [signature], message: {
+            accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+            instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+          } },
+          meta: {
+            err: null, fee: 5000, preBalances: [100_000_000, 0], postBalances: [89_995_000, 0],
+            innerInstructions: [{ index: 0, instructions: [
+              { programIdIndex: 1, accounts: [2], data: "" }
+            ] }],
+            preTokenBalances: [], postTokenBalances: []
+          }
+        };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+  };
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint, outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /malformed inner instruction/);
+});
+
+test("settlement proof rejects noncanonical or out-of-range request amounts before RPC", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(12));
+  const base = {
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v",
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  };
+  const fetchImpl = async () => {
+    throw new Error("RPC must not be called for an invalid settlement amount");
+  };
+  const invalidAmounts = [
+    "0",
+    "01",
+    "18446744073709551616",
+    "9".repeat(100000)
+  ];
+  for (const field of ["inputAmount", "outputAmount"]) {
+    for (const value of invalidAmounts) {
+      await assert.rejects(
+        () => verifyFinalizedJupiterSettlement({ ...base, [field]: value }, fetchImpl),
+        /Settlement proof request is incomplete or invalid/
+      );
+    }
+  }
 });
 
 test("settlement proof rejects confirmed but non-finalized signatures", async () => {
@@ -1056,6 +1641,119 @@ function validBuildResponse(overrides = {}) {
   };
 }
 
+function makeFinalizedJupiterRouteData({ amount = 10000000n, outAmount = 12345n,
+  percent = 100, inputIndex = 0, outputIndex = 1, platformFeeBps = 0, trailing = [] } = {}) {
+  const u64 = value => Array.from({ length: 8 }, (_, i) =>
+    Number((BigInt(value) >> BigInt(i * 8)) & 255n));
+  const bytes = [
+    0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a,
+    1, 0, 0, 0, 7, percent, inputIndex, outputIndex,
+    ...u64(amount), ...u64(outAmount), 50, 0, platformFeeBps, ...trailing
+  ];
+  return encodeBase58(Uint8Array.from(bytes));
+}
+
+function makeV6RouteInstruction({ shared = false, amount = 1000000n, outAmount = 12345n,
+  slippageBps = 50, platformFeeBps = 0, percent = 100, inputIndex = 0, outputIndex = 1,
+  authority = BOT_WALLET, authoritySigner = true, destinationMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  discriminator, trailing = [] } = {}) {
+  const u64 = value => Array.from({ length: 8 }, (_, i) =>
+    Number((BigInt(value) >> BigInt(i * 8)) & 255n));
+  const data = [
+    ...(discriminator || (shared
+      ? [0xc1, 0x20, 0x9b, 0x33, 0x41, 0xd6, 0x9c, 0x81]
+      : [0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a])),
+    ...(shared ? [1] : []),
+    1, 0, 0, 0,
+    7, percent, inputIndex, outputIndex,
+    ...u64(amount), ...u64(outAmount),
+    slippageBps & 255, (slippageBps >> 8) & 255,
+    platformFeeBps, ...trailing
+  ];
+  const accounts = shared ? [
+    { pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isSigner: false, isWritable: false },
+    { pubkey: "SysvarRent111111111111111111111111111111111", isSigner: false, isWritable: false },
+    { pubkey: authority, isSigner: authoritySigner, isWritable: false },
+    { pubkey: "So11111111111111111111111111111111111111112", isSigner: false, isWritable: true },
+    { pubkey: "SysvarC1ock11111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: "ComputeBudget111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy", isSigner: false, isWritable: true },
+    { pubkey: "So11111111111111111111111111111111111111112", isSigner: false, isWritable: false },
+    { pubkey: destinationMint, isSigner: false, isWritable: false },
+    { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: false }
+  ] : [
+    { pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isSigner: false, isWritable: false },
+    { pubkey: authority, isSigner: authoritySigner, isWritable: false },
+    { pubkey: "So11111111111111111111111111111111111111112", isSigner: false, isWritable: true },
+    { pubkey: "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy", isSigner: false, isWritable: true },
+    { pubkey: "ComputeBudget111111111111111111111111111111", isSigner: false, isWritable: true },
+    { pubkey: destinationMint, isSigner: false, isWritable: false },
+    { pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: true }
+  ];
+  return { programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    accounts, data: Buffer.from(data).toString("base64") };
+}
+
+const v6Expected = {
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  amount: "1000000", outAmount: "12345", slippageBps: 50, taker: BOT_WALLET
+};
+
+test("Jupiter V6 exact-in route decoder checks discriminator, amounts, topology and signer roles", () => {
+  const decoded = decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), v6Expected);
+  assert.throws(() => decodeJupiterV6ExactInInstruction(makeV6RouteInstruction(), {}),
+    /expected quote context is invalid/);
+  assert.throws(() => decodeJupiterV6ExactInInstruction({
+    ...makeV6RouteInstruction(), data: "not-base64!"
+  }, v6Expected), /expected quote context is invalid/);
+  assert.equal(decoded.instructionName, "route");
+  assert.equal(decoded.inAmount, "1000000");
+  assert.equal(decoded.quotedOutAmount, "12345");
+  assert.equal(decoded.transferAuthority, BOT_WALLET);
+  assert.equal(decoded.platformFeeBps, 0);
+  assert.equal(decoded.semanticInstructionVerification, false);
+  assert.equal(decoded.cpiVerification, false);
+});
+
+test("Jupiter V6 sharedAccountsRoute decoder checks both mint accounts and taker authority", () => {
+  const decoded = decodeJupiterV6ExactInInstruction(
+    makeV6RouteInstruction({ shared: true }), v6Expected
+  );
+  assert.equal(decoded.instructionName, "sharedAccountsRoute");
+  assert.equal(decoded.sourceMint, v6Expected.inputMint);
+  assert.equal(decoded.destinationMint, v6Expected.outputMint);
+});
+
+test("Jupiter V6 route decoder rejects unknown variants, mismatched amounts and fee-bearing routes", () => {
+  const invalid = [
+    makeV6RouteInstruction({ discriminator: [1,2,3,4,5,6,7,8] }),
+    makeV6RouteInstruction({ amount: 1000001n }),
+    makeV6RouteInstruction({ outAmount: 12346n }),
+    makeV6RouteInstruction({ slippageBps: 51 }),
+    makeV6RouteInstruction({ platformFeeBps: 1 }),
+    makeV6RouteInstruction({ inputIndex: 1 }),
+    makeV6RouteInstruction({ outputIndex: 2 }),
+    makeV6RouteInstruction({ trailing: [0] }),
+    makeV6RouteInstruction({ authoritySigner: false }),
+    makeV6RouteInstruction({ authority: "11111111111111111111111111111111" })
+  ];
+  for (const instruction of invalid) {
+    assert.throws(() => decodeJupiterV6ExactInInstruction(instruction, v6Expected));
+  }
+});
+
+test("Jupiter V6 route decoder rejects account privilege escalation and wrong destination mint", () => {
+  const writableAuthority = makeV6RouteInstruction();
+  writableAuthority.accounts[1] = { ...writableAuthority.accounts[1], isWritable: true };
+  assert.throws(() => decodeJupiterV6ExactInInstruction(writableAuthority, v6Expected),
+    /account role mismatch/);
+  const wrongMint = makeV6RouteInstruction({ destinationMint: "11111111111111111111111111111111" });
+  assert.throws(() => decodeJupiterV6ExactInInstruction(wrongMint, v6Expected),
+    /account role mismatch/);
+});
+
 test("Jupiter /build response envelope is structurally validated without semantic trust", () => {
   const parsed = validateJupiterBuildResponse(validBuildResponse(), {
     inputMint: "So11111111111111111111111111111111111111112",
@@ -1074,9 +1772,16 @@ test("Jupiter /build v1 requires inline-account response shape and compute unit 
     computeUnitPrice: "12000"
   }));
   assert.equal(parsed.transactionVersion, 1);
+  assert.equal(parsed.computeUnitPrice, "12000");
   assert.deepEqual(parsed.addressesByLookupTableAddress, {});
   assert.equal(parsed.computeBudgetInstructions.length, 0);
   assert.equal(parsed.semanticInstructionVerification, false);
+  for (const invalidPrice of [undefined, 12000, "01", "18446744073709551616"]) {
+    assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+      transactionVersion: 1,
+      computeUnitPrice: invalidPrice
+    })), /v1 build response has invalid/);
+  }
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
     transactionVersion: 1,
     computeBudgetInstructions: [{ programId: "11111111111111111111111111111111", accounts: [], data: "" }],
