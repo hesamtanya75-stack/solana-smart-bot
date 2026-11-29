@@ -25,6 +25,7 @@ function readInput(value) {
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const keys = Reflect.ownKeys(descriptors);
+  const length = descriptors.length?.value;
   if (keys.some(key => typeof key !== "string" || !allowed.includes(key)) ||
       allowed.some(key => !Object.hasOwn(descriptors, key))) {
     throw new Error("Raydium transfer policy input has missing or unsupported fields");
@@ -51,7 +52,7 @@ function readExtensionTypes(value) {
     throw new Error("Token-2022 extensionTypes must not contain custom properties");
   }
   const seen = new Set();
-  for (let index = 0; index < value.length; index++) {
+  for (let index = 0; index < length; index++) {
     const descriptor = descriptors[String(index)];
     if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error("Token-2022 extensionTypes must be a dense data array");
