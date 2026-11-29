@@ -264,16 +264,17 @@ test("valid Jupiter order is parsed but never executed", async () => {
   });
   assert.equal(result.requestId, "req-test");
   assert.equal(result.transactionEvidence.messageVersion, "legacy");
-  assert.equal(result.transactionVersion, result.transactionEvidence.messageVersion);
+  assert.equal(result.transactionVersion, 0);
   assert.equal(result.transactionEvidence.lookupTableResolution, "not-required");
   assert.equal(result.semanticInstructionVerification, false);
   assert.equal(result.routeVerification, "unsigned-structure-and-alt-only");
   assert.equal(result.inputMint, SOL_MINT);
+  assert.deepEqual(result.routePlan, validRoutePlan());
   assert.match(request.url, /taker=BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy/);
   const orderUrl = new URL(request.url);
   assert.equal(orderUrl.searchParams.get("taker"), EXPECTED_BOT_WALLET);
   assert.equal(orderUrl.searchParams.has("receiver"), false);
-  assert.equal(orderUrl.searchParams.get("excludeRouters"), "jupiterz");
+  assert.equal(orderUrl.searchParams.get("excludeRouters"), "jupiterz,dflow,okx");
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
 });
@@ -412,6 +413,40 @@ test("Jupiter order rejects invalid fee basis points", async () => {
   }
 });
 
+
+test("Jupiter order rejects route-plan fields outside the documented bounded schema", async () => {
+  const badPlans = [
+    [{ swapInfo: { ...validRoutePlan()[0].swapInfo, ammKey: "not-a-public-key" }, percent: 100, bps: 10000 }],
+    [{ swapInfo: { ...validRoutePlan()[0].swapInfo, outAmount: "01" }, percent: 100, bps: 10000 }],
+    [{ swapInfo: validRoutePlan()[0].swapInfo, percent: 101, bps: 10000 }],
+    [{ swapInfo: validRoutePlan()[0].swapInfo, percent: 100, bps: 10001 }]
+  ];
+  for (const routePlan of badPlans) {
+    await assert.rejects(() => getJupiterOrder({
+      env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+      eligibility: goodEligibility,
+      fetchImpl: async () => new Response(JSON.stringify({
+        requestId: "req-bad-route", transaction: validUnsignedLegacyTransaction(),
+        transactionVersion: 0, inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+        inAmount: "1000000", outAmount: "12345", router: "metis",
+        feeBps: 0, routePlan
+      }), { status: 200 })
+    }), /route plan step/);
+  }
+});
+
+test("Jupiter order rejects a response transactionVersion that disagrees with message bytes", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-version-mismatch", transaction: validUnsignedLegacyTransaction(),
+      transactionVersion: 1, inputMint: SOL_MINT, outputMint: OUTPUT_MINT,
+      inAmount: "1000000", outAmount: "12345", router: "metis",
+      feeBps: 0, routePlan: validRoutePlan()
+    }), { status: 200 })
+  }), /transactionVersion does not match/);
+});
 
 test("Jupiter order rejects route plans exceeding the bounded entry count", async () => {
   await assert.rejects(() => getJupiterOrder({
