@@ -55,7 +55,7 @@
 
 ### Blocking: all-in settlement costs are not attested
 - `verifyFinalizedJupiterSettlement()` verifies finalized status, transaction signature, fee payer, and owner-scoped SPL token balance deltas.
-- It rejects duplicate owner/mint token-balance rows that reuse the same `accountIndex`, preventing a malformed RPC response from double-counting a token account. Rows for distinct account indexes are still aggregated for owners with multiple token accounts. It checks the transaction metadata fee exists, but the returned proof does not include a verified cost breakdown.
+- For every matching owner/mint token-balance row, it requires an integer `accountIndex` in the resolved transaction-key range (0–255) and rejects missing, negative, out-of-range, or duplicate indexes. This prevents malformed RPC metadata from double-counting or detaching a token balance from its transaction account. Rows for distinct account indexes are still aggregated for owners with multiple token accounts. It checks the transaction metadata fee exists, but the returned proof does not include a verified cost breakdown.
 - The coordinator requires exact independently verified values for compute-unit price/limit, priority fee, base fee, tip, rent, other outflows, total fees, and total lamports.
 - Therefore production settlement confirmation remains blocked. Unit-test helpers that synthesize costs must not be treated as production evidence.
 
