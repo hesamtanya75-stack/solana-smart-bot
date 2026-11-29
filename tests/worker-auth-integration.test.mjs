@@ -551,6 +551,8 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     assert.equal(state.deferredMints.length, 10);
     assert.equal(state.deferredMints.every(item => item.retryAt > Date.now()), true);
     assert.equal(state.scannedMints.length, 0);
+    assert.match(state.lastMessage, /10 deferred for retry/);
+    assert.doesNotMatch(state.lastMessage, /waiting for a Solana market/);
 
     await runScheduledCycle();
     assert.deepEqual(inspected, [...mints.slice(0, 10), ...mints.slice(10)]);
