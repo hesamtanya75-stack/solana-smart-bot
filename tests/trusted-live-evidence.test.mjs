@@ -1121,6 +1121,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let malformedOuterInstruction = false;
   let nativeBalanceOverride;
   let feeOverride;
+  let innerDataOverride;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1165,7 +1166,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               { index: 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
                 accounts: [0],
-                data: makeFinalizedJupiterRouteData(),
+                data: innerDataOverride ?? makeFinalizedJupiterRouteData(),
                 ...(omitInnerStackHeights ? {} : { stackHeight })
               })) },
               ...(addOtherInnerGroup ? [{
@@ -1238,6 +1239,17 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.ok(proof.cpiTrace.innerInstructions.every(Object.isFrozen));
   assert.equal(proof.cpiTrace.dexProgramIdentityVerified, false);
   assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x87, 0xd6, 0x12, 0, 0, 0, 0, 0, 6]));
+  const decodedTransferProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(decodedTransferProof.cpiTrace.innerInstructions[0].decoded, {
+    decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked",
+    amountRaw: "1234567", decimals: 6, semanticVerification: false
+  });
+  assert.equal(decodedTransferProof.cpiTrace.semanticInstructionVerification, false);
+  innerDataOverride = undefined;
   assert.deepEqual(proof.cpiTrace.unclassifiedInvokedProgramIds, []);
   assert.deepEqual(proof.cpiTrace.unclassifiedJupiterChildProgramIds, []);
   innerProgramAccountIndexes = [3, 2];
