@@ -1804,6 +1804,9 @@ export async function verifyFinalizedJupiterSettlement({
   // Solana's first required signer is the fee payer. Require the pinned bot
   // wallet in that position so a third-party transaction cannot settle an order.
   if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
+  if (BigInt(meta.fee) > BigInt(meta.preBalances[ownerIndex])) {
+    throw new Error("Finalized transaction base fee exceeds the fee payer's pre-transaction native balance");
+  }
   const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings, { inputAmount, outputAmount });
 
   const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
