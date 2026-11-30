@@ -299,3 +299,11 @@ PR #109 remains Open and Draft.
 - The ProgramData binary-observation regression tests now assert the payload-hash field and include trailing padding in the expected digest. No local or remote test execution is claimed for this source SHA.
 - Exact-head PR workflow-runs query returned 0 runs. The only combined status is the Deno Deploy billing-suspension failure; it is not Node test, Worker build, or Devnet validation.
 - PR #109 remains Open and Draft. No merge, production deployment, Mainnet trading/signing/submission, or Cloudflare/live-state mutation was performed.
+
+
+## ProgramData RPC redirect rejection — 2026-12-01
+
+- A focused cross-path audit found that the standalone `fetchFinalizedUpgradeableProgramEvidence()` helper did not set Fetch `redirect: "error"`, despite the shared trusted-evidence RPC paths already enforcing redirect rejection.
+- The ProgramData `getMultipleAccounts` request now explicitly sets `redirect: "error"`. Its mock RPC helper asserts this option for every call, and a dedicated regression case verifies that a redirect rejection is propagated rather than consuming redirected account evidence.
+- This closes a transport-policy inconsistency only. It does not authenticate the RPC provider, prove historical ProgramData identity, establish an ELF-only digest, or approve any DEX. `programDataPayloadSha256` remains distinct from the CPI registry's independently reviewed `deployedBinarySha256` requirement.
+- Exact-head tests have not been executed or claimed as passing. PR #109 remains Open and Draft; no merge, production deployment, Mainnet signing/submission, or Cloudflare/live-state mutation was performed.
