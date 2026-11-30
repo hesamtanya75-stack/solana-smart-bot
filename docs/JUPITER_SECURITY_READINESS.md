@@ -404,3 +404,10 @@ PR #109 remains Open and Draft.
 - `meta.computeUnitsConsumed` remains an observed execution result only; it is not the requested compute-unit limit and is not used to derive a priority fee.
 - The total RPC-reported `transactionFeeLamports` remains available as a distinct observation. No base/priority split or all-in cost claim is made.
 - Regression tests assert these unresolved values both when compute-unit usage is absent and when a valid consumed-unit count is present.
+
+
+### Compute Budget decoder wire-layout regression coverage — 2026-12-01
+
+- Added regression coverage for the four recognized fixed-width variants: heap frame, compute-unit limit, compute-unit price, and loaded-account-data-size limit.
+- Tests exercise maximum u32 and u64 decoding (with u64 preserved as a decimal string), exact payload lengths, truncated and trailing-byte rejection, unknown tags, invalid base58, and frozen decoder output.
+- This validates the local byte-layout decoder only. It does not establish runtime acceptance, legal value ranges, effective transaction configuration, or priority-fee calculation.
