@@ -2366,19 +2366,46 @@ test("production trusted evidence integration never claims semantic trust or all
     if (value.includes("rugcheck.xyz/v1/tokens/")) {
       return Response.json({ score: 100 });
     }
-    if (value.includes("api.jup.ag/swap/v2/order")) {
+    if (value.includes("api.jup.ag/swap/v2/build")) {
       const params = new URL(value).searchParams;
-      assert.equal(params.has("taker"), false);
+      assert.equal(params.get("taker"), "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy");
       assert.equal(params.get("inputMint"), mint);
       assert.equal(params.get("outputMint"), solMint);
       return Response.json({
-        requestId: "integration-quote-only",
-        transaction: null,
         inputMint: mint,
         outputMint: solMint,
         inAmount: params.get("amount"),
         outAmount: "1000000",
-        routePlan: [{ swapInfo: { label: "mock-route" } }]
+        otherAmountThreshold: "990000",
+        slippageBps: 50,
+        swapMode: "ExactIn",
+        routePlan: [{
+          swapInfo: {
+            ammKey: publicKey(222),
+            inputMint: mint,
+            outputMint: solMint,
+            inAmount: params.get("amount"),
+            outAmount: "1000000"
+          },
+          percent: 100,
+          bps: 10000
+        }],
+        computeBudgetInstructions: [],
+        setupInstructions: [],
+        swapInstruction: {
+          programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+          accounts: [],
+          data: "AQID"
+        },
+        cleanupInstruction: null,
+        otherInstructions: [],
+        tipInstruction: null,
+        addressesByLookupTableAddress: {},
+        transactionVersion: 0,
+        blockhashWithMetadata: {
+          blockhash: Array(32).fill(1),
+          lastValidBlockHeight: 100
+        }
       });
     }
     const request = JSON.parse(options.body);
@@ -2419,7 +2446,9 @@ test("production trusted evidence integration never claims semantic trust or all
   assert.equal(evidence.quote.pair, "SOL/USD");
   assert.equal(evidence.risk.mint, mint);
   assert.equal(evidence.risk.sellRoute.semanticInstructionVerification, false);
-  assert.equal(evidence.risk.sellRoute.routeVerification, "quote-only-no-transaction");
+  assert.equal(evidence.risk.sellRoute.routeVerification, "build-envelope-only");
+  assert.equal(evidence.risk.sellRoute.semanticInstructionVerification, false);
+  assert.equal(evidence.risk.sellRoute.cpiVerification, false);
   assert.equal(evidence.risk.checks.sellRouteAvailable, false);
   assert.equal(evidence.risk.passed, false);
   assert.equal(evidence.passed, false);
