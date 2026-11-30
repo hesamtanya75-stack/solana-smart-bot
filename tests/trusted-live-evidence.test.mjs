@@ -307,19 +307,19 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   const observed = collectObservedComputeBudgetEvidence([
     {
       outerInstructionIndex: 0, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000 }
     },
     {
       outerInstructionIndex: 1, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000" }
     },
     {
       outerInstructionIndex: 2, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576 }
     },
     {
       outerInstructionIndex: 3, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: 65_536, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: 65_536 }
     }
   ], [{
     index: 5, outerInstructionIndex: 0, parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
@@ -354,6 +354,18 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   assert.equal(duplicatePrice.every(row => row.duplicateTopLevelSetting), true);
   assert.equal(duplicatePrice.every(row => !row.effectiveTransactionConfigCandidate), true,
     "duplicate top-level settings must not be selected as an effective candidate");
+  const duplicateLimit = collectObservedComputeBudgetEvidence([
+    { outerInstructionIndex: 0, programId, decoded: {
+      decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
+      computeUnitLimit: 200_000
+    } },
+    { outerInstructionIndex: 1, programId, decoded: {
+      decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
+      computeUnitLimit: 300_000
+    } }
+  ], []);
+  assert.equal(duplicateLimit.every(row => row.duplicateTopLevelSetting), true);
+  assert.equal(duplicateLimit.every(row => !row.effectiveTransactionConfigCandidate), true);
   assert.ok(Object.isFrozen(observed));
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedComputeBudgetEvidence(null, []), /must be arrays/);
