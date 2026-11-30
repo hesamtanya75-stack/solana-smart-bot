@@ -1599,6 +1599,37 @@ export function decodeComputeBudgetInstructionData(dataBase58) {
   return null;
 }
 
+/**
+ * Decodes the fixed-width System Program CreateAccount instruction for evidence
+ * inventory only. Account roles and rent semantics remain unverified.
+ */
+export function decodeSystemCreateAccountInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0) {
+    throw new Error("System CreateAccount observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 52 || data[0] !== 0 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  const readU64 = offset => {
+    let value = 0n;
+    for (let index = 0; index < 8; index++) value |= BigInt(data[offset + index]) << BigInt(index * 8);
+    return value.toString();
+  };
+  return Object.freeze({
+    decoder: "solana-system-create-account-v1",
+    instruction: "CreateAccount",
+    lamports: readU64(4),
+    spaceBytes: readU64(12),
+    newAccountOwnerProgramId: encodeBase58(data.slice(20, 52)),
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 2,
+      minimumSatisfied: observedAccountCount >= 2
+    }),
+    semanticVerification: false
+  });
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1622,17 +1653,11 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       data.length === 10 && data[0] === 12) {
     return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1], data[9]), semanticVerification: false });
   }
-  if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 52 &&
-      data[0] === 0 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
-    return Object.freeze({
-      decoder: "solana-system-create-account-v1",
-      instruction: "CreateAccount",
-      lamports: readU64(4),
-      spaceBytes: readU64(12),
-      newAccountOwnerProgramId: encodeBase58(data.slice(20, 52)),
-      accountLayout: accountLayout(2),
-      semanticVerification: false
-    });
+  if (programId === JUPITER_V6_SYSTEM_PROGRAM) {
+    const createAccountEvidence = decodeSystemCreateAccountInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (createAccountEvidence) return createAccountEvidence;
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
