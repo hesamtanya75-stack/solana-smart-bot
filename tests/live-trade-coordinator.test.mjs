@@ -319,6 +319,35 @@ test("coordinator rejects risk evidence that became stale during upstream collec
   }
 });
 
+test("reservation rechecks quote and risk freshness after waiting for the commit transaction", async () => {
+  const originalNow = Date.now;
+  let clock = 1_000_000;
+  Date.now = () => clock;
+  try {
+    const { coordinator, storage } = makeCoordinator(async () => trustedEvidence());
+    await post(coordinator, "/kill-switch", { enabled: false });
+
+    const originalWithState = coordinator.withState.bind(coordinator);
+    let transactionCount = 0;
+    coordinator.withState = async operation => {
+      transactionCount += 1;
+      // reserve() performs two short state checks before its final commit
+      // transaction. Simulate a queued transaction crossing the 30s TTL.
+      if (transactionCount === 3) clock += 31_000;
+      return originalWithState(operation);
+    };
+
+    const result = await post(coordinator, "/reserve", validReservation({
+      idempotencyKey: "order-key-commit-stale"
+    }));
+    assert.equal(result.status, 409);
+    assert.match(result.body.error, /became stale before reservation commit/);
+    assert.deepEqual(Object.keys((await storage.get("coordinator_state")).reservations), []);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("daily spend cap is enforced atomically and pending reservations remain counted", async () => {
   const { coordinator } = makeCoordinator();
   await post(coordinator, "/kill-switch", { enabled: false });
