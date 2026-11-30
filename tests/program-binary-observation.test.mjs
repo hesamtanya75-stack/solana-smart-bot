@@ -75,14 +75,16 @@ function decodeKey(value) {
 
 function programDataAccount(binary, options = {}) {
   const authority = options.authority ?? null;
+  const padding = options.padding ?? Buffer.alloc(0);
   const headerLength = 45;
-  const data = Buffer.alloc(headerLength + binary.length);
+  const data = Buffer.alloc(headerLength + binary.length + padding.length);
   data.writeUInt32LE(3, 0);
   data.writeBigUInt64LE(BigInt(options.deploymentSlot ?? 150), 4);
   data[12] = options.authorityOption ?? (authority ? 1 : 0);
   if (authority) Buffer.from(decodeKey(authority)).copy(data, 13);
   else if (options.reservedAuthorityBytes) Buffer.from(options.reservedAuthorityBytes).copy(data, 13);
   Buffer.from(binary).copy(data, headerLength);
+  Buffer.from(padding).copy(data, headerLength + binary.length);
   return {
     owner: loader,
     executable: false,
@@ -115,14 +117,14 @@ function mockRpc(programs, programData, options = {}) {
   };
 }
 
-test("records finalized upgradeable-BPF ELF hash without approving binary identity", async () => {
+test("records the complete finalized ProgramData payload hash without approving binary identity", async () => {
   const programId = key(1);
   const programDataAddress = deriveProgramDataAddress(programId);
   const authority = key(3);
   const binary = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
   const fetchImpl = mockRpc(
     [programAccount(programDataAddress)],
-    [programDataAccount(binary, { authority })],
+    [programDataAccount(binary, { authority, padding: Buffer.from([0, 0, 0, 0]) })],
     { requestedIds: [programId], programDataIds: [programDataAddress] }
   );
 
@@ -134,8 +136,8 @@ test("records finalized upgradeable-BPF ELF hash without approving binary identi
   assert.equal(result.observations[0].programDataAddress, programDataAddress);
   assert.equal(result.observations[0].deploymentSlot, "150");
   assert.equal(result.observations[0].upgradeAuthority, authority);
-  assert.equal(result.observations[0].deployedBinarySha256,
-    createHash("sha256").update(binary).digest("hex"));
+  assert.equal(result.observations[0].programDataPayloadSha256,
+    createHash("sha256").update(Buffer.concat([binary, Buffer.from([0, 0, 0, 0])])).digest("hex"));
   assert.equal(result.observations[0].status, "finalized-bpf-binary-observed-unreviewed");
   assert.equal(result.binaryIdentityVerified, false);
   assert.equal(result.approved, false);
@@ -153,7 +155,7 @@ test("supports immutable ProgramData authority option", async () => {
   );
   const result = await inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl);
   assert.equal(result.observations[0].upgradeAuthority, null);
-  assert.equal(result.observations[0].deployedBinarySha256,
+  assert.equal(result.observations[0].programDataPayloadSha256,
     createHash("sha256").update(Buffer.from([9, 8, 7])).digest("hex"));
 });
 
