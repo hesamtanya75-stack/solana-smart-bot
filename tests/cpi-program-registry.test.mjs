@@ -278,7 +278,7 @@ test("registry rejects hidden non-enumerable evidence claims", () => {
 test("registry rejects symbol-keyed evidence claims", () => {
   const entry = validEvidence();
   entry[Symbol("approved")] = true;
-  const result = evaluate(entry);
+  const result = evaluateCpiProgramRegistryEvidence(entry);
   assert.equal(result.accepted, false);
   assert.equal(result.approved, false);
   assert.deepEqual(result.reasons, ["registry evidence must be bounded serialized JSON"]);
@@ -361,16 +361,41 @@ test("registry rejects sparse, accessor-backed, and decorated swap variant array
 
   const decorated = ["Raydium"];
   decorated.unreviewed = "InjectedVariant";
-  const decoratedResult = evaluate({
+  const decoratedResult = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
     supportedSwapVariants: decorated
   });
   assert.equal(decoratedResult.accepted, false);
 
   class VariantList extends Array {}
-  const subclassResult = evaluate({
+  const subclassResult = evaluateCpiProgramRegistryEvidence({
     ...validEvidence(),
     supportedSwapVariants: new VariantList("Raydium")
   });
   assert.equal(subclassResult.accepted, false);
+});
+
+test("registry JSON boundary rejects malformed and oversized serialized evidence", () => {
+  assert.equal(
+    evaluateCpiProgramRegistryEvidence("{").reasons[0],
+    "registry evidence must be valid JSON"
+  );
+  assert.equal(
+    evaluateCpiProgramRegistryEvidence(" ".repeat(32769)).reasons[0],
+    "registry evidence must be bounded serialized JSON"
+  );
+});
+
+test("registry JSON boundary rejects a Proxy without invoking any trap", () => {
+  let invoked = false;
+  const proxy = new Proxy(validEvidence(), {
+    getPrototypeOf() { invoked = true; throw new Error("trap"); },
+    ownKeys() { invoked = true; throw new Error("trap"); },
+    get() { invoked = true; throw new Error("trap"); }
+  });
+  const result = evaluateCpiProgramRegistryEvidence(proxy);
+  assert.equal(result.accepted, false);
+  assert.equal(result.approved, false);
+  assert.deepEqual(result.reasons, ["registry evidence must be bounded serialized JSON"]);
+  assert.equal(invoked, false);
 });
