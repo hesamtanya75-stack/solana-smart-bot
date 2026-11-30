@@ -704,3 +704,14 @@ This section supersedes the earlier statement in the preceding Exact-head Jupite
 These CI results do not close the security blockers above: RPC/provider provenance, independently reviewed DEX binary identity, DEX CPI privilege/semantic verification, and complete native-cost reconciliation remain unverified. The approved CPI registry remains empty and all approval/trading gates remain fail-closed.
 
 PR #109 remains Open, Draft, and unmerged. No production deployment, Mainnet activation, signing, transaction submission, or Cloudflare/live-state mutation was performed.
+
+
+## Exact-head CI verification correction — 2026-11-30 (PR #109 head `c621d083ce4a900b59971bd9d260b91ba42996ac`)
+
+Correction to the preceding CI follow-up: the latest three successful workflow runs are associated with the PR's exact branch head `c621d083ce4a900b59971bd9d260b91ba42996ac` (the workflow run's `head_sha` is GitHub's synthetic merge ref, while its `pull_requests[].head.sha` is the branch head). The successful runs are:
+
+- Node tests: [46428345239](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345239), job `test`, success; isolated dependency audit and safety/Durable Objects runtime tests passed.
+- Cloudflare Worker build validation: [46428345356](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345356), job `validate-new-worker`, success; Wrangler target check and Worker build without deploy passed.
+- Devnet signed lifecycle validation: [46428345240](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345240), `devnet-read-only` success; unit/runtime tests and Devnet identity/read-only RPC checks passed. `funded-devnet-lifecycle` was skipped, so no funded signed lifecycle or transaction submission is claimed.
+
+These results are CI evidence only; they do not establish RPC provenance, reviewed DEX binary identity, CPI semantic/privilege verification, complete native-cost reconciliation, or route approval. The approved CPI registry remains empty and all live-trading gates remain fail-closed. PR #109 remains Open, Draft, and unmerged.
