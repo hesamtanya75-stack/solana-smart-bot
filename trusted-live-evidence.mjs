@@ -1612,9 +1612,14 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
   const append = (item, scope) => {
     if (item?.decoded?.decoder !== "solana-system-transfer-v1") return;
     const layout = item.decoded.accountLayout;
-    const completeAccountPair = layout?.minimumSatisfied === true &&
-      typeof item.accountPubkeys?.[0] === "string" &&
-      typeof item.accountPubkeys?.[1] === "string";
+    if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+        !isU64DecimalString(item.decoded.lamports, true) ||
+        !layout || typeof layout.minimumSatisfied !== "boolean") {
+      throw new Error("Recognized native transfer evidence is malformed or bound to an unexpected program");
+    }
+    const completeAccountPair = layout.minimumSatisfied === true &&
+      isCanonicalPublicKey(item.accountPubkeys?.[0]) &&
+      isCanonicalPublicKey(item.accountPubkeys?.[1]);
     observations.push(Object.freeze({
       scope,
       outerInstructionIndex: item.outerInstructionIndex,
