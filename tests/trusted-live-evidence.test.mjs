@@ -1249,6 +1249,24 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     amountRaw: "1234567", decimals: 6, semanticVerification: false
   });
   assert.equal(decodedTransferProof.cpiTrace.semanticInstructionVerification, false);
+  innerDataOverride = encodeBase58(Uint8Array.from([3, 0x40, 0x42, 0x0f, 0, 0, 0, 0, 0]));
+  const uncheckedTransferProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(uncheckedTransferProof.cpiTrace.innerInstructions[0].decoded, {
+    decoder: "spl-token-transfer-v1", instruction: "Transfer",
+    amountRaw: "1000000", semanticVerification: false
+  });
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 1, 2, 3]));
+  const malformedTransferProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(malformedTransferProof.cpiTrace.innerInstructions[0].decoded, {
+    decoder: "unrecognized", instruction: null, semanticVerification: false
+  });
+  assert.equal(malformedTransferProof.cpiTrace.semanticInstructionVerification, false);
   innerDataOverride = undefined;
   assert.deepEqual(proof.cpiTrace.unclassifiedInvokedProgramIds, []);
   assert.deepEqual(proof.cpiTrace.unclassifiedJupiterChildProgramIds, []);
