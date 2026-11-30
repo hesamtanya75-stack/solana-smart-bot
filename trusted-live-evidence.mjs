@@ -1550,7 +1550,28 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
   return allKeys;
 }
 
-function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys) {
+function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes) {
+  const collect = (entries, accountIndex) => {
+    if (!Array.isArray(entries)) return [];
+    return entries.filter(entry => entry && entry.accountIndex === accountIndex).map(entry => Object.freeze({
+      accountIndex: entry.accountIndex,
+      mint: entry.mint,
+      owner: entry.owner,
+      programId: entry.programId,
+      amount: entry.uiTokenAmount?.amount,
+      decimals: entry.uiTokenAmount?.decimals
+    }));
+  };
+  return Object.freeze(accountIndexes.map((accountIndex, position) => Object.freeze({
+    position,
+    pubkey: accountKeys[accountIndex],
+    accountIndex,
+    preTokenBalances: Object.freeze(collect(meta.preTokenBalances, accountIndex)),
+    postTokenBalances: Object.freeze(collect(meta.postTokenBalances, accountIndex))
+  })));
+}
+
+function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
     let value = 0n;
@@ -1567,11 +1588,11 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
   });
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 9 && data[0] === 3) {
-    return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), accountLayout: accountLayout(3), semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), accountLayout: accountLayout(3), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes.slice(0, 2)), semanticVerification: false });
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 10 && data[0] === 12) {
-    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger)), semanticVerification: false });
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
@@ -1627,7 +1648,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       programId,
       accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
       dataBase58: instruction.data,
-      decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]))
+      decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts)
     });
   });
   for (const group of groups) {
@@ -1747,7 +1768,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
         ...invocation,
         accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
         dataBase58: instruction.data,
-        decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]))
+        decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts)
       }));
       programIds.add(programId);
       instructionCount++;
