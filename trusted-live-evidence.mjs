@@ -1804,7 +1804,7 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
  * It does not resolve duplicate-setting precedence, validate runtime acceptance,
  * or derive a priority fee.
  */
-export function collectObservedComputeBudgetEvidence(outerInstructions, innerInstructions) {
+export function collectObservedComputeBudgetEvidence(outerInstructions, innerInstructions, transactionVersion = null) {
   if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
     throw new Error("Compute Budget observation inputs must be arrays");
   }
@@ -1840,7 +1840,10 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
       ...Object.fromEntries(allowed.map(field => [field, decoded[field]])),
       // Compute Budget configuration is transaction-level: CPI observations
       // are retained for audit but are never treated as effective settings.
-      effectiveTransactionConfigCandidate: scope === "outer"
+      // Compute Budget instructions configure legacy/v0 transactions only.
+      // In v1 they are no-ops; an unknown version is not enough to infer effect.
+      effectiveTransactionConfigCandidate:
+        (transactionVersion === "legacy" || transactionVersion === 0) && scope === "outer"
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
@@ -1858,6 +1861,7 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
       ...row,
       duplicateTopLevelSetting,
       effectiveTransactionConfigCandidate:
+        (transactionVersion === "legacy" || transactionVersion === 0) &&
         row.scope === "outer" && !duplicateTopLevelSetting
     });
   }));
@@ -2019,7 +2023,7 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
 }
 
 
-function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement) {
+function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement, transactionVersion) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
   if (!Array.isArray(topLevel) || topLevel.length === 0 ||
@@ -2244,8 +2248,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     seededNativeObservationScope: "recognized-system-seeded-instructions-only",
     seededNativeObservationsComplete: false,
     computeBudgetObservations: collectObservedComputeBudgetEvidence(
-      outerInstructionEvidence, instructionEvidence
+      outerInstructionEvidence, instructionEvidence, transactionVersion
     ),
+    computeBudgetTransactionVersion: transactionVersion ?? null,
     computeBudgetObservationScope: "recognized-compute-budget-instructions-only",
     computeBudgetObservationsComplete: false,
     jupiterRouteGroupCount,
@@ -2342,7 +2347,9 @@ export async function verifyFinalizedJupiterSettlement({
   if (BigInt(meta.fee) > BigInt(meta.preBalances[ownerIndex])) {
     throw new Error("Finalized transaction fee exceeds the fee payer's pre-transaction native balance");
   }
-  const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings, { inputAmount, outputAmount });
+  const cpiTrace = inspectFinalizedInnerInstructions(
+    meta, message, keyStrings, { inputAmount, outputAmount }, transaction.version
+  );
 
   const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
   const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner, keyStrings.length);
