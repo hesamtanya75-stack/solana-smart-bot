@@ -1124,6 +1124,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let innerDataOverride;
   let innerAccountIndexesOverride;
   let checkedTransferFixture = false;
+  let wrongCheckedMintFixture = false;
+  let duplicateCheckedDestinationPre = false;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1161,7 +1163,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               writable: [],
               readonly: [
                 "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                checkedTransferFixture ? "So11111111111111111111111111111111111111112" : encodeBase58(new Uint8Array(32).fill(20)),
+                checkedTransferFixture ? (wrongCheckedMintFixture ? encodeBase58(new Uint8Array(32).fill(24)) : "So11111111111111111111111111111111111111112") : encodeBase58(new Uint8Array(32).fill(20)),
                 ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22)), encodeBase58(new Uint8Array(32).fill(23))] : [])
               ]
             },
@@ -1182,6 +1184,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             preTokenBalances: checkedTransferFixture ? [
               { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
               { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              ...(duplicateCheckedDestinationPre ? [{ accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } }] : []),
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ] : [{
               accountIndex: 2,
@@ -1325,6 +1328,32 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(validCheckedTransferProof.verified, true);
   assert.equal(checkedTransfer.semanticVerification, false);
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
+
+  wrongCheckedMintFixture = true;
+  const wrongCheckedMintProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const wrongMintEvidence = wrongCheckedMintProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence;
+  assert.equal(wrongMintEvidence[0].mintMatchesInstruction, false);
+  assert.equal(wrongMintEvidence[0].balanceDeltaRaw, "-10000000");
+  assert.equal(wrongMintEvidence[1].mintMatchesInstruction, false);
+  assert.equal(wrongMintEvidence[1].balanceDeltaRaw, "10000000");
+  assert.equal(wrongCheckedMintProof.cpiTrace.semanticInstructionVerification, false);
+  wrongCheckedMintFixture = false;
+
+  duplicateCheckedDestinationPre = true;
+  const duplicateBalanceProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const duplicateDestinationEvidence = duplicateBalanceProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
+  assert.equal(duplicateDestinationEvidence.preTokenBalances.length, 2);
+  assert.equal(duplicateDestinationEvidence.balanceDeltaRaw, null);
+  assert.equal(duplicateDestinationEvidence.balanceDeltaAvailable, false);
+  assert.equal(duplicateBalanceProof.cpiTrace.semanticInstructionVerification, false);
+  duplicateCheckedDestinationPre = false;
+
   checkedTransferFixture = false;
   innerAccountIndexesOverride = undefined;
   innerDataOverride = encodeBase58(Uint8Array.from([3, 0x40, 0x42, 0x0f, 0, 0, 0, 0, 0]));
