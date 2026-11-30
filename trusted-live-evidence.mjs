@@ -1704,6 +1704,29 @@ export function decodeSystemSeededInstructionData(dataBase58, observedAccountCou
   return null;
 }
 
+/**
+ * System Program CloseAccount has a four-byte little-endian enum tag only.
+ * The account positions are recorded separately as unverified observations.
+ */
+export function decodeSystemCloseAccountInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("System CloseAccount observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 4 || data[0] !== 9 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  return Object.freeze({
+    decoder: "solana-system-close-account-v1",
+    instruction: "CloseAccount",
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 2,
+      minimumSatisfied: observedAccountCount >= 2
+    }),
+    semanticVerification: false
+  });
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1736,6 +1759,10 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (seededEvidence) return seededEvidence;
+    const closeAccountEvidence = decodeSystemCloseAccountInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (closeAccountEvidence) return closeAccountEvidence;
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
@@ -1938,6 +1965,48 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
           ? item.accountPubkeys[2] : null,
         sourceOwnerProgramId: decoded.sourceOwnerProgramId
       }),
+      accountLayout: layout
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
+/**
+ * Records recognized System Program CloseAccount account positions.
+ * It deliberately does not treat the destination balance increase as rent
+ * without verified account roles, authority, and balance-delta reconciliation.
+ */
+export function collectObservedNativeCloseAccountEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Native close-account observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "solana-system-close-account-v1") return;
+    const layout = item.decoded.accountLayout;
+    if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.minimumAccountCount !== 2 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("Native CloseAccount evidence is malformed or bound to an unexpected program");
+    }
+    const enoughAccounts = layout.minimumSatisfied === true;
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      programId: item.programId,
+      instruction: "CloseAccount",
+      closedAccountPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[0])
+        ? item.accountPubkeys[0] : null,
+      destinationPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[1])
+        ? item.accountPubkeys[1] : null,
       accountLayout: layout
     }));
   };
@@ -2160,6 +2229,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     nativeAccountCreationObservationScope: "recognized-system-create-account-instructions-only",
     nativeAccountCreationObservationsComplete: false,
+    nativeCloseAccountObservations: collectObservedNativeCloseAccountEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    nativeCloseAccountObservationScope: "recognized-system-close-account-instructions-only",
+    nativeCloseAccountObservationsComplete: false,
     seededNativeObservations: collectObservedSeededNativeEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
