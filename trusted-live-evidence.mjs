@@ -1630,6 +1630,80 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
   });
 }
 
+/**
+ * Decode System Program CreateAccountWithSeed (variant 3) and
+ * TransferWithSeed (variant 11) fixed bincode layouts for observation only.
+ * Seed bytes are bounded to Solana's 32-byte seed limit and UTF-8 is strict.
+ */
+export function decodeSystemSeededInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("System seeded instruction observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  const readU32 = offset => (
+    data[offset] | (data[offset + 1] << 8) |
+    (data[offset + 2] << 16) | (data[offset + 3] << 24)
+  ) >>> 0;
+  const readU64 = offset => {
+    let value = 0n;
+    for (let index = 0; index < 8; index++) value |= BigInt(data[offset + index]) << BigInt(index * 8);
+    return value;
+  };
+  const readSeed = offset => {
+    if (offset + 8 > data.length) return null;
+    const length = readU64(offset);
+    if (length > 32n) return null;
+    const size = Number(length);
+    const start = offset + 8;
+    const end = start + size;
+    if (end > data.length) return null;
+    let seed;
+    try {
+      seed = new TextDecoder("utf-8", { fatal: true }).decode(data.slice(start, end));
+    } catch {
+      return null;
+    }
+    return { seed, nextOffset: end };
+  };
+  const layout = minimumAccountCount => Object.freeze({
+    observedAccountCount, minimumAccountCount,
+    minimumSatisfied: observedAccountCount >= minimumAccountCount
+  });
+  if (data.length < 4) return null;
+  const variant = readU32(0);
+  if (variant === 3) {
+    if (data.length < 4 + 32 + 8) return null;
+    const base = encodeBase58(data.slice(4, 36));
+    const seedValue = readSeed(36);
+    if (!seedValue || seedValue.nextOffset + 16 + 32 !== data.length) return null;
+    const lamports = readU64(seedValue.nextOffset).toString();
+    const spaceBytes = readU64(seedValue.nextOffset + 8).toString();
+    const newAccountOwnerProgramId = encodeBase58(data.slice(seedValue.nextOffset + 16));
+    return Object.freeze({
+      decoder: "solana-system-create-account-with-seed-v1",
+      instruction: "CreateAccountWithSeed",
+      basePubkey: base, seed: seedValue.seed, lamports, spaceBytes,
+      newAccountOwnerProgramId, accountLayout: layout(2),
+      semanticVerification: false
+    });
+  }
+  if (variant === 11) {
+    if (data.length < 4 + 8 + 8 + 32) return null;
+    const lamports = readU64(4).toString();
+    const seedValue = readSeed(12);
+    if (!seedValue || seedValue.nextOffset + 32 !== data.length) return null;
+    return Object.freeze({
+      decoder: "solana-system-transfer-with-seed-v1",
+      instruction: "TransferWithSeed",
+      lamports, seed: seedValue.seed,
+      sourceOwnerProgramId: encodeBase58(data.slice(seedValue.nextOffset)),
+      accountLayout: layout(3),
+      semanticVerification: false
+    });
+  }
+  return null;
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1658,6 +1732,10 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (createAccountEvidence) return createAccountEvidence;
+    const seededEvidence = decodeSystemSeededInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (seededEvidence) return seededEvidence;
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
@@ -1796,6 +1874,71 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
       newAccountPubkey: decoded.accountLayout.minimumSatisfied === true &&
         isCanonicalPublicKey(item.accountPubkeys?.[1]) ? item.accountPubkeys[1] : null,
       accountLayout: decoded.accountLayout
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
+/**
+ * Inventory of seeded System Program funding/transfer instructions.
+ * It records instruction amounts and observed keys but does not prove authority,
+ * ownership, rent treatment, or whether the source is economically the payer.
+ */
+export function collectObservedSeededNativeEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Seeded native observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    const decoder = item?.decoded?.decoder;
+    if (decoder !== "solana-system-create-account-with-seed-v1" &&
+        decoder !== "solana-system-transfer-with-seed-v1") return;
+    const decoded = item.decoded;
+    const isCreate = decoder === "solana-system-create-account-with-seed-v1";
+    const minimum = isCreate ? 2 : 3;
+    const layout = decoded.accountLayout;
+    if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
+        !isU64DecimalString(decoded.lamports, true) ||
+        typeof decoded.seed !== "string" || new TextEncoder().encode(decoded.seed).length > 32 ||
+        !isCanonicalPublicKey(isCreate ? decoded.basePubkey : decoded.sourceOwnerProgramId) ||
+        (isCreate && (!isU64DecimalString(decoded.spaceBytes, true) ||
+          !isCanonicalPublicKey(decoded.newAccountOwnerProgramId))) ||
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.minimumAccountCount !== minimum ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("Seeded native evidence is malformed or bound to an unexpected program");
+    }
+    const enoughAccounts = layout.minimumSatisfied === true;
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      programId: item.programId,
+      instruction: decoded.instruction,
+      lamports: decoded.lamports,
+      seed: decoded.seed,
+      ...(isCreate ? {
+        basePubkey: decoded.basePubkey,
+        spaceBytes: decoded.spaceBytes,
+        newAccountOwnerProgramId: decoded.newAccountOwnerProgramId,
+        newAccountPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[1])
+          ? item.accountPubkeys[1] : null
+      } : {
+        sourcePubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[0])
+          ? item.accountPubkeys[0] : null,
+        basePubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[1])
+          ? item.accountPubkeys[1] : null,
+        destinationPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[2])
+          ? item.accountPubkeys[2] : null,
+        sourceOwnerProgramId: decoded.sourceOwnerProgramId
+      }),
+      accountLayout: layout
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
@@ -2017,6 +2160,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     nativeAccountCreationObservationScope: "recognized-system-create-account-instructions-only",
     nativeAccountCreationObservationsComplete: false,
+    seededNativeObservations: collectObservedSeededNativeEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    seededNativeObservationScope: "recognized-system-seeded-instructions-only",
+    seededNativeObservationsComplete: false,
     computeBudgetObservations: collectObservedComputeBudgetEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
