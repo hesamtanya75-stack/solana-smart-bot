@@ -2876,6 +2876,7 @@ test("production trusted evidence integration never claims semantic trust or all
         routePlan: [{
           swapInfo: {
             ammKey: publicKey(222),
+            label: "test-amm",
             inputMint: mint,
             outputMint: solMint,
             inAmount: params.get("amount"),
