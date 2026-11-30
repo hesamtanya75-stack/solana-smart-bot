@@ -136,7 +136,9 @@ export function validateJupiterBuildResponse(build, expected = {}) {
       !isU64DecimalString(build.inAmount) ||
       !isU64DecimalString(build.outAmount) ||
       !isU64DecimalString(build.otherAmountThreshold, true) ||
+      BigInt(build.otherAmountThreshold) > BigInt(build.outAmount) ||
       !Number.isInteger(build.slippageBps) || build.slippageBps < 0 || build.slippageBps > 10000 ||
+      (expected.slippageBps != null && build.slippageBps !== expected.slippageBps) ||
       !Number.isInteger(build.transactionVersion) ||
       (build.transactionVersion !== 0 && build.transactionVersion !== 1) ||
       !Array.isArray(build.routePlan) || build.routePlan.length === 0 || build.routePlan.length > 64 ||
@@ -946,6 +948,7 @@ async function fetchTrustedSellRoute(mint, priceUsd, supplyAmount, decimals, fet
     inputMint: mint,
     outputMint: SOL_MINT,
     amount: amount.toString(),
+    slippageBps: 50,
     transactionVersion: 0
   });
   const instructions = [
