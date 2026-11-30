@@ -1097,6 +1097,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let malformedOuterInstruction = false;
   let nativeBalanceOverride;
   const fetchImpl = async (_url, options) => {
+    assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
     if (method === "getTransaction") transactionRequestConfig = params[1];
     const result = method === "getSignatureStatuses"
