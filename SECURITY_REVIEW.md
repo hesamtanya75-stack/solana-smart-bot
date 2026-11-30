@@ -779,3 +779,10 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - A newer or older ProgramData context is rejected, preventing a program upgrade between reads from producing a mixed-version observation.
 - This is a consistency guard on one RPC provider, not independent provider authentication or binary approval. Observations remain explicitly unreviewed and unapproved.
 - Exact-head test execution remains unverified.
+
+## Fee-payer base-fee balance invariant — 2026-11-30
+
+- Finalized settlement verification now rejects a transaction when the reported base fee exceeds the fee payer's pre-transaction native lamport balance.
+- The regression test exercises an impossible fee/balance combination and confirms rejection.
+- This is a narrow metadata consistency invariant. It does not reconcile priority fees, tips, rent, refunds, or all native transfers; all-in cost verification remains false.
+- Exact-head test execution remains unverified.
