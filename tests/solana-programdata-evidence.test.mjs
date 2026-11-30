@@ -265,9 +265,9 @@ test("rejects a redirected ProgramData RPC response even when the injected fetch
   let calls = 0;
   const fetchImpl = async () => {
     calls++;
-    return Object.assign(Response.json({ jsonrpc: "2.0", id: 1, result: fixture() }), {
-      redirected: true
-    });
+    const response = Response.json({ jsonrpc: "2.0", id: 1, result: fixture() });
+    Object.defineProperty(response, "redirected", { value: true });
+    return response;
   };
   await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
     programId: PROGRAM_ID
