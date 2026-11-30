@@ -3124,3 +3124,36 @@ test("finalized BPF binary observation hashes bytes but never approves binary or
   assert.equal(observed.semanticInstructionVerification, false);
 });
 
+
+test("finalized BPF observation rejects Program and ProgramData reads from different slots", async () => {
+  const programId = publicKey(10);
+  const programDataAddress = deriveTestProgramDataAddress(programId);
+  const loaderId = "BPFLoaderUpgradeab1e11111111111111111111111";
+  const programState = Buffer.alloc(36);
+  programState.writeUInt32LE(2, 0);
+  Buffer.from(decodeBase58(programDataAddress)).copy(programState, 4);
+  const programDataState = Buffer.alloc(46);
+  programDataState.writeUInt32LE(3, 0);
+  programDataState.writeBigUInt64LE(80n, 4);
+  programDataState[12] = 0;
+  programDataState[45] = 0x7f;
+
+  let requestCount = 0;
+  await assert.rejects(
+    inspectFinalizedBpfProgramBinaryIdentities([programId], async (_url, options) => {
+      const request = JSON.parse(options.body);
+      assert.equal(request.method, "getMultipleAccounts");
+      requestCount++;
+      const account = requestCount === 1
+        ? { owner: loaderId, executable: true, lamports: 1,
+            data: [programState.toString("base64"), "base64"] }
+        : { owner: loaderId, executable: false, lamports: 1,
+            data: [programDataState.toString("base64"), "base64"] };
+      return Response.json({ jsonrpc: "2.0", id: 1, result: {
+        context: { slot: requestCount === 1 ? 100 : 101 }, value: [account]
+      } });
+    }),
+    /Finalized Program and ProgramData RPC contexts must match exactly/
+  );
+  assert.equal(requestCount, 2);
+});
