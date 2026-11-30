@@ -95,6 +95,7 @@ function programDataAccount(binary, options = {}) {
 function mockRpc(programs, programData, options = {}) {
   let call = 0;
   return async (_url, request) => {
+    assert.equal(request.redirect, "error");
     const body = JSON.parse(request.body);
     assert.equal(body.method, "getMultipleAccounts");
     assert.deepEqual(body.params[1], { commitment: "finalized", encoding: "base64" });
