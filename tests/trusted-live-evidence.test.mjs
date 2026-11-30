@@ -1511,19 +1511,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }
   finalizedSignerHeaderOverride = null;
   omitFinalizedSignerHeader = true;
-  const missingSignerHeaderProof = await verifyFinalizedJupiterSettlement({
-    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
-    inputAmount: "10000000", outputAmount: "12345"
-  }, fetchImpl);
-  assert.deepEqual(missingSignerHeaderProof.messageSignerEvidence, {
-    available: false,
-    requiredSignerCount: null,
-    signerPubkeys: [],
-    expectedOwnerIsSigner: false,
-    botIsSoleRequiredSigner: false
-  });
-  assert.equal(missingSignerHeaderProof.cpiAuthorityVerified, false);
-  assert.equal(missingSignerHeaderProof.cpiTrace.semanticInstructionVerification, false);
+  await assert.rejects(
+    verifyFinalizedJupiterSettlement({
+      signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+      inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl),
+    /signer evidence is unavailable or does not include the expected bot wallet/
+  );
   omitFinalizedSignerHeader = false;
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
 
