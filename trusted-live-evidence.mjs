@@ -137,6 +137,8 @@ export function validateJupiterBuildResponse(build, expected = {}) {
       !isU64DecimalString(build.outAmount) ||
       !isU64DecimalString(build.otherAmountThreshold, true) ||
       !Number.isInteger(build.slippageBps) || build.slippageBps < 0 || build.slippageBps > 10000 ||
+      !Number.isInteger(build.transactionVersion) ||
+      (build.transactionVersion !== 0 && build.transactionVersion !== 1) ||
       !Array.isArray(build.routePlan) || build.routePlan.length === 0 || build.routePlan.length > 64 ||
       build.swapMode !== "ExactIn" ||
       !Array.isArray(build.computeBudgetInstructions) || build.computeBudgetInstructions.length > 64 ||
@@ -154,9 +156,10 @@ export function validateJupiterBuildResponse(build, expected = {}) {
       build.blockhashWithMetadata.lastValidBlockHeight <= 0) {
     throw new Error("Jupiter build response envelope is incomplete or inconsistent");
   }
-  const version = String(build.transactionVersion ?? "0");
-  if (version !== "0" && version !== "1") {
-    throw new Error("Jupiter build transaction version is unsupported");
+  const version = String(build.transactionVersion);
+  if (expected.transactionVersion != null &&
+      build.transactionVersion !== expected.transactionVersion) {
+    throw new Error("Jupiter build transaction version does not match the requested version");
   }
   const routePlan = validateBuildRoutePlan(build.routePlan, build.inputMint, build.outputMint);
   const validateList = (items, name) => Object.freeze(Array.from(items, (item, index) =>
@@ -942,7 +945,8 @@ async function fetchTrustedSellRoute(mint, priceUsd, supplyAmount, decimals, fet
   const build = validateJupiterBuildResponse(buildResponse, {
     inputMint: mint,
     outputMint: SOL_MINT,
-    amount: amount.toString()
+    amount: amount.toString(),
+    transactionVersion: 0
   });
   const instructions = [
     ...build.computeBudgetInstructions,
