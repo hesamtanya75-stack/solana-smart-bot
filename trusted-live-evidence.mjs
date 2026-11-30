@@ -1909,10 +1909,9 @@ export async function verifyFinalizedJupiterSettlement({
       maxSupportedTransactionVersion: 1
     }
   ]);
-  if (status.slot != null &&
-      (!Number.isSafeInteger(status.slot) || status.slot < 1 ||
-       status.slot !== transaction?.slot)) {
-    throw new Error("Finalized signature status slot does not match the fetched transaction slot");
+  if (!Number.isSafeInteger(status.slot) || status.slot < 1 ||
+      status.slot !== transaction?.slot) {
+    throw new Error("Finalized signature status slot is missing or does not match the fetched transaction slot");
   }
   const meta = transaction?.meta;
   const message = transaction?.transaction?.message;
