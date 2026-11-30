@@ -799,7 +799,11 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
             inAmount: amount,
             outAmount: "1000000"
           },
-          bps: 10000
+          percent: 100,
+          percent: 100,
+        percent: 100,
+      percent: 100,
+    bps: 10000
         }],
         computeBudgetInstructions: [],
         setupInstructions: [],
@@ -877,7 +881,10 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
           inAmount: "3",
           outAmount: "1000000"
         },
-        bps: 10000
+        percent: 100,
+        percent: 100,
+      percent: 100,
+    bps: 10000
       }],
       computeBudgetInstructions: [],
       setupInstructions: [],
@@ -2319,7 +2326,7 @@ function validBuildResponse(overrides = {}) {
     otherAmountThreshold: "240000",
     swapMode: "ExactIn",
     slippageBps: 100,
-    routePlan: [{ bps: 10000, swapInfo: {
+    routePlan: [{ percent: 100, bps: 10000, swapInfo: {
       ammKey: "11111111111111111111111111111111",
       label: "untrusted-test-label",
       inputMint: "So11111111111111111111111111111111111111112",
@@ -2534,7 +2541,9 @@ test("Jupiter /build ammKey metadata never establishes DEX identity or semantic 
   const ammKey = "So11111111111111111111111111111111111111112";
   const parsed = validateJupiterBuildResponse(validBuildResponse({
     routePlan: [{
-      bps: 10000,
+      percent: 100,
+      percent: 100,
+    bps: 10000,
       swapInfo: {
         ...validBuildResponse().routePlan[0].swapInfo,
         ammKey,
@@ -2737,21 +2746,22 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter V2 /build requires bps-only route-plan schema", () => {
+test("Jupiter V2 /build requires consistent percent and bps route-plan fields", () => {
   const step = validBuildResponse().routePlan[0];
   const parsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [step] }));
   assert.equal(parsed.routePlan[0].bps, 10000);
-  assert.equal(Object.hasOwn(parsed.routePlan[0], "percent"), false);
+  assert.equal(parsed.routePlan[0].percent, 100);
 
   for (const routePlan of [
     [{ ...step, bps: undefined }],
-    [{ ...step, percent: 100 }],
-    [{ ...step, percent: 100, bps: 10000 }],
+    [{ ...step, percent: undefined }],
+    [{ ...step, percent: 99 }],
+    [{ ...step, percent: 99.99, bps: 9999 }],
     [{ ...step, bps: 0 }],
     [{ ...step, bps: 10001 }],
     [
-      { ...step, bps: 5000 },
-      { ...step, bps: 4000 }
+      { ...step, percent: 50, bps: 5000 },
+      { ...step, percent: 40, bps: 4000 }
     ]
   ]) {
     assert.throws(
@@ -2763,16 +2773,16 @@ test("Jupiter V2 /build requires bps-only route-plan schema", () => {
 test("Jupiter /build enforces route split totals and top-level token mints", () => {
   const step = validBuildResponse().routePlan[0];
   const split = [
-    { ...step, bps: 5000 },
-    { ...step, bps: 5000 }
+    { ...step, percent: 50, bps: 5000 },
+    { ...step, percent: 50, bps: 5000 }
   ];
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
   for (const routePlan of [
     [{ ...step, bps: 9999 }],
     [
-      { ...step, bps: 4000 },
-      { ...step, bps: 4000 }
+      { ...step, percent: 40, bps: 4000 },
+      { ...step, percent: 40, bps: 4000 }
     ],
     [{ ...step, swapInfo: {
       ...step.swapInfo,
@@ -2875,7 +2885,11 @@ test("production trusted evidence integration never claims semantic trust or all
             inAmount: params.get("amount"),
             outAmount: "1000000"
           },
-          bps: 10000
+          percent: 100,
+          percent: 100,
+        percent: 100,
+      percent: 100,
+    bps: 10000
         }],
         computeBudgetInstructions: [],
         setupInstructions: [],
