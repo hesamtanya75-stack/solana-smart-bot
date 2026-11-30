@@ -1375,17 +1375,24 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
     const authorityOption = data[12];
     let binaryOffset;
     let upgradeAuthority = null;
+    if (data.length < 46) {
+      throw new Error("ProgramData metadata is shorter than the fixed 45-byte header");
+    }
     if (authorityOption === 0) {
-      binaryOffset = 13;
-    } else if (authorityOption === 1 && data.length >= 46) {
+      if (data.subarray(13, 45).some(byte => byte !== 0)) {
+        throw new Error("ProgramData immutable authority padding is nonzero");
+      }
+    } else if (authorityOption === 1) {
       upgradeAuthority = encodeBase58(data.slice(13, 45));
       if (!isCanonicalPublicKey(upgradeAuthority)) {
         throw new Error("ProgramData upgrade authority is invalid");
       }
-      binaryOffset = 45;
     } else {
       throw new Error("ProgramData upgrade authority option is malformed");
     }
+    // Upgradeable Loader ProgramData uses a fixed 45-byte metadata region.
+    // The authority slot remains reserved and zero-filled when the option is None.
+    binaryOffset = 45;
     if (deploymentSlot < 1n || deploymentSlot > BigInt(dataSlot) ||
         binaryOffset >= data.length) {
       throw new Error("ProgramData deployment slot or executable binary is invalid");
