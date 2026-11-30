@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -105,6 +105,75 @@ function validUnsignedTransaction(programIdBytes = new Array(32).fill(0), signat
   ]);
   return Buffer.from(Uint8Array.from([1, ...new Array(64).fill(signatureByte), ...message])).toString("base64");
 }
+
+test("native transfer inventory is observation-only and preserves outer/CPI scope", () => {
+  const observed = collectObservedNativeTransferEvidence([
+    {
+      outerInstructionIndex: 2,
+      programId: "11111111111111111111111111111111",
+      accountPubkeys: ["source-wallet", "destination-wallet"],
+      decoded: {
+        decoder: "solana-system-transfer-v1",
+        lamports: "2500",
+        accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
+      }
+    },
+    {
+      outerInstructionIndex: 3,
+      programId: "11111111111111111111111111111111",
+      accountPubkeys: ["source-only"],
+      decoded: {
+        decoder: "solana-system-transfer-v1",
+        lamports: "7",
+        accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false }
+      }
+    },
+    {
+      outerInstructionIndex: 4,
+      programId: "ComputeBudget111111111111111111111111111111",
+      accountPubkeys: [],
+      decoded: { decoder: "unrecognized", instruction: null }
+    }
+  ], [{
+    index: 8,
+    outerInstructionIndex: 0,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId: "11111111111111111111111111111111",
+    accountPubkeys: ["cpi-source", "cpi-destination"],
+    decoded: {
+      decoder: "solana-system-transfer-v1",
+      lamports: "900",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
+    }
+  }]);
+
+  assert.deepEqual(observed, [
+    {
+      scope: "outer", outerInstructionIndex: 2,
+      programId: "11111111111111111111111111111111",
+      sourcePubkey: "source-wallet", destinationPubkey: "destination-wallet",
+      lamports: "2500",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
+    },
+    {
+      scope: "outer", outerInstructionIndex: 3,
+      programId: "11111111111111111111111111111111",
+      sourcePubkey: null, destinationPubkey: null, lamports: "7",
+      accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false }
+    },
+    {
+      scope: "cpi", outerInstructionIndex: 0, invocationIndex: 8,
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      programId: "11111111111111111111111111111111",
+      sourcePubkey: "cpi-source", destinationPubkey: "cpi-destination",
+      lamports: "900",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
+    }
+  ]);
+  assert.ok(Object.isFrozen(observed));
+  assert.ok(observed.every(Object.isFrozen));
+  assert.throws(() => collectObservedNativeTransferEvidence(null, []), /must be arrays/);
+});
 
 test("v1 transaction rejects duplicate inline account addresses", () => {
   const bytes = Buffer.from(validUnsignedV1Transaction(), "base64");
