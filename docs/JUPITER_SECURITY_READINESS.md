@@ -380,3 +380,11 @@ PR #109 remains Open and Draft.
 - `feeBreakdownVerified` remains false. The verifier does not infer the priority-fee component from compute-unit price/limit observations, nor does it claim a base/priority split.
 - The signed fee-payer native delta remains a separate observation. Adding the total transaction fee back is only an arithmetic diagnostic and does not classify rent refunds, tips, swap transfers, or other outflows.
 - Native cost reconciliation and all-in cost verification remain false.
+
+
+### Compute Budget scope correction — 2026-12-01
+
+- Compute Budget instructions are transaction-level configuration. The evidence inventory continues to retain any recognized CPI-shaped records for audit, but now explicitly marks them `effectiveTransactionConfigCandidate: false`.
+- Only recognized outer/top-level Compute Budget instructions are marked as candidates for transaction configuration. This flag is observational and does not assert runtime acceptance, uniqueness, effective-setting precedence, or a verified priority fee.
+- Duplicate top-level settings, absent settings/defaults, requested versus consumed compute units, and the exact base/priority fee decomposition remain unresolved. No fee estimate is promoted to verified cost.
+- Regression coverage now asserts that top-level observations are candidates while CPI observations are not.
