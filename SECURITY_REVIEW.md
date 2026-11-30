@@ -736,3 +736,11 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - The approved CPI registry remains empty; `cpiVerification`, `semanticInstructionVerification`, `nativeCostReconciliationComplete`, and `allInCostsVerified` remain false. No route approval or live-trading readiness is implied.
 - Exact-head GitHub Actions validation for the resulting commit is pending; the unrelated Deno Deploy status remains a failure and is not a GitHub Actions test result.
 - PR #109 remains Open, Draft, and unmerged. No production deployment, Mainnet signing/submission, or Cloudflare/live-state mutation was performed.
+
+## Finalized settlement slot consistency — 2026-11-30
+
+- Settlement verification now rejects a fetched transaction when the getSignatureStatuses result includes a slot that is invalid or differs from the getTransaction slot.
+- The check is conditional because some existing RPC-compatible responses omit the status slot; absence is not treated as independent provenance.
+- This is a cross-response consistency check against one RPC endpoint only. It does not authenticate the RPC provider, prove the provider's finalized commitment independently, or close any CPI, DEX, pool, or all-in cost gaps.
+- Regression coverage was added for a finalized status/transaction slot mismatch. Exact-head test execution remains pending.
+- APPROVED_CPI_PROGRAM_REGISTRY remains empty; all signing, submission, Mainnet activation, deployment, and live-state changes remain prohibited.
