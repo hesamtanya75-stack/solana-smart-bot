@@ -1489,6 +1489,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   );
   let instructionCount = 0;
   let jupiterRouteGroupCount = 0;
+  const programInvocations = [];
   for (const group of groups) {
     if (!group || !Number.isInteger(group.index) ||
         group.index < 0 || group.index >= topLevel.length ||
@@ -1553,6 +1554,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       throw new Error("Finalized CPI trace is missing required invocation stack height metadata");
     }
     let previousStackHeight = 1;
+    // Stack-height metadata gives a structural caller/callee tree for the
+    // RPC-reported trace. This is not proof that the invoked program is safe.
+    const invocationStack = new Map([[1, outerProgramId]]);
     for (const instruction of group.instructions) {
       if (!instruction || !Number.isInteger(instruction.programIdIndex) ||
           instruction.programIdIndex < 0 || instruction.programIdIndex >= accountKeys.length ||
@@ -1577,6 +1581,20 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       if (!isCanonicalPublicKey(programId)) {
         throw new Error("Finalized CPI trace references an invalid program account");
       }
+      const parentProgramId = invocationStack.get(instruction.stackHeight - 1);
+      if (!parentProgramId) {
+        throw new Error("Finalized CPI trace stack height has no observed parent invocation");
+      }
+      for (const height of invocationStack.keys()) {
+        if (height >= instruction.stackHeight) invocationStack.delete(height);
+      }
+      invocationStack.set(instruction.stackHeight, programId);
+      programInvocations.push(Object.freeze({
+        index: instructionCount,
+        programId,
+        parentProgramId,
+        stackHeight: instruction.stackHeight
+      }));
       programIds.add(programId);
       instructionCount++;
       if (instructionCount > 1024) {
@@ -1593,7 +1611,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     instructionCount,
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
-    jupiterRouteGroupCount
+    programInvocations: Object.freeze(programInvocations),
+    jupiterRouteGroupCount,
+    cpiProgramIdsVerified: false,
+    dexProgramIdentityVerified: false,
+    semanticInstructionVerification: false
   });
 }
 /**
