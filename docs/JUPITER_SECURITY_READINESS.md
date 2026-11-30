@@ -396,3 +396,11 @@ PR #109 remains Open and Draft.
 - Unique top-level instructions remain candidates only; CPI observations are retained for audit but never candidates.
 - This is a conservative evidence filter, not a claim about runtime duplicate-instruction error handling or proof that a setting was accepted. No effective compute-unit price/limit or priority fee is derived.
 - Regression tests cover repeated `SetComputeUnitPrice` entries and ensure neither duplicate is promoted.
+
+
+### Priority-fee proof boundary — 2026-12-01
+
+- Finalized settlement evidence now explicitly returns `computeBudgetConfigurationVerified: false`, `priorityFeeLamports: null`, and `priorityFeeVerified: false`.
+- `meta.computeUnitsConsumed` remains an observed execution result only; it is not the requested compute-unit limit and is not used to derive a priority fee.
+- The total RPC-reported `transactionFeeLamports` remains available as a distinct observation. No base/priority split or all-in cost claim is made.
+- Regression tests assert these unresolved values both when compute-unit usage is absent and when a valid consumed-unit count is present.
