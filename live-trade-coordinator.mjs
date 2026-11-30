@@ -418,8 +418,9 @@ export class LiveTradeCoordinator {
       const item = state.reservations[key];
       if (!item) throw new Error("Reservation does not exist");
       if (item.status === "confirmed") {
-        if (item.settlementProof?.signature !== signature) {
-          throw new Error("Confirmed reservation cannot be replayed with another signature");
+        if (item.settlementProof?.signature !== signature ||
+            item.settlementProof?.outputAmount !== outputAmount) {
+          throw new Error("Confirmed reservation cannot be replayed with different settlement details");
         }
         return { alreadyConfirmed: true, item };
       }
@@ -475,8 +476,9 @@ export class LiveTradeCoordinator {
       // the same finalized transaction. Treat that exact-signature replay as
       // idempotent; never overwrite a different settlement proof.
       if (item.status === "confirmed") {
-        if (item.settlementProof?.signature !== signature) {
-          throw new Error("Confirmed reservation cannot be replayed with another signature");
+        if (item.settlementProof?.signature !== signature ||
+            item.settlementProof?.outputAmount !== outputAmount) {
+          throw new Error("Confirmed reservation cannot be replayed with different settlement details");
         }
         return { ok: true, duplicate: true, reservation: item };
       }
