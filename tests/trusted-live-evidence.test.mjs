@@ -491,6 +491,25 @@ test("ALT resolver rejects addresses still in the same-slot warmup window", asyn
   } })), /not warmed up/);
 });
 
+test("ALT resolver accepts only pre-existing indexes during same-slot warmup and all indexes next slot", async () => {
+  const tableKey = encodeBase58(new Uint8Array(32).fill(42));
+  const sameSlot = await resolveJupiterAddressLookupTables([{
+    accountKey: tableKey, writableIndexes: [0], readonlyIndexes: []
+  }], async () => Response.json({ jsonrpc: "2.0", id: 1, result: {
+    context: { slot: 100 },
+    value: [mockLookupTableAccount({ lastExtendedSlot: 100n, startIndex: 1 })]
+  } }));
+  assert.equal(sameSlot.writableAddresses[0], encodeBase58(new Uint8Array(32).fill(7)));
+
+  const nextSlot = await resolveJupiterAddressLookupTables([{
+    accountKey: tableKey, writableIndexes: [1], readonlyIndexes: []
+  }], async () => Response.json({ jsonrpc: "2.0", id: 1, result: {
+    context: { slot: 101 },
+    value: [mockLookupTableAccount({ lastExtendedSlot: 100n, startIndex: 1 })]
+  } }));
+  assert.equal(nextSlot.writableAddresses[0], encodeBase58(new Uint8Array(32).fill(8)));
+});
+
 test("ALT resolver rejects out-of-range lookup indexes", async () => {
   const tableKey = encodeBase58(new Uint8Array(32).fill(42));
   await assert.rejects(resolveJupiterAddressLookupTables([{
