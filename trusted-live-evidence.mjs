@@ -826,7 +826,10 @@ async function fetchJson(fetchImpl, url, options = {}) {
     redirect: "error",
     signal: options.signal || AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error(new URL(url).hostname + " returned HTTP " + response.status);
+  if (response?.redirected === true) {
+    throw new Error(new URL(url).hostname + " returned a redirected provider response");
+  }
+  if (!response?.ok) throw new Error(new URL(url).hostname + " returned HTTP " + response?.status);
   return readBoundedJsonResponse(response);
 }
 
