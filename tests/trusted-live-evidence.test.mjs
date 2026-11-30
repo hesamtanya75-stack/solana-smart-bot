@@ -2738,14 +2738,24 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter /build rejects incomplete or inconsistent route split totals", () => {
+test("Jupiter /build accepts either percent or bps route-plan schema and rejects mixed totals", () => {
   const step = validBuildResponse().routePlan[0];
+
+  const percentOnly = { ...step, bps: undefined };
+  const parsedPercent = validateJupiterBuildResponse(validBuildResponse({ routePlan: [percentOnly] }));
+  assert.equal(parsedPercent.routePlan[0].percent, 100);
+  assert.equal(Object.hasOwn(parsedPercent.routePlan[0], "bps"), false);
+
+  const bpsOnly = { ...step, percent: undefined, bps: 10000 };
+  const parsedBps = validateJupiterBuildResponse(validBuildResponse({ routePlan: [bpsOnly] }));
+  assert.equal(parsedBps.routePlan[0].bps, 10000);
+  assert.equal(Object.hasOwn(parsedBps.routePlan[0], "percent"), false);
+
   for (const routePlan of [
-    [{ ...step, percent: undefined }],
-    [{ ...step, bps: undefined }],
+    [{ ...step, percent: undefined, bps: undefined }],
     [
-      { ...step, percent: 50, bps: undefined },
-      { ...step, percent: 50, bps: 5000 }
+      { ...step, percent: 50, bps: 5000 },
+      { ...step, percent: 50, bps: undefined }
     ],
     [
       { ...step, percent: undefined, bps: 5000 },
