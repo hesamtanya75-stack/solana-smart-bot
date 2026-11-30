@@ -802,10 +802,12 @@ test("SOL/USD quote rejects wrong pair and invalid prices", async () => {
   );
 });
 
-test("risk inspection rejects invalid mint before external requests", async () => {
-  await assert.rejects(fetchTrustedTokenRisk("not-a-mint", async () => {
-    throw new Error("network should not be called");
-  }), /valid non-SOL output mint/);
+test("risk inspection rejects non-canonical mint keys before external requests", async () => {
+  for (const invalidMint of ["not-a-mint", "z".repeat(32), "1".repeat(31), "1".repeat(33)]) {
+    await assert.rejects(fetchTrustedTokenRisk(invalidMint, async () => {
+      throw new Error("network should not be called");
+    }), /valid non-SOL output mint/);
+  }
 });
 
 test("holder verification fails closed when Alchemy credentials are absent", async () => {
