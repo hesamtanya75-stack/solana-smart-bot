@@ -1742,8 +1742,13 @@ export async function verifyFinalizedJupiterSettlement({
   const statusResult = await rpc(fetchImpl, "getSignatureStatuses", [
     [signature], { searchTransactionHistory: true }
   ]);
-  const status = statusResult?.value?.[0];
-  if (!status || status.err !== null || status.confirmationStatus !== "finalized") {
+  if (!statusResult || typeof statusResult !== "object" ||
+      !Array.isArray(statusResult.value) || statusResult.value.length !== 1) {
+    throw new Error("Finalized signature status response must contain exactly one requested signature result");
+  }
+  const status = statusResult.value[0];
+  if (!status || typeof status !== "object" || Array.isArray(status) ||
+      status.err !== null || status.confirmationStatus !== "finalized") {
     throw new Error("Swap signature is not successfully finalized");
   }
 
