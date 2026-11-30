@@ -5,6 +5,7 @@ import {
   deriveUpgradeableProgramDataAddress,
   fetchFinalizedUpgradeableProgramEvidence
 } from "../solana-programdata-evidence.mjs";
+import { isSolanaEd25519CurvePoint } from "../raydium-cpmm-pda.mjs";
 
 const PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const PROGRAM_DATA = "4Ec7ZxZS6Sbdg5UGSLHbAnM7GQHp2eFd4KYWRexAipQT";
@@ -96,6 +97,15 @@ function mockRpc(result, onRequest = () => {}) {
 test("derives the canonical loader ProgramData PDA using the sole program-id seed", async () => {
   const result = await deriveUpgradeableProgramDataAddress(PROGRAM_ID);
   assert.deepEqual(result, { address: PROGRAM_DATA, bump: 254 });
+});
+
+test("ProgramData PDA derivation uses Solana ZIP-215 curve decompression", () => {
+  // Solana accepts the y=1, x=0 compressed point with either sign bit.
+  // The prior local predicate rejected the sign-bit-set encoding.
+  const signBitSetXZero = new Uint8Array(32);
+  signBitSetXZero[0] = 1;
+  signBitSetXZero[31] = 0x80;
+  assert.equal(isSolanaEd25519CurvePoint(signBitSetXZero), true);
 });
 
 test("fetches Program and ProgramData together at one finalized RPC context", async () => {
