@@ -39,7 +39,7 @@ function account(owner, bytes, executable) {
 
 test("finalized program evidence hashes upgradeable ProgramData and reports authority without approval", async () => {
   const programBytes = [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES];
-  const dataBytes = [...u32(3), ...u64(10), 0, ...new Uint8Array(32).fill(0xa5), ...new Uint8Array([9, 8, 7])];
+  const dataBytes = [...u32(3), ...u64(10), 0, ...new Uint8Array(32).fill(0xa5), ...new Uint8Array([9, 8, 7, 0, 0, 0, 0])];
   const calls = [];
   const result = await fetchFinalizedExecutableProgramEvidence([PROGRAM], async (method, params) => {
     calls.push({ method, params });
@@ -49,12 +49,13 @@ test("finalized program evidence hashes upgradeable ProgramData and reports auth
   }, { cryptoImpl: webcrypto });
   assert.equal(calls.length, 2);
   assert.equal(calls[0].params[1].commitment, "finalized");
-  assert.equal(result.status, "finalized-executable-program-bytes-hashed-unverified");
+  assert.equal(result.status, "finalized-executable-payloads-hashed-unverified");
   assert.equal(result.programs[0].deploymentSlot, 10);
   assert.equal(result.programs[0].upgradeAuthority, null);
-  const expectedDigest = new Uint8Array(await webcrypto.subtle.digest("SHA-256", new Uint8Array([9, 8, 7])));
+  const expectedDigest = new Uint8Array(await webcrypto.subtle.digest("SHA-256", new Uint8Array([9, 8, 7, 0, 0, 0, 0])));
   const expectedHex = Array.from(expectedDigest, byte => byte.toString(16).padStart(2, "0")).join("");
-  assert.equal(result.programs[0].deployedBinarySha256, expectedHex, "immutable ProgramData binary begins after the fixed 45-byte metadata prefix");
+  assert.equal(result.programs[0].executablePayloadSha256, expectedHex, "hash covers the full post-metadata ProgramData payload, including trailing zero padding");
+  assert.equal(result.executablePayloadHashesComputed, true);
   assert.equal(result.rpcProvenanceAuthenticated, false);
   assert.equal(result.approved, false);
   assert.equal(result.cpiVerification, false);
@@ -67,7 +68,7 @@ test("non-upgradeable loader reports observation slot without fabricating a depl
   }), { cryptoImpl: webcrypto });
   assert.equal(result.programs[0].deploymentSlot, null);
   assert.equal(result.programs[0].observedAtSlot, 42);
-  assert.match(result.programs[0].deployedBinarySha256, /^[a-f0-9]{64}$/);
+  assert.match(result.programs[0].executablePayloadSha256, /^[a-f0-9]{64}$/);
   assert.equal(result.programs[0].upgradeAuthorityPolicy, "immutable-only");
   assert.equal(result.dexProgramIdentityVerified, false);
   assert.equal(result.approved, false);

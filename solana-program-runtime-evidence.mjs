@@ -117,7 +117,7 @@ function validateAccount(account, expectedOwner, label, maxBytes) {
 
 /**
  * Reads finalized executable-program identity evidence for observed instruction
- * program addresses. It hashes deployed bytes and decodes the upgradeable-loader
+ * program addresses. It hashes executable payload bytes and decodes the upgradeable-loader
  * Program/ProgramData headers, but never approves a DEX or authenticates the RPC.
  */
 export async function fetchFinalizedExecutableProgramEvidence(
@@ -159,12 +159,12 @@ export async function fetchFinalizedExecutableProgramEvidence(
       programDataAddresses.push(address);
       records.push({ programId: requestedProgramIds[i], loaderOwner: account.owner, programDataAddress: address });
     } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(account.owner)) {
-      const deployedBinarySha256 = await sha256Hex(programBytes, cryptoImpl);
+      const executablePayloadSha256 = await sha256Hex(programBytes, cryptoImpl);
       records.push({
         programId: requestedProgramIds[i], loaderOwner: account.owner,
         programDataAddress: null, deploymentSlot: null,
         observedAtSlot: programSnapshot.context.slot,
-        deployedBinarySha256, upgradeAuthority: null,
+        executablePayloadSha256, upgradeAuthority: null,
         upgradeAuthorityPolicy: "immutable-only"
       });
     } else {
@@ -209,18 +209,18 @@ export async function fetchFinalizedExecutableProgramEvidence(
         throw new Error("ProgramData deployment slot or deployed binary is invalid");
       }
       record.deploymentSlot = Number(deploymentSlot);
-      record.deployedBinarySha256 = await sha256Hex(deployedBinary, cryptoImpl);
+      record.executablePayloadSha256 = await sha256Hex(deployedBinary, cryptoImpl);
       record.upgradeAuthority = upgradeAuthority;
       record.upgradeAuthorityPolicy = upgradeAuthority === null ? "immutable-only" : "upgrade-authority-present-unpinned";
     }
   }
   return Object.freeze({
-    status: "finalized-executable-program-bytes-hashed-unverified",
+    status: "finalized-executable-payloads-hashed-unverified",
     programSnapshotSlot: programSnapshot.context.slot,
     programDataSnapshotSlot,
     rpcProvenanceAuthenticated: false,
     executableProgramIdentityObserved: true,
-    deployedBinaryHashesComputed: true,
+    executablePayloadHashesComputed: true,
     upgradeAuthorityObserved: true,
     independentBinaryReviewComplete: false,
     dexProgramIdentityVerified: false,
