@@ -252,3 +252,20 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 - Exact-head checks for `dd3a15f748ed2af395d58e7f574b1d90797ba81a`: Node tests, Cloudflare Worker build validation (build only; no deploy), and Devnet read-only validation all passed. Funded Devnet lifecycle was skipped because no explicit opt-in was supplied.
 - Deno Deploy remains failed because the Deno organization is suspended pending billing resolution; this is an external deployment-account blocker, not a passing check and not a code validation result.
 - PR #109 remains open and Draft. No merge, production deployment, mainnet trading/signing/submission, or Cloudflare live-state changes were performed. The production DEX registry remains empty; CPI and semantic instruction verification remain false.
+
+
+## Current PR #109 snapshot correction — 2026-11-30
+
+This section supersedes stale "current integration" wording in the historical architecture notes above. Earlier PR #79/#83 snapshots and their CI results remain historical and must not be attributed to the current PR #109 head.
+
+- Reviewed branch: `security/jupiter-build-route-probe`.
+- Reviewed source SHA: `b6cfa782529d14faf76160c3bd8007356ba6fbcb`.
+- At this snapshot, `fetchTrustedSellRoute()` calls Jupiter Swap API V2 `/build` with the pinned bot wallet as taker and validates the returned build envelope. It records instruction/program observations only; it returns `semanticInstructionVerification: false`, `cpiVerification: false`, and `routeVerification: "build-envelope-only"`.
+- The separate `getJupiterOrder()` client remains in `live-trading.mjs`; its presence does not mean the sell-route risk probe still uses `/order`. The old architecture bullet saying the current integration still calls `/order` describes an earlier snapshot and is not current for the sell-route probe.
+- Finalized settlement validates the signature/finality, fee-payer identity, resolved account-key/native-balance array shape, owner-scoped token deltas, CPI trace structure, and that the reported base fee does not exceed the fee payer's pre-transaction balance. It reports the base fee and signed fee-payer native delta only.
+- `nativeCostReconciliationComplete`, `allInCostsVerified`, `cpiVerification`, and `semanticInstructionVerification` remain `false`. Priority fees, tips, rent/refunds, all native transfers, DEX binary identity, pool/RPC provenance, and CPI account-role/value-flow semantics are not fully proven.
+- `APPROVED_CPI_PROGRAM_REGISTRY` remains empty. `executeLiveOrder()` still throws before signing or submission. Reservation and settlement gates remain fail-closed.
+- Exact-head GitHub Actions check-runs query for `b6cfa782529d14faf76160c3bd8007356ba6fbcb`: **0**. Exact-head PR workflow-runs query: **0**. The only combined commit status returned is the separate Deno Deploy billing-suspension failure; it is not a passing or failing Node/Worker/Devnet test result.
+- Required validation before treating this snapshot as CI-verified: Node tests, Cloudflare Worker build-only validation, and Devnet read-only preflight against the current source snapshot. Funded Devnet lifecycle remains opt-in only.
+
+PR #109 remains Open and Draft. No merge, production deployment, signing, submission, Mainnet activation, or Cloudflare/live-state mutation is authorized by this review.
