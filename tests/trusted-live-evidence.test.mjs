@@ -1248,6 +1248,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked",
     amountRaw: "1234567", decimals: 6,
     accountLayout: { observedAccountCount: 1, minimumAccountCount: 4, minimumSatisfied: false },
+    tokenAccountBalanceEvidence: [{ position: 0, pubkey: BOT_WALLET, accountIndex: 0, preTokenBalances: [], postTokenBalances: [] }],
     semanticVerification: false
   });
   assert.equal(decodedTransferProof.cpiTrace.semanticInstructionVerification, false);
