@@ -1123,6 +1123,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let feeOverride;
   let innerDataOverride;
   let innerAccountIndexesOverride;
+  let checkedTransferFixture = false;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1138,7 +1139,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
-                readonlyIndexes: [0, 1]
+                readonlyIndexes: checkedTransferFixture ? [0, 1, 2] : [0, 1]
               }],
               instructions: [
                 { programIdIndex: malformedOuterInstruction ? 99 : 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
@@ -1154,13 +1155,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           meta: {
             err: null,
             fee: feeOverride ?? 5000,
-            preBalances: nativeBalanceOverride?.pre ?? [100_000_000, 0, 0, 0],
-            postBalances: nativeBalanceOverride?.post ?? [89_995_000, 0, 0, 0],
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]),
             loadedAddresses: {
               writable: [],
               readonly: [
                 "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                encodeBase58(new Uint8Array(32).fill(20))
+                checkedTransferFixture ? "So11111111111111111111111111111111111111112" : encodeBase58(new Uint8Array(32).fill(20)),
+                ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21))] : [])
               ]
             },
             innerInstructions: [
@@ -1177,12 +1179,18 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             ].sort((left, right) => reverseInnerGroups
               ? right.index - left.index
               : left.index - right.index),
-            preTokenBalances: [{
+            preTokenBalances: checkedTransferFixture ? [
+              { accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } }
+            ] : [{
               accountIndex: 2,
               mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
-            postTokenBalances: [
+            postTokenBalances: checkedTransferFixture ? [
+              { accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 9 } }
+            ] : [
               {
                 accountIndex: 2,
                 mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -1285,6 +1293,38 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     }
   ]);
   assert.equal(correlatedTokenAccountsProof.cpiTrace.semanticInstructionVerification, false);
+
+  // A separate valid-layout TransferChecked fixture: source, mint, destination,
+  // and authority occupy their documented account positions. This remains
+  // balance/mint observation only; it does not prove authority or semantics.
+  checkedTransferFixture = true;
+  innerAccountIndexesOverride = [2, 3, 4, 0];
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x39, 0x30, 0, 0, 0, 0, 0, 0, 9]));
+  const validCheckedTransferProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const checkedTransfer = validCheckedTransferProof.cpiTrace.innerInstructions[0].decoded;
+  assert.equal(checkedTransfer.instruction, "TransferChecked");
+  assert.equal(checkedTransfer.amountRaw, "12345");
+  assert.equal(checkedTransfer.decimals, 9);
+  assert.deepEqual(checkedTransfer.accountLayout, {
+    observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true
+  });
+  assert.deepEqual(checkedTransfer.tokenAccountBalanceEvidence.map(row => ({
+    accountIndex: row.accountIndex,
+    mintMatchesInstruction: row.mintMatchesInstruction,
+    balanceDeltaRaw: row.balanceDeltaRaw,
+    balanceDeltaAvailable: row.balanceDeltaAvailable
+  })), [
+    { accountIndex: 2, mintMatchesInstruction: true, balanceDeltaRaw: "-10000000", balanceDeltaAvailable: true },
+    { accountIndex: 4, mintMatchesInstruction: true, balanceDeltaRaw: "12345", balanceDeltaAvailable: true }
+  ]);
+  assert.equal(checkedTransfer.semanticVerification, false);
+  assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
+  checkedTransferFixture = false;
+  innerAccountIndexesOverride = [2, 3, 3, 0];
+  innerDataOverride = undefined;
   innerAccountIndexesOverride = undefined;
   innerDataOverride = encodeBase58(Uint8Array.from([3, 0x40, 0x42, 0x0f, 0, 0, 0, 0, 0]));
   const uncheckedTransferProof = await verifyFinalizedJupiterSettlement({
