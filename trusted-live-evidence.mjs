@@ -1203,6 +1203,15 @@ async function rpc(fetchImpl, method, params) {
   return payload.result;
 }
 
+const KNOWN_NON_DEX_CPI_PROGRAM_IDS = new Set([
+  "11111111111111111111111111111111",
+  "ComputeBudget111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+]);
 const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const MAX_PROGRAM_BINARY_BYTES = 1024 * 1024;
 const PROGRAM_DERIVED_ADDRESS_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
@@ -1682,6 +1691,12 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
     programInvocations: Object.freeze(programInvocations),
+    // These are only invoked CPI program IDs not matched to the small known
+    // core-program exclusion set. They are candidates for independent review,
+    // not DEX classifications or trusted/approved identities.
+    unclassifiedInvokedProgramIds: Object.freeze(
+      [...programIds].filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId)).sort()
+    ),
     jupiterRouteGroupCount,
     cpiProgramIdsVerified: false,
     dexProgramIdentityVerified: false,
