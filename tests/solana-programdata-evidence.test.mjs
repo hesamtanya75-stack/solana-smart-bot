@@ -129,12 +129,18 @@ test("fetches Program and ProgramData together at one finalized RPC context", as
     createHash("sha256").update(Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])).digest("hex"));
 });
 
-test("immutable ProgramData rejects nonzero reserved upgrade-authority bytes", async () => {
-  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+test("immutable ProgramData ignores unused authority bytes but keeps the fixed 45-byte metadata offset", async () => {
+  const proof = await fetchFinalizedUpgradeableProgramEvidence({
     programId: PROGRAM_ID,
     expectedUpgradeAuthorityPolicy: "immutable-only"
-  }, mockRpc(fixture({ reservedAuthorityByte: 1 }))),
-  /nonzero reserved upgrade-authority bytes/);
+  }, mockRpc(fixture({ reservedAuthorityByte: 0xa5 })));
+  assert.equal(proof.upgradeAuthority, null);
+  assert.equal(proof.programDataPayloadSha256,
+    createHash("sha256").update(Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])).digest("hex"));
+  assert.equal(proof.binaryIdentityVerified, false);
+  assert.equal(proof.approved, false);
+  assert.equal(proof.cpiVerification, false);
+  assert.equal(proof.semanticInstructionVerification, false);
 });
 
 test("immutable ProgramData retains the loader's fixed 45-byte metadata prefix", async () => {
