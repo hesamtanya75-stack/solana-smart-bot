@@ -80,6 +80,34 @@ test("rejects invalid request keys, duplicate accounts, and decorated vault arra
   }), /trusted RPC function/);
 });
 
+test("snapshots request fields and vault address descriptors without Proxy get-trap reads", async () => {
+  const vaultAddresses = new Proxy([VAULT_A, VAULT_B], {
+    get(target, property, receiver) {
+      getTrapReads++;
+      if (property === "0") return POOL;
+      if (property === "1") return PROGRAM;
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  let getTrapReads = 0;
+  const requestInput = new Proxy({ programId: PROGRAM, poolAddress: POOL, vaultAddresses, rpc: async () => rpcResult() }, {
+    get(target, property, receiver) {
+      getTrapReads++;
+      if (property === "programId") return POOL;
+      if (property === "poolAddress") return PROGRAM;
+      if (property === "rpc") return undefined;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const result = await fetchFinalizedPoolVaultAccountSnapshot(requestInput);
+  assert.equal(result.programId, PROGRAM);
+  assert.equal(result.pool.address, POOL);
+  assert.equal(result.vaults[0].address, VAULT_A);
+  assert.equal(result.vaults[1].address, VAULT_B);
+  assert.equal(getTrapReads, 0);
+});
+
 test("rejects missing, malformed, or unsafe RPC context and account arrays", async () => {
   for (const result of [
     null,

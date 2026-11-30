@@ -111,28 +111,20 @@ function validateAccount(rawAccount, address, expectedOwner, maxBytes, label) {
  * metadata only; it does not authenticate the RPC provider, decode DEX state,
  * derive PDAs, or establish historical provenance independently.
  */
-export async function fetchFinalizedPoolVaultAccountSnapshot({
-  programId, poolAddress, vaultAddresses, rpc
-}) {
+export async function fetchFinalizedPoolVaultAccountSnapshot(input) {
+  const request = readPlainRecord(
+    input,
+    "Finalized pool/vault snapshot input",
+    ["programId", "poolAddress", "vaultAddresses", "rpc"]
+  );
+  const { programId, poolAddress, vaultAddresses, rpc } = request;
   if (!isCanonicalPublicKey(programId) || !isCanonicalPublicKey(poolAddress) ||
-      !Array.isArray(vaultAddresses) || Object.getPrototypeOf(vaultAddresses) !== Array.prototype ||
-      vaultAddresses.length !== 2 || typeof rpc !== "function") {
+      typeof rpc !== "function") {
     throw new Error("A canonical DEX program, pool, two vaults, and trusted RPC function are required");
   }
-  const descriptors = Object.getOwnPropertyDescriptors(vaultAddresses);
-  const keys = Reflect.ownKeys(descriptors);
-  if (keys.length !== 3 || keys.some(key =>
-    key !== "length" && (typeof key !== "string" || !/^[01]$/.test(key)))) {
-    throw new Error("Vault address list must be a dense, undecorated two-item array");
-  }
-  const vaults = [];
-  for (let index = 0; index < 2; index++) {
-    const descriptor = descriptors[String(index)];
-    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true ||
-        !isCanonicalPublicKey(descriptor.value)) {
-      throw new Error("Vault address list contains a missing or invalid public key");
-    }
-    vaults.push(descriptor.value);
+  const vaults = readDenseArray(vaultAddresses, 2, "Vault address list");
+  if (vaults.some(address => !isCanonicalPublicKey(address))) {
+    throw new Error("Vault address list contains a missing or invalid public key");
   }
   const addresses = [poolAddress, ...vaults];
   if (new Set(addresses).size !== 3) {
