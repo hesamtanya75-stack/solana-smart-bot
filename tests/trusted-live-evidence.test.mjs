@@ -794,6 +794,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
         routePlan: [{
           swapInfo: {
             ammKey: publicKey(222),
+            label: "test-amm",
             inputMint: mint,
             outputMint: "So11111111111111111111111111111111111111112",
             inAmount: amount,
@@ -873,6 +874,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       routePlan: [{
         swapInfo: {
           ammKey: publicKey(222),
+          label: "test-amm",
           inputMint: mint,
           outputMint: "So11111111111111111111111111111111111111112",
           inAmount: "3",
@@ -2537,8 +2539,7 @@ test("Jupiter /build ammKey metadata never establishes DEX identity or semantic 
   const parsed = validateJupiterBuildResponse(validBuildResponse({
     routePlan: [{
       percent: 100,
-      percent: 100,
-    bps: 10000,
+      bps: 10000,
       swapInfo: {
         ...validBuildResponse().routePlan[0].swapInfo,
         ammKey,
