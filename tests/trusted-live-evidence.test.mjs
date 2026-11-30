@@ -1130,6 +1130,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let checkedDestinationDecimalsMismatch = false;
   let checkedInstructionDecimalsMismatch = false;
   let malformedSignerHeader = false;
+  let omitFinalizedSignerHeader = false;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1142,7 +1143,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             signatures: [signature],
             message: {
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-              header: { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
+              ...(omitFinalizedSignerHeader ? {} : { header: { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 } }),
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
@@ -1351,6 +1352,21 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     /signer header is inconsistent/
   );
   malformedSignerHeader = false;
+  omitFinalizedSignerHeader = true;
+  const missingSignerHeaderProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(missingSignerHeaderProof.messageSignerEvidence, {
+    available: false,
+    requiredSignerCount: null,
+    signerPubkeys: [],
+    expectedOwnerIsSigner: false,
+    botIsSoleRequiredSigner: false
+  });
+  assert.equal(missingSignerHeaderProof.cpiAuthorityVerified, false);
+  assert.equal(missingSignerHeaderProof.cpiTrace.semanticInstructionVerification, false);
+  omitFinalizedSignerHeader = false;
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
 
   checkedInstructionDecimalsMismatch = true;
