@@ -1245,7 +1245,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     outputMint,
     inputAmount: "10000000",
     outputAmount: "12345"
-  }, fetchImpl), /stack height has no observed parent invocation/);
+  }, fetchImpl), /invalid invocation stack height/);
   innerStackHeights = [2, 3, 2];
   const nestedSiblingProof = await verifyFinalizedJupiterSettlement({
     signature,
