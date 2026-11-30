@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement } from "../trusted-live-evidence.mjs";
 
@@ -25,6 +26,51 @@ function encodeBase58(bytes) {
   for (let i = 0; i < bytes.length && bytes[i] === 0; i++) encoded = "1" + encoded;
   return encoded || "1";
 }
+
+function modPowForPda(base, exponent, modulus) {
+  let result = 1n;
+  let value = base % modulus;
+  let power = exponent;
+  while (power > 0n) {
+    if (power & 1n) result = (result * value) % modulus;
+    value = (value * value) % modulus;
+    power >>= 1n;
+  }
+  return result;
+}
+function isEd25519PointForPda(bytes) {
+  const p = (1n << 255n) - 19n;
+  const d = ((-121665n * modPowForPda(121666n, p - 2n, p)) % p + p) % p;
+  const sqrtMinusOne = modPowForPda(2n, (p - 1n) / 4n, p);
+  const encoded = Uint8Array.from(bytes);
+  const sign = encoded[31] >>> 7;
+  encoded[31] &= 0x7f;
+  let y = 0n;
+  for (let index = 31; index >= 0; index--) y = (y << 8n) | BigInt(encoded[index]);
+  if (y >= p) return false;
+  const ySquared = (y * y) % p;
+  const numerator = (ySquared - 1n + p) % p;
+  const denominator = (d * ySquared + 1n) % p;
+  if (denominator === 0n) return false;
+  const xSquared = (numerator * modPowForPda(denominator, p - 2n, p)) % p;
+  let x = modPowForPda(xSquared, (p + 3n) / 8n, p);
+  if ((x * x) % p !== xSquared) x = (x * sqrtMinusOne) % p;
+  if ((x * x) % p !== xSquared) return false;
+  return !(x === 0n && sign === 1);
+}
+function deriveTestProgramDataAddress(programId) {
+  const programBytes = decodeBase58(programId);
+  const loaderBytes = decodeBase58("BPFLoaderUpgradeab1e11111111111111111111111");
+  for (let bump = 255; bump >= 0; bump--) {
+    const digest = createHash("sha256").update(Buffer.concat([
+      Buffer.from(programBytes), Buffer.from([bump]), Buffer.from(loaderBytes),
+      Buffer.from("ProgramDerivedAddress")
+    ])).digest();
+    if (!isEd25519PointForPda(digest)) return encodeBase58(digest);
+  }
+  throw new Error("test ProgramData PDA derivation failed");
+}
+
 function mockLookupTableAccount({ owner = "AddressLookupTab1e1111111111111111111111111", deactivationSlot = 0xffffffffffffffffn, lastExtendedSlot = 90n, startIndex = 2, addressCount = 2 } = {}) {
   const data = Buffer.alloc(56 + addressCount * 32);
   data.writeUInt32LE(1, 0);
@@ -3025,3 +3071,56 @@ test("production trusted evidence integration never claims semantic trust or all
   assert.equal(evidence.passed, false);
   assert.equal(Object.hasOwn(evidence, "costs"), false);
 });
+
+test("finalized BPF binary observation hashes bytes but never approves binary or CPI identity", async () => {
+  const programId = publicKey(9);
+  const programDataAddress = deriveTestProgramDataAddress(programId);
+  const loaderId = "BPFLoaderUpgradeab1e11111111111111111111111";
+  const binary = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
+  const programState = Buffer.alloc(36);
+  programState.writeUInt32LE(2, 0);
+  Buffer.from(decodeBase58(programDataAddress)).copy(programState, 4);
+  const programDataState = Buffer.alloc(45 + binary.length);
+  programDataState.writeUInt32LE(3, 0);
+  programDataState.writeBigUInt64LE(80n, 4);
+  programDataState[12] = 0; // immutable upgrade authority
+  binary.copy(programDataState, 45);
+
+  let requestCount = 0;
+  const observed = await inspectFinalizedBpfProgramBinaryIdentities([programId], async (url, options) => {
+    assert.equal(options.redirect, "error");
+    assert.match(String(url), /api\.mainnet-beta\.solana\.com/);
+    assert.equal(options.method, "POST");
+    const request = JSON.parse(options.body);
+    assert.equal(request.method, "getMultipleAccounts");
+    assert.deepEqual(request.params[1], { commitment: "finalized", encoding: "base64" });
+    requestCount++;
+    const account = requestCount === 1
+      ? { owner: loaderId, executable: true, lamports: 1,
+          data: [programState.toString("base64"), "base64"] }
+      : { owner: loaderId, executable: false, lamports: 1,
+          data: [programDataState.toString("base64"), "base64"] };
+    return Response.json({ jsonrpc: "2.0", id: 1, result: {
+      context: { slot: 100 }, value: [account]
+    } });
+  });
+
+  const expectedHash = createHash("sha256").update(binary).digest("hex");
+  assert.equal(requestCount, 2);
+  assert.equal(observed.commitment, "finalized");
+  assert.equal(observed.scope, "upgradeable-bpf-program-and-binary-observation-only");
+  assert.equal(observed.programCount, 1);
+  assert.equal(observed.observations[0].programId, programId);
+  assert.equal(observed.observations[0].programDataAddress, programDataAddress);
+  assert.equal(observed.observations[0].deployedBinarySha256, expectedHash);
+  assert.equal(observed.observations[0].status, "finalized-bpf-binary-observed-unreviewed");
+  assert.equal(observed.observations[0].binaryIdentityVerified, false);
+  assert.equal(observed.observations[0].approved, false);
+  assert.equal(observed.observations[0].cpiVerification, false);
+  assert.equal(observed.observations[0].semanticInstructionVerification, false);
+  assert.equal(observed.binaryIdentityVerified, false);
+  assert.equal(observed.approved, false);
+  assert.equal(observed.cpiVerification, false);
+  assert.equal(observed.semanticInstructionVerification, false);
+});
+
