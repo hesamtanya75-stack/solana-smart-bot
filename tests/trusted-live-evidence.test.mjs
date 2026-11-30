@@ -1032,6 +1032,8 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   // Each must still page both holder-census pages completely.
   assert.equal(holderPages, 8);
   assert.equal(risk.holderSampleOnly, false);
+  assert.equal(risk.holderCensusComplete, true);
+  assert.equal(risk.holderCensusSnapshotVerified, false);
   assert.equal(risk.holderAccountCount, 101);
   assert.equal(risk.holderOwnerCount, 2);
   assert.ok(risk.top10OwnerConcentrationPct > 99);
@@ -1048,6 +1050,24 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.deepEqual(risk.sellRoute.instructionProgramIds, ["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]);
   assert.equal(risk.sellRoute.cpiVerification, false);
   assert.equal(risk.passed, false);
+
+  // Even a low calculated concentration must not pass while the paginated
+  // Alchemy census lacks one independently verified finalized snapshot slot.
+  jupiterResponseOverride = null;
+  holderRowsOverride = Array.from({ length: 100 }, (_, index) => ({
+    address: publicKey(index + 1),
+    mint,
+    owner: publicKey(index + 101),
+    amount: "10"
+  }));
+  const lowConcentrationRisk = await fetchTrustedTokenRisk(
+    mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+  );
+  assert.ok(lowConcentrationRisk.top10OwnerConcentrationPct < 50);
+  assert.equal(lowConcentrationRisk.holderCensusComplete, true);
+  assert.equal(lowConcentrationRisk.holderCensusSnapshotVerified, false);
+  assert.equal(lowConcentrationRisk.checks.holderConcentrationSafe, false);
+  holderRowsOverride = null;
 
   // Alchemy holder rows are untrusted input: reject malformed addresses/owners,
   // non-canonical decimal forms, and values outside the SPL u64 range.
