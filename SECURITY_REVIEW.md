@@ -731,7 +731,7 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 ## Finalized RPC redirect hardening — 2026-11-30
 
 - Finalized Solana RPC requests used for address-lookup-table resolution, ProgramData observation, and settlement evidence now set Fetch `redirect: "error"`. This prevents an HTTPS RPC endpoint response from silently redirecting the request to a different origin before account evidence is consumed.
-- Regression assertions require redirect rejection on both the address-lookup-table and ProgramData RPC paths.
+- Regression assertions require redirect rejection on address-lookup-table resolution, ProgramData observation, and finalized settlement RPC paths.
 - This is transport hardening only. It does **not** authenticate the RPC operator, independently verify the provider's finalized commitment, or establish pool ownership/provenance. Those evidence fields remain explicitly unverified and must not be promoted into CPI approval.
 - The approved CPI registry remains empty; `cpiVerification`, `semanticInstructionVerification`, `nativeCostReconciliationComplete`, and `allInCostsVerified` remain false. No route approval or live-trading readiness is implied.
 - Exact-head GitHub Actions validation for the resulting commit is pending; the unrelated Deno Deploy status remains a failure and is not a GitHub Actions test result.
