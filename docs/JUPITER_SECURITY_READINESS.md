@@ -386,7 +386,7 @@ PR #109 remains Open and Draft.
 
 - Compute Budget instructions are transaction-level configuration. The evidence inventory continues to retain any recognized CPI-shaped records for audit, but now explicitly marks them `effectiveTransactionConfigCandidate: false`.
 - Only recognized outer/top-level Compute Budget instructions are marked as candidates for transaction configuration. This flag is observational and does not assert runtime acceptance, uniqueness, effective-setting precedence, or a verified priority fee.
-- Duplicate top-level settings, absent settings/defaults, requested versus consumed compute units, and the exact base/priority fee decomposition remain unresolved. No fee estimate is promoted to verified cost.
+- Duplicate top-level settings are now detected by instruction type and conservatively disqualified as candidates; runtime rejection/acceptance semantics are still not asserted. Absent settings/defaults, requested versus consumed compute units, and the exact base/priority fee decomposition remain unresolved. No fee estimate is promoted to verified cost.
 - Regression coverage now asserts that top-level observations are candidates while CPI observations are not.
 
 
