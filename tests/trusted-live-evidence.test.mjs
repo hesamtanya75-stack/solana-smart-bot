@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, decodeSystemCloseAccountInstructionData, collectObservedNativeCloseAccountEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -106,44 +106,51 @@ function validUnsignedTransaction(programIdBytes = new Array(32).fill(0), signat
   return Buffer.from(Uint8Array.from([1, ...new Array(64).fill(signatureByte), ...message])).toString("base64");
 }
 
-test("System CloseAccount evidence records account positions without assuming rent refund", () => {
-  const programId = "11111111111111111111111111111111";
+test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
+  const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const token2022Program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
   const closed = publicKey(91);
   const destination = publicKey(92);
-  const encoded = encodeBase58(Uint8Array.from([9, 0, 0, 0]));
-  const decoded = decodeSystemCloseAccountInstructionData(encoded, 2);
-  assert.deepEqual(decoded, {
-    decoder: "solana-system-close-account-v1",
+  const authority = publicKey(93);
+  const encoded = encodeBase58(Uint8Array.from([9]));
+  const decoded = Object.freeze({
+    decoder: "spl-token-close-account-v1",
     instruction: "CloseAccount",
-    accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true },
+    accountLayout: Object.freeze({ observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }),
     semanticVerification: false
   });
-  assert.equal(decodeSystemCloseAccountInstructionData(encodeBase58(Uint8Array.from([9, 0, 0, 0, 0])), 2), null);
-  assert.equal(decodeSystemCloseAccountInstructionData(encodeBase58(Uint8Array.from([8, 0, 0, 0])), 2), null);
-  const rows = collectObservedNativeCloseAccountEvidence([{
-    outerInstructionIndex: 8, programId, accountPubkeys: [closed, destination], decoded
+  const rows = collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 8, programId: tokenProgram,
+    accountPubkeys: [closed, destination, authority], decoded
   }], [{
     index: 4, outerInstructionIndex: 8,
     parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
-    programId, accountPubkeys: [closed], decoded: {
-      ...decoded,
-      accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false }
-    }
+    programId: token2022Program, accountPubkeys: [closed, destination, authority], decoded
   }]);
   assert.deepEqual(rows.map(row => ({
-    scope: row.scope, closedAccountPubkey: row.closedAccountPubkey,
-    destinationPubkey: row.destinationPubkey
+    scope: row.scope, tokenProgramKind: row.tokenProgramKind,
+    closedTokenAccountPubkey: row.closedTokenAccountPubkey,
+    lamportDestinationPubkey: row.lamportDestinationPubkey,
+    closeAuthorityPubkey: row.closeAuthorityPubkey
   })), [
-    { scope: "outer", closedAccountPubkey: closed, destinationPubkey: destination },
-    { scope: "cpi", closedAccountPubkey: null, destinationPubkey: null }
+    { scope: "outer", tokenProgramKind: "spl-token", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority },
+    { scope: "cpi", tokenProgramKind: "token-2022", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority }
   ]);
+  assert.equal(encoded, "2");
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
-  assert.throws(() => collectObservedNativeCloseAccountEvidence([{
-    outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111",
-    accountPubkeys: [closed, destination], decoded
+  const incomplete = collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 9, programId: tokenProgram, accountPubkeys: [closed, destination],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 2, minimumAccountCount: 3, minimumSatisfied: false } }
+  }], []);
+  assert.equal(incomplete[0].closedTokenAccountPubkey, null);
+  assert.equal(incomplete[0].lamportDestinationPubkey, null);
+  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 0, programId: "11111111111111111111111111111111",
+    accountPubkeys: [closed, destination, authority], decoded
   }], []), /unexpected program/);
 });
+
 
 test("System seeded native instructions preserve amounts and account scope", () => {
   const base = publicKey(81);
