@@ -1236,7 +1236,8 @@ const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const MAX_PROGRAM_BINARY_BYTES = 1024 * 1024;
 /**
  * Reads finalized upgradeable-BPF program and ProgramData accounts and
- * records the deployed ELF hash. A hash observation is not a trust decision:
+ * hashes the complete post-metadata ProgramData payload, including any
+ * reserved/trailing bytes. This is not an ELF identity or trust decision:
  * no allowlist comparison, semantic verification, or CPI approval is performed.
  *
  * This intentionally accepts only upgradeable-BPF programs. Native and legacy
@@ -1354,9 +1355,9 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
         binaryOffset >= data.length) {
       throw new Error("ProgramData deployment slot or executable binary is invalid");
     }
-    const binary = data.slice(binaryOffset);
-    const digest = await crypto.subtle.digest("SHA-256", binary);
-    const binarySha256 = Array.from(new Uint8Array(digest),
+    const programDataPayload = data.slice(binaryOffset);
+    const digest = await crypto.subtle.digest("SHA-256", programDataPayload);
+    const programDataPayloadSha256 = Array.from(new Uint8Array(digest),
       byte => byte.toString(16).padStart(2, "0")).join("");
     observations.push(Object.freeze({
       programId: programIds[index],
@@ -1364,7 +1365,7 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
       programDataAddress: programDataAddresses[index],
       deploymentSlot: deploymentSlot.toString(),
       upgradeAuthority,
-      deployedBinarySha256: binarySha256,
+      programDataPayloadSha256,
       programAccountSlot: programSlot,
       programDataAccountSlot: dataSlot,
       status: "finalized-bpf-binary-observed-unreviewed",
