@@ -1569,6 +1569,36 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
   }));
 }
 
+/**
+ * Decodes the fixed-width Compute Budget wire formats used for observation.
+ * Null means an unrecognized tag/layout; this is not runtime validation.
+ */
+export function decodeComputeBudgetInstructionData(dataBase58) {
+  const data = decodeBase58(dataBase58);
+  const readU32 = offset => (
+    data[offset] | (data[offset + 1] << 8) |
+    (data[offset + 2] << 16) | (data[offset + 3] << 24)
+  ) >>> 0;
+  const readU64 = offset => {
+    let value = 0n;
+    for (let index = 0; index < 8; index++) value |= BigInt(data[offset + index]) << BigInt(index * 8);
+    return value.toString();
+  };
+  if (data.length === 5 && data[0] === 2) {
+    return Object.freeze({ decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: readU32(1), semanticVerification: false });
+  }
+  if (data.length === 9 && data[0] === 3) {
+    return Object.freeze({ decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: readU64(1), semanticVerification: false });
+  }
+  if (data.length === 5 && data[0] === 4) {
+    return Object.freeze({ decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: readU32(1), semanticVerification: false });
+  }
+  if (data.length === 5 && data[0] === 1) {
+    return Object.freeze({ decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: readU32(1), semanticVerification: false });
+  }
+  return null;
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1597,34 +1627,8 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     return Object.freeze({ decoder: "solana-system-transfer-v1", instruction: "Transfer", lamports: readU64(4), accountLayout: accountLayout(2), semanticVerification: false });
   }
   if (programId === SOLANA_COMPUTE_BUDGET_PROGRAM) {
-    const readU32 = offset => (
-      data[offset] | (data[offset + 1] << 8) |
-      (data[offset + 2] << 16) | (data[offset + 3] << 24)
-    ) >>> 0;
-    if (data.length === 5 && data[0] === 2) {
-      return Object.freeze({
-        decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
-        computeUnitLimit: readU32(1), semanticVerification: false
-      });
-    }
-    if (data.length === 9 && data[0] === 3) {
-      return Object.freeze({
-        decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
-        microLamportsPerComputeUnit: readU64(1), semanticVerification: false
-      });
-    }
-    if (data.length === 5 && data[0] === 4) {
-      return Object.freeze({
-        decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit",
-        loadedAccountsDataSizeLimit: readU32(1), semanticVerification: false
-      });
-    }
-    if (data.length === 5 && data[0] === 1) {
-      return Object.freeze({
-        decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame",
-        heapFrameBytes: readU32(1), semanticVerification: false
-      });
-    }
+    const computeBudgetEvidence = decodeComputeBudgetInstructionData(dataBase58);
+    if (computeBudgetEvidence) return computeBudgetEvidence;
   }
   return Object.freeze({ decoder: "unrecognized", instruction: null, semanticVerification: false });
 }
