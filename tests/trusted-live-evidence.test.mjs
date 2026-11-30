@@ -319,6 +319,7 @@ test("ALT resolver fetches finalized tables and resolves writable/readonly addre
   const result = await resolveJupiterAddressLookupTables([{
     accountKey: tableKey, writableIndexes: [0], readonlyIndexes: [1]
   }], async (url, options) => {
+    assert.equal(options.redirect, "error");
     assert.match(String(url), /api\.mainnet-beta\.solana\.com/);
     const request = JSON.parse(options.body);
     assert.equal(request.method, "getMultipleAccounts");
