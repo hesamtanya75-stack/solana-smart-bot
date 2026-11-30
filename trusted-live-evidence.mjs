@@ -62,6 +62,7 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
         Math.round(step.percent * 100) !== step.bps ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
+        typeof info.label !== "string" || info.label.length === 0 || info.label.length > 128 ||
         !isCanonicalPublicKey(info.inputMint) || !isCanonicalPublicKey(info.outputMint) ||
         info.inputMint === info.outputMint ||
         !isU64DecimalString(info.inAmount) || !isU64DecimalString(info.outAmount) ||
