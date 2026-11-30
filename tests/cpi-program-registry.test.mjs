@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   APPROVED_CPI_PROGRAM_REGISTRY,
-  evaluateCpiProgramRegistryEvidence
+  evaluateCpiProgramRegistryEvidence,
+  evaluateCpiProgramRegistrySet
 } from "../cpi-program-registry.mjs";
 
 const keyA = "11111111111111111111111111111111";
@@ -430,4 +431,46 @@ test("registry rejects sparse, accessor-backed, and decorated swap variant array
     supportedSwapVariants: new VariantList("Raydium")
   });
   assert.equal(subclassResult.accepted, false);
+});
+
+test("registry set requires unique programs and one-to-one Jupiter variant mappings", () => {
+  const one = validEvidence();
+  const valid = evaluateCpiProgramRegistrySet([one]);
+  assert.equal(valid.accepted, true);
+  assert.equal(valid.status, "evidence-complete-unapproved");
+  assert.equal(valid.programCount, 1);
+  assert.equal(valid.variantCount, 1);
+  assert.equal(valid.approved, false);
+  assert.equal(valid.cpiVerification, false);
+  assert.equal(valid.semanticInstructionVerification, false);
+
+  const duplicateProgram = evaluateCpiProgramRegistrySet([
+    validEvidence(), validEvidence()
+  ]);
+  assert.equal(duplicateProgram.accepted, false);
+  assert.ok(duplicateProgram.reasons.some(reason => reason.includes("duplicate DEX program ID")));
+
+  const conflictingVariant = validEvidence();
+  conflictingVariant.programId = "Vote111111111111111111111111111111111111111";
+  const collision = evaluateCpiProgramRegistrySet([validEvidence(), conflictingVariant]);
+  assert.equal(collision.accepted, false);
+  assert.ok(collision.reasons.some(reason =>
+    reason.includes("maps to multiple DEX programs: Raydium")));
+});
+
+test("registry set rejects empty, sparse, decorated, and hostile arrays", () => {
+  assert.equal(evaluateCpiProgramRegistrySet([]).accepted, false);
+  const sparse = new Array(2);
+  sparse[0] = validEvidence();
+  assert.equal(evaluateCpiProgramRegistrySet(sparse).accepted, false);
+  const decorated = [validEvidence()];
+  decorated.extra = true;
+  assert.equal(evaluateCpiProgramRegistrySet(decorated).accepted, false);
+  const hostile = new Proxy([validEvidence()], {
+    ownKeys() { throw new Error("hostile registry set"); }
+  });
+  const result = evaluateCpiProgramRegistrySet(hostile);
+  assert.equal(result.accepted, false);
+  assert.equal(result.approved, false);
+  assert.deepEqual(result.reasons, ["registry set could not be safely inspected"]);
 });
