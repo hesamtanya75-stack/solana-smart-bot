@@ -136,7 +136,7 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
     { scope: "outer", tokenProgramKind: "spl-token", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority },
     { scope: "cpi", tokenProgramKind: "token-2022", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority }
   ]);
-  assert.equal(encoded, "2");
+  assert.equal(encoded, "A");
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
   const incomplete = collectObservedTokenCloseAccountEvidence([{
