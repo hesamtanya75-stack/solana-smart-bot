@@ -821,6 +821,9 @@ const MAX_EXTERNAL_RESPONSE_BYTES = 2 * 1024 * 1024;
 async function fetchJson(fetchImpl, url, options = {}) {
   const response = await fetchImpl(url, {
     ...options,
+    // Credentials may be embedded in upstream URLs (for example Alchemy's
+    // endpoint path). Never follow redirects that could forward them elsewhere.
+    redirect: "error",
     signal: options.signal || AbortSignal.timeout(10000)
   });
   if (!response.ok) throw new Error(new URL(url).hostname + " returned HTTP " + response.status);
