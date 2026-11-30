@@ -38,6 +38,27 @@ function plainRecord(value, label, allowedKeys, requiredKeys) {
   return output;
 }
 
+function readBase64Tuple(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
+    throw new Error("Solana account data must be a plain base64 tuple [data, encoding]");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  const length = descriptors.length?.value;
+  if (length !== 2 || keys.length !== 3 ||
+      keys.some(key => key !== "length" && key !== "0" && key !== "1")) {
+    throw new Error("Solana account data must be a dense, undecorated two-item base64 tuple");
+  }
+  const data = descriptors["0"];
+  const encoding = descriptors["1"];
+  if (!data || !Object.hasOwn(data, "value") || data.enumerable !== true ||
+      !encoding || !Object.hasOwn(encoding, "value") || encoding.enumerable !== true ||
+      typeof data.value !== "string" || encoding.value !== "base64") {
+    throw new Error("Solana account data must be a base64 tuple [data, encoding]");
+  }
+  return Object.freeze([data.value, encoding.value]);
+}
+
 function normalizeAccountInfo(cluster, rawResponse, expectedOwner = RAYDIUM_CPMM_PROGRAM_IDS[cluster]) {
   const response = plainRecord(
     rawResponse,
@@ -91,16 +112,13 @@ function normalizeAccountInfo(cluster, rawResponse, expectedOwner = RAYDIUM_CPMM
       account.owner !== expectedOwner) {
     throw new Error("Solana account owner does not match the explicit expected program ID");
   }
-  if (!Array.isArray(account.data) || account.data.length !== 2 ||
-      typeof account.data[0] !== "string" || account.data[1] !== "base64") {
-    throw new Error("Solana account data must be a base64 tuple [data, encoding]");
-  }
+  const accountData = readBase64Tuple(account.data);
 
   return Object.freeze({
     cluster,
     contextSlot: context.slot,
     accountOwnerProgramId: account.owner,
-    dataBase64: account.data[0],
+    dataBase64: accountData[0],
     lamports: account.lamports,
     executable: account.executable,
     rentEpoch: account.rentEpoch,
