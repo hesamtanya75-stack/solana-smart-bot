@@ -1747,7 +1747,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
         ...invocation,
         accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
         dataBase58: instruction.data,
-        decoded: decodeObservedInstructionSemantics(programId, instruction.data)
+        decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]))
       }));
       programIds.add(programId);
       instructionCount++;
