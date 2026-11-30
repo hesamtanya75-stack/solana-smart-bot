@@ -1120,6 +1120,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let reverseInnerGroups = false;
   let malformedOuterInstruction = false;
   let nativeBalanceOverride;
+  let feeOverride;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1150,7 +1151,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           },
           meta: {
             err: null,
-            fee: 5000,
+            fee: feeOverride ?? 5000,
             preBalances: nativeBalanceOverride?.pre ?? [100_000_000, 0, 0, 0],
             postBalances: nativeBalanceOverride?.post ?? [89_995_000, 0, 0, 0],
             loadedAddresses: {
@@ -1358,6 +1359,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   for (const field of ["priorityFeeLamports", "rentLamports", "tipLamports", "totalLamports"]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
+  omitInnerStackHeights = false;
+  feeOverride = 100_000_001;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /base fee exceeds the fee payer's pre-transaction native balance/);
 });
 
 test("settlement proof rejects native balance arrays that omit ALT-loaded keys", async () => {
