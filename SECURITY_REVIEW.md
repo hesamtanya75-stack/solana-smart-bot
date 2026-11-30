@@ -675,3 +675,19 @@ The documentation update was pushed to PR #27 and the workflows associated with 
 - Deno Deploy commit status: failure remains present for the `solana-smart-bot-17` deployment check. This is a separate deployment gate; the GitHub Actions and Cloudflare preview validations above passed. The Deno failure does not mean the Node tests or Cloudflare dry-run failed.
 
 The current PR head remains Draft, Open, and unmerged. The all-in cost evidence and semantic Jupiter instruction verification gaps described above remain unresolved. No merge, production deployment, Mainnet access, signing, transaction submission, or live trading was performed.
+
+
+
+## Exact-head Jupiter security blockers — 2026-11-30 (PR #109 head `eb949df91e2e8c0c496b56818984090eebd1f877`)
+
+Focused source review of `security/jupiter-build-route-probe` confirms the following boundaries:
+
+- **Pool ownership:** the Raydium CPMM decoder checks the expected cluster-specific program owner, exact PoolState discriminator/layout, derived authority/vault/LP-mint/observation PDAs, decoded vault mint/authority, and mint decimals. However, `verifyRaydiumCpmmPoolVaultSnapshot` accepts caller-supplied RPC response objects; the normalizers explicitly report `finalizedCommitmentIndependentlyVerified: false` and `rpcProviderAuthenticated: false`. The generic `evaluatePoolVaultEvidence` is consistency-only. This is not independently authenticated pool provenance or route approval.
+- **DEX binary identity:** `inspectFinalizedBpfProgramBinaryIdentities` derives and checks the upgradeable-loader ProgramData PDA, loader ownership/state, deployment slot, authority option, and hashes the deployed binary bytes. The result is explicitly `finalized-bpf-binary-observed-unreviewed`, with `binaryIdentityVerified: false` and `approved: false`. No independently reviewed expected binary digest is matched.
+- **CPI privileges/semantics:** Jupiter V6 top-level account-role checks and resolved compiled program-address inventory are structural checks only. The inventory explicitly reports `accountPrivilegesVerified: false`; settlement reports `cpiVerification: false` and `semanticInstructionVerification: false`. No DEX CPI-specific account-role and value-flow allowlist is established.
+- **Settlement/native outflow:** finalized owner-scoped token input/output deltas and base fee are checked. The fee-payer native delta is reported, but priority fees, rent/close refunds, tips, and other native transfers are not fully classified and reconciled. Keep `nativeCostReconciliationComplete: false` and `allInCostsVerified: false`.
+- **Registry:** the approved CPI registry remains empty. Do not promote route labels, AMM keys, observed program IDs, or binary hashes into trusted entries without independent source/binary, pool, variant, and privilege review.
+
+Exact-head GitHub Actions inspection: **0 check runs, 0 pull-request workflow runs** for this SHA. The only commit status is the unrelated Deno Deploy context, failed because organization billing is suspended. That is not a CI pass and does not validate this commit.
+
+Release posture is unchanged: PR #109 stays Open and Draft; no merge, deployment, Mainnet activation, signing, submission, or Cloudflare/live-state mutation. Exact-head Node tests, Worker dry-run build, and Devnet read-only preflight must complete before CI can be claimed. This review is not an approval to populate the registry or enable trading.
