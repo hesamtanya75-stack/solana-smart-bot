@@ -758,3 +758,10 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - Regression cases cover object-shaped pseudo-arrays and arrays containing extra entries; both reject before getTransaction is requested.
 - This prevents malformed response envelopes from being treated as a valid signature status. It does not authenticate the RPC provider or establish independent finality.
 - Exact-head test execution remains pending; no production or Mainnet capability is enabled.
+
+## Trusted upstream redirect rejection — 2026-11-30
+
+- The shared bounded JSON fetch helper now forces `redirect: "error"` for trusted upstream requests, not only direct Solana RPC calls.
+- This includes requests to providers where credentials may be embedded in an endpoint URL, such as the Alchemy token-account endpoint, and avoids forwarding credential-bearing requests through redirects.
+- A Coinbase SOL/USD quote regression assertion verifies the shared fetch policy. This is request hardening only; it does not authenticate upstream data or establish provider independence.
+- Exact-head test execution remains unverified.
