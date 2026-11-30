@@ -64,9 +64,15 @@ function concatBytes(parts) {
   return result;
 }
 
-function isEd25519Point(bytes) {
+export function isSolanaEd25519CurvePoint(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) {
+    throw new Error("Solana Ed25519 curve check requires exactly 32 bytes");
+  }
   try {
-    ed25519.ExtendedPoint.fromHex(bytes);
+    // Solana's curve25519-dalek CompressedEdwardsY::decompress accepts ZIP-215
+    // encodings, including non-canonical y encodings and either sign bit for x=0.
+    // Match that consensus check rather than Noble's stricter RFC8032 default.
+    ed25519.ExtendedPoint.fromHex(bytes, true);
     return true;
   } catch {
     return false;
@@ -86,7 +92,7 @@ async function createProgramAddress(seeds, programIdBytes) {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) throw new Error("WebCrypto SHA-256 is unavailable for Solana PDA derivation");
   const digest = new Uint8Array(await subtle.digest("SHA-256", message));
-  if (isEd25519Point(digest)) {
+  if (isSolanaEd25519CurvePoint(digest)) {
     throw new Error("Derived Solana program address is on the Ed25519 curve");
   }
   return digest;

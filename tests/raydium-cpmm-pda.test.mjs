@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   createSolanaProgramAddress,
   findSolanaProgramAddress,
+  isSolanaEd25519CurvePoint,
   deriveRaydiumCpmmPdaEvidence
 } from "../raydium-cpmm-pda.mjs";
 
@@ -27,6 +28,16 @@ test("matches the official Solana issue 11950 PDA golden vector", async () => {
     "4ckmDgGdxQoPDLUkDT3vHgSAkzA3QRdNq5ywwY4sUSJn"
   );
   assert.equal(address, "12rqwuEgBYiGhBrDJStCiqEtzQpTTiZbh7teNVLuYcFA");
+});
+
+test("matches Solana's ZIP-215 curve decompression for x=0 with the sign bit set", () => {
+  // y=1, x=0; Dalek accepts either x sign bit while Noble's strict RFC8032
+  // default rejects the sign-bit-set encoding.
+  const encoding = new Uint8Array(32);
+  encoding[0] = 1;
+  encoding[31] = 0x80;
+  assert.equal(isSolanaEd25519CurvePoint(encoding), true);
+  assert.equal(isSolanaEd25519CurvePoint(new Uint8Array(31)), false);
 });
 
 test("rejects malformed seed lengths and invalid program IDs", async () => {
