@@ -868,7 +868,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     };
     await assert.rejects(
       fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
-      /Jupiter build response envelope is incomplete or inconsistent/
+      /Jupiter build swap instruction is malformed/
     );
     jupiterResponseOverride = {
       inputMint: mint,
