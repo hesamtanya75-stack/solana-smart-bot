@@ -49,7 +49,7 @@ function readDenseArray(value, expectedLength, label) {
   const keys = Reflect.ownKeys(descriptors);
   if (descriptors.length?.value !== expectedLength || keys.length !== expectedLength + 1 ||
       keys.some(key => key !== "length" &&
-        (typeof key !== "string" || !/^(0|[1-9]\\d*)$/.test(key) ||
+        (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key) ||
           Number(key) >= expectedLength))) {
     throw new Error(label + " must be a dense, undecorated array of the expected length");
   }
