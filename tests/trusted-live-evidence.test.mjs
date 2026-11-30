@@ -1637,7 +1637,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
-                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : [0, 1]
+                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : [0, 1])
               }],
               instructions: [
                 ...(includeTopLevelComputeBudget ? [{ programIdIndex: 4, accounts: [], data: computeBudgetPriceInstructionData }] : []),
@@ -1763,6 +1763,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
+  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions.length, 3);
+  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions[1].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
   assert.deepEqual(computeBudgetTransactionProof.cpiTrace.computeBudgetObservations, [{
     scope: "outer", outerInstructionIndex: 0,
     programId: "ComputeBudget111111111111111111111111111111",
