@@ -224,7 +224,7 @@ test("rejects malformed ProgramData ownership, state, slot, and binary bounds", 
   }
 });
 
-test("rejects a ProgramData context older than the program-account context", async () => {
+test("rejects a ProgramData context that differs from the program-account context", async () => {
   const programId = key(12);
   const programDataAddress = deriveProgramDataAddress(programId);
   const fetchImpl = mockRpc(
@@ -233,7 +233,19 @@ test("rejects a ProgramData context older than the program-account context", asy
     { requestedIds: [programId], programDataIds: [programDataAddress], programSlot: 200, dataSlot: 199 }
   );
   await assert.rejects(() => inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl),
-    /ProgramData RPC context or account count is invalid/);
+    /Program and ProgramData RPC contexts must match exactly/);
+});
+
+test("rejects a newer ProgramData context to prevent mixed upgrade snapshots", async () => {
+  const programId = key(18);
+  const programDataAddress = deriveProgramDataAddress(programId);
+  const fetchImpl = mockRpc(
+    [programAccount(programDataAddress)],
+    [programDataAccount(Buffer.from([1, 2, 3]))],
+    { requestedIds: [programId], programDataIds: [programDataAddress], programSlot: 200, dataSlot: 201 }
+  );
+  await assert.rejects(() => inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl),
+    /Program and ProgramData RPC contexts must match exactly/);
 });
 
 test("rejects a Program account that points to a non-derived ProgramData address", async () => {
