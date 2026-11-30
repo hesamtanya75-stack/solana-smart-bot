@@ -173,9 +173,11 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
     if (!Number.isSafeInteger(data.deploymentSlot) || data.deploymentSlot < 1) {
       reject("upgradeable BPF loader requires a positive deploymentSlot");
     }
-    if (data.observedAtSlot !== undefined &&
-        (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1)) {
-      reject("observedAtSlot must be a positive safe integer when supplied");
+    if (!Number.isSafeInteger(data.observedAtSlot) || data.observedAtSlot < 1) {
+      reject("upgradeable BPF loader requires a positive observedAtSlot");
+    } else if (Number.isSafeInteger(data.deploymentSlot) &&
+        data.deploymentSlot >= 1 && data.observedAtSlot < data.deploymentSlot) {
+      reject("observedAtSlot must not precede deploymentSlot");
     }
   } else if (NON_UPGRADEABLE_BPF_LOADER_IDS.has(data.loaderOwner)) {
     if (data.programDataAddress !== null) {

@@ -15,6 +15,7 @@ const validEvidence = () => ({
   loaderOwner: upgradeableLoader,
   programDataAddress: keyA,
   deploymentSlot: 123,
+  observedAtSlot: 456,
   upgradeAuthority: null,
   upgradeAuthorityPolicy: "immutable-only",
   deployedBinarySha256: "a".repeat(64),
@@ -106,6 +107,43 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
   });
   assert.equal(unknownLoader.accepted, false);
   assert.ok(unknownLoader.reasons.includes("loaderOwner is not a supported BPF loader"));
+});
+
+test("upgradeable evidence requires an observation slot at or after deployment", () => {
+  const missingObservationSlot = validEvidence();
+  delete missingObservationSlot.observedAtSlot;
+  const missingResult = evaluateCpiProgramRegistryEvidence(missingObservationSlot);
+  assert.equal(missingResult.accepted, false);
+  assert.ok(missingResult.reasons.includes(
+    "upgradeable BPF loader requires a positive observedAtSlot"
+  ));
+
+  for (const observedAtSlot of [0, -1, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = evaluateCpiProgramRegistryEvidence({
+      ...validEvidence(),
+      observedAtSlot
+    });
+    assert.equal(result.accepted, false, String(observedAtSlot));
+    assert.ok(result.reasons.includes(
+      "upgradeable BPF loader requires a positive observedAtSlot"
+    ));
+  }
+
+  const beforeDeployment = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    observedAtSlot: 122
+  });
+  assert.equal(beforeDeployment.accepted, false);
+  assert.ok(beforeDeployment.reasons.includes(
+    "observedAtSlot must not precede deploymentSlot"
+  ));
+
+  const atDeployment = evaluateCpiProgramRegistryEvidence({
+    ...validEvidence(),
+    observedAtSlot: 123
+  });
+  assert.equal(atDeployment.evidenceComplete, true);
+  assert.equal(atDeployment.approved, false);
 });
 
 test("upgradeable ProgramData address cannot alias the program address", () => {
