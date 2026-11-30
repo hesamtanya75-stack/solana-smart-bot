@@ -1582,6 +1582,23 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   let jupiterRouteGroupCount = 0;
   let previousOuterIndex = -1;
   const programInvocations = [];
+  const instructionEvidence = [];
+  let evidenceDataBytes = 0;
+  // Keep the raw compiled instruction inputs needed for a later independent
+  // semantic decoder. This inventory is evidence only, never an approval.
+  const outerInstructionEvidence = topLevel.map((instruction, index) => {
+    const programId = accountKeys[instruction.programIdIndex];
+    evidenceDataBytes += instruction.data.length;
+    if (evidenceDataBytes > 262144) {
+      throw new Error("Finalized instruction evidence exceeds the bounded data limit");
+    }
+    return Object.freeze({
+      outerInstructionIndex: index,
+      programId,
+      accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
+      dataBase58: instruction.data
+    });
+  });
   for (const group of groups) {
     if (!group || !Number.isInteger(group.index) ||
         group.index < 0 || group.index >= topLevel.length ||
@@ -1683,11 +1700,22 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
         if (height >= instruction.stackHeight) invocationStack.delete(height);
       }
       invocationStack.set(instruction.stackHeight, programId);
-      programInvocations.push(Object.freeze({
+      evidenceDataBytes += instruction.data.length;
+      if (evidenceDataBytes > 262144) {
+        throw new Error("Finalized instruction evidence exceeds the bounded data limit");
+      }
+      const invocation = Object.freeze({
         index: instructionCount,
+        outerInstructionIndex: group.index,
         programId,
         parentProgramId,
         stackHeight: instruction.stackHeight
+      });
+      programInvocations.push(invocation);
+      instructionEvidence.push(Object.freeze({
+        ...invocation,
+        accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
+        dataBase58: instruction.data
       }));
       programIds.add(programId);
       instructionCount++;
@@ -1703,6 +1731,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   return Object.freeze({
     observed: true,
     instructionCount,
+    evidenceDataBytes,
+    outerInstructions: Object.freeze(outerInstructionEvidence),
+    innerInstructions: Object.freeze(instructionEvidence),
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
     programInvocations: Object.freeze(programInvocations),
