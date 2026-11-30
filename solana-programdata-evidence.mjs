@@ -179,9 +179,8 @@ function parseProgramDataAccount(account) {
   if (authorityOption === 1) {
     upgradeAuthority = encodeBase58(bytes.slice(13, 45));
   } else if (authorityOption === 0) {
-    if (bytes.subarray(13, 45).some(byte => byte !== 0)) {
-      throw new Error("ProgramData account has nonzero reserved upgrade-authority bytes");
-    }
+    // The loader's fixed metadata prefix still occupies bytes [0,45).
+    // When authority is None, bytes [13,45) are ignored by the loader.
   } else {
     throw new Error("ProgramData account has an unsupported upgrade-authority option");
   }
