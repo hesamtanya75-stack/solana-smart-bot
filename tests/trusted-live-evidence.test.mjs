@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -105,6 +105,36 @@ function validUnsignedTransaction(programIdBytes = new Array(32).fill(0), signat
   ]);
   return Buffer.from(Uint8Array.from([1, ...new Array(64).fill(signatureByte), ...message])).toString("base64");
 }
+
+test("Compute Budget wire decoder accepts exact supported layouts only", () => {
+  const u32 = (tag, value) => {
+    const bytes = Buffer.alloc(5);
+    bytes[0] = tag;
+    bytes.writeUInt32LE(value, 1);
+    return encodeBase58(bytes);
+  };
+  const price = Buffer.alloc(9);
+  price[0] = 3;
+  price.writeBigUInt64LE(9_007_199_254_741n, 1);
+  assert.deepEqual(decodeComputeBudgetInstructionData(u32(2, 1_400_000)), {
+    decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
+    computeUnitLimit: 1_400_000, semanticVerification: false
+  });
+  assert.deepEqual(decodeComputeBudgetInstructionData(encodeBase58(price)), {
+    decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
+    microLamportsPerComputeUnit: "9007199254741", semanticVerification: false
+  });
+  assert.deepEqual(decodeComputeBudgetInstructionData(u32(4, 64 * 1024 * 1024)), {
+    decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit",
+    loadedAccountsDataSizeLimit: 64 * 1024 * 1024, semanticVerification: false
+  });
+  assert.deepEqual(decodeComputeBudgetInstructionData(u32(1, 262_144)), {
+    decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame",
+    heapFrameBytes: 262_144, semanticVerification: false
+  });
+  assert.equal(decodeComputeBudgetInstructionData(encodeBase58(Uint8Array.from([3, 1, 2]))), null);
+  assert.equal(decodeComputeBudgetInstructionData(encodeBase58(Uint8Array.from([99, 1, 2, 3, 4]))), null);
+});
 
 test("Compute Budget inventory preserves raw settings without resolving effective fees", () => {
   const programId = "ComputeBudget111111111111111111111111111111";
