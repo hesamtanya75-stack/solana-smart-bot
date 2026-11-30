@@ -269,3 +269,16 @@ This section supersedes stale "current integration" wording in the historical ar
 - Required validation before treating this snapshot as CI-verified: Node tests, Cloudflare Worker build-only validation, and Devnet read-only preflight against the current source snapshot. Funded Devnet lifecycle remains opt-in only.
 
 PR #109 remains Open and Draft. No merge, production deployment, signing, submission, Mainnet activation, or Cloudflare/live-state mutation is authorized by this review.
+
+
+## Current PR #109 follow-up — Jupiter API credential redirect hardening — 2026-11-30
+
+- Source snapshot before this documentation update: `fdd8a6ec88da71d372d2def6f8f3fa5b2df55f06` on `security/jupiter-build-route-probe`.
+- Both Jupiter Swap API V2 clients (`/build` and `/order`) send the `x-api-key` header through the shared `fetchJupiterJson()` helper. The helper forces Fetch `redirect: "error"` after spreading request options, so a caller cannot override the redirect policy, and rejects a response marked `redirected === true` for non-standard fetch adapters.
+- Regression coverage exercises both clients, asserts rejection of a redirected response, verifies `redirect: "error"` is set, and checks that the API key is supplied only on the fixed `https://api.jup.ag/swap/v2/{build,order}` request URL. This is credential/transport hardening only; it does not verify route semantics or enable trading.
+- CI provenance correction: the latest visible Node, Cloudflare Worker build-only, and Devnet read-only PR runs (#2661, #2155, and #2230) started at `2026-11-30T13:26:03Z`. The redirect regression commit `fdd8a6ec88da71d372d2def6f8f3fa5b2df55f06` was created at `2026-11-30T20:35:06Z`, so those earlier runs do **not** validate this source snapshot. GitHub reports zero check runs and zero PR workflow runs for the exact `fdd8a6e...` commit. Do not infer current-head validation from historical runs.
+- External Deno Deploy status remains a separate billing-suspension failure and is not a Node, Worker-build, or Devnet test result.
+- Required before this snapshot can be called validated: fresh Node tests, Cloudflare Worker build-only validation (no deploy), and Devnet read-only preflight for the updated PR head. Funded Devnet lifecycle remains disabled unless explicitly opted into through its separate workflow input.
+- Safety boundary remains unchanged: `APPROVED_CPI_PROGRAM_REGISTRY` is empty; `semanticInstructionVerification` and `cpiVerification` remain false; `sellRouteAvailable` remains false; reservations remain blocked; `executeLiveOrder()` throws before signing or submission. No merge, production deployment, Mainnet activation, signing, transaction submission, or Cloudflare/live-state mutation is part of this work.
+
+PR #109 remains Open and Draft.
