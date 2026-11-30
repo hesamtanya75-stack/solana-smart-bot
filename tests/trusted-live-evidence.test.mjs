@@ -2893,22 +2893,17 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter V2 /build accepts bps-only route plans and validates legacy percent when present", () => {
+test("Jupiter V2 /build requires consistent percent and bps route-plan fields", () => {
   const step = validBuildResponse().routePlan[0];
   const parsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [step] }));
   assert.equal(parsed.routePlan[0].bps, 10000);
   assert.equal(parsed.routePlan[0].percent, 100);
 
-  const bpsOnly = { ...step };
-  delete bpsOnly.percent;
-  const bpsOnlyParsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [bpsOnly] }));
-  assert.equal(bpsOnlyParsed.routePlan[0].bps, 10000);
-  assert.equal(Object.hasOwn(bpsOnlyParsed.routePlan[0], "percent"), false);
-
   for (const routePlan of [
     [{ ...step, bps: undefined }],
+    [{ ...step, percent: undefined }],
     [{ ...step, percent: 99 }],
-    [{ ...step, percent: 99.99, bps: 9998 }],
+    [{ ...step, percent: 99.99, bps: 9999 }],
     [{ ...step, bps: 0 }],
     [{ ...step, bps: 10001 }],
     [
@@ -2931,14 +2926,14 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
   for (const routePlan of [
-    [{ ...step, percent: 99.99, bps: 9999 }],
+    [{ ...step, bps: 9999 }],
     [
       { ...step, percent: 40, bps: 4000 },
       { ...step, percent: 40, bps: 4000 }
     ],
     [
-      { ...step, percent: 30, bps: 3000 },
-      { ...step, percent: 60, bps: 6000 }
+      { ...step, percent: 30, bps: 5000 },
+      { ...step, percent: 60, bps: 5000 }
     ],
     [{ ...step, swapInfo: {
       ...step.swapInfo,
@@ -3203,84 +3198,4 @@ test("finalized BPF observation rejects Program and ProgramData reads from diffe
     /Finalized Program and ProgramData RPC contexts must match exactly/
   );
   assert.equal(requestCount, 2);
-});
-
-test("Jupiter V2 build route plans accept canonical bps-only steps", () => {
-  const inputMint = publicKey(1);
-  const outputMint = publicKey(2);
-  const build = {
-    inputMint,
-    outputMint,
-    inAmount: "100",
-    outAmount: "200",
-    otherAmountThreshold: "190",
-    slippageBps: 50,
-    swapMode: "ExactIn",
-    transactionVersion: 0,
-    routePlan: [{
-      bps: 10000,
-      swapInfo: {
-        ammKey: publicKey(3),
-        label: "test-amm",
-        inputMint,
-        outputMint,
-        inAmount: "100",
-        outAmount: "200"
-      }
-    }],
-    computeBudgetInstructions: [],
-    setupInstructions: [],
-    swapInstruction: { programId: publicKey(4), accounts: [], data: "" },
-    cleanupInstruction: null,
-    otherInstructions: [],
-    tipInstruction: null,
-    addressesByLookupTableAddress: {},
-    blockhashWithMetadata: {
-      blockhash: Array(32).fill(1),
-      lastValidBlockHeight: 100
-    }
-  };
-  const validated = validateJupiterBuildResponse(build);
-  assert.equal(validated.routePlan[0].bps, 10000);
-  assert.equal(Object.hasOwn(validated.routePlan[0], "percent"), false);
-  assert.equal(validated.routeVerification, "build-envelope-only");
-});
-
-test("Jupiter build rejects legacy percent values that contradict bps", () => {
-  const inputMint = publicKey(1);
-  const outputMint = publicKey(2);
-  const build = {
-    inputMint,
-    outputMint,
-    inAmount: "100",
-    outAmount: "200",
-    otherAmountThreshold: "190",
-    slippageBps: 50,
-    swapMode: "ExactIn",
-    transactionVersion: 0,
-    routePlan: [{
-      percent: 99,
-      bps: 10000,
-      swapInfo: {
-        ammKey: publicKey(3),
-        label: "test-amm",
-        inputMint,
-        outputMint,
-        inAmount: "100",
-        outAmount: "200"
-      }
-    }],
-    computeBudgetInstructions: [],
-    setupInstructions: [],
-    swapInstruction: { programId: publicKey(4), accounts: [], data: "" },
-    cleanupInstruction: null,
-    otherInstructions: [],
-    tipInstruction: null,
-    addressesByLookupTableAddress: {},
-    blockhashWithMetadata: {
-      blockhash: Array(32).fill(1),
-      lastValidBlockHeight: 100
-    }
-  };
-  assert.throws(() => validateJupiterBuildResponse(build), /routePlan\[0\] is malformed/);
 });
