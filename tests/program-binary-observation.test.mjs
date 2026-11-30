@@ -197,7 +197,7 @@ test("immutable ProgramData ignores reserved authority bytes but keeps the fixed
   });
   const result = await inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl);
   assert.equal(result.observations[0].upgradeAuthority, null);
-  assert.equal(result.observations[0].binarySha256,
+  assert.equal(result.observations[0].deployedBinarySha256,
     createHash("sha256").update(binary).digest("hex"));
 });
 
