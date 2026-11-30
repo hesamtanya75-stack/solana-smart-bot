@@ -1140,3 +1140,34 @@ test("confirmation rejects finalized all-in cost evidence that differs from the 
   assert.equal(status.dailySpendUsdCents, 201);
 });
 
+
+
+test("confirmed reservation rejects same-signature replay with a different output amount", async () => {
+  let verificationCalls = 0;
+  const verifier = async args => {
+    verificationCalls += 1;
+    return {
+      verified: true, signature: args.signature, inputMint: args.inputMint,
+      inputAmount: args.inputAmount, outputMint: args.outputMint,
+      outputAmount: args.outputAmount, owner: args.expectedOwner,
+      confirmationStatus: "finalized", cpiVerification: true,
+      semanticInstructionVerification: true, routeVerification: "semantically-verified"
+    };
+  };
+  const { coordinator } = makeCoordinator(undefined, verifier);
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+  const signature = "9".repeat(64);
+  const first = await post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001", signature, outputAmount: "987654"
+  });
+  assert.equal(first.status, 200);
+  const replay = await post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001", signature, outputAmount: "987655"
+  });
+  assert.equal(replay.status, 409);
+  assert.match(replay.body.error, /different settlement details/);
+  assert.equal(verificationCalls, 1);
+  assert.equal(replay.body.reservation, undefined);
+  assert.equal((await coordinator.status()).openPositions, 1);
+});
