@@ -1522,6 +1522,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let malformedOuterInstruction = false;
   let nativeBalanceOverride;
   let feeOverride;
+  let computeUnitsConsumedOverride = null;
   let innerDataOverride;
   let innerAccountIndexesOverride;
   let checkedTransferFixture = false;
@@ -1572,6 +1573,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           meta: {
             err: null,
             fee: feeOverride ?? 5000,
+            ...(computeUnitsConsumedOverride === null ? {} : { computeUnitsConsumed: computeUnitsConsumedOverride }),
             preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])),
             postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])),
             loadedAddresses: {
@@ -2049,6 +2051,20 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.transactionFeeLamports, "5000");
   assert.equal(proof.computeUnitsConsumed, null);
   assert.equal(proof.feeBreakdownVerified, false);
+  computeUnitsConsumedOverride = 180_000;
+  const withComputeUnits = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(withComputeUnits.computeUnitsConsumed, 180_000);
+  assert.equal(withComputeUnits.transactionFeeLamports, "5000");
+  assert.equal(withComputeUnits.feeBreakdownVerified, false);
+  computeUnitsConsumedOverride = -1;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /metadata is incomplete or indicates failure/);
+  computeUnitsConsumedOverride = null;
   assert.equal(proof.feePayerNativeBalanceDeltaLamports, "-10005000");
   assert.equal(proof.feePayerDeltaExcludingTransactionFeeLamports, "-10000000");
   assert.equal(proof.nativeBalanceDeltaScope, "all-resolved-transaction-accounts-observation-only");
