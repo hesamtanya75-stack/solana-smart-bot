@@ -799,10 +799,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
             inAmount: amount,
             outAmount: "1000000"
           },
-          percent: 100,
-          percent: 100,
-        percent: 100,
-      percent: 100,
+    percent: 100,
     bps: 10000
         }],
         computeBudgetInstructions: [],
@@ -881,9 +878,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
           inAmount: "3",
           outAmount: "1000000"
         },
-        percent: 100,
-        percent: 100,
-      percent: 100,
+    percent: 100,
     bps: 10000
       }],
       computeBudgetInstructions: [],
@@ -2885,10 +2880,7 @@ test("production trusted evidence integration never claims semantic trust or all
             inAmount: params.get("amount"),
             outAmount: "1000000"
           },
-          percent: 100,
-          percent: 100,
-        percent: 100,
-      percent: 100,
+    percent: 100,
     bps: 10000
         }],
         computeBudgetInstructions: [],
