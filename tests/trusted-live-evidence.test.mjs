@@ -302,6 +302,52 @@ test("Compute Budget wire decoder accepts exact supported layouts only", () => {
   assert.equal(decodeComputeBudgetInstructionData(encodeBase58(Uint8Array.from([99, 1, 2, 3, 4]))), null);
 });
 
+test("Compute Budget wire decoder enforces exact layouts and preserves u64 precision", () => {
+  const encodeInstruction = (tag, payloadBytes, write) => {
+    const data = Buffer.alloc(1 + payloadBytes);
+    data[0] = tag;
+    if (write) write(data);
+    return encodeBase58(data);
+  };
+  const limit = decodeComputeBudgetInstructionData(encodeInstruction(2, 4, data => {
+    data.writeUInt32LE(0xffffffff, 1);
+  }));
+  assert.deepEqual(limit, {
+    decoder: "solana-compute-budget-v1",
+    instruction: "SetComputeUnitLimit",
+    computeUnitLimit: 0xffffffff,
+    semanticVerification: false
+  });
+  const price = decodeComputeBudgetInstructionData(encodeInstruction(3, 8, data => {
+    data.writeBigUInt64LE(0xffffffffffffffffn, 1);
+  }));
+  assert.equal(price.microLamportsPerComputeUnit, "18446744073709551615");
+  assert.equal(price.instruction, "SetComputeUnitPrice");
+  assert.equal(price.semanticVerification, false);
+  const loaded = decodeComputeBudgetInstructionData(encodeInstruction(4, 4, data => {
+    data.writeUInt32LE(64 * 1024 * 1024, 1);
+  }));
+  assert.equal(loaded.instruction, "SetLoadedAccountsDataSizeLimit");
+  assert.equal(loaded.loadedAccountsDataSizeLimit, 64 * 1024 * 1024);
+  const heap = decodeComputeBudgetInstructionData(encodeInstruction(1, 4, data => {
+    data.writeUInt32LE(32 * 1024, 1);
+  }));
+  assert.equal(heap.instruction, "RequestHeapFrame");
+  assert.equal(heap.heapFrameBytes, 32 * 1024);
+  assert.ok(Object.isFrozen(limit));
+  assert.ok(Object.isFrozen(price));
+  for (const tag of [1, 2, 3, 4]) {
+    const payloadBytes = tag === 3 ? 8 : 4;
+    const malformed = encodeInstruction(tag, payloadBytes + 1, () => {});
+    assert.equal(decodeComputeBudgetInstructionData(malformed), null,
+      "trailing bytes must not be accepted for a fixed-layout instruction");
+    assert.equal(decodeComputeBudgetInstructionData(encodeInstruction(tag, payloadBytes - 1, () => {})), null,
+      "truncated payloads must not be accepted");
+  }
+  assert.equal(decodeComputeBudgetInstructionData(encodeInstruction(9, 4, () => {})), null);
+  assert.throws(() => decodeComputeBudgetInstructionData("0OIl"), /Invalid base58/);
+});
+
 test("Compute Budget inventory preserves raw settings without resolving effective fees", () => {
   const programId = "ComputeBudget111111111111111111111111111111";
   const observed = collectObservedComputeBudgetEvidence([
