@@ -765,3 +765,10 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - This includes requests to providers where credentials may be embedded in an endpoint URL, such as the Alchemy token-account endpoint, and avoids forwarding credential-bearing requests through redirects.
 - A Coinbase SOL/USD quote regression assertion verifies the shared fetch policy. This is request hardening only; it does not authenticate upstream data or establish provider independence.
 - Exact-head test execution remains unverified.
+
+## Redirected response object rejection — 2026-11-30
+
+- In addition to requesting `redirect: "error"`, the shared trusted-provider fetch helper now rejects any response object explicitly marked `redirected: true`.
+- A regression test supplies a redirected response object and confirms the provider payload is rejected before JSON parsing.
+- This is defense in depth for injected/custom fetch implementations; it does not replace provider authentication or independent data verification.
+- Exact-head test execution remains unverified.
