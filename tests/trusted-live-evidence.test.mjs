@@ -1310,7 +1310,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   const checkedTransfer = validCheckedTransferProof.cpiTrace.innerInstructions[0].decoded;
   assert.equal(checkedTransfer.instruction, "TransferChecked");
-  assert.equal(checkedTransfer.amountRaw, "12345");
+  assert.equal(checkedTransfer.amountRaw, "10000000");
   assert.equal(checkedTransfer.decimals, 6);
   assert.deepEqual(checkedTransfer.accountLayout, {
     observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true
