@@ -205,7 +205,7 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 - The finalized ALT resolver now requires each lookup-table RPC account to be a non-executable account with a positive safe-integer lamport balance, the expected ALT program owner, and exactly the two-element base64 data tuple. Executable, zero/invalid-balance, and extra-field account records reject before decoding.
 - Regression tests cover executable ALT accounts, invalid lamport metadata, and malformed data tuple length.
-- The ProgramData parser also rejects nonzero reserved authority bytes when the upgrade-authority option is `None`, with a dedicated negative fixture.
+- The ProgramData parser preserves the fixed 45-byte metadata offset and ignores the reserved authority bytes when the upgrade-authority option is `None`, matching the loader's documented layout.
 - These are RPC account-input integrity checks only. They do not establish historical ALT state, authenticate DEX binaries, prove pool ownership, or verify CPI semantics. CPI/semantic flags remain false; no DEX registry entry is approved, and signing/submission remain disabled.
 
 
@@ -247,8 +247,8 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 ### PR #109 latest ProgramData parser hardening — 2026-11-30
 
-- Follow-up commit `dd3a15f748ed2af395d58e7f574b1d90797ba81a` fixes the upgradeable-loader ProgramData parser to use the fixed 45-byte metadata region for both immutable (`None`) and upgrade-authority (`Some`) states. For immutable state, the reserved 32-byte authority region must be zero-filled; malformed nonzero padding is rejected.
-- The parser regression fixture now models the fixed metadata layout and includes a negative case for nonzero immutable-authority padding. This is a parsing-integrity fix only; it does not establish deployed-binary identity or approve a DEX.
+- Follow-up commit `dd3a15f748ed2af395d58e7f574b1d90797ba81a` fixes the upgradeable-loader ProgramData parser to use the fixed 45-byte metadata region for both immutable (`None`) and upgrade-authority (`Some`) states.
+- Subsequent cross-check against the loader-v3 state layout confirmed that bytes `[13,45)` are ignored when the authority option is `None`; they must not be interpreted as authority data or used to reject an otherwise valid account. Commit `4cd0a2ff443c687cb05ad53e9f86fba08ae75710` aligns the parser with that behavior and adds a regression fixture using nonzero reserved bytes while verifying that the binary hash still starts at offset 45. This correction is based on the loader's fixed metadata layout; it does not establish deployed-binary identity or approve a DEX.
 - Exact-head checks for `dd3a15f748ed2af395d58e7f574b1d90797ba81a`: Node tests, Cloudflare Worker build validation (build only; no deploy), and Devnet read-only validation all passed. Funded Devnet lifecycle was skipped because no explicit opt-in was supplied.
 - Deno Deploy remains failed because the Deno organization is suspended pending billing resolution; this is an external deployment-account blocker, not a passing check and not a code validation result.
 - PR #109 remains open and Draft. No merge, production deployment, mainnet trading/signing/submission, or Cloudflare live-state changes were performed. The production DEX registry remains empty; CPI and semantic instruction verification remain false.
