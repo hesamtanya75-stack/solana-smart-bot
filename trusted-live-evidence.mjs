@@ -1704,28 +1704,6 @@ export function decodeSystemSeededInstructionData(dataBase58, observedAccountCou
   return null;
 }
 
-/**
- * System Program CloseAccount has a four-byte little-endian enum tag only.
- * The account positions are recorded separately as unverified observations.
- */
-export function decodeSystemCloseAccountInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
-    throw new Error("System CloseAccount observed account count is invalid");
-  }
-  const data = decodeBase58(dataBase58);
-  if (data.length !== 4 || data[0] !== 9 || data[1] !== 0 ||
-      data[2] !== 0 || data[3] !== 0) return null;
-  return Object.freeze({
-    decoder: "solana-system-close-account-v1",
-    instruction: "CloseAccount",
-    accountLayout: Object.freeze({
-      observedAccountCount,
-      minimumAccountCount: 2,
-      minimumSatisfied: observedAccountCount >= 2
-    }),
-    semanticVerification: false
-  });
-}
 
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
@@ -1743,6 +1721,15 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     minimumSatisfied: accountPubkeys.length >= minimum
   });
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
+      data.length === 1 && data[0] === 9) {
+    return Object.freeze({
+      decoder: "spl-token-close-account-v1",
+      instruction: "CloseAccount",
+      accountLayout: accountLayout(3),
+      semanticVerification: false
+    });
+  }
+  if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 9 && data[0] === 3) {
     return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), accountLayout: accountLayout(3), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes.slice(0, 2), programId, null), semanticVerification: false });
   }
@@ -1759,10 +1746,6 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (seededEvidence) return seededEvidence;
-    const closeAccountEvidence = decodeSystemCloseAccountInstructionData(
-      dataBase58, accountPubkeys.length
-    );
-    if (closeAccountEvidence) return closeAccountEvidence;
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
@@ -1974,39 +1957,41 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
 }
 
 /**
- * Records recognized System Program CloseAccount account positions.
- * It deliberately does not treat the destination balance increase as rent
- * without verified account roles, authority, and balance-delta reconciliation.
+ * Records SPL Token and Token-2022 CloseAccount account positions only.
+ * It does not infer reclaimed lamports or verified rent refunds.
  */
-export function collectObservedNativeCloseAccountEvidence(outerInstructions, innerInstructions) {
+export function collectObservedTokenCloseAccountEvidence(outerInstructions, innerInstructions) {
   if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
-    throw new Error("Native close-account observation inputs must be arrays");
+    throw new Error("Token close-account observation inputs must be arrays");
   }
   const observations = [];
   const append = (item, scope) => {
-    if (item?.decoded?.decoder !== "solana-system-close-account-v1") return;
+    if (item?.decoded?.decoder !== "spl-token-close-account-v1") return;
     const layout = item.decoded.accountLayout;
-    if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+    if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(item.programId) ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
         layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
-        layout.minimumAccountCount !== 2 ||
-        layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
+        layout.minimumAccountCount !== 3 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 3) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
-      throw new Error("Native CloseAccount evidence is malformed or bound to an unexpected program");
+      throw new Error("Token CloseAccount evidence is malformed or bound to an unexpected program");
     }
     const enoughAccounts = layout.minimumSatisfied === true;
     observations.push(Object.freeze({
       scope,
       outerInstructionIndex: item.outerInstructionIndex,
       ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
-      programId: item.programId,
+      tokenProgramId: item.programId,
+      tokenProgramKind: item.programId === JUPITER_V6_TOKEN_PROGRAM ? "spl-token" : "token-2022",
       instruction: "CloseAccount",
-      closedAccountPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[0])
+      closedTokenAccountPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[0])
         ? item.accountPubkeys[0] : null,
-      destinationPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[1])
+      lamportDestinationPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[1])
         ? item.accountPubkeys[1] : null,
+      closeAuthorityPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[2])
+        ? item.accountPubkeys[2] : null,
       accountLayout: layout
     }));
   };
@@ -2014,6 +1999,7 @@ export function collectObservedNativeCloseAccountEvidence(outerInstructions, inn
   for (const item of innerInstructions) append(item, "cpi");
   return Object.freeze(observations);
 }
+
 
 function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement) {
   const topLevel = message?.instructions;
@@ -2229,11 +2215,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     nativeAccountCreationObservationScope: "recognized-system-create-account-instructions-only",
     nativeAccountCreationObservationsComplete: false,
-    nativeCloseAccountObservations: collectObservedNativeCloseAccountEvidence(
+    tokenCloseObservations: collectObservedTokenCloseAccountEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
-    nativeCloseAccountObservationScope: "recognized-system-close-account-instructions-only",
-    nativeCloseAccountObservationsComplete: false,
+    tokenCloseObservationScope: "recognized-spl-token-and-token-2022-close-account-instructions-only",
+    tokenCloseObservationsComplete: false,
     seededNativeObservations: collectObservedSeededNativeEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
