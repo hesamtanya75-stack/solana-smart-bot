@@ -167,6 +167,9 @@ async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
       params: [addresses, { commitment: "finalized", encoding: "base64" }]
     })
   });
+  if (response?.redirected === true) {
+    throw new Error("Finalized ProgramData RPC returned a redirected response");
+  }
   if (!response?.ok) throw new Error("Finalized ProgramData RPC request failed");
   const payload = await readBoundedJsonResponse(response, MAX_RPC_RESPONSE_BYTES);
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
