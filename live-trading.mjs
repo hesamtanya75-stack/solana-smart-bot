@@ -27,6 +27,19 @@ function isCanonicalPublicKey(value) {
 import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction } from "./trusted-live-evidence.mjs";
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 
+async function fetchJupiterJson(fetchImpl, url, options) {
+  const response = await fetchImpl(url, {
+    ...options,
+    // The API key is sent in a custom header; never forward it across redirects.
+    redirect: "error"
+  });
+  if (response?.redirected === true) {
+    throw new Error("Jupiter returned a redirected provider response");
+  }
+  if (!response?.ok) throw new Error("Jupiter request failed with HTTP " + response?.status);
+  return readBoundedJsonResponse(response);
+}
+
 function finitePositive(value, name) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) throw new Error(name + " must be a positive finite number");
@@ -270,13 +283,15 @@ async function getJupiterBuild({
     slippageBps: String(policy.maxSlippageBps),
     transactionVersion: "1"
   });
-  const response = await fetchImpl("https://api.jup.ag/swap/v2/build?" + params.toString(), {
-    method: "GET",
-    headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("Jupiter build request failed with HTTP " + response.status);
-  const rawBuild = await readBoundedJsonResponse(response);
+  const rawBuild = await fetchJupiterJson(
+    fetchImpl,
+    "https://api.jup.ag/swap/v2/build?" + params.toString(),
+    {
+      method: "GET",
+      headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    }
+  );
   const build = validateJupiterBuildResponse(rawBuild, {
     inputMint, outputMint, amount: String(amountLamports)
   });
@@ -342,13 +357,15 @@ async function getJupiterOrder({
     maxSupportedTransactionVersion: "1",
     slippageBps: String(policy.maxSlippageBps)
   });
-  const response = await fetchImpl("https://api.jup.ag/swap/v2/order?" + params.toString(), {
-    method: "GET",
-    headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("Jupiter order request failed with HTTP " + response.status);
-  const order = await readBoundedJsonResponse(response);
+  const order = await fetchJupiterJson(
+    fetchImpl,
+    "https://api.jup.ag/swap/v2/order?" + params.toString(),
+    {
+      method: "GET",
+      headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    }
+  );
 
   if (!order || typeof order !== "object" ||
       typeof order.requestId !== "string" || !/^[!-~]{1,256}$/.test(order.requestId) ||
