@@ -2,6 +2,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities } from "../trusted-live-evidence.mjs";
+import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const publicKey = byte => encodeBase58(new Uint8Array(32).fill(byte));
@@ -25,50 +26,6 @@ function encodeBase58(bytes) {
   }
   for (let i = 0; i < bytes.length && bytes[i] === 0; i++) encoded = "1" + encoded;
   return encoded || "1";
-}
-
-function modPowForPda(base, exponent, modulus) {
-  let result = 1n;
-  let value = base % modulus;
-  let power = exponent;
-  while (power > 0n) {
-    if (power & 1n) result = (result * value) % modulus;
-    value = (value * value) % modulus;
-    power >>= 1n;
-  }
-  return result;
-}
-function isEd25519PointForPda(bytes) {
-  const p = (1n << 255n) - 19n;
-  const d = ((-121665n * modPowForPda(121666n, p - 2n, p)) % p + p) % p;
-  const sqrtMinusOne = modPowForPda(2n, (p - 1n) / 4n, p);
-  const encoded = Uint8Array.from(bytes);
-  const sign = encoded[31] >>> 7;
-  encoded[31] &= 0x7f;
-  let y = 0n;
-  for (let index = 31; index >= 0; index--) y = (y << 8n) | BigInt(encoded[index]);
-  if (y >= p) return false;
-  const ySquared = (y * y) % p;
-  const numerator = (ySquared - 1n + p) % p;
-  const denominator = (d * ySquared + 1n) % p;
-  if (denominator === 0n) return false;
-  const xSquared = (numerator * modPowForPda(denominator, p - 2n, p)) % p;
-  let x = modPowForPda(xSquared, (p + 3n) / 8n, p);
-  if ((x * x) % p !== xSquared) x = (x * sqrtMinusOne) % p;
-  if ((x * x) % p !== xSquared) return false;
-  return !(x === 0n && sign === 1);
-}
-function deriveTestProgramDataAddress(programId) {
-  const programBytes = decodeBase58(programId);
-  const loaderBytes = decodeBase58("BPFLoaderUpgradeab1e11111111111111111111111");
-  for (let bump = 255; bump >= 0; bump--) {
-    const digest = createHash("sha256").update(Buffer.concat([
-      Buffer.from(programBytes), Buffer.from([bump]), Buffer.from(loaderBytes),
-      Buffer.from("ProgramDerivedAddress")
-    ])).digest();
-    if (!isEd25519PointForPda(digest)) return encodeBase58(digest);
-  }
-  throw new Error("test ProgramData PDA derivation failed");
 }
 
 function mockLookupTableAccount({ owner = "AddressLookupTab1e1111111111111111111111111", deactivationSlot = 0xffffffffffffffffn, lastExtendedSlot = 90n, startIndex = 2, addressCount = 2 } = {}) {
@@ -3142,7 +3099,7 @@ test("production trusted evidence integration never claims semantic trust or all
 
 test("finalized BPF binary observation hashes bytes but never approves binary or CPI identity", async () => {
   const programId = publicKey(9);
-  const programDataAddress = deriveTestProgramDataAddress(programId);
+  const programDataAddress = (await deriveUpgradeableProgramDataAddress(programId)).address;
   const loaderId = "BPFLoaderUpgradeab1e11111111111111111111111";
   const binary = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
   const programState = Buffer.alloc(36);
@@ -3195,7 +3152,7 @@ test("finalized BPF binary observation hashes bytes but never approves binary or
 
 test("finalized BPF observation rejects Program and ProgramData reads from different slots", async () => {
   const programId = publicKey(10);
-  const programDataAddress = deriveTestProgramDataAddress(programId);
+  const programDataAddress = (await deriveUpgradeableProgramDataAddress(programId)).address;
   const loaderId = "BPFLoaderUpgradeab1e11111111111111111111111";
   const programState = Buffer.alloc(36);
   programState.writeUInt32LE(2, 0);
