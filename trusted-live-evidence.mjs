@@ -2095,7 +2095,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   // only after holder pagination and the Jupiter probe could make old market,
   // RugCheck, RPC, or holder data appear freshly fetched.
   const fetchedAt = Date.now();
-  if (typeof mint !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || mint === SOL_MINT) {
+  if (!isCanonicalPublicKey(mint) || mint === SOL_MINT) {
     throw new Error("A valid non-SOL output mint is required for risk inspection");
   }
   const [dex, rug, mintAccount, supply, holderAccounts] = await Promise.all([
