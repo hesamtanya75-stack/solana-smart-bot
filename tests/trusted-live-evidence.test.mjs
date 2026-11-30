@@ -115,14 +115,14 @@ test("Compute Budget wire decoder accepts exact supported layouts only", () => {
   };
   const price = Buffer.alloc(9);
   price[0] = 3;
-  price.writeBigUInt64LE(9_007_199_254_741n, 1);
+  price.writeBigUInt64LE(9_007_199_254_741_123n, 1);
   assert.deepEqual(decodeComputeBudgetInstructionData(u32(2, 1_400_000)), {
     decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
     computeUnitLimit: 1_400_000, semanticVerification: false
   });
   assert.deepEqual(decodeComputeBudgetInstructionData(encodeBase58(price)), {
     decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
-    microLamportsPerComputeUnit: "9007199254741", semanticVerification: false
+    microLamportsPerComputeUnit: "9007199254741123", semanticVerification: false
   });
   assert.deepEqual(decodeComputeBudgetInstructionData(u32(4, 64 * 1024 * 1024)), {
     decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit",
