@@ -59,9 +59,8 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     const hasPercent = step?.percent != null;
     const hasBps = step?.bps != null;
     if (!step || typeof step !== "object" || Array.isArray(step) ||
-        (hasPercent && (!Number.isInteger(step.percent) || step.percent < 1 || step.percent > 100)) ||
-        (hasBps && (!Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000)) ||
-        (!hasPercent && !hasBps) ||
+        (!Number.isInteger(step.percent) || step.percent < 1 || step.percent > 100) ||
+        (!Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000) ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
         !isCanonicalPublicKey(info.inputMint) || !isCanonicalPublicKey(info.outputMint) ||
