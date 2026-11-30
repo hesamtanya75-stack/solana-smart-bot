@@ -1349,9 +1349,11 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
   ]);
   const dataSlot = dataResult?.context?.slot;
   const dataAccounts = dataResult?.value;
-  if (!Number.isSafeInteger(dataSlot) || dataSlot < programSlot ||
+  // Program and ProgramData are fetched separately. Require the same finalized
+  // context slot so an upgrade between the two reads cannot mix account versions.
+  if (!Number.isSafeInteger(dataSlot) || dataSlot !== programSlot ||
       !Array.isArray(dataAccounts) || dataAccounts.length !== programIds.length) {
-    throw new Error("Finalized ProgramData RPC context or account count is invalid");
+    throw new Error("Finalized Program and ProgramData RPC contexts must match exactly");
   }
 
   const observations = [];
