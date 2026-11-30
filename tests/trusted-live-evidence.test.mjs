@@ -2893,17 +2893,22 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter V2 /build requires consistent percent and bps route-plan fields", () => {
+test("Jupiter V2 /build accepts bps-only route plans and validates legacy percent when present", () => {
   const step = validBuildResponse().routePlan[0];
   const parsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [step] }));
   assert.equal(parsed.routePlan[0].bps, 10000);
   assert.equal(parsed.routePlan[0].percent, 100);
 
+  const bpsOnly = { ...step };
+  delete bpsOnly.percent;
+  const bpsOnlyParsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [bpsOnly] }));
+  assert.equal(bpsOnlyParsed.routePlan[0].bps, 10000);
+  assert.equal(Object.hasOwn(bpsOnlyParsed.routePlan[0], "percent"), false);
+
   for (const routePlan of [
     [{ ...step, bps: undefined }],
-    [{ ...step, percent: undefined }],
     [{ ...step, percent: 99 }],
-    [{ ...step, percent: 99.99, bps: 9999 }],
+    [{ ...step, percent: 99.99, bps: 9998 }],
     [{ ...step, bps: 0 }],
     [{ ...step, bps: 10001 }],
     [
@@ -2926,14 +2931,14 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
   for (const routePlan of [
-    [{ ...step, bps: 9999 }],
+    [{ ...step, percent: 99.99, bps: 9999 }],
     [
       { ...step, percent: 40, bps: 4000 },
       { ...step, percent: 40, bps: 4000 }
     ],
     [
-      { ...step, percent: 30, bps: 5000 },
-      { ...step, percent: 60, bps: 5000 }
+      { ...step, percent: 30, bps: 3000 },
+      { ...step, percent: 60, bps: 6000 }
     ],
     [{ ...step, swapInfo: {
       ...step.swapInfo,
