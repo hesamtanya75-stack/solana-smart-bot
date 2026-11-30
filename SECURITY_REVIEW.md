@@ -786,3 +786,18 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - The regression test exercises an impossible fee/balance combination and confirms rejection.
 - This is a narrow metadata consistency invariant. It does not reconcile priority fees, tips, rent, refunds, or all native transfers; all-in cost verification remains false.
 - Exact-head test execution remains unverified.
+
+
+## PR #109 exact-head CI provenance — 2026-11-30 (source SHA `a412524095582655541f4821a3b2c75a79500fc8`)
+
+A fresh read-only check reconfirmed PR #109 is Open, Draft, unmerged, and its branch head is exactly `a412524095582655541f4821a3b2c75a79500fc8`.
+
+- Exact commit metadata: `a412524095582655541f4821a3b2c75a79500fc8` was authored/committed at 2026-11-30 16:58:14Z and changes documentation only (`docs/JUPITER_SECURITY_READINESS.md`).
+- The exact source commit has **0 GitHub check runs**. Its combined status contains only the unrelated Deno Deploy billing-suspension failure.
+- Three successful PR workflow runs (Node tests `46428345239`, Worker build-only `46428345356`, and Devnet read-only `46428345240`) were created at 13:26:03Z, several hours before the 16:58:14Z source commit. Their workflow `head_sha` is synthetic merge commit `22258c563358557d398263c0474d2146ec2187ba`; the current PR head SHA in the PR association is not sufficient historical proof that those runs tested this later source commit. Therefore they are **not exact-head CI evidence** for `a412524...`.
+- Older PR runs include failures as well as successes; none should be substituted for exact-head evidence.
+- The current PR workflow definitions are configured to run Node tests and Devnet read-only validation on pull requests, and Cloudflare Worker build validation when relevant paths (including `SECURITY_REVIEW.md`) change. A new documentation-only commit to this branch should trigger those checks; inspect the resulting run's source provenance and job steps before claiming success.
+
+Security invariants rechecked at this source snapshot: `APPROVED_CPI_PROGRAM_REGISTRY` is still empty; `executeLiveOrder()` still throws before signing/submission; Jupiter V2 build probing remains envelope-only; CPI and semantic instruction verification remain false. RPC/provider provenance, reviewed DEX binary identity, CPI privilege/value-flow semantics, and complete native-cost reconciliation remain blockers.
+
+No merge, production deployment, Mainnet activation, signing, transaction submission, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation was performed.
