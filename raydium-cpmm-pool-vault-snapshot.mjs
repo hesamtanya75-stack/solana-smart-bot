@@ -34,40 +34,43 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
       allowed.some(key => !Object.hasOwn(descriptors, key))) {
     throw new Error("Raydium CPMM snapshot input has missing or unsupported fields");
   }
+  const values = Object.create(null);
   for (const key of keys) {
-    if (!Object.hasOwn(descriptors[key], "value") || descriptors[key].enumerable !== true) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error("Raydium CPMM snapshot input cannot contain accessors or hidden fields");
     }
+    values[key] = descriptor.value;
   }
-  if (input.cluster !== "mainnet-beta" && input.cluster !== "devnet") {
+  if (values.cluster !== "mainnet-beta" && values.cluster !== "devnet") {
     throw new Error("Raydium CPMM snapshot requires an explicit supported cluster");
   }
-  if (input.requestedCommitment !== "finalized") {
+  if (values.requestedCommitment !== "finalized") {
     throw new Error("Raydium CPMM snapshot requires requested commitment finalized");
   }
 
   const poolAccount = normalizeRaydiumCpmmFinalizedAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
-    response: input.poolStateResponse
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
+    response: values.poolStateResponse
   });
   const pool = decodeRaydiumCpmmPoolState({
-    cluster: input.cluster,
+    cluster: values.cluster,
     accountOwnerProgramId: poolAccount.accountOwnerProgramId,
     dataBase64: poolAccount.dataBase64
   });
-  if (input.token0VaultAddress !== pool.token0Vault ||
-      input.token1VaultAddress !== pool.token1Vault ||
-      input.token0MintAddress !== pool.token0Mint ||
-      input.token1MintAddress !== pool.token1Mint ||
-      input.lpMintAddress !== pool.lpMint ||
-      input.observationAddress !== pool.observation) {
+  if (values.token0VaultAddress !== pool.token0Vault ||
+      values.token1VaultAddress !== pool.token1Vault ||
+      values.token0MintAddress !== pool.token0Mint ||
+      values.token1MintAddress !== pool.token1Mint ||
+      values.lpMintAddress !== pool.lpMint ||
+      values.observationAddress !== pool.observation) {
     throw new Error("Caller-declared vault and mint addresses must match the decoded PoolState keys");
   }
 
   const pda = await deriveRaydiumCpmmPdaEvidence({
-    cluster: input.cluster,
-    poolStateAddress: input.poolStateAddress,
+    cluster: values.cluster,
+    poolStateAddress: values.poolStateAddress,
     ammConfig: pool.ammConfig,
     token0Mint: pool.token0Mint,
     token1Mint: pool.token1Mint,
@@ -79,41 +82,41 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   });
 
   const token0Account = normalizeSolanaAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
     expectedOwnerProgramId: pool.token0Program,
-    response: input.token0VaultResponse
+    response: values.token0VaultResponse
   });
   const token1Account = normalizeSolanaAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
     expectedOwnerProgramId: pool.token1Program,
-    response: input.token1VaultResponse
+    response: values.token1VaultResponse
   });
 
   const token0MintAccount = normalizeSolanaAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
     expectedOwnerProgramId: pool.token0Program,
-    response: input.token0MintResponse
+    response: values.token0MintResponse
   });
   const token1MintAccount = normalizeSolanaAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
     expectedOwnerProgramId: pool.token1Program,
-    response: input.token1MintResponse
+    response: values.token1MintResponse
   });
   const lpMintAccount = normalizeSolanaAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
     expectedOwnerProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-    response: input.lpMintResponse
+    response: values.lpMintResponse
   });
 
   const observationAccount = normalizeRaydiumCpmmFinalizedAccountInfo({
-    cluster: input.cluster,
-    requestedCommitment: input.requestedCommitment,
-    response: input.observationResponse
+    cluster: values.cluster,
+    requestedCommitment: values.requestedCommitment,
+    response: values.observationResponse
   });
 
   const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot, observationAccount.contextSlot];
@@ -130,10 +133,10 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
   }
 
   const observation = decodeRaydiumCpmmObservationState({
-    cluster: input.cluster,
+    cluster: values.cluster,
     accountOwnerProgramId: observationAccount.accountOwnerProgramId,
     dataBase64: observationAccount.dataBase64,
-    expectedPoolId: input.poolStateAddress
+    expectedPoolId: values.poolStateAddress
   });
 
   const token0Vault = decodeSplTokenVaultAccount({
@@ -185,8 +188,8 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
 
   return Object.freeze({
     status: "raydium-cpmm-pool-vault-snapshot-consistent-unverified",
-    cluster: input.cluster,
-    poolStateAddress: input.poolStateAddress,
+    cluster: values.cluster,
+    poolStateAddress: values.poolStateAddress,
     contextSlot: slots[0],
     poolStateLayoutDecoded: pool.poolStateLayoutDecoded,
     authorityPdaMatches: pda.authBumpMatchesDerivedAuthority,

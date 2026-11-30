@@ -126,6 +126,20 @@ test("requires explicit finalized cluster and complete snapshot records", async 
   );
 });
 
+test("pool-vault snapshot consumes one descriptor snapshot without Proxy get-trap reads", async () => {
+  let getTrapReads = 0;
+  const proxy = new Proxy(snapshot(), {
+    get(target, property, receiver) {
+      getTrapReads++;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot(proxy)
+  );
+  assert.equal(getTrapReads, 0);
+});
+
 test("rejects pool and vault records from different RPC context slots", async () => {
   await assert.rejects(
     verifyRaydiumCpmmPoolVaultSnapshot(snapshot({ token1Slot: 501 })),
