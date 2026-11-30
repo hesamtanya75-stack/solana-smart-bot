@@ -314,3 +314,5 @@ PR #109 remains Open and Draft.
 - Regression coverage checks both the request's redirect policy and rejection of an already-resolved redirected response.
 - This remains transport hardening only; RPC provider authentication, independently verified finality, reviewed ELF identity, DEX CPI semantics, and complete native-cost reconciliation remain open blockers.
 - Exact-head test execution has not been performed or claimed. PR #109 remains Open and Draft; no merge, production deployment, Mainnet signing/submission, or Cloudflare/live-state mutation was performed.
+
+- The redirected-response regression mock now defines the Fetch `redirected` property with `Object.defineProperty`, avoiding assignment to the platform's getter-only Response property. This is a test-fixture correction, not a production behavior change.
