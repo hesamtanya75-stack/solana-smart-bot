@@ -2044,11 +2044,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl), /missing required invocation stack height metadata/);
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
-  // Expose the finalized base fee and signed fee-payer native delta, but
+  // Expose the RPC-reported total transaction fee and signed fee-payer delta, but
   // explicitly do not claim priority-fee, rent, tip, or all-in reconciliation.
-  assert.equal(proof.baseFeeLamports, "5000");
+  assert.equal(proof.transactionFeeLamports, "5000");
+  assert.equal(proof.computeUnitsConsumed, null);
+  assert.equal(proof.feeBreakdownVerified, false);
   assert.equal(proof.feePayerNativeBalanceDeltaLamports, "-10005000");
-  assert.equal(proof.feePayerDeltaExcludingBaseFeeLamports, "-10000000");
+  assert.equal(proof.feePayerDeltaExcludingTransactionFeeLamports, "-10000000");
   assert.equal(proof.nativeBalanceDeltaScope, "all-resolved-transaction-accounts-observation-only");
   assert.equal(proof.nativeBalanceDeltas[0].pubkey, BOT_WALLET);
   assert.equal(proof.nativeBalanceDeltas[0].preBalanceLamports, "100000000");
@@ -2075,7 +2077,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     outputMint,
     inputAmount: "10000000",
     outputAmount: "12345"
-  }, fetchImpl), /base fee exceeds the fee payer's pre-transaction native balance/);
+  }, fetchImpl), /transaction fee exceeds the fee payer's pre-transaction native balance/);
 });
 
 test("settlement proof rejects native balance arrays that omit ALT-loaded keys", async () => {
