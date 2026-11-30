@@ -1550,26 +1550,32 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
   return allKeys;
 }
 
-function decodeObservedInstructionSemantics(programId, dataBase58) {
+function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
     let value = 0n;
     for (let index = 0; index < 8; index++) value |= BigInt(data[offset + index]) << BigInt(index * 8);
     return value.toString();
   };
-  // Decode fixed wire layouts only. This does not establish account roles,
-  // ownership, mint identity, authority, or economic value flow.
+  // Decode fixed wire layouts and report only the minimum account count.
+  // This does not establish account roles, ownership, mint identity, authority,
+  // or economic value flow. Multisig signer accounts may extend token layouts.
+  const accountLayout = minimum => Object.freeze({
+    observedAccountCount: accountPubkeys.length,
+    minimumAccountCount: minimum,
+    minimumSatisfied: accountPubkeys.length >= minimum
+  });
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 9 && data[0] === 3) {
-    return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), accountLayout: accountLayout(3), semanticVerification: false });
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 10 && data[0] === 12) {
-    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), semanticVerification: false });
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
-    return Object.freeze({ decoder: "solana-system-transfer-v1", instruction: "Transfer", lamports: readU64(4), semanticVerification: false });
+    return Object.freeze({ decoder: "solana-system-transfer-v1", instruction: "Transfer", lamports: readU64(4), accountLayout: accountLayout(2), semanticVerification: false });
   }
   return Object.freeze({ decoder: "unrecognized", instruction: null, semanticVerification: false });
 }
@@ -1621,7 +1627,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       programId,
       accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
       dataBase58: instruction.data,
-      decoded: decodeObservedInstructionSemantics(programId, instruction.data)
+      decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]))
     });
   });
   for (const group of groups) {
