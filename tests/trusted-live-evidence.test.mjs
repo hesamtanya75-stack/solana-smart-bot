@@ -751,18 +751,48 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       volume: { h24: 5000 }, priceUsd: "1", txns: { h24: { sells: 20 } }
     }] });
     if (value.includes("rugcheck.xyz")) return Response.json({ score: 100 });
-    if (value.includes("api.jup.ag/swap/v2/order")) {
+    if (value.includes("api.jup.ag/swap/v2/build")) {
       const params = new URL(value).searchParams;
-      assert.equal(params.has("taker"), false, "quote-only sell check must not require a funded taker");
+      assert.equal(params.get("taker"), "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy");
+      assert.equal(params.get("slippageBps"), "50");
+      assert.equal(params.get("platformFeeBps"), "0");
+      assert.equal(params.get("transactionVersion"), "0");
       const amount = params.get("amount");
       return Response.json(jupiterResponseOverride || {
-        requestId: "test-sell-quote",
-        transaction: null,
         inputMint: mint,
         outputMint: "So11111111111111111111111111111111111111112",
         inAmount: amount,
         outAmount: "1000000",
-        routePlan: [{ swapInfo: { label: "test-route" } }],
+        otherAmountThreshold: "990000",
+        slippageBps: 50,
+        swapMode: "ExactIn",
+        routePlan: [{
+          swapInfo: {
+            ammKey: publicKey(222),
+            inputMint: mint,
+            outputMint: "So11111111111111111111111111111111111111112",
+            inAmount: amount,
+            outAmount: "1000000"
+          },
+          percent: 100,
+          bps: 10000
+        }],
+        computeBudgetInstructions: [],
+        setupInstructions: [],
+        swapInstruction: {
+          programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+          accounts: [],
+          data: "AQID"
+        },
+        cleanupInstruction: null,
+        otherInstructions: [],
+        tipInstruction: null,
+        addressesByLookupTableAddress: {},
+        transactionVersion: 0,
+        blockhashWithMetadata: {
+          blockhash: Array(32).fill(1),
+          lastValidBlockHeight: 100
+        },
         // Provider-supplied trust claims must never override the local fail-closed result.
         cpiVerification: true,
         semanticInstructionVerification: true,
@@ -808,35 +838,67 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
     );
     jupiterResponseOverride = {
-      requestId: "missing-transaction-field",
       inputMint: mint,
       outputMint: "So11111111111111111111111111111111111111112",
       inAmount: "3",
       outAmount: "1000000",
-      routePlan: [{ swapInfo: { label: "test-route" } }]
+      otherAmountThreshold: "990000",
+      slippageBps: 50,
+      swapMode: "ExactIn",
+      routePlan: [{
+        swapInfo: {
+          ammKey: publicKey(222),
+          inputMint: mint,
+          outputMint: "So11111111111111111111111111111111111111112",
+          inAmount: "3",
+          outAmount: "1000000"
+        },
+        percent: 100,
+        bps: 10000
+      }],
+      computeBudgetInstructions: [],
+      setupInstructions: [],
+      swapInstruction: null,
+      cleanupInstruction: null,
+      otherInstructions: [],
+      tipInstruction: null,
+      addressesByLookupTableAddress: {},
+      transactionVersion: 0,
+      blockhashWithMetadata: { blockhash: Array(32).fill(1), lastValidBlockHeight: 100 }
     };
     await assert.rejects(
       fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
-      /complete quote-only sell-route response/
+      /Jupiter build response envelope is incomplete or inconsistent/
     );
     jupiterResponseOverride = {
-      transaction: null,
       inputMint: mint,
       outputMint: "So11111111111111111111111111111111111111112",
       inAmount: "3",
       outAmount: "1000000",
-      routePlan: [{ swapInfo: { label: "test-route" } }]
+      otherAmountThreshold: "990000",
+      slippageBps: 50,
+      swapMode: "ExactIn",
+      routePlan: [{ swapInfo: { label: "malformed-route" }, percent: 100, bps: 10000 }],
+      computeBudgetInstructions: [],
+      setupInstructions: [],
+      swapInstruction: { programId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", accounts: [], data: "AQID" },
+      cleanupInstruction: null,
+      otherInstructions: [],
+      tipInstruction: null,
+      addressesByLookupTableAddress: {},
+      transactionVersion: 0,
+      blockhashWithMetadata: { blockhash: Array(32).fill(1), lastValidBlockHeight: 100 }
     };
     await assert.rejects(
       fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
-      /complete quote-only sell-route response/
+      /Jupiter build routePlan\[0\] is malformed/
     );
   } finally {
     Date.now = originalNow;
   }
   assert.equal(risk.fetchedAt, 1000);
   assert.ok(clock > risk.fetchedAt);
-  // Three full evidence fetches run: one valid quote and two malformed quote regressions.
+  // Three full evidence fetches run: one valid build envelope and two malformed build regressions.
   // Each must still page both holder-census pages completely.
   assert.equal(holderPages, 6);
   assert.equal(risk.holderSampleOnly, false);
@@ -846,12 +908,15 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.checks.token2022ExtensionsSafe, false);
   assert.equal(risk.checks.holderConcentrationSafe, false);
   assert.equal(risk.checks.sellRouteAvailable, false);
-  assert.equal(risk.sellRoute.provider, "Jupiter Swap API V2");
-  assert.equal(risk.sellRoute.requestId, "test-sell-quote");
+  assert.equal(risk.sellRoute.provider, "Jupiter Swap API V2 Build");
+  assert.equal(risk.sellRoute.requestId, null);
   assert.equal(risk.sellRoute.semanticInstructionVerification, false);
   assert.equal(risk.sellRoute.signatureCount, null);
   assert.equal(risk.sellRoute.walletTokenBalance, undefined);
-  assert.equal(risk.sellRoute.routeVerification, "quote-only-no-transaction");
+  assert.equal(risk.sellRoute.routeVerification, "build-envelope-only");
+  assert.equal(risk.sellRoute.instructionCount, 1);
+  assert.deepEqual(risk.sellRoute.instructionProgramIds, ["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]);
+  assert.equal(risk.sellRoute.cpiVerification, false);
   assert.equal(risk.passed, false);
 
   // Alchemy holder rows are untrusted input: reject malformed addresses/owners,
