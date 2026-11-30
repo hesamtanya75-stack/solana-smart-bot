@@ -2769,8 +2769,8 @@ test("Jupiter V2 /build requires consistent percent and bps route-plan fields", 
 test("Jupiter /build enforces route split totals and top-level token mints", () => {
   const step = validBuildResponse().routePlan[0];
   const split = [
-    { ...step, percent: 50, bps: 5000 },
-    { ...step, percent: 50, bps: 5000 }
+    { ...step, percent: 33.33, bps: 3333 },
+    { ...step, percent: 66.67, bps: 6667 }
   ];
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
@@ -2779,6 +2779,10 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
     [
       { ...step, percent: 40, bps: 4000 },
       { ...step, percent: 40, bps: 4000 }
+    ],
+    [
+      { ...step, percent: 30, bps: 5000 },
+      { ...step, percent: 60, bps: 5000 }
     ],
     [{ ...step, swapInfo: {
       ...step.swapInfo,
