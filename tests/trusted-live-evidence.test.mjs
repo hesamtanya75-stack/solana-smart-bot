@@ -307,19 +307,19 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   const observed = collectObservedComputeBudgetEvidence([
     {
       outerInstructionIndex: 0, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000 }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, effectiveTransactionConfigCandidate: true }
     },
     {
       outerInstructionIndex: 1, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000" }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", effectiveTransactionConfigCandidate: true }
     },
     {
       outerInstructionIndex: 2, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576 }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, effectiveTransactionConfigCandidate: true }
     },
     {
       outerInstructionIndex: 3, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: 65_536 }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: 65_536, effectiveTransactionConfigCandidate: true }
     }
   ], [{
     index: 5, outerInstructionIndex: 0, parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
@@ -327,16 +327,20 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
   }]);
   assert.deepEqual(observed, [
-    { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000 },
-    { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000" },
-    { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576 },
-    { scope: "outer", outerInstructionIndex: 3, programId, instruction: "RequestHeapFrame", heapFrameBytes: 65_536 },
+    { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 3, programId, instruction: "RequestHeapFrame", heapFrameBytes: 65_536, effectiveTransactionConfigCandidate: true },
     {
       scope: "cpi", outerInstructionIndex: 0, invocationIndex: 5,
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
-      programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0"
+      programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0",
+      effectiveTransactionConfigCandidate: false
     }
   ]);
+  assert.equal(observed.slice(0, 4).every(row => row.effectiveTransactionConfigCandidate), true);
+  assert.equal(observed[4].effectiveTransactionConfigCandidate, false,
+    "CPI Compute Budget observations must not be treated as effective transaction settings");
   assert.ok(Object.isFrozen(observed));
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedComputeBudgetEvidence(null, []), /must be arrays/);
