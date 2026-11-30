@@ -1550,7 +1550,7 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
   return allKeys;
 }
 
-function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes) {
+function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, tokenProgramId, expectedMint) {
   const collect = (entries, accountIndex) => {
     if (!Array.isArray(entries)) return [];
     return entries.filter(entry => entry && entry.accountIndex === accountIndex).map(entry => Object.freeze({
@@ -1562,13 +1562,27 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes) {
       decimals: entry.uiTokenAmount?.decimals
     }));
   };
-  return Object.freeze(accountIndexes.map((accountIndex, position) => Object.freeze({
-    position,
-    pubkey: accountKeys[accountIndex],
-    accountIndex,
-    preTokenBalances: Object.freeze(collect(meta.preTokenBalances, accountIndex)),
-    postTokenBalances: Object.freeze(collect(meta.postTokenBalances, accountIndex))
-  })));
+  return Object.freeze(accountIndexes.map((accountIndex, position) => {
+    const preTokenBalances = collect(meta.preTokenBalances, accountIndex);
+    const postTokenBalances = collect(meta.postTokenBalances, accountIndex);
+    const pre = preTokenBalances.length === 1 ? preTokenBalances[0] : null;
+    const post = postTokenBalances.length === 1 ? postTokenBalances[0] : null;
+    const validPair = pre && post &&
+      isCanonicalPublicKey(pre.mint) && pre.mint === post.mint &&
+      pre.programId === tokenProgramId && post.programId === tokenProgramId &&
+      isU64DecimalString(pre.amount, true) && isU64DecimalString(post.amount, true) &&
+      Number.isInteger(pre.decimals) && pre.decimals === post.decimals;
+    return Object.freeze({
+      position,
+      pubkey: accountKeys[accountIndex],
+      accountIndex,
+      preTokenBalances: Object.freeze(preTokenBalances),
+      postTokenBalances: Object.freeze(postTokenBalances),
+      mintMatchesInstruction: expectedMint ? Boolean(pre && post && pre.mint === expectedMint && post.mint === expectedMint) : null,
+      balanceDeltaRaw: validPair ? (BigInt(post.amount) - BigInt(pre.amount)).toString() : null,
+      balanceDeltaAvailable: Boolean(validPair)
+    });
+  }));
 }
 
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
@@ -1588,11 +1602,11 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
   });
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 9 && data[0] === 3) {
-    return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), accountLayout: accountLayout(3), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes.slice(0, 2)), semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-v1", instruction: "Transfer", amountRaw: readU64(1), accountLayout: accountLayout(3), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes.slice(0, 2), programId, null), semanticVerification: false });
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 10 && data[0] === 12) {
-    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger)), semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1]), semanticVerification: false });
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
