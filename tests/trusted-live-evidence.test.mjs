@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -105,6 +105,80 @@ function validUnsignedTransaction(programIdBytes = new Array(32).fill(0), signat
   ]);
   return Buffer.from(Uint8Array.from([1, ...new Array(64).fill(signatureByte), ...message])).toString("base64");
 }
+
+test("System seeded native instructions preserve amounts and account scope", () => {
+  const base = publicKey(81);
+  const owner = publicKey(82);
+  const payer = BOT_WALLET;
+  const created = publicKey(83);
+  const destination = publicKey(84);
+  const seed = "vault-seed-01";
+  const seedBytes = Buffer.from(seed, "utf8");
+  const create = Buffer.alloc(4 + 32 + 8 + seedBytes.length + 8 + 8 + 32);
+  create.writeUInt32LE(3, 0);
+  Buffer.from(decodeBase58(base)).copy(create, 4);
+  create.writeBigUInt64LE(BigInt(seedBytes.length), 36);
+  seedBytes.copy(create, 44);
+  let offset = 44 + seedBytes.length;
+  create.writeBigUInt64LE(2_039_280n, offset); offset += 8;
+  create.writeBigUInt64LE(165n, offset); offset += 8;
+  Buffer.from(decodeBase58(owner)).copy(create, offset);
+  const createEncoded = encodeBase58(create);
+  const createDecoded = decodeSystemSeededInstructionData(createEncoded, 3);
+  assert.deepEqual(createDecoded, {
+    decoder: "solana-system-create-account-with-seed-v1",
+    instruction: "CreateAccountWithSeed",
+    basePubkey: base, seed, lamports: "2039280", spaceBytes: "165",
+    newAccountOwnerProgramId: owner,
+    accountLayout: { observedAccountCount: 3, minimumAccountCount: 2, minimumSatisfied: true },
+    semanticVerification: false
+  });
+  const transfer = Buffer.alloc(4 + 8 + 8 + seedBytes.length + 32);
+  transfer.writeUInt32LE(11, 0);
+  transfer.writeBigUInt64LE(777_000n, 4);
+  transfer.writeBigUInt64LE(BigInt(seedBytes.length), 12);
+  seedBytes.copy(transfer, 20);
+  Buffer.from(decodeBase58(owner)).copy(transfer, 20 + seedBytes.length);
+  const transferEncoded = encodeBase58(transfer);
+  const transferDecoded = decodeSystemSeededInstructionData(transferEncoded, 3);
+  assert.deepEqual(transferDecoded, {
+    decoder: "solana-system-transfer-with-seed-v1",
+    instruction: "TransferWithSeed",
+    lamports: "777000", seed,
+    sourceOwnerProgramId: owner,
+    accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true },
+    semanticVerification: false
+  });
+  assert.equal(decodeSystemSeededInstructionData(encodeBase58(create.subarray(0, create.length - 1)), 3), null);
+  const oversizedSeed = Buffer.alloc(4 + 32 + 8 + 33 + 8 + 8 + 32);
+  oversizedSeed.writeUInt32LE(3, 0);
+  oversizedSeed.writeBigUInt64LE(33n, 36);
+  assert.equal(decodeSystemSeededInstructionData(encodeBase58(oversizedSeed), 2), null);
+  const programId = "11111111111111111111111111111111";
+  const rows = collectObservedSeededNativeEvidence([
+    { outerInstructionIndex: 6, programId, accountPubkeys: [payer, created, base], decoded: createDecoded },
+    { outerInstructionIndex: 7, programId, accountPubkeys: [payer, base, destination], decoded: transferDecoded }
+  ], [{
+    index: 3, outerInstructionIndex: 7,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId, accountPubkeys: [payer, base],
+    decoded: { ...transferDecoded, accountLayout: { observedAccountCount: 2, minimumAccountCount: 3, minimumSatisfied: false } }
+  }]);
+  assert.deepEqual(rows.map(row => ({
+    scope: row.scope, instruction: row.instruction, lamports: row.lamports,
+    sourcePubkey: row.sourcePubkey ?? null, newAccountPubkey: row.newAccountPubkey ?? null
+  })), [
+    { scope: "outer", instruction: "CreateAccountWithSeed", lamports: "2039280", sourcePubkey: null, newAccountPubkey: created },
+    { scope: "outer", instruction: "TransferWithSeed", lamports: "777000", sourcePubkey: payer, newAccountPubkey: null },
+    { scope: "cpi", instruction: "TransferWithSeed", lamports: "777000", sourcePubkey: null, newAccountPubkey: null }
+  ]);
+  assert.ok(Object.isFrozen(rows));
+  assert.ok(rows.every(Object.isFrozen));
+  assert.throws(() => collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111",
+    accountPubkeys: [payer, base, destination], decoded: transferDecoded
+  }], []), /unexpected program/);
+});
 
 test("System CreateAccount decoder and inventory expose funding without claiming rent", () => {
   const ownerProgram = publicKey(72);
