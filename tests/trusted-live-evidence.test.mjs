@@ -1587,6 +1587,11 @@ test("Jupiter transaction requiring an additional signer is rejected", () => {
 test("settlement proof requires finalized status and exact owner-scoped balance deltas", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const computeBudgetPriceData = Buffer.alloc(9);
+  computeBudgetPriceData[0] = 3;
+  computeBudgetPriceData.writeBigUInt64LE(25_000n, 1);
+  const computeBudgetPriceInstructionData = encodeBase58(computeBudgetPriceData);
+  let includeTopLevelComputeBudget = false;
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let innerProgramAccountIndexes = [2, 2];
@@ -1635,6 +1640,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : [0, 1]
               }],
               instructions: [
+                ...(includeTopLevelComputeBudget ? [{ programIdIndex: 4, accounts: [], data: computeBudgetPriceInstructionData }] : []),
                 { programIdIndex: malformedOuterInstruction ? 99 : (additionalRequiredSigner ? 2 : 1), accounts: [0], data: makeFinalizedJupiterRouteData() },
                 ...(addUntracedJupiterInstruction
                   ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
@@ -1649,18 +1655,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             err: null,
             fee: feeOverride ?? 5000,
             ...(computeUnitsConsumedOverride === null ? {} : { computeUnitsConsumed: computeUnitsConsumedOverride }),
-            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])),
-            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])),
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]))),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]))),
             loadedAddresses: {
               writable: [],
               readonly: [
                 "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 checkedTransferFixture ? (wrongCheckedMintFixture ? encodeBase58(new Uint8Array(32).fill(24)) : "So11111111111111111111111111111111111111112") : encodeBase58(new Uint8Array(32).fill(20)),
-                ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22)), encodeBase58(new Uint8Array(32).fill(23))] : [])
+                ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22)), encodeBase58(new Uint8Array(32).fill(23))] : []),
+                ...(includeTopLevelComputeBudget ? ["ComputeBudget111111111111111111111111111111"] : [])
               ]
             },
             innerInstructions: [
-              { index: 0, instructions: innerStackHeights.map((stackHeight, index) => ({
+              { index: includeTopLevelComputeBudget ? 1 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
                 accounts: innerAccountIndexesOverride ?? [0],
                 data: innerDataOverride ?? makeFinalizedJupiterRouteData(),
@@ -1751,6 +1758,22 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.cpiTrace.outerInstructions[0].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
   assert.deepEqual(proof.cpiTrace.outerInstructions[0].accountPubkeys, [BOT_WALLET]);
   assert.equal(proof.cpiTrace.outerInstructions[0].dataBase58, makeFinalizedJupiterRouteData());
+  includeTopLevelComputeBudget = true;
+  const computeBudgetTransactionProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(computeBudgetTransactionProof.cpiTrace.computeBudgetObservations, [{
+    scope: "outer", outerInstructionIndex: 0,
+    programId: "ComputeBudget111111111111111111111111111111",
+    instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000",
+    duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true
+  }]);
+  assert.equal(computeBudgetTransactionProof.cpiTrace.computeBudgetObservationsComplete, false);
+  assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, false);
+  assert.equal(computeBudgetTransactionProof.priorityFeeLamports, null);
+  assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false);
+  includeTopLevelComputeBudget = false;
   assert.equal(proof.cpiTrace.innerInstructions.length, 2);
   assert.equal(proof.cpiTrace.innerInstructions[0].programId, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
   assert.equal(proof.cpiTrace.innerInstructions[0].parentProgramId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
