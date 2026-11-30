@@ -261,6 +261,20 @@ test("pins upgrade authority policy and expected deployment slot", async () => {
   /does not match the pinned evidence/);
 });
 
+test("rejects a redirected ProgramData RPC response even when the injected fetch resolves it", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    return Object.assign(Response.json({ jsonrpc: "2.0", id: 1, result: fixture() }), {
+      redirected: true
+    });
+  };
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID
+  }, fetchImpl), /redirected response/);
+  assert.equal(calls, 1);
+});
+
 test("rejects redirects for finalized ProgramData RPC requests", async () => {
   let called = false;
   const fetchImpl = async (_url, options) => {
