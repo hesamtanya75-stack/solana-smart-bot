@@ -1550,7 +1550,7 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
   return allKeys;
 }
 
-function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, tokenProgramId, expectedMint) {
+function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, tokenProgramId, expectedMint, expectedDecimals) {
   const collect = (entries, accountIndex) => {
     if (!Array.isArray(entries)) return [];
     return entries.filter(entry => entry && entry.accountIndex === accountIndex).map(entry => Object.freeze({
@@ -1571,7 +1571,8 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
       isCanonicalPublicKey(pre.mint) && pre.mint === post.mint &&
       pre.programId === tokenProgramId && post.programId === tokenProgramId &&
       isU64DecimalString(pre.amount, true) && isU64DecimalString(post.amount, true) &&
-      Number.isInteger(pre.decimals) && pre.decimals === post.decimals;
+      Number.isInteger(pre.decimals) && pre.decimals === post.decimals &&
+      (!Number.isInteger(expectedDecimals) || pre.decimals === expectedDecimals);
     return Object.freeze({
       position,
       pubkey: accountKeys[accountIndex],
@@ -1579,6 +1580,7 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
       preTokenBalances: Object.freeze(preTokenBalances),
       postTokenBalances: Object.freeze(postTokenBalances),
       mintMatchesInstruction: expectedMint ? Boolean(pre && post && pre.mint === expectedMint && post.mint === expectedMint) : null,
+      ...(Number.isInteger(expectedDecimals) ? { decimalsMatchInstruction: Boolean(pre && post && pre.decimals === expectedDecimals && post.decimals === expectedDecimals) } : {}),
       balanceDeltaRaw: validPair ? (BigInt(post.amount) - BigInt(pre.amount)).toString() : null,
       balanceDeltaAvailable: Boolean(validPair)
     });
@@ -1606,7 +1608,7 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 10 && data[0] === 12) {
-    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1]), semanticVerification: false });
+    return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1], data[9]), semanticVerification: false });
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
