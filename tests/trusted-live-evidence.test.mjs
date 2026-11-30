@@ -1257,12 +1257,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let malformedSignerHeader = false;
   let omitFinalizedSignerHeader = false;
   let finalizedSignerHeaderOverride = null;
+  let signatureStatusSlotOverride = 123;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
     if (method === "getTransaction") transactionRequestConfig = params[1];
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", ...(signatureStatusSlotOverride === null ? {} : { slot: signatureStatusSlotOverride }) }] }
       : {
           slot: 123,
           transaction: {
@@ -1354,6 +1355,23 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.verified, true);
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
+  signatureStatusSlotOverride = null;
+  await assert.rejects(
+    verifyFinalizedJupiterSettlement({
+      signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+      inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl),
+    /signature status slot is missing or does not match/
+  );
+  signatureStatusSlotOverride = 124;
+  await assert.rejects(
+    verifyFinalizedJupiterSettlement({
+      signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+      inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl),
+    /signature status slot is missing or does not match/
+  );
+  signatureStatusSlotOverride = 123;
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
   assert.deepEqual(proof.cpiTrace.programInvocations, [
     {
