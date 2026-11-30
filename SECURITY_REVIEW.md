@@ -772,3 +772,10 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - A regression test supplies a redirected response object and confirms the provider payload is rejected before JSON parsing.
 - This is defense in depth for injected/custom fetch implementations; it does not replace provider authentication or independent data verification.
 - Exact-head test execution remains unverified.
+
+## Program / ProgramData snapshot-slot consistency — 2026-11-30
+
+- Upgradeable-BPF observation reads the Program account and its derived ProgramData account in separate finalized RPC calls. The verifier now requires both response context slots to match exactly.
+- A newer or older ProgramData context is rejected, preventing a program upgrade between reads from producing a mixed-version observation.
+- This is a consistency guard on one RPC provider, not independent provider authentication or binary approval. Observations remain explicitly unreviewed and unapproved.
+- Exact-head test execution remains unverified.
