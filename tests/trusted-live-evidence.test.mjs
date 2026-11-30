@@ -939,14 +939,48 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
       /Jupiter build routePlan\[0\] is malformed/
     );
+    jupiterResponseOverride = {
+      inputMint: mint,
+      outputMint: "So11111111111111111111111111111111111111112",
+      inAmount: "3",
+      outAmount: "1000000",
+      otherAmountThreshold: "990000",
+      slippageBps: 50,
+      swapMode: "ExactIn",
+      routePlan: [{
+        swapInfo: {
+          ammKey: publicKey(222), label: "test-amm",
+          inputMint: mint,
+          outputMint: "So11111111111111111111111111111111111111112",
+          inAmount: "3", outAmount: "1000000"
+        },
+        percent: 100, bps: 10000
+      }],
+      computeBudgetInstructions: [],
+      setupInstructions: [],
+      swapInstruction: {
+        programId: "11111111111111111111111111111111",
+        accounts: [], data: "AQID"
+      },
+      cleanupInstruction: null,
+      otherInstructions: [],
+      tipInstruction: null,
+      addressesByLookupTableAddress: {},
+      transactionVersion: 0,
+      blockhashWithMetadata: { blockhash: Array(32).fill(1), lastValidBlockHeight: 100 }
+    };
+    await assert.rejects(
+      fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+      /unsupported router program/
+    );
   } finally {
     Date.now = originalNow;
   }
   assert.equal(risk.fetchedAt, 1000);
   assert.ok(clock > risk.fetchedAt);
-  // Three full evidence fetches run: one valid build envelope and two malformed build regressions.
+  // Four full evidence fetches run: one valid build envelope and three malformed build regressions.
   // Each must still page both holder-census pages completely.
-  assert.equal(holderPages, 6);
+  assert.equal(holderPages, 8);
   assert.equal(risk.holderSampleOnly, false);
   assert.equal(risk.holderAccountCount, 101);
   assert.equal(risk.holderOwnerCount, 2);
