@@ -1943,6 +1943,29 @@ test("settlement proof rejects a finalized status slot that differs from transac
   }, fetchImpl), /status slot does not match the fetched transaction slot/);
 });
 
+test("settlement proof rejects malformed finalized status slots before fetching transaction", async () => {
+  const signature = encodeBase58(new Uint8Array(64).fill(14));
+  for (const slot of [0, -1, 1.5, "131"]) {
+    let transactionRequested = false;
+    const fetchImpl = async (_url, options) => {
+      const { method } = JSON.parse(options.body);
+      if (method === "getTransaction") transactionRequested = true;
+      const result = method === "getSignatureStatuses"
+        ? { value: [{ err: null, confirmationStatus: "finalized", slot }] }
+        : null;
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
+    };
+    await assert.rejects(() => verifyFinalizedJupiterSettlement({
+      signature,
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      inputAmount: "10000000",
+      outputAmount: "12345"
+    }, fetchImpl), /status slot does not match the fetched transaction slot/);
+    assert.equal(transactionRequested, false);
+  }
+});
+
 test("settlement proof rejects confirmed but non-finalized signatures", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(9));
   const fetchImpl = async (_url, options) => {
