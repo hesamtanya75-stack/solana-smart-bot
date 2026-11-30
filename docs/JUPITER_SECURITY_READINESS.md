@@ -333,3 +333,12 @@ PR #109 remains Open and Draft.
 - The observation collector now independently requires the recognized System Program ID, a canonical unsigned-u64 lamport string (including zero), and a well-formed account-layout flag before retaining a decoded transfer.
 - Source and destination are emitted only when both account keys are canonical 32-byte public keys and the decoder reports the minimum two-account layout. Malformed recognized transfer evidence rejects; insufficient account layouts remain visible with null endpoints.
 - Regression tests now cover malformed amount/program binding in addition to outer/CPI inventory and incomplete account layouts. The collector remains an observation-only helper and does not mark the overall transfer inventory complete.
+
+
+### Compute Budget observation inventory — 2026-12-01
+
+- Finalized outer and CPI instruction evidence now includes recognized Compute Budget settings: `SetComputeUnitLimit`, `SetComputeUnitPrice`, `SetLoadedAccountsDataSizeLimit`, and `RequestHeapFrame`.
+- The inventory preserves each instruction's scope/index and raw parameter value. It is explicitly `recognized-compute-budget-instructions-only`, with `computeBudgetObservationsComplete: false`.
+- Duplicate instruction precedence, effective runtime settings, transaction-level config reconciliation, prioritization-fee rounding, and fee-payer settlement are not resolved by this observation layer. In particular, the presence of a micro-lamports-per-CU price is not itself a verified priority-fee amount.
+- No priority fee, all-in cost, or spend limit is calculated or approved. Existing native-cost reconciliation flags and coordinator fail-closed gates remain unchanged.
+- Regression tests cover all four decoded instruction variants, outer/CPI scoping, zero price preservation, malformed values, and wrong-program binding. Tests have not been run on this commit until exact-head CI reports results.
