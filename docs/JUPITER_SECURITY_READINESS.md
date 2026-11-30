@@ -289,3 +289,13 @@ PR #109 remains Open and Draft.
 - **Finalized signature-status binding:** `verifyFinalizedJupiterSettlement()` now requires `getSignatureStatuses` to return a positive safe-integer `slot` exactly matching `getTransaction.slot`. Missing or mismatched status slots reject settlement evidence.
 - These changes add input/evidence-integrity checks only. They do not establish DEX binary identity, CPI authority, semantic instruction/value-flow verification, priority-fee/rent/tip classification, or all-in native-cost reconciliation. `APPROVED_CPI_PROGRAM_REGISTRY` remains empty; `cpiVerification`, `semanticInstructionVerification`, `nativeCostReconciliationComplete`, and `allInCostsVerified` remain false. Reservations, signing, submission, and Mainnet activation remain blocked.
 - Exact reviewed PR head at this note: `2d95dddf325ddb730adbeaf9a91fedae62660798`. Exact-head GitHub Actions workflow-runs and combined-status queries returned no results; no tests are claimed as passing for this head. PR #109 remains Open and Draft. No merge, deployment, signing, transaction submission, or live-state mutation was performed.
+
+## PR #109 follow-up — ProgramData payload hash and CPI registry boundary — 2026-12-01
+
+- Reviewed source branch: `security/jupiter-build-route-probe`; latest reviewed source SHA: `4653e7a6d6973336cee9e863d90e3791890fe15a`.
+- The ProgramData observers expose `programDataPayloadSha256`: SHA-256 over the complete post-metadata ProgramData payload, including trailing account-capacity padding. This value is **not** an ELF-only digest, reproducible-build identity, or binary approval.
+- The CPI registry's `deployedBinarySha256` field remains a distinct requirement for an independently extracted/reviewed deployed ELF digest. Never copy `programDataPayloadSha256` into that field or treat the two values as interchangeable. The registry remains empty and its evaluators always return `approved: false`, `cpiVerification: false`, and `semanticInstructionVerification: false`.
+- The ZIP-215 curve check for ProgramData PDA derivation now reuses the Solana-compatible implementation already used by the Raydium PDA code. Regression coverage includes the sign-bit-set encoding for the zero x-coordinate.
+- The ProgramData binary-observation regression tests now assert the payload-hash field and include trailing padding in the expected digest. No local or remote test execution is claimed for this source SHA.
+- Exact-head PR workflow-runs query returned 0 runs. The only combined status is the Deno Deploy billing-suspension failure; it is not Node test, Worker build, or Devnet validation.
+- PR #109 remains Open and Draft. No merge, production deployment, Mainnet trading/signing/submission, or Cloudflare/live-state mutation was performed.
