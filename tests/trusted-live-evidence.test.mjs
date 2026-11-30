@@ -1131,6 +1131,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let checkedInstructionDecimalsMismatch = false;
   let malformedSignerHeader = false;
   let omitFinalizedSignerHeader = false;
+  let finalizedSignerHeaderOverride = null;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1143,7 +1144,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             signatures: [signature],
             message: {
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-              ...(omitFinalizedSignerHeader ? {} : { header: { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 } }),
+              ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 } }),
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
@@ -1352,6 +1353,20 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     /signer header is inconsistent/
   );
   malformedSignerHeader = false;
+  for (const invalidHeader of [
+    { numRequiredSignatures: 1, numReadonlySignedAccounts: 2, numReadonlyUnsignedAccounts: 0 },
+    { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 2 }
+  ]) {
+    finalizedSignerHeaderOverride = invalidHeader;
+    await assert.rejects(
+      verifyFinalizedJupiterSettlement({
+        signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+        inputAmount: "10000000", outputAmount: "12345"
+      }, fetchImpl),
+      /signer header is inconsistent/
+    );
+  }
+  finalizedSignerHeaderOverride = null;
   omitFinalizedSignerHeader = true;
   const missingSignerHeaderProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
