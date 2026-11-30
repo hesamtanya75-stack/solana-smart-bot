@@ -40,6 +40,17 @@ function deriveProgramDataAddress(programId) {
   throw new Error("unable to derive ProgramData PDA in test fixture");
 }
 
+test("matches independently checked upgradeable ProgramData PDA vectors", () => {
+  assert.equal(
+    deriveProgramDataAddress("11111111111111111111111111111111"),
+    "5ReXsszTZPmCZuH7wHPoEkxqRq3Bb1xWWcim13zDH6LX"
+  );
+  assert.equal(
+    deriveProgramDataAddress("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"),
+    "3gvYRKWyXRR9xKWe1ZjPhLY5ZJRN7KDB4rFZFGoJfFk2"
+  );
+});
+
 function programAccount(programDataAddress, overrides = {}) {
   const data = Buffer.alloc(36);
   data.writeUInt32LE(2, 0);
