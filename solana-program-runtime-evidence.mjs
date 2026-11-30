@@ -6,6 +6,7 @@ const NON_UPGRADEABLE_BPF_LOADER_IDS = new Set([
 ]);
 const MAX_PROGRAM_ACCOUNT_BYTES = 16 * 1024 * 1024;
 const MAX_PROGRAM_DATA_BYTES = 64 * 1024 * 1024;
+const PROGRAMDATA_METADATA_LENGTH = 45;
 
 function isCanonicalPublicKey(value) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
@@ -134,7 +135,7 @@ export async function fetchFinalizedExecutableProgramEvidence(
   const records = [];
   const programDataAddresses = [];
   let programDataSnapshotSlot = null;
-  for (let i = 0; i < programIds.length; i++) {
+  for (let i = 0; i < requestedProgramIds.length; i++) {
     const account = programSnapshot.value[i];
     if (!account || typeof account !== "object" || Array.isArray(account) ||
         typeof account.owner !== "string") {
@@ -182,18 +183,17 @@ export async function fetchFinalizedExecutableProgramEvidence(
       if (!record.programDataAddress) continue;
       const account = dataSnapshot.value[dataIndex++];
       const bytes = validateAccount(account, UPGRADEABLE_BPF_LOADER_ID, "ProgramData", MAX_PROGRAM_DATA_BYTES);
-      if (bytes.length < 14 || readU32LE(bytes, 0) !== 3) {
+      if (bytes.length < PROGRAMDATA_METADATA_LENGTH || readU32LE(bytes, 0) !== 3) {
         throw new Error("Upgradeable ProgramData state header is invalid");
       }
       const deploymentSlot = readU64LE(bytes, 4);
       const authorityOption = bytes[12];
       let upgradeAuthority = null;
-      let binaryOffset = 13;
+      const binaryOffset = PROGRAMDATA_METADATA_LENGTH;
       if (authorityOption === 1) {
         if (bytes.length < 46) throw new Error("ProgramData upgrade authority header is truncated");
         upgradeAuthority = encodeBase58(bytes.slice(13, 45));
         if (!isCanonicalPublicKey(upgradeAuthority)) throw new Error("ProgramData upgrade authority is invalid");
-        binaryOffset = 45;
       } else if (authorityOption !== 0) {
         throw new Error("ProgramData upgrade authority option tag is invalid");
       }
