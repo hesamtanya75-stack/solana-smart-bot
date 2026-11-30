@@ -799,7 +799,6 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
             inAmount: amount,
             outAmount: "1000000"
           },
-          percent: 100,
           bps: 10000
         }],
         computeBudgetInstructions: [],
@@ -878,7 +877,6 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
           inAmount: "3",
           outAmount: "1000000"
         },
-        percent: 100,
         bps: 10000
       }],
       computeBudgetInstructions: [],
@@ -2536,7 +2534,6 @@ test("Jupiter /build ammKey metadata never establishes DEX identity or semantic 
   const ammKey = "So11111111111111111111111111111111111111112";
   const parsed = validateJupiterBuildResponse(validBuildResponse({
     routePlan: [{
-      percent: 100,
       bps: 10000,
       swapInfo: {
         ...validBuildResponse().routePlan[0].swapInfo,
@@ -2876,7 +2873,6 @@ test("production trusted evidence integration never claims semantic trust or all
             inAmount: params.get("amount"),
             outAmount: "1000000"
           },
-          percent: 100,
           bps: 10000
         }],
         computeBudgetInstructions: [],
