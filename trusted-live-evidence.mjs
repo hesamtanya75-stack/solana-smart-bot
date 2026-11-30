@@ -138,7 +138,6 @@ export function validateJupiterBuildResponse(build, expected = {}) {
       !isU64DecimalString(build.otherAmountThreshold, true) ||
       BigInt(build.otherAmountThreshold) > BigInt(build.outAmount) ||
       !Number.isInteger(build.slippageBps) || build.slippageBps < 0 || build.slippageBps > 10000 ||
-      (expected.slippageBps != null && build.slippageBps !== expected.slippageBps) ||
       !Number.isInteger(build.transactionVersion) ||
       (build.transactionVersion !== 0 && build.transactionVersion !== 1) ||
       !Array.isArray(build.routePlan) || build.routePlan.length === 0 || build.routePlan.length > 64 ||
@@ -157,6 +156,9 @@ export function validateJupiterBuildResponse(build, expected = {}) {
       !Number.isSafeInteger(build.blockhashWithMetadata.lastValidBlockHeight) ||
       build.blockhashWithMetadata.lastValidBlockHeight <= 0) {
     throw new Error("Jupiter build response envelope is incomplete or inconsistent");
+  }
+  if (expected.slippageBps != null && build.slippageBps !== expected.slippageBps) {
+    throw new Error("Jupiter build slippage does not match the requested value");
   }
   const version = String(build.transactionVersion);
   if (expected.transactionVersion != null &&
