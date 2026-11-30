@@ -135,7 +135,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
       !isU64DecimalString(build.otherAmountThreshold, true) ||
       !Number.isInteger(build.slippageBps) || build.slippageBps < 0 || build.slippageBps > 10000 ||
       !Array.isArray(build.routePlan) || build.routePlan.length === 0 || build.routePlan.length > 64 ||
-      !["ExactIn", "ExactOut"].includes(build.swapMode) ||
+      build.swapMode !== "ExactIn" ||
       !Array.isArray(build.computeBudgetInstructions) || build.computeBudgetInstructions.length > 64 ||
       !Array.isArray(build.setupInstructions) || build.setupInstructions.length > 64 ||
       !Array.isArray(build.otherInstructions) || build.otherInstructions.length > 64 ||
