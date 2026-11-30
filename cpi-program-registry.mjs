@@ -279,7 +279,7 @@ export function evaluateCpiProgramRegistrySet(entries) {
     if (!Number.isSafeInteger(length) || length < 1 || length > 256 ||
         keys.length !== length + 1 ||
         keys.some(key => key !== "length" &&
-          (typeof key !== "string" || !/^(?:0|[1-9]\\d*)$/.test(key) ||
+          (typeof key !== "string" || !/^(?:0|[1-9]\d*)$/.test(key) ||
            Number(key) >= length))) {
       return rejected(["registry set must be a dense array of 1-256 entries"]);
     }
