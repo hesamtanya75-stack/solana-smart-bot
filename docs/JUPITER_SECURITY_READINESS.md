@@ -326,3 +326,10 @@ PR #109 remains Open and Draft.
 - This is an observation aid only. It does not calculate priority fees, rent, tips, total fees, or all-in cost; it does not set `nativeCostReconciliationComplete` or `allInCostsVerified` true, does not alter coordinator gates, and does not enable reservation, signing, submission, or trading.
 - Added regression coverage for outer and CPI transfer rows, insufficient account layouts, ignored unrecognized instructions, frozen output, and invalid inputs. Tests have not yet been executed for the new head; exact-head CI is required.
 - PR #109 remains Open and Draft. No merge, deployment, funded Devnet activity, Mainnet activation, or Cloudflare/live-state mutation was performed.
+
+
+### Native transfer observation input hardening — 2026-12-01
+
+- The observation collector now independently requires the recognized System Program ID, a canonical unsigned-u64 lamport string (including zero), and a well-formed account-layout flag before retaining a decoded transfer.
+- Source and destination are emitted only when both account keys are canonical 32-byte public keys and the decoder reports the minimum two-account layout. Malformed recognized transfer evidence rejects; insufficient account layouts remain visible with null endpoints.
+- Regression tests now cover malformed amount/program binding in addition to outer/CPI inventory and incomplete account layouts. The collector remains an observation-only helper and does not mark the overall transfer inventory complete.
