@@ -25,7 +25,7 @@ function account(owner, bytes, executable) {
 
 test("finalized program evidence hashes upgradeable ProgramData and reports authority without approval", async () => {
   const programBytes = [...u32(2), ...new Uint8Array(32).fill(1)];
-  const dataBytes = [...u32(3), ...u64(10), 0, ...new Uint8Array([9, 8, 7])];
+  const dataBytes = [...u32(3), ...u64(10), 0, ...new Uint8Array(32).fill(0xa5), ...new Uint8Array([9, 8, 7])];
   const calls = [];
   const result = await fetchFinalizedExecutableProgramEvidence([PROGRAM], async (method, params) => {
     calls.push({ method, params });
@@ -38,7 +38,9 @@ test("finalized program evidence hashes upgradeable ProgramData and reports auth
   assert.equal(result.status, "finalized-executable-program-bytes-hashed-unverified");
   assert.equal(result.programs[0].deploymentSlot, 10);
   assert.equal(result.programs[0].upgradeAuthority, null);
-  assert.match(result.programs[0].deployedBinarySha256, /^[a-f0-9]{64}$/);
+  const expectedDigest = new Uint8Array(await webcrypto.subtle.digest("SHA-256", new Uint8Array([9, 8, 7])));
+  const expectedHex = Array.from(expectedDigest, byte => byte.toString(16).padStart(2, "0")).join("");
+  assert.equal(result.programs[0].deployedBinarySha256, expectedHex, "immutable ProgramData binary begins after the fixed 45-byte metadata prefix");
   assert.equal(result.rpcProvenanceAuthenticated, false);
   assert.equal(result.approved, false);
   assert.equal(result.cpiVerification, false);
@@ -141,4 +143,21 @@ test("rejects decorated and custom-prototype program ID arrays", async () => {
     () => fetchFinalizedExecutableProgramEvidence(custom, async () => ({}), { cryptoImpl: webcrypto }),
     /plain dense array/
   );
+});
+
+
+test("uses the snapshotted program ID list if the caller mutates its array during RPC", async () => {
+  const programIds = [PROGRAM];
+  let calls = 0;
+  const result = await fetchFinalizedExecutableProgramEvidence(programIds, async () => {
+    calls++;
+    programIds.length = 0;
+    return {
+      context: { slot: 42 },
+      value: [account(LEGACY_LOADER, [1, 2, 3, 4], true)]
+    };
+  }, { cryptoImpl: webcrypto });
+  assert.equal(calls, 1);
+  assert.equal(result.programs.length, 1);
+  assert.equal(result.programs[0].programId, PROGRAM);
 });
