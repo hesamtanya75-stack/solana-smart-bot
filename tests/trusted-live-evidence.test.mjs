@@ -1139,7 +1139,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
-                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3] : [0, 1]
+                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : [0, 1]
               }],
               instructions: [
                 { programIdIndex: malformedOuterInstruction ? 99 : 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
@@ -1155,14 +1155,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           meta: {
             err: null,
             fee: feeOverride ?? 5000,
-            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]),
-            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]),
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]),
             loadedAddresses: {
               writable: [],
               readonly: [
                 "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                checkedTransferFixture ? "So11111111111111111111111111111111111111112" : encodeBase58(new Uint8Array(32).fill(20)),
-                ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22))] : [])
+                checkedTransferFixture ? outputMint : encodeBase58(new Uint8Array(32).fill(20)),
+                ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22)), encodeBase58(new Uint8Array(32).fill(23))] : [])
               ]
             },
             innerInstructions: [
@@ -1180,18 +1180,20 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ? right.index - left.index
               : left.index - right.index),
             preTokenBalances: checkedTransferFixture ? [
-              { accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-              { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXWcuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 5, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
+              { accountIndex: 2, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 6 } },
+              { accountIndex: 4, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } },
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ] : [{
               accountIndex: 2,
               mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
             postTokenBalances: checkedTransferFixture ? [
-              { accountIndex: 2, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 9 } },
-              { accountIndex: 5, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
+              { accountIndex: 2, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } },
+              { accountIndex: 4, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 6 } },
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ] : [
               {
                 accountIndex: 2,
@@ -1301,7 +1303,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   // balance/mint observation only; it does not prove authority or semantics.
   checkedTransferFixture = true;
   innerAccountIndexesOverride = [2, 3, 4, 0];
-  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x39, 0x30, 0, 0, 0, 0, 0, 0, 9]));
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x80, 0x96, 0x98, 0, 0, 0, 0, 0, 6]));
   const validCheckedTransferProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
@@ -1309,7 +1311,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const checkedTransfer = validCheckedTransferProof.cpiTrace.innerInstructions[0].decoded;
   assert.equal(checkedTransfer.instruction, "TransferChecked");
   assert.equal(checkedTransfer.amountRaw, "12345");
-  assert.equal(checkedTransfer.decimals, 9);
+  assert.equal(checkedTransfer.decimals, 6);
   assert.deepEqual(checkedTransfer.accountLayout, {
     observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true
   });
@@ -1320,7 +1322,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     balanceDeltaAvailable: row.balanceDeltaAvailable
   })), [
     { accountIndex: 2, mintMatchesInstruction: true, balanceDeltaRaw: "-10000000", balanceDeltaAvailable: true },
-    { accountIndex: 4, mintMatchesInstruction: true, balanceDeltaRaw: "12345", balanceDeltaAvailable: true }
+    { accountIndex: 4, mintMatchesInstruction: true, balanceDeltaRaw: "10000000", balanceDeltaAvailable: true }
   ]);
   assert.equal(validCheckedTransferProof.verified, true);
   assert.equal(checkedTransfer.semanticVerification, false);
