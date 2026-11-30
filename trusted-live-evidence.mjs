@@ -1697,6 +1697,15 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     unclassifiedInvokedProgramIds: Object.freeze(
       [...programIds].filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId)).sort()
     ),
+    // A direct child of the Jupiter router is a more useful DEX-review lead
+    // than an arbitrary nested CPI. It remains an untrusted candidate only.
+    unclassifiedJupiterChildProgramIds: Object.freeze(
+      [...new Set(programInvocations
+        .filter(invocation => invocation.parentProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4")
+        .map(invocation => invocation.programId))]
+        .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
+        .sort()
+    ),
     jupiterRouteGroupCount,
     cpiProgramIdsVerified: false,
     dexProgramIdentityVerified: false,
