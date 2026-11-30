@@ -1840,6 +1840,19 @@ export async function verifyFinalizedJupiterSettlement({
   const baseFeeLamports = BigInt(meta.fee);
   const feePayerDeltaExcludingBaseFeeLamports =
     feePayerNativeDeltaLamports + baseFeeLamports;
+  // Preserve every resolved account's exact native-balance movement for
+  // independent review. This is observation only: without verified account
+  // ownership and instruction/value-flow semantics it cannot classify costs.
+  const nativeBalanceDeltas = Object.freeze(keyStrings.map((pubkey, accountIndex) =>
+    Object.freeze({
+      accountIndex,
+      pubkey,
+      preBalanceLamports: String(meta.preBalances[accountIndex]),
+      postBalanceLamports: String(meta.postBalances[accountIndex]),
+      deltaLamports: (BigInt(meta.postBalances[accountIndex]) -
+        BigInt(meta.preBalances[accountIndex])).toString()
+    })
+  ));
 
   return Object.freeze({
     verified: true,
@@ -1854,6 +1867,8 @@ export async function verifyFinalizedJupiterSettlement({
     baseFeeLamports: baseFeeLamports.toString(),
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
     feePayerDeltaExcludingBaseFeeLamports: feePayerDeltaExcludingBaseFeeLamports.toString(),
+    nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
+    nativeBalanceDeltas,
     nativeCostReconciliationComplete: false,
     allInCostsVerified: false,
     cpiTrace,
