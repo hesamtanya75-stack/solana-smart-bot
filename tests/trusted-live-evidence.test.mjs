@@ -3105,11 +3105,13 @@ test("finalized BPF binary observation hashes bytes but never approves binary or
   const programState = Buffer.alloc(36);
   programState.writeUInt32LE(2, 0);
   Buffer.from(decodeBase58(programDataAddress)).copy(programState, 4);
-  const programDataState = Buffer.alloc(45 + binary.length);
+  const programDataPadding = Buffer.alloc(4);
+  const programDataState = Buffer.alloc(45 + binary.length + programDataPadding.length);
   programDataState.writeUInt32LE(3, 0);
   programDataState.writeBigUInt64LE(80n, 4);
   programDataState[12] = 0; // immutable upgrade authority
   binary.copy(programDataState, 45);
+  programDataPadding.copy(programDataState, 45 + binary.length);
 
   let requestCount = 0;
   const observed = await inspectFinalizedBpfProgramBinaryIdentities([programId], async (url, options) => {
@@ -3130,14 +3132,14 @@ test("finalized BPF binary observation hashes bytes but never approves binary or
     } });
   });
 
-  const expectedHash = createHash("sha256").update(binary).digest("hex");
+  const expectedHash = createHash("sha256").update(Buffer.concat([binary, programDataPadding])).digest("hex");
   assert.equal(requestCount, 2);
   assert.equal(observed.commitment, "finalized");
   assert.equal(observed.scope, "upgradeable-bpf-program-and-binary-observation-only");
   assert.equal(observed.programCount, 1);
   assert.equal(observed.observations[0].programId, programId);
   assert.equal(observed.observations[0].programDataAddress, programDataAddress);
-  assert.equal(observed.observations[0].deployedBinarySha256, expectedHash);
+  assert.equal(observed.observations[0].programDataPayloadSha256, expectedHash);
   assert.equal(observed.observations[0].status, "finalized-bpf-binary-observed-unreviewed");
   assert.equal(observed.observations[0].binaryIdentityVerified, false);
   assert.equal(observed.observations[0].approved, false);
