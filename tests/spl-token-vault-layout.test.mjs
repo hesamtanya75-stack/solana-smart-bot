@@ -222,6 +222,17 @@ test("rejects native rent reserve on non-native mints and missing or invalid WSO
 });
 
 
+test("recognizes PausableAccount as an account-side extension type", () => {
+  const result = decode(TOKEN_2022, fixture({
+    token2022: true,
+    extensionType: 27,
+    extensionValue: [1]
+  }));
+  assert.deepEqual(result.extensionTypes, [27]);
+  assert.equal(result.extensionsParsed, false);
+  assert.equal(result.approved, false);
+});
+
 test("rejects Token-2022 mint-only and unknown extension types in vault accounts", () => {
   assert.throws(() => decode(TOKEN_2022, fixture({
     token2022: true, extensionType: 1, extensionValue: [1]

@@ -133,6 +133,13 @@ test("rejects truncated Token-2022 extension padding and nonzero padding bytes",
 });
 
 
+test("rejects PausableAccount as an account-only extension in mint data", () => {
+  assert.throws(() => decodeSplTokenMintAccount({
+    accountOwnerProgramId: TOKEN_2022,
+    dataBase64: fixture({ token2022: true, extensionType: 27, extensionValue: [1] })
+  }), /not valid for Mint data/);
+});
+
 test("rejects Token-2022 account-only and unknown extension types in mint accounts", () => {
   assert.throws(() => decodeSplTokenMintAccount({
     accountOwnerProgramId: TOKEN_2022,
