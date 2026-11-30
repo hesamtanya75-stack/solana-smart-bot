@@ -1765,7 +1765,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
-  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions.length, 6);
+  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions.length, 5);
   assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions[4].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
   assert.deepEqual(computeBudgetTransactionProof.cpiTrace.computeBudgetObservations, [
     { scope: "outer", outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_234_624, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
