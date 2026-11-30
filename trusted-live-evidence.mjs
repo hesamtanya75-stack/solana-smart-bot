@@ -1193,6 +1193,7 @@ async function rpc(fetchImpl, method, params) {
   const payload = await fetchJson(fetchImpl, DEVNET_OR_MAINNET_RPC, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    redirect: "error",
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
   });
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
