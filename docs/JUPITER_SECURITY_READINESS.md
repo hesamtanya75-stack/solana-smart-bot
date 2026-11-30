@@ -361,3 +361,13 @@ PR #109 remains Open and Draft.
 - This is not proof of signer authority, source ownership, account derivation, economic payer, rent exemption, refund, or tip semantics. The inventory does not cover all System Program variants or custom-program SOL movement.
 - `seededNativeObservationsComplete` remains false. No rent totals, refund netting, fee reconciliation, or all-in cost approval are produced.
 - Regression coverage includes both wire layouts, malformed/truncated payloads, oversized seeds, outer/CPI scope, and incomplete account layouts. Exact-head CI has not yet executed these tests.
+
+
+### System Program CloseAccount observations — 2026-12-01
+
+- Added recognition of the exact four-byte little-endian System Program `CloseAccount` instruction tag (variant 9).
+- The observation inventory records outer/CPI scope and the first two account positions when the minimum account layout is present; incomplete layouts remain visible with null account keys.
+- This does not establish close authority, source account ownership, destination identity beyond the observed message position, or the amount of lamports reclaimed. A close instruction is not automatically classified as rent refund.
+- Reconciliation with finalized pre/post native balances is still required, and other close-like program instructions or custom-program account closures remain outside this narrow decoder.
+- `nativeCloseAccountObservationsComplete` remains false; no rent refund, tip, priority fee, or all-in cost is calculated or approved.
+- Regression tests cover exact tag length/value, outer/CPI positions, incomplete layouts, immutable results, and wrong-program binding. They have not been executed by exact-head CI.
