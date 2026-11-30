@@ -2404,6 +2404,12 @@ export async function verifyFinalizedJupiterSettlement({
     cpiAuthorityVerified: false,
     transactionFeeLamports: transactionFeeLamports.toString(),
     computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
+    // Consumed units are an execution result, not the requested transaction
+    // limit. This verifier does not yet bind an accepted top-level Compute
+    // Budget configuration to the finalized transaction's fee calculation.
+    computeBudgetConfigurationVerified: false,
+    priorityFeeLamports: null,
+    priorityFeeVerified: false,
     feeBreakdownVerified: false,
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
     feePayerDeltaExcludingTransactionFeeLamports: feePayerDeltaExcludingTransactionFeeLamports.toString(),
