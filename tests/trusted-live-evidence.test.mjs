@@ -111,7 +111,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     {
       outerInstructionIndex: 2,
       programId: "11111111111111111111111111111111",
-      accountPubkeys: ["source-wallet", "destination-wallet"],
+      accountPubkeys: [BOT_WALLET, encodeBase58(new Uint8Array(32).fill(61))],
       decoded: {
         decoder: "solana-system-transfer-v1",
         lamports: "2500",
@@ -121,7 +121,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     {
       outerInstructionIndex: 3,
       programId: "11111111111111111111111111111111",
-      accountPubkeys: ["source-only"],
+      accountPubkeys: [BOT_WALLET],
       decoded: {
         decoder: "solana-system-transfer-v1",
         lamports: "7",
@@ -139,7 +139,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     outerInstructionIndex: 0,
     parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
     programId: "11111111111111111111111111111111",
-    accountPubkeys: ["cpi-source", "cpi-destination"],
+    accountPubkeys: [encodeBase58(new Uint8Array(32).fill(62)), encodeBase58(new Uint8Array(32).fill(63))],
     decoded: {
       decoder: "solana-system-transfer-v1",
       lamports: "900",
@@ -151,7 +151,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     {
       scope: "outer", outerInstructionIndex: 2,
       programId: "11111111111111111111111111111111",
-      sourcePubkey: "source-wallet", destinationPubkey: "destination-wallet",
+      sourcePubkey: BOT_WALLET, destinationPubkey: encodeBase58(new Uint8Array(32).fill(61)),
       lamports: "2500",
       accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
     },
@@ -165,7 +165,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       scope: "cpi", outerInstructionIndex: 0, invocationIndex: 8,
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       programId: "11111111111111111111111111111111",
-      sourcePubkey: "cpi-source", destinationPubkey: "cpi-destination",
+      sourcePubkey: encodeBase58(new Uint8Array(32).fill(62)), destinationPubkey: encodeBase58(new Uint8Array(32).fill(63)),
       lamports: "900",
       accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
     }
@@ -173,6 +173,13 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
   assert.ok(Object.isFrozen(observed));
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedNativeTransferEvidence(null, []), /must be arrays/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    programId: "11111111111111111111111111111111",
+    decoded: {
+      decoder: "solana-system-transfer-v1", lamports: "01",
+      accountLayout: { minimumSatisfied: true }
+    }
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("v1 transaction rejects duplicate inline account addresses", () => {
