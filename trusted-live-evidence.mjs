@@ -1934,8 +1934,9 @@ export async function verifyFinalizedJupiterSettlement({
   const messageSignerEvidence = inspectFinalizedMessageSigners(
     message, keyStrings.slice(0, message.accountKeys.length), signatures, expectedOwner
   );
-  if (!messageSignerEvidence.available || !messageSignerEvidence.expectedOwnerIsSigner) {
-    throw new Error("Finalized transaction signer evidence is unavailable or does not include the expected bot wallet");
+  if (!messageSignerEvidence.available || !messageSignerEvidence.expectedOwnerIsSigner ||
+      !messageSignerEvidence.botIsSoleRequiredSigner) {
+    throw new Error("Finalized transaction signer evidence is unavailable or does not identify the bot as the sole required signer");
   }
   // Native balance arrays index the complete transaction key list, including ALT-loaded keys.
   if (meta.preBalances.length !== keyStrings.length || meta.postBalances.length !== keyStrings.length) {
