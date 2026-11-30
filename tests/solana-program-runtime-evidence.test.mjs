@@ -2,11 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { fetchFinalizedExecutableProgramEvidence } from "../solana-program-runtime-evidence.mjs";
+import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111";
 const LEGACY_LOADER = "BPFLoader1111111111111111111111111111111111";
 const PROGRAM = "11111111111111111111111111111111";
 const OWNER = "Vote111111111111111111111111111111111111111";
+const PROGRAMDATA_ADDRESS = (await deriveUpgradeableProgramDataAddress(PROGRAM)).address;
+
+function decodeBase58ForTest(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const character of value) number = number * 58n + BigInt(alphabet.indexOf(character));
+  const tail = [];
+  while (number > 0n) { tail.unshift(Number(number & 255n)); number >>= 8n; }
+  let zeroes = 0;
+  while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+  return Uint8Array.from([...new Array(zeroes).fill(0), ...tail]);
+}
+const PROGRAMDATA_ADDRESS_BYTES = decodeBase58ForTest(PROGRAMDATA_ADDRESS);
 
 function b64(bytes) {
   return btoa(String.fromCharCode(...bytes));
@@ -24,7 +38,7 @@ function account(owner, bytes, executable) {
 }
 
 test("finalized program evidence hashes upgradeable ProgramData and reports authority without approval", async () => {
-  const programBytes = [...u32(2), ...new Uint8Array(32).fill(1)];
+  const programBytes = [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES];
   const dataBytes = [...u32(3), ...u64(10), 0, ...new Uint8Array(32).fill(0xa5), ...new Uint8Array([9, 8, 7])];
   const calls = [];
   const result = await fetchFinalizedExecutableProgramEvidence([PROGRAM], async (method, params) => {
@@ -61,7 +75,7 @@ test("non-upgradeable loader reports observation slot without fabricating a depl
 
 test("finalized program evidence rejects writable or non-executable program accounts", async () => {
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
-    context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], false)]
+    context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES], false)]
   }), { cryptoImpl: webcrypto }), /metadata or owner is invalid/);
 });
 
@@ -70,8 +84,8 @@ test("finalized program evidence rejects malformed ProgramData state and unsuppo
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
     calls++;
     return calls === 1
-      ? { context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)] }
-      : { context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], false)] };
+      ? { context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES], true)] }
+      : { context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES], false)] };
   }, { cryptoImpl: webcrypto }), /ProgramData state header is invalid/);
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
     context: { slot: 2 }, value: [account(OWNER, [1, 2, 3], true)]
@@ -83,13 +97,13 @@ test("finalized program evidence rejects older ProgramData snapshot", async () =
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
     calls++;
     return calls === 1
-      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(1)], true)] }
+      ? { context: { slot: 12 }, value: [account(UPGRADEABLE, [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES], true)] }
       : { context: { slot: 11 }, value: [account(UPGRADEABLE, [...u32(3), ...u64(10), 0, 9], false)] };
   }, { cryptoImpl: webcrypto }), /older than/);
 });
 
 test("reports an observed upgrade authority as unpinned until an expected authority is independently supplied", async () => {
-  const programBytes = [...u32(2), ...new Uint8Array(32).fill(1)];
+  const programBytes = [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES];
   const authorityBytes = new Uint8Array(32).fill(2);
   const dataBytes = [
     ...u32(3), ...u64(10), 1, ...authorityBytes, ...new Uint8Array([4, 5, 6])
