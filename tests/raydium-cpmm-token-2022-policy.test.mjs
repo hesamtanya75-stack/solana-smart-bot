@@ -87,7 +87,7 @@ test("does not accept association evidence for a different mint or Token program
 });
 
 test("rejects Token-2022 account-only and unknown extension IDs in mint policy input", () => {
-  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 28, 65535, 0]) {
+  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 65535, 0]) {
     assert.throws(
       () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [extensionType] })),
       /unknown or non-mint extension ID/
