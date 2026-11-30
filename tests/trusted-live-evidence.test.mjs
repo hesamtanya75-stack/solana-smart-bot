@@ -1090,6 +1090,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let innerStackHeights = [2, 3];
   let omitInnerStackHeights = false;
   let addUntracedJupiterInstruction = false;
+  let addOtherInnerGroup = false;
+  let reverseInnerGroups = false;
   let malformedOuterInstruction = false;
   let nativeBalanceOverride;
   const fetchImpl = async (_url, options) => {
@@ -1112,6 +1114,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 { programIdIndex: malformedOuterInstruction ? 99 : 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
                 ...(addUntracedJupiterInstruction
                   ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
+                  : []),
+                ...(addOtherInnerGroup
+                  ? [{ programIdIndex: 2, accounts: [0], data: "11111111" }]
                   : [])
               ]
             }
@@ -1128,12 +1133,20 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 encodeBase58(new Uint8Array(32).fill(20))
               ]
             },
-            innerInstructions: [{ index: 0, instructions: innerStackHeights.map(stackHeight => ({
-              programIdIndex: 2,
-              accounts: [0],
-              data: makeFinalizedJupiterRouteData(),
-              ...(omitInnerStackHeights ? {} : { stackHeight })
-            })) }],
+            innerInstructions: [
+              { index: 0, instructions: innerStackHeights.map(stackHeight => ({
+                programIdIndex: 2,
+                accounts: [0],
+                data: makeFinalizedJupiterRouteData(),
+                ...(omitInnerStackHeights ? {} : { stackHeight })
+              })) },
+              ...(addOtherInnerGroup ? [{
+                index: 1,
+                instructions: [{ programIdIndex: 2, accounts: [0], data: "", stackHeight: 2 }]
+              }] : [])
+            ].sort((left, right) => reverseInnerGroups
+              ? right.index - left.index
+              : left.index - right.index),
             preTokenBalances: [{
               accountIndex: 2,
               mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -1186,6 +1199,25 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
   assert.equal(proof.cpiVerification, false);
   assert.equal(proof.semanticInstructionVerification, false);
+  addOtherInnerGroup = true;
+  const orderedGroupsProof = await verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(orderedGroupsProof.cpiTrace.outerInstructionIndexes, [0, 1]);
+  reverseInnerGroups = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /out-of-order instruction group/);
+  reverseInnerGroups = false;
+  addOtherInnerGroup = false;
   addUntracedJupiterInstruction = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature,
