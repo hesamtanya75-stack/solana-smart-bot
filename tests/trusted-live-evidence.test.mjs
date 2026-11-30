@@ -371,7 +371,7 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
     index: 5, outerInstructionIndex: 0, parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
     programId,
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
-  }]);
+  }], 0);
   assert.deepEqual(observed, [
     { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
     { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
@@ -396,7 +396,7 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
       decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
       microLamportsPerComputeUnit: "2000"
     } }
-  ], []);
+  ], [], 0);
   assert.equal(duplicatePrice.every(row => row.duplicateTopLevelSetting), true);
   assert.equal(duplicatePrice.every(row => !row.effectiveTransactionConfigCandidate), true,
     "duplicate top-level settings must not be selected as an effective candidate");
@@ -1594,6 +1594,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     encodeBase58(Buffer.from([1, 0, 0, 1, 0])) // RequestHeapFrame: 65,536 bytes
   ];
   let includeTopLevelComputeBudget = false;
+  let finalizedTransactionVersion = 0;
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let innerProgramAccountIndexes = [2, 2];
@@ -1627,6 +1628,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
       ? { value: [{ err: null, confirmationStatus: "finalized", ...(signatureStatusSlotOverride === null ? {} : { slot: signatureStatusSlotOverride }) }] }
       : {
           slot: 123,
+          version: finalizedTransactionVersion,
           transaction: {
             signatures: additionalRequiredSigner
               ? [signature, encodeBase58(new Uint8Array(64).fill(8))]
@@ -1777,6 +1779,20 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, false);
   assert.equal(computeBudgetTransactionProof.priorityFeeLamports, null);
   assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false);
+  finalizedTransactionVersion = 1;
+  const versionOneComputeBudgetProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetTransactionVersion, 1);
+  assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetObservations.length, 4);
+  assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetObservations.every(row =>
+    row.scope === "outer" && !row.effectiveTransactionConfigCandidate), true,
+    "v1 Compute Budget instructions are no-op observations, not effective settings");
+  assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, false);
+  assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, null,
+    "v1 direct priority fee config is not extracted from finalized RPC evidence yet");
+  finalizedTransactionVersion = 0;
   includeTopLevelComputeBudget = false;
   assert.equal(proof.cpiTrace.innerInstructions.length, 2);
   assert.equal(proof.cpiTrace.innerInstructions[0].programId, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
