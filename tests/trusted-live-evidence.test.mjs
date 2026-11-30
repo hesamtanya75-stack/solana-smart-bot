@@ -2909,6 +2909,10 @@ test("Jupiter V2 /build requires consistent percent and bps route-plan fields", 
     [
       { ...step, percent: 50, bps: 5000 },
       { ...step, percent: 40, bps: 4000 }
+    ],
+    [
+      { ...step, percent: 50, bps: 9000 },
+      { ...step, percent: 50, bps: 1000 }
     ]
   ]) {
     assert.throws(
