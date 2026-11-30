@@ -691,3 +691,16 @@ Focused source review of `security/jupiter-build-route-probe` confirms the follo
 Exact-head GitHub Actions inspection: **0 check runs, 0 pull-request workflow runs** for this SHA. The only commit status is the unrelated Deno Deploy context, failed because organization billing is suspended. That is not a CI pass and does not validate this commit.
 
 Release posture is unchanged: PR #109 stays Open and Draft; no merge, deployment, Mainnet activation, signing, submission, or Cloudflare/live-state mutation. Exact-head Node tests, Worker dry-run build, and Devnet read-only preflight must complete before CI can be claimed. This review is not an approval to populate the registry or enable trading.
+
+
+## Exact-head CI follow-up — 2026-11-30 (PR #109 head `7017a305546bf38574f8ce8c17180879724ce327`)
+
+This section supersedes the earlier statement in the preceding Exact-head Jupiter security blockers section that reported zero PR workflow runs. A later Actions page inspection found three completed pull-request workflows associated with PR #109 whose associated `pull_requests[].head.sha` is exactly `7017a305546bf38574f8ce8c17180879724ce327`. GitHub's workflow run `head_sha` is the synthetic PR merge ref, so it differs from the branch head SHA; the PR association is the evidence tying these runs to this exact head.
+
+- **Node tests:** success — [run 46428345239](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345239). The `test` job and safety/Durable Objects runtime test step completed successfully.
+- **Cloudflare Worker build validation:** success — [run 46428345356](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345356). Wrangler target verification and build without deployment passed.
+- **Devnet signed lifecycle validation workflow:** success — [run 46428345240](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345240). The `devnet-read-only` job passed unit/runtime and Devnet identity/read-only RPC checks. The `funded-devnet-lifecycle` job was skipped because explicit opt-in was not supplied; no funded signed lifecycle is claimed.
+
+These CI results do not close the security blockers above: RPC/provider provenance, independently reviewed DEX binary identity, DEX CPI privilege/semantic verification, and complete native-cost reconciliation remain unverified. The approved CPI registry remains empty and all approval/trading gates remain fail-closed.
+
+PR #109 remains Open, Draft, and unmerged. No production deployment, Mainnet activation, signing, transaction submission, or Cloudflare/live-state mutation was performed.
