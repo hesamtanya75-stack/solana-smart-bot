@@ -842,6 +842,8 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     }] });
     if (value.includes("rugcheck.xyz")) return Response.json({ score: 100 });
     if (value.includes("api.jup.ag/swap/v2/build")) {
+      assert.equal(options.redirect, "error", "Jupiter build requests must reject redirects");
+      assert.equal(options.headers["x-api-key"], "test-jupiter-api-key-123456");
       const params = new URL(value).searchParams;
       assert.equal(params.get("taker"), "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy");
       assert.equal(params.get("slippageBps"), "50");
