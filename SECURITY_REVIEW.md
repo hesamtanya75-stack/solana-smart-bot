@@ -751,3 +751,10 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - Together with the preceding mismatch test, the settlement path checks both status-slot shape and equality with the fetched transaction slot whenever the RPC supplies a slot.
 - A missing slot is still tolerated for compatibility and is not independent RPC provenance; provider authentication and finalized-state trust remain unresolved.
 - Exact-head test execution remains unverified. The CPI registry remains empty and the live execution gates remain closed.
+
+## Signature-status response shape validation — 2026-11-30
+
+- Settlement verification now requires the getSignatureStatuses result to contain exactly one array entry for the one requested signature, and that entry must be a non-array object with successful finalized status.
+- Regression cases cover object-shaped pseudo-arrays and arrays containing extra entries; both reject before getTransaction is requested.
+- This prevents malformed response envelopes from being treated as a valid signature status. It does not authenticate the RPC provider or establish independent finality.
+- Exact-head test execution remains pending; no production or Mainnet capability is enabled.
