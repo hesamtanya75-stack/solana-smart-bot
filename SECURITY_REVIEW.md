@@ -801,3 +801,13 @@ A fresh read-only check reconfirmed PR #109 is Open, Draft, unmerged, and its br
 Security invariants rechecked at this source snapshot: `APPROVED_CPI_PROGRAM_REGISTRY` is still empty; `executeLiveOrder()` still throws before signing/submission; Jupiter V2 build probing remains envelope-only; CPI and semantic instruction verification remain false. RPC/provider provenance, reviewed DEX binary identity, CPI privilege/value-flow semantics, and complete native-cost reconciliation remain blockers.
 
 No merge, production deployment, Mainnet activation, signing, transaction submission, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation was performed.
+
+## PR #109 current-head correction — 2026-11-30 (head `bcc75cfa9a6054002bd3f664a913fc8262c23036`)
+
+A fresh PR metadata inspection confirms branch `security/jupiter-build-route-probe` is Open, Draft, and unmerged, with current head `bcc75cfa9a6054002bd3f664a913fc8262c23036`. This is a documentation-only commit updating this security review. A workflow-run lookup for this exact commit returned zero pull-request workflow runs. Therefore none of the older successful workflow runs documented above validates this exact head. Node tests, Cloudflare Worker dry-run validation, and Devnet read-only validation must be triggered and inspected against a subsequent source snapshot before exact-head CI can be claimed.
+
+The reviewed source at this head retains the following fail-closed properties: `APPROVED_CPI_PROGRAM_REGISTRY` is an empty frozen array; both registry evaluators report `approved: false`, `cpiVerification: false`, and `semanticInstructionVerification: false`; Jupiter V2 build inspection reports `routeVerification: "build-envelope-only"`; trusted sell-route availability requires semantic instruction verification; and `executeLiveOrder()` throws before signing or submission. The registry Proxy snapshot regression test confirms the supported-variant property descriptor is read once and that the resulting mapping is consistent, while still leaving approval and semantic verification false.
+
+Outstanding blockers remain independent RPC/provider provenance, independently reviewed DEX binary identity, DEX CPI account-privilege and value-flow semantics, and complete native-cost reconciliation. Do not populate the approved registry from provider labels, route metadata, AMM keys, observed program IDs, or unreviewed binary hashes.
+
+PR #109 remains Open and Draft. No merge, production deployment, Mainnet activation, signing, transaction submission, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation was performed.
