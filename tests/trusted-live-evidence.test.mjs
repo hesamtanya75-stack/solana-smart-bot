@@ -1522,7 +1522,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
       signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
       inputAmount: "10000000", outputAmount: "12345"
     }, fetchImpl),
-    /signer evidence is unavailable or does not include the expected bot wallet/
+    /signer evidence is unavailable or does not identify the bot as the sole required signer/
   );
   omitFinalizedSignerHeader = false;
 
