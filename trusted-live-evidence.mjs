@@ -2139,6 +2139,12 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     .slice(0, 10).reduce((sum, amount) => sum + amount, 0n);
   const concentrationScaled = (topTenBalance * 1_000_000n) / supplyAmount;
   const top10OwnerConcentrationPct = Number(concentrationScaled) / 10_000;
+  // Alchemy getTokenAccounts pagination does not return a shared finalized
+  // context slot. A complete set of pages can therefore mix ownership/balance
+  // states from different moments; supply reconciliation alone cannot prove a
+  // coherent snapshot. Keep this gate closed until slot-pinned census evidence
+  // is available from an independently verifiable source.
+  const holderCensusSnapshotVerified = false;
   const sellRoute = await fetchTrustedSellRoute(
     mint,
     pair.priceUsd,
@@ -2152,7 +2158,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     mintAuthoritySafe: mintSafety.mintAuthoritySafe,
     freezeAuthoritySafe: mintSafety.freezeAuthoritySafe,
     token2022ExtensionsSafe: mintSafety.token2022ExtensionsSafe,
-    holderConcentrationSafe: top10OwnerConcentrationPct <= 50,
+    holderConcentrationSafe: holderCensusSnapshotVerified && top10OwnerConcentrationPct <= 50,
     // Structure alone does not verify programs, recipients, or lookup-table addresses.
     sellRouteAvailable: sellRoute.semanticInstructionVerification === true,
     marketLiquiditySafe: liquidityUsd >= 10000,
@@ -2170,6 +2176,8 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     rugScore: Number(rug.score),
     holderAccountCount: holderAccounts.length,
     holderOwnerCount: ownerBalances.size,
+    holderCensusComplete: true,
+    holderCensusSnapshotVerified,
     holderSampleOnly: false,
     top10OwnerConcentrationPct,
     sellRoute,
