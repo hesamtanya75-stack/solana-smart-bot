@@ -1489,14 +1489,17 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   );
   let instructionCount = 0;
   let jupiterRouteGroupCount = 0;
+  let previousOuterIndex = -1;
   const programInvocations = [];
   for (const group of groups) {
     if (!group || !Number.isInteger(group.index) ||
         group.index < 0 || group.index >= topLevel.length ||
+        group.index <= previousOuterIndex ||
         seenOuterIndexes.has(group.index) ||
         !Array.isArray(group.instructions) || group.instructions.length === 0) {
-      throw new Error("Finalized CPI trace contains an invalid or duplicate instruction group");
+      throw new Error("Finalized CPI trace contains an invalid, duplicate, or out-of-order instruction group");
     }
+    previousOuterIndex = group.index;
     seenOuterIndexes.add(group.index);
     const outer = topLevel[group.index];
     if (!outer || !Number.isInteger(outer.programIdIndex) ||
