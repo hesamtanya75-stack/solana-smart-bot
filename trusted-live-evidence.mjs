@@ -1598,6 +1598,42 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
   return Object.freeze({ decoder: "unrecognized", instruction: null, semanticVerification: false });
 }
 
+/**
+ * Produces an observation-only inventory of recognized System Program transfers.
+ * It deliberately does not claim completeness: other System instructions,
+ * program-specific CPI behavior, account ownership, and transfer authority
+ * still require independent semantic verification.
+ */
+export function collectObservedNativeTransferEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Native transfer observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "solana-system-transfer-v1") return;
+    const layout = item.decoded.accountLayout;
+    const completeAccountPair = layout?.minimumSatisfied === true &&
+      typeof item.accountPubkeys?.[0] === "string" &&
+      typeof item.accountPubkeys?.[1] === "string";
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? {
+        invocationIndex: item.index,
+        parentProgramId: item.parentProgramId
+      } : {}),
+      programId: item.programId,
+      sourcePubkey: completeAccountPair ? item.accountPubkeys[0] : null,
+      destinationPubkey: completeAccountPair ? item.accountPubkeys[1] : null,
+      lamports: item.decoded.lamports,
+      accountLayout: layout
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
 function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
@@ -1802,6 +1838,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
         .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
         .sort()
     ),
+    nativeTransferObservations: collectObservedNativeTransferEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    nativeTransferObservationScope: "recognized-system-transfer-instructions-only",
+    nativeTransferObservationsComplete: false,
     jupiterRouteGroupCount,
     cpiProgramIdsVerified: false,
     dexProgramIdentityVerified: false,
