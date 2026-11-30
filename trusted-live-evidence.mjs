@@ -1550,6 +1550,37 @@ function resolveFinalizedTransactionAccountKeys(meta, message) {
   return allKeys;
 }
 
+function inspectFinalizedMessageSigners(message, staticAddresses, signatures, expectedOwner) {
+  const header = message?.header;
+  if (!header || typeof header !== "object") {
+    return Object.freeze({
+      available: false,
+      requiredSignerCount: null,
+      signerPubkeys: Object.freeze([]),
+      expectedOwnerIsSigner: false,
+      botIsSoleRequiredSigner: false
+    });
+  }
+  const required = header.numRequiredSignatures;
+  const readonlySigned = header.numReadonlySignedAccounts;
+  const readonlyUnsigned = header.numReadonlyUnsignedAccounts;
+  if (!Number.isInteger(required) || required < 1 || required > staticAddresses.length ||
+      !Number.isInteger(readonlySigned) || readonlySigned < 0 || readonlySigned > required ||
+      !Number.isInteger(readonlyUnsigned) || readonlyUnsigned < 0 ||
+      readonlyUnsigned > staticAddresses.length - required ||
+      !Array.isArray(signatures) || signatures.length !== required) {
+    throw new Error("Finalized transaction signer header is inconsistent with its static keys or signatures");
+  }
+  const signerPubkeys = Object.freeze(staticAddresses.slice(0, required));
+  return Object.freeze({
+    available: true,
+    requiredSignerCount: required,
+    signerPubkeys,
+    expectedOwnerIsSigner: signerPubkeys.includes(expectedOwner),
+    botIsSoleRequiredSigner: required === 1 && signerPubkeys[0] === expectedOwner
+  });
+}
+
 function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, tokenProgramId, expectedMint, expectedDecimals) {
   const collect = (entries, accountIndex) => {
     if (!Array.isArray(entries)) return [];
@@ -1889,6 +1920,9 @@ export async function verifyFinalizedJupiterSettlement({
     throw new Error("Requested settlement signature is not the bot fee-payer signature");
   }
   const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
+  const messageSignerEvidence = inspectFinalizedMessageSigners(
+    message, keyStrings.slice(0, message.accountKeys.length), signatures, expectedOwner
+  );
   // Native balance arrays index the complete transaction key list, including ALT-loaded keys.
   if (meta.preBalances.length !== keyStrings.length || meta.postBalances.length !== keyStrings.length) {
     throw new Error("Finalized transaction native balance arrays do not match the resolved account-key layout");
@@ -1964,6 +1998,9 @@ export async function verifyFinalizedJupiterSettlement({
     outputMint,
     outputAmount,
     owner: expectedOwner,
+    messageSignerEvidence,
+    // Message signer metadata does not prove CPI token-authority authorization.
+    cpiAuthorityVerified: false,
     baseFeeLamports: baseFeeLamports.toString(),
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
     feePayerDeltaExcludingBaseFeeLamports: feePayerDeltaExcludingBaseFeeLamports.toString(),
