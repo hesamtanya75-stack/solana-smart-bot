@@ -1126,6 +1126,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let checkedTransferFixture = false;
   let wrongCheckedMintFixture = false;
   let duplicateCheckedDestinationPre = false;
+  let wrongCheckedDestinationProgram = false;
+  let checkedDestinationDecimalsMismatch = false;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1183,7 +1185,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               : left.index - right.index),
             preTokenBalances: checkedTransferFixture ? [
               { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } },
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: wrongCheckedDestinationProgram ? encodeBase58(new Uint8Array(32).fill(26)) : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } },
               ...(duplicateCheckedDestinationPre ? [{ accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } }] : []),
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ] : [{
@@ -1193,7 +1195,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             }],
             postTokenBalances: checkedTransferFixture ? [
               { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: wrongCheckedDestinationProgram ? encodeBase58(new Uint8Array(32).fill(26)) : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "10000000", decimals: checkedDestinationDecimalsMismatch ? 8 : 9 } },
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ] : [
               {
@@ -1353,6 +1355,28 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(duplicateDestinationEvidence.balanceDeltaAvailable, false);
   assert.equal(duplicateBalanceProof.cpiTrace.semanticInstructionVerification, false);
   duplicateCheckedDestinationPre = false;
+
+  wrongCheckedDestinationProgram = true;
+  const wrongProgramProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const wrongProgramDestination = wrongProgramProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
+  assert.equal(wrongProgramDestination.mintMatchesInstruction, true);
+  assert.equal(wrongProgramDestination.balanceDeltaRaw, null);
+  assert.equal(wrongProgramDestination.balanceDeltaAvailable, false);
+  wrongCheckedDestinationProgram = false;
+
+  checkedDestinationDecimalsMismatch = true;
+  const decimalsMismatchProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const decimalsMismatchDestination = decimalsMismatchProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
+  assert.equal(decimalsMismatchDestination.mintMatchesInstruction, true);
+  assert.equal(decimalsMismatchDestination.balanceDeltaRaw, null);
+  assert.equal(decimalsMismatchDestination.balanceDeltaAvailable, false);
+  checkedDestinationDecimalsMismatch = false;
 
   checkedTransferFixture = false;
   innerAccountIndexesOverride = undefined;
