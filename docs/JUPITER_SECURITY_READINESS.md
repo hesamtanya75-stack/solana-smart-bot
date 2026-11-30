@@ -316,3 +316,13 @@ PR #109 remains Open and Draft.
 - Exact-head test execution has not been performed or claimed. PR #109 remains Open and Draft; no merge, production deployment, Mainnet signing/submission, or Cloudflare/live-state mutation was performed.
 
 - The redirected-response regression mock now defines the Fetch `redirected` property with `Object.defineProperty`, avoiding assignment to the platform's getter-only Response property. This is a test-fixture correction, not a production behavior change.
+
+
+## PR #109 follow-up — observation-only native System transfer inventory — 2026-12-01
+
+- Finalized settlement CPI evidence now exposes a frozen `nativeTransferObservations` inventory for decoded System Program `Transfer` instructions found in outer instructions and observed inner CPI traces.
+- Each row retains its outer instruction index, CPI invocation/parent where applicable, source/destination account keys only when the minimum account layout is present, and the exact decoded lamport amount. A recognized transfer with insufficient account metas remains visible but has null source/destination fields.
+- The inventory is explicitly scoped to `recognized-system-transfer-instructions-only` and `nativeTransferObservationsComplete: false`. It is not a complete native outflow ledger: System Program variants other than the currently decoded transfer, unknown/custom program behavior, account ownership/authority, rent/refunds, compute-budget pricing, tips, and CPI value-flow semantics remain unresolved.
+- This is an observation aid only. It does not calculate priority fees, rent, tips, total fees, or all-in cost; it does not set `nativeCostReconciliationComplete` or `allInCostsVerified` true, does not alter coordinator gates, and does not enable reservation, signing, submission, or trading.
+- Added regression coverage for outer and CPI transfer rows, insufficient account layouts, ignored unrecognized instructions, frozen output, and invalid inputs. Tests have not yet been executed for the new head; exact-head CI is required.
+- PR #109 remains Open and Draft. No merge, deployment, funded Devnet activity, Mainnet activation, or Cloudflare/live-state mutation was performed.
