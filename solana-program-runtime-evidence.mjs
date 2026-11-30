@@ -1,3 +1,5 @@
+import { deriveUpgradeableProgramDataAddress } from "./solana-programdata-evidence.mjs";
+
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const NON_UPGRADEABLE_BPF_LOADER_IDS = new Set([
@@ -149,6 +151,10 @@ export async function fetchFinalizedExecutableProgramEvidence(
       const address = encodeBase58(programBytes.slice(4, 36));
       if (!isCanonicalPublicKey(address) || address === requestedProgramIds[i]) {
         throw new Error("Upgradeable program ProgramData address is invalid");
+      }
+      const derivedProgramData = await deriveUpgradeableProgramDataAddress(requestedProgramIds[i]);
+      if (address !== derivedProgramData.address) {
+        throw new Error("Upgradeable program does not reference its canonical ProgramData PDA");
       }
       programDataAddresses.push(address);
       records.push({ programId: requestedProgramIds[i], loaderOwner: account.owner, programDataAddress: address });
