@@ -699,6 +699,19 @@ test("SOL/USD quote is fetched and timestamped by the server", async () => {
   assert.match(quote.quoteId, /^coinbase-sol-usd-/);
 });
 
+test("trusted upstream fetches reject a response marked as redirected", async () => {
+  await assert.rejects(
+    fetchTrustedSolUsdQuote(async () => {
+      const response = Response.json({
+        data: { base: "SOL", currency: "USD", amount: "205.25" }
+      });
+      Object.defineProperty(response, "redirected", { value: true });
+      return response;
+    }),
+    /returned a redirected provider response/
+  );
+});
+
 test("trusted upstream fetches reject redirects", async () => {
   await assert.rejects(
     fetchTrustedSolUsdQuote(async (_url, options) => {
