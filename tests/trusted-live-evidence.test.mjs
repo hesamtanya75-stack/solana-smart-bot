@@ -1257,6 +1257,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let malformedSignerHeader = false;
   let omitFinalizedSignerHeader = false;
   let finalizedSignerHeaderOverride = null;
+  let additionalRequiredSigner = false;
+  const secondSigner = encodeBase58(new Uint8Array(32).fill(31));
   let signatureStatusSlotOverride = 123;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
@@ -1267,9 +1269,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
       : {
           slot: 123,
           transaction: {
-            signatures: [signature],
+            signatures: additionalRequiredSigner
+              ? [signature, encodeBase58(new Uint8Array(64).fill(8))]
+              : [signature],
             message: {
-              accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              accountKeys: additionalRequiredSigner
+                ? [BOT_WALLET, secondSigner, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]
+                : [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
               ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 } }),
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -1277,7 +1283,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : [0, 1]
               }],
               instructions: [
-                { programIdIndex: malformedOuterInstruction ? 99 : 1, accounts: [0], data: makeFinalizedJupiterRouteData() },
+                { programIdIndex: malformedOuterInstruction ? 99 : (additionalRequiredSigner ? 2 : 1), accounts: [0], data: makeFinalizedJupiterRouteData() },
                 ...(addUntracedJupiterInstruction
                   ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
                   : []),
@@ -1290,8 +1296,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
           meta: {
             err: null,
             fee: feeOverride ?? 5000,
-            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]),
-            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]),
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])),
             loadedAddresses: {
               writable: [],
               readonly: [
@@ -1320,7 +1326,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ...(duplicateCheckedDestinationPre ? [{ accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } }] : []),
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ] : [{
-              accountIndex: 2,
+              accountIndex: additionalRequiredSigner ? 3 : 2,
               mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
@@ -1330,12 +1336,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ] : [
               {
-                accountIndex: 2,
+                accountIndex: additionalRequiredSigner ? 3 : 2,
                 mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
+                accountIndex: additionalRequiredSigner ? 4 : 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
                 uiTokenAmount: { amount: "12345", decimals: 6 }
               }
             ]
@@ -1519,6 +1525,28 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     /signer evidence is unavailable or does not include the expected bot wallet/
   );
   omitFinalizedSignerHeader = false;
+
+  // The unsigned-message validator permits only the bot wallet as required signer.
+  // Settlement must enforce the same authorization boundary even if RPC reports
+  // a valid finalized transaction containing an additional required signer.
+  additionalRequiredSigner = true;
+  finalizedSignerHeaderOverride = {
+    numRequiredSignatures: 2,
+    numReadonlySignedAccounts: 0,
+    numReadonlyUnsignedAccounts: 1
+  };
+  innerProgramAccountIndexes = [3, 3];
+  await assert.rejects(
+    verifyFinalizedJupiterSettlement({
+      signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+      inputAmount: "10000000", outputAmount: "12345"
+    }, fetchImpl),
+    /bot as the sole required signer/
+  );
+  additionalRequiredSigner = false;
+  finalizedSignerHeaderOverride = null;
+  innerProgramAccountIndexes = [2, 2];
+
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
 
   checkedInstructionDecimalsMismatch = true;
