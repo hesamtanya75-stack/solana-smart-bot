@@ -158,6 +158,7 @@ function parseProgramDataAccount(account) {
 async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
   const response = await fetchImpl(rpcUrl, {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       jsonrpc: "2.0",
