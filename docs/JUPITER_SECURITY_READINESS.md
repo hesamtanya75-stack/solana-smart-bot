@@ -211,9 +211,9 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 ### Bounded finalized native-fee evidence — PR #83 follow-up
 
-- The finalized settlement verifier now exposes the exact RPC-reported base transaction fee and the signed native lamport balance delta for the pinned fee payer, using integer-safe balance inputs. It also reports the fee-payer delta after adding back the base fee; this is a diagnostic decomposition, not an attribution of rent, priority fees, tips, or swap value flows.
+- The finalized settlement verifier now exposes the exact RPC-reported transaction fee (which may include both base and prioritization components) and the signed native lamport balance delta for the pinned fee payer, using integer-safe balance inputs. It also reports the fee-payer delta after adding back the reported transaction fee; this is a diagnostic decomposition, not an attribution of rent, priority fees, tips, or swap value flows.
 - The verifier explicitly returns `nativeCostReconciliationComplete: false` and `allInCostsVerified: false`. It does not infer priority fees, rent, tips, or total native outflow from the fee-payer balance delta.
-- Regression tests assert the base fee and signed delta values and ensure the incomplete-reconciliation flags remain false. The coordinator's existing all-in cost and semantic-CPI gates remain closed; this evidence does not authorize settlement, signing, submission, or trading.
+- Regression tests assert the reported transaction fee, optional compute-unit usage, and signed delta values and ensure the incomplete-reconciliation flags remain false. The coordinator's existing all-in cost and semantic-CPI gates remain closed; this evidence does not authorize settlement, signing, submission, or trading.
 
 
 ### Explicit all-in cost attestation at settlement — PR #83 follow-up
@@ -262,7 +262,7 @@ This section supersedes stale "current integration" wording in the historical ar
 - Reviewed source SHA: `b6cfa782529d14faf76160c3bd8007356ba6fbcb`.
 - At this snapshot, `fetchTrustedSellRoute()` calls Jupiter Swap API V2 `/build` with the pinned bot wallet as taker and validates the returned build envelope. It records instruction/program observations only; it returns `semanticInstructionVerification: false`, `cpiVerification: false`, and `routeVerification: "build-envelope-only"`.
 - The separate `getJupiterOrder()` client remains in `live-trading.mjs`; its presence does not mean the sell-route risk probe still uses `/order`. The old architecture bullet saying the current integration still calls `/order` describes an earlier snapshot and is not current for the sell-route probe.
-- Finalized settlement validates the signature/finality, fee-payer identity, resolved account-key/native-balance array shape, owner-scoped token deltas, CPI trace structure, and that the reported base fee does not exceed the fee payer's pre-transaction balance. It reports the base fee and signed fee-payer native delta only.
+- Finalized settlement validates the signature/finality, fee-payer identity, resolved account-key/native-balance array shape, owner-scoped token deltas, CPI trace structure, and that the reported transaction fee does not exceed the fee payer's pre-transaction balance. It reports the total transaction fee, optional compute-unit usage, and signed fee-payer native delta only.
 - `nativeCostReconciliationComplete`, `allInCostsVerified`, `cpiVerification`, and `semanticInstructionVerification` remain `false`. Priority fees, tips, rent/refunds, all native transfers, DEX binary identity, pool/RPC provenance, and CPI account-role/value-flow semantics are not fully proven.
 - `APPROVED_CPI_PROGRAM_REGISTRY` remains empty. `executeLiveOrder()` still throws before signing or submission. Reservation and settlement gates remain fail-closed.
 - Exact-head GitHub Actions check-runs query for `b6cfa782529d14faf76160c3bd8007356ba6fbcb`: **0**. Exact-head PR workflow-runs query: **0**. The only combined commit status returned is the separate Deno Deploy billing-suspension failure; it is not a passing or failing Node/Worker/Devnet test result.
@@ -371,3 +371,12 @@ PR #109 remains Open and Draft.
 - This does not prove close-authority validity, token-account ownership, the amount of lamports reclaimed, or that the destination's net balance increase is wholly rent refund.
 - `tokenCloseObservationsComplete` remains false. Finalized native balance reconciliation is still required; no refund netting, tip, priority fee, or all-in cost is approved.
 - Regression tests cover classic SPL Token and Token-2022 observations, outer/CPI scope, incomplete account layouts, immutable results, and wrong-program binding. They have not been executed by exact-head CI.
+
+
+### Finalized transaction fee evidence clarification — 2026-12-01
+
+- Corrected terminology: Solana `getTransaction.meta.fee` is the transaction's total charged fee, not a base-fee-only field. The settlement proof now exposes it as `transactionFeeLamports`; the misleading `baseFeeLamports` output name was removed.
+- When present, `meta.computeUnitsConsumed` is validated as a non-negative safe integer and exposed as a raw observation. Missing compute-unit usage remains null; malformed values fail closed.
+- `feeBreakdownVerified` remains false. The verifier does not infer the priority-fee component from compute-unit price/limit observations, nor does it claim a base/priority split.
+- The signed fee-payer native delta remains a separate observation. Adding the total transaction fee back is only an arithmetic diagnostic and does not classify rent refunds, tips, swap transfers, or other outflows.
+- Native cost reconciliation and all-in cost verification remain false.
