@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyRaydiumCpmmToken2022TransferPath } from "../raydium-cpmm-token-2022-transfer-policy.mjs";
 
+function classify(value) {
+  return classifyRaydiumCpmmToken2022TransferPath(JSON.stringify(value));
+}
+
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
@@ -16,7 +20,7 @@ function input(overrides = {}) {
 }
 
 test("classifies a Token-2022 mint with no transfer blockers as structurally compatible only", () => {
-  const result = classifyRaydiumCpmmToken2022TransferPath(input());
+  const result = classify(input());
   assert.equal(result.status, "raydium-token-2022-transfer-path-compatible-unverified");
   assert.equal(result.transferPathStructurallyCompatible, true);
   assert.deepEqual(result.blockers, []);
@@ -27,7 +31,7 @@ test("classifies a Token-2022 mint with no transfer blockers as structurally com
 });
 
 test("recognizes TransferFeeConfig as handled by Raydium while leaving fee semantics unverified", () => {
-  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+  const result = classify(input({
     extensionTypes: [1]
   }));
   assert.equal(result.transferFeeConfigPresent, true);
@@ -38,7 +42,7 @@ test("recognizes TransferFeeConfig as handled by Raydium while leaving fee seman
 });
 
 test("fails closed for TransferHook because Raydium does not forward hook extra accounts", () => {
-  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+  const result = classify(input({
     extensionTypes: [14]
   }));
   assert.equal(result.transferHookPresent, true);
@@ -49,7 +53,7 @@ test("fails closed for TransferHook because Raydium does not forward hook extra 
 });
 
 test("fails closed for NonTransferable even if a protocol admission exception exists elsewhere", () => {
-  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+  const result = classify(input({
     extensionTypes: [9]
   }));
   assert.equal(result.nonTransferable, true);
@@ -58,21 +62,21 @@ test("fails closed for NonTransferable even if a protocol admission exception ex
 });
 
 test("requires default account state to be claimed Initialized without calling the claim verified", () => {
-  const unknown = classifyRaydiumCpmmToken2022TransferPath(input({
+  const unknown = classify(input({
     extensionTypes: [6]
   }));
   assert.deepEqual(unknown.blockers, ["default-account-state-not-proven-initialized"]);
   assert.equal(unknown.stateDependentExtensionClaimsMatchExpected, false);
   assert.equal(unknown.stateDependentExtensionsVerified, false);
 
-  const frozen = classifyRaydiumCpmmToken2022TransferPath(input({
+  const frozen = classify(input({
     extensionTypes: [6],
     defaultAccountState: "frozen"
   }));
   assert.equal(frozen.transferPathStructurallyCompatible, false);
   assert.equal(frozen.stateDependentExtensionClaimsMatchExpected, false);
 
-  const initialized = classifyRaydiumCpmmToken2022TransferPath(input({
+  const initialized = classify(input({
     extensionTypes: [6],
     defaultAccountState: "initialized"
   }));
@@ -82,21 +86,21 @@ test("requires default account state to be claimed Initialized without calling t
 });
 
 test("requires Pausable mint to be claimed unpaused without treating the claim as verified", () => {
-  const unknown = classifyRaydiumCpmmToken2022TransferPath(input({
+  const unknown = classify(input({
     extensionTypes: [26]
   }));
   assert.deepEqual(unknown.blockers, ["pausable-mint-not-proven-unpaused"]);
   assert.equal(unknown.stateDependentExtensionClaimsMatchExpected, false);
   assert.equal(unknown.stateDependentExtensionsVerified, false);
 
-  const paused = classifyRaydiumCpmmToken2022TransferPath(input({
+  const paused = classify(input({
     extensionTypes: [26],
     pausableState: "paused"
   }));
   assert.equal(paused.transferPathStructurallyCompatible, false);
   assert.equal(paused.stateDependentExtensionClaimsMatchExpected, false);
 
-  const unpaused = classifyRaydiumCpmmToken2022TransferPath(input({
+  const unpaused = classify(input({
     extensionTypes: [26],
     pausableState: "unpaused"
   }));
@@ -106,7 +110,7 @@ test("requires Pausable mint to be claimed unpaused without treating the claim a
 });
 
 test("combines independent blockers and rejects invalid extension IDs", () => {
-  const result = classifyRaydiumCpmmToken2022TransferPath(input({
+  const result = classify(input({
     extensionTypes: [6, 9, 14, 26]
   }));
   assert.deepEqual(result.blockers, [
@@ -117,11 +121,11 @@ test("combines independent blockers and rejects invalid extension IDs", () => {
   ]);
 
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [14, 14] })),
+    () => classify(input({ extensionTypes: [14, 14] })),
     /must not contain duplicates/
   );
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [2] })),
+    () => classify(input({ extensionTypes: [2] })),
     /unknown or invalid for Mint data/
   );
 });
@@ -129,7 +133,7 @@ test("combines independent blockers and rejects invalid extension IDs", () => {
 
 test("fails closed for known mint extensions without an explicitly reviewed Raydium transfer treatment", () => {
   for (const extensionType of [3, 4, 12, 16, 20, 21, 22, 23, 24]) {
-    const result = classifyRaydiumCpmmToken2022TransferPath(input({
+    const result = classify(input({
       extensionTypes: [extensionType]
     }));
     assert.equal(result.transferPathStructurallyCompatible, false, `extension ${extensionType}`);
@@ -137,13 +141,13 @@ test("fails closed for known mint extensions without an explicitly reviewed Rayd
     assert.equal(result.approved, false);
   }
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [28] })),
+    () => classify(input({ extensionTypes: [28] })),
     /unknown or invalid for Mint data/
   );
 });
 
 test("classifies classic SPL Token separately and rejects unsupported programs", () => {
-  const classic = classifyRaydiumCpmmToken2022TransferPath(input({
+  const classic = classify(input({
     tokenProgramId: TOKEN_PROGRAM_ID
   }));
   assert.equal(classic.transferPathStructurallyCompatible, true);
@@ -154,47 +158,35 @@ test("classifies classic SPL Token separately and rejects unsupported programs",
   assert.equal(classic.approved, false);
 
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({
+    () => classify(input({
       tokenProgramId: "11111111111111111111111111111111"
     })),
     /supported SPL Token program/
   );
 });
 
-test("rejects Proxy arrays before invoking a forged length get trap", () => {
+test("serialized JSON boundary rejects Proxy input without invoking traps", () => {
   let trapInvoked = false;
   const extensionTypes = new Proxy([14], {
-    get(target, property, receiver) {
-      trapInvoked = true;
-      if (property === "length") return 0;
-      return Reflect.get(target, property, receiver);
-    }
+    get() { trapInvoked = true; throw new Error("unexpected get trap"); },
+    ownKeys() { trapInvoked = true; throw new Error("unexpected ownKeys trap"); },
+    getOwnPropertyDescriptor() { trapInvoked = true; throw new Error("unexpected descriptor trap"); },
+    getPrototypeOf() { trapInvoked = true; throw new Error("unexpected prototype trap"); }
   });
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
-    /non-Proxy array/
+    () => classifyRaydiumCpmmToken2022TransferPath(extensionTypes),
+    /bounded serialized JSON/
   );
   assert.equal(trapInvoked, false);
 });
 
-test("rejects Proxy arrays after descriptor inspection", () => {
-  let trapInvoked = false;
-  const extensionTypes = new Proxy([14], {
-    ownKeys() {
-      trapInvoked = true;
-      return ["length"];
-    },
-    getOwnPropertyDescriptor(target, property) {
-      trapInvoked = true;
-      if (property === "length") {
-        return { value: 0, writable: true, enumerable: false, configurable: false };
-      }
-      return Reflect.getOwnPropertyDescriptor(target, property);
-    }
-  });
+test("serialized JSON boundary rejects objects and oversized input", () => {
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes })),
-    /non-Proxy array/
+    () => classifyRaydiumCpmmToken2022TransferPath({ tokenProgramId: TOKEN_2022_PROGRAM_ID }),
+    /bounded serialized JSON/
   );
-  assert.equal(trapInvoked, true);
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022TransferPath(" ".repeat(16385)),
+    /bounded serialized JSON/
+  );
 });
