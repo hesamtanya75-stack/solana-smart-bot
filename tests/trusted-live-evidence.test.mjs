@@ -1128,10 +1128,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 encodeBase58(new Uint8Array(32).fill(20))
               ]
             },
-            innerInstructions: [{ index: 0, instructions: [
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), ...(omitInnerStackHeights ? {} : { stackHeight: innerStackHeights[0] }) },
-              { programIdIndex: 2, accounts: [0], data: makeFinalizedJupiterRouteData(), ...(omitInnerStackHeights ? {} : { stackHeight: innerStackHeights[1] }) }
-            ] }],
+            innerInstructions: [{ index: 0, instructions: innerStackHeights.map(stackHeight => ({
+              programIdIndex: 2,
+              accounts: [0],
+              data: makeFinalizedJupiterRouteData(),
+              ...(omitInnerStackHeights ? {} : { stackHeight })
+            })) }],
             preTokenBalances: [{
               accountIndex: 2,
               mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -1221,6 +1223,45 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     inputAmount: "10000000",
     outputAmount: "12345"
   }, fetchImpl), /invalid invocation stack height/);
+  innerStackHeights = [2, 2];
+  const siblingProof = await verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(siblingProof.cpiTrace.programInvocations.map(invocation => ({
+    parentProgramId: invocation.parentProgramId,
+    stackHeight: invocation.stackHeight
+  })), [
+    { parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", stackHeight: 2 },
+    { parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", stackHeight: 2 }
+  ]);
+  innerStackHeights = [3, 2];
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /stack height has no observed parent invocation/);
+  innerStackHeights = [2, 3, 2];
+  const nestedSiblingProof = await verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(nestedSiblingProof.cpiTrace.programInvocations.map(invocation => ({
+    parentProgramId: invocation.parentProgramId,
+    stackHeight: invocation.stackHeight
+  })), [
+    { parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", stackHeight: 2 },
+    { parentProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", stackHeight: 3 },
+    { parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", stackHeight: 2 }
+  ]);
   innerStackHeights = [2, 3];
   omitInnerStackHeights = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
