@@ -1634,9 +1634,9 @@ function parseMintAccount(account) {
 /**
  * Risk evidence is generated from server-fetched feeds for the exact mint.
  * Holder concentration is accepted only after all paginated token accounts
- * reconcile exactly to on-chain supply. Jupiter V2 order responses are
- * inspected structurally only; semantic instruction verification is not
- * implemented, so sell-route safety remains false and reservations fail closed.
+ * reconcile exactly to on-chain supply. Jupiter V2 /build responses are
+ * inspected at the envelope level only; semantic instruction verification is
+ * not implemented, so sell-route safety remains false and reservations fail closed.
  */
 export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiKey = "", jupiterApiKey = "") {
   // Timestamp evidence before the slowest upstream request begins. Recording it
