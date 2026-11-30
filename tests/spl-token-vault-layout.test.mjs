@@ -222,6 +222,18 @@ test("rejects native rent reserve on non-native mints and missing or invalid WSO
 });
 
 
+test("recognizes TransferFeeAmount as an account-side extension without interpreting its payload", () => {
+  const result = decode(TOKEN_2022, fixture({
+    token2022: true,
+    extensionType: 2,
+    extensionValue: [1, 2, 3, 4, 5, 6, 7, 8]
+  }));
+  assert.deepEqual(result.extensionTypes, [2]);
+  assert.equal(result.extensionsParsed, false);
+  assert.equal(result.transferFeeVerified, false);
+  assert.equal(result.approved, false);
+});
+
 test("recognizes PausableAccount as an account-side extension type", () => {
   const result = decode(TOKEN_2022, fixture({
     token2022: true,
