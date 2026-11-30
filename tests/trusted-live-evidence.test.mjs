@@ -2657,6 +2657,8 @@ test("Jupiter /build validates route-plan entries and swap mode", () => {
   }
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({ swapMode: "Unknown" })),
     /response envelope/);
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({ swapMode: "ExactOut" })),
+    /response envelope/);
 });
 
 test("Jupiter /build rejects sparse route and instruction collections", () => {
