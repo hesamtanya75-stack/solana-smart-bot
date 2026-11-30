@@ -388,3 +388,11 @@ PR #109 remains Open and Draft.
 - Only recognized outer/top-level Compute Budget instructions are marked as candidates for transaction configuration. This flag is observational and does not assert runtime acceptance, uniqueness, effective-setting precedence, or a verified priority fee.
 - Duplicate top-level settings, absent settings/defaults, requested versus consumed compute units, and the exact base/priority fee decomposition remain unresolved. No fee estimate is promoted to verified cost.
 - Regression coverage now asserts that top-level observations are candidates while CPI observations are not.
+
+
+### Duplicate Compute Budget setting guard — 2026-12-01
+
+- The observation collector now counts recognized top-level settings by instruction type. If a type appears more than once, every matching row is marked `duplicateTopLevelSetting: true` and none is marked as an effective transaction-configuration candidate.
+- Unique top-level instructions remain candidates only; CPI observations are retained for audit but never candidates.
+- This is a conservative evidence filter, not a claim about runtime duplicate-instruction error handling or proof that a setting was accepted. No effective compute-unit price/limit or priority fee is derived.
+- Regression tests cover repeated `SetComputeUnitPrice` entries and ensure neither duplicate is promoted.
