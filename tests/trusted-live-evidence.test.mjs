@@ -687,8 +687,9 @@ test("compact instruction count exceeding u16 is rejected", () => {
 });
 
 test("SOL/USD quote is fetched and timestamped by the server", async () => {
-  const quote = await fetchTrustedSolUsdQuote(async (url) => {
+  const quote = await fetchTrustedSolUsdQuote(async (url, options) => {
     assert.match(String(url), /api\.coinbase\.com\/v2\/prices\/SOL-USD\/spot/);
+    assert.equal(options.redirect, "error", "trusted upstream fetches must reject redirects");
     return Response.json({ data: { base: "SOL", currency: "USD", amount: "205.25" } });
   });
   assert.equal(quote.provider, "Coinbase");
@@ -696,6 +697,16 @@ test("SOL/USD quote is fetched and timestamped by the server", async () => {
   assert.equal(quote.price, 205.25);
   assert.ok(Number.isFinite(quote.fetchedAt));
   assert.match(quote.quoteId, /^coinbase-sol-usd-/);
+});
+
+test("trusted upstream fetches reject redirects", async () => {
+  await assert.rejects(
+    fetchTrustedSolUsdQuote(async (_url, options) => {
+      assert.equal(options.redirect, "error");
+      throw new TypeError("redirect mode error");
+    }),
+    /redirect mode error/
+  );
 });
 
 test("SOL/USD quote rejects wrong pair and invalid prices", async () => {
