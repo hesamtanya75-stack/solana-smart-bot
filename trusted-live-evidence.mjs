@@ -953,6 +953,12 @@ async function fetchTrustedSellRoute(mint, priceUsd, supplyAmount, decimals, fet
     slippageBps: 50,
     transactionVersion: 0
   });
+  // This sell-route probe only supports the reviewed Jupiter V6 router path.
+  // A structurally valid envelope from a different swap program is not a
+  // trusted Jupiter route and must fail closed pending a separate review.
+  if (build.swapInstruction.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") {
+    throw new Error("Jupiter build swap instruction uses an unsupported router program");
+  }
   const instructions = [
     ...build.computeBudgetInstructions,
     ...build.setupInstructions,
