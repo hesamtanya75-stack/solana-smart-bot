@@ -185,6 +185,22 @@ test("rejects non-upgradeable or non-executable program accounts", async () => {
   }
 });
 
+test("immutable ProgramData ignores reserved authority bytes but keeps the fixed metadata offset", async () => {
+  const programId = key(14);
+  const programDataAddress = deriveProgramDataAddress(programId);
+  const binary = Buffer.from([7, 8, 9, 10]);
+  const account = programDataAccount(binary, {
+    reservedAuthorityBytes: Buffer.alloc(32, 0xa5)
+  });
+  const fetchImpl = mockRpc([programAccount(programDataAddress)], [account], {
+    requestedIds: [programId], programDataIds: [programDataAddress], dataSlot: 200
+  });
+  const result = await inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl);
+  assert.equal(result.observations[0].upgradeAuthority, null);
+  assert.equal(result.observations[0].binarySha256,
+    createHash("sha256").update(binary).digest("hex"));
+});
+
 test("rejects malformed ProgramData ownership, state, slot, and binary bounds", async () => {
   const programId = key(9);
   const programDataAddress = deriveProgramDataAddress(programId);
@@ -196,7 +212,6 @@ test("rejects malformed ProgramData ownership, state, slot, and binary bounds", 
     { ...valid, lamports: 0 },
     { ...valid, data: [Buffer.from([1, 2, 3]).toString("base64"), "base64"] },
     programDataAccount(binary, { deploymentSlot: 201 }),
-    programDataAccount(binary, { reservedAuthorityBytes: Buffer.alloc(32, 1) }),
     programDataAccount(binary, { authorityOption: 2 }),
     programDataAccount(Buffer.alloc(0))
   ];

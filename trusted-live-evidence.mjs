@@ -1379,9 +1379,8 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
       throw new Error("ProgramData metadata is shorter than the fixed 45-byte header");
     }
     if (authorityOption === 0) {
-      if (data.subarray(13, 45).some(byte => byte !== 0)) {
-        throw new Error("ProgramData immutable authority padding is nonzero");
-      }
+      // Loader-v3 ignores the reserved authority bytes when the option is None.
+      // Keep the fixed 45-byte metadata offset; do not interpret padding as ELF.
     } else if (authorityOption === 1) {
       upgradeAuthority = encodeBase58(data.slice(13, 45));
       if (!isCanonicalPublicKey(upgradeAuthority)) {
@@ -1391,7 +1390,7 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
       throw new Error("ProgramData upgrade authority option is malformed");
     }
     // Upgradeable Loader ProgramData uses a fixed 45-byte metadata region.
-    // The authority slot remains reserved and zero-filled when the option is None.
+    // Bytes [13,45) are ignored by the loader when authorityOption is None.
     binaryOffset = 45;
     if (deploymentSlot < 1n || deploymentSlot > BigInt(dataSlot) ||
         binaryOffset >= data.length) {
