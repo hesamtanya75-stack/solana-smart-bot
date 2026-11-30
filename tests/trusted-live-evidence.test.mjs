@@ -2067,6 +2067,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   // explicitly do not claim priority-fee, rent, tip, or all-in reconciliation.
   assert.equal(proof.transactionFeeLamports, "5000");
   assert.equal(proof.computeUnitsConsumed, null);
+  assert.equal(proof.computeBudgetConfigurationVerified, false);
+  assert.equal(proof.priorityFeeLamports, null);
+  assert.equal(proof.priorityFeeVerified, false);
   assert.equal(proof.feeBreakdownVerified, false);
   computeUnitsConsumedOverride = 180_000;
   const withComputeUnits = await verifyFinalizedJupiterSettlement({
@@ -2074,6 +2077,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(withComputeUnits.computeUnitsConsumed, 180_000);
+  assert.equal(withComputeUnits.computeBudgetConfigurationVerified, false);
+  assert.equal(withComputeUnits.priorityFeeLamports, null);
+  assert.equal(withComputeUnits.priorityFeeVerified, false);
   assert.equal(withComputeUnits.transactionFeeLamports, "5000");
   assert.equal(withComputeUnits.feeBreakdownVerified, false);
   computeUnitsConsumedOverride = -1;
