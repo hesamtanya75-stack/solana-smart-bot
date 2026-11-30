@@ -351,3 +351,13 @@ PR #109 remains Open and Draft.
 - Incomplete account layouts remain observable with a null new-account key. Program/account roles and economic meaning are not verified.
 - `nativeAccountCreationObservationsComplete` remains false. No rent total, refund netting, tip classification, native-cost reconciliation, or all-in cost approval is produced.
 - Regression tests cover the fixed wire layout, truncated/invalid inputs, outer/CPI scope, incomplete account layouts, and wrong-program binding. They have not been executed by GitHub Actions on the current head.
+
+
+### Seeded System Program native funding observations — 2026-12-01
+
+- Added observation-only decoding for System Program `CreateAccountWithSeed` (variant 3) and `TransferWithSeed` (variant 11), using their fixed bincode field order and exact payload lengths.
+- Seed strings are limited to 32 UTF-8 bytes and decoded with strict UTF-8 validation. Lamport values are retained as exact decimal u64 strings; the associated owner/base keys and outer/CPI account scope are preserved.
+- `CreateAccountWithSeed` rows record the created account when the minimum account layout is present. `TransferWithSeed` rows record source, base, and destination only when all three account positions are present.
+- This is not proof of signer authority, source ownership, account derivation, economic payer, rent exemption, refund, or tip semantics. The inventory does not cover all System Program variants or custom-program SOL movement.
+- `seededNativeObservationsComplete` remains false. No rent totals, refund netting, fee reconciliation, or all-in cost approval are produced.
+- Regression coverage includes both wire layouts, malformed/truncated payloads, oversized seeds, outer/CPI scope, and incomplete account layouts. Exact-head CI has not yet executed these tests.
