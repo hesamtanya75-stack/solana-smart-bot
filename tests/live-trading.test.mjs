@@ -184,6 +184,30 @@ test("eligibility gate rejects missing or invalid server-side state", () => {
   }), /liquidity/);
 });
 
+test("Jupiter build and order requests reject redirects before parsing provider data", async () => {
+  const requests = [];
+  const redirectedFetch = async (url, options) => {
+    requests.push({ url: String(url), options });
+    return { ok: true, status: 200, redirected: true };
+  };
+
+  await assert.rejects(() => getJupiterBuild({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility, fetchImpl: redirectedFetch
+  }), /redirected provider response/);
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility, fetchImpl: redirectedFetch
+  }), /redirected provider response/);
+
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.options.redirect, "error");
+    assert.equal(request.options.headers["x-api-key"], "test-only");
+    assert.match(request.url, /^https:\/\/api\.jup\.ag\/swap\/v2\/(?:build|order)\?/);
+  }
+});
+
 test("Router build retrieval is blocked while live trading is disabled", async () => {
   await assert.rejects(() => getJupiterBuild({
     env: { ...goodEnv, LIVE_TRADING_ENABLED: "false" },
