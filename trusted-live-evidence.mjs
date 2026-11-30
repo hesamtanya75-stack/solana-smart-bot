@@ -1203,6 +1203,151 @@ async function rpc(fetchImpl, method, params) {
   return payload.result;
 }
 
+const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
+const MAX_PROGRAM_BINARY_BYTES = 1024 * 1024;
+
+/**
+ * Reads finalized upgradeable-BPF program and ProgramData accounts and
+ * records the deployed ELF hash. A hash observation is not a trust decision:
+ * no allowlist comparison, semantic verification, or CPI approval is performed.
+ *
+ * This intentionally accepts only upgradeable-BPF programs. Native and legacy
+ * loader programs require separate, loader-specific evidence and fail closed.
+ */
+export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fetchImpl = fetch) {
+  if (!Array.isArray(programIds) || programIds.length < 1 || programIds.length > 16 ||
+      new Set(programIds).size !== programIds.length ||
+      programIds.some(programId => !isCanonicalPublicKey(programId))) {
+    throw new Error("Program binary observation requires 1-16 unique canonical program IDs");
+  }
+
+  const programResult = await rpc(fetchImpl, "getMultipleAccounts", [
+    programIds, { commitment: "finalized", encoding: "base64" }
+  ]);
+  const programSlot = programResult?.context?.slot;
+  const programAccounts = programResult?.value;
+  if (!Number.isSafeInteger(programSlot) || programSlot < 1 ||
+      !Array.isArray(programAccounts) || programAccounts.length !== programIds.length) {
+    throw new Error("Finalized program-account RPC context or account count is invalid");
+  }
+
+  const programDataAddresses = [];
+  for (let index = 0; index < programIds.length; index++) {
+    const account = programAccounts[index];
+    if (!account || typeof account !== "object" || Array.isArray(account) ||
+        account.owner !== UPGRADEABLE_BPF_LOADER_ID || account.executable !== true ||
+        !Number.isSafeInteger(account.lamports) || account.lamports <= 0 ||
+        !Array.isArray(account.data) || account.data.length !== 2 ||
+        typeof account.data[0] !== "string" || account.data[1] !== "base64" ||
+        account.data[0].length !== 48) {
+      throw new Error("Program account is malformed or is not an upgradeable-BPF executable");
+    }
+    const encoded = account.data[0];
+    const decoded = atob(encoded);
+    if (btoa(decoded) !== encoded || decoded.length !== 36) {
+      throw new Error("Upgradeable-BPF program account data is not canonical");
+    }
+    const data = Uint8Array.from(decoded, character => character.charCodeAt(0));
+    if (new DataView(data.buffer).getUint32(0, true) !== 2) {
+      throw new Error("Upgradeable-BPF program account state is not Program");
+    }
+    const programDataAddress = encodeBase58(data.slice(4, 36));
+    if (!isCanonicalPublicKey(programDataAddress) || programDataAddress === programIds[index]) {
+      throw new Error("Upgradeable-BPF ProgramData address is invalid");
+    }
+    programDataAddresses.push(programDataAddress);
+  }
+  if (new Set(programDataAddresses).size !== programDataAddresses.length) {
+    throw new Error("Multiple program IDs unexpectedly reference the same ProgramData account");
+  }
+
+  const dataResult = await rpc(fetchImpl, "getMultipleAccounts", [
+    programDataAddresses, { commitment: "finalized", encoding: "base64" }
+  ]);
+  const dataSlot = dataResult?.context?.slot;
+  const dataAccounts = dataResult?.value;
+  if (!Number.isSafeInteger(dataSlot) || dataSlot < programSlot ||
+      !Array.isArray(dataAccounts) || dataAccounts.length !== programIds.length) {
+    throw new Error("Finalized ProgramData RPC context or account count is invalid");
+  }
+
+  const observations = [];
+  for (let index = 0; index < programIds.length; index++) {
+    const account = dataAccounts[index];
+    if (!account || typeof account !== "object" || Array.isArray(account) ||
+        account.owner !== UPGRADEABLE_BPF_LOADER_ID || account.executable !== false ||
+        !Number.isSafeInteger(account.lamports) || account.lamports <= 0 ||
+        !Array.isArray(account.data) || account.data.length !== 2 ||
+        typeof account.data[0] !== "string" || account.data[1] !== "base64" ||
+        account.data[0].length > 4 * Math.ceil((45 + MAX_PROGRAM_BINARY_BYTES) / 3)) {
+      throw new Error("ProgramData account is malformed or owned by an unexpected loader");
+    }
+    const encoded = account.data[0];
+    const decoded = atob(encoded);
+    if (btoa(decoded) !== encoded) {
+      throw new Error("ProgramData account data is not canonical base64");
+    }
+    const data = Uint8Array.from(decoded, character => character.charCodeAt(0));
+    if (data.length < 14 || data.length > 45 + MAX_PROGRAM_BINARY_BYTES) {
+      throw new Error("ProgramData account binary length is outside supported bounds");
+    }
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (view.getUint32(0, true) !== 3) {
+      throw new Error("Upgradeable-BPF ProgramData account state is invalid");
+    }
+    const deploymentSlot = view.getBigUint64(4, true);
+    const authorityOption = data[12];
+    let binaryOffset;
+    let upgradeAuthority = null;
+    if (authorityOption === 0) {
+      binaryOffset = 13;
+    } else if (authorityOption === 1 && data.length >= 46) {
+      upgradeAuthority = encodeBase58(data.slice(13, 45));
+      if (!isCanonicalPublicKey(upgradeAuthority)) {
+        throw new Error("ProgramData upgrade authority is invalid");
+      }
+      binaryOffset = 45;
+    } else {
+      throw new Error("ProgramData upgrade authority option is malformed");
+    }
+    if (deploymentSlot < 1n || deploymentSlot > BigInt(dataSlot) ||
+        binaryOffset >= data.length) {
+      throw new Error("ProgramData deployment slot or executable binary is invalid");
+    }
+    const binary = data.slice(binaryOffset);
+    const digest = await crypto.subtle.digest("SHA-256", binary);
+    const binarySha256 = Array.from(new Uint8Array(digest),
+      byte => byte.toString(16).padStart(2, "0")).join("");
+    observations.push(Object.freeze({
+      programId: programIds[index],
+      loaderOwner: UPGRADEABLE_BPF_LOADER_ID,
+      programDataAddress: programDataAddresses[index],
+      deploymentSlot: deploymentSlot.toString(),
+      upgradeAuthority,
+      deployedBinarySha256: binarySha256,
+      programAccountSlot: programSlot,
+      programDataAccountSlot: dataSlot,
+      status: "finalized-bpf-binary-observed-unreviewed",
+      binaryIdentityVerified: false,
+      approved: false,
+      cpiVerification: false,
+      semanticInstructionVerification: false
+    }));
+  }
+
+  return Object.freeze({
+    commitment: "finalized",
+    scope: "upgradeable-bpf-program-and-binary-observation-only",
+    programCount: observations.length,
+    observations: Object.freeze(observations),
+    binaryIdentityVerified: false,
+    approved: false,
+    cpiVerification: false,
+    semanticInstructionVerification: false
+  });
+}
+
+
 function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   if (!Array.isArray(rows)) throw new Error("Finalized transaction token balance metadata is unavailable");
   let total = 0n;
