@@ -1587,10 +1587,12 @@ test("Jupiter transaction requiring an additional signer is rejected", () => {
 test("settlement proof requires finalized status and exact owner-scoped balance deltas", async () => {
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-  const computeBudgetPriceData = Buffer.alloc(9);
-  computeBudgetPriceData[0] = 3;
-  computeBudgetPriceData.writeBigUInt64LE(25_000n, 1);
-  const computeBudgetPriceInstructionData = encodeBase58(computeBudgetPriceData);
+  const computeBudgetInstructionData = [
+    encodeBase58(Buffer.from([2, 0xc0, 0xc6, 0x12, 0])), // SetComputeUnitLimit: 1,234,624
+    encodeBase58(Buffer.from([3, 0xa8, 0x61, 0, 0, 0, 0, 0, 0])), // SetComputeUnitPrice: 25,000 micro-lamports/CU
+    encodeBase58(Buffer.from([4, 0, 0, 16, 0])), // SetLoadedAccountsDataSizeLimit: 1 MiB
+    encodeBase58(Buffer.from([1, 0, 0, 1, 0])) // RequestHeapFrame: 65,536 bytes
+  ];
   let includeTopLevelComputeBudget = false;
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
@@ -1640,7 +1642,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : [0, 1])
               }],
               instructions: [
-                ...(includeTopLevelComputeBudget ? [{ programIdIndex: 4, accounts: [], data: computeBudgetPriceInstructionData }] : []),
+                ...(includeTopLevelComputeBudget ? computeBudgetInstructionData.map(data => ({ programIdIndex: 4, accounts: [], data })) : []),
                 { programIdIndex: malformedOuterInstruction ? 99 : (additionalRequiredSigner ? 2 : 1), accounts: [0], data: makeFinalizedJupiterRouteData() },
                 ...(addUntracedJupiterInstruction
                   ? [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
@@ -1667,7 +1669,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ]
             },
             innerInstructions: [
-              { index: includeTopLevelComputeBudget ? 1 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
+              { index: includeTopLevelComputeBudget ? 4 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
                 accounts: innerAccountIndexesOverride ?? [0],
                 data: innerDataOverride ?? makeFinalizedJupiterRouteData(),
@@ -1763,14 +1765,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
-  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions.length, 3);
-  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions[1].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
-  assert.deepEqual(computeBudgetTransactionProof.cpiTrace.computeBudgetObservations, [{
-    scope: "outer", outerInstructionIndex: 0,
-    programId: "ComputeBudget111111111111111111111111111111",
-    instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000",
-    duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true
-  }]);
+  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions.length, 6);
+  assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions[4].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+  assert.deepEqual(computeBudgetTransactionProof.cpiTrace.computeBudgetObservations, [
+    { scope: "outer", outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_234_624, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 1, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 2, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 3, programId: "ComputeBudget111111111111111111111111111111", instruction: "RequestHeapFrame", heapFrameBytes: 65_536, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
+  ]);
   assert.equal(computeBudgetTransactionProof.cpiTrace.computeBudgetObservationsComplete, false);
   assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, false);
   assert.equal(computeBudgetTransactionProof.priorityFeeLamports, null);
