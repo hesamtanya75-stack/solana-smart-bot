@@ -70,11 +70,6 @@ function readExtensionTypes(value) {
     }
     seen.add(type);
   }
-  try {
-    structuredClone(value);
-  } catch {
-    throw new Error("Token-2022 extensionTypes must be a non-Proxy array");
-  }
   return [...seen].sort((a, b) => a - b);
 }
 
@@ -91,7 +86,7 @@ function readExtensionTypes(value) {
  * This helper does not parse extension payloads, authenticate RPC evidence,
  * approve a mint, or authorize a live swap.
  */
-export function classifyRaydiumCpmmToken2022TransferPath(input) {
+function classifyRaydiumCpmmToken2022TransferPathParsed(input) {
   const value = readInput(input);
   const extensionTypes = readExtensionTypes(value.extensionTypes);
 
@@ -187,4 +182,22 @@ export function classifyRaydiumCpmmToken2022TransferPath(input) {
     mintApprovedForTrading: false,
     approved: false
   });
+}
+
+/**
+ * Public trust boundary: accept serialized JSON only. JSON.parse creates fresh
+ * data-only objects/arrays, so caller-owned getters and Proxy traps cannot run
+ * inside the policy validator. Do not replace this boundary with object input.
+ */
+export function classifyRaydiumCpmmToken2022TransferPath(serializedInput) {
+  if (typeof serializedInput !== "string" || serializedInput.length > 16384) {
+    throw new Error("Raydium transfer policy input must be bounded serialized JSON");
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(serializedInput);
+  } catch {
+    throw new Error("Raydium transfer policy input must be valid JSON");
+  }
+  return classifyRaydiumCpmmToken2022TransferPathParsed(parsed);
 }
