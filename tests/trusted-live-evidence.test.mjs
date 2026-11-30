@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -105,6 +105,48 @@ function validUnsignedTransaction(programIdBytes = new Array(32).fill(0), signat
   ]);
   return Buffer.from(Uint8Array.from([1, ...new Array(64).fill(signatureByte), ...message])).toString("base64");
 }
+
+test("System CreateAccount decoder and inventory expose funding without claiming rent", () => {
+  const ownerProgram = publicKey(72);
+  const data = Buffer.alloc(52);
+  data.writeUInt32LE(0, 0);
+  data.writeBigUInt64LE(2_039_280n, 4);
+  data.writeBigUInt64LE(165n, 12);
+  Buffer.from(decodeBase58(ownerProgram)).copy(data, 20);
+  const encoded = encodeBase58(data);
+  const decoded = decodeSystemCreateAccountInstructionData(encoded, 2);
+  assert.deepEqual(decoded, {
+    decoder: "solana-system-create-account-v1",
+    instruction: "CreateAccount",
+    lamports: "2039280",
+    spaceBytes: "165",
+    newAccountOwnerProgramId: ownerProgram,
+    accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true },
+    semanticVerification: false
+  });
+  assert.equal(decodeSystemCreateAccountInstructionData(encodeBase58(data.subarray(0, 20)), 2), null);
+  assert.throws(() => decodeSystemCreateAccountInstructionData(encoded, -1), /account count is invalid/);
+  const programId = "11111111111111111111111111111111";
+  const observations = collectObservedNativeAccountCreationEvidence([{
+    outerInstructionIndex: 4, programId, accountPubkeys: [BOT_WALLET, publicKey(73)],
+    decoded
+  }], [{
+    index: 2, outerInstructionIndex: 4, parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId, accountPubkeys: [BOT_WALLET],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false } }
+  }]);
+  assert.deepEqual(observations.map(row => ({
+    scope: row.scope, lamports: row.lamports, newAccountPubkey: row.newAccountPubkey
+  })), [
+    { scope: "outer", lamports: "2039280", newAccountPubkey: publicKey(73) },
+    { scope: "cpi", lamports: "2039280", newAccountPubkey: null }
+  ]);
+  assert.ok(Object.isFrozen(observations));
+  assert.ok(observations.every(Object.isFrozen));
+  assert.throws(() => collectObservedNativeAccountCreationEvidence([{
+    programId: "ComputeBudget111111111111111111111111111111", decoded
+  }], []), /unexpected program/);
+});
 
 test("Compute Budget wire decoder accepts exact supported layouts only", () => {
   const u32 = (tag, value) => {
