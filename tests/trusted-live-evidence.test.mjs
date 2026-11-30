@@ -1223,6 +1223,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     }
   ]);
   assert.equal(proof.cpiTrace.cpiProgramIdsVerified, false);
+  assert.equal(proof.cpiTrace.outerInstructions.length, 2);
+  assert.equal(proof.cpiTrace.outerInstructions[0].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+  assert.deepEqual(proof.cpiTrace.outerInstructions[0].accountPubkeys, [BOT_WALLET]);
+  assert.equal(proof.cpiTrace.outerInstructions[0].dataBase58, makeFinalizedJupiterRouteData());
+  assert.equal(proof.cpiTrace.innerInstructions.length, 2);
+  assert.equal(proof.cpiTrace.innerInstructions[0].programId, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+  assert.equal(proof.cpiTrace.innerInstructions[0].parentProgramId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+  assert.deepEqual(proof.cpiTrace.innerInstructions[0].accountPubkeys, [BOT_WALLET]);
+  assert.equal(proof.cpiTrace.innerInstructions[0].dataBase58, makeFinalizedJupiterRouteData());
+  assert.ok(proof.cpiTrace.evidenceDataBytes > 0);
+  assert.ok(Object.isFrozen(proof.cpiTrace.outerInstructions));
+  assert.ok(Object.isFrozen(proof.cpiTrace.innerInstructions));
+  assert.ok(proof.cpiTrace.innerInstructions.every(Object.isFrozen));
   assert.equal(proof.cpiTrace.dexProgramIdentityVerified, false);
   assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
   assert.deepEqual(proof.cpiTrace.unclassifiedInvokedProgramIds, []);
