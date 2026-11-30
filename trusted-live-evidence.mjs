@@ -56,9 +56,12 @@ function isU64DecimalString(value, allowZero = false) {
 function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
   const validated = Array.from(routePlan, (step, index) => {
     const info = step?.swapInfo;
+    const hasLegacyPercent = step?.percent != null;
     if (!step || typeof step !== "object" || Array.isArray(step) ||
         !Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000 ||
-        !Number.isFinite(step.percent) || step.percent <= 0 || step.percent > 100 ||
+        (hasLegacyPercent && (!Number.isFinite(step.percent) ||
+          step.percent <= 0 || step.percent > 100 ||
+          Math.abs(step.percent - step.bps / 100) > 0.000001)) ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
         typeof info.label !== "string" || info.label.length === 0 || info.label.length > 128 ||
@@ -71,7 +74,7 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       throw new Error("Jupiter build routePlan[" + index + "] is malformed");
     }
     return Object.freeze({
-      percent: step.percent,
+      ...(hasLegacyPercent ? { percent: step.percent } : {}),
       bps: step.bps,
       swapInfo: Object.freeze({
         ammKey: info.ammKey,
@@ -87,7 +90,6 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     });
   });
   if (validated.reduce((sum, step) => sum + step.bps, 0) !== 10000 ||
-      Math.abs(validated.reduce((sum, step) => sum + step.percent, 0) - 100) > 0.000001 ||
       validated.some(step =>
         step.swapInfo.inputMint !== inputMint || step.swapInfo.outputMint !== outputMint)) {
     throw new Error("Jupiter build routePlan totals or token mints are inconsistent");
