@@ -1088,6 +1088,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
+  let innerProgramAccountIndex = 2;
   let omitInnerStackHeights = false;
   let addUntracedJupiterInstruction = false;
   let addOtherInnerGroup = false;
@@ -1135,7 +1136,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             },
             innerInstructions: [
               { index: 0, instructions: innerStackHeights.map(stackHeight => ({
-                programIdIndex: 2,
+                programIdIndex: innerProgramAccountIndex,
                 accounts: [0],
                 data: makeFinalizedJupiterRouteData(),
                 ...(omitInnerStackHeights ? {} : { stackHeight })
@@ -1197,6 +1198,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.cpiTrace.cpiProgramIdsVerified, false);
   assert.equal(proof.cpiTrace.dexProgramIdentityVerified, false);
   assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
+  assert.deepEqual(proof.cpiTrace.unclassifiedInvokedProgramIds, []);
+  innerProgramAccountIndex = 3;
+  const unclassifiedProgramProof = await verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(unclassifiedProgramProof.cpiTrace.unclassifiedInvokedProgramIds,
+    [encodeBase58(new Uint8Array(32).fill(20))]);
+  assert.equal(unclassifiedProgramProof.cpiTrace.dexProgramIdentityVerified, false);
+  innerProgramAccountIndex = 2;
   assert.equal(proof.cpiVerification, false);
   assert.equal(proof.semanticInstructionVerification, false);
   addOtherInnerGroup = true;
