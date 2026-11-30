@@ -744,3 +744,10 @@ Fresh workflow runs whose triggering source snapshot is demonstrably based on th
 - This is a cross-response consistency check against one RPC endpoint only. It does not authenticate the RPC provider, prove the provider's finalized commitment independently, or close any CPI, DEX, pool, or all-in cost gaps.
 - Regression coverage was added for a finalized status/transaction slot mismatch. Exact-head test execution remains pending.
 - APPROVED_CPI_PROGRAM_REGISTRY remains empty; all signing, submission, Mainnet activation, deployment, and live-state changes remain prohibited.
+
+## Finalized status-slot input validation — 2026-11-30
+
+- Added regression cases for zero, negative, fractional, and string-valued signature-status slots. These malformed values must be rejected before the transaction fetch is attempted.
+- Together with the preceding mismatch test, the settlement path checks both status-slot shape and equality with the fetched transaction slot whenever the RPC supplies a slot.
+- A missing slot is still tolerated for compatibility and is not independent RPC provenance; provider authentication and finalized-state trust remain unresolved.
+- Exact-head test execution remains unverified. The CPI registry remains empty and the live execution gates remain closed.
