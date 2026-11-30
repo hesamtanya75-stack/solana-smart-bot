@@ -180,3 +180,18 @@ test("rejects accessor-backed, sparse, and custom-property account data tuples w
     /dense two-element base64 tuple/
   );
 });
+
+test("rejects non-canonical or oversized base64 account data", () => {
+  for (const data of ["AQI", "AQID====", "AQ$D", "AQID\\n", "AQID=AAA"]) {
+    const malformed = input({ data });
+    assert.throws(
+      () => normalizeRaydiumCpmmFinalizedAccountInfo(malformed),
+      /bounded canonical base64/
+    );
+  }
+  const oversized = input({ data: "A".repeat(14 * 1024 * 1024 + 1) });
+  assert.throws(
+    () => normalizeRaydiumCpmmFinalizedAccountInfo(oversized),
+    /bounded canonical base64/
+  );
+});

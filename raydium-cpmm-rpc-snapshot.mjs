@@ -1,6 +1,8 @@
 import { RAYDIUM_CPMM_PROGRAM_IDS } from "./raydium-cpmm-pool-state.mjs";
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const MAX_ACCOUNT_DATA_BASE64_CHARS = 14 * 1024 * 1024;
+const CANONICAL_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function isCanonicalPublicKey(value) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
@@ -58,6 +60,10 @@ function readBase64Tuple(value) {
   }
   if (typeof encoded.value !== "string" || encoding.value !== "base64") {
     throw new Error("Solana account data must be a base64 tuple [data, encoding]");
+  }
+  if (encoded.value.length > MAX_ACCOUNT_DATA_BASE64_CHARS ||
+      !CANONICAL_BASE64.test(encoded.value)) {
+    throw new Error("Solana account data must contain bounded canonical base64");
   }
   return encoded.value;
 }
