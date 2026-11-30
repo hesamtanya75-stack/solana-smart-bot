@@ -2738,19 +2738,35 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter /build requires basis points on every route-plan step", () => {
+test("Jupiter /build accepts percent-only or bps-only route-plan schemas", () => {
   const step = validBuildResponse().routePlan[0];
+  const percentOnly = { ...step, bps: undefined };
+  const parsedPercent = validateJupiterBuildResponse(validBuildResponse({ routePlan: [percentOnly] }));
+  assert.equal(parsedPercent.routePlan[0].percent, 100);
+  assert.equal(Object.hasOwn(parsedPercent.routePlan[0], "bps"), false);
+
+  const bpsOnly = { ...step, percent: undefined, bps: 10000 };
+  const parsedBps = validateJupiterBuildResponse(validBuildResponse({ routePlan: [bpsOnly] }));
+  assert.equal(parsedBps.routePlan[0].bps, 10000);
+  assert.equal(Object.hasOwn(parsedBps.routePlan[0], "percent"), false);
+
   for (const routePlan of [
-    [{ ...step, bps: undefined }],
-    [{ ...step, bps: null }]
+    [{ ...step, percent: undefined, bps: undefined }],
+    [
+      { ...step, percent: 50, bps: 5000 },
+      { ...step, percent: 50, bps: undefined }
+    ],
+    [
+      { ...step, percent: undefined, bps: 5000 },
+      { ...step, percent: undefined, bps: 4000 }
+    ]
   ]) {
     assert.throws(
       () => validateJupiterBuildResponse(validBuildResponse({ routePlan })),
-      /routePlan\[0\] is malformed/
+      /routePlan/
     );
   }
 });
-
 test("Jupiter /build enforces route split totals and top-level token mints", () => {
   const step = validBuildResponse().routePlan[0];
   const split = [
