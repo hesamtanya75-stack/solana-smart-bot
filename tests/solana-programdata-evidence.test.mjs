@@ -89,6 +89,7 @@ function fixture({
 
 function mockRpc(result, onRequest = () => {}) {
   return async (url, options) => {
+    assert.equal(options.redirect, "error");
     onRequest(url, JSON.parse(options.body));
     return Response.json({ jsonrpc: "2.0", id: 1, result });
   };
@@ -258,6 +259,19 @@ test("pins upgrade authority policy and expected deployment slot", async () => {
     expectedDeploymentSlot: 91
   }, mockRpc(fixture({ deploymentSlot: 90 }))),
   /does not match the pinned evidence/);
+});
+
+test("rejects redirects for finalized ProgramData RPC requests", async () => {
+  let called = false;
+  const fetchImpl = async (_url, options) => {
+    called = true;
+    assert.equal(options.redirect, "error");
+    throw new TypeError("redirect rejected");
+  };
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID
+  }, fetchImpl), /redirect rejected/);
+  assert.equal(called, true);
 });
 
 test("rejects malformed authority options and insecure RPC endpoints", async () => {
