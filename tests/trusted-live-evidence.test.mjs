@@ -1165,6 +1165,25 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
+  assert.deepEqual(proof.cpiTrace.programInvocations, [
+    {
+      index: 0,
+      programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      stackHeight: 2
+    },
+    {
+      index: 1,
+      programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      parentProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      stackHeight: 3
+    }
+  ]);
+  assert.equal(proof.cpiTrace.cpiProgramIdsVerified, false);
+  assert.equal(proof.cpiTrace.dexProgramIdentityVerified, false);
+  assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
+  assert.equal(proof.cpiVerification, false);
+  assert.equal(proof.semanticInstructionVerification, false);
   addUntracedJupiterInstruction = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature,
