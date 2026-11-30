@@ -307,3 +307,10 @@ PR #109 remains Open and Draft.
 - The ProgramData `getMultipleAccounts` request now explicitly sets `redirect: "error"`. Its mock RPC helper asserts this option for every call, and a dedicated regression case verifies that a redirect rejection is propagated rather than consuming redirected account evidence.
 - This closes a transport-policy inconsistency only. It does not authenticate the RPC provider, prove historical ProgramData identity, establish an ELF-only digest, or approve any DEX. `programDataPayloadSha256` remains distinct from the CPI registry's independently reviewed `deployedBinarySha256` requirement.
 - Exact-head tests have not been executed or claimed as passing. PR #109 remains Open and Draft; no merge, production deployment, Mainnet signing/submission, or Cloudflare/live-state mutation was performed.
+
+## ProgramData redirected-response defense in depth — 2026-12-01
+
+- In addition to setting Fetch `redirect: "error"`, the finalized ProgramData RPC helper now rejects a response object with `redirected === true`. This covers injected/custom Fetch implementations that may ignore the redirect option.
+- Regression coverage checks both the request's redirect policy and rejection of an already-resolved redirected response.
+- This remains transport hardening only; RPC provider authentication, independently verified finality, reviewed ELF identity, DEX CPI semantics, and complete native-cost reconciliation remain open blockers.
+- Exact-head test execution has not been performed or claimed. PR #109 remains Open and Draft; no merge, production deployment, Mainnet signing/submission, or Cloudflare/live-state mutation was performed.
