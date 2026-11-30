@@ -3,7 +3,7 @@ const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
-const JUPITER_ORDER_URL = "https://api.jup.ag/swap/v2/order";
+const JUPITER_BUILD_URL = "https://api.jup.ag/swap/v2/build";
 const COINBASE_SPOT_URL = "https://api.coinbase.com/v2/prices/SOL-USD/spot";
 const DEX_TOKEN_URL = "https://api.dexscreener.com/latest/dex/tokens/";
 const RUGCHECK_URL = "https://api.rugcheck.xyz/v1/tokens/";
@@ -909,7 +909,7 @@ async function fetchTrustedSellRoute(mint, priceUsd, supplyAmount, decimals, fet
     throw new Error("Token decimals are unavailable for sell-route verification");
   }
   const priceText = String(priceUsd);
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(priceText);
+  const match = /^(\\d+)(?:\\.(\\d+))?$/.exec(priceText);
   if (!match) throw new Error("Token USD price format is unsupported for sell-route verification");
   const priceScale = 24;
   const priceScaled = BigInt(match[1] + (match[2] || "").padEnd(priceScale, "0").slice(0, priceScale));
@@ -917,42 +917,56 @@ async function fetchTrustedSellRoute(mint, priceUsd, supplyAmount, decimals, fet
   const amount = (3n * (10n ** BigInt(decimals)) * (10n ** BigInt(priceScale))) / priceScaled;
   const maxProbeAmount = supplyAmount / 100n;
   if (amount <= 0n || maxProbeAmount <= 0n || amount > maxProbeAmount) {
-    throw new Error("A $3 sell-route quote would exceed 1% of token supply or is below token precision");
+    throw new Error("A $3 sell-route build would exceed 1% of token supply or is below token precision");
   }
 
-  // A quote-only request deliberately omits taker. It verifies that Jupiter
-  // currently sees a route without requiring the bot wallet to own tokens
-  // before its first purchase. It does not create an executable transaction.
+  // /build returns raw, unsigned instruction components and requires a taker.
+  // This is still only an envelope/structure probe: no instruction is signed,
+  // submitted, or treated as semantically trusted by this risk check.
   const params = new URLSearchParams({
+    inputMint: mint,
+    outputMint: SOL_MINT,
+    amount: amount.toString(),
+    taker: EXPECTED_BOT_WALLET,
+    slippageBps: "50",
+    platformFeeBps: "0",
+    maxAccounts: "64",
+    transactionVersion: "0",
+    wrapAndUnwrapSol: "true"
+  });
+  const buildResponse = await fetchJson(fetchImpl, JUPITER_BUILD_URL + "?" + params.toString(), {
+    headers: { "x-api-key": jupiterApiKey.trim(), Accept: "application/json" }
+  });
+  const build = validateJupiterBuildResponse(buildResponse, {
     inputMint: mint,
     outputMint: SOL_MINT,
     amount: amount.toString()
   });
-  const order = await fetchJson(fetchImpl, JUPITER_ORDER_URL + "?" + params.toString(), {
-    headers: { "x-api-key": jupiterApiKey.trim(), Accept: "application/json" }
-  });
-  if (!order || typeof order !== "object" ||
-      typeof order.requestId !== "string" || order.requestId.length === 0 ||
-      order.transaction !== null ||
-      order.inputMint !== mint || order.outputMint !== SOL_MINT ||
-      String(order.inAmount) !== amount.toString() ||
-      !/^\d+$/.test(String(order.outAmount || "")) || BigInt(order.outAmount) <= 0n ||
-      !Array.isArray(order.routePlan) || order.routePlan.length === 0 ||
-      order.errorCode != null) {
-    throw new Error("Jupiter did not return a complete quote-only sell-route response");
-  }
+  const instructions = [
+    ...build.computeBudgetInstructions,
+    ...build.setupInstructions,
+    build.swapInstruction,
+    ...(build.cleanupInstruction ? [build.cleanupInstruction] : []),
+    ...build.otherInstructions,
+    ...(build.tipInstruction ? [build.tipInstruction] : [])
+  ];
   return Object.freeze({
-    provider: "Jupiter Swap API V2",
-    requestId: order.requestId || null,
-    inputAmount: amount.toString(),
-    outputLamports: String(order.outAmount),
-    router: String(order.router || "unknown"),
-    routePlanCount: order.routePlan.length,
+    provider: "Jupiter Swap API V2 Build",
+    requestId: null,
+    inputAmount: build.inAmount,
+    outputLamports: build.outAmount,
+    otherAmountThreshold: build.otherAmountThreshold,
+    slippageBps: build.slippageBps,
+    router: "metis-build",
+    routePlanCount: build.routePlan.length,
+    instructionCount: instructions.length,
+    instructionProgramIds: Object.freeze(instructions.map(item => item.programId)),
     signatureCount: null,
     staticAccountCount: null,
-    messageVersion: null,
+    messageVersion: build.transactionVersion,
     semanticInstructionVerification: false,
-    routeVerification: "quote-only-no-transaction"
+    cpiVerification: false,
+    routeVerification: "build-envelope-only"
   });
 }
 
