@@ -58,7 +58,8 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     const info = step?.swapInfo;
     if (!step || typeof step !== "object" || Array.isArray(step) ||
         !Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000 ||
-        Object.hasOwn(step, "percent") ||
+        !Number.isFinite(step.percent) || step.percent <= 0 || step.percent > 100 ||
+        Math.round(step.percent * 100) !== step.bps ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
         !isCanonicalPublicKey(info.inputMint) || !isCanonicalPublicKey(info.outputMint) ||
@@ -70,6 +71,7 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       throw new Error("Jupiter build routePlan[" + index + "] is malformed");
     }
     return Object.freeze({
+      percent: step.percent,
       bps: step.bps,
       swapInfo: Object.freeze({
         ammKey: info.ammKey,
@@ -85,6 +87,7 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     });
   });
   if (validated.reduce((sum, step) => sum + step.bps, 0) !== 10000 ||
+      Math.round(validated.reduce((sum, step) => sum + step.percent, 0) * 100) !== 10000 ||
       validated.some(step =>
         step.swapInfo.inputMint !== inputMint || step.swapInfo.outputMint !== outputMint)) {
     throw new Error("Jupiter build routePlan totals or token mints are inconsistent");
