@@ -2288,7 +2288,9 @@ export async function verifyFinalizedJupiterSettlement({
       !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
       !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
       !Array.isArray(meta.postBalances) ||
-      !Number.isSafeInteger(meta.fee) || meta.fee < 0) {
+      !Number.isSafeInteger(meta.fee) || meta.fee < 0 ||
+       (meta.computeUnitsConsumed != null &&
+         (!Number.isSafeInteger(meta.computeUnitsConsumed) || meta.computeUnitsConsumed < 0))) {
     throw new Error("Finalized transaction metadata is incomplete or indicates failure");
   }
   // Transaction signatures are ordered by required signer account index. The bot is
@@ -2320,7 +2322,7 @@ export async function verifyFinalizedJupiterSettlement({
   // wallet in that position so a third-party transaction cannot settle an order.
   if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
   if (BigInt(meta.fee) > BigInt(meta.preBalances[ownerIndex])) {
-    throw new Error("Finalized transaction base fee exceeds the fee payer's pre-transaction native balance");
+    throw new Error("Finalized transaction fee exceeds the fee payer's pre-transaction native balance");
   }
   const cpiTrace = inspectFinalizedInnerInstructions(meta, message, keyStrings, { inputAmount, outputAmount });
 
@@ -2352,9 +2354,9 @@ export async function verifyFinalizedJupiterSettlement({
   // debits. It is not an all-in swap cost and must not be used as one.
   const feePayerNativeDeltaLamports =
     BigInt(meta.postBalances[ownerIndex]) - BigInt(meta.preBalances[ownerIndex]);
-  const baseFeeLamports = BigInt(meta.fee);
-  const feePayerDeltaExcludingBaseFeeLamports =
-    feePayerNativeDeltaLamports + baseFeeLamports;
+  const transactionFeeLamports = BigInt(meta.fee);
+  const feePayerDeltaExcludingTransactionFeeLamports =
+    feePayerNativeDeltaLamports + transactionFeeLamports;
   // Preserve every resolved account's exact native-balance movement for
   // independent review. This is observation only: without verified account
   // ownership and instruction/value-flow semantics it cannot classify costs.
@@ -2382,9 +2384,11 @@ export async function verifyFinalizedJupiterSettlement({
     messageSignerEvidence,
     // Message signer metadata does not prove CPI token-authority authorization.
     cpiAuthorityVerified: false,
-    baseFeeLamports: baseFeeLamports.toString(),
+    transactionFeeLamports: transactionFeeLamports.toString(),
+    computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
+    feeBreakdownVerified: false,
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
-    feePayerDeltaExcludingBaseFeeLamports: feePayerDeltaExcludingBaseFeeLamports.toString(),
+    feePayerDeltaExcludingTransactionFeeLamports: feePayerDeltaExcludingTransactionFeeLamports.toString(),
     nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
     nativeBalanceDeltas,
     nativeCostReconciliationComplete: false,
