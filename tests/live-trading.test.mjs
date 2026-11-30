@@ -401,6 +401,15 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
   assert.equal(result.routeVerification, "unsigned-structure-and-alt-only");
   assert.equal(result.instructionProgramInventory.scope, "resolved-compiled-program-address-inventory-only");
   assert.equal(result.instructionProgramInventory.instructionProgramAddressMappingVerified, true);
+  assert.ok(result.instructionProgramInventory.programIds.length > 0);
+  assert.ok(result.instructionProgramInventory.programIds.every(program => (
+    Number.isInteger(program.programIdIndex) &&
+    ["static", "lookup-readonly"].includes(program.messageKeySource) &&
+    program.isSigner === false &&
+    program.isWritable === false &&
+    Number.isInteger(program.instructionCount) &&
+    program.instructionCount > 0
+  )));
   assert.equal(result.instructionProgramInventory.executableCodeIdentityVerified, false);
   assert.equal(result.instructionProgramInventory.dexProgramIdentityVerified, false);
   assert.equal(result.instructionProgramInventory.approvedRegistryMatch, false);
