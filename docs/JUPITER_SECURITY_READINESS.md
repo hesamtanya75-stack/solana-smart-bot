@@ -244,3 +244,11 @@ Reviewed `live-trade-coordinator.mjs` on the current PR #83 branch after the fin
 
 - A regression test supplies a syntactically valid `ammKey` and provider label in the Jupiter `/build` route plan. The parser retains the AMM key only as untrusted route metadata and discards the provider label; the result remains `build-envelope-only`, with `semanticInstructionVerification: false` and no CPI-verification approval claim.
 - Provider-supplied AMM keys and labels are not proof of the invoked executable program, its deployed binary identity, or the pool account owner. They must not populate or approve the CPI registry. The production registry remains empty.
+
+### PR #109 latest ProgramData parser hardening — 2026-11-30
+
+- Follow-up commit `dd3a15f748ed2af395d58e7f574b1d90797ba81a` fixes the upgradeable-loader ProgramData parser to use the fixed 45-byte metadata region for both immutable (`None`) and upgrade-authority (`Some`) states. For immutable state, the reserved 32-byte authority region must be zero-filled; malformed nonzero padding is rejected.
+- The parser regression fixture now models the fixed metadata layout and includes a negative case for nonzero immutable-authority padding. This is a parsing-integrity fix only; it does not establish deployed-binary identity or approve a DEX.
+- Exact-head checks for `dd3a15f748ed2af395d58e7f574b1d90797ba81a`: Node tests, Cloudflare Worker build validation (build only; no deploy), and Devnet read-only validation all passed. Funded Devnet lifecycle was skipped because no explicit opt-in was supplied.
+- Deno Deploy remains failed because the Deno organization is suspended pending billing resolution; this is an external deployment-account blocker, not a passing check and not a code validation result.
+- PR #109 remains open and Draft. No merge, production deployment, mainnet trading/signing/submission, or Cloudflare live-state changes were performed. The production DEX registry remains empty; CPI and semantic instruction verification remain false.
