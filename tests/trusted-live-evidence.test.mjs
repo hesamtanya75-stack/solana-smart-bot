@@ -2804,7 +2804,7 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
   }
 });
 
-test("Jupiter /build rejects malformed account metadata and unexpected requested amount", () => {
+test("Jupiter /build rejects malformed account metadata and unexpected quote parameters", () => {
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
     swapInstruction: { programId: "11111111111111111111111111111111", accounts: [{
       pubkey: "11111111111111111111111111111111", isSigner: "false", isWritable: false
@@ -2812,6 +2812,15 @@ test("Jupiter /build rejects malformed account metadata and unexpected requested
   })), /instruction account is malformed/);
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse(), { amount: "1000001" }),
     /input amount does not match/);
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({ slippageBps: 500 }), {
+    slippageBps: 50
+  }), /slippage does not match the requested value/);
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    outAmount: "100", otherAmountThreshold: "101"
+  })), /response envelope/);
+  assert.doesNotThrow(() => validateJupiterBuildResponse(validBuildResponse(), {
+    amount: "1000000", slippageBps: 100, transactionVersion: 0
+  }));
 });
 
 test("trusted evidence rejects oversized declared external responses before JSON parsing", async () => {
