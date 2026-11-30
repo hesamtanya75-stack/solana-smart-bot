@@ -2321,7 +2321,7 @@ function validBuildResponse(overrides = {}) {
     otherAmountThreshold: "240000",
     swapMode: "ExactIn",
     slippageBps: 100,
-    routePlan: [{ percent: 100, bps: 10000, swapInfo: {
+    routePlan: [{ bps: 10000, swapInfo: {
       ammKey: "11111111111111111111111111111111",
       label: "untrusted-test-label",
       inputMint: "So11111111111111111111111111111111111111112",
@@ -2738,32 +2738,21 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter /build accepts either percent or bps route-plan schema and rejects mixed totals", () => {
+test("Jupiter V2 /build requires bps-only route-plan schema", () => {
   const step = validBuildResponse().routePlan[0];
-
-  const percentOnly = { ...step, bps: undefined };
-  const parsedPercent = validateJupiterBuildResponse(validBuildResponse({ routePlan: [percentOnly] }));
-  assert.equal(parsedPercent.routePlan[0].percent, 100);
-  assert.equal(Object.hasOwn(parsedPercent.routePlan[0], "bps"), false);
-
-  const bpsOnly = { ...step, percent: undefined, bps: 10000 };
-  const parsedBps = validateJupiterBuildResponse(validBuildResponse({ routePlan: [bpsOnly] }));
-  assert.equal(parsedBps.routePlan[0].bps, 10000);
-  assert.equal(Object.hasOwn(parsedBps.routePlan[0], "percent"), false);
+  const parsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [step] }));
+  assert.equal(parsed.routePlan[0].bps, 10000);
+  assert.equal(Object.hasOwn(parsed.routePlan[0], "percent"), false);
 
   for (const routePlan of [
-    [{ ...step, percent: undefined, bps: undefined }],
+    [{ ...step, bps: undefined }],
+    [{ ...step, percent: 100 }],
+    [{ ...step, percent: 100, bps: 10000 }],
+    [{ ...step, bps: 0 }],
+    [{ ...step, bps: 10001 }],
     [
-      { ...step, percent: 50, bps: 5000 },
-      { ...step, percent: 50, bps: undefined }
-    ],
-    [
-      { ...step, percent: undefined, bps: 5000 },
-      { ...step, percent: undefined, bps: 4000 }
-    ],
-    [
-      { ...step, percent: 50, bps: 5000 },
-      { ...step, percent: 50, bps: 4000 }
+      { ...step, bps: 5000 },
+      { ...step, bps: 4000 }
     ]
   ]) {
     assert.throws(
@@ -2775,16 +2764,16 @@ test("Jupiter /build accepts either percent or bps route-plan schema and rejects
 test("Jupiter /build enforces route split totals and top-level token mints", () => {
   const step = validBuildResponse().routePlan[0];
   const split = [
-    { ...step, percent: 50, bps: 5000 },
-    { ...step, percent: 50, bps: 5000 }
+    { ...step, bps: 5000 },
+    { ...step, bps: 5000 }
   ];
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
   for (const routePlan of [
-    [{ ...step, percent: 99 }],
+    [{ ...step, bps: 9999 }],
     [
-      { ...step, percent: 50, bps: 4000 },
-      { ...step, percent: 50, bps: 4000 }
+      { ...step, bps: 4000 },
+      { ...step, bps: 4000 }
     ],
     [{ ...step, swapInfo: {
       ...step.swapInfo,

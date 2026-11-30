@@ -56,12 +56,9 @@ function isU64DecimalString(value, allowZero = false) {
 function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
   const validated = Array.from(routePlan, (step, index) => {
     const info = step?.swapInfo;
-    const hasPercent = step?.percent != null;
-    const hasBps = step?.bps != null;
     if (!step || typeof step !== "object" || Array.isArray(step) ||
-        (hasPercent && (!Number.isInteger(step.percent) || step.percent < 1 || step.percent > 100)) ||
-        (hasBps && (!Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000)) ||
-        (!hasPercent && !hasBps) ||
+        !Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000 ||
+        Object.hasOwn(step, "percent") ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
         !isCanonicalPublicKey(info.inputMint) || !isCanonicalPublicKey(info.outputMint) ||
@@ -73,8 +70,7 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       throw new Error("Jupiter build routePlan[" + index + "] is malformed");
     }
     return Object.freeze({
-      ...(hasPercent ? { percent: step.percent } : {}),
-      ...(hasBps ? { bps: step.bps } : {}),
+      bps: step.bps,
       swapInfo: Object.freeze({
         ammKey: info.ammKey,
         inputMint: info.inputMint,
@@ -88,14 +84,7 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       })
     });
   });
-  const percentValues = validated.map(step => step.percent);
-  const bpsValues = validated.map(step => step.bps);
-  const hasPercent = percentValues.some(value => value != null);
-  const hasBps = bpsValues.some(value => value != null);
-  if ((hasPercent && (percentValues.some(value => value == null) ||
-        percentValues.reduce((sum, value) => sum + value, 0) !== 100)) ||
-      (hasBps && (bpsValues.some(value => value == null) ||
-        bpsValues.reduce((sum, value) => sum + value, 0) !== 10000)) ||
+  if (validated.reduce((sum, step) => sum + step.bps, 0) !== 10000 ||
       validated.some(step =>
         step.swapInfo.inputMint !== inputMint || step.swapInfo.outputMint !== outputMint)) {
     throw new Error("Jupiter build routePlan totals or token mints are inconsistent");
