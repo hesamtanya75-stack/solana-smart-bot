@@ -254,6 +254,7 @@ const JUPITER_V6_ROUTE_DISCRIMINATORS = Object.freeze({
 const JUPITER_V6_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const JUPITER_V6_TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const JUPITER_V6_SYSTEM_PROGRAM = "11111111111111111111111111111111";
+const SOLANA_COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 
 function readV6U8(bytes, cursor) {
   if (cursor.offset >= bytes.length) throw new Error("Jupiter V6 route instruction is truncated");
@@ -1595,6 +1596,36 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
     return Object.freeze({ decoder: "solana-system-transfer-v1", instruction: "Transfer", lamports: readU64(4), accountLayout: accountLayout(2), semanticVerification: false });
   }
+  if (programId === SOLANA_COMPUTE_BUDGET_PROGRAM) {
+    const readU32 = offset => (
+      data[offset] | (data[offset + 1] << 8) |
+      (data[offset + 2] << 16) | (data[offset + 3] << 24)
+    ) >>> 0;
+    if (data.length === 5 && data[0] === 2) {
+      return Object.freeze({
+        decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
+        computeUnitLimit: readU32(1), semanticVerification: false
+      });
+    }
+    if (data.length === 9 && data[0] === 3) {
+      return Object.freeze({
+        decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
+        microLamportsPerComputeUnit: readU64(1), semanticVerification: false
+      });
+    }
+    if (data.length === 5 && data[0] === 4) {
+      return Object.freeze({
+        decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit",
+        loadedAccountsDataSizeLimit: readU32(1), semanticVerification: false
+      });
+    }
+    if (data.length === 5 && data[0] === 1) {
+      return Object.freeze({
+        decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame",
+        heapFrameBytes: readU32(1), semanticVerification: false
+      });
+    }
+  }
   return Object.freeze({ decoder: "unrecognized", instruction: null, semanticVerification: false });
 }
 
@@ -1632,6 +1663,52 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
       destinationPubkey: completeAccountPair ? item.accountPubkeys[1] : null,
       lamports: item.decoded.lamports,
       accountLayout: layout
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
+/**
+ * Returns recognized Compute Budget instruction parameters as raw observations.
+ * It does not resolve duplicate-setting precedence, validate runtime acceptance,
+ * or derive a priority fee.
+ */
+export function collectObservedComputeBudgetEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Compute Budget observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "solana-compute-budget-v1") return;
+    if (item.programId !== SOLANA_COMPUTE_BUDGET_PROGRAM) {
+      throw new Error("Compute Budget observation is bound to an unexpected program");
+    }
+    const decoded = item.decoded;
+    const allowed = {
+      SetComputeUnitLimit: ["computeUnitLimit"],
+      SetComputeUnitPrice: ["microLamportsPerComputeUnit"],
+      SetLoadedAccountsDataSizeLimit: ["loadedAccountsDataSizeLimit"],
+      RequestHeapFrame: ["heapFrameBytes"]
+    }[decoded.instruction];
+    if (!allowed || allowed.some(field => !(
+      (field === "microLamportsPerComputeUnit"
+        ? isU64DecimalString(decoded[field], true)
+        : Number.isInteger(decoded[field]) && decoded[field] >= 0 && decoded[field] <= 0xffffffff)
+    ))) {
+      throw new Error("Compute Budget observation fields are malformed");
+    }
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? {
+        invocationIndex: item.index,
+        parentProgramId: item.parentProgramId
+      } : {}),
+      programId: item.programId,
+      instruction: decoded.instruction,
+      ...Object.fromEntries(allowed.map(field => [field, decoded[field]]))
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
@@ -1848,6 +1925,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     nativeTransferObservationScope: "recognized-system-transfer-instructions-only",
     nativeTransferObservationsComplete: false,
+    computeBudgetObservations: collectObservedComputeBudgetEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    computeBudgetObservationScope: "recognized-compute-budget-instructions-only",
+    computeBudgetObservationsComplete: false,
     jupiterRouteGroupCount,
     cpiProgramIdsVerified: false,
     dexProgramIdentityVerified: false,
