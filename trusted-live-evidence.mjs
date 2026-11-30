@@ -1770,11 +1770,18 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
   const append = (item, scope) => {
     if (item?.decoded?.decoder !== "solana-system-create-account-v1") return;
     const decoded = item.decoded;
+    const layout = decoded.accountLayout;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
         !isU64DecimalString(decoded.lamports, true) ||
         !isU64DecimalString(decoded.spaceBytes, true) ||
         !isCanonicalPublicKey(decoded.newAccountOwnerProgramId) ||
-        !decoded.accountLayout || typeof decoded.accountLayout.minimumSatisfied !== "boolean") {
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.minimumAccountCount !== 2 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Native account creation evidence is malformed or bound to an unexpected program");
     }
     observations.push(Object.freeze({
