@@ -3199,3 +3199,83 @@ test("finalized BPF observation rejects Program and ProgramData reads from diffe
   );
   assert.equal(requestCount, 2);
 });
+
+test("Jupiter V2 build route plans accept canonical bps-only steps", () => {
+  const inputMint = publicKey(1);
+  const outputMint = publicKey(2);
+  const build = {
+    inputMint,
+    outputMint,
+    inAmount: "100",
+    outAmount: "200",
+    otherAmountThreshold: "190",
+    slippageBps: 50,
+    swapMode: "ExactIn",
+    transactionVersion: 0,
+    routePlan: [{
+      bps: 10000,
+      swapInfo: {
+        ammKey: publicKey(3),
+        label: "test-amm",
+        inputMint,
+        outputMint,
+        inAmount: "100",
+        outAmount: "200"
+      }
+    }],
+    computeBudgetInstructions: [],
+    setupInstructions: [],
+    swapInstruction: { programId: publicKey(4), accounts: [], data: "" },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    tipInstruction: null,
+    addressesByLookupTableAddress: {},
+    blockhashWithMetadata: {
+      blockhash: Array(32).fill(1),
+      lastValidBlockHeight: 100
+    }
+  };
+  const validated = validateJupiterBuildResponse(build);
+  assert.equal(validated.routePlan[0].bps, 10000);
+  assert.equal(Object.hasOwn(validated.routePlan[0], "percent"), false);
+  assert.equal(validated.routeVerification, "build-envelope-only");
+});
+
+test("Jupiter build rejects legacy percent values that contradict bps", () => {
+  const inputMint = publicKey(1);
+  const outputMint = publicKey(2);
+  const build = {
+    inputMint,
+    outputMint,
+    inAmount: "100",
+    outAmount: "200",
+    otherAmountThreshold: "190",
+    slippageBps: 50,
+    swapMode: "ExactIn",
+    transactionVersion: 0,
+    routePlan: [{
+      percent: 99,
+      bps: 10000,
+      swapInfo: {
+        ammKey: publicKey(3),
+        label: "test-amm",
+        inputMint,
+        outputMint,
+        inAmount: "100",
+        outAmount: "200"
+      }
+    }],
+    computeBudgetInstructions: [],
+    setupInstructions: [],
+    swapInstruction: { programId: publicKey(4), accounts: [], data: "" },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    tipInstruction: null,
+    addressesByLookupTableAddress: {},
+    blockhashWithMetadata: {
+      blockhash: Array(32).fill(1),
+      lastValidBlockHeight: 100
+    }
+  };
+  assert.throws(() => validateJupiterBuildResponse(build), /routePlan\\[0\\] is malformed/);
+});
