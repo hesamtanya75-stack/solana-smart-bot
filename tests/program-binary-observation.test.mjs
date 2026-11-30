@@ -79,7 +79,7 @@ function programDataAccount(binary, options = {}) {
   const data = Buffer.alloc(headerLength + binary.length);
   data.writeUInt32LE(3, 0);
   data.writeBigUInt64LE(BigInt(options.deploymentSlot ?? 150), 4);
-  data[12] = authority ? 1 : 0;
+  data[12] = options.authorityOption ?? (authority ? 1 : 0);
   if (authority) Buffer.from(decodeKey(authority)).copy(data, 13);
   else if (options.reservedAuthorityBytes) Buffer.from(options.reservedAuthorityBytes).copy(data, 13);
   Buffer.from(binary).copy(data, headerLength);
@@ -196,7 +196,9 @@ test("rejects malformed ProgramData ownership, state, slot, and binary bounds", 
     { ...valid, lamports: 0 },
     { ...valid, data: [Buffer.from([1, 2, 3]).toString("base64"), "base64"] },
     programDataAccount(binary, { deploymentSlot: 201 }),
-    programDataAccount(binary, { reservedAuthorityBytes: Buffer.alloc(32, 1) })
+    programDataAccount(binary, { reservedAuthorityBytes: Buffer.alloc(32, 1) }),
+    programDataAccount(binary, { authorityOption: 2 }),
+    programDataAccount(Buffer.alloc(0))
   ];
   for (const account of cases) {
     const fetchImpl = mockRpc([programAccount(programDataAddress)], [account], {
