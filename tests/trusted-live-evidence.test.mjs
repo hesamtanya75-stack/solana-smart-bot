@@ -1183,8 +1183,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               : left.index - right.index),
             preTokenBalances: checkedTransferFixture ? [
               { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
-              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              ...(duplicateCheckedDestinationPre ? [{ accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } }] : []),
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } },
+              ...(duplicateCheckedDestinationPre ? [{ accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } }] : []),
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ] : [{
               accountIndex: 2,
@@ -1193,7 +1193,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             }],
             postTokenBalances: checkedTransferFixture ? [
               { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 } },
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "10000000", decimals: 9 } },
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ] : [
               {
