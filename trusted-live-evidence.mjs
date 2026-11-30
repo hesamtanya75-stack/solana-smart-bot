@@ -1837,7 +1837,10 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
       } : {}),
       programId: item.programId,
       instruction: decoded.instruction,
-      ...Object.fromEntries(allowed.map(field => [field, decoded[field]]))
+      ...Object.fromEntries(allowed.map(field => [field, decoded[field]])),
+      // Compute Budget configuration is transaction-level: CPI observations
+      // are retained for audit but are never treated as effective settings.
+      effectiveTransactionConfigCandidate: scope === "outer"
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
