@@ -342,3 +342,12 @@ PR #109 remains Open and Draft.
 - Duplicate instruction precedence, effective runtime settings, transaction-level config reconciliation, prioritization-fee rounding, and fee-payer settlement are not resolved by this observation layer. In particular, the presence of a micro-lamports-per-CU price is not itself a verified priority-fee amount.
 - No priority fee, all-in cost, or spend limit is calculated or approved. Existing native-cost reconciliation flags and coordinator fail-closed gates remain unchanged.
 - Regression tests cover all four exact wire layouts (including u64 priority-price decoding beyond JavaScript's safe-integer range), unknown/truncated layouts, outer/CPI scoping, zero price preservation, malformed values, and wrong-program binding. Tests have not been run on this commit until exact-head CI reports results.
+
+
+### Native System CreateAccount funding observations — 2026-12-01
+
+- Finalized instruction evidence now recognizes the fixed 52-byte System Program `CreateAccount` wire layout and records its lamport funding amount, allocated data-space size, assigned owner program, outer/CPI scope, and the new-account key when the two-account minimum is present.
+- The inventory is explicitly limited to recognized `CreateAccount` instructions. It does not classify the lamports as rent, prove rent exemption, identify later closes/refunds, or cover `CreateAccountWithSeed`, `TransferWithSeed`, nonce operations, or program-specific account funding.
+- Incomplete account layouts remain observable with a null new-account key. Program/account roles and economic meaning are not verified.
+- `nativeAccountCreationObservationsComplete` remains false. No rent total, refund netting, tip classification, native-cost reconciliation, or all-in cost approval is produced.
+- Regression tests cover the fixed wire layout, truncated/invalid inputs, outer/CPI scope, incomplete account layouts, and wrong-program binding. They have not been executed by GitHub Actions on the current head.
