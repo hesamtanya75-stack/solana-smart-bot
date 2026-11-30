@@ -86,6 +86,57 @@ test("Raydium PDA evidence uses one descriptor snapshot instead of Proxy get-tra
   assert.deepEqual(observed.bumps, baseline.bumps);
 });
 
+test("matches independent Raydium CP-Swap PDA golden vectors for signer-created and deterministic pools", async () => {
+  const common = {
+    cluster: "mainnet-beta",
+    ammConfig: "SysvarRent111111111111111111111111111111111",
+    token0Mint: "11111111111111111111111111111112",
+    token1Mint: "11111111111111111111111111111113",
+    authBump: 253
+  };
+  const signerCreated = await deriveRaydiumCpmmPdaEvidence({
+    ...common,
+    poolStateAddress: "So11111111111111111111111111111111111111112",
+    token0Vault: "8V8iLozCND4QUKvhJLSTRv7hREDvYDBgMXypq2oE5xtC",
+    token1Vault: "GnwCAyqgRLmFiZayxDtH4JtU6KLvTNYaSEn5fauWkkBj",
+    lpMint: "CnXtmAN29yi5xNoc47HhtfEER7Ei3F3BBDM9KL6jen6d",
+    observation: "BnM6S1L6ogyNjQUwGPm844KJCutcpcoziGyjnykHynwi"
+  });
+  assert.equal(signerCreated.authorityAddress, "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL");
+  assert.equal(signerCreated.expectedPoolAddress, "3dZ88U8uYbb7ssT8qCRRcesVNarHnpQJ9QXcSWQEqoDn");
+  assert.equal(signerCreated.deterministicPoolAddressMatches, false);
+  assert.equal(signerCreated.poolAddressMayBeSignerCreated, true);
+  assert.equal(signerCreated.authBumpMatchesDerivedAuthority, true);
+  assert.equal(signerCreated.token0VaultAddressMatches, true);
+  assert.equal(signerCreated.token1VaultAddressMatches, true);
+  assert.equal(signerCreated.lpMintAddressMatches, true);
+  assert.equal(signerCreated.observationAddressMatches, true);
+  assert.deepEqual(signerCreated.bumps, {
+    authority: 253, deterministicPool: 255, token0Vault: 255,
+    token1Vault: 254, lpMint: 255, observation: 251
+  });
+  assert.equal(signerCreated.approved, false);
+
+  const deterministic = await deriveRaydiumCpmmPdaEvidence({
+    ...common,
+    poolStateAddress: "3dZ88U8uYbb7ssT8qCRRcesVNarHnpQJ9QXcSWQEqoDn",
+    token0Vault: "7AEBnXB3c3yRGvDRTX72Qnr8Du5W4vF3iCHhzidCVV6K",
+    token1Vault: "A4b2Y7qJZMcveX3zPwYvRSHHU8WWux7nGvQnbu3ouxD9",
+    lpMint: "6opZpWBhAPsFW3J2dehuUE3NiSPAxB6ybq6sREK68GmC",
+    observation: "EQv1Ce355emKq8DNpFtdN2GGJSpyTSHo6SbYJA3LhHzi"
+  });
+  assert.equal(deterministic.deterministicPoolAddressMatches, true);
+  assert.equal(deterministic.token0VaultAddressMatches, true);
+  assert.equal(deterministic.token1VaultAddressMatches, true);
+  assert.equal(deterministic.lpMintAddressMatches, true);
+  assert.equal(deterministic.observationAddressMatches, true);
+  assert.deepEqual(deterministic.bumps, {
+    authority: 253, deterministicPool: 255, token0Vault: 255,
+    token1Vault: 255, lpMint: 254, observation: 255
+  });
+  assert.equal(deterministic.approved, false);
+});
+
 test("Raydium evidence rejects incomplete input before attempting derivation", async () => {
   await assert.rejects(
     deriveRaydiumCpmmPdaEvidence({ cluster: "testnet" }),
