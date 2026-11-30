@@ -71,10 +71,11 @@ test("Raydium PDA evidence uses one descriptor snapshot instead of Proxy get-tra
     authBump: 0
   };
   const baseline = await deriveRaydiumCpmmPdaEvidence(input);
+  input.authBump = baseline.bumps.authority === 255 ? 254 : baseline.bumps.authority + 1;
   const proxy = new Proxy(input, {
     get(target, property, receiver) {
       if (property === "cluster") return "devnet";
-      if (property === "authBump") return baseline.bumps.authority === 255 ? 254 : 255;
+      if (property === "authBump") return baseline.bumps.authority;
       return Reflect.get(target, property, receiver);
     }
   });
