@@ -1290,6 +1290,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     signature, inputMint: "So11111111111111111111111111111111111111112",
     outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl), /invalid or unsafe native lamport balance/);
+  nativeBalanceOverride = { pre: [100_000_000, 0, 5, 9], post: [89_995_000, 0, 15, 3] };
+  const observedNativeDeltas = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(observedNativeDeltas.nativeBalanceDeltas.map(row => row.deltaLamports),
+    ["-10005000", "0", "10", "-6"]);
+  assert.equal(observedNativeDeltas.nativeCostReconciliationComplete, false,
+    "raw balance deltas must not be misrepresented as classified costs");
   nativeBalanceOverride = undefined;
   innerStackHeights = [2, 4];
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
@@ -1359,6 +1368,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeBalanceDeltas[0].preBalanceLamports, "100000000");
   assert.equal(proof.nativeBalanceDeltas[0].postBalanceLamports, "89995000");
   assert.equal(proof.nativeBalanceDeltas[0].deltaLamports, "-10005000");
+  assert.equal(proof.nativeBalanceDeltas.length, 4, "include static and ALT-loaded accounts");
+  assert.deepEqual(proof.nativeBalanceDeltas.map(row => row.accountIndex), [0, 1, 2, 3]);
+  assert.equal(proof.nativeBalanceDeltas[2].pubkey, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+  assert.equal(proof.nativeBalanceDeltas[3].preBalanceLamports, "0");
+  assert.equal(proof.nativeBalanceDeltas[3].postBalanceLamports, "0");
+  assert.equal(proof.nativeBalanceDeltas[3].deltaLamports, "0");
   assert.ok(Object.isFrozen(proof.nativeBalanceDeltas));
   assert.ok(proof.nativeBalanceDeltas.every(Object.isFrozen));
   assert.equal(proof.nativeCostReconciliationComplete, false);
