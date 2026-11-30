@@ -811,3 +811,13 @@ The reviewed source at this head retains the following fail-closed properties: `
 Outstanding blockers remain independent RPC/provider provenance, independently reviewed DEX binary identity, DEX CPI account-privilege and value-flow semantics, and complete native-cost reconciliation. Do not populate the approved registry from provider labels, route metadata, AMM keys, observed program IDs, or unreviewed binary hashes.
 
 PR #109 remains Open and Draft. No merge, production deployment, Mainnet activation, signing, transaction submission, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation was performed.
+
+## PR #109 exact current-head CI status — 2026-11-30 (head `827edfe7e40fe717324c0318259c56d21ed953d7`)
+
+A fresh read-only check confirms PR #109 remains Open, Draft, and unmerged on branch `security/jupiter-build-route-probe`, with exact head `827edfe7e40fe717324c0318259c56d21ed953d7`. The commit message is `docs(security): correct PR109 current-head CI provenance`; its diff changes only this file.
+
+For this exact SHA, GitHub reports **0 check runs** and the commit-specific pull-request workflow-run lookup returns **0 runs**. Its only combined commit status is the separate Deno Deploy context, failing with `Organization suspended - resolve billing to deploy`. This infrastructure status is not Node test, Cloudflare Worker dry-run, or Devnet read-only CI evidence. Earlier successful workflow runs predate this exact source head and must not be represented as validating it. Exact-head CI remains unverified.
+
+The source invariants remain unchanged: `APPROVED_CPI_PROGRAM_REGISTRY` is empty; registry evaluation never approves evidence or sets CPI/semantic verification true; ProgramData and DEX binary observations remain unreviewed (`binaryIdentityVerified: false)); finalized settlement evidence still reports `nativeCostReconciliationComplete: false` and `allInCostsVerified: false`; and `executeLiveOrder()` throws before signing or submission. The coordinator remains isolated from the public Worker and fail-closed.
+
+No merge, production deployment, Mainnet activation, signing, transaction submission, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation was performed.
