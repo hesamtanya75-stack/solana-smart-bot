@@ -73,6 +73,18 @@ test("non-upgradeable loader reports observation slot without fabricating a depl
   assert.equal(result.approved, false);
 });
 
+test("rejects a Program account whose embedded ProgramData address is not the canonical PDA", async () => {
+  let calls = 0;
+  await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => {
+    calls++;
+    return {
+      context: { slot: 2 },
+      value: [account(UPGRADEABLE, [...u32(2), ...new Uint8Array(32).fill(3)], true)]
+    };
+  }, { cryptoImpl: webcrypto }), /canonical ProgramData PDA/);
+  assert.equal(calls, 1, "must reject the untrusted embedded address before fetching ProgramData");
+});
+
 test("finalized program evidence rejects writable or non-executable program accounts", async () => {
   await assert.rejects(() => fetchFinalizedExecutableProgramEvidence([PROGRAM], async () => ({
     context: { slot: 2 }, value: [account(UPGRADEABLE, [...u32(2), ...PROGRAMDATA_ADDRESS_BYTES], false)]
