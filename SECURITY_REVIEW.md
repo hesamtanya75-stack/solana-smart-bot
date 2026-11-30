@@ -715,3 +715,15 @@ Correction to the preceding CI follow-up: the latest three successful workflow r
 - Devnet signed lifecycle validation: [46428345240](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345240), `devnet-read-only` success; unit/runtime tests and Devnet identity/read-only RPC checks passed. `funded-devnet-lifecycle` was skipped, so no funded signed lifecycle or transaction submission is claimed.
 
 These results are CI evidence only; they do not establish RPC provenance, reviewed DEX binary identity, CPI semantic/privilege verification, complete native-cost reconciliation, or route approval. The approved CPI registry remains empty and all live-trading gates remain fail-closed. PR #109 remains Open, Draft, and unmerged.
+
+
+## CI provenance correction — 2026-11-30
+
+The prior “Exact-head CI verification correction” section over-attributed the three successful workflow runs to the then-current PR branch head. GitHub's `pull_requests[].head.sha` in a workflow-run response reflects the PR's current head when queried; it is not a reliable historical snapshot of the head that triggered the run. The workflow runs were created at 13:26 UTC, while documentation commits `c621d083` and `053713d1` were created later at 14:07 and 14:08 UTC respectively. Their synthetic run head `22258c563358557d398263c0474d2146ec2187ba` has parent `d5aee396c4ba8a1210e9459966efb8e3e449cb9d`, not either documentation commit. Therefore these runs **do not validate** `c621d083` or `053713d1`, and must not be presented as exact-head CI for the current PR head.
+
+The runs remain useful historical evidence for the earlier source snapshot represented by their synthetic merge commit only:
+- Node tests: [46428345239](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345239) — success.
+- Worker build without deploy: [46428345356](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345356) — success.
+- Devnet read-only: [46428345240](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/46428345240) — success; funded lifecycle skipped.
+
+Fresh workflow runs whose triggering source snapshot is demonstrably based on the current PR head are still required before claiming exact-head CI. Security blockers remain unchanged; no approval or live trading authorization is implied.
