@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519";
 import { inspectFinalizedBpfProgramBinaryIdentities } from "../trusted-live-evidence.mjs";
 
 const loader = "BPFLoaderUpgradeab1e11111111111111111111111";
@@ -20,6 +21,23 @@ function encodeBase58(bytes) {
 
 function key(byte) {
   return encodeBase58(new Uint8Array(32).fill(byte));
+}
+
+function deriveProgramDataAddress(programId) {
+  const programBytes = Buffer.from(decodeKey(programId));
+  const loaderBytes = Buffer.from(decodeKey(loader));
+  const marker = Buffer.from("ProgramDerivedAddress");
+  for (let bump = 255; bump >= 0; bump--) {
+    const digest = createHash("sha256")
+      .update(Buffer.concat([programBytes, Buffer.from([bump]), loaderBytes, marker]))
+      .digest();
+    try {
+      ed25519.ExtendedPoint.fromHex(digest);
+    } catch {
+      return encodeBase58(digest);
+    }
+  }
+  throw new Error("unable to derive ProgramData PDA in test fixture");
 }
 
 function programAccount(programDataAddress, overrides = {}) {
@@ -86,7 +104,7 @@ function mockRpc(programs, programData, options = {}) {
 
 test("records finalized upgradeable-BPF ELF hash without approving binary identity", async () => {
   const programId = key(1);
-  const programDataAddress = key(2);
+  const programDataAddress = deriveProgramDataAddress(programId);
   const authority = key(3);
   const binary = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
   const fetchImpl = mockRpc(
@@ -114,7 +132,7 @@ test("records finalized upgradeable-BPF ELF hash without approving binary identi
 
 test("supports immutable ProgramData authority option", async () => {
   const programId = key(4);
-  const programDataAddress = key(5);
+  const programDataAddress = deriveProgramDataAddress(programId);
   const fetchImpl = mockRpc(
     [programAccount(programDataAddress)],
     [programDataAccount(Buffer.from([9, 8, 7]))],
@@ -157,7 +175,7 @@ test("rejects non-upgradeable or non-executable program accounts", async () => {
 
 test("rejects malformed ProgramData ownership, state, slot, and binary bounds", async () => {
   const programId = key(9);
-  const programDataAddress = key(10);
+  const programDataAddress = deriveProgramDataAddress(programId);
   const binary = Buffer.from([1, 2, 3]);
   const valid = programDataAccount(binary);
   const cases = [
@@ -177,7 +195,7 @@ test("rejects malformed ProgramData ownership, state, slot, and binary bounds", 
 
 test("rejects a ProgramData context older than the program-account context", async () => {
   const programId = key(12);
-  const programDataAddress = key(13);
+  const programDataAddress = deriveProgramDataAddress(programId);
   const fetchImpl = mockRpc(
     [programAccount(programDataAddress)],
     [programDataAccount(Buffer.from([1, 2, 3]))],
@@ -187,15 +205,14 @@ test("rejects a ProgramData context older than the program-account context", asy
     /ProgramData RPC context or account count is invalid/);
 });
 
-test("rejects duplicate ProgramData references", async () => {
-  const first = key(14);
-  const second = key(15);
-  const shared = key(16);
+test("rejects a Program account that points to a non-derived ProgramData address", async () => {
+  const programId = key(14);
+  const incorrectProgramDataAddress = key(16);
   const fetchImpl = mockRpc(
-    [programAccount(shared), programAccount(shared)],
+    [programAccount(incorrectProgramDataAddress)],
     [],
-    { requestedIds: [first, second], programDataIds: [] }
+    { requestedIds: [programId], programDataIds: [] }
   );
-  await assert.rejects(() => inspectFinalizedBpfProgramBinaryIdentities([first, second], fetchImpl),
-    /same ProgramData account/);
+  await assert.rejects(() => inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl),
+    /derived upgradeable-BPF ProgramData PDA/);
 });
