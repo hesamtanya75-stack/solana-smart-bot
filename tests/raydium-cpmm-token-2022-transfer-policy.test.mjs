@@ -136,8 +136,15 @@ test("fails closed for known mint extensions without an explicitly reviewed Rayd
     assert.ok(result.blockers.includes(`unsupported-transfer-extension-${extensionType}`));
     assert.equal(result.approved, false);
   }
+  const permissionedBurn = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [28]
+  }));
+  assert.deepEqual(permissionedBurn.blockers, ["unsupported-transfer-extension-28"]);
+  assert.equal(permissionedBurn.transferPathStructurallyCompatible, false);
+  assert.equal(permissionedBurn.approved, false);
+
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [28] })),
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [65535] })),
     /unknown or invalid for Mint data/
   );
 });
