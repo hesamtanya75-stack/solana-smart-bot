@@ -174,3 +174,11 @@ test("does not skip a present extension when a Proxy get trap lies about array l
   assert.equal(result.defaultExtensionAllowlistMatch, false);
   assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
 });
+
+
+test("classifies PermissionedBurn as a known but unsupported Raydium mint extension", () => {
+  const result = classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [28] }));
+  assert.deepEqual(result.unsupportedExtensionTypes, [28]);
+  assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
+  assert.equal(result.approved, false);
+});

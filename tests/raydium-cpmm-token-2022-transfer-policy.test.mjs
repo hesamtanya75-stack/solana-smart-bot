@@ -175,3 +175,11 @@ test("does not skip a present transfer-hook extension when a Proxy lies about ar
   assert.equal(result.transferPathStructurallyCompatible, false);
   assert.equal(result.approved, false);
 });
+
+
+test("classifies PermissionedBurn as a known but unsupported Raydium transfer extension", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [28] }));
+  assert.deepEqual(result.blockers, ["unsupported-transfer-extension-28"]);
+  assert.equal(result.transferPathStructurallyCompatible, false);
+  assert.equal(result.approved, false);
+});

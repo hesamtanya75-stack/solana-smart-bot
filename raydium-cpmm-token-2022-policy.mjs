@@ -5,7 +5,7 @@ const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS = new Set([1, 10, 18, 19, 25]);
 // Mint-side ExtensionType discriminants only (Token-2022 interface 2.1.0).
 const KNOWN_TOKEN_2022_MINT_EXTENSION_TYPES = new Set([
-  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26
+  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
 ]);
 
 function readInput(value) {
