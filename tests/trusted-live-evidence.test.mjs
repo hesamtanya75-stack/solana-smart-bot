@@ -1122,6 +1122,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let nativeBalanceOverride;
   let feeOverride;
   let innerDataOverride;
+  let innerAccountIndexesOverride;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1165,7 +1166,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             innerInstructions: [
               { index: 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
-                accounts: [0],
+                accounts: innerAccountIndexesOverride ?? [0],
                 data: innerDataOverride ?? makeFinalizedJupiterRouteData(),
                 ...(omitInnerStackHeights ? {} : { stackHeight })
               })) },
@@ -1252,6 +1253,37 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     semanticVerification: false
   });
   assert.equal(decodedTransferProof.cpiTrace.semanticInstructionVerification, false);
+  innerAccountIndexesOverride = [2, 3, 3, 0];
+  const correlatedTokenAccountsProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(correlatedTokenAccountsProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence, [
+    {
+      position: 0, pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", accountIndex: 2,
+      preTokenBalances: [{
+        accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
+        owner: BOT_WALLET, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        amount: "10000000", decimals: 9
+      }],
+      postTokenBalances: [{
+        accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
+        owner: BOT_WALLET, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        amount: "0", decimals: 9
+      }]
+    },
+    {
+      position: 1, pubkey: encodeBase58(new Uint8Array(32).fill(20)), accountIndex: 3,
+      preTokenBalances: [],
+      postTokenBalances: [{
+        accountIndex: 3, mint: outputMint, owner: BOT_WALLET,
+        programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        amount: "12345", decimals: 6
+      }]
+    }
+  ]);
+  assert.equal(correlatedTokenAccountsProof.cpiTrace.semanticInstructionVerification, false);
+  innerAccountIndexesOverride = undefined;
   innerDataOverride = encodeBase58(Uint8Array.from([3, 0x40, 0x42, 0x0f, 0, 0, 0, 0, 0]));
   const uncheckedTransferProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
