@@ -1622,6 +1622,18 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       data.length === 10 && data[0] === 12) {
     return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1], data[9]), semanticVerification: false });
   }
+  if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 52 &&
+      data[0] === 0 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
+    return Object.freeze({
+      decoder: "solana-system-create-account-v1",
+      instruction: "CreateAccount",
+      lamports: readU64(4),
+      spaceBytes: readU64(12),
+      newAccountOwnerProgramId: encodeBase58(data.slice(20, 52)),
+      accountLayout: accountLayout(2),
+      semanticVerification: false
+    });
+  }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
     return Object.freeze({ decoder: "solana-system-transfer-v1", instruction: "Transfer", lamports: readU64(4), accountLayout: accountLayout(2), semanticVerification: false });
@@ -1713,6 +1725,45 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
       programId: item.programId,
       instruction: decoded.instruction,
       ...Object.fromEntries(allowed.map(field => [field, decoded[field]]))
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
+/**
+ * Inventory of fixed-layout System Program CreateAccount instructions.
+ * The lamport amount is an observed account-creation funding value, not a
+ * verified rent charge or a complete rent/refund classification.
+ */
+export function collectObservedNativeAccountCreationEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Native account creation observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "solana-system-create-account-v1") return;
+    const decoded = item.decoded;
+    if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+        !isU64DecimalString(decoded.lamports, true) ||
+        !isU64DecimalString(decoded.spaceBytes, true) ||
+        !isCanonicalPublicKey(decoded.newAccountOwnerProgramId) ||
+        !decoded.accountLayout || typeof decoded.accountLayout.minimumSatisfied !== "boolean") {
+      throw new Error("Native account creation evidence is malformed or bound to an unexpected program");
+    }
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      programId: item.programId,
+      instruction: "CreateAccount",
+      lamports: decoded.lamports,
+      spaceBytes: decoded.spaceBytes,
+      newAccountOwnerProgramId: decoded.newAccountOwnerProgramId,
+      newAccountPubkey: decoded.accountLayout.minimumSatisfied === true &&
+        isCanonicalPublicKey(item.accountPubkeys?.[1]) ? item.accountPubkeys[1] : null,
+      accountLayout: decoded.accountLayout
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
@@ -1929,6 +1980,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     nativeTransferObservationScope: "recognized-system-transfer-instructions-only",
     nativeTransferObservationsComplete: false,
+    nativeAccountCreationObservations: collectObservedNativeAccountCreationEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    nativeAccountCreationObservationScope: "recognized-system-create-account-instructions-only",
+    nativeAccountCreationObservationsComplete: false,
     computeBudgetObservations: collectObservedComputeBudgetEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
