@@ -56,9 +56,12 @@ function isU64DecimalString(value, allowZero = false) {
 function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
   const validated = Array.from(routePlan, (step, index) => {
     const info = step?.swapInfo;
+    const hasPercent = step?.percent != null;
+    const hasBps = step?.bps != null;
     if (!step || typeof step !== "object" || Array.isArray(step) ||
-        !Number.isInteger(step.percent) || step.percent < 1 || step.percent > 100 ||
-        !Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000 ||
+        (hasPercent && (!Number.isInteger(step.percent) || step.percent < 1 || step.percent > 100)) ||
+        (hasBps && (!Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000)) ||
+        (!hasPercent && !hasBps) ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
         !isCanonicalPublicKey(info.inputMint) || !isCanonicalPublicKey(info.outputMint) ||
@@ -70,8 +73,8 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       throw new Error("Jupiter build routePlan[" + index + "] is malformed");
     }
     return Object.freeze({
-      percent: step.percent,
-      ...(step.bps == null ? {} : { bps: step.bps }),
+      ...(hasPercent ? { percent: step.percent } : {}),
+      ...(hasBps ? { bps: step.bps } : {}),
       swapInfo: Object.freeze({
         ammKey: info.ammKey,
         inputMint: info.inputMint,
@@ -85,10 +88,12 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       })
     });
   });
-  const percentTotal = validated.reduce((sum, step) => sum + step.percent, 0);
+  const percentValues = validated.map(step => step.percent);
   const bpsValues = validated.map(step => step.bps);
+  const hasPercent = percentValues.some(value => value != null);
   const hasBps = bpsValues.some(value => value != null);
-  if (percentTotal !== 100 ||
+  if ((hasPercent && (percentValues.some(value => value == null) ||
+        percentValues.reduce((sum, value) => sum + value, 0) !== 100)) ||
       (hasBps && (bpsValues.some(value => value == null) ||
         bpsValues.reduce((sum, value) => sum + value, 0) !== 10000)) ||
       validated.some(step =>
@@ -97,7 +102,6 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
   }
   return Object.freeze(validated);
 }
-
 function validateBuildInstruction(instruction, name) {
   if (!instruction || typeof instruction !== "object" ||
       !isCanonicalPublicKey(instruction.programId) ||
