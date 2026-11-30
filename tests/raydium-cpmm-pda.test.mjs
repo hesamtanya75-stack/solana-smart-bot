@@ -57,6 +57,34 @@ test("accepts the all-zero public key as the valid Solana System Program ID", as
   assert.ok(Number.isInteger(result.bump) && result.bump >= 0 && result.bump <= 255);
 });
 
+test("Raydium PDA evidence uses one descriptor snapshot instead of Proxy get-trap values", async () => {
+  const input = {
+    cluster: "mainnet-beta",
+    poolStateAddress: "So11111111111111111111111111111111111111112",
+    ammConfig: "SysvarRent111111111111111111111111111111111",
+    token0Mint: "11111111111111111111111111111112",
+    token1Mint: "11111111111111111111111111111113",
+    token0Vault: "So11111111111111111111111111111111111111112",
+    token1Vault: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    lpMint: "SysvarC1ock11111111111111111111111111111111",
+    observation: "SysvarRent111111111111111111111111111111111",
+    authBump: 0
+  };
+  const baseline = await deriveRaydiumCpmmPdaEvidence(input);
+  const proxy = new Proxy(input, {
+    get(target, property, receiver) {
+      if (property === "cluster") return "devnet";
+      if (property === "authBump") return baseline.bumps.authority === 255 ? 254 : 255;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const observed = await deriveRaydiumCpmmPdaEvidence(proxy);
+  assert.equal(observed.cluster, baseline.cluster);
+  assert.equal(observed.programId, baseline.programId);
+  assert.equal(observed.authBumpMatchesDerivedAuthority, baseline.authBumpMatchesDerivedAuthority);
+  assert.deepEqual(observed.bumps, baseline.bumps);
+});
+
 test("Raydium evidence rejects incomplete input before attempting derivation", async () => {
   await assert.rejects(
     deriveRaydiumCpmmPdaEvidence({ cluster: "testnet" }),

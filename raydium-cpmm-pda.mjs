@@ -183,29 +183,32 @@ export async function deriveRaydiumCpmmPdaEvidence(input) {
       [...allowed].some(key => !Object.hasOwn(descriptors, key))) {
     throw new Error("Raydium CPMM PDA input has missing or unsupported fields");
   }
+  const values = Object.create(null);
   for (const key of keys) {
-    if (!Object.hasOwn(descriptors[key], "value") || descriptors[key].enumerable !== true) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error("Raydium CPMM PDA input cannot contain accessors or hidden fields");
     }
+    values[key] = descriptor.value;
   }
-  if (input.cluster !== "mainnet-beta" && input.cluster !== "devnet") {
+  if (values.cluster !== "mainnet-beta" && values.cluster !== "devnet") {
     throw new Error("Raydium CPMM PDA cluster must be mainnet-beta or devnet");
   }
-  if (!Number.isInteger(input.authBump) || input.authBump < 0 || input.authBump > 255) {
+  if (!Number.isInteger(values.authBump) || values.authBump < 0 || values.authBump > 255) {
     throw new Error("Raydium CPMM authBump must be an unsigned byte");
   }
 
-  const programId = decodeBase58(PROGRAM_IDS[input.cluster], "programId");
-  const poolState = decodeBase58(input.poolStateAddress, "poolStateAddress");
-  const ammConfig = decodeBase58(input.ammConfig, "ammConfig");
-  const token0Mint = decodeBase58(input.token0Mint, "token0Mint");
-  const token1Mint = decodeBase58(input.token1Mint, "token1Mint");
-  const token0Vault = decodeBase58(input.token0Vault, "token0Vault");
-  const token1Vault = decodeBase58(input.token1Vault, "token1Vault");
-  const lpMint = decodeBase58(input.lpMint, "lpMint");
-  const observation = decodeBase58(input.observation, "observation");
+  const programId = decodeBase58(PROGRAM_IDS[values.cluster], "programId");
+  const poolState = decodeBase58(values.poolStateAddress, "poolStateAddress");
+  const ammConfig = decodeBase58(values.ammConfig, "ammConfig");
+  const token0Mint = decodeBase58(values.token0Mint, "token0Mint");
+  const token1Mint = decodeBase58(values.token1Mint, "token1Mint");
+  const token0Vault = decodeBase58(values.token0Vault, "token0Vault");
+  const token1Vault = decodeBase58(values.token1Vault, "token1Vault");
+  const lpMint = decodeBase58(values.lpMint, "lpMint");
+  const observation = decodeBase58(values.observation, "observation");
 
-  if (comparePublicKeys(input.token0Mint, input.token1Mint, "token0Mint", "token1Mint") >= 0) {
+  if (comparePublicKeys(values.token0Mint, values.token1Mint, "token0Mint", "token1Mint") >= 0) {
     throw new Error("Raydium CPMM token0Mint must sort before token1Mint");
   }
 
@@ -220,23 +223,23 @@ export async function deriveRaydiumCpmmPdaEvidence(input) {
   ]);
 
   const deterministicPoolAddressMatches =
-    expectedPool.address === input.poolStateAddress;
+    expectedPool.address === values.poolStateAddress;
   return Object.freeze({
-    cluster: input.cluster,
-    programId: PROGRAM_IDS[input.cluster],
+    cluster: values.cluster,
+    programId: PROGRAM_IDS[values.cluster],
     authorityAddress: authority.address,
     expectedPoolAddress: expectedPool.address,
     deterministicPoolAddressMatches,
     poolAddressMayBeSignerCreated: true,
-    authBumpMatchesDerivedAuthority: input.authBump === authority.bump,
+    authBumpMatchesDerivedAuthority: values.authBump === authority.bump,
     expectedToken0VaultAddress: expectedToken0Vault.address,
-    token0VaultAddressMatches: expectedToken0Vault.address === input.token0Vault,
+    token0VaultAddressMatches: expectedToken0Vault.address === values.token0Vault,
     expectedToken1VaultAddress: expectedToken1Vault.address,
-    token1VaultAddressMatches: expectedToken1Vault.address === input.token1Vault,
+    token1VaultAddressMatches: expectedToken1Vault.address === values.token1Vault,
     expectedLpMintAddress: expectedLpMint.address,
-    lpMintAddressMatches: expectedLpMint.address === input.lpMint,
+    lpMintAddressMatches: expectedLpMint.address === values.lpMint,
     expectedObservationAddress: expectedObservation.address,
-    observationAddressMatches: expectedObservation.address === input.observation,
+    observationAddressMatches: expectedObservation.address === values.observation,
     bumps: Object.freeze({
       authority: authority.bump,
       deterministicPool: expectedPool.bump,
