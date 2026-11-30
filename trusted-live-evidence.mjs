@@ -1,5 +1,4 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
-import { ed25519 } from "@noble/curves/ed25519";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -1207,6 +1206,50 @@ async function rpc(fetchImpl, method, params) {
 const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const MAX_PROGRAM_BINARY_BYTES = 1024 * 1024;
 const PROGRAM_DERIVED_ADDRESS_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
+const ED25519_FIELD_PRIME = (1n << 255n) - 19n;
+const ED25519_CURVE_D = (() => {
+  const p = ED25519_FIELD_PRIME;
+  let value = (-121665n * modPow(121666n, p - 2n, p)) % p;
+  if (value < 0n) value += p;
+  return value;
+})();
+const ED25519_SQRT_MINUS_ONE = modPow(2n, (ED25519_FIELD_PRIME - 1n) / 4n, ED25519_FIELD_PRIME);
+
+function modPow(base, exponent, modulus) {
+  let result = 1n;
+  let value = base % modulus;
+  let power = exponent;
+  while (power > 0n) {
+    if (power & 1n) result = (result * value) % modulus;
+    value = (value * value) % modulus;
+    power >>= 1n;
+  }
+  return result;
+}
+
+function isCompressedEd25519Point(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return false;
+  const encoded = Uint8Array.from(bytes);
+  const sign = encoded[31] >>> 7;
+  encoded[31] &= 0x7f;
+  let y = 0n;
+  for (let index = encoded.length - 1; index >= 0; index--) {
+    y = (y << 8n) | BigInt(encoded[index]);
+  }
+  const p = ED25519_FIELD_PRIME;
+  if (y >= p) return false;
+  const ySquared = (y * y) % p;
+  const numerator = (ySquared - 1n + p) % p;
+  const denominator = (ED25519_CURVE_D * ySquared + 1n) % p;
+  if (denominator === 0n) return false;
+  const xSquared = (numerator * modPow(denominator, p - 2n, p)) % p;
+  let x = modPow(xSquared, (p + 3n) / 8n, p);
+  if ((x * x) % p !== xSquared) {
+    x = (x * ED25519_SQRT_MINUS_ONE) % p;
+  }
+  if ((x * x) % p !== xSquared) return false;
+  return !(x === 0n && sign === 1);
+}
 
 async function deriveUpgradeableProgramDataAddress(programId) {
   const programBytes = decodeBase58(programId);
@@ -1221,11 +1264,7 @@ async function deriveUpgradeableProgramDataAddress(programId) {
     preimage.set(PROGRAM_DERIVED_ADDRESS_MARKER,
       programBytes.length + 1 + loaderBytes.length);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", preimage));
-    try {
-      ed25519.ExtendedPoint.fromHex(digest);
-    } catch {
-      return encodeBase58(digest);
-    }
+    if (!isCompressedEd25519Point(digest)) return encodeBase58(digest);
   }
   throw new Error("Upgradeable-BPF ProgramData PDA could not be derived");
 }
