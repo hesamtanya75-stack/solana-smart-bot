@@ -1,4 +1,5 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
+import { ed25519 } from "@noble/curves/ed25519";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -1205,6 +1206,29 @@ async function rpc(fetchImpl, method, params) {
 
 const UPGRADEABLE_BPF_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const MAX_PROGRAM_BINARY_BYTES = 1024 * 1024;
+const PROGRAM_DERIVED_ADDRESS_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
+
+async function deriveUpgradeableProgramDataAddress(programId) {
+  const programBytes = decodeBase58(programId);
+  const loaderBytes = decodeBase58(UPGRADEABLE_BPF_LOADER_ID);
+  for (let bump = 255; bump >= 0; bump--) {
+    const preimage = new Uint8Array(
+      programBytes.length + 1 + loaderBytes.length + PROGRAM_DERIVED_ADDRESS_MARKER.length
+    );
+    preimage.set(programBytes, 0);
+    preimage[programBytes.length] = bump;
+    preimage.set(loaderBytes, programBytes.length + 1);
+    preimage.set(PROGRAM_DERIVED_ADDRESS_MARKER,
+      programBytes.length + 1 + loaderBytes.length);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", preimage));
+    try {
+      ed25519.ExtendedPoint.fromHex(digest);
+    } catch {
+      return encodeBase58(digest);
+    }
+  }
+  throw new Error("Upgradeable-BPF ProgramData PDA could not be derived");
+}
 
 /**
  * Reads finalized upgradeable-BPF program and ProgramData accounts and
@@ -1254,6 +1278,10 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
     const programDataAddress = encodeBase58(data.slice(4, 36));
     if (!isCanonicalPublicKey(programDataAddress) || programDataAddress === programIds[index]) {
       throw new Error("Upgradeable-BPF ProgramData address is invalid");
+    }
+    const expectedProgramDataAddress = await deriveUpgradeableProgramDataAddress(programIds[index]);
+    if (programDataAddress !== expectedProgramDataAddress) {
+      throw new Error("Program account does not reference its derived upgradeable-BPF ProgramData PDA");
     }
     programDataAddresses.push(programDataAddress);
   }
