@@ -1354,6 +1354,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.baseFeeLamports, "5000");
   assert.equal(proof.feePayerNativeBalanceDeltaLamports, "-10005000");
   assert.equal(proof.feePayerDeltaExcludingBaseFeeLamports, "-10000000");
+  assert.equal(proof.nativeBalanceDeltaScope, "all-resolved-transaction-accounts-observation-only");
+  assert.equal(proof.nativeBalanceDeltas[0].pubkey, BOT_WALLET);
+  assert.equal(proof.nativeBalanceDeltas[0].preBalanceLamports, "100000000");
+  assert.equal(proof.nativeBalanceDeltas[0].postBalanceLamports, "89995000");
+  assert.equal(proof.nativeBalanceDeltas[0].deltaLamports, "-10005000");
+  assert.ok(Object.isFrozen(proof.nativeBalanceDeltas));
+  assert.ok(proof.nativeBalanceDeltas.every(Object.isFrozen));
   assert.equal(proof.nativeCostReconciliationComplete, false);
   assert.equal(proof.allInCostsVerified, false);
   for (const field of ["priorityFeeLamports", "rentLamports", "tipLamports", "totalLamports"]) {
