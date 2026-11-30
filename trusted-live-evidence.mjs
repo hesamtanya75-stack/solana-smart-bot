@@ -1845,7 +1845,22 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
   };
   for (const item of outerInstructions) append(item, "outer");
   for (const item of innerInstructions) append(item, "cpi");
-  return Object.freeze(observations);
+  const topLevelCounts = new Map();
+  for (const row of observations) {
+    if (row.scope === "outer") {
+      topLevelCounts.set(row.instruction, (topLevelCounts.get(row.instruction) ?? 0) + 1);
+    }
+  }
+  return Object.freeze(observations.map(row => {
+    const duplicateTopLevelSetting = row.scope === "outer" &&
+      (topLevelCounts.get(row.instruction) ?? 0) > 1;
+    return Object.freeze({
+      ...row,
+      duplicateTopLevelSetting,
+      effectiveTransactionConfigCandidate:
+        row.scope === "outer" && !duplicateTopLevelSetting
+    });
+  }));
 }
 
 /**
