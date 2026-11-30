@@ -1141,6 +1141,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             signatures: [signature],
             message: {
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
@@ -1330,6 +1331,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     { accountIndex: 5, mintMatchesInstruction: true, decimalsMatchInstruction: true, balanceDeltaRaw: "10000000", balanceDeltaAvailable: true }
   ]);
   assert.equal(validCheckedTransferProof.verified, true);
+  assert.deepEqual(validCheckedTransferProof.messageSignerEvidence, {
+    available: true,
+    requiredSignerCount: 1,
+    signerPubkeys: [BOT_WALLET],
+    expectedOwnerIsSigner: true,
+    botIsSoleRequiredSigner: true
+  });
+  assert.equal(validCheckedTransferProof.cpiAuthorityVerified, false);
   assert.equal(checkedTransfer.semanticVerification, false);
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
 
