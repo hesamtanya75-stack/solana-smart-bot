@@ -10,6 +10,10 @@ const keyB = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const upgradeableLoader = "BPFLoaderUpgradeab1e11111111111111111111111";
 const legacyLoaderV1 = "BPFLoader1111111111111111111111111111111111";
 const legacyLoaderV2 = "BPFLoader2111111111111111111111111111111111";
+function evaluate(entry) {
+  return evaluateCpiProgramRegistryEvidence(JSON.stringify(entry));
+}
+
 const validEvidence = () => ({
   programId: "So11111111111111111111111111111111111111112",
   loaderOwner: upgradeableLoader,
@@ -31,7 +35,7 @@ const validEvidence = () => ({
 
 test("production CPI registry is empty and cannot approve entries", () => {
   assert.deepEqual(APPROVED_CPI_PROGRAM_REGISTRY, []);
-  const result = evaluateCpiProgramRegistryEvidence(validEvidence());
+  const result = evaluate(validEvidence());
   assert.equal(result.evidenceComplete, true);
   assert.equal(result.status, "evidence-complete-unapproved");
   assert.equal(result.approved, false);
@@ -41,7 +45,7 @@ test("production CPI registry is empty and cannot approve entries", () => {
 
 test("registry rejects missing, malformed, and non-object evidence", () => {
   for (const input of [null, [], "program", {}]) {
-    const result = evaluateCpiProgramRegistryEvidence(input);
+    const result = evaluate(input);
     assert.equal(result.accepted, false);
     assert.equal(result.status, "rejected");
     assert.equal(result.approved, false);
@@ -50,7 +54,7 @@ test("registry rejects missing, malformed, and non-object evidence", () => {
 });
 
 test("registry binds ProgramData requirements to recognized BPF loader types", () => {
-  const upgradeableWithoutProgramData = evaluateCpiProgramRegistryEvidence({
+  const upgradeableWithoutProgramData = evaluate({
     ...validEvidence(),
     programDataAddress: "not-applicable"
   });
@@ -60,7 +64,7 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
   ));
 
   for (const loaderOwner of [legacyLoaderV1, legacyLoaderV2]) {
-    const legacy = evaluateCpiProgramRegistryEvidence({
+    const legacy = evaluate({
       ...validEvidence(),
       loaderOwner,
       programDataAddress: "not-applicable",
@@ -70,14 +74,14 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     assert.equal(legacy.evidenceComplete, true, loaderOwner);
     assert.equal(legacy.approved, false);
 
-    const legacyWithProgramData = evaluateCpiProgramRegistryEvidence({
+    const legacyWithProgramData = evaluate({
       ...validEvidence(),
       loaderOwner,
       programDataAddress: keyA
     });
     assert.equal(legacyWithProgramData.accepted, false, loaderOwner);
 
-    const legacyWithPinnedAuthority = evaluateCpiProgramRegistryEvidence({
+    const legacyWithPinnedAuthority = evaluate({
       ...validEvidence(),
       loaderOwner,
       programDataAddress: "not-applicable",
@@ -87,7 +91,7 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
     assert.equal(legacyWithPinnedAuthority.accepted, false, loaderOwner);
   }
 
-  const unknownLoader = evaluateCpiProgramRegistryEvidence({
+  const unknownLoader = evaluate({
     ...validEvidence(),
     loaderOwner: keyB
   });
@@ -97,7 +101,7 @@ test("registry binds ProgramData requirements to recognized BPF loader types", (
 
 test("upgradeable ProgramData address cannot alias the program address", () => {
   const programAddress = "So11111111111111111111111111111111111111112";
-  const result = evaluateCpiProgramRegistryEvidence({
+  const result = evaluate({
     ...validEvidence(),
     programId: programAddress,
     programDataAddress: programAddress
@@ -120,7 +124,7 @@ test("registry rejects malformed keys, deployment slots, and binary hashes", () 
     { deployedBinarySha256: "not-a-hash" }
   ];
   for (const mutation of mutations) {
-    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    const result = evaluate({ ...validEvidence(), ...mutation });
     assert.equal(result.accepted, false, JSON.stringify(mutation));
   }
 });
@@ -138,13 +142,13 @@ test("registry rejects missing review evidence and unknown upgrade policy", () =
     { upgradeAuthorityPolicy: "pinned-authority", upgradeAuthority: null }
   ];
   for (const mutation of mutations) {
-    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    const result = evaluate({ ...validEvidence(), ...mutation });
     assert.equal(result.accepted, false, JSON.stringify(mutation));
   }
 });
 
 test("registry accepts multiple dense supported swap variants", () => {
-  const result = evaluateCpiProgramRegistryEvidence({
+  const result = evaluate({
     ...validEvidence(),
     supportedSwapVariants: ["Raydium", "Orca", "Meteora"]
   });
@@ -154,7 +158,7 @@ test("registry accepts multiple dense supported swap variants", () => {
 
 test("registry rejects empty, duplicate, or malformed swap variant mappings", () => {
   for (const supportedSwapVariants of [[], ["Raydium", "Raydium"], ["Raydium", ""], "Raydium"]) {
-    const result = evaluateCpiProgramRegistryEvidence({
+    const result = evaluate({
       ...validEvidence(),
       supportedSwapVariants
     });
@@ -170,7 +174,7 @@ test("registry rejects oversized and control-character evidence strings", () => 
     { supportedSwapVariants: ["x".repeat(65)] }
   ];
   for (const mutation of oversizedFields) {
-    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    const result = evaluate({ ...validEvidence(), ...mutation });
     assert.equal(result.accepted, false, JSON.stringify(mutation).slice(0, 100));
     assert.equal(result.approved, false);
   }
@@ -181,7 +185,7 @@ test("registry rejects oversized and control-character evidence strings", () => 
     { reviewReference: "review\u007fref" },
     { supportedSwapVariants: ["Raydium\u001b"] }
   ]) {
-    const result = evaluateCpiProgramRegistryEvidence({ ...validEvidence(), ...mutation });
+    const result = evaluate({ ...validEvidence(), ...mutation });
     assert.equal(result.accepted, false);
     assert.equal(result.approved, false);
   }
@@ -196,7 +200,7 @@ test("registry rejects leading and trailing whitespace in evidence strings", () 
     { supportedSwapVariants: ["   "] }
   ];
   for (const mutation of mutations) {
-    const result = evaluateCpiProgramRegistryEvidence({
+    const result = evaluate({
       ...validEvidence(),
       ...mutation
     });
@@ -208,7 +212,7 @@ test("registry rejects leading and trailing whitespace in evidence strings", () 
 });
 
 test("upgradeable evidence requires a pinned canonical authority", () => {
-  const valid = evaluateCpiProgramRegistryEvidence({
+  const valid = evaluate({
     ...validEvidence(),
     upgradeAuthorityPolicy: "pinned-authority",
     upgradeAuthority: keyB
@@ -226,7 +230,7 @@ test("registry validates base58 addresses decode to exactly 32 bytes", () => {
     "z".repeat(44)
   ];
   for (const programId of invalidAddresses) {
-    const result = evaluateCpiProgramRegistryEvidence({
+    const result = evaluate({
       ...validEvidence(),
       programId
     });
@@ -234,7 +238,7 @@ test("registry validates base58 addresses decode to exactly 32 bytes", () => {
   }
 
   for (const [programId, programDataAddress] of [[keyA, keyB], [keyB, keyA]]) {
-    const result = evaluateCpiProgramRegistryEvidence({
+    const result = evaluate({
       ...validEvidence(),
       programId,
       programDataAddress
@@ -245,7 +249,7 @@ test("registry validates base58 addresses decode to exactly 32 bytes", () => {
 });
 
 test("registry rejects unknown evidence fields instead of silently ignoring claims", () => {
-  const result = evaluateCpiProgramRegistryEvidence({
+  const result = evaluate({
     ...validEvidence(),
     approved: true,
     cpiVerification: true,
@@ -268,9 +272,7 @@ test("registry rejects hidden non-enumerable evidence claims", () => {
   const result = evaluateCpiProgramRegistryEvidence(entry);
   assert.equal(result.accepted, false);
   assert.equal(result.approved, false);
-  assert.ok(result.reasons.includes(
-    "non-enumerable evidence property is not allowed: deployedBinarySha256"
-  ));
+  assert.deepEqual(result.reasons, ["registry evidence must be bounded serialized JSON"]);
 });
 
 test("registry rejects symbol-keyed evidence claims", () => {
@@ -279,7 +281,7 @@ test("registry rejects symbol-keyed evidence claims", () => {
   const result = evaluateCpiProgramRegistryEvidence(entry);
   assert.equal(result.accepted, false);
   assert.equal(result.approved, false);
-  assert.ok(result.reasons.includes("unknown evidence field: [symbol]"));
+  assert.deepEqual(result.reasons, ["registry evidence must be bounded serialized JSON"]);
 });
 
 test("registry rejects accessor-backed and prototype-inherited evidence fields", () => {
@@ -287,7 +289,7 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   delete inherited.programId;
   const inheritedResult = evaluateCpiProgramRegistryEvidence(inherited);
   assert.equal(inheritedResult.accepted, false);
-  assert.ok(inheritedResult.reasons.includes("registry entry must have a plain object prototype"));
+  assert.deepEqual(inheritedResult.reasons, ["registry evidence must be bounded serialized JSON"]);
 
   let getterExecuted = false;
   const accessor = validEvidence();
@@ -302,17 +304,13 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   assert.equal(getterExecuted, false, "validation must not invoke untrusted accessors");
   assert.equal(accessorResult.accepted, false);
   assert.equal(accessorResult.approved, false);
-  assert.ok(accessorResult.reasons.includes(
-    "accessor property is not allowed: deployedBinarySha256"
-  ));
+  assert.deepEqual(accessorResult.reasons, ["registry evidence must be bounded serialized JSON"]);
 
   const customPrototype = Object.assign(Object.create({}), validEvidence());
   const customPrototypeResult = evaluateCpiProgramRegistryEvidence(customPrototype);
   assert.equal(customPrototypeResult.accepted, false);
   assert.equal(customPrototypeResult.approved, false);
-  assert.ok(customPrototypeResult.reasons.includes(
-    "registry entry must have a plain object prototype"
-  ));
+  assert.deepEqual(customPrototypeResult.reasons, ["registry evidence must be bounded serialized JSON"]);
 
   const hostilePrototypeProxy = new Proxy(validEvidence(), {
     getPrototypeOf() { throw new Error("hostile proxy trap"); }
@@ -320,9 +318,7 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   const proxyResult = evaluateCpiProgramRegistryEvidence(hostilePrototypeProxy);
   assert.equal(proxyResult.accepted, false);
   assert.equal(proxyResult.approved, false);
-  assert.deepEqual(proxyResult.reasons, [
-    "registry entry could not be safely inspected"
-  ]);
+  assert.deepEqual(proxyResult.reasons, ["registry evidence must be bounded serialized JSON"]);
 
   const hostileArrayProxy = new Proxy(["Raydium"], {
     ownKeys() { throw new Error("hostile array proxy trap"); }
@@ -333,15 +329,13 @@ test("registry rejects accessor-backed and prototype-inherited evidence fields",
   });
   assert.equal(arrayProxyResult.accepted, false);
   assert.equal(arrayProxyResult.approved, false);
-  assert.deepEqual(arrayProxyResult.reasons, [
-    "registry entry could not be safely inspected"
-  ]);
+  assert.deepEqual(arrayProxyResult.reasons, ["registry evidence must be bounded serialized JSON"]);
 });
 
 test("registry rejects sparse, accessor-backed, and decorated swap variant arrays", () => {
   const sparse = new Array(2);
   sparse[0] = "Raydium";
-  const sparseResult = evaluateCpiProgramRegistryEvidence({
+  const sparseResult = evaluate({
     ...validEvidence(),
     supportedSwapVariants: sparse
   });
@@ -379,4 +373,29 @@ test("registry rejects sparse, accessor-backed, and decorated swap variant array
     supportedSwapVariants: new VariantList("Raydium")
   });
   assert.equal(subclassResult.accepted, false);
+});
+
+test("registry JSON boundary rejects malformed and oversized serialized evidence", () => {
+  assert.equal(
+    evaluateCpiProgramRegistryEvidence("{").reasons[0],
+    "registry evidence must be valid JSON"
+  );
+  assert.equal(
+    evaluateCpiProgramRegistryEvidence(" ".repeat(32769)).reasons[0],
+    "registry evidence must be bounded serialized JSON"
+  );
+});
+
+test("registry JSON boundary rejects a Proxy without invoking any trap", () => {
+  let invoked = false;
+  const proxy = new Proxy(validEvidence(), {
+    getPrototypeOf() { invoked = true; throw new Error("trap"); },
+    ownKeys() { invoked = true; throw new Error("trap"); },
+    get() { invoked = true; throw new Error("trap"); }
+  });
+  const result = evaluateCpiProgramRegistryEvidence(proxy);
+  assert.equal(result.accepted, false);
+  assert.equal(result.approved, false);
+  assert.deepEqual(result.reasons, ["registry evidence must be bounded serialized JSON"]);
+  assert.equal(invoked, false);
 });

@@ -87,7 +87,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
  * record remains unapproved until an independent review and runtime account
  * proof system exist. Callers must never use this result to authorize trading.
  */
-export function evaluateCpiProgramRegistryEvidence(entry) {
+function evaluateCpiProgramRegistryEvidenceParsed(entry) {
   const reasons = [];
   const reject = reason => reasons.push(reason);
   const rejectedResult = reasonList => Object.freeze({
@@ -244,3 +244,37 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
  * from provider labels, Jupiter route metadata, ammKey, or observed CPI IDs.
  */
 export const APPROVED_CPI_PROGRAM_REGISTRY = Object.freeze([]);
+
+/**
+ * Public trust boundary for registry evidence. Only bounded serialized JSON is
+ * accepted so caller-owned Proxy traps and accessors cannot run during
+ * descriptor inspection. This validator still never approves a CPI program.
+ */
+export function evaluateCpiProgramRegistryEvidence(serializedEntry) {
+  if (typeof serializedEntry !== "string" || serializedEntry.length > 32768) {
+    return Object.freeze({
+      accepted: false,
+      status: "rejected",
+      evidenceComplete: false,
+      approved: false,
+      cpiVerification: false,
+      semanticInstructionVerification: false,
+      reasons: Object.freeze(["registry evidence must be bounded serialized JSON"])
+    });
+  }
+  let entry;
+  try {
+    entry = JSON.parse(serializedEntry);
+  } catch {
+    return Object.freeze({
+      accepted: false,
+      status: "rejected",
+      evidenceComplete: false,
+      approved: false,
+      cpiVerification: false,
+      semanticInstructionVerification: false,
+      reasons: Object.freeze(["registry evidence must be valid JSON"])
+    });
+  }
+  return evaluateCpiProgramRegistryEvidenceParsed(entry);
+}
