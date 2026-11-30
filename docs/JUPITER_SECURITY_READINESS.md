@@ -363,11 +363,11 @@ PR #109 remains Open and Draft.
 - Regression coverage includes both wire layouts, malformed/truncated payloads, oversized seeds, outer/CPI scope, and incomplete account layouts. Exact-head CI has not yet executed these tests.
 
 
-### System Program CloseAccount observations — 2026-12-01
+### SPL Token CloseAccount observations — 2026-12-01
 
-- Added recognition of the exact four-byte little-endian System Program `CloseAccount` instruction tag (variant 9).
-- The observation inventory records outer/CPI scope and the first two account positions when the minimum account layout is present; incomplete layouts remain visible with null account keys.
-- This does not establish close authority, source account ownership, destination identity beyond the observed message position, or the amount of lamports reclaimed. A close instruction is not automatically classified as rent refund.
-- Reconciliation with finalized pre/post native balances is still required, and other close-like program instructions or custom-program account closures remain outside this narrow decoder.
-- `nativeCloseAccountObservationsComplete` remains false; no rent refund, tip, priority fee, or all-in cost is calculated or approved.
-- Regression tests cover exact tag length/value, outer/CPI positions, incomplete layouts, immutable results, and wrong-program binding. They have not been executed by exact-head CI.
+- Correction: the System Program does not define a `CloseAccount` instruction. System enum variant 9 is `AllocateWithSeed`; the previous System Program CloseAccount interpretation was incorrect and has been removed.
+- Added observation-only recognition of the one-byte SPL Token / Token-2022 `CloseAccount` instruction tag (`9`).
+- The inventory records the closed token account, lamport destination, and close-authority account positions when the minimum three-account layout is present, preserving outer/CPI scope and the token program identity.
+- This does not prove close-authority validity, token-account ownership, the amount of lamports reclaimed, or that the destination's net balance increase is wholly rent refund.
+- `tokenCloseObservationsComplete` remains false. Finalized native balance reconciliation is still required; no refund netting, tip, priority fee, or all-in cost is approved.
+- Regression tests cover classic SPL Token and Token-2022 observations, outer/CPI scope, incomplete account layouts, immutable results, and wrong-program binding. They have not been executed by exact-head CI.
