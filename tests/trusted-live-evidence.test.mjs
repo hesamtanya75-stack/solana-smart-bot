@@ -1128,6 +1128,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let duplicateCheckedDestinationPre = false;
   let wrongCheckedDestinationProgram = false;
   let checkedDestinationDecimalsMismatch = false;
+  let checkedInstructionDecimalsMismatch = false;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -1306,7 +1307,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   // balance/mint observation only; it does not prove authority or semantics.
   checkedTransferFixture = true;
   innerAccountIndexesOverride = [4, 3, 5, 0];
-  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x80, 0x96, 0x98, 0, 0, 0, 0, 0, 6]));
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x80, 0x96, 0x98, 0, 0, 0, 0, 0, checkedInstructionDecimalsMismatch ? 8 : 9]));
   const validCheckedTransferProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
@@ -1314,22 +1315,38 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const checkedTransfer = validCheckedTransferProof.cpiTrace.innerInstructions[0].decoded;
   assert.equal(checkedTransfer.instruction, "TransferChecked");
   assert.equal(checkedTransfer.amountRaw, "10000000");
-  assert.equal(checkedTransfer.decimals, 6);
+  assert.equal(checkedTransfer.decimals, 9);
   assert.deepEqual(checkedTransfer.accountLayout, {
     observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true
   });
   assert.deepEqual(checkedTransfer.tokenAccountBalanceEvidence.map(row => ({
     accountIndex: row.accountIndex,
     mintMatchesInstruction: row.mintMatchesInstruction,
+    decimalsMatchInstruction: row.decimalsMatchInstruction,
     balanceDeltaRaw: row.balanceDeltaRaw,
     balanceDeltaAvailable: row.balanceDeltaAvailable
   })), [
-    { accountIndex: 4, mintMatchesInstruction: true, balanceDeltaRaw: "-10000000", balanceDeltaAvailable: true },
-    { accountIndex: 5, mintMatchesInstruction: true, balanceDeltaRaw: "10000000", balanceDeltaAvailable: true }
+    { accountIndex: 4, mintMatchesInstruction: true, decimalsMatchInstruction: true, balanceDeltaRaw: "-10000000", balanceDeltaAvailable: true },
+    { accountIndex: 5, mintMatchesInstruction: true, decimalsMatchInstruction: true, balanceDeltaRaw: "10000000", balanceDeltaAvailable: true }
   ]);
   assert.equal(validCheckedTransferProof.verified, true);
   assert.equal(checkedTransfer.semanticVerification, false);
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
+
+  checkedInstructionDecimalsMismatch = true;
+  const instructionDecimalsMismatchProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const instructionDecimalsMismatchEvidence = instructionDecimalsMismatchProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence;
+  assert.equal(instructionDecimalsMismatchEvidence[0].decimalsMatchInstruction, false);
+  assert.equal(instructionDecimalsMismatchEvidence[0].balanceDeltaRaw, null);
+  assert.equal(instructionDecimalsMismatchEvidence[0].balanceDeltaAvailable, false);
+  assert.equal(instructionDecimalsMismatchEvidence[1].decimalsMatchInstruction, false);
+  assert.equal(instructionDecimalsMismatchEvidence[1].balanceDeltaRaw, null);
+  assert.equal(instructionDecimalsMismatchEvidence[1].balanceDeltaAvailable, false);
+  assert.equal(instructionDecimalsMismatchProof.cpiTrace.semanticInstructionVerification, false);
+  checkedInstructionDecimalsMismatch = false;
 
   wrongCheckedMintFixture = true;
   const wrongCheckedMintProof = await verifyFinalizedJupiterSettlement({
