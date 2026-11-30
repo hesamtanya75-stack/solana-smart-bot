@@ -3277,5 +3277,5 @@ test("Jupiter build rejects legacy percent values that contradict bps", () => {
       lastValidBlockHeight: 100
     }
   };
-  assert.throws(() => validateJupiterBuildResponse(build), /routePlan\\[0\\] is malformed/);
+  assert.throws(() => validateJupiterBuildResponse(build), /routePlan\[0\] is malformed/);
 });
