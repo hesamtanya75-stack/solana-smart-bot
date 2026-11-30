@@ -1,5 +1,16 @@
 # Jupiter Security Readiness — PR #79 baseline
 
+## Current branch update — Jupiter V2 raw build probe (2026-11-30)
+
+- Branch: `security/jupiter-build-route-probe`, stacked on PR #108.
+- `fetchTrustedSellRoute()` now calls the documented Jupiter Swap API V2 `/build` endpoint with the pinned bot wallet as `taker`, exact input/output mints, amount, 50 bps slippage, zero platform fee, and transaction version 0.
+- The response is passed through `validateJupiterBuildResponse()`; malformed route-plan entries, instruction envelopes, lookup-table maps, and blockhash metadata fail closed.
+- The probe records only bounded instruction count/program IDs and quote/build metadata. It does not compose, simulate, sign, or submit a transaction.
+- This is an envelope-only improvement, **not** semantic instruction or CPI verification. `semanticInstructionVerification` and `cpiVerification` remain false; `routeVerification` is `build-envelope-only`; `sellRouteAvailable` remains false and LiveTradeCoordinator reservations remain blocked.
+- The production CPI registry remains empty and unapproved. Do not treat Jupiter's route-plan `ammKey`, program labels, or the fact that the API returned a build as a trust root.
+- Official API contract: [Jupiter Swap API V2 Build Transaction](https://developers.jup.ag/docs/api-reference/swap/build). It documents `taker` as required and returns raw instruction components; transaction composition and execution remain integrator responsibilities.
+- Exact-head CI is required for this branch before the change is considered validated. No signing, submission, Mainnet activation, Worker deployment, or live-state changes are part of this work.
+
 ## Latest review update — Jupiter V1 /build and V6 instruction decoding
 
 - Latest implementation snapshot: `448740ef7047f865a8af64b1649f4c99ebdc08ff` (PR #79, Draft/open).
