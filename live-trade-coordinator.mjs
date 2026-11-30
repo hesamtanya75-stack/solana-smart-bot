@@ -359,11 +359,22 @@ export class LiveTradeCoordinator {
         return { ok: true, duplicate: true, reservation: existing };
       }
 
+      // Evidence can expire while this request waits for the serialized
+      // Durable Object transaction. Recheck both timestamps at the commit
+      // boundary so queued work cannot reserve against stale market/risk data.
+      const committedAt = Date.now();
+      if (!Number.isFinite(quoteTimestamp) || quoteTimestamp > committedAt + 5000 ||
+          committedAt - quoteTimestamp > MAX_QUOTE_AGE_MS ||
+          !Number.isFinite(riskTimestamp) || riskTimestamp > committedAt + 5000 ||
+          committedAt - riskTimestamp > MAX_QUOTE_AGE_MS) {
+        throw new Error("Trusted quote or token risk evidence became stale before reservation commit");
+      }
+
       const records = readReservationRecords(state);
       if (records.length >= MAX_RESERVATIONS) {
         throw new Error("Coordinator reservation history capacity reached; operator review required");
       }
-      const day = currentUtcDay(now);
+      const day = currentUtcDay(committedAt);
       const dailySpend = records
         .filter(item => item.day === day && item.status !== "failed")
         .reduce((sum, item) => sum + item.amountCents, 0);
@@ -394,7 +405,7 @@ export class LiveTradeCoordinator {
         amountCents,
         day,
         status: "pending",
-        createdAt: new Date(now).toISOString()
+        createdAt: new Date(committedAt).toISOString()
       };
       state.reservations[key] = reservation;
       return { ok: true, duplicate: false, reservation };
