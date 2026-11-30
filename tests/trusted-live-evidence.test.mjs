@@ -2563,6 +2563,16 @@ test("Jupiter /build v1 requires inline-account response shape and compute unit 
     transactionVersion: 1,
     computeUnitPrice: "12000"
   }));
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    transactionVersion: undefined
+  })), /response envelope/);
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    transactionVersion: "0"
+  })), /response envelope/);
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    transactionVersion: 1,
+    computeUnitPrice: "12000"
+  }), { transactionVersion: 0 }), /does not match the requested version/);
   assert.equal(parsed.transactionVersion, 1);
   assert.equal(parsed.computeUnitPrice, "12000");
   assert.deepEqual(parsed.addressesByLookupTableAddress, {});
