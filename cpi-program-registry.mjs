@@ -295,13 +295,37 @@ export function evaluateCpiProgramRegistrySet(entries) {
         continue;
       }
       const entry = descriptor.value;
-      const result = evaluateCpiProgramRegistryEvidence(entry);
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          Object.getPrototypeOf(entry) !== Object.prototype) {
+        reasons.push("registry set entry " + index + " must be a plain evidence object");
+        continue;
+      }
+
+      // Snapshot the outer record and its nested variant list exactly once.
+      // Re-reading descriptors from a Proxy after validation could otherwise
+      // validate one mapping and count a different mapping in the set.
+      const sourceDescriptors = Object.getOwnPropertyDescriptors(entry);
+      const snapshot = {};
+      for (const key of Reflect.ownKeys(sourceDescriptors)) {
+        const sourceDescriptor = sourceDescriptors[key];
+        if (key === "supportedSwapVariants" && Object.hasOwn(sourceDescriptor, "value")) {
+          const sourceVariants = readDenseStringArray(sourceDescriptor.value);
+          Object.defineProperty(snapshot, key, {
+            ...sourceDescriptor,
+            value: sourceVariants ? Object.freeze([...sourceVariants]) : null
+          });
+        } else {
+          Object.defineProperty(snapshot, key, sourceDescriptor);
+        }
+      }
+
+      const result = evaluateCpiProgramRegistryEvidence(snapshot);
       if (!result.accepted) {
         reasons.push("registry set entry " + index + " is incomplete");
         continue;
       }
 
-      const entryDescriptors = Object.getOwnPropertyDescriptors(entry);
+      const entryDescriptors = Object.getOwnPropertyDescriptors(snapshot);
       const programId = entryDescriptors.programId?.value;
       const variants = readDenseStringArray(entryDescriptors.supportedSwapVariants?.value);
       if (programIds.has(programId)) {

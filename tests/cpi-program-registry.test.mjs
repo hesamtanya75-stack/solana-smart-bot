@@ -474,3 +474,33 @@ test("registry set rejects empty, sparse, decorated, and hostile arrays", () => 
   assert.equal(result.approved, false);
   assert.deepEqual(result.reasons, ["registry set could not be safely inspected"]);
 });
+
+test("registry set snapshots proxy evidence once before validating variant ownership", () => {
+  const target = validEvidence();
+  let variantDescriptorReads = 0;
+  const changingEntry = new Proxy(target, {
+    getOwnPropertyDescriptor(object, property) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(object, property);
+      if (property === "supportedSwapVariants" && descriptor) {
+        variantDescriptorReads++;
+        if (variantDescriptorReads > 1) {
+          return { ...descriptor, value: ["Whirlpool"] };
+        }
+      }
+      return descriptor;
+    }
+  });
+  const second = validEvidence();
+  second.programId = "Vote111111111111111111111111111111111111111";
+  second.supportedSwapVariants = ["Whirlpool"];
+
+  const result = evaluateCpiProgramRegistrySet([changingEntry, second]);
+  assert.equal(variantDescriptorReads, 1);
+  assert.equal(result.accepted, true);
+  assert.equal(result.evidenceComplete, true);
+  assert.equal(result.programCount, 2);
+  assert.equal(result.variantCount, 2);
+  assert.equal(result.approved, false);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.semanticInstructionVerification, false);
+});
