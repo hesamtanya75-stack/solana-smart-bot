@@ -114,7 +114,8 @@ export class HistoricalCaptureManifestCursor {
     const anchors = loadHistoricalCaptureTrustAnchorsFromWorkerEnv(this.env);
     if (!anchors.configured) throw new Error("Historical capture trust anchors are not configured");
     const internalToken = this.env.HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN;
-    if (typeof internalToken !== "string" || internalToken.length < 32) {
+    if (typeof internalToken !== "string" || internalToken.length < 32 ||
+        internalToken.length > 256) {
       throw new Error("Historical capture cursor internal authentication is not configured");
     }
     const initialSequenceText = this.env.HISTORICAL_CAPTURE_INITIAL_SEQUENCE;
@@ -231,6 +232,10 @@ export class HistoricalCaptureManifestCursor {
 
     try {
       const snapshot = await this.ensureCursor(anchors);
+      if (snapshot.revision >= Number.MAX_SAFE_INTEGER - 1 ||
+          snapshot.nextSequence >= Number.MAX_SAFE_INTEGER - 1) {
+        return json({ error: "Cursor sequence or revision space exhausted; no state changed" }, 503);
+      }
       const authentication = authenticateHistoricalTokenAccountCaptureManifest(body.manifest, {
         pinnedOperatorPublicKey: anchors.pinnedOperatorPublicKey,
         expectedStreamId: anchors.expectedStreamId,
@@ -254,6 +259,8 @@ export class HistoricalCaptureManifestCursor {
       const nextRecord = await this.ctx.storage.transaction(async txn => {
         const current = await txn.get("historical_capture_manifest_cursor_v1");
         if (!validCursorRecord(current, anchors) ||
+            current.revision >= Number.MAX_SAFE_INTEGER - 1 ||
+            current.nextSequence >= Number.MAX_SAFE_INTEGER - 1 ||
             current.revision !== snapshot.revision ||
             current.nextSequence !== snapshot.nextSequence ||
             current.previousManifestSha256 !== snapshot.previousManifestSha256) {
