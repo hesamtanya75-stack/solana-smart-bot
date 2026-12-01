@@ -5787,3 +5787,10 @@ test("Native Cost Reconciler does not accept inherited coverage attestations", (
   assert.equal(result.costs, null);
   assert.equal(result.blockers.length, 12);
 });
+
+
+test("Native Cost Reconciler rejects sparse finalized account-index inventories", () => {
+  const fixture = nativeCostFixture();
+  fixture.nativeBalanceDeltas = fixture.nativeBalanceDeltas.filter(row => row.accountIndex !== 3);
+  assert.throws(() => reconcileNativeCosts(fixture), /missing transaction account index/);
+});
