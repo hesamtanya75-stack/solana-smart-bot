@@ -252,8 +252,15 @@ export class PaperTradingState {
       if (body.operation === "clear-history" || body.operation === "paper-buy") {
         const requestId = String(body.requestId || "");
         if (!/^[A-Za-z0-9_-]{16,100}$/.test(requestId)) return response({ error: "Invalid request id" }, 400);
+        const mint = body.operation === "paper-buy" ? String(body.mint || "") : "";
+        const price = body.operation === "paper-buy" ? Number(body.price) : null;
+        if (body.operation === "paper-buy" &&
+            (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || !(price > 0) || !Number.isFinite(price))) {
+          return response({ error: "Invalid paper-trade details" }, 400);
+        }
         const result = await this.transact(record => {
-          const intent = body.operation === "paper-buy" ? String(body.mint || "") : "";
+          // Bind retries to every input that changes the simulated trade result.
+          const intent = body.operation === "paper-buy" ? JSON.stringify([mint, price]) : "";
           const previous = record.recentOperations.find(item => item.id === requestId);
           if (previous) {
             if (previous.operation !== body.operation || previous.intent !== intent) {
@@ -265,11 +272,6 @@ export class PaperTradingState {
           if (body.operation === "clear-history") {
             state.trades = [];
           } else {
-            const mint = String(body.mint || "");
-            const price = Number(body.price);
-            if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || !(price > 0) || !Number.isFinite(price)) {
-              return { value: { error: "Invalid paper-trade details" } };
-            }
             if (state.balance < 5) return { value: { error: "Insufficient paper balance" } };
             if (state.trades.filter(trade => !trade.sold).length >= 10) return { value: { error: "Open paper-trade limit reached" } };
             if (state.trades.some(trade => trade.mint.toLowerCase() === mint.toLowerCase() && !trade.sold)) {
