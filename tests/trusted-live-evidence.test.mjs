@@ -412,6 +412,14 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   ], [], 0);
   assert.equal(duplicateLimit.every(row => row.duplicateTopLevelSetting), true);
   assert.equal(duplicateLimit.every(row => !row.effectiveTransactionConfigCandidate), true);
+  const versionOneNoop = collectObservedComputeBudgetEvidence([{
+    outerInstructionIndex: 0, programId, decoded: {
+      decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
+      microLamportsPerComputeUnit: "25000"
+    }
+  }], [], 1);
+  assert.equal(versionOneNoop[0].effectiveTransactionConfigCandidate, false,
+    "v1 Compute Budget instructions are retained as no-op observations only");
   const unknownVersion = collectObservedComputeBudgetEvidence([{
     outerInstructionIndex: 0, programId, decoded: {
       decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
@@ -1644,17 +1652,21 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ? [signature, encodeBase58(new Uint8Array(64).fill(8))]
               : [signature],
             message: {
-              accountKeys: additionalRequiredSigner
-                ? [BOT_WALLET, secondSigner, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]
-                : [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              accountKeys: finalizedTransactionVersion === 1
+                ? [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+                    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                    "So11111111111111111111111111111111111111112", outputMint]
+                : (additionalRequiredSigner
+                  ? [BOT_WALLET, secondSigner, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]
+                  : [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]),
               ...(finalizedTransactionVersion === 1 && !omitFinalizedTransactionConfig
                 ? { transactionConfig: finalizedTransactionConfigOverride ?? {
                     priorityFee: 2500, computeUnitLimit: 20000,
                     loadedAccountsDataSizeLimit: 4 * 1024 * 1024, heapSize: null
                   } }
                 : {}),
-              ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 } }),
-              addressTableLookups: [{
+              ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: finalizedTransactionVersion === 1 ? 4 : 1 } }),
+              addressTableLookups: finalizedTransactionVersion === 1 ? [] : [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
                 readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : [0, 1])
@@ -1675,9 +1687,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             err: null,
             fee: feeOverride ?? 5000,
             ...(computeUnitsConsumedOverride === null ? {} : { computeUnitsConsumed: computeUnitsConsumedOverride }),
-            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]))),
-            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]))),
-            loadedAddresses: {
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])))),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])))),
+            loadedAddresses: finalizedTransactionVersion === 1 ? { writable: [], readonly: [] } : {
               writable: [],
               readonly: [
                 "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -1706,7 +1718,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ...(duplicateCheckedDestinationPre ? [{ accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "0", decimals: 9 } }] : []),
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 6 } }
             ] : [{
-              accountIndex: additionalRequiredSigner ? 3 : 2,
+              accountIndex: finalizedTransactionVersion === 1 ? 3 : (additionalRequiredSigner ? 3 : 2),
               mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner: BOT_WALLET, uiTokenAmount: { amount: "10000000", decimals: 9 }
             }],
@@ -1716,12 +1728,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ] : [
               {
-                accountIndex: additionalRequiredSigner ? 3 : 2,
+                accountIndex: finalizedTransactionVersion === 1 ? 3 : (additionalRequiredSigner ? 3 : 2),
                 mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 }
               },
               {
-                accountIndex: additionalRequiredSigner ? 4 : 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
+                accountIndex: finalizedTransactionVersion === 1 ? 4 : (additionalRequiredSigner ? 4 : 3), mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET,
                 uiTokenAmount: { amount: "12345", decimals: 6 }
               }
             ]
@@ -1796,16 +1808,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(computeBudgetTransactionProof.priorityFeeLamports, null);
   assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false);
   finalizedTransactionVersion = 1;
+  includeTopLevelComputeBudget = false;
   feeOverride = 7500;
   const versionOneComputeBudgetProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetTransactionVersion, 1);
-  assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetObservations.length, 4);
-  assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetObservations.every(row =>
-    row.scope === "outer" && !row.effectiveTransactionConfigCandidate), true,
-    "v1 Compute Budget instructions are no-op observations, not effective settings");
+  assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetObservations.length, 0,
+    "v1 transactions use message config and do not use Compute Budget instructions");
   assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
   assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
   assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
