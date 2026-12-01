@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const rpcModuleUrl = new URL("../rpc-response.mjs", import.meta.url).href;
 const isolatedWorkerSource = workerSource.replace('"./rpc-response.mjs"', JSON.stringify(rpcModuleUrl));
+assert.notEqual(isolatedWorkerSource, workerSource, "Worker RPC import must be rewritten for isolated Node loading");
 const { default: worker } = await import(
   "data:text/javascript;base64," + Buffer.from(isolatedWorkerSource).toString("base64")
 );
