@@ -292,6 +292,8 @@ test("compares bearer tokens without prefix acceptance or variable-length byte l
     "wrong-token",
     internalToken.slice(0, -1),
     internalToken + "x",
+    "wrong token",
+    internalToken + " ",
     "x".repeat(257)
   ]) {
     const response = await object.fetch(request("/cursor", { token }));
