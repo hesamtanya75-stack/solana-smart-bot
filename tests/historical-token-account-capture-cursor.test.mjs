@@ -117,6 +117,16 @@ function setup(env = makeEnv()) {
   const ctx = { storage };
   return { storage, object: new HistoricalCaptureManifestCursor(ctx, env) };
 }
+function rawJsonRequest(path, rawBody) {
+  return new Request(`https://cursor.internal${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${internalToken}`,
+      "Content-Type": "application/json"
+    },
+    body: rawBody
+  });
+}
 function request(path, { method = "GET", token = internalToken, body } = {}) {
   const headers = {};
   if (token !== null) headers.Authorization = `Bearer ${token}`;
@@ -332,6 +342,37 @@ test("requires JSON content type and does not initialize the cursor for rejected
     body: JSON.stringify({ manifest: makeManifest() })
   }));
   assert.equal(response.status, 415);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
+test("rejects duplicate JSON keys at every object depth before cursor initialization", async () => {
+  const { object, storage } = setup();
+  const duplicateTopLevel = await object.fetch(rawJsonRequest(
+    "/commit", '{"manifest":{},"manifest":{}}'
+  ));
+  assert.equal(duplicateTopLevel.status, 400);
+
+  const duplicateNested = await object.fetch(rawJsonRequest(
+    "/commit", '{"manifest":{"payload":{"streamId":"one","streamId":"two"}}}'
+  ));
+  assert.equal(duplicateNested.status, 400);
+
+  const escapedEquivalent = await object.fetch(rawJsonRequest(
+    "/commit", '{"manifest":{"payload":{"a":1,"\\u0061":2}}}'
+  ));
+  assert.equal(escapedEquivalent.status, 400);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
+test("rejects JSON bodies exceeding parser depth and node budgets", async () => {
+  const { object, storage } = setup();
+  const tooDeep = '{"manifest":' + "[".repeat(66) + "0" + "]".repeat(66) + "}";
+  const depthResponse = await object.fetch(rawJsonRequest("/commit", tooDeep));
+  assert.equal(depthResponse.status, 400);
+
+  const tooManyNodes = '{"manifest":[' + "0,".repeat(30001) + "0]}";
+  const nodeResponse = await object.fetch(rawJsonRequest("/commit", tooManyNodes));
+  assert.equal(nodeResponse.status, 400);
   assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
 });
 
