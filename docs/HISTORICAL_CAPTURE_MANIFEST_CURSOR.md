@@ -49,3 +49,55 @@ No Wrangler binding, namespace, KV, secret, deployment, signing, transaction sub
 Cursor initialization is now an explicit authenticated `POST /initialize` operation. It accepts no request body and can only seed an absent record from trusted server bindings. `GET /cursor` no longer creates state; an uninitialized or invalid cursor returns 503 without writing storage. This avoids hidden state mutation through a retrieval request and makes the initialization boundary auditable.
 
 Regression tests verify that GET on an uninitialized cursor leaves Durable Object storage empty, explicit POST initialization creates the trusted initial cursor, GET subsequently reads it, and GET initialization or body-bearing initialization requests are rejected. The Durable Object remains unbound and no Cloudflare resources or persisted live cursor state were touched.
+
+
+## Static security review — 2026-12-01
+
+A source-level review of `historical-token-account-capture-cursor.mjs` and
+its 29 declared `node:test` cases at the reviewed branch head found the
+following implemented protections:
+
+- The Durable Object class is isolated: it is not bound in
+  `wrangler.jsonc`, exported from `worker.js`, or called by a Worker route.
+- `GET /cursor` is read-only and does not initialize state. Initialization
+  requires an authenticated, body-less `POST /initialize`.
+- `POST /commit` requires JSON, caps streamed body size at 1 MiB, rejects
+  duplicate JSON keys (including escaped-equivalent keys), invalid UTF-8,
+  excessive nesting/node counts, and extra top-level request fields.
+- Internal bearer-token comparison hashes both values and compares fixed-size
+  digests; malformed or oversized configured tokens fail closed.
+- Manifest authentication happens against the current cursor snapshot. The
+  write transaction re-reads the cursor and compares revision, sequence, and
+  previous digest before advancing it.
+- Replays are accepted idempotently only when the exact signed manifest is
+  still the latest committed item. A stale retry cannot be reported as the
+  latest duplicate after a later commit.
+- Failed writes, ambiguous write outcomes, concurrent duplicate submissions,
+  changed trust anchors, changed operator keys, changed stream IDs, malformed
+  persisted records, and exhausted counters have explicit regression cases.
+- Responses use `Cache-Control: no-store` and do not expose the pinned
+  operator public key or internal token in the cursor view.
+
+### Remaining verification boundary
+
+This review does **not** establish that the cursor is ready for production:
+
+1. The current regression tests use an in-memory storage adapter. They are
+   useful deterministic logic tests, but they do not replace execution against
+   the actual Cloudflare Durable Object runtime and its transaction semantics.
+2. The class remains intentionally unbound and has no production caller.
+   Binding it would create operational Cloudflare resource/configuration work
+   and is outside this safe review.
+3. The cursor authenticates operator attestations and protects sequence/digest
+   advancement. It does not prove Geyser event completeness, independently
+   recompute event-range digests, establish canonicality of the bootstrap root,
+   or prove historical account state against finalized ledger execution.
+4. The verifier continues to report `verified: false`. No downstream
+   settlement, native-cost, CPI, coordinator, or live-trading gate may be
+   promoted by cursor acceptance.
+
+No source code, Worker binding, Durable Object namespace, secret, cursor
+storage, Cloudflare resource, or production configuration was changed by this
+review. The 29 tests are counted from source declarations only; they have not
+been executed in this review. Exact-head CI remains required before any test
+pass can be claimed.
