@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -56,6 +56,53 @@ test("CreateAccountWithSeed new account address is derived from base, seed, and 
     newAccountPubkey: publicKey(153), basePubkey, seed, newAccountOwnerProgramId
   });
   assert.equal(mismatch.verified, false);
+});
+
+test("System WithdrawNonceAccount is included in native transfer observations without authority or rent claims", () => {
+  const nonce = publicKey(161);
+  const destination = publicKey(162);
+  const recentBlockhashes = "SysvarRecentB1ockHashes11111111111111111111";
+  const rentSysvar = "SysvarRent111111111111111111111111111111111";
+  const authority = publicKey(163);
+  const programId = "11111111111111111111111111111111";
+  const bytes = Buffer.alloc(12);
+  bytes.writeUInt32LE(5, 0);
+  bytes.writeBigUInt64LE(750000n, 4);
+  const encoded = encodeBase58(bytes);
+  const decoded = decodeSystemNonceWithdrawalInstructionData(encoded, 5);
+  assert.equal(decoded.instruction, "WithdrawNonceAccount");
+  assert.equal(decoded.lamports, "750000");
+  assert.equal(decoded.semanticVerification, false);
+  assert.deepEqual(decoded.accountLayout, {
+    observedAccountCount: 5, minimumAccountCount: 5, minimumSatisfied: true
+  });
+  const observations = collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 1, programId,
+    accountPubkeys: [nonce, destination, recentBlockhashes, rentSysvar, authority],
+    decoded
+  }], []);
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].instruction, "WithdrawNonceAccount");
+  assert.equal(observations[0].sourcePubkey, nonce);
+  assert.equal(observations[0].destinationPubkey, destination);
+  assert.equal(observations[0].lamports, "750000");
+  const comparison = compareObservedNativeTransfersToBalanceDeltas(observations, [
+    { accountIndex: 0, pubkey: nonce, preBalanceLamports: "1000000",
+      postBalanceLamports: "250000", deltaLamports: "-750000" },
+    { accountIndex: 1, pubkey: destination, preBalanceLamports: "1000",
+      postBalanceLamports: "751000", deltaLamports: "750000" }
+  ]);
+  assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
+  assert.equal(decodeSystemNonceWithdrawalInstructionData(encoded, 4).accountLayout.minimumSatisfied, false);
+  const incomplete = collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 2, programId,
+    accountPubkeys: [nonce, destination, recentBlockhashes, rentSysvar],
+    decoded: decodeSystemNonceWithdrawalInstructionData(encoded, 4)
+  }], []);
+  assert.equal(incomplete[0].sourcePubkey, null);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(incomplete, []),
+    /incomplete or absent/);
+  assert.equal(decodeSystemNonceWithdrawalInstructionData(encodeBase58(Buffer.from([5, 0, 0, 0])), 5), null);
 });
 
 test("seeded System transfer observations bind source and destination before finalized balance comparison", () => {
