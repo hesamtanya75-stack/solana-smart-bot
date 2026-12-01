@@ -563,14 +563,20 @@ test("System seeded native instructions preserve amounts and account scope", () 
   assert.deepEqual(rows.map(row => ({
     scope: row.scope, instruction: row.instruction, lamports: row.lamports,
     payerPubkey: row.payerPubkey ?? null,
-    sourcePubkey: row.sourcePubkey ?? null, newAccountPubkey: row.newAccountPubkey ?? null
+    sourcePubkey: row.sourcePubkey ?? null, newAccountPubkey: row.newAccountPubkey ?? null,
+    payerRoleVerified: row.payerRoleVerified ?? null,
+    newAccountRoleVerified: row.newAccountRoleVerified ?? null,
+    rentDebitVerified: row.rentDebitVerified ?? null
   })), [
     { scope: "outer", instruction: "CreateAccountWithSeed", lamports: "2039280",
-      payerPubkey: payer, sourcePubkey: null, newAccountPubkey: created },
+      payerPubkey: payer, sourcePubkey: null, newAccountPubkey: created,
+      payerRoleVerified: false, newAccountRoleVerified: false, rentDebitVerified: false },
     { scope: "outer", instruction: "TransferWithSeed", lamports: "777000",
-      payerPubkey: null, sourcePubkey: payer, newAccountPubkey: null },
+      payerPubkey: null, sourcePubkey: payer, newAccountPubkey: null,
+      payerRoleVerified: null, newAccountRoleVerified: null, rentDebitVerified: null },
     { scope: "cpi", instruction: "TransferWithSeed", lamports: "777000",
-      payerPubkey: null, sourcePubkey: null, newAccountPubkey: null }
+      payerPubkey: null, sourcePubkey: null, newAccountPubkey: null,
+      payerRoleVerified: null, newAccountRoleVerified: null, rentDebitVerified: null }
   ]);
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
@@ -629,11 +635,14 @@ test("System CreateAccount decoder and inventory expose funding without claiming
   }]);
   assert.deepEqual(observations.map(row => ({
     scope: row.scope, lamports: row.lamports, payerPubkey: row.payerPubkey,
-    newAccountPubkey: row.newAccountPubkey
+    newAccountPubkey: row.newAccountPubkey, payerRoleVerified: row.payerRoleVerified,
+    newAccountRoleVerified: row.newAccountRoleVerified, rentDebitVerified: row.rentDebitVerified
   })), [
     { scope: "outer", lamports: "2039280", payerPubkey: BOT_WALLET,
-      newAccountPubkey: publicKey(73) },
-    { scope: "cpi", lamports: "2039280", payerPubkey: null, newAccountPubkey: null }
+      newAccountPubkey: publicKey(73), payerRoleVerified: false,
+      newAccountRoleVerified: false, rentDebitVerified: false },
+    { scope: "cpi", lamports: "2039280", payerPubkey: null, newAccountPubkey: null,
+      payerRoleVerified: false, newAccountRoleVerified: false, rentDebitVerified: false }
   ]);
   assert.ok(Object.isFrozen(observations));
   assert.ok(observations.every(Object.isFrozen));
