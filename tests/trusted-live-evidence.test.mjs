@@ -5408,7 +5408,7 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
   for (const routePlan of [
-    [{ ...step, bps: 9999 }],
+    [{ ...step, percent: 99.99, bps: 9999 }],
     [
       { ...step, percent: 40, bps: 4000 },
       { ...step, percent: 40, bps: 4000 }
