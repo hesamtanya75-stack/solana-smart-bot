@@ -4178,9 +4178,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     signature, inputMint: "So11111111111111111111111111111111111111112",
     outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
-  assert.equal(token2022CloseAccountProof.tokenCloseObservations.length, 1);
-  assert.equal(token2022CloseAccountProof.tokenCloseObservations[0].tokenProgramKind, "token-2022");
-  assert.equal(token2022CloseAccountProof.tokenCloseObservations[0].rentRefundVerified, false);
+  assert.equal(token2022CloseAccountProof.cpiTrace.tokenCloseObservations.length, 1);
+  assert.equal(token2022CloseAccountProof.cpiTrace.tokenCloseObservations[0].tokenProgramKind, "token-2022");
+  assert.equal(token2022CloseAccountProof.cpiTrace.tokenCloseObservations[0].rentRefundVerified, false);
   assert.equal(token2022CloseAccountProof.tokenCloseDestinationBalanceComparison.length, 1);
   assert.equal(token2022CloseAccountProof.tokenCloseDestinationBalanceComparison[0].scope, "cpi");
   assert.equal(token2022CloseAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaObserved, true);
