@@ -518,3 +518,13 @@ PR #109 remains Open and Draft.
 - `holderCensusComplete: true` therefore means pagination terminated and the aggregate positive account balances matched the fetched supply; it does not mean the census is slot-coherent or independently finalized.
 - `holderCensusSnapshotVerified` is explicitly fixed to `false`, and `holderConcentrationSafe` requires that flag as well as the concentration threshold. The regression test checks that even a low concentration fails this gate when snapshot evidence is absent.
 - No implementation change is made to weaken this gate. A future provider must return verifiable context/slot metadata for every page (or an equivalent reproducible snapshot), and the supply/account census must be pinned to that same slot before concentration can be trusted.
+
+
+### Native Cost Reconciler — WSOL principal account binding (2026-12-01)
+
+- The native-cost helper no longer assumes that the WSOL swap-principal movement originates from the fee payer. The fee payer remains independently bound to transaction account index 0 for fee accounting.
+- A separate `principalEvidence` record now binds the reserved input amount and WSOL mint to a verified source token account, destination token account, and fee-payer owner. The single native `swap-principal` movement must match those exact account keys and amount, and both token accounts must be present in the finalized native account-delta inventory.
+- Regression fixtures now use distinct token-account public keys rather than treating the WSOL mint address as an account key. Tests cover a non-fee-payer WSOL source, mismatched owner/destination, missing evidence, and accessor-backed evidence rejection.
+- This tightens the reconciliation input contract; it does not independently prove token-account ownership or CPI semantics. The caller must still supply independently verified evidence, and all coverage attestations remain required. Production `fetchTrustedLiveEvidence()` integration, semantic CPI/program identity, holder snapshot verification, and exact-head CI remain outstanding.
+- Exact reviewed source/test head at this note: `0157e2309c9a80344299bf1f08568d25822c6a84`. No runtime test pass is claimed for this head.
+- PR #109 remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, or live-state mutation.
