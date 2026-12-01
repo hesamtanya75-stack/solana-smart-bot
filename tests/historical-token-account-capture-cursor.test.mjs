@@ -136,6 +136,11 @@ function request(path, { method = "GET", token = internalToken, body } = {}) {
   });
 }
 
+async function initializeCursor(object) {
+  const response = await object.fetch(request("/initialize", { method: "POST" }));
+  assert.equal(response.status, 200);
+}
+
 test("cursor reads are side-effect free and initialization is explicit", async () => {
   const { object, storage } = setup();
   const before = await object.fetch(request("/cursor"));
@@ -163,8 +168,33 @@ test("rejects GET initialization and bodies on the explicit initialization route
   assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
 });
 
+test("commit requires explicit initialization and never creates cursor state", async () => {
+  const { object, storage } = setup();
+  const uninitialized = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest: makeManifest() }
+  }));
+  assert.equal(uninitialized.status, 503);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+
+  const invalidSetup = setup();
+  const invalidManifest = makeManifest();
+  invalidManifest.payload.eventRangeDigest = "c".repeat(64);
+  const rejected = await invalidSetup.object.fetch(request("/commit", {
+    method: "POST", body: { manifest: invalidManifest }
+  }));
+  assert.equal(rejected.status, 503);
+  assert.equal(await invalidSetup.storage.get("historical_capture_manifest_cursor_v1"), undefined);
+
+  await initializeCursor(object);
+  const committed = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest: makeManifest() }
+  }));
+  assert.equal(committed.status, 200);
+});
+
 test("authenticates then atomically advances sequence and previous-manifest digest", async () => {
   const { object } = setup();
+  await initializeCursor(object);
   const response = await object.fetch(request("/commit", {
     method: "POST", body: { manifest: makeManifest() }
   }));
@@ -181,6 +211,7 @@ test("authenticates then atomically advances sequence and previous-manifest dige
 
 test("rejects replayed manifests without advancing the cursor twice", async () => {
   const { object } = setup();
+  await initializeCursor(object);
   const manifest = makeManifest();
   const first = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
   const second = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
@@ -193,6 +224,7 @@ test("rejects replayed manifests without advancing the cursor twice", async () =
 
 test("concurrent identical commits can advance the cursor only once", async () => {
   const { object } = setup();
+  await initializeCursor(object);
   const manifest = makeManifest();
   const responses = await Promise.all([
     object.fetch(request("/commit", { method: "POST", body: { manifest } })),
@@ -208,6 +240,7 @@ test("concurrent identical commits can advance the cursor only once", async () =
 
 test("rejects tampered manifests and leaves cursor unchanged", async () => {
   const { object } = setup();
+  await initializeCursor(object);
   const manifest = makeManifest();
   manifest.payload.eventRangeDigest = "c".repeat(64);
   const response = await object.fetch(request("/commit", {
@@ -306,6 +339,7 @@ test("rejects stream identity rotation against an initialized cursor without res
 
 test("rejects a correctly signed forked rooted chain without advancing the cursor", async () => {
   const { object } = setup();
+  await initializeCursor(object);
   const manifest = makeManifest();
   manifest.payload.rootedChain[1].parentBlockhash = rootHash;
   manifest.signature = encodeBase58(ed25519.sign(
@@ -327,6 +361,7 @@ test("rejects a correctly signed forked rooted chain without advancing the curso
 
 test("rejects a signed sequence gap without advancing the cursor", async () => {
   const { object } = setup();
+  await initializeCursor(object);
   const manifest = makeManifest();
   manifest.payload.sequenceStart = 41;
   manifest.payload.sequenceEnd = 43;
