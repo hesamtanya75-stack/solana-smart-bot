@@ -868,6 +868,45 @@ export default {
                 ? run.html_url : null
             }))
             .slice(0, 20);
+          const requiredWorkflowNames = [
+            "Node tests",
+            "Cloudflare Worker build validation",
+            "Devnet signed lifecycle validation"
+          ];
+          const requiredWorkflows = requiredWorkflowNames.map(name => {
+            const run = workflows.find(item => item.name === name);
+            return {
+              name,
+              status: run?.status || "missing",
+              conclusion: run?.conclusion || null,
+              runNumber: run?.runNumber ?? null,
+              url: run?.url || null
+            };
+          });
+          const ciSummary = {
+            passed: requiredWorkflows.filter(run => run.conclusion === "success").length,
+            failed: requiredWorkflows.filter(run => run.conclusion === "failure").length,
+            pending: requiredWorkflows.filter(run => run.status === "queued" ||
+              run.status === "in_progress" || run.status === "waiting").length,
+            missing: requiredWorkflows.filter(run => run.status === "missing").length,
+            allRequiredPassed: requiredWorkflows.every(run => run.conclusion === "success")
+          };
+          // Conservative readiness facts from the current repository integration boundary.
+          // These are intentionally fail-closed and must be updated only alongside verified code changes.
+          const safetyGates = [
+            { key: "liveExecution", label: "ڕێگای Live Execution", status: "not-integrated",
+              detail: "Worker ـەکە هێشتا LiveTradeCoordinator بانگ ناکات؛ route ـەکانی کڕین Paper Trading ـن." },
+            { key: "semanticCpi", label: "پشتڕاستکردنەوەی Semantic CPI", status: "blocked",
+              detail: "پشکنینی route ـی Jupiter تەنها build-envelope ـە؛ semantic verification هێشتا false ـە." },
+            { key: "dexIdentity", label: "ناسنامەی DEX Program", status: "unapproved",
+              detail: "ناسنامەی باینەری DEX بە hash ـی سەربەخۆی پەسەندکراو نەبەستراوە؛ registry ـی پەسەندکراو نییە." },
+            { key: "holderSnapshot", label: "Holder Snapshot", status: "unverified",
+              detail: "Census ـی تەواو بە تەنها snapshot ـی یەک slot پشتڕاست ناکاتەوە." },
+            { key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete",
+              detail: "All-in cost ـەکان هێشتا بە تەواوی پشتڕاست نەکراونەتەوە؛ settlement gate داخراوە." },
+            { key: "signingSubmission", label: "Signing / Submission / Mainnet", status: "disabled",
+              detail: "هیچ signing، transaction submission یان Mainnet activation ـێک لەم قۆناغەدا چالاک نییە." }
+          ];
           return json({
             repository: "hesamtanya75-stack/solana-smart-bot",
             pullRequest: {
@@ -879,6 +918,9 @@ export default {
             },
             head: { branch: String(pr.head.ref || "").slice(0, 120), sha: headSha },
             workflows,
+            requiredWorkflows,
+            ciSummary,
+            safetyGates,
             checkedAt: new Date().toISOString(),
             source: "GitHub API"
           });
