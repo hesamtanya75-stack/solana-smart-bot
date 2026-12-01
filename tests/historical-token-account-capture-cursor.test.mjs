@@ -315,6 +315,47 @@ test("fails closed when the atomic cursor write throws before commit", async () 
   );
 });
 
+test("recovers idempotently when storage commits but the response path throws", async () => {
+  const { object, storage } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const before = await storage.get("historical_capture_manifest_cursor_v1");
+  const originalTransaction = storage.transaction.bind(storage);
+  let injected = false;
+
+  storage.transaction = callback => originalTransaction(async txn => callback({
+    get: txn.get,
+    put: async (key, value) => {
+      await txn.put(key, value);
+      if (!injected) {
+        injected = true;
+        throw new Error("simulated ambiguous transaction outcome");
+      }
+    }
+  }));
+
+  const first = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  assert.equal(first.status, 503);
+  const afterAmbiguousOutcome = await storage.get("historical_capture_manifest_cursor_v1");
+  assert.equal(afterAmbiguousOutcome.nextSequence, 43);
+  assert.equal(afterAmbiguousOutcome.revision, before.revision + 1);
+
+  const retry = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  const result = await retry.json();
+  assert.equal(retry.status, 200);
+  assert.equal(result.duplicate, true);
+  assert.equal(result.cursor.nextSequence, 43);
+  assert.equal(result.cursor.revision, before.revision + 1);
+  assert.deepEqual(
+    await storage.get("historical_capture_manifest_cursor_v1"),
+    afterAmbiguousOutcome
+  );
+});
+
 test("rejects tampered manifests and leaves cursor unchanged", async () => {
   const { object } = setup();
   await initializeCursor(object);
