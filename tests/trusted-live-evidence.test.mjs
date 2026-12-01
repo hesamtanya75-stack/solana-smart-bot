@@ -265,6 +265,18 @@ test("Token-2022 withheld-fee withdraw and harvest instructions remain token-onl
     row.semanticVerification === false));
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
+  const incomplete = collectObservedToken2022TransferFeeManagementEvidence([{
+    outerInstructionIndex: 8, programId: token2022,
+    accountPubkeys: [mint, destination, authority, sourceA],
+    decoded: decode([26, 3, 2], 4)
+  }], []);
+  assert.equal(incomplete[0].mintPubkey, null);
+  assert.equal(incomplete[0].destinationTokenAccountPubkey, null);
+  assert.deepEqual(incomplete[0].sourceTokenAccountPubkeys, []);
+  assert.equal(incomplete[0].withheldTokenAmountRaw, null);
+  assert.equal(incomplete[0].nativeLamportCost, null);
+  assert.equal(incomplete[0].authorityVerified, false);
+  assert.equal(incomplete[0].semanticVerification, false);
   assert.throws(() => collectObservedToken2022TransferFeeManagementEvidence([{
     outerInstructionIndex: 5, programId: "11111111111111111111111111111111",
     accountPubkeys: [mint, destination, authority], decoded: decode([26, 2], 3)
