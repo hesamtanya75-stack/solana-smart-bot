@@ -1749,6 +1749,37 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
 }
 
 /**
+ * Decode Stake Program Split (variant 3) for observation only. The fixed
+ * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
+ * ordered metas are source stake account, destination stake account, and
+ * stake authority. This records the encoded movement only; it does not verify
+ * stake state, authority, rent reserve treatment, or semantic value flow.
+ */
+export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 3) {
+    throw new Error("Stake split observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 12 || data[0] !== 3 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  let lamports = 0n;
+  for (let index = 0; index < 8; index++) {
+    lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
+  }
+  return Object.freeze({
+    decoder: "solana-stake-split-v1",
+    instruction: "Split",
+    lamports: lamports.toString(),
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 3,
+      minimumSatisfied: observedAccountCount >= 3
+    }),
+    semanticVerification: false
+  });
+}
+
+/**
  * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
  * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
  * instruction has stake account, destination, Clock, StakeHistory, and
@@ -2231,6 +2262,8 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1], data[9]), semanticVerification: false });
   }
   if (programId === SOLANA_STAKE_PROGRAM) {
+    const stakeSplitEvidence = decodeStakeSplitInstructionData(dataBase58, accountPubkeys.length);
+    if (stakeSplitEvidence) return stakeSplitEvidence;
     const stakeWithdrawalEvidence = decodeStakeWithdrawalInstructionData(
       dataBase58, accountPubkeys.length
     );
@@ -2284,12 +2317,15 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const isSeeded = decoder === "solana-system-transfer-with-seed-v1";
     const isNonceWithdrawal = decoder === "solana-system-withdraw-nonce-v1";
     const isStakeWithdrawal = decoder === "solana-stake-withdraw-v1";
+    const isStakeSplit = decoder === "solana-stake-split-v1";
     if (decoder !== "solana-system-transfer-v1" && !isSeeded &&
-        !isNonceWithdrawal && !isStakeWithdrawal) return;
+        !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
-    const minimum = isSeeded ? 3 : (isNonceWithdrawal || isStakeWithdrawal) ? 5 : 2;
-    const maxAccounts = isSeeded ? 256 : (isNonceWithdrawal || isStakeWithdrawal) ? 6 : 2;
+    const minimum = isSeeded || isStakeSplit ? 3
+      : (isNonceWithdrawal || isStakeWithdrawal) ? 5 : 2;
+    const maxAccounts = isSeeded ? 256 : isStakeWithdrawal || isNonceWithdrawal ? 6
+      : isStakeSplit ? 3 : 2;
     const expectedProgramId = isStakeWithdrawal ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
@@ -2320,7 +2356,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
       programId: item.programId,
       instruction: isSeeded ? "TransferWithSeed"
         : isNonceWithdrawal ? "WithdrawNonceAccount"
-        : isStakeWithdrawal ? "Withdraw" : "Transfer",
+        : isStakeWithdrawal ? "Withdraw"
+        : isStakeSplit ? "Split" : "Transfer",
       ...(isSeeded ? {
         basePubkey: completeAccountPair ? item.accountPubkeys[1] : null,
         seed: decoded.seed,
@@ -3168,7 +3205,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
-    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-withdraw-instructions-only",
+    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-split-withdraw-instructions-only",
     nativeTransferObservationsComplete: false,
     nativeAccountCreationObservations: collectObservedNativeAccountCreationEvidence(
       outerInstructionEvidence, instructionEvidence
