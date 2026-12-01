@@ -5774,6 +5774,26 @@ test("Native Cost Reconciler rejects Base58 strings that do not decode to 32-byt
   assert.throws(() => reconcileNativeCosts(invalidMovementAccount), /decode to exactly 32 bytes/);
 });
 
+test("Native Cost Reconciler counts leading Base58 zero bytes when validating 32-byte keys", () => {
+  const zeroPubkey = "1".repeat(32);
+  const fixture = nativeCostFixture({ feePayer: zeroPubkey });
+  fixture.nativeBalanceDeltas[0] = {
+    ...fixture.nativeBalanceDeltas[0],
+    pubkey: zeroPubkey
+  };
+  fixture.principalEvidence = {
+    ...fixture.principalEvidence,
+    ownerPubkey: zeroPubkey
+  };
+  fixture.movements[1] = {
+    ...fixture.movements[1],
+    sourcePubkey: zeroPubkey
+  };
+  const result = reconcileNativeCosts(fixture);
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+});
+
 test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other outflows and unrelated inflows exactly once", () => {
   const result = reconcileNativeCosts(nativeCostFixture());
   assert.equal(result.nativeCostReconciliationComplete, true);
