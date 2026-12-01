@@ -259,6 +259,16 @@ test("Token-2022 withheld-fee withdraw and harvest instructions remain token-onl
     outerInstructionIndex: 5, programId: "11111111111111111111111111111111",
     accountPubkeys: [mint, destination, authority], decoded: decode([26, 2], 3)
   }], []), /unexpected program/);
+  assert.throws(() => collectObservedToken2022TransferFeeManagementEvidence([{
+    outerInstructionIndex: 5, programId: token2022,
+    accountPubkeys: [mint, destination, authority, sourceA, sourceB],
+    decoded: { ...decode([26, 3, 2], 5), accountLayout: { observedAccountCount: 5, minimumAccountCount: 3, minimumSatisfied: true } }
+  }], []), /layout is inconsistent/);
+  assert.throws(() => collectObservedToken2022TransferFeeManagementEvidence([{
+    outerInstructionIndex: 5, programId: token2022,
+    accountPubkeys: [mint, destination, authority, "not-a-public-key"],
+    decoded: decode([26, 2], 4)
+  }], []), /invalid|layout is inconsistent/);
 });
 
 test("SyncNative decoder and collector preserve account observation without WSOL or cost claims", () => {
