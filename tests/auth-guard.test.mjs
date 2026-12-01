@@ -378,3 +378,53 @@ test("AuthGuard rejects oversized supplied and configured internal bearer tokens
   const configuredResponse = await configuredTooLong.fetch(request(oversizedToken));
   assert.equal(configuredResponse.status, 401);
 });
+
+test("corrupted authentication failure buckets remain rate limited", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 100000;
+  const state = {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {
+      "scope:login:corrupt": { count: "not-a-counter", resetAt: now + 900000 }
+    },
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  };
+  storage.values.set("auth_guard_state", state);
+
+  assert.equal(await guard.isRateLimited("login:corrupt", now), true);
+  const result = await guard.recordFailure("login:corrupt", now);
+  assert.equal(result.limited, true);
+  assert.equal(result.count, 5);
+  assert.equal(storage.values.get("auth_guard_state").failures["scope:login:corrupt"].count, 5);
+});
+
+test("malformed authentication failure storage triggers a temporary global fail-closed limit", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 200000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: [],
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:new-scope", now), true);
+  const state = storage.values.get("auth_guard_state");
+  assert.equal(state.failureStateInvalidUntil, now + 900000);
+  assert.deepEqual(state.failures, {});
+  assert.equal(await guard.isRateLimited("login:new-scope", now + 899999), true);
+  assert.equal(await guard.isRateLimited("login:new-scope", now + 900000), false);
+});
