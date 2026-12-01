@@ -222,3 +222,20 @@ test("rejects non-plain account state records", () => {
   assert.equal(validateHistoricalTokenAccountStateEvidence(evidence).reason,
     "invalid-or-duplicate-account-state");
 });
+
+test("rejects accessor-backed per-account write arrays without invoking getters", () => {
+  const evidence = fixture();
+  evidence.accounts[0].writes = new Array(1);
+  let getterCalled = false;
+  Object.defineProperty(evidence.accounts[0].writes, "0", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected write-array getter execution");
+    }
+  });
+  assert.equal(validateHistoricalTokenAccountStateEvidence(evidence).reason,
+    "invalid-or-duplicate-account-state");
+  assert.equal(getterCalled, false);
+});
