@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -215,6 +215,50 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
     accountPubkeys: [funder, ata],
     decoded: { ...create, accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true } }
   }], []), /malformed or bound to an unexpected program/);
+});
+
+test("Token-2022 withheld-fee withdraw and harvest instructions remain token-only observations", () => {
+  const token2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const mint = publicKey(121);
+  const destination = publicKey(122);
+  const authority = publicKey(123);
+  const sourceA = publicKey(124);
+  const sourceB = publicKey(125);
+  const parent = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  const decode = (tag, count) => decodeToken2022TransferFeeManagementInstructionData(
+    encodeBase58(Uint8Array.from(tag)), count
+  );
+  assert.equal(decode([26, 2], 3).instruction, "WithdrawWithheldTokensFromMint");
+  assert.equal(decode([26, 3, 2], 5).declaredSourceAccountCount, 2);
+  assert.equal(decode([26, 4], 3).instruction, "HarvestWithheldTokensToMint");
+  assert.equal(decode([26, 3, 2], 4).accountLayout.minimumSatisfied, false);
+  assert.equal(decode([26, 2, 0], 3), null);
+  assert.equal(decode([26, 3], 5), null);
+  assert.equal(decode([26, 4, 0], 3), null);
+  assert.throws(() => decode([26, 2], 257), /account count is invalid/);
+  const rows = collectObservedToken2022TransferFeeManagementEvidence([
+    { outerInstructionIndex: 5, programId: token2022, accountPubkeys: [mint, destination, authority],
+      decoded: decode([26, 2], 3) },
+    { outerInstructionIndex: 6, programId: token2022, accountPubkeys: [mint, destination, authority, sourceA, sourceB],
+      decoded: decode([26, 3, 2], 5) }
+  ], [{
+    index: 9, outerInstructionIndex: 7, parentProgramId: parent,
+    programId: token2022, accountPubkeys: [mint, sourceA, sourceB],
+    decoded: decode([26, 4], 3)
+  }]);
+  assert.equal(rows[0].mintPubkey, mint);
+  assert.equal(rows[0].destinationTokenAccountPubkey, destination);
+  assert.deepEqual(rows[1].sourceTokenAccountPubkeys, [sourceA, sourceB]);
+  assert.deepEqual(rows[2].sourceTokenAccountPubkeys, [sourceA, sourceB]);
+  assert.ok(rows.every(row => row.withheldTokenAmountRaw === null &&
+    row.nativeLamportCost === null && row.authorityVerified === false &&
+    row.semanticVerification === false));
+  assert.ok(Object.isFrozen(rows));
+  assert.ok(rows.every(Object.isFrozen));
+  assert.throws(() => collectObservedToken2022TransferFeeManagementEvidence([{
+    outerInstructionIndex: 5, programId: "11111111111111111111111111111111",
+    accountPubkeys: [mint, destination, authority], decoded: decode([26, 2], 3)
+  }], []), /unexpected program/);
 });
 
 test("SyncNative decoder and collector preserve account observation without WSOL or cost claims", () => {
