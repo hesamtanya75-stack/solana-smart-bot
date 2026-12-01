@@ -37,7 +37,7 @@ test("matches Solana's ZIP-215 curve decompression for x=0 with the sign bit set
   encoding[0] = 1;
   encoding[31] = 0x80;
   assert.equal(isSolanaEd25519CurvePoint(encoding), true);
-  assert.equal(isSolanaEd25519CurvePoint(new Uint8Array(31)), false);
+  assert.throws(() => isSolanaEd25519CurvePoint(new Uint8Array(31)), /exactly 32 bytes/);
 });
 
 test("rejects malformed seed lengths and invalid program IDs", async () => {
