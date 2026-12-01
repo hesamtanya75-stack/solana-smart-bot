@@ -318,6 +318,9 @@ test("System CreateAccount decoder and inventory expose funding without claiming
     outerInstructionIndex: 0, programId: "11111111111111111111111111111111",
     decoded: { ...decoded, accountLayout: { observedAccountCount: 2, minimumAccountCount: 3, minimumSatisfied: false } }
   }], []), /malformed/);
+  assert.throws(() => collectObservedNativeAccountCreationEvidence([{
+    outerInstructionIndex: 256, programId, decoded
+  }], []), /malformed/);
 });
 
 test("Compute Budget wire decoder accepts exact supported layouts only", () => {
