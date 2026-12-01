@@ -54,11 +54,11 @@ function makeEnv({ authenticated = false, expired = false } = {}) {
       get(id) {
         assert.equal(id, "admin");
         return {
-          async fetch(request) {
+          async fetch(_url, init) {
             calls.authGuardCalls += 1;
-            assert.equal(request.headers.get("Authorization"),
+            assert.equal(init.headers.Authorization,
               "Bearer test-auth-guard-internal-token-32chars");
-            const body = await request.json();
+            const body = JSON.parse(init.body);
             assert.deepEqual(body, { operation: "get-profile" });
             return Response.json({ initialized: true, sessionGeneration: 7 });
           }
