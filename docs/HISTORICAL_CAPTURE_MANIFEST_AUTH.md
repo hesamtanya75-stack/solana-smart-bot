@@ -37,3 +37,14 @@ The existing historical token-account evidence validator must continue to return
 `tests/historical-token-account-capture-manifest.test.mjs` covers a valid signed manifest, signature tampering, unpinned operator identity, replayed/skipped sequence, rooted parent discontinuity, target-transaction chain binding, coverage gaps, and previous-manifest digest mismatch.
 
 Tests are not considered passed until GitHub Actions reports results for the exact commit SHA. No merge, deployment, signing, submission, Mainnet activation, or live-state mutation is part of this work.
+
+
+## Defensive input snapshot boundary — 2026-12-01
+
+The public manifest verifier now copies the manifest and verifier-owned trust input using own data descriptors before validation, canonical JSON construction, or signature verification. It does not re-read caller objects through ordinary property access after descriptor inspection. This prevents Proxy `get` traps from substituting a different operator key, transaction binding, rooted-chain entry, signature, or trust pin after the descriptor values were inspected.
+
+The snapshot rejects accessors, hidden/decorated fields, sparse/decorated arrays, non-plain records, unsupported value types, excessive nesting, and oversized array/object structures. Reflection traps that throw are converted to a stable `manifest-input-inspection-failed` rejection.
+
+Regression coverage includes spoofing Proxy get traps on the manifest envelope, nested payload, rooted-chain array, and trust object, plus a throwing `ownKeys` trap. The verifier still returns `verified: false`: authenticated operator attestation is not proof of event completeness, canonical ledger history, or historical account-state provenance.
+
+Tests are added but are not claimed to have executed until exact-head CI reports results. No Worker binding, Durable Object, cursor state, Cloudflare resource, or production configuration was changed.
