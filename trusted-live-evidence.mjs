@@ -1785,9 +1785,9 @@ export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount
 /**
  * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
  * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
- * canonical account metas are stake account, recipient, and withdraw
- * authority, plus an optional lockup authority. This does not verify stake
- * state, authority, lockup authorization, or rent semantics.
+ * canonical account metas are stake account, recipient, Clock sysvar,
+ * StakeHistory sysvar, withdraw authority, plus an optional lockup custodian.
+ * This does not verify stake state, authority, lockup authorization, or rent.
  */
 export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
@@ -1809,8 +1809,8 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
     lamports: lamports.toString(),
     accountLayout: Object.freeze({
       observedAccountCount,
-      minimumAccountCount: 3,
-      minimumSatisfied: observedAccountCount >= 3
+      minimumAccountCount: 5,
+      minimumSatisfied: observedAccountCount >= 5
     }),
     semanticVerification: false
   });
@@ -2331,9 +2331,9 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
-    const minimum = isSeeded || isStakeSplit || isStakeWithdrawal ? 3
-      : isNonceWithdrawal ? 5 : 2;
-    const maxAccounts = isSeeded ? 256 : isStakeWithdrawal ? 4
+    const minimum = isSeeded || isStakeSplit ? 3
+      : isNonceWithdrawal ? 5 : isStakeWithdrawal ? 5 : 2;
+    const maxAccounts = isSeeded ? 256 : isStakeWithdrawal ? 6
       : isNonceWithdrawal ? 5 : isStakeSplit ? 3 : 2;
     const expectedProgramId = (isStakeWithdrawal || isStakeSplit)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
