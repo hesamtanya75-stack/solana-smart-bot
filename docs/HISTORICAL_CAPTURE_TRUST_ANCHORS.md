@@ -183,3 +183,6 @@ These are deterministic unit tests using a serialized transaction test double, n
 Extended the Miniflare Durable Object runtime test to issue two concurrent `paper-buy` requests with the same request ID, mint, and price. Both responses must be successful, exactly one must be marked as a replay, and the ledger must contain only one additional trade/charge. A subsequent replay using the same ID but a changed price must return HTTP 409. This exercises the transaction/idempotency behavior in the Miniflare runtime rather than only the in-memory test double.
 
 The test has been added but not executed in this environment; exact-head CI must run it. Miniflare is still not proof of Cloudflare production behavior. No live state, KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or merge was touched.
+
+
+The same Miniflare runtime test also performs three concurrent first reads before any Durable Object state exists. Each must observe the one-time KV-imported balance and revision zero. This adds runtime-level concurrent initialization coverage alongside the in-memory isolate-race regression; it remains unexecuted until exact-head CI runs.
