@@ -376,3 +376,27 @@ test("fails closed on persisted cursor records with unexpected fields", async ()
   assert.equal(unchanged.nextSequence, 40);
   assert.equal(unchanged.revision, 0);
 });
+
+test("refuses commits before cursor sequence or revision counters become unusable", async () => {
+  for (const field of ["nextSequence", "revision"]) {
+    const { object, storage } = setup();
+    assert.equal((await object.fetch(request("/cursor"))).status, 200);
+    const persisted = await storage.get("historical_capture_manifest_cursor_v1");
+    persisted[field] = Number.MAX_SAFE_INTEGER - 1;
+    await storage.values.set("historical_capture_manifest_cursor_v1", persisted);
+
+    const response = await object.fetch(request("/commit", {
+      method: "POST",
+      body: { manifest: makeManifest() }
+    }));
+    assert.equal(response.status, 503);
+    const unchanged = await storage.get("historical_capture_manifest_cursor_v1");
+    assert.equal(unchanged[field], Number.MAX_SAFE_INTEGER - 1);
+  }
+});
+
+test("rejects an oversized internal cursor token configuration", async () => {
+  const env = { ...makeEnv(), HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN: "x".repeat(257) };
+  const response = await setup(env).object.fetch(request("/cursor"));
+  assert.equal(response.status, 503);
+});
