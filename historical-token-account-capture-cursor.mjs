@@ -15,18 +15,20 @@ function json(data, status = 200) {
   });
 }
 
-async function constantTimeTokenEqual(candidate, expected) {
+function constantTimeTokenEqual(candidate, expected) {
   if (typeof candidate !== "string" || typeof expected !== "string" ||
-      candidate.length === 0 || candidate.length > 256) return false;
+      candidate.length === 0 || expected.length === 0 ||
+      candidate.length > 256 || expected.length > 256) return false;
   const encoder = new TextEncoder();
-  const [candidateDigest, expectedDigest] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
-    crypto.subtle.digest("SHA-256", encoder.encode(expected))
-  ]);
-  const left = new Uint8Array(candidateDigest);
-  const right = new Uint8Array(expectedDigest);
-  let mismatch = 0;
-  for (let index = 0; index < 32; index++) {
+  const leftBytes = encoder.encode(candidate);
+  const rightBytes = encoder.encode(expected);
+  if (leftBytes.length > 256 || rightBytes.length > 256) return false;
+  const left = new Uint8Array(256);
+  const right = new Uint8Array(256);
+  left.set(leftBytes);
+  right.set(rightBytes);
+  let mismatch = leftBytes.length ^ rightBytes.length;
+  for (let index = 0; index < 256; index++) {
     mismatch |= left[index] ^ right[index];
   }
   return mismatch === 0;
