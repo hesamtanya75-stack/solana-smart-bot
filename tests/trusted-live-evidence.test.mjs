@@ -457,12 +457,16 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
     lamportDestinationPubkey: row.lamportDestinationPubkey,
     closeAuthorityPubkey: row.closeAuthorityPubkey,
     instructionObservedOnly: row.instructionObservedOnly,
+    closedAccountRoleVerified: row.closedAccountRoleVerified,
+    refundRecipientRoleVerified: row.refundRecipientRoleVerified,
+    closeAuthorityVerified: row.closeAuthorityVerified,
     accountClosureVerified: row.accountClosureVerified,
+    rentRefundLamports: row.rentRefundLamports,
     rentRefundVerified: row.rentRefundVerified,
     withheldTransferFeeClearanceVerified: row.withheldTransferFeeClearanceVerified
   })), [
-    { scope: "outer", tokenProgramKind: "spl-token", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority, instructionObservedOnly: true, accountClosureVerified: false, rentRefundVerified: false, withheldTransferFeeClearanceVerified: false },
-    { scope: "cpi", tokenProgramKind: "token-2022", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority, instructionObservedOnly: true, accountClosureVerified: false, rentRefundVerified: false, withheldTransferFeeClearanceVerified: false }
+    { scope: "outer", tokenProgramKind: "spl-token", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority, instructionObservedOnly: true, closedAccountRoleVerified: false, refundRecipientRoleVerified: false, closeAuthorityVerified: false, accountClosureVerified: false, rentRefundLamports: null, rentRefundVerified: false, withheldTransferFeeClearanceVerified: false },
+    { scope: "cpi", tokenProgramKind: "token-2022", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority, instructionObservedOnly: true, closedAccountRoleVerified: false, refundRecipientRoleVerified: false, closeAuthorityVerified: false, accountClosureVerified: false, rentRefundLamports: null, rentRefundVerified: false, withheldTransferFeeClearanceVerified: false }
   ]);
   assert.equal(encoded, "A");
   assert.ok(Object.isFrozen(rows));
@@ -499,6 +503,10 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
   assert.equal(multisigRows[0].lamportDestinationPubkey, destination);
   assert.equal(multisigRows[0].closeAuthorityPubkey, authority);
   assert.deepEqual(multisigRows[0].multisigSignerPubkeys, [multisigSigner]);
+  assert.equal(multisigRows[0].closedAccountRoleVerified, false);
+  assert.equal(multisigRows[0].refundRecipientRoleVerified, false);
+  assert.equal(multisigRows[0].closeAuthorityVerified, false);
+  assert.equal(multisigRows[0].rentRefundLamports, null);
   assert.equal(multisigRows[0].accountClosureVerified, false);
   assert.equal(multisigRows[0].rentRefundVerified, false);
   assert.throws(() => collectObservedTokenCloseAccountEvidence([{
