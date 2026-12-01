@@ -1077,3 +1077,49 @@ Account positions below are zero-based positions in the actual instruction accou
 Wrong proof program ID; unknown proof discriminator; wrong proof type; malformed/truncated/oversized inline proof; proof-record offset out of bounds; record account wrong owner; context account wrong owner, wrong proof type, uninitialized/reused context; context authority changed; close by non-authority; wrong Instructions sysvar; zero/negative/reordered/duplicated proof offsets; proof instruction before/after wrong consumer; context account aliasing; missing proof slot; swapped proof contexts; wrong token owner; missing signer or multisig threshold; writable escalation; wrong source/destination mint; mismatched source ElGamal key; wrong auditor key; wrong fee-parameter proof; wrong withdraw-withheld ElGamal key; apply-pending/empty/close ordering errors; and unsupported transaction versions.
 
 No application-code change was made. No tests were executed or claimed as passing. No confidential proof was generated, verified, or submitted on-chain.
+
+
+## Confidential proof-record account binding gap — security finding requiring upstream resolution — 2026-12-01
+
+This is a source-level security finding from the exact proof-extraction crate version pinned by Token-2022. It is **not** a reproduced exploit or a claim that PR #109 currently accepts such a transaction. The project has no confidential-proof decoder and its confidential semantic verification flags remain false.
+
+### Exact source provenance
+
+- Token-2022 revision: `efd0c957fefbd79882d77df5fb2dac88c001249c`.
+- Its `Cargo.lock` pins `spl-token-confidential-transfer-proof-extraction 0.2.1`; lockfile blob: `8b7e274c8a45d6147b66c7c9f59dfac6823f9e66`.
+- Exact helper source: https://github.com/solana-program/token-2022/blob/efd0c957fefbd79882d77df5fb2dac88c001249c/confidential-transfer/proof-extraction/src/instruction.rs (blob `c5565087f293580b8e1ad77cc6672b0b2f8f5de2`).
+- Consumer call path: https://github.com/solana-program/token-2022/blob/efd0c957fefbd79882d77df5fb2dac88c001249c/program/src/extension/confidential_transfer/verify_proof.rs.
+- Proof-program verifier: https://github.com/anza-xyz/agave/blob/8b11c7d5bf529ed690f4954cb1f96c8be66bb8e8/programs/zk-elgamal-proof/src/lib.rs.
+
+### Observed binding behavior
+
+For a nonzero proof-instruction offset, `verify_and_extract_context()`:
+1. Reads the referenced instruction from the Instructions sysvar using `get_instruction_relative`.
+2. `decode_proof_instruction_context()` checks that the referenced instruction has the ZK ElGamal proof program ID and expected proof discriminator.
+3. If the proof instruction data is exactly five bytes (proof-record mode), it consumes the **next AccountInfo from the Token-2022 consumer's account iterator** and reads proof bytes from that account at the supplied offset.
+4. The helper does not compare that consumed AccountInfo public key with the first account meta in the referenced ZK proof instruction.
+
+The ZK proof program independently consumes its own first instruction account as the record account and verifies the proof bytes found there. Thus, on the reviewed source path, the proof program's record account and the Token-2022 consumer's record account are not explicitly bound to the same public key. The helper also does not validate the record account's owner; the proof-program record path reads the account data and verifies the proof bytes without an owner check. Owner validation is therefore not the correct missing invariant to assert here.
+
+### Security impact hypothesis — not yet proven by an executable PoC
+
+If an attacker can supply distinct accounts A and B:
+- The referenced proof instruction could verify a valid proof stored in A.
+- The Token-2022 consumer could extract public proof-context fields from B at the same offset.
+- The Token-2022 proof-context consistency checks and ciphertext/account-state arithmetic would then operate on B-derived values, even though the cryptographic proof was verified against A.
+
+This appears to create a potential proof-substitution / context-binding gap. The practical impact depends on whether a coherent attacker-chosen context in B can satisfy all consumer-side checks and produce an unauthorized confidential balance transition. That impact has **not** been demonstrated in a local validator or regression harness; do not label it a confirmed exploit until such a PoC is independently reproduced.
+
+### Required next validation and mitigation
+
+1. Build a minimal isolated program-test/local-validator reproduction using the exact pinned Token-2022 0.2.1 helper and matching ZK proof program. Construct proof instruction A referencing record A, while the Token-2022 instruction supplies distinct record B with same-layout attacker-controlled bytes. Test both matching and mismatched public keys.
+2. Establish whether the Token-2022 instruction rejects the mismatch at any layer not visible in the helper path; capture the exact transaction result and account state before/after.
+3. If reproduced, report upstream with the exact crate checksum, source commit, and minimal test. The invariant should bind the consumer-supplied record account key to the referenced proof instruction's record-account meta, or use another protocol-safe mechanism that guarantees the same bytes are cryptographically verified and consumed.
+4. Add negative tests for A != B, wrong offset, wrong proof discriminator, wrong program ID, truncated record data, and matching A == B. Verify no account state changes on every rejected case.
+5. Until resolved, do not implement a local permissive decoder or mark confidential proof semantics verified. Any project-side route policy must fail closed for confidential-transfer instructions using record-account proofs unless the exact binding is independently established.
+
+### Correction to the prior adversarial checklist
+
+The previous section listed “record account wrong owner” as a required test. The pinned upstream implementation does not impose an owner check on the proof-record account; a record can be read by data bytes and cryptographically verified by the proof program. Replace that test emphasis with the **proof-record public-key binding test (consumer account B must equal referenced proof instruction account A)**. Continue to test wrong owner for context-state accounts, where the helper explicitly requires ownership by the ZK ElGamal proof program.
+
+No application-code changes were made. No exploit PoC or validator test was run. No test is claimed as passing. Keep `confidentialTransferSemanticsVerified: false`, `token2022ExtensionInstructionCoverageComplete: false`, and all live approval gates false.
