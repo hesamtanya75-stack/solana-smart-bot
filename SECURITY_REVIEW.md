@@ -1299,3 +1299,24 @@ The downstream checks are material and limit what can be claimed:
 Assessment: a concrete missing record-account identity/owner binding exists in this pinned 0.2.1 source path. Exploitability and security impact remain unproven. A decisive test still needs a hand-assembled transaction with proof-program record A and Token-2022-side record B, using the real ProgramTest processor and comparing success/failure plus confidential account state against an A == B control. It must also establish what an attacker can achieve without the source authority signature. Do not mark the issue as confirmed exploitable or change live program behavior based on source inspection alone.
 
 Version boundary: the separately reviewed proof-extraction 0.6.1 API uses inline `InstructionOffset` proof data and no longer exposes the old `RecordAccount(&Pubkey, u32)` variant. This 0.2.1 finding must not be generalized to 0.6.1 or to an unspecified deployed Token-2022 binary.
+
+
+### Matching ZK proof-program record read — owner-check refinement (2026-12-01)
+
+A further read of the matching Agave ZK ElGamal proof processor at commit `8b11c7d5bf529ed690f4954cb1f96c8be66bb8e8`, file `programs/zk-elgamal-proof/src/lib.rs`, refines the account-owner assessment:
+
+- In the 5-byte proof-account mode, `process_verify_proof()` borrows instruction account index 0, reads the requested byte range, parses the proof data, and calls `verify_proof()`.
+- That proof-record read path does not check the record account's owner or compare its key against any account supplied to Token-2022.
+- The Token-2022 proof-extraction helper independently consumes its next account from the Token-2022 instruction's account iterator and reads the context bytes; it also has no owner or key-equality check at that point.
+- The only explicit owner check in the shown ZK processor code is for the separate context-state-account creation path, not the five-byte record-account read path.
+
+Impact hypothesis requiring a PoC: because the proof program verifies bytes from A while Token-2022 extracts its proof context from B, a transaction author may be able to supply a valid proof in A and a deliberately constructed, internally consistent but unproven context in B. If the context constructors' structural checks and Token-2022's account-key/ciphertext arithmetic checks can all be satisfied, this could bypass the intended proof-to-state binding for a source-authorized confidential transfer, potentially allowing an overlarge confidential debit/credit. This is a hypothesis, not a demonstrated exploit: no valid A/B pair, accepted transaction, confidential-balance change, or inflation/overdraw result has been reproduced.
+
+The required differential ProgramTest must therefore test more than simple A != B rejection:
+1. Build a valid SDK-generated A == B control transaction.
+2. Hand-assemble A != B with a valid proof record A and a forged-but-structurally-consistent context record B.
+3. Sign with the legitimate source authority and compare the processor result plus source available, destination pending, and decrypted balances.
+4. Demonstrate whether the forged context can exceed the source's actual encrypted balance while the unrelated proof A still verifies.
+5. Keep the no-authority-signature case separate; the source-owner signature check remains present in the reviewed processor path.
+
+Do not assign severity or describe token inflation/overdraw as confirmed until the processor-level test proves the state transition. This source observation applies only to the pinned legacy code path; verify deployed program provenance/version before assessing live exposure.
