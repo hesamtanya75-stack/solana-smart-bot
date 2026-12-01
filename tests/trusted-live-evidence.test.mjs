@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -428,6 +428,32 @@ test("SyncNative decoder and collector preserve account observation without WSOL
     accountPubkeys: ["invalid"],
     decoded: { ...decoded, accountLayout: { observedAccountCount: 1, minimumAccountCount: 1, minimumSatisfied: true } }
   }], []), /malformed or bound to an unexpected program/);
+});
+
+test("CloseAccount destination balance movement remains an unverified observation", () => {
+  const destination = publicKey(95);
+  const missing = publicKey(96);
+  const rows = compareObservedTokenCloseDestinationsToBalanceDeltas([
+    { scope: "outer", outerInstructionIndex: 3, lamportDestinationPubkey: destination },
+    { scope: "cpi", outerInstructionIndex: 4, lamportDestinationPubkey: missing },
+    { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null }
+  ], [{ accountIndex: 2, pubkey: destination, deltaLamports: "890000" }]);
+  assert.deepEqual(rows, [
+    { scope: "outer", outerInstructionIndex: 3, lamportDestinationPubkey: destination,
+      destinationBalanceDeltaLamports: "890000", destinationBalanceDeltaObserved: true,
+      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
+    { scope: "cpi", outerInstructionIndex: 4, lamportDestinationPubkey: missing,
+      destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
+      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
+    { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null,
+      destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
+      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
+  ]);
+  assert.ok(Object.isFrozen(rows));
+  assert.ok(rows.every(Object.isFrozen));
+  assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([], [
+    { accountIndex: 1, pubkey: destination, deltaLamports: "01" }
+  ]), /malformed or duplicated/);
 });
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
