@@ -2754,7 +2754,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
-    nativeTransferObservationScope: "recognized-system-transfer-instructions-only",
+    nativeTransferObservationScope: "recognized-system-transfer-and-transfer-with-seed-instructions-only",
     nativeTransferObservationsComplete: false,
     nativeAccountCreationObservations: collectObservedNativeAccountCreationEvidence(
       outerInstructionEvidence, instructionEvidence
