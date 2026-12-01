@@ -155,3 +155,39 @@ test("historical token-account evidence rejects invalid token program account ow
   assert.equal(validateHistoricalTokenAccountStateEvidence(invalid).reason,
     "invalid-or-duplicate-account-state");
 });
+
+test("rejects oversized Base58 transaction identifiers before decoding", () => {
+  const evidence = fixture();
+  evidence.transaction.signature = "1".repeat(100_000);
+  assert.equal(validateHistoricalTokenAccountStateEvidence(evidence).reason,
+    "invalid-target-transaction-binding");
+});
+
+test("rejects aggregate write volume above the evidence-wide limit", () => {
+  const evidence = fixture();
+  const unchanged = state("01020304");
+  evidence.accounts = Array.from({ length: 5 }, (_, accountIndex) => ({
+    pubkey: encodeBase58(new Uint8Array(32).fill(100 + accountIndex)),
+    preState: unchanged,
+    writes: Array.from({ length: 128 }, (_, writeVersion) => ({
+      slot: 900,
+      transactionSignature: SIGNATURE,
+      transactionIndex: 7,
+      writeVersion,
+      state: unchanged
+    })),
+    postState: unchanged
+  }));
+  assert.equal(validateHistoricalTokenAccountStateEvidence(evidence).reason,
+    "account-state-write-limit-exceeded");
+});
+
+test("rejects accessor-based caller expectations without invoking getters", () => {
+  const expected = {};
+  Object.defineProperty(expected, "slot", {
+    enumerable: true,
+    get() { throw new Error("unexpected getter execution"); }
+  });
+  assert.equal(validateHistoricalTokenAccountStateEvidence(fixture(), expected).reason,
+    "invalid-expected-transaction-binding");
+});
