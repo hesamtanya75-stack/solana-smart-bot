@@ -2336,8 +2336,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             innerInstructions: [
               { index: includeTopLevelComputeBudget ? 4 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
+                // Close the token account at key 3, refund lamports to the
+                // fee-payer wallet at key 0, and use the wallet as close authority.
                 accounts: closeAccountCpiFixture && index === 2
-                  ? [0, 1, 2]
+                  ? [3, 0, 0]
                   : (innerAccountIndexesOverride ?? [0]),
                 data: closeAccountCpiFixture && index === 2
                   ? encodeBase58(Uint8Array.from([9]))
@@ -3061,8 +3063,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison.length, 1);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].scope, "cpi");
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].lamportDestinationPubkey, BOT_WALLET);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaObserved, true);
-  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaLamports, "0");
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaLamports, "-10005000");
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundLamports, null);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundMatchedToBalanceDelta, false);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundVerified, false);
