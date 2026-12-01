@@ -87,3 +87,25 @@ Reviewed the manifest verifier, Worker trust-anchor loader, authenticated eviden
 The five directly relevant test files currently declare 6 trust-loader tests, 20 manifest tests, 29 cursor tests, 11 composite authenticated-evidence tests, and 15 structural evidence tests (81 source-declared tests total). This is a source count only; none is represented as executed or passed in this review.
 
 No concrete source defect was established in this pass, so no verifier or evidence code was changed. This review changed documentation only. No Worker binding, Durable Object, KV, namespace, secret, cursor/live state, deployment, signing, submission, Mainnet setting, or PR merge was changed.
+
+
+## Worker and live-trading isolation review — 2026-12-01
+
+Reviewed the current Worker entrypoint, authenticated API dispatch, live-route boundary regression tests, coordinator module boundary, and Mainnet release-gate documentation.
+
+### Observed integration boundary
+
+- The Worker entrypoint imports only the RPC response helper at module load. It does not import the historical capture trust loader, manifest verifier, cursor, structural account-state validator, or authenticated evidence composer.
+- The Worker exports `LiveTradeCoordinator` for an isolated Durable Object namespace, but the Worker fetch handler contains no coordinator dispatch. The live API route boundary test injects a throwing getter for `LIVE_TRADE_COORDINATOR` and verifies it is never read.
+- The same route tests cover unauthenticated requests, malformed bearer tokens, expired sessions, valid sessions hitting an unknown live route, and cross-origin mutations. They assert no coordinator access and no KV writes/deletes on those blocked paths.
+- The live coordinator independently requires internal bearer authentication. Its reservation path requires trusted semantic instruction verification and all-in cost evidence; the documented production provider currently does not supply either, so reservations remain blocked.
+- The live-trading module's execution function explicitly throws that live execution is not implemented; it does not sign or submit a transaction.
+- The authenticated historical evidence composition remains a standalone API. Its documentation says no Worker route or scheduled handler invokes it, and its result remains `verified: false`.
+
+### Security conclusion and limits
+
+This source review found no path connecting historical capture evidence to a live reservation, signing, submission, or settlement decision. It also found no public Worker route dispatching to the coordinator. This is a source-level conclusion, not a runtime deployment proof: the exact-head CI workflow runs are still required to execute the regression tests, and no Cloudflare preview or production runtime was invoked.
+
+The Worker does contain paper-trading scheduled behavior and Mainnet RPC endpoints for market observation; this review does not describe those read-only market data requests as live transaction execution. The repository's Mainnet gate documentation continues to prohibit deployment as a live trader and states that signing/submission are not implemented.
+
+No code change was made because no integration defect was established. No bindings, namespaces, Durable Objects, KV, secrets, live state, deployment, signing, submission, Mainnet setting, or PR merge were touched.
