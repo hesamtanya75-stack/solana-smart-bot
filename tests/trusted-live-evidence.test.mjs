@@ -210,6 +210,11 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
     accountPubkeys: [funder, ata, wallet, mint, system, "11111111111111111111111111111111"],
     decoded: create
   }], []), /unexpected System or Token program/);
+  assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 3, programId: ataProgram,
+    accountPubkeys: [funder, ata],
+    decoded: { ...create, accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
