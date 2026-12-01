@@ -77,6 +77,34 @@ test("PaperTradingState imports the existing KV paper state once", async () => {
   assert.equal(result.body.revision, 0);
 });
 
+test("concurrent first reads converge on one imported paper-state record", async () => {
+  const kv = new MemoryKV({
+    balance: 68.25,
+    trades: [{ mint: mintA, amount: 5, buyPrice: 2, currentPrice: 2, tokens: 2.5, sold: false }],
+    autoEnabled: false, paused: false, updatedAt: "2026-11-01T00:00:00.000Z"
+  });
+  const storage = new MemoryStorage();
+  const instance = new PaperTradingState({ storage }, { BOT_STATE: kv });
+
+  const results = await Promise.all([
+    call(instance, { operation: "get" }),
+    call(instance, { operation: "get" }),
+    call(instance, { operation: "get" })
+  ]);
+
+  assert.deepEqual(results.map(result => result.status), [200, 200, 200]);
+  for (const result of results) {
+    assert.equal(result.body.state.balance, 68.25);
+    assert.equal(result.body.state.trades.length, 1);
+    assert.equal(result.body.revision, 0);
+  }
+  const persisted = await storage.get("paper_state_v1");
+  assert.equal(persisted.state.balance, 68.25);
+  assert.equal(persisted.revision, 0);
+  assert.equal(persisted.migrationMarkerPending, false);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
+});
+
 test("interrupted initializing marker safely resumes the one-time KV import", async () => {
   const kv = new MemoryKV({ balance: 61.5, trades: [], updatedAt: "2026-11-01T00:00:00.000Z" });
   await kv.put("paper_state_do_migration_v1", "initializing");
