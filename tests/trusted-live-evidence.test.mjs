@@ -5716,7 +5716,7 @@ function nativeCostFixture(overrides = {}) {
       sourcePubkey: payer, destinationPubkey: rentAccount,
       amountLamports: "2039280", verified: true },
     { evidenceId: "rent-refund-1", kind: "rent-refund", rentId: "rent-1",
-      sourcePubkey: closedRentAccount, destinationPubkey: payer,
+      sourcePubkey: rentAccount, destinationPubkey: payer,
       amountLamports: "500000", verified: true },
     { evidenceId: "other-outflow-1", kind: "other-outflow", sourcePubkey: payer,
       destinationPubkey: otherRecipient, amountLamports: "2000", verified: true },
@@ -5729,8 +5729,8 @@ function nativeCostFixture(overrides = {}) {
     [wrappedSolSource, 1000000n],
     [wrappedSolDestination, 0n],
     [tipRecipient, 1000n],
-    [rentAccount, 2039280n],
-    [closedRentAccount, -500000n],
+    [rentAccount, 1539280n],
+    [closedRentAccount, 0n],
     [otherRecipient, 2000n],
     [unrelatedSource, -7000n]
   ]);
@@ -5862,6 +5862,12 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
     ...excessRefund.nativeBalanceDeltas[4], deltaLamports: "-2039281"
   };
   assert.throws(() => reconcileNativeCosts(excessRefund), /unmatched or exceeds/);
+  const wrongRefundSource = nativeCostFixture();
+  wrongRefundSource.movements[4] = {
+    ...wrongRefundSource.movements[4],
+    sourcePubkey: publicKey(167)
+  };
+  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /sourced from the wrong account/);
   const mismatchedPrincipal = nativeCostFixture();
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
