@@ -95,9 +95,11 @@ function safeNumber(value, name) {
  * inventory. Every movement must be independently decoded, role-bound and
  * matched to the finalized per-account balance deltas by the caller.
  *
- * The reserved WSOL principal is separately bound to a verified source and
- * destination token-account flow. The source token account is not assumed to
- * be the fee payer; the fee payer is independently required at account index 0.
+ * The reserved WSOL principal is bound to its native-token transfer leg
+ * and to a separate native-lamport funding leg from the fee payer into the
+ * source token account. Both legs reconcile against finalized native balances.
+ * The source token account is not assumed to be the fee payer; the fee payer
+ * is independently required at account index 0.
  *
  * This function is intentionally fail-closed: an incomplete coverage
  * attestation returns no usable costs. Structural instruction observations
