@@ -1909,6 +1909,13 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
     ))) {
       throw new Error("Compute Budget observation fields are malformed");
     }
+    const configurationValueValid = decoded.instruction === "RequestHeapFrame"
+      ? decoded.heapFrameBytes >= 32 * 1024 &&
+        decoded.heapFrameBytes <= 256 * 1024 &&
+        decoded.heapFrameBytes % 1024 === 0
+      : decoded.instruction === "SetLoadedAccountsDataSizeLimit"
+        ? decoded.loadedAccountsDataSizeLimit > 0
+        : true;
     observations.push(Object.freeze({
       scope,
       outerInstructionIndex: item.outerInstructionIndex,
@@ -1919,12 +1926,15 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
       programId: item.programId,
       instruction: decoded.instruction,
       ...Object.fromEntries(allowed.map(field => [field, decoded[field]])),
+      configurationValueValid,
       // Compute Budget configuration is transaction-level: CPI observations
       // are retained for audit but are never treated as effective settings.
       // Compute Budget instructions configure legacy/v0 transactions only.
+      // Invalid values and duplicate variants cannot be effective settings.
       // In v1 they are no-ops; an unknown version is not enough to infer effect.
       effectiveTransactionConfigCandidate:
-        (transactionVersion === "legacy" || transactionVersion === 0) && scope === "outer"
+        (transactionVersion === "legacy" || transactionVersion === 0) &&
+        scope === "outer" && configurationValueValid
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
@@ -1943,7 +1953,7 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
       duplicateTopLevelSetting,
       effectiveTransactionConfigCandidate:
         (transactionVersion === "legacy" || transactionVersion === 0) &&
-        row.scope === "outer" && !duplicateTopLevelSetting
+        row.scope === "outer" && row.configurationValueValid && !duplicateTopLevelSetting
     });
   }));
 }
