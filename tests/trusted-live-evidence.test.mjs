@@ -3901,6 +3901,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     decoder: "spl-token-transfer-v1", instruction: "Transfer",
     amountRaw: "1000000",
     accountLayout: { observedAccountCount: 1, minimumAccountCount: 3, minimumSatisfied: false },
+    tokenAccountBalanceEvidence: [{
+      position: 0, pubkey: BOT_WALLET, accountIndex: 0,
+      preTokenBalanceRecordState: "absent", postTokenBalanceRecordState: "absent",
+      lifecycleObservation: "no-record-on-either-side", preTokenBalances: [], postTokenBalances: [],
+      mintMatchesInstruction: null, balanceDeltaRaw: null, balanceDeltaAvailable: false
+    }],
     semanticVerification: false
   });
   innerDataOverride = encodeBase58(Uint8Array.from([12, 1, 2, 3]));
