@@ -1852,6 +1852,69 @@ export function collectObservedAssociatedTokenAccountCreationEvidence(outerInstr
   return Object.freeze(observations);
 }
 
+/**
+ * Decode SPL Token / Token-2022 SyncNative as a structural observation only.
+ * It synchronizes a native token account amount to lamports above its reserve;
+ * it does not prove the account is WSOL or classify the lamport movement.
+ */
+export function decodeSyncNativeInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("SyncNative observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 1 || data[0] !== 17) return null;
+  return Object.freeze({
+    decoder: "spl-token-sync-native-v1",
+    instruction: "SyncNative",
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 1,
+      minimumSatisfied: observedAccountCount >= 1
+    }),
+    semanticVerification: false
+  });
+}
+
+export function collectObservedSyncNativeEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("SyncNative observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "spl-token-sync-native-v1") return;
+    const layout = item.decoded.accountLayout;
+    if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(item.programId) ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
+        !Array.isArray(item.accountPubkeys) ||
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        item.accountPubkeys.length !== layout.observedAccountCount ||
+        layout.minimumAccountCount !== 1 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 1) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("SyncNative evidence is malformed or bound to an unexpected program");
+    }
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      tokenProgramId: item.programId,
+      tokenProgramKind: item.programId === JUPITER_V6_TOKEN_PROGRAM ? "spl-token" : "token-2022",
+      instruction: "SyncNative",
+      tokenAccountPubkey: layout.minimumSatisfied && isCanonicalPublicKey(item.accountPubkeys[0])
+        ? item.accountPubkeys[0] : null,
+      accountLayout: layout,
+      nativeMintVerified: false,
+      synchronizedLamports: null,
+      wrappedSolAmountVerified: false
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1872,6 +1935,10 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (transferFeeEvidence) return transferFeeEvidence;
+  }
+  if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM)) {
+    const syncNativeEvidence = decodeSyncNativeInstructionData(dataBase58, accountPubkeys.length);
+    if (syncNativeEvidence) return syncNativeEvidence;
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 1 && data[0] === 9) {
@@ -2464,6 +2531,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     associatedTokenAccountCreationObservationScope: "recognized-associated-token-create-and-idempotent-instructions-only",
     associatedTokenAccountCreationObservationsComplete: false,
+    syncNativeObservations: collectObservedSyncNativeEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    syncNativeObservationScope: "recognized-spl-token-and-token-2022-sync-native-instructions-only",
+    syncNativeObservationsComplete: false,
     tokenCloseObservations: collectObservedTokenCloseAccountEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
