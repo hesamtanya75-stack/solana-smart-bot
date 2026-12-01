@@ -342,10 +342,14 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
     scope: row.scope, tokenProgramKind: row.tokenProgramKind,
     closedTokenAccountPubkey: row.closedTokenAccountPubkey,
     lamportDestinationPubkey: row.lamportDestinationPubkey,
-    closeAuthorityPubkey: row.closeAuthorityPubkey
+    closeAuthorityPubkey: row.closeAuthorityPubkey,
+    instructionObservedOnly: row.instructionObservedOnly,
+    accountClosureVerified: row.accountClosureVerified,
+    rentRefundVerified: row.rentRefundVerified,
+    withheldTransferFeeClearanceVerified: row.withheldTransferFeeClearanceVerified
   })), [
-    { scope: "outer", tokenProgramKind: "spl-token", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority },
-    { scope: "cpi", tokenProgramKind: "token-2022", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority }
+    { scope: "outer", tokenProgramKind: "spl-token", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority, instructionObservedOnly: true, accountClosureVerified: false, rentRefundVerified: false, withheldTransferFeeClearanceVerified: false },
+    { scope: "cpi", tokenProgramKind: "token-2022", closedTokenAccountPubkey: closed, lamportDestinationPubkey: destination, closeAuthorityPubkey: authority, instructionObservedOnly: true, accountClosureVerified: false, rentRefundVerified: false, withheldTransferFeeClearanceVerified: false }
   ]);
   assert.equal(encoded, "A");
   assert.ok(Object.isFrozen(rows));
