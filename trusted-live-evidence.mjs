@@ -2555,6 +2555,90 @@ export function compareObservedNativeAccountCreationFundingToBalanceDeltas(obser
 }
 
 /**
+ * Correlates ATA create instructions with nested System CreateAccount calls
+ * and the ATA's finalized native balance movement. CreateIdempotent is only
+ * considered to have executed account creation when the matching nested
+ * System CreateAccount CPI is present. This remains correlation, not rent proof.
+ */
+export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+  ataObservations, nativeAccountCreationObservations, nativeBalanceDeltas
+) {
+  if (!Array.isArray(ataObservations) ||
+      !Array.isArray(nativeAccountCreationObservations) ||
+      !Array.isArray(nativeBalanceDeltas)) {
+    throw new Error("Associated Token account comparison inputs must be arrays");
+  }
+  const balances = new Map();
+  for (const row of nativeBalanceDeltas) {
+    if (!row || typeof row !== "object" ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        !isCanonicalPublicKey(row.pubkey) ||
+        typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        balances.has(row.pubkey)) {
+      throw new Error("Associated Token account balance inventory is malformed or duplicated");
+    }
+    balances.set(row.pubkey, row);
+  }
+  const systemCreateCalls = nativeAccountCreationObservations.filter(row =>
+    row?.scope === "cpi" &&
+    row.parentProgramId === "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" &&
+    row.instruction === "CreateAccount" &&
+    row.newAccountRoleVerified === false &&
+    isCanonicalPublicKey(row.newAccountPubkey)
+  );
+  if (ataObservations.length > 512 || systemCreateCalls.length > 512) {
+    throw new Error("Associated Token account observations exceed the bounded limit");
+  }
+  return Object.freeze(ataObservations.map(ata => {
+    if (!ata || typeof ata !== "object" ||
+        !["outer", "cpi"].includes(ata.scope) ||
+        !Number.isInteger(ata.outerInstructionIndex) ||
+        ata.outerInstructionIndex < 0 || ata.outerInstructionIndex > 255 ||
+        !["Create", "CreateIdempotent"].includes(ata.instruction) ||
+        (ata.associatedTokenAccountPubkey !== null &&
+          !isCanonicalPublicKey(ata.associatedTokenAccountPubkey)) ||
+        (ata.scope === "cpi" &&
+          (!Number.isInteger(ata.invocationIndex) || ata.invocationIndex < 0 ||
+           !isCanonicalPublicKey(ata.parentProgramId)))) {
+      throw new Error("Associated Token account observation is malformed");
+    }
+    const matchingSystemCreates = ata.associatedTokenAccountPubkey === null ? [] :
+      systemCreateCalls.filter(row =>
+        row.outerInstructionIndex === ata.outerInstructionIndex &&
+        row.newAccountPubkey === ata.associatedTokenAccountPubkey
+      );
+    const balance = ata.associatedTokenAccountPubkey === null
+      ? null : balances.get(ata.associatedTokenAccountPubkey) ?? null;
+    return Object.freeze({
+      scope: ata.scope,
+      outerInstructionIndex: ata.outerInstructionIndex,
+      ...(ata.scope === "cpi" ? { invocationIndex: ata.invocationIndex } : {}),
+      instruction: ata.instruction,
+      associatedTokenAccountPubkey: ata.associatedTokenAccountPubkey,
+      creationOutcome: ata.instruction === "CreateIdempotent"
+        ? (matchingSystemCreates.length > 0
+          ? "matching-system-create-account-cpi-observed"
+          : "idempotent-outcome-unresolved")
+        : (matchingSystemCreates.length > 0
+          ? "matching-system-create-account-cpi-observed"
+          : "create-without-matching-system-create-account-cpi"),
+      matchingSystemCreateAccountCpiCount: matchingSystemCreates.length,
+      matchingSystemCreateAccountLamports: matchingSystemCreates.length === 1
+        ? matchingSystemCreates[0].lamports : null,
+      associatedTokenAccountBalanceDeltaLamports: balance?.deltaLamports ?? null,
+      associatedTokenAccountBalanceDeltaObserved: balance !== null,
+      associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding:
+        balance !== null && matchingSystemCreates.length === 1 &&
+        BigInt(balance.deltaLamports) === BigInt(matchingSystemCreates[0].lamports),
+      creationOutcomeVerified: false,
+      rentLamports: null,
+      rentDebitVerified: false,
+      rentExemptionVerified: false
+    });
+  }));
+}
+
+/**
  * Inventory of seeded System Program funding/transfer instructions.
  * It records instruction amounts and observed keys but does not prove authority,
  * ownership, rent treatment, or whether the source is economically the payer.
