@@ -62,3 +62,28 @@ A source-level review of `historical-token-account-capture-cursor.mjs` and its t
 The cursor test file currently declares 29 Node tests by source inspection. This count is not an execution result. The class comment and Worker configuration confirm it is not yet bound in `wrangler.jsonc` or invoked from `worker.js`; therefore these source-level properties do not establish deployed Durable Object behavior, real storage transaction semantics, configured secrets, or operational readiness.
 
 No concrete cursor defect was established in this read-only pass, so no cursor source change was made. The cursor must remain isolated until the production trust-provisioning, authenticated server-side invocation, durable-state lifecycle/backup, and exact-head CI requirements are independently addressed. No Cloudflare resource, binding, secret, deployment, signing, submission, Mainnet setting, or live state was changed.
+
+
+## Bootstrap-anchor, event-digest, and account-provenance boundary review — 2026-12-01
+
+Reviewed the manifest verifier, Worker trust-anchor loader, authenticated evidence composer, structural account-state validator, and their test sources.
+
+### Confirmed source-level boundaries
+
+- The configured root anchor is loaded from Worker environment bindings (anchor ID, slot, and blockhash) and bound into the manifest's parent-slot/parent-blockhash chain. The code does not independently prove that this provisioned checkpoint is a canonical finalized Solana ledger checkpoint. That proof must come from an independent trusted bootstrap procedure/provider and be audited before any trust state is initialized.
+- `eventRangeDigest` is syntax-checked as a 32-byte hex digest and covered by the operator's Ed25519 signature, but the verifier does not recompute it from the underlying ordered event records. Therefore it authenticates the operator's digest assertion, not the completeness or contents of the event range.
+- The account-state validator recomputes SHA-256 over each supplied account's `dataHex`, enforces account/program/state shape, and checks transaction/write ordering plus post-state consistency. Those checks establish internal integrity and structural consistency only; they do not independently obtain account bytes from a canonical historical ledger source or prove that the listed writes are complete.
+- The composite verifier binds the evidence transaction signature, slot, transaction index, and blockhash to the signed manifest, and binds stream/rooted-tip fields. The provider ID and capture completeness assertions remain operator-supplied attestations, not independent provider identity or event-completeness proofs.
+- All reviewed verifier results deliberately retain `verified: false`; no downstream settlement, reservation, principal-evidence, or live-trading authorization may treat these artifacts as independently verified historical state.
+
+### Required before any trust promotion
+
+1. Establish and record the bootstrap root from an independently trusted finalized-ledger source, with an explicit policy for provider quorum, finality, slot/blockhash confirmation, and key rotation.
+2. Define a versioned, deterministic event serialization and ordering contract, then recompute the signed event-range digest from the actual retained event records; reject missing, duplicated, reordered, or out-of-range events.
+3. Independently corroborate transaction signature, slot, transaction index, blockhash, account write versions, and pre/post account bytes against a canonical historical ledger/archive source.
+4. Bind provider identity and capture-stream identity to separately provisioned trust, and prove startup snapshot plus notification continuity without relying solely on booleans asserted by the same operator.
+5. Preserve the current fail-closed boundary until all independent checks and exact-head CI have evidence.
+
+The five directly relevant test files currently declare 6 trust-loader tests, 20 manifest tests, 29 cursor tests, 11 composite authenticated-evidence tests, and 15 structural evidence tests (81 source-declared tests total). This is a source count only; none is represented as executed or passed in this review.
+
+No concrete source defect was established in this pass, so no verifier or evidence code was changed. This review changed documentation only. No Worker binding, Durable Object, KV, namespace, secret, cursor/live state, deployment, signing, submission, Mainnet setting, or PR merge was changed.
