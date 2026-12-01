@@ -903,17 +903,23 @@ test("CloseAccount destination balance movement remains an unverified observatio
     { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null }
   ], [{ accountIndex: 2, pubkey: destination, deltaLamports: "890000" }]);
   assert.deepEqual(rows, [
-    { scope: "outer", outerInstructionIndex: 3, lamportDestinationPubkey: destination,
+    { scope: "outer", outerInstructionIndex: 3, closedTokenAccountPubkey: null,
+      closedAccountBalanceDeltaLamports: null, closedAccountNativeBalanceDeltaObserved: false,
+      closedAccountNativeBalanceDrainedToZeroObserved: false, lamportDestinationPubkey: destination,
       matchingCloseObservationCount: 1,
       destinationBalanceDeltaLamports: "890000", destinationBalanceDeltaObserved: true,
       uniqueCloseDestinationBalanceObservation: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
-    { scope: "cpi", outerInstructionIndex: 4, lamportDestinationPubkey: missing,
+    { scope: "cpi", outerInstructionIndex: 4, closedTokenAccountPubkey: null,
+      closedAccountBalanceDeltaLamports: null, closedAccountNativeBalanceDeltaObserved: false,
+      closedAccountNativeBalanceDrainedToZeroObserved: false, lamportDestinationPubkey: missing,
       matchingCloseObservationCount: 1,
       destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
       uniqueCloseDestinationBalanceObservation: false,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
-    { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null,
+    { scope: "outer", outerInstructionIndex: 5, closedTokenAccountPubkey: null,
+      closedAccountBalanceDeltaLamports: null, closedAccountNativeBalanceDeltaObserved: false,
+      closedAccountNativeBalanceDrainedToZeroObserved: false, lamportDestinationPubkey: null,
       matchingCloseObservationCount: 0,
       destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
       uniqueCloseDestinationBalanceObservation: false,
@@ -5313,10 +5319,20 @@ test("CloseAccount collector and finalized destination deltas stay separate from
   ], []);
   const comparisons = compareObservedTokenCloseDestinationsToBalanceDeltas(
     observations,
-    [{ accountIndex: 2, pubkey: destination, deltaLamports: "4078560" }]
+    [
+      { accountIndex: 0, pubkey: closedSpl, preBalanceLamports: "2039280",
+        postBalanceLamports: "0", deltaLamports: "-2039280" },
+      { accountIndex: 1, pubkey: closed2022, preBalanceLamports: "2039280",
+        postBalanceLamports: "0", deltaLamports: "-2039280" },
+      { accountIndex: 2, pubkey: destination, preBalanceLamports: "1000000",
+        postBalanceLamports: "5078560", deltaLamports: "4078560" }
+    ]
   );
   assert.deepEqual(comparisons.map(row => ({
     matchingCloseObservationCount: row.matchingCloseObservationCount,
+    closedAccountBalanceDeltaLamports: row.closedAccountBalanceDeltaLamports,
+    closedAccountNativeBalanceDeltaObserved: row.closedAccountNativeBalanceDeltaObserved,
+    closedAccountNativeBalanceDrainedToZeroObserved: row.closedAccountNativeBalanceDrainedToZeroObserved,
     uniqueCloseDestinationBalanceObservation: row.uniqueCloseDestinationBalanceObservation,
     destinationBalanceDeltaLamports: row.destinationBalanceDeltaLamports,
     destinationBalanceDeltaObserved: row.destinationBalanceDeltaObserved,
@@ -5324,12 +5340,16 @@ test("CloseAccount collector and finalized destination deltas stay separate from
     rentRefundMatchedToBalanceDelta: row.rentRefundMatchedToBalanceDelta,
     rentRefundVerified: row.rentRefundVerified
   })), [
-    { matchingCloseObservationCount: 2, uniqueCloseDestinationBalanceObservation: false,
-      destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
-      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
-    { matchingCloseObservationCount: 2, uniqueCloseDestinationBalanceObservation: false,
-      destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
-      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
+    { matchingCloseObservationCount: 2, closedAccountBalanceDeltaLamports: "-2039280",
+      closedAccountNativeBalanceDeltaObserved: true, closedAccountNativeBalanceDrainedToZeroObserved: true,
+      uniqueCloseDestinationBalanceObservation: false, destinationBalanceDeltaLamports: "4078560",
+      destinationBalanceDeltaObserved: true, rentRefundLamports: null,
+      rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
+    { matchingCloseObservationCount: 2, closedAccountBalanceDeltaLamports: "-2039280",
+      closedAccountNativeBalanceDeltaObserved: true, closedAccountNativeBalanceDrainedToZeroObserved: true,
+      uniqueCloseDestinationBalanceObservation: false, destinationBalanceDeltaLamports: "4078560",
+      destinationBalanceDeltaObserved: true, rentRefundLamports: null,
+      rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
   ]);
   assert.ok(observations.every(row =>
     row.accountClosureVerified === false &&
