@@ -243,6 +243,25 @@ test("reservation requires trusted all-in fee evidence and validates priority-fe
   assert.match(invalid.body.error, /Priority fee does not match/);
 });
 
+test("reservation rejects V1 absolute priority-fee evidence in the legacy CU-price cost schema", async () => {
+  // V1 carries an absolute priorityFee lamport total, not a micro-lamports/CU
+  // price. The current reservation schema must not reinterpret that total.
+  const { coordinator } = makeCoordinator(async () => trustedEvidence({
+    costs: {
+      ...trustedEvidence().costs,
+      computeUnitPriceMicroLamports: "0",
+      maxPriorityFeeLamports: 2500,
+      priorityFeeSource: "v1-message-config"
+    }
+  }));
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const result = await post(coordinator, "/reserve", validReservation({
+    idempotencyKey: "order-key-v1-absolute-fee"
+  }));
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /Priority fee does not match the verified compute budget/);
+});
+
 test("reservation fails closed when the reviewed priority-fee ceiling is absent or exceeded", async () => {
   const storage = new MemoryStorage();
   const evidenceProvider = async () => trustedEvidence();
