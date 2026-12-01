@@ -215,6 +215,16 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
     accountPubkeys: [funder, ata],
     decoded: { ...create, accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true } }
   }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 4, programId: ataProgram,
+    accountPubkeys: [funder, ata, wallet, mint, system, tokenProgram],
+    decoded: { ...create, accountLayout: { observedAccountCount: 7, minimumAccountCount: 6, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 5, programId: ataProgram,
+    accountPubkeys: null,
+    decoded: create
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("Token-2022 withheld-fee withdraw and harvest instructions remain token-only observations", () => {
