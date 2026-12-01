@@ -2449,6 +2449,10 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
         ? item.accountPubkeys[1] : null,
       closeAuthorityPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[2])
         ? item.accountPubkeys[2] : null,
+      instructionObservedOnly: true,
+      accountClosureVerified: false,
+      rentRefundVerified: false,
+      withheldTransferFeeClearanceVerified: false,
       accountLayout: layout
     }));
   };
