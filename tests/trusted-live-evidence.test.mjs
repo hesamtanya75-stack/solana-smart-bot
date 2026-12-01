@@ -65,7 +65,7 @@ test("latest finalized token account snapshots fail closed for Token-2022 extens
   extended.writeUInt16LE(7, 166);
   extended.writeUInt16LE(1, 168);
   extended[170] = 1;
-  const response = async result => async (_url, options) => {
+  const response = result => async (_url, options) => {
     const request = JSON.parse(options.body);
     assert.equal(request.method, "getMultipleAccounts");
     return Response.json({ jsonrpc: "2.0", id: 1, result });
