@@ -680,3 +680,14 @@ test("Worker login fails closed when persisted authentication rate-limit state i
   const state = guard.ctx.storage.values.get("auth_guard_state");
   assert.equal(state.failureStateInvalidUntil > Date.now(), true);
 });
+
+test("Worker refuses oversized configured AuthGuard credentials before internal dispatch", async () => {
+  const { env } = makeEnvironment();
+  env.AUTH_GUARD_INTERNAL_TOKEN = "x".repeat(257);
+
+  const response = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: "خزمەتگوزاری چوونەژوورەوە ئامادە نییە"
+  });
+});
