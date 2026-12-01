@@ -1405,3 +1405,26 @@ Required next implementation before any promotion:
 5. Add adversarial tests for later account mutation, closure/recreation, mismatched historical slot, provider response substitution, missing account history, and authority/delegate changes between the transaction slot and the latest finalized state.
 
 No account-ownership or authority verification was fabricated from transaction metadata or current account reads. No runtime trust gate was promoted. Static source/test inspection only; no test execution or pass is claimed. PR #109 remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, or Cloudflare/live-state mutation.
+
+
+### Historical capture manifest and stream-cursor audit — 2026-12-01
+
+Reviewed `historical-token-account-capture-trust.mjs`, `historical-token-account-capture-manifest.mjs`, `historical-token-account-capture-cursor.mjs`, `historical-token-account-state-evidence.mjs`, `authenticated-historical-token-account-state-evidence.mjs`, and their regression suites.
+
+**Controls confirmed by static source inspection**
+- Trust anchors (operator public key, stream ID, root anchor, initial sequence and prior digest) are loaded from server-side Worker environment bindings, not from submitted manifests.
+- Manifest verification binds the operator signature to a canonicalized, allowlisted payload; checks the pinned key and stream; requires the exact next sequence and previous-manifest digest; validates contiguous sequence range arithmetic; and checks the supplied rooted parent-slot/blockhash chain from the configured root anchor through the target transaction blockhash.
+- The cursor requires an internal bearer token, limits the request body, rejects extra body fields, and uses a Durable Object storage transaction with a compare-against-snapshot check before advancing the sequence/digest/revision. Replayed or concurrent stale commits cannot both advance the same cursor snapshot.
+- Persisted cursor records are exact-shape checked against the configured stream/operator/root anchors; configuration rotation does not silently reset persisted state.
+- The historical account-state validator checks bounded account/write collections, account-key uniqueness, token-program owner allowlisting, account-state SHA-256 consistency, target transaction/write identity and monotonically increasing write versions, and post-state equality to the final ordered write. The authenticated composition binds transaction signature, slot, transaction index, blockhash, stream, and rooted tip to the signed manifest.
+
+**Important boundary — these are not independent historical-ledger proofs**
+- `eventRangeDigest` is signed and format-checked, but is not recomputed against a retained canonical event log by the verifier.
+- Completeness flags, gap-free sequence claims, account update events, transaction notifications, and write-version ordering remain operator-attested; the verifier has no independently authenticated Geyser event stream or validator ledger feed.
+- The configured root anchor is trusted configuration; the verifier checks parent linkage from it but does not independently establish that the anchor is canonical.
+- Account-state SHA-256 proves consistency of submitted bytes, not that the bytes came from the claimed account at the claimed historical point. Token-program owner allowlisting and structural write ordering do not prove the provider emitted every relevant state transition.
+- The authenticated composition deliberately returns `verified: false`. It is not wired into the Worker, finalized settlement, native-cost reconciler, coordinator, or live route. The Durable Object cursor is documented as isolated and is not bound in `wrangler.jsonc` or called by `worker.js`.
+
+**Disposition:** no new code defect was established in this focused pass, so no runtime behavior or trust gate was changed. Do not describe the capture pipeline as independently authenticated historical state or complete event provenance. Before integration, require an independently authenticated event/ledger source or a documented provider attestation model with verifiable coverage, canonical root-anchor provenance, recomputed event-range digest, account lifecycle/write correlation, and adversarial missing/duplicated/reordered-event tests. Then integrate behind a separate fail-closed gate and retain `verified: false` until those properties are actually established.
+
+Static source/test inspection only. No test suite or Worker build was executed in this pass, and no test/CI success is claimed. PR #109 remains Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation.
