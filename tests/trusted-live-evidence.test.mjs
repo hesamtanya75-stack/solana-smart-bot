@@ -189,6 +189,10 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
     outerInstructionIndex: 0, programId: "11111111111111111111111111111111",
     accountPubkeys: [closed, destination, authority], decoded
   }], []), /unexpected program/);
+  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 256, programId: tokenProgram,
+    accountPubkeys: [closed, destination, authority], decoded
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 
@@ -264,6 +268,10 @@ test("System seeded native instructions preserve amounts and account scope", () 
     outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111",
     accountPubkeys: [payer, base, destination], decoded: transferDecoded
   }], []), /unexpected program/);
+  assert.throws(() => collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 256, programId,
+    accountPubkeys: [payer, base, destination], decoded: transferDecoded
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("System CreateAccount decoder and inventory expose funding without claiming rent", () => {
