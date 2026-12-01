@@ -50,10 +50,13 @@ export function countPrecompileSignatureVerifications(outerInstructions) {
       // Signature/key/message bytes may follow the offset table, or be
       // referenced from other top-level instructions. Require the full table,
       // not an exact instruction-data length.
+      // Byte 1 is protocol padding/ignored data; the runtime does not
+      // require it to be zero.
       if (data.length < 2 + count * 14 || (count === 0 && data.length !== 2)) return null;
     } else if (programId === SECP256K1_PRECOMPILE_PROGRAM) {
       if (data.length < 1 + count * 11 || (count === 0 && data.length !== 1)) return null;
     } else if (programId === SECP256R1_PRECOMPILE_PROGRAM) {
+      // As with Ed25519, byte 1 is ignored by the precompile parser.
       if (count > 8 || data.length < 2 + count * 14 ||
           (count === 0 && data.length !== 2)) return null;
     }
