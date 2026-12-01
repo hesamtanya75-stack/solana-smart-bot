@@ -1748,13 +1748,6 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
   });
 }
 
-/**
- * Decode System Program CreateAccountWithSeed (variant 3) and
- * TransferWithSeed (variant 11) fixed bincode layouts for observation only.
- * CreateAccountWithSeed has two required metas; its optional third base meta
- * is omitted when the base is the funding account. Seed bytes are bounded to
- * Solana's 32-byte seed limit and UTF-8 is strict.
- */
 /*
  * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
  * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
@@ -1789,11 +1782,11 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
 /**
  * Decode System Program WithdrawNonceAccount (variant 5) for observation only.
  * Bincode layout is the u32 enum tag followed by the u64 lamport amount.
- * The standard account layout is nonce, destination, recent-blockhashes sysvar,
- * rent sysvar, and nonce authority. This does not verify account state/authority.
+ * Accounts are nonce, destination, recent-blockhashes sysvar, rent sysvar,
+ * authority, and an optional custodian. This does not verify state/authority.
  */
 export function decodeSystemNonceWithdrawalInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 6) {
     throw new Error("System nonce withdrawal observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
@@ -2289,7 +2282,7 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
     const minimum = isSeeded ? 3 : (isNonceWithdrawal || isStakeWithdrawal) ? 5 : 2;
-    const maxAccounts = isSeeded || isNonceWithdrawal ? 256 : isStakeWithdrawal ? 6 : 2;
+    const maxAccounts = isSeeded ? 256 : (isNonceWithdrawal || isStakeWithdrawal) ? 6 : 2;
     const expectedProgramId = isStakeWithdrawal ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
@@ -2340,8 +2333,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
 
 
 /**
- * Compares recognized System Program transfer flows with finalized native
- * balance deltas. Residuals are observations only: other instructions,
+ * Compares recognized native SOL outflow flows with finalized native balance
+ * deltas. Residuals are observations only: other instructions,
  * transaction fees, rent, tips, and unrelated transfers can affect the same
  * accounts, so this comparison cannot establish complete native-cost proof.
  */
