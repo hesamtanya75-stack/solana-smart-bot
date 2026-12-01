@@ -2395,6 +2395,7 @@ export async function verifyFinalizedJupiterSettlement({
   // by the compute-unit limit or rounded.
   let computeBudgetConfigurationVerified = false;
   let priorityFeeLamports = null;
+  let priorityFeeSource = null;
   let priorityFeeVerified = false;
   if (transaction.version === 1) {
     const config = message.transactionConfig;
@@ -2422,6 +2423,7 @@ export async function verifyFinalizedJupiterSettlement({
     if (validV1Config) {
       computeBudgetConfigurationVerified = true;
       priorityFeeLamports = priorityFee.toString();
+      priorityFeeSource = "v1-message-config";
       // The bot is the sole transaction signer. The base fee is at least one
       // signature fee; precompile signature verification may increase it.
       priorityFeeVerified =
@@ -2469,6 +2471,7 @@ export async function verifyFinalizedJupiterSettlement({
       }
       if (derivedPriorityFee !== null) {
         priorityFeeLamports = derivedPriorityFee.toString();
+        priorityFeeSource = "legacy-v0-compute-budget";
         priorityFeeVerified =
           transactionFeeLamports >= derivedPriorityFee + 5_000n;
       }
@@ -2510,6 +2513,7 @@ export async function verifyFinalizedJupiterSettlement({
     // legacy/v0 priority fees are derived only from unique recognized settings.
     computeBudgetConfigurationVerified,
     priorityFeeLamports,
+    priorityFeeSource,
     priorityFeeVerified,
     feeBreakdownVerified: false,
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
