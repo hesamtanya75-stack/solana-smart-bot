@@ -3506,6 +3506,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     transactionWritableCeiling: false,
     source: "static-message-header"
   });
+  assert.deepEqual(proof.cpiTrace.transactionAccountPrivilegeCeilings[2], {
+    accountIndex: 2,
+    pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    transactionSignerCeiling: false,
+    transactionWritableCeiling: false,
+    source: "lookup-readonly"
+  });
   assert.deepEqual(proof.cpiTrace.innerInstructions[0].transactionAccountPrivilegeCeilings,
     [proof.cpiTrace.transactionAccountPrivilegeCeilings[0]]);
   assert.ok(proof.cpiTrace.evidenceDataBytes > 0);
