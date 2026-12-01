@@ -5646,8 +5646,10 @@ function nativeCostFixture(overrides = {}) {
   const otherRecipient = publicKey(168);
   const unrelatedSource = publicKey(169);
   const movements = [
-    { evidenceId: "swap-principal-1", kind: "swap-principal", sourcePubkey: wrappedSolSource,
+    { evidenceId: "token-principal-1", kind: "token-principal", sourcePubkey: wrappedSolSource,
       destinationPubkey: wrappedSolDestination, amountLamports: "1000000", verified: true },
+    { evidenceId: "wsol-funding-1", kind: "wsol-funding", sourcePubkey: payer,
+      destinationPubkey: wrappedSolSource, amountLamports: "1000000", verified: true },
     { evidenceId: "tip-1", kind: "tip", sourcePubkey: payer,
       destinationPubkey: tipRecipient, amountLamports: "1000", verified: true },
     { evidenceId: "rent-deposit-1", kind: "rent-deposit", rentId: "rent-1",
@@ -5663,9 +5665,9 @@ function nativeCostFixture(overrides = {}) {
       amountLamports: "7000", verified: true }
   ];
   const expected = new Map([
-    [payer, -1540280n],
-    [wrappedSolSource, -1000000n],
-    [wrappedSolDestination, 1000000n],
+    [payer, -2540280n],
+    [wrappedSolSource, 1000000n],
+    [wrappedSolDestination, 0n],
     [tipRecipient, 1000n],
     [rentAccount, 2039280n],
     [closedRentAccount, -500000n],
@@ -5725,7 +5727,7 @@ test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offse
     ...fixture,
     movements: fixture.movements.filter(row => row.kind !== "unrelated-inflow"),
     nativeBalanceDeltas: fixture.nativeBalanceDeltas.map(row => row.pubkey === BOT_WALLET
-      ? { ...row, deltaLamports: "-1547280" }
+      ? { ...row, deltaLamports: "-2547280" }
       : row.pubkey === publicKey(169)
         ? { ...row, deltaLamports: "0" } : row)
   };
@@ -5770,7 +5772,7 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
   };
-  assert.throws(() => reconcileNativeCosts(mismatchedPrincipal), /principal must reconcile exactly once/);
+  assert.throws(() => reconcileNativeCosts(mismatchedPrincipal), /token principal must reconcile exactly once/);
 });
 
 test("Native Cost Reconciler requires fee and compute-budget arithmetic to agree", () => {
@@ -5797,7 +5799,7 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
     ...wrongDestination.principalEvidence,
     destinationTokenAccountPubkey: publicKey(166)
   };
-  assert.throws(() => reconcileNativeCosts(wrongDestination), /principal must reconcile exactly once/);
+  assert.throws(() => reconcileNativeCosts(wrongDestination), /token principal must reconcile exactly once/);
   const missingEvidence = nativeCostFixture();
   delete missingEvidence.principalEvidence;
   assert.throws(() => reconcileNativeCosts(missingEvidence), /principal evidence is missing/);
