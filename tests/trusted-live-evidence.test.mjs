@@ -3984,6 +3984,18 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.ok(Object.isFrozen(proof.tokenCloseDestinationBalanceComparison));
   assert.ok(Object.isFrozen(proof.nativeBalanceDeltas));
   assert.ok(proof.nativeBalanceDeltas.every(Object.isFrozen));
+  assert.equal(proof.nativeCostEvidence.schema, "solana-native-cost-evidence/v1");
+  assert.equal(proof.nativeCostEvidence.status, "observation-only-incomplete");
+  assert.equal(proof.nativeCostEvidence.verified, false);
+  assert.equal(proof.nativeCostEvidence.signature, signature);
+  assert.equal(proof.nativeCostEvidence.slot, proof.slot);
+  assert.equal(proof.nativeCostEvidence.feePayer, BOT_WALLET);
+  assert.equal(proof.nativeCostEvidence.principalEvidence, null);
+  assert.equal(proof.nativeCostEvidence.classifiedMovements, null);
+  assert.equal(proof.nativeCostEvidence.coverage, null);
+  assert.equal(proof.nativeCostEvidence.nativeBalanceDeltas, proof.nativeBalanceDeltas);
+  assert.equal(proof.nativeCostEvidence.blockers, proof.nativeCostReconciliationBlockers);
+  assert.ok(Object.isFrozen(proof.nativeCostEvidence));
   assert.deepEqual(proof.nativeCostReconciliationBlockers, [
     "base-fee-rate-not-independently-verified",
     "native-transfer-flow-coverage-incomplete",
