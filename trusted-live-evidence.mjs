@@ -2822,6 +2822,11 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
         !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
         indexes.has(row.accountIndex) || !isCanonicalPublicKey(row.pubkey) ||
         typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        ((row.preBalanceLamports === undefined) !== (row.postBalanceLamports === undefined)) ||
+        (row.preBalanceLamports !== undefined &&
+          (!isU64DecimalString(row.preBalanceLamports, true) ||
+           !isU64DecimalString(row.postBalanceLamports, true) ||
+           (BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports)).toString() !== row.deltaLamports)) ||
         balances.has(row.pubkey)) {
       throw new Error("Token close destination balance inventory is malformed or duplicated");
     }
@@ -2830,6 +2835,15 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
   }
   if (observations.length > 512) {
     throw new Error("Token close destination observations exceed the bounded limit");
+  }
+  const destinationObservationCounts = new Map();
+  for (const observation of observations) {
+    if (observation && isCanonicalPublicKey(observation.lamportDestinationPubkey)) {
+      destinationObservationCounts.set(
+        observation.lamportDestinationPubkey,
+        (destinationObservationCounts.get(observation.lamportDestinationPubkey) ?? 0) + 1
+      );
+    }
   }
   return Object.freeze(observations.map(observation => {
     if (!observation || typeof observation !== "object" ||
@@ -2846,12 +2860,16 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
     const balance = observation.lamportDestinationPubkey === null
       ? null
       : balances.get(observation.lamportDestinationPubkey) ?? null;
+    const matchingCloseObservationCount = observation.lamportDestinationPubkey === null
+      ? 0 : destinationObservationCounts.get(observation.lamportDestinationPubkey) ?? 0;
     return Object.freeze({
       scope: observation.scope,
       outerInstructionIndex: observation.outerInstructionIndex,
       lamportDestinationPubkey: observation.lamportDestinationPubkey,
+      matchingCloseObservationCount,
       destinationBalanceDeltaLamports: balance?.deltaLamports ?? null,
       destinationBalanceDeltaObserved: balance !== null,
+      destinationDeltaAttributionUnique: balance !== null && matchingCloseObservationCount === 1,
       rentRefundLamports: null,
       rentRefundMatchedToBalanceDelta: false,
       rentRefundVerified: false
