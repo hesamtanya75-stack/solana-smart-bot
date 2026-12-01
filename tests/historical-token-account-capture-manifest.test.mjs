@@ -111,14 +111,14 @@ test("rejects a rooted-slot parent hash discontinuity even with a valid operator
     "rooted-slot-parent-chain-discontinuity");
 });
 
-test("rejects a target transaction not present in the rooted chain", () => {
+test("rejects a target transaction not present in an otherwise continuous rooted chain", () => {
   const { manifest, trust } = fixture();
-  manifest.payload.rootedChain[0].blockhash = tipHash;
+  manifest.payload.transaction.slot = 102;
   manifest.signature = encodeBase58(ed25519.sign(
     new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
   ));
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
-    "rooted-slot-parent-chain-discontinuity");
+    "target-transaction-not-bound-to-rooted-chain");
 });
 
 test("rejects capture coverage gaps", () => {
