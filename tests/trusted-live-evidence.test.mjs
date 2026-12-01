@@ -1613,6 +1613,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let finalizedTransactionVersion = 0;
   let finalizedTransactionConfigOverride = null;
   let omitFinalizedTransactionConfig = false;
+  let addV1AddressLookup = false;
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let innerProgramAccountIndexes = [2, 2];
@@ -1666,7 +1667,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                   } }
                 : {}),
               ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: finalizedTransactionVersion === 1 ? 4 : 1 } }),
-              addressTableLookups: finalizedTransactionVersion === 1 ? [] : [{
+              addressTableLookups: finalizedTransactionVersion === 1
+                ? (addV1AddressLookup ? [{
+                    accountKey: "AddressLookupTab1e1111111111111111111111111",
+                    writableIndexes: [], readonlyIndexes: [0]
+                  }] : [])
+                : [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
                 readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : [0, 1])
@@ -1822,6 +1828,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
   assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
     "precompile signature fees are not fully reconciled");
+  addV1AddressLookup = true;
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl), /V1 transaction must not use address lookup tables/);
+  addV1AddressLookup = false;
   omitFinalizedTransactionConfig = true;
   const missingV1ConfigProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
@@ -1845,6 +1857,18 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(underfundedFeeProof.priorityFeeLamports, "2500");
   assert.equal(underfundedFeeProof.priorityFeeVerified, false,
     "total fee below priority fee plus minimum base fee must not verify");
+  finalizedTransactionConfigOverride = {
+    priorityFee: null, computeUnitLimit: 20000,
+    loadedAccountsDataSizeLimit: 4 * 1024 * 1024, heapSize: null
+  };
+  feeOverride = 5000;
+  const zeroPriorityFeeProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(zeroPriorityFeeProof.computeBudgetConfigurationVerified, true);
+  assert.equal(zeroPriorityFeeProof.priorityFeeLamports, "0");
+  assert.equal(zeroPriorityFeeProof.priorityFeeVerified, true);
   finalizedTransactionConfigOverride = null;
   feeOverride = null;
   finalizedTransactionVersion = 0;
