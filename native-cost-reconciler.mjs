@@ -247,9 +247,12 @@ export function reconcileNativeCosts({
   const coverageIsPlainObject = coverage !== null && typeof coverage === "object" &&
     !Array.isArray(coverage) &&
     (Object.getPrototypeOf(coverage) === Object.prototype || Object.getPrototypeOf(coverage) === null);
-  const missingCoverage = COVERAGE_REQUIREMENTS.filter(key =>
-    !coverageIsPlainObject || !Object.hasOwn(coverage, key) || coverage[key] !== true
-  );
+  const coverageDescriptors = coverageIsPlainObject
+    ? Object.getOwnPropertyDescriptors(coverage) : null;
+  const missingCoverage = COVERAGE_REQUIREMENTS.filter(key => {
+    const descriptor = coverageDescriptors?.[key];
+    return !descriptor || !Object.hasOwn(descriptor, "value") || descriptor.value !== true;
+  });
   if (missingCoverage.length > 0) {
     return Object.freeze({
       nativeCostReconciliationComplete: false,
