@@ -239,3 +239,26 @@ test("rejects accessor-backed per-account write arrays without invoking getters"
     "invalid-or-duplicate-account-state");
   assert.equal(getterCalled, false);
 });
+
+
+test("rejects Proxy descriptor inspection failures as a stable fail-closed result", () => {
+  const hostileEvidence = new Proxy(fixture(), {
+    getPrototypeOf() { throw new Error("hostile getPrototypeOf trap"); }
+  });
+  const result = validateHistoricalTokenAccountStateEvidence(hostileEvidence);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.verified, false);
+  assert.equal(result.structuralValidation, false);
+  assert.equal(result.reason, "evidence-inspection-failed");
+  assert.ok(Object.isFrozen(result));
+});
+
+test("rejects Proxy failures in expected transaction binding without throwing", () => {
+  const hostileExpected = new Proxy({}, {
+    ownKeys() { throw new Error("hostile ownKeys trap"); }
+  });
+  const result = validateHistoricalTokenAccountStateEvidence(fixture(), hostileExpected);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, "evidence-inspection-failed");
+});
