@@ -47,6 +47,20 @@ test("native transfer comparison binds instruction flows to finalized account de
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
     { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "-0" }
   ]), /malformed or contains duplicate accounts/);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
+    { accountIndex: 0, pubkey: BOT_WALLET, preBalanceLamports: "100",
+      postBalanceLamports: "90", deltaLamports: "-9" }
+  ]), /malformed or contains duplicate accounts/,
+  "the reported delta must equal post balance minus pre balance");
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
+    { accountIndex: 0, pubkey: BOT_WALLET, preBalanceLamports: "100",
+      deltaLamports: "-10" }
+  ]), /malformed or contains duplicate accounts/,
+  "pre/post balance evidence must be supplied as a pair");
+  assert.deepEqual(compareObservedNativeTransfersToBalanceDeltas([], [
+    { accountIndex: 0, pubkey: BOT_WALLET, preBalanceLamports: "100",
+      postBalanceLamports: "90", deltaLamports: "-10" }
+  ]), []);
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(null, deltas), /must be arrays/);
 });
 
