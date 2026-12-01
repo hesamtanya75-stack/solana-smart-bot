@@ -221,7 +221,12 @@ test("Stake Program Merge observes compact and legacy source-drain layouts", () 
       postBalanceLamports: "0", deltaLamports: "-1000000" }
   ]);
   assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
-  assert.throws(() => compareObservedNativeTransferEvidenceToBalanceDeltas([legacyObservation], []), /not implemented/);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([legacyObservation], [
+    { accountIndex: 0, pubkey: destination, preBalanceLamports: "2000000",
+      postBalanceLamports: "3000000", deltaLamports: "1000000" },
+    { accountIndex: 1, pubkey: sourceStake, preBalanceLamports: "1000000",
+      postBalanceLamports: "1", deltaLamports: "-999999" }
+  ]), /complete finalized account drain/);
   assert.throws(() => collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 3, programId,
     accountPubkeys: [destination, sourceStake, clockSysvar, stakeHistorySysvar],
