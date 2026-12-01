@@ -449,7 +449,14 @@ export class LiveTradeCoordinator {
       outputAmount,
       expectedOwner: EXPECTED_BOT_WALLET
     }, this.env?.FETCH_IMPL || fetch);
-    if (!proof || proof.verified !== true ||
+    const seededVerifications = proof?.seededNativeAddressVerifications;
+    const seededAddressVerificationFailed =
+      proof?.seededNativeAddressVerificationFailed === true ||
+      proof?.seededNativeAddressVerificationAllMatched === false ||
+      (seededVerifications !== undefined &&
+        (!Array.isArray(seededVerifications) ||
+          seededVerifications.some(result => !result || result.verified !== true)));
+    if (!proof || seededAddressVerificationFailed || proof.verified !== true ||
         proof.signature !== signature ||
         proof.inputMint !== reservation.item.inputMint ||
         proof.inputAmount !== String(reservation.item.amountLamports) ||
