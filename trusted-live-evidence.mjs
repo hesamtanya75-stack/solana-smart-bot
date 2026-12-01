@@ -1782,9 +1782,9 @@ export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount
 /**
  * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
  * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
- * instruction has stake account, destination, Clock, StakeHistory, and
- * withdraw-authority metas, plus an optional custodian signer. This does not
- * verify stake state, authority, custodian authorization, or rent semantics.
+ * canonical account metas are stake account, recipient, and withdraw
+ * authority, plus an optional lockup authority. This does not verify stake
+ * state, authority, lockup authorization, or rent semantics.
  */
 export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 4) {
