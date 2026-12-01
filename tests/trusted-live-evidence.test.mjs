@@ -55,6 +55,11 @@ test("seeded System transfer observations bind source and destination before fin
   assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
   assert.equal(observations[0].seed, seed);
   assert.equal(observations[0].sourceOwnerProgramId, decoded.sourceOwnerProgramId);
+  assert.equal(observations[0].basePubkey, base);
+  assert.equal(Object.hasOwn(observations[0], "semanticVerification"), false,
+    "a decoder flag must not be promoted into semantic verification");
+  assert.equal(Object.hasOwn(observations[0], "authorityVerified"), false,
+    "observed seeded-transfer keys do not prove source authority");
   assert.ok(Object.isFrozen(observations));
   assert.ok(Object.isFrozen(observations[0]));
 });
