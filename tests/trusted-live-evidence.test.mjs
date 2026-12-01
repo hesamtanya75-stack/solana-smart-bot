@@ -106,6 +106,8 @@ test("Stake Program Split is included in native SOL movement observations", () =
 test("Stake Program Withdraw is included in native SOL outflow observations without authority or rent claims", () => {
   const stakeAccount = publicKey(171);
   const destination = publicKey(172);
+  const clockSysvar = "SysvarC1ock11111111111111111111111111111111";
+  const stakeHistorySysvar = "StakeHistory11111111111111111111111111111111";
   const withdrawAuthority = publicKey(173);
   const lockupAuthority = publicKey(174);
   const programId = "Stake11111111111111111111111111111111111111";
@@ -114,16 +116,17 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   bytes.writeBigUInt64LE(925000n, 4);
   const encoded = encodeBase58(bytes);
 
-  const decoded = decodeStakeWithdrawalInstructionData(encoded, 4);
+  const decoded = decodeStakeWithdrawalInstructionData(encoded, 6);
   assert.equal(decoded.instruction, "Withdraw");
   assert.equal(decoded.lamports, "925000");
   assert.equal(decoded.semanticVerification, false);
   assert.deepEqual(decoded.accountLayout, {
-    observedAccountCount: 4, minimumAccountCount: 3, minimumSatisfied: true
+    observedAccountCount: 6, minimumAccountCount: 5, minimumSatisfied: true
   });
   const observations = collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 2, programId,
-    accountPubkeys: [stakeAccount, destination, withdrawAuthority, lockupAuthority],
+    accountPubkeys: [stakeAccount, destination, clockSysvar, stakeHistorySysvar,
+      withdrawAuthority, lockupAuthority],
     decoded
   }], []);
   assert.equal(observations.length, 1);
@@ -139,28 +142,28 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   ]);
   assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
 
-  const withoutLockupAuthority = decodeStakeWithdrawalInstructionData(encoded, 3);
+  const withoutLockupAuthority = decodeStakeWithdrawalInstructionData(encoded, 5);
   assert.equal(withoutLockupAuthority.accountLayout.minimumSatisfied, true);
-  assert.equal(decodeStakeWithdrawalInstructionData(encoded, 2).accountLayout.minimumSatisfied, false);
-  assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 5), /account count is invalid/);
+  assert.equal(decodeStakeWithdrawalInstructionData(encoded, 4).accountLayout.minimumSatisfied, false);
+  assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 7), /account count is invalid/);
   const splitBytes = Buffer.alloc(12);
   splitBytes.writeUInt32LE(3, 0);
   assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(splitBytes), 5), null);
-  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([4, 0, 0, 0])), 3), null);
-  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([5, 0, 0, 0, ...bytes.subarray(4)])), 3), null);
+  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([4, 0, 0, 0])), 5), null);
+  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([5, 0, 0, 0, ...bytes.subarray(4)])), 5), null);
   assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 7), /account count is invalid/);
 
   const incomplete = collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 3, programId,
-    accountPubkeys: [stakeAccount, destination],
-    decoded: decodeStakeWithdrawalInstructionData(encoded, 2)
+    accountPubkeys: [stakeAccount, destination, clockSysvar, stakeHistorySysvar],
+    decoded: decodeStakeWithdrawalInstructionData(encoded, 4)
   }], []);
   assert.equal(incomplete[0].sourcePubkey, null);
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(incomplete, []), /incomplete or absent/);
   assert.throws(() => collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 4, programId: "11111111111111111111111111111111",
-    accountPubkeys: [stakeAccount, destination, withdrawAuthority],
-    decoded: decodeStakeWithdrawalInstructionData(encoded, 3)
+    accountPubkeys: [stakeAccount, destination, clockSysvar, stakeHistorySysvar, withdrawAuthority],
+    decoded: decodeStakeWithdrawalInstructionData(encoded, 5)
   }], []), /unexpected program/);
 });
 
