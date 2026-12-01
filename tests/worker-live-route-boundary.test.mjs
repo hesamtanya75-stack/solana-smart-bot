@@ -10,21 +10,22 @@ const { default: worker } = await import(
   "data:text/javascript;base64," + Buffer.from(isolatedWorkerSource).toString("base64")
 );
 
-function makeEnv({ authenticated = false } = {}) {
+function makeEnv({ authenticated = false, expired = false } = {}) {
   const values = new Map([
     ["auth_guard_migration_v1", "complete"],
     ["admin_profile", JSON.stringify({ email: "", phone: "" })]
   ]);
   if (authenticated) {
     values.set("session:123e4567-e89b-42d3-a456-426614174000", JSON.stringify({
-      expiresAt: Date.now() + 60_000,
+      expiresAt: expired ? Date.now() - 1 : Date.now() + 60_000,
       authGeneration: 7
     }));
   }
-  const calls = { coordinatorBindingReads: 0, authGuardCalls: 0, kvWrites: 0, kvDeletes: 0 };
+  const calls = { coordinatorBindingReads: 0, authGuardCalls: 0, kvReads: 0, kvWrites: 0, kvDeletes: 0 };
   const env = {
     BOT_STATE: {
       async get(key, type) {
+        calls.kvReads += 1;
         const value = values.get(key);
         if (type === "json") return value == null ? null : JSON.parse(value);
         return value ?? null;
@@ -70,6 +71,42 @@ test("Worker rejects unauthenticated live API paths before routing or coordinato
   assert.deepEqual(await response.json(), { error: "Unauthorized" });
   assert.equal(calls.coordinatorBindingReads, 0);
   assert.equal(calls.authGuardCalls, 0);
+  assert.equal(calls.kvWrites, 0);
+  assert.equal(calls.kvDeletes, 0);
+});
+
+test("malformed bearer tokens are rejected before KV or AuthGuard access", async () => {
+  const { env, calls } = makeEnv({ authenticated: true });
+  const response = await worker.fetch(
+    new Request("https://bot.example/api/live/reserve", {
+      method: "GET",
+      headers: { Authorization: "Bearer not-a-uuid" }
+    }),
+    env
+  );
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "Unauthorized" });
+  assert.equal(calls.kvReads, 0);
+  assert.equal(calls.authGuardCalls, 0);
+  assert.equal(calls.coordinatorBindingReads, 0);
+  assert.equal(calls.kvWrites, 0);
+  assert.equal(calls.kvDeletes, 0);
+});
+
+test("expired browser sessions are rejected before AuthGuard or coordinator access", async () => {
+  const { env, calls } = makeEnv({ authenticated: true, expired: true });
+  const response = await worker.fetch(
+    new Request("https://bot.example/api/live/reserve", {
+      method: "GET",
+      headers: { Authorization: "Bearer 123e4567-e89b-42d3-a456-426614174000" }
+    }),
+    env
+  );
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "Unauthorized" });
+  assert.equal(calls.kvReads, 1);
+  assert.equal(calls.authGuardCalls, 0);
+  assert.equal(calls.coordinatorBindingReads, 0);
   assert.equal(calls.kvWrites, 0);
   assert.equal(calls.kvDeletes, 0);
 });
