@@ -1833,9 +1833,10 @@ export function collectObservedAssociatedTokenAccountCreationEvidence(outerInstr
     if (item.programId !== "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
-        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 6 ||
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         !["Create", "CreateIdempotent"].includes(item.decoded.instruction) ||
         layout.minimumAccountCount !== 6 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 6) ||
@@ -1908,8 +1909,9 @@ export function collectObservedSyncNativeEvidence(outerInstructions, innerInstru
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !Array.isArray(item.accountPubkeys) ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
-        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 1 ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== 1 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 1) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
@@ -2438,9 +2440,10 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
     if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(item.programId) ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
-        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 3 ||
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== 3 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 3) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
