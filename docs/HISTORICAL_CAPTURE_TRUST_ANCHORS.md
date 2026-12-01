@@ -141,3 +141,10 @@ These are configuration-level source changes. Exact-head CI must still execute b
 A source inspection found two literal escaped newline sequences embedded in the Devnet workflow trust-boundary test assertions. They were intended to be ordinary source line breaks, but the literal backslash-n text would make the JavaScript test source invalid. Corrected the two sequences so the assertions are separate JavaScript statements. The assertions still enforce the funded job's trusted `main` ref, exact `github.sha` checkout, and rejection of PR-head checkout.
 
 This is a source correction only. The test suite has not been executed in this environment; a passing result must come from CI on the exact resulting commit SHA. No funded Devnet lifecycle, faucet request, signing, transaction submission, Mainnet action, deployment, Cloudflare resource change, or PR merge was performed.
+
+
+## Paper-trading idempotency intent binding — 2026-12-01
+
+Source review found that `PaperTradingState` previously recorded only the mint as the intent for a `paper-buy` request ID. A replay using the same request ID and mint but a different price could therefore be accepted as an idempotent replay even though the simulated trade inputs differed. The request now validates the mint and positive finite price before replay lookup and binds the idempotency intent to both values. A regression test covers changed-price and invalid-price replays and confirms that neither changes the original paper position or balance.
+
+This is a paper-trading state correctness fix only. The Node test suite has not been executed here; CI evidence must match the resulting exact commit SHA. It does not enable live trading, signing, or transaction submission.
