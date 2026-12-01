@@ -766,6 +766,37 @@ test("kill switch requires a separate operator credential and records an audit t
 });
 
 
+test("coordinator refuses to reuse its internal bearer token as the operator credential", async () => {
+  const sharedToken = "shared-test-credential-that-is-long-enough";
+  const coordinator = new LiveTradeCoordinator(
+    { storage: new MemoryStorage() },
+    {
+      COORDINATOR_INTERNAL_TOKEN: sharedToken,
+      COORDINATOR_OPERATOR_TOKEN: sharedToken
+    }
+  );
+
+  const deactivate = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + sharedToken,
+      "X-Operator-Token": sharedToken,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ enabled: false })
+  }));
+  assert.equal(deactivate.status, 401);
+
+  const audit = await coordinator.fetch(new Request("https://coordinator/audit", {
+    headers: {
+      Authorization: "Bearer " + sharedToken,
+      "X-Operator-Token": sharedToken
+    }
+  }));
+  assert.equal(audit.status, 401);
+  assert.equal((await coordinator.status()).killSwitch, true);
+});
+
 test("coordinator enforces bounded internal and operator token lengths", async () => {
   const { coordinator } = makeCoordinator();
   const longToken = "x".repeat(257);
