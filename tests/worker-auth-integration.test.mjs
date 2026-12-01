@@ -269,6 +269,26 @@ test("Worker logout revokes the bearer session immediately", async () => {
   assert.equal(afterLogout.status, 401);
 });
 
+test("concurrent successful logins create independent sessions and logout revokes only its token", async () => {
+  const { env } = makeEnvironment();
+  const [firstLogin, secondLogin] = await Promise.all([
+    post("/api/login", { password: LOGIN_PASSWORD }, env),
+    post("/api/login", { password: LOGIN_PASSWORD }, env)
+  ]);
+  assert.equal(firstLogin.status, 200);
+  assert.equal(secondLogin.status, 200);
+  const first = await firstLogin.json();
+  const second = await secondLogin.json();
+  assert.notEqual(first.token, second.token);
+
+  const logout = await post("/api/logout", {}, env, {
+    Authorization: "Bearer " + first.token
+  });
+  assert.equal(logout.status, 200);
+  assert.equal((await get("/api/profile", env, first.token)).status, 401);
+  assert.equal((await get("/api/profile", env, second.token)).status, 200);
+});
+
 test("concurrent logout invalidates a request paused after its initial session read", async () => {
   const { env, guard } = makeEnvironment();
   const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
