@@ -1123,3 +1123,13 @@ This appears to create a potential proof-substitution / context-binding gap. The
 The previous section listed “record account wrong owner” as a required test. The pinned upstream implementation does not impose an owner check on the proof-record account; a record can be read by data bytes and cryptographically verified by the proof program. Replace that test emphasis with the **proof-record public-key binding test (consumer account B must equal referenced proof instruction account A)**. Continue to test wrong owner for context-state accounts, where the helper explicitly requires ownership by the ZK ElGamal proof program.
 
 No application-code changes were made. No exploit PoC or validator test was run. No test is claimed as passing. Keep `confidentialTransferSemanticsVerified: false`, `token2022ExtensionInstructionCoverageComplete: false`, and all live approval gates false.
+
+
+### Later upstream API comparison — 2026-12-01
+
+A later Token-2022 source snapshot at commit `274160052d8bac88135fbd8513b0b0124e236bf4` pins `spl-token-confidential-transfer-proof-extraction 0.6.1` (Cargo.lock blob `22508c5a57d2756cc3ec712572d17b6dfc2dfcfc`, checksum `0c1a845ec724e807643a04f1d43439ee3571dd913848112ac76aa90b850eaf7c`). Its proof-extraction API differs materially:
+- `ProofLocation` supports inline instruction-offset proof data or a context-state account; the older `RecordAccount(&Pubkey, u32)` variant is absent.
+- `decode_proof_instruction_context()` consumes an `IntrospectedInstruction` and extracts typed proof data directly from its instruction data; it no longer accepts a separate account iterator for proof-record bytes.
+- `verify_and_extract_context()` reads the referenced instruction from the Instructions sysvar and extracts proof context from that same introspected instruction. The old separate record-account A/B binding surface is therefore absent in this later API.
+
+This is a source-level API comparison only. It does not establish why or when the record-account path was removed, does not prove the 0.2.1 behavior was exploitable, and does not prove that a particular deployed Token-2022 program uses 0.6.1. Runtime/deployed program provenance is still unknown. It strengthens the requirement to keep this PR fail-closed and to resolve the exact 0.2.1 concern with a reproducible test or authoritative upstream disposition before claiming confidential-proof verification.
