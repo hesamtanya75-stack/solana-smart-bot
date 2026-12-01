@@ -148,3 +148,10 @@ This is a source correction only. The test suite has not been executed in this e
 Source review found that `PaperTradingState` previously recorded only the mint as the intent for a `paper-buy` request ID. A replay using the same request ID and mint but a different price could therefore be accepted as an idempotent replay even though the simulated trade inputs differed. The request now validates the mint and positive finite price before replay lookup and binds the idempotency intent to both values. A regression test covers changed-price and invalid-price replays and confirms that neither changes the original paper position or balance.
 
 This is a paper-trading state correctness fix only. The Node test suite has not been executed here; CI evidence must match the resulting exact commit SHA. It does not enable live trading, signing, or transaction submission.
+
+
+## PaperTradingState transaction rollback test fidelity — 2026-12-02
+
+The PaperTradingState test storage previously wrote directly to its backing map from inside a simulated transaction. If a callback failed after a write, the test double retained the partial mutation, unlike the atomic commit/rollback contract expected from Durable Object storage transactions. The test double now stages writes in a private map and publishes them only after the callback completes successfully. A one-shot commit-failure injection regression test verifies that a failed automation-state transaction returns an error without changing the persisted state or revision.
+
+This improves unit-test fidelity; it is not a real Cloudflare Durable Object runtime test and does not prove platform crash-recovery behavior. The Node suite has not been run in this environment. Exact-head CI remains required. No live state, KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or PR merge was touched.
