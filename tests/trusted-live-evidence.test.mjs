@@ -3377,12 +3377,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.deepEqual(proof.cpiTrace.programInvocations, [
     {
       index: 0,
+      outerInstructionIndex: 0,
       programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       stackHeight: 2
     },
     {
       index: 1,
+      outerInstructionIndex: 0,
       programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       parentProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       stackHeight: 3
