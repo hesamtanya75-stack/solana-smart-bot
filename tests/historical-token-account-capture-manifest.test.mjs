@@ -137,3 +137,10 @@ test("rejects an unexpected previous manifest digest", () => {
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "operator-stream-or-manifest-chain-binding-mismatch");
 });
+
+test("rejects oversized Base58 transaction identifiers before BigInt decoding", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.transaction.signature = "1".repeat(100_000);
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "invalid-transaction-coverage-or-trust-anchor");
+});
