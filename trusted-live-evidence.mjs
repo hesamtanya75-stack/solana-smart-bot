@@ -3047,22 +3047,6 @@ export async function verifyFinalizedJupiterSettlement({
 function parseMintAccount(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account is unavailable");
-  const parsed = value.data?.parsed?.info;
-  if (parsed) {
-    const tokenProgram = value.owner;
-    if (!EXPECTED_TOKEN_PROGRAMS.has(tokenProgram)) {
-      throw new Error("Mint account is owned by an unsupported token program");
-    }
-    const token2022ExtensionsSafe =
-      tokenProgram === TOKEN_PROGRAM_ID ||
-      (tokenProgram === TOKEN_2022_PROGRAM_ID &&
-        Array.isArray(parsed.extensions) && parsed.extensions.length === 0);
-    return {
-      mintAuthoritySafe: parsed.mintAuthority == null,
-      freezeAuthoritySafe: parsed.freezeAuthority == null,
-      token2022ExtensionsSafe
-    };
-  }
   if (!EXPECTED_TOKEN_PROGRAMS.has(value.owner)) {
     throw new Error("Mint account is owned by an unsupported token program");
   }
@@ -3118,7 +3102,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   const [dex, rug, mintAccount, supply, holderAccounts] = await Promise.all([
     fetchJson(fetchImpl, DEX_TOKEN_URL + encodeURIComponent(mint)),
     fetchJson(fetchImpl, RUGCHECK_URL + encodeURIComponent(mint) + "/report"),
-    rpc(fetchImpl, "getAccountInfo", [mint, { encoding: "jsonParsed", commitment: "finalized" }]),
+    rpc(fetchImpl, "getAccountInfo", [mint, { encoding: "base64", commitment: "finalized" }]),
     rpc(fetchImpl, "getTokenSupply", [mint, { commitment: "finalized" }]),
     fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey)
   ]);
