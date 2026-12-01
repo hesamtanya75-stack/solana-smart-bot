@@ -5867,7 +5867,13 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
     ...wrongRefundSource.movements[4],
     sourcePubkey: publicKey(167)
   };
-  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /sourced from the wrong account/);
+  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not reverse the deposited account pair/);
+  const wrongRefundDestination = nativeCostFixture();
+  wrongRefundDestination.movements[4] = {
+    ...wrongRefundDestination.movements[4],
+    destinationPubkey: publicKey(168)
+  };
+  assert.throws(() => reconcileNativeCosts(wrongRefundDestination), /does not reverse the deposited account pair/);
   const mismatchedPrincipal = nativeCostFixture();
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
