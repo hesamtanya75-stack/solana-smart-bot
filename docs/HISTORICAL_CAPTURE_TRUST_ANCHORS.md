@@ -33,3 +33,16 @@ The root anchor is not self-authenticating merely because it is configured. Clus
 This module does not create the durable stream cursor, expected next sequence, or previous-manifest digest. Those belong to Phase 2's separately protected atomic cursor. It is not wired into the historical evidence validator, settlement, cost reconciliation, coordinator, or any live route. A successful configuration load alone must never set historical evidence `verified`, semantic CPI verification, settlement readiness, or live-trading readiness.
 
 No private key is committed. No merge, deployment, signing, submission, Mainnet activation, or live-state mutation is part of this phase.
+
+
+## Loader input-boundary review — 2026-12-01
+
+The Worker-environment loader now bounds Base58 input length before BigInt decoding. A 32-byte Ed25519 public key or blockhash cannot require more than 44 Base58 characters; longer values are rejected as an invalid trusted-anchor encoding before numeric conversion. Regression coverage includes oversized operator-key and root-blockhash bindings.
+
+The manifest verifier was also reviewed at source level: it snapshots hostile input through own data descriptors before validation or canonicalization, rejects accessors/proxies that cannot be safely inspected, enforces exact envelope/payload/trust shapes, verifies the pinned Ed25519 signature over canonical JSON, binds stream sequence and previous-manifest digest, and checks rooted parent-slot/blockhash continuity including the exact target transaction slot and blockhash.
+
+The loader's configured result and the manifest's authenticated-operator-attestation result deliberately remain `verified: false`. These checks do not prove operator authorization beyond the independently provisioned key pin, Geyser event completeness, event-range digest recomputation, bootstrap-anchor canonicality, or historical account-state provenance. No downstream evidence or live-trading gate may be promoted from these results.
+
+The trust-loader and manifest-authentication test files currently declare 6 and 20 Node tests respectively (26 total, counted from source). The new oversized-input regression has been added but has not been executed in this review. Exact-head GitHub Actions validation remains required.
+
+No Worker binding, Cloudflare resource, secret, cursor storage, deployment, signing, submission, Mainnet setting, or live state was changed.
