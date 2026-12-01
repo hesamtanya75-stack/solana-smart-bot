@@ -683,6 +683,15 @@ test("System seeded native instructions preserve amounts and account scope", () 
   ]);
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
+  assert.equal(rows[0].basePubkey, base);
+  assert.equal(rows[0].spaceBytes, "165");
+  assert.equal(rows[0].newAccountOwnerProgramId, owner);
+  assert.equal(rows[0].rentDebitVerified, false,
+    "CreateAccountWithSeed funding is not proof of rent debit or rent exemption");
+  assert.equal(Object.hasOwn(rows[0], "rentLamports"), false,
+    "seeded account funding must not be relabeled as measured rent");
+  assert.equal(rows[0].payerRoleVerified, false);
+  assert.equal(rows[0].newAccountRoleVerified, false);
   assert.throws(() => collectObservedSeededNativeEvidence([{
     outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111",
     accountPubkeys: [payer, base, destination], decoded: transferDecoded
