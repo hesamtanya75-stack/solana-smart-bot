@@ -3114,6 +3114,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let additionalRequiredSigner = false;
   const secondSigner = encodeBase58(new Uint8Array(32).fill(31));
   let signatureStatusSlotOverride = 123;
+  let finalizedRecentBlockhashOverride = null;
   const fetchImpl = async (_url, options) => {
     assert.equal(options.redirect, "error", "finalized settlement RPC must reject redirects");
     const { method, params } = JSON.parse(options.body);
@@ -3128,6 +3129,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ? [signature, encodeBase58(new Uint8Array(64).fill(8))]
               : [signature],
             message: {
+              recentBlockhash: finalizedRecentBlockhashOverride ??
+                encodeBase58(new Uint8Array(32).fill(42)),
               accountKeys: finalizedTransactionVersion === 1
                 ? [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
                     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -4031,6 +4034,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeCostEvidence.signature, signature);
   assert.equal(proof.nativeCostEvidence.slot, proof.slot);
   assert.equal(proof.nativeCostEvidence.feePayer, BOT_WALLET);
+  assert.equal(proof.nativeCostEvidence.transactionBlockhash,
+    encodeBase58(new Uint8Array(32).fill(42)));
+  assert.equal(proof.nativeCostEvidence.transactionVersion, finalizedTransactionVersion);
+  assert.equal(proof.nativeCostEvidence.transactionAccountCount, proof.nativeBalanceDeltas.length);
+  assert.deepEqual(proof.nativeCostEvidence.resolvedAccountKeys,
+    proof.nativeBalanceDeltas.map(row => row.pubkey));
+  assert.ok(Object.isFrozen(proof.nativeCostEvidence.resolvedAccountKeys));
   assert.ok(Object.isFrozen(proof.nativeCostEvidence.observedTokenTransfers));
   assert.ok(proof.nativeCostEvidence.observedTokenTransfers.every(row =>
     Object.isFrozen(row) && row.decoded.semanticVerification === false &&
@@ -4061,6 +4071,16 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
   omitInnerStackHeights = false;
+  feeOverride = 5000;
+  finalizedRecentBlockhashOverride = "not-a-canonical-blockhash";
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl), /Finalized transaction metadata is incomplete or indicates failure/);
+  finalizedRecentBlockhashOverride = null;
   feeOverride = 100_000_001;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature,
