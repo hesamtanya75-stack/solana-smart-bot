@@ -3580,10 +3580,32 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       !seenOuterIndexes.has(jupiterOuterIndexes[0])) {
     throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation with its complete inner-instruction group");
   }
+  const semanticInstructionBlockers = new Set([
+    "program-binary-identity-not-verified",
+    "account-privileges-and-authority-not-verified",
+    "transaction-slot-account-state-not-verified",
+    "pool-ownership-and-vault-mint-relationships-not-verified",
+    "complete-native-and-token-value-flow-not-verified",
+    "token-2022-extension-lifecycle-not-verified",
+    "cpi-trace-provider-authenticity-not-independently-verified"
+  ]);
+  if (instructionEvidence.some(item =>
+    item.decoded?.decoder === "unrecognized" ||
+    item.decoded?.semanticVerification !== true
+  )) {
+    semanticInstructionBlockers.add("instruction-semantic-decoder-incomplete");
+  }
+  if (unclassifiedInvokedProgramIds.length > 0) {
+    semanticInstructionBlockers.add("unclassified-invoked-program-identity");
+  }
+  if (unclassifiedJupiterChildProgramIds.length > 0) {
+    semanticInstructionBlockers.add("unclassified-jupiter-child-program-identity");
+  }
   return Object.freeze({
     observed: true,
     instructionCount,
     evidenceDataBytes,
+    semanticInstructionBlockers: Object.freeze([...semanticInstructionBlockers].sort()),
     outerInstructions: Object.freeze(outerInstructionEvidence),
     innerInstructions: Object.freeze(instructionEvidence),
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
