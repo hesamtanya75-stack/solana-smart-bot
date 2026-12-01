@@ -372,19 +372,30 @@ export class HistoricalCaptureManifestCursor {
         });
         if (replay.manifestAuthenticated === true &&
             replay.rootedSlotContinuityVerified === true &&
-            replay.verified === false &&
-            replay.sequenceEnd + 1 === snapshot.nextSequence &&
-            replay.manifestSha256 === snapshot.previousManifestSha256) {
-          return json({
-            ok: true,
-            committed: true,
-            duplicate: true,
-            manifestAuthenticated: true,
-            rootedSlotContinuityVerified: true,
-            verified: false,
-            manifestSha256: replay.manifestSha256,
-            cursor: cursorView(snapshot)
+            replay.verified === false) {
+          // Re-read under the storage transaction lock so a concurrent later
+          // commit cannot make a stale pre-transaction snapshot look current.
+          const duplicateRecord = await this.ctx.storage.transaction(async txn => {
+            const current = await txn.get("historical_capture_manifest_cursor_v1");
+            if (!validCursorRecord(current, anchors) ||
+                replay.sequenceEnd + 1 !== current.nextSequence ||
+                replay.manifestSha256 !== current.previousManifestSha256) {
+              return null;
+            }
+            return current;
           });
+          if (duplicateRecord) {
+            return json({
+              ok: true,
+              committed: true,
+              duplicate: true,
+              manifestAuthenticated: true,
+              rootedSlotContinuityVerified: true,
+              verified: false,
+              manifestSha256: replay.manifestSha256,
+              cursor: cursorView(duplicateRecord)
+            });
+          }
         }
       }
 
