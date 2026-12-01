@@ -529,5 +529,5 @@ PR #109 remains Open and Draft.
 - Regression tests cover a non-fee-payer WSOL source account, exact token-principal and funding legs, wrong owner/source/destination, missing or duplicate funding, and accessor-backed evidence/coverage/inventory rejection.
 - This helper still does not independently establish the truth of caller-provided verified, semanticVerification, or coverage attestations. Production verifyFinalizedJupiterSettlement() deliberately continues to return nativeCostReconciliationComplete: false and allInCostsVerified: false; do not synthesize coverage from structural traces or RPC balance deltas alone.
 - Semantic CPI/program identity, account ownership at the transaction slot, rent/close lifecycle proofs, base-fee rate proof, complete tip/other-outflow classification, production evidence-provider integration, and exact-head CI remain outstanding.
-- Reviewed code head before this documentation update: 69b8996fe4cd1beec1760cf5ec20210e35f10199. No runtime test pass is claimed for this head.
+- Reviewed code head before this documentation update: 7129776f371da4327fefd5285ae96436b474840d. No runtime test pass is claimed for this head.
 - PR #109 remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, or live-state mutation.
