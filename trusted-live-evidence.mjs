@@ -1754,6 +1754,36 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
  * is omitted when the base is the funding account. Seed bytes are bounded to
  * Solana's 32-byte seed limit and UTF-8 is strict.
  */
+/**
+ * Decode System Program WithdrawNonceAccount (variant 5) for observation only.
+ * Bincode layout is the u32 enum tag followed by the u64 lamport amount.
+ * The standard account layout is nonce, destination, recent-blockhashes sysvar,
+ * rent sysvar, and nonce authority. This does not verify account state/authority.
+ */
+export function decodeSystemNonceWithdrawalInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("System nonce withdrawal observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 12 || data[0] !== 5 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  let lamports = 0n;
+  for (let index = 0; index < 8; index++) {
+    lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
+  }
+  return Object.freeze({
+    decoder: "solana-system-withdraw-nonce-v1",
+    instruction: "WithdrawNonceAccount",
+    lamports: lamports.toString(),
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 5,
+      minimumSatisfied: observedAccountCount >= 5
+    }),
+    semanticVerification: false
+  });
+}
+
 export function decodeSystemSeededInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("System seeded instruction observed account count is invalid");
@@ -2169,6 +2199,10 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1], data[9]), semanticVerification: false });
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM) {
+    const nonceWithdrawalEvidence = decodeSystemNonceWithdrawalInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (nonceWithdrawalEvidence) return nonceWithdrawalEvidence;
     const createAccountEvidence = decodeSystemCreateAccountInstructionData(
       dataBase58, accountPubkeys.length
     );
@@ -2209,11 +2243,12 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
   const append = (item, scope) => {
     const decoder = item?.decoded?.decoder;
     const isSeeded = decoder === "solana-system-transfer-with-seed-v1";
-    if (decoder !== "solana-system-transfer-v1" && !isSeeded) return;
+    const isNonceWithdrawal = decoder === "solana-system-withdraw-nonce-v1";
+    if (decoder !== "solana-system-transfer-v1" && !isSeeded && !isNonceWithdrawal) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
-    const minimum = isSeeded ? 3 : 2;
-    const maxAccounts = isSeeded ? 256 : 2;
+    const minimum = isSeeded ? 3 : isNonceWithdrawal ? 5 : 2;
+    const maxAccounts = isSeeded || isNonceWithdrawal ? 256 : 2;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
         !Number.isInteger(item.outerInstructionIndex) ||
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
@@ -2241,8 +2276,9 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         parentProgramId: item.parentProgramId
       } : {}),
       programId: item.programId,
+      instruction: isSeeded ? "TransferWithSeed"
+        : isNonceWithdrawal ? "WithdrawNonceAccount" : "Transfer",
       ...(isSeeded ? {
-        instruction: "TransferWithSeed",
         basePubkey: completeAccountPair ? item.accountPubkeys[1] : null,
         seed: decoded.seed,
         sourceOwnerProgramId: decoded.sourceOwnerProgramId
