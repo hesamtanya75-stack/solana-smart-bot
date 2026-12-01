@@ -604,3 +604,31 @@ test("MFA challenge creation prunes malformed persisted challenge entries", asyn
   assert.equal(Object.hasOwn(challenges, "valid-existing"), true);
   assert.equal(Object.hasOwn(challenges, "123e4567-e89b-42d3-a456-426614174099"), true);
 });
+
+test("corrupted persisted TOTP replay counters fail closed for profile, counter, and MFA completion", async () => {
+  const { guard, storage } = makeGuard();
+  const backupHash = "b".repeat(64);
+  await guard.initializeFromLegacy({
+    totpEnabled: true,
+    totpSecret: "JBSWY3DPEHPK3PXP",
+    backupHash
+  });
+  const id = "123e4567-e89b-42d3-a456-426614174098";
+  assert.equal(await guard.createMfaChallenge(id, 5000), true);
+
+  for (const invalidCounter of [-2, "0", null, 1.5]) {
+    const state = storage.values.get("auth_guard_state");
+    state.lastTotpCounter = invalidCounter;
+    storage.values.set("auth_guard_state", state);
+
+    await assert.rejects(guard.getProfile(), /Invalid authentication TOTP counter/);
+    assert.equal(await guard.acceptTotpCounter(10), false);
+    assert.deepEqual(await guard.completeMfaChallenge({
+      challengeId: id,
+      totpCounter: 10,
+      backupHash,
+      failureScope: "totp:corrupt-counter"
+    }), { ok: false, reason: "invalid-state" });
+    assert.equal(storage.values.get("auth_guard_state").backupHash, backupHash);
+  }
+});
