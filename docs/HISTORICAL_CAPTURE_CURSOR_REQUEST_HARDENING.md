@@ -28,7 +28,7 @@ counters can advance into an unusable terminal value.
 
 ## Regression coverage
 
-Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, unexpected persisted cursor fields, counter exhaustion, and oversized internal-token configuration. The cursor test file now contains 20 cases.
+Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, unexpected persisted cursor fields, counter exhaustion, and oversized internal-token configuration. The cursor test file now contains 22 cases.
 
 ## Safety and validation status
 
@@ -46,3 +46,12 @@ The cursor route now separates retrieval from initialization:
 - `GET /initialize` and body-bearing initialization requests are rejected without creating state.
 
 This makes state creation explicit instead of hiding a write behind a GET request. The new tests assert that an initial GET leaves storage empty and that only the authenticated bodyless POST initializes the cursor. The Durable Object remains unbound and no Cloudflare configuration or live state is touched.
+
+
+## Duplicate-key and parser-budget hardening — 2026-12-01
+
+The bounded JSON request reader now rejects duplicate object keys at every nesting level before passing the text to `JSON.parse`. Key comparison uses the decoded JSON string value, so escaped aliases such as `"a"` and `"\\u0061"` are treated as the same key and rejected. This avoids parser/intermediary ambiguity where different components might select different values for a duplicate property.
+
+The scanner also enforces a maximum nesting depth of 64 and 30,000 JSON values, in addition to the existing 1 MiB streaming byte limit. Invalid JSON remains rejected by the final native `JSON.parse` validation. Regression tests cover duplicate top-level and nested keys, escaped-equivalent keys, excessive depth, and excessive node counts; all cases assert that rejected input does not initialize cursor storage.
+
+These are added tests only. They have not been executed locally or by CI against the current exact branch head.
