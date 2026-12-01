@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -418,6 +418,69 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
     accountPubkeys: [funder, ata, wallet, mint, system, "invalid"],
     decoded: create
   }], []), /malformed or bound to an unexpected program/);
+});
+
+test("ATA Create and CreateIdempotent correlate only with matching nested System CreateAccount funding", () => {
+  const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+  const ata = publicKey(111);
+  const wallet = publicKey(112);
+  const mint = publicKey(113);
+  const funder = publicKey(114);
+  const observations = [
+    { scope: "cpi", outerInstructionIndex: 9, invocationIndex: 3,
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      instruction: "Create", associatedTokenAccountPubkey: ata },
+    { scope: "cpi", outerInstructionIndex: 10, invocationIndex: 4,
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      instruction: "CreateIdempotent", associatedTokenAccountPubkey: wallet }
+  ];
+  const systemCreates = [
+    { scope: "cpi", outerInstructionIndex: 9, invocationIndex: 5,
+      parentProgramId: ataProgram, instruction: "CreateAccount",
+      newAccountPubkey: ata, lamports: "2039280", newAccountRoleVerified: false }
+  ];
+  const deltas = [
+    { accountIndex: 6, pubkey: ata, deltaLamports: "2039280" },
+    { accountIndex: 7, pubkey: wallet, deltaLamports: "0" }
+  ];
+  const rows = compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    observations, systemCreates, deltas
+  );
+  assert.deepEqual(rows, [
+    {
+      scope: "cpi", outerInstructionIndex: 9, invocationIndex: 3,
+      instruction: "Create", associatedTokenAccountPubkey: ata,
+      creationOutcome: "matching-system-create-account-cpi-observed",
+      matchingSystemCreateAccountCpiCount: 1,
+      matchingSystemCreateAccountLamports: "2039280",
+      associatedTokenAccountBalanceDeltaLamports: "2039280",
+      associatedTokenAccountBalanceDeltaObserved: true,
+      associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding: true,
+      creationOutcomeVerified: false, rentLamports: null,
+      rentDebitVerified: false, rentExemptionVerified: false
+    },
+    {
+      scope: "cpi", outerInstructionIndex: 10, invocationIndex: 4,
+      instruction: "CreateIdempotent", associatedTokenAccountPubkey: wallet,
+      creationOutcome: "idempotent-outcome-unresolved",
+      matchingSystemCreateAccountCpiCount: 0,
+      matchingSystemCreateAccountLamports: null,
+      associatedTokenAccountBalanceDeltaLamports: "0",
+      associatedTokenAccountBalanceDeltaObserved: true,
+      associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding: false,
+      creationOutcomeVerified: false, rentLamports: null,
+      rentDebitVerified: false, rentExemptionVerified: false
+    }
+  ]);
+  assert.ok(rows.every(Object.isFrozen));
+  assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    observations, systemCreates, [
+      ...deltas, { accountIndex: 8, pubkey: ata, deltaLamports: "0" }
+    ]
+  ), /inventory is malformed or duplicated/);
+  assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    [{ ...observations[0], associatedTokenAccountPubkey: "bad" }], systemCreates, deltas
+  ), /observation is malformed/);
 });
 
 test("Token-2022 withheld-fee withdraw and harvest instructions remain token-only observations", () => {
