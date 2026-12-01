@@ -1745,7 +1745,7 @@ export function decodeSystemSeededInstructionData(dataBase58, observedAccountCou
       decoder: "solana-system-create-account-with-seed-v1",
       instruction: "CreateAccountWithSeed",
       basePubkey: base, seed: seedValue.seed, lamports, spaceBytes,
-      newAccountOwnerProgramId, accountLayout: layout(2),
+      newAccountOwnerProgramId, accountLayout: layout(3),
       semanticVerification: false
     });
   }
@@ -2453,7 +2453,7 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         decoder !== "solana-system-transfer-with-seed-v1") return;
     const decoded = item.decoded;
     const isCreate = decoder === "solana-system-create-account-with-seed-v1";
-    const minimum = isCreate ? 2 : 3;
+    const minimum = 3;
     const layout = decoded.accountLayout;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
