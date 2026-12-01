@@ -3300,7 +3300,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               ]
             },
             innerInstructions: [
-              { index: includeTopLevelComputeBudget ? 4 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
+              { index: includeTopLevelComputeBudget ? computeBudgetInstructionData.length : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
                 // Close the dedicated token-account key at index 4, refund to the
                 // fee payer at index 0, and use the wallet as close authority.
