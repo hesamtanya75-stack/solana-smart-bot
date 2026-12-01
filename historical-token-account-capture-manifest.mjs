@@ -21,7 +21,9 @@ function decodeBase58(value, expectedLength) {
 }
 
 function exactDataRecord(value, keys) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype &&
+       Object.getPrototypeOf(value) !== null)) return false;
   const ownKeys = Reflect.ownKeys(value);
   return ownKeys.length === keys.length &&
     ownKeys.every(key => typeof key === "string" && keys.includes(key)) &&
@@ -29,6 +31,19 @@ function exactDataRecord(value, keys) {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       return descriptor && "value" in descriptor && descriptor.enumerable;
     });
+}
+
+
+function isDenseDataArray(value, maxLength = Number.MAX_SAFE_INTEGER) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length > maxLength) return false;
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== value.length + 1 || !keys.includes("length")) return false;
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) return false;
+  }
+  return true;
 }
 
 function isHash(value) {
@@ -125,8 +140,8 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
       !exactDataRecord(coverage, [
         "startupSnapshotComplete", "accountUpdatesComplete",
         "transactionNotificationsComplete", "gaps"
-      ]) || !Array.isArray(value.rootedChain) ||
-      value.rootedChain.length < 1 || value.rootedChain.length > 4096) {
+      ]) || !isDenseDataArray(value.rootedChain, 4096) ||
+      value.rootedChain.length < 1) {
     return reject("invalid-manifest-shape");
   }
 
@@ -155,7 +170,7 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
       coverage.startupSnapshotComplete !== true ||
       coverage.accountUpdatesComplete !== true ||
       coverage.transactionNotificationsComplete !== true ||
-      !Array.isArray(coverage.gaps) || coverage.gaps.length !== 0 ||
+      !isDenseDataArray(coverage.gaps, 0) || coverage.gaps.length !== 0 ||
       !Number.isSafeInteger(trust.rootAnchor.slot) || trust.rootAnchor.slot < 0 ||
       !decodeBase58(trust.rootAnchor.blockhash, 32)) {
     return reject("invalid-transaction-coverage-or-trust-anchor");
