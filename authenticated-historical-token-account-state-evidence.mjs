@@ -36,7 +36,7 @@ function reject(reason, manifestAuthentication = null, structuralValidation = nu
     verified: false,
     reason,
     ...(manifestAuthentication ? { manifestAuthentication } : {}),
-    ...(structuralValidation ? { structuralValidation } : {})
+    ...(structuralValidation ? { structuralValidationResult: structuralValidation } : {})
   });
 }
 
