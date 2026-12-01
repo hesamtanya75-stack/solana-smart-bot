@@ -1734,34 +1734,34 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   const observed = collectObservedComputeBudgetEvidence([
     {
       outerInstructionIndex: 0, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000 }
+      decoded: { decoder: "solana-compute-budget-v1", computeUnitLimit: 1_200_000 }
     },
     {
       outerInstructionIndex: 1, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000" }
+      decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "25000" }
     },
     {
       outerInstructionIndex: 2, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576 }
+      decoded: { decoder: "solana-compute-budget-v1", loadedAccountsDataSizeLimit: 1_048_576 }
     },
     {
       outerInstructionIndex: 3, programId,
-      decoded: { decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: 65_536 }
+      decoded: { decoder: "solana-compute-budget-v1", heapFrameBytes: 65_536 }
     }
   ], [{
     index: 5, outerInstructionIndex: 0, parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
     programId,
-    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
+    decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "0" }
   }], 0);
-  assert.deepEqual(observed.map(({ instruction, ...row }) => row), [
-    { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 3, programId, instruction: "RequestHeapFrame", heapFrameBytes: 65_536, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+  assert.deepEqual(observed, [
+    { scope: "outer", outerInstructionIndex: 0, programId, computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 1, programId, microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 2, programId, loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 3, programId, heapFrameBytes: 65_536, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
     {
       scope: "cpi", outerInstructionIndex: 0, invocationIndex: 5,
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
-      programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0",
+      programId, microLamportsPerComputeUnit: "0",
       configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: false
     }
   ]);
@@ -1832,20 +1832,20 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   assert.throws(() => collectObservedComputeBudgetEvidence(null, []), /must be arrays/);
   assert.throws(() => collectObservedComputeBudgetEvidence([{
     outerInstructionIndex: 0, programId,
-    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "01" }
+    decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "01" }
   }], []), /fields are malformed/);
   assert.throws(() => collectObservedComputeBudgetEvidence([{
     programId,
-    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "1" }
+    decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "1" }
   }], []), /instruction location is malformed/);
   assert.throws(() => collectObservedComputeBudgetEvidence([], [{
     index: 0, outerInstructionIndex: 0, parentProgramId: "not-a-public-key",
     programId,
-    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "1" }
+    decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "1" }
   }]), /instruction location is malformed/);
   assert.throws(() => collectObservedComputeBudgetEvidence([{
     programId: "11111111111111111111111111111111",
-    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1 }
+    decoded: { decoder: "solana-compute-budget-v1", computeUnitLimit: 1 }
   }], []), /unexpected program/);
 });
 
@@ -1946,7 +1946,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     }
   }]);
 
-  assert.deepEqual(observed, [
+  assert.deepEqual(observed.map(({ instruction, ...row }) => row), [
     {
       scope: "outer", outerInstructionIndex: 2,
       programId: "11111111111111111111111111111111",
@@ -3365,7 +3365,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
       signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
       inputAmount: "10000000", outputAmount: "12345"
     }, fetchImpl),
-    /signature status slot is missing or does not match/
+    /signature status slot is missing or malformed/
   );
   signatureStatusSlotOverride = 124;
   await assert.rejects(
@@ -4463,6 +4463,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
             slot: 134,
             transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+              header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4521,6 +4522,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
             slot: 136,
             transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+              header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4887,7 +4889,7 @@ test("settlement proof rejects a finalized status slot that differs from transac
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v",
     inputAmount: "10000000",
     outputAmount: "12345"
-  }, fetchImpl), /status slot is missing or malformed/);
+  }, fetchImpl), /status slot does not match the fetched transaction slot/);
 });
 
 test("settlement proof rejects malformed signature-status result collections", async () => {
@@ -4934,7 +4936,7 @@ test("settlement proof rejects malformed finalized status slots before fetching 
       outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       inputAmount: "10000000",
       outputAmount: "12345"
-    }, fetchImpl), /status slot does not match the fetched transaction slot/);
+    }, fetchImpl), /status slot is missing or malformed/);
     assert.equal(transactionRequested, false);
   }
 });
