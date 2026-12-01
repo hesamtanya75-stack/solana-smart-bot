@@ -1,5 +1,3 @@
-import { ed25519 } from "./node_modules/@noble/curves/esm/ed25519.js";
-
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
 const SEED_AUTH = new TextEncoder().encode("vault_and_lp_mint_auth_seed");
@@ -64,19 +62,53 @@ function concatBytes(parts) {
   return result;
 }
 
+const ED25519_FIELD = (1n << 255n) - 19n;
+const ED25519_D = ((-121665n * modPow(121666n, ED25519_FIELD - 2n, ED25519_FIELD)) %
+  ED25519_FIELD + ED25519_FIELD) % ED25519_FIELD;
+const ED25519_SQRT_M1 = modPow(2n, (ED25519_FIELD - 1n) / 4n, ED25519_FIELD);
+
+function modPow(base, exponent, modulus) {
+  let value = base % modulus;
+  let power = exponent;
+  let result = 1n;
+  while (power > 0n) {
+    if (power & 1n) result = result * value % modulus;
+    value = value * value % modulus;
+    power >>= 1n;
+  }
+  return result;
+}
+
+function littleEndianInteger(bytes) {
+  let value = 0n;
+  for (let index = bytes.length - 1; index >= 0; index--) {
+    value = (value << 8n) | BigInt(bytes[index]);
+  }
+  return value;
+}
+
 export function isSolanaEd25519CurvePoint(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 32) {
     throw new Error("Solana Ed25519 curve check requires exactly 32 bytes");
   }
-  try {
-    // Solana's curve25519-dalek CompressedEdwardsY::decompress accepts ZIP-215
-    // encodings, including non-canonical y encodings and either sign bit for x=0.
-    // Match that consensus check rather than Noble's stricter RFC8032 default.
-    ed25519.ExtendedPoint.fromHex(bytes, true);
-    return true;
-  } catch {
-    return false;
+  // ZIP-215 follows curve25519-dalek's CompressedEdwardsY decompression:
+  // ignore the sign bit when testing existence of x, and reduce non-canonical
+  // y encodings modulo p. This intentionally differs from strict RFC8032 checks.
+  const encodedY = Uint8Array.from(bytes);
+  encodedY[31] &= 0x7f;
+  const y = littleEndianInteger(encodedY) % ED25519_FIELD;
+  const ySquared = y * y % ED25519_FIELD;
+  const numerator = (ySquared - 1n + ED25519_FIELD) % ED25519_FIELD;
+  const denominator = (ED25519_D * ySquared + 1n) % ED25519_FIELD;
+  if (denominator === 0n) return false;
+  const xSquared = numerator * modPow(
+    denominator, ED25519_FIELD - 2n, ED25519_FIELD
+  ) % ED25519_FIELD;
+  let x = modPow(xSquared, (ED25519_FIELD + 3n) / 8n, ED25519_FIELD);
+  if (x * x % ED25519_FIELD !== xSquared) {
+    x = x * ED25519_SQRT_M1 % ED25519_FIELD;
   }
+  return x * x % ED25519_FIELD === xSquared;
 }
 
 async function createProgramAddress(seeds, programIdBytes) {
