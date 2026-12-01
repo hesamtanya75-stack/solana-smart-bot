@@ -641,7 +641,10 @@ test("System seeded native instructions preserve amounts and account scope", () 
   Buffer.from(decodeBase58(owner)).copy(create, offset);
   const createEncoded = encodeBase58(create);
   const createDecoded = decodeSystemSeededInstructionData(createEncoded, 3);
-  const samePayerBaseDecoded = decodeSystemSeededInstructionData(createEncoded, 2);
+  const samePayerBaseCreate = Buffer.from(create);
+  Buffer.from(decodeBase58(payer)).copy(samePayerBaseCreate, 4);
+  const samePayerBaseEncoded = encodeBase58(samePayerBaseCreate);
+  const samePayerBaseDecoded = decodeSystemSeededInstructionData(samePayerBaseEncoded, 2);
   const incompleteCreateDecoded = decodeSystemSeededInstructionData(createEncoded, 1);
   assert.equal(samePayerBaseDecoded.accountLayout.minimumAccountCount, 2);
   assert.equal(samePayerBaseDecoded.accountLayout.minimumSatisfied, true,
@@ -712,8 +715,7 @@ test("System seeded native instructions preserve amounts and account scope", () 
   const samePayerBaseRows = collectObservedSeededNativeEvidence([{
     outerInstructionIndex: 8, programId,
     accountPubkeys: [payer, created],
-    decoded: { ...createDecoded, basePubkey: payer,
-      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true } }
+    decoded: samePayerBaseDecoded
   }], []);
   assert.equal(samePayerBaseRows.length, 1,
     "two-account CreateAccountWithSeed is valid when payer is the encoded base");
