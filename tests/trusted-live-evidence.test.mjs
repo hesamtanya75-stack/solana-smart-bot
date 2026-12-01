@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveLamportsInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -185,6 +185,48 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
     accountPubkeys: [stakeAccount, destination, clockSysvar, stakeHistorySysvar, withdrawAuthority],
     decoded: decodeStakeWithdrawalInstructionData(encoded, 5)
   }], []), /unexpected program/);
+});
+
+test("Stake Program MoveStake is reconciled as an observed native balance movement", () => {
+  const sourceStake = publicKey(197);
+  const destinationStake = publicKey(198);
+  const authority = publicKey(199);
+  const programId = "Stake11111111111111111111111111111111111111";
+  const bytes = Buffer.alloc(12);
+  bytes.writeUInt32LE(16, 0);
+  bytes.writeBigUInt64LE(2_400_000n, 4);
+  const encoded = encodeBase58(bytes);
+  const decoded = decodeStakeMoveStakeInstructionData(encoded, 3);
+  assert.equal(decoded.instruction, "MoveStake");
+  assert.equal(decoded.lamports, "2400000");
+  assert.equal(decoded.semanticVerification, false);
+  assert.deepEqual(decoded.accountLayout, {
+    observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true
+  });
+  const observations = collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 11, programId,
+    accountPubkeys: [sourceStake, destinationStake, authority],
+    decoded
+  }], []);
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].instruction, "MoveStake");
+  assert.equal(observations[0].sourcePubkey, sourceStake);
+  assert.equal(observations[0].destinationPubkey, destinationStake);
+  const comparison = compareObservedNativeTransfersToBalanceDeltas(observations, [
+    { accountIndex: 0, pubkey: sourceStake, preBalanceLamports: "8000000",
+      postBalanceLamports: "5600000", deltaLamports: "-2400000" },
+    { accountIndex: 1, pubkey: destinationStake, preBalanceLamports: "4000000",
+      postBalanceLamports: "6400000", deltaLamports: "2400000" }
+  ]);
+  assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
+  assert.equal(decodeStakeMoveStakeInstructionData(encodeBase58(Buffer.from([17, 0, 0, 0])), 3), null);
+  assert.equal(decodeStakeMoveStakeInstructionData(encodeBase58(Buffer.from([16, 0, 0, 0])), 3), null);
+  assert.throws(() => decodeStakeMoveStakeInstructionData(encoded, 4), /account count is invalid/);
+  assert.equal(decodeStakeMoveStakeInstructionData(encoded, 2).accountLayout.minimumSatisfied, false);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 12, programId,
+    accountPubkeys: [sourceStake, sourceStake, authority], decoded
+  }], []), /source and destination accounts must differ/);
 });
 
 test("Stake Program MoveLamports is reconciled as an observed native SOL movement", () => {
