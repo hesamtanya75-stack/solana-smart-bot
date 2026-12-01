@@ -2510,7 +2510,7 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
     if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(item.programId) ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
-        layout.observedAccountCount < 0 || layout.observedAccountCount > 3 ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
@@ -2534,6 +2534,9 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
         ? item.accountPubkeys[1] : null,
       closeAuthorityPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[2])
         ? item.accountPubkeys[2] : null,
+      // SPL Token CloseAccount may append multisig signer accounts after
+      // the fixed [account, destination, authority] prefix.
+      multisigSignerPubkeys: enoughAccounts ? Object.freeze(item.accountPubkeys.slice(3)) : Object.freeze([]),
       instructionObservedOnly: true,
       accountClosureVerified: false,
       rentRefundVerified: false,
