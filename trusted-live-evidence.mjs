@@ -3449,6 +3449,36 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
 }
 
 
+/**
+ * Emits candidate account-role labels for a small set of decoded SPL token
+ * instructions. These are positional decoder observations only: account data,
+ * owner, delegate/multisig authority, and effective CPI privileges are not verified.
+ */
+function collectObservedTokenInstructionAccountRoles(decoded, accountPubkeys, privilegeEvidence) {
+  if (!decoded || !Array.isArray(accountPubkeys) || !Array.isArray(privilegeEvidence) ||
+      accountPubkeys.length !== privilegeEvidence.length) return Object.freeze([]);
+  let roles = null;
+  if (decoded.decoder === "spl-token-transfer-v1") {
+    roles = ["source-token-account", "destination-token-account", "authority", ...accountPubkeys.slice(3).map(() => "multisig-signer-candidate")];
+  } else if (decoded.decoder === "spl-token-transfer-checked-v1") {
+    roles = ["source-token-account", "mint-account", "destination-token-account", "authority", ...accountPubkeys.slice(4).map(() => "multisig-signer-candidate")];
+  } else if (decoded.decoder === "spl-token-close-account-v1") {
+    roles = ["closed-token-account", "lamport-destination", "close-authority", ...accountPubkeys.slice(3).map(() => "multisig-signer-candidate")];
+  }
+  if (!roles || roles.length !== accountPubkeys.length) return Object.freeze([]);
+  return Object.freeze(roles.map((candidateRole, position) => Object.freeze({
+    accountIndex: privilegeEvidence[position].accountIndex,
+    pubkey: accountPubkeys[position],
+    candidateRole,
+    transactionSignerCeiling: privilegeEvidence[position].transactionSignerCeiling,
+    transactionWritableCeiling: privilegeEvidence[position].transactionWritableCeiling,
+    roleVerified: false,
+    accountOwnerVerified: false,
+    authorityVerified: false,
+    effectiveCpiPrivilegeVerified: false
+  })));
+}
+
 function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement, transactionVersion) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
@@ -3502,6 +3532,12 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       programId,
       accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
       transactionAccountPrivilegeCeilings: privilegeEvidenceFor(instruction.accounts),
+      observedTokenAccountRoles: collectObservedTokenInstructionAccountRoles(
+        decodeObservedInstructionSemantics(programId, instruction.data,
+          instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts),
+        instruction.accounts.map(accountIndex => accountKeys[accountIndex]),
+        privilegeEvidenceFor(instruction.accounts)
+      ),
       dataBase58: instruction.data,
       decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts)
     });
@@ -3623,6 +3659,12 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
         ...invocation,
         accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
         transactionAccountPrivilegeCeilings: privilegeEvidenceFor(instruction.accounts),
+        observedTokenAccountRoles: collectObservedTokenInstructionAccountRoles(
+          decodeObservedInstructionSemantics(programId, instruction.data,
+            instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts),
+          instruction.accounts.map(accountIndex => accountKeys[accountIndex]),
+          privilegeEvidenceFor(instruction.accounts)
+        ),
         dataBase58: instruction.data,
         decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts)
       }));
