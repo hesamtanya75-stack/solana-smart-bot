@@ -231,6 +231,22 @@ test("requires internal authentication and rejects extra request fields", async 
   assert.equal(malformed.status, 400);
 });
 
+test("compares bearer tokens without prefix acceptance or variable-length byte loops", async () => {
+  const { object } = setup();
+  const valid = await object.fetch(request("/cursor"));
+  assert.equal(valid.status, 503); // Authenticated; cursor is simply not initialized.
+
+  for (const token of [
+    "wrong-token",
+    internalToken.slice(0, -1),
+    internalToken + "x",
+    "x".repeat(257)
+  ]) {
+    const response = await object.fetch(request("/cursor", { token }));
+    assert.equal(response.status, 401);
+  }
+});
+
 test("fails closed when initial cursor bindings are absent or malformed", async () => {
   const missing = makeEnv();
   delete missing.HISTORICAL_CAPTURE_INITIAL_SEQUENCE;
