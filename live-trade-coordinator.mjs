@@ -98,7 +98,7 @@ function readReservationRecords(state) {
 }
 
 
-function isValidKillSwitchAudit(value) {
+function isValidKillSwitchAudit(value, currentKillSwitch) {
   if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
       value.length > MAX_KILL_SWITCH_AUDIT_EVENTS ||
       Reflect.ownKeys(value).length !== value.length + 1) return false;
@@ -119,6 +119,13 @@ function isValidKillSwitchAudit(value) {
         typeof event.killSwitch !== "boolean" ||
         event.killSwitch !== (event.action === "activated")) return false;
   }
+  // Each retained event must continue from the prior event. The first retained
+  // event may have an unknown predecessor because old entries are bounded/pruned.
+  for (let index = 1; index < value.length; index++) {
+    if (value[index].previousKillSwitch !== value[index - 1].killSwitch) return false;
+  }
+  // The latest persisted event must describe the coordinator's actual state.
+  if (value.length > 0 && value[value.length - 1].killSwitch !== currentKillSwitch) return false;
   return true;
 }
 
@@ -300,7 +307,7 @@ export class LiveTradeCoordinator {
           typeof state.killSwitch !== "boolean" ||
           !Object.hasOwn(state, "reservations") ||
           !Object.hasOwn(state, "killSwitchAudit") ||
-          !isValidKillSwitchAudit(state.killSwitchAudit)) {
+          !isValidKillSwitchAudit(state.killSwitchAudit, state.killSwitch)) {
         throw new Error("Coordinator state is invalid; operator review required");
       }
       const result = await operation(state);
@@ -647,7 +654,7 @@ export class LiveTradeCoordinator {
         throw new Error("Coordinator state is invalid; operator review required");
       }
 
-      const auditValid = isValidKillSwitchAudit(state.killSwitchAudit);
+      const auditValid = isValidKillSwitchAudit(state.killSwitchAudit, state.killSwitch);
       if (body.enabled === false) {
         if (!auditValid) {
           throw new Error("Coordinator kill-switch audit is invalid; operator review required");
@@ -687,7 +694,7 @@ export class LiveTradeCoordinator {
 
   async killSwitchAudit() {
     return this.withState(state => {
-      if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
+      if (!isValidKillSwitchAudit(state.killSwitchAudit, state.killSwitch)) {
         throw new Error("Coordinator kill-switch audit is invalid; operator review required");
       }
       // Return an explicit allowlist projection; never serialize arbitrary persisted fields.
