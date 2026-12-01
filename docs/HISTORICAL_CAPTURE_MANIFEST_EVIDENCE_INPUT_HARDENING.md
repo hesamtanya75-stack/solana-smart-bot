@@ -9,15 +9,17 @@ configuration, trust anchors, or any live-trading behavior.
 
 ## Changes
 
-- Base58 identifiers are length-bounded before conversion to `BigInt`.
-- Rooted parent chains reject any repeated blockhash, including reuse of the
-  configured anchor hash, even when the operator signature is otherwise valid.
+- Base58 identifiers are length-bounded before conversion to `BigInt`, preventing
+  oversized untrusted strings from causing disproportionate decoding work.
+  Public keys/blockhashes remain 32-byte values and signatures remain 64-byte values.
 - Manifest signature verification uses canonical JSON with sorted object keys;
   regression coverage confirms harmless property insertion-order changes do not
   alter signature verification.
-  This prevents oversized untrusted strings from causing disproportionate
-  decoding work. Public keys/blockhashes remain 32-byte values and signatures
-  remain 64-byte values.
+- Rooted parent chains reject any repeated blockhash, including reuse of the
+  configured anchor hash, even when the operator signature is otherwise valid.
+- Manifest rooted-chain arrays must be dense arrays with ordinary data elements;
+  sparse arrays, accessors, custom array properties, and non-plain root records
+  are rejected before canonicalization or signature verification.
 - Stream identifiers are validated against the same bounded character set and
   length used by the Worker trust-anchor loader. The manifest verifier accepts
   its optional validated root-anchor `id` alongside slot and blockhash, so the
@@ -28,11 +30,15 @@ configuration, trust anchors, or any live-trading behavior.
 - Caller-supplied expected transaction bindings must be plain data records
   containing only the supported own data properties. Accessor-backed and
   inherited properties are rejected.
+- Evidence records must be plain data records, and account/write arrays must be
+  dense ordinary arrays without accessors or custom properties. Sparse and
+  accessor-backed arrays are rejected without invoking getters.
 - The authenticated evidence composer validates the top-level evidence,
   transaction, and capture records before reading their fields. Accessor-backed
   records are rejected without invoking getters.
-- Regression tests cover oversized Base58 inputs, aggregate write limits, and
-  accessor-backed evidence/expected-binding objects.
+- Regression tests cover oversized Base58 inputs, aggregate write limits,
+  canonical property ordering, duplicate rooted hashes, sparse/accessor arrays,
+  non-plain records, and accessor-backed evidence/expected-binding objects.
 
 ## Verification boundary
 
