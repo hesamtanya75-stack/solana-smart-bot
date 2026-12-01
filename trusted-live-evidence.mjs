@@ -1849,11 +1849,6 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
 }
 
 /**
- * Returns recognized Compute Budget instruction parameters as raw observations.
- * It does not resolve duplicate-setting precedence, validate runtime acceptance,
- * or derive a priority fee.
- */
-/**
  * Inventory every top-level instruction program without guessing builtin status.
  * Agave's default CU calculation depends on the runtime builtin filter and
  * feature set at the transaction slot; a program ID list alone is not enough
@@ -1892,6 +1887,12 @@ export function collectObservedTopLevelInstructionProgramInventory(outerInstruct
   });
 }
 
+/**
+ * Collects recognized Compute Budget instruction observations from outer and
+ * CPI traces. Only unique, structurally valid top-level settings on legacy/v0
+ * transactions are marked as configuration candidates. This does not prove
+ * runtime acceptance or independently establish the transaction's fee.
+ */
 export function collectObservedComputeBudgetEvidence(outerInstructions, innerInstructions, transactionVersion = null) {
   if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
     throw new Error("Compute Budget observation inputs must be arrays");
