@@ -70,3 +70,9 @@ Regression coverage checks valid-token authentication separately from uninitiali
 This prevents a validly shaped but unauthenticated, malformed, or otherwise rejected manifest request from creating persistent cursor state as a side effect. Callers must explicitly initialize first, then submit commits. Regression coverage checks that both a valid commit attempt and a tampered-manifest attempt leave an uninitialized store empty, and that a commit succeeds after explicit initialization.
 
 The existing transaction still performs the final compare-and-swap checks on revision, next sequence, and previous-manifest digest before writing the next cursor record. The commit remains observation/authentication bookkeeping only; its response keeps `verified: false` and does not establish provider completeness or historical ledger truth.
+
+## Corrupt falsy cursor values fail closed — 2026-12-01
+
+Cursor initialization now distinguishes a missing storage key (`undefined`) from a present but invalid value such as `null`, `false`, `0`, or an empty string. Both the initial read and the transaction's re-check reject any present value that does not match the cursor record schema. This prevents initialization from silently replacing a corrupted persisted record with a fresh cursor.
+
+Regression coverage checks falsy persisted values and a race where a corrupt value appears between the initial read and the initialization transaction. In each case initialization fails closed and preserves the existing value. Tests are added but remain unexecuted pending a run against the exact branch head.
