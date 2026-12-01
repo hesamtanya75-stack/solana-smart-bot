@@ -2594,8 +2594,17 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
     indexes.add(row.accountIndex);
     balances.set(row.pubkey, row);
   }
+  if (observations.length > 512) {
+    throw new Error("Token close destination observations exceed the bounded limit");
+  }
   return Object.freeze(observations.map(observation => {
     if (!observation || typeof observation !== "object" ||
+        !["outer", "cpi"].includes(observation.scope) ||
+        !Number.isInteger(observation.outerInstructionIndex) ||
+        observation.outerInstructionIndex < 0 || observation.outerInstructionIndex > 255 ||
+        (observation.scope === "cpi" &&
+          (!Number.isInteger(observation.invocationIndex) || observation.invocationIndex < 0 ||
+           !isCanonicalPublicKey(observation.parentProgramId))) ||
         (observation.lamportDestinationPubkey !== null &&
           !isCanonicalPublicKey(observation.lamportDestinationPubkey))) {
       throw new Error("Token close destination observation is malformed");
