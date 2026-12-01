@@ -109,6 +109,11 @@ export function reconcileNativeCosts({
     balances.set(pubkey, { accountIndex: row.accountIndex, delta });
     indexes.add(row.accountIndex);
   }
+  for (let accountIndex = 0; accountIndex < balances.size; accountIndex++) {
+    if (!indexes.has(accountIndex)) {
+      throw new Error("Native balance inventory has a missing transaction account index");
+    }
+  }
   if (!balances.has(payer) || balances.get(payer).accountIndex !== 0) {
     throw new Error("Fee payer must be the first finalized transaction account");
   }
