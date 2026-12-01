@@ -3740,10 +3740,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(checkedTransfer.semanticVerification, false);
   const checkedBalanceFlowObservation = validCheckedTransferProof.nativeCostEvidence.observedTokenTransfers
     .find(row => row.decoded.instruction === "TransferChecked")?.balanceFlowObservation;
-  assert.equal(checkedBalanceFlowObservation.matchesInstructionAmount, true);
+  assert.equal(checkedBalanceFlowObservation.matchesInstructionAmount, false,
+    "reused token accounts make the per-instruction balance attribution ambiguous");
   assert.equal(checkedBalanceFlowObservation.sourceDeltaRaw, "-10000000");
   assert.equal(checkedBalanceFlowObservation.destinationDeltaRaw, "10000000");
   assert.equal(checkedBalanceFlowObservation.verified, false);
+  assert.equal(checkedBalanceFlowObservation.ambiguity,
+    "token-account-is-used-by-multiple-observed-transfer-instructions");
   assert.equal(validCheckedTransferProof.semanticInstructionVerification, false);
 
   innerStackHeights = [2, 3, 4];
