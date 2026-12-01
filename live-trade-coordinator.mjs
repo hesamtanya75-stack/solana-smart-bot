@@ -231,11 +231,9 @@ export class LiveTradeCoordinator {
           !Object.hasOwn(state, "killSwitchAudit")) {
         throw new Error("Coordinator state is invalid; operator review required");
       }
-      return txn.get ? await (async () => {
-        const result = await operation(state);
-        await txn.put("coordinator_state", state);
-        return result;
-      })() : (() => { throw new Error("Transactional storage API is unavailable"); })();
+      const result = await operation(state);
+      await txn.put("coordinator_state", state);
+      return result;
     });
   }
 
