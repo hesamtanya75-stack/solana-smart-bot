@@ -490,8 +490,18 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedComputeBudgetEvidence(null, []), /must be arrays/);
   assert.throws(() => collectObservedComputeBudgetEvidence([{
-    programId, decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "01" }
+    outerInstructionIndex: 0, programId,
+    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "01" }
   }], []), /fields are malformed/);
+  assert.throws(() => collectObservedComputeBudgetEvidence([{
+    programId,
+    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "1" }
+  }], []), /instruction location is malformed/);
+  assert.throws(() => collectObservedComputeBudgetEvidence([], [{
+    index: 0, outerInstructionIndex: 0, parentProgramId: "not-a-public-key",
+    programId,
+    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "1" }
+  }]), /instruction location is malformed/);
   assert.throws(() => collectObservedComputeBudgetEvidence([{
     programId: "11111111111111111111111111111111",
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1 }
