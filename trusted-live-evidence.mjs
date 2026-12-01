@@ -2807,9 +2807,10 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
 
 /**
  * Associates each observed CloseAccount destination with its finalized native
- * balance movement. A positive delta is only a candidate observation: other
- * instructions and transfers can affect the same destination, so no rent
- * refund amount or refund verification is inferred here.
+ * balance movement. Even a destination used by only one observed close can
+ * receive lamports from other instructions, so uniqueness here means only
+ * uniqueness among observed close destinations; it is not delta attribution
+ * or rent-refund verification.
  */
 export function compareObservedTokenCloseDestinationsToBalanceDeltas(observations, nativeBalanceDeltas) {
   if (!Array.isArray(observations) || !Array.isArray(nativeBalanceDeltas)) {
@@ -2869,7 +2870,7 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
       matchingCloseObservationCount,
       destinationBalanceDeltaLamports: balance?.deltaLamports ?? null,
       destinationBalanceDeltaObserved: balance !== null,
-      destinationDeltaAttributionUnique: balance !== null && matchingCloseObservationCount === 1,
+      closeObservationUniqueForDestination: matchingCloseObservationCount === 1,
       rentRefundLamports: null,
       rentRefundMatchedToBalanceDelta: false,
       rentRefundVerified: false
