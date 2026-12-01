@@ -4030,6 +4030,16 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison.length, 1);
+  const closeRoleEvidence = closeAccountProof.cpiTrace.innerInstructions.find(item =>
+    item.decoded?.decoder === "spl-token-close-account-v1"
+  );
+  assert.deepEqual(closeRoleEvidence.observedTokenAccountRoles.map(item => item.candidateRole), [
+    "closed-token-account", "lamport-destination", "close-authority"
+  ]);
+  assert.equal(closeRoleEvidence.observedTokenAccountRoles[0].roleVerified, false);
+  assert.equal(closeRoleEvidence.observedTokenAccountRoles[2].authorityVerified, false);
+  assert.ok(Object.isFrozen(closeRoleEvidence.observedTokenAccountRoles));
+  assert.ok(closeRoleEvidence.observedTokenAccountRoles.every(Object.isFrozen));
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].scope, "cpi");
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].lamportDestinationPubkey, BOT_WALLET);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaObserved, true);
