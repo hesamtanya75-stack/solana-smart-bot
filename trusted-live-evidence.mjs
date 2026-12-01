@@ -2932,6 +2932,13 @@ export function compareObservedNativeAccountCreationFundingToBalanceDeltas(obser
   if (observations.length > 512) {
     throw new Error("Native account creation observations exceed the bounded limit");
   }
+  const creationCounts = new Map();
+  for (const observation of observations) {
+    if (observation && isCanonicalPublicKey(observation.newAccountPubkey)) {
+      creationCounts.set(observation.newAccountPubkey,
+        (creationCounts.get(observation.newAccountPubkey) ?? 0) + 1);
+    }
+  }
   return Object.freeze(observations.map(observation => {
     if (!observation || typeof observation !== "object" ||
         !["outer", "cpi"].includes(observation.scope) ||
@@ -2949,6 +2956,9 @@ export function compareObservedNativeAccountCreationFundingToBalanceDeltas(obser
       ? null : balances.get(observation.newAccountPubkey) ?? null;
     const observedDelta = balance ? BigInt(balance.deltaLamports) : null;
     const funding = BigInt(observation.lamports);
+    const matchingCreationObservationCount = observation.newAccountPubkey === null
+      ? 0 : creationCounts.get(observation.newAccountPubkey) ?? 0;
+    const uniqueCreationMatch = matchingCreationObservationCount === 1;
     return Object.freeze({
       scope: observation.scope,
       outerInstructionIndex: observation.outerInstructionIndex,
@@ -2957,7 +2967,14 @@ export function compareObservedNativeAccountCreationFundingToBalanceDeltas(obser
       observedFundingLamports: observation.lamports,
       newAccountBalanceDeltaLamports: balance?.deltaLamports ?? null,
       newAccountBalanceDeltaObserved: balance !== null,
-      fundingResidualLamports: observedDelta === null ? null : (observedDelta - funding).toString(),
+      matchingCreationObservationCount,
+      fundingCorrelationOutcome: uniqueCreationMatch
+        ? "unique-created-account-observation"
+        : (matchingCreationObservationCount > 1
+          ? "multiple-created-account-observations-ambiguous"
+          : "created-account-key-unavailable"),
+      fundingResidualLamports: observedDelta === null || !uniqueCreationMatch
+        ? null : (observedDelta - funding).toString(),
       rentDebitVerified: false,
       rentExemptionVerified: false
     });
