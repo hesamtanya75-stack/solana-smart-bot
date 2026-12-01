@@ -573,3 +573,34 @@ test("MFA enrollment cannot normalize a corrupted session generation", async () 
   assert.equal(after.pendingTotpSecret, secret);
   assert.equal(after.sessionGeneration, "0");
 });
+
+test("MFA challenge creation prunes malformed persisted challenge entries", async () => {
+  const { guard, storage } = makeGuard();
+  const state = {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {
+      "malformed-attempts": { createdAt: 1000, attempts: "0" },
+      "negative-created-at": { createdAt: -1, attempts: 0 },
+      "valid-existing": { createdAt: 1000, attempts: 0 }
+    },
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  };
+  storage.values.set("auth_guard_state", state);
+
+  assert.equal(
+    await guard.createMfaChallenge("123e4567-e89b-42d3-a456-426614174099", 1001),
+    true
+  );
+  const challenges = storage.values.get("auth_guard_state").challenges;
+  assert.equal(Object.hasOwn(challenges, "malformed-attempts"), false);
+  assert.equal(Object.hasOwn(challenges, "negative-created-at"), false);
+  assert.equal(Object.hasOwn(challenges, "valid-existing"), true);
+  assert.equal(Object.hasOwn(challenges, "123e4567-e89b-42d3-a456-426614174099"), true);
+});
