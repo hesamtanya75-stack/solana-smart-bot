@@ -2151,7 +2151,10 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !isU64DecimalString(item.decoded.lamports, true) ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
-        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 2 ||
+        !Array.isArray(item.accountPubkeys) ||
+        item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== 2 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
