@@ -1,0 +1,139 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ed25519 } from "@noble/curves/ed25519";
+import { authenticateHistoricalTokenAccountCaptureManifest } from "../historical-token-account-capture-manifest.mjs";
+
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function encodeBase58(bytes) {
+  let number = 0n;
+  for (const byte of bytes) number = number * 256n + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = ALPHABET[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded;
+}
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key =>
+      `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+const privateKey = new Uint8Array(32).fill(17);
+const publicKey = encodeBase58(ed25519.getPublicKey(privateKey));
+const anchorHash = encodeBase58(new Uint8Array(32).fill(3));
+const txHash = encodeBase58(new Uint8Array(32).fill(4));
+const tipHash = encodeBase58(new Uint8Array(32).fill(5));
+const txSignature = encodeBase58(new Uint8Array(64).fill(6));
+
+function fixture() {
+  const payload = {
+    schema: "solana-historical-capture-manifest/v1",
+    operatorPublicKey: publicKey,
+    streamId: "geyser-stream-a",
+    sequenceStart: 40,
+    sequenceEnd: 42,
+    eventCount: 3,
+    eventRangeDigest: "a".repeat(64),
+    previousManifestSha256: "b".repeat(64),
+    transaction: { signature: txSignature, slot: 101, transactionIndex: 2, blockhash: txHash },
+    coverage: {
+      startupSnapshotComplete: true,
+      accountUpdatesComplete: true,
+      transactionNotificationsComplete: true,
+      gaps: []
+    },
+    rootedChain: [
+      { slot: 101, blockhash: txHash, parentSlot: 100, parentBlockhash: anchorHash },
+      { slot: 105, blockhash: tipHash, parentSlot: 101, parentBlockhash: txHash }
+    ]
+  };
+  const signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(payload)), privateKey
+  ));
+  return {
+    manifest: { payload, signature },
+    trust: {
+      pinnedOperatorPublicKey: publicKey,
+      expectedStreamId: "geyser-stream-a",
+      expectedNextSequence: 40,
+      expectedPreviousManifestSha256: "b".repeat(64),
+      rootAnchor: { slot: 100, blockhash: anchorHash }
+    }
+  };
+}
+
+test("authenticates pinned operator and complete rooted parent chain without claiming global verification", () => {
+  const { manifest, trust } = fixture();
+  const result = authenticateHistoricalTokenAccountCaptureManifest(manifest, trust);
+  assert.equal(result.manifestAuthenticated, true);
+  assert.equal(result.rootedSlotContinuityVerified, true);
+  assert.equal(result.transactionSlot, 101);
+  assert.equal(result.rootedSlot, 105);
+  assert.equal(result.verified, false);
+});
+
+test("rejects a signature altered after signing", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.eventRangeDigest = "c".repeat(64);
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "operator-signature-verification-failed");
+});
+
+test("rejects an operator key that is not pinned by verifier configuration", () => {
+  const { manifest, trust } = fixture();
+  trust.pinnedOperatorPublicKey = encodeBase58(new Uint8Array(32).fill(9));
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "operator-stream-or-manifest-chain-binding-mismatch");
+});
+
+test("rejects skipped or replayed stream sequence ranges", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.sequenceStart = 41;
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "operator-stream-or-manifest-chain-binding-mismatch");
+});
+
+test("rejects a rooted-slot parent hash discontinuity even with a valid operator signature", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.rootedChain[1].parentBlockhash = anchorHash;
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "rooted-slot-parent-chain-discontinuity");
+});
+
+test("rejects a target transaction not present in the rooted chain", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.rootedChain[0].blockhash = tipHash;
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "rooted-slot-parent-chain-discontinuity");
+});
+
+test("rejects capture coverage gaps", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.coverage.gaps = [41];
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "invalid-transaction-coverage-or-trust-anchor");
+});
+
+test("rejects an unexpected previous manifest digest", () => {
+  const { manifest, trust } = fixture();
+  trust.expectedPreviousManifestSha256 = "d".repeat(64);
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "operator-stream-or-manifest-chain-binding-mismatch");
+});
