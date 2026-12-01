@@ -4263,7 +4263,7 @@ test("settlement proof rejects native balance arrays that omit ALT-loaded keys",
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 135 }] }
       : {
           slot: 135,
           transaction: { signatures: [signature], message: {
@@ -4301,7 +4301,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 132 }] }
       : {
           slot: 132,
           transaction: { signatures: [signature], message: {
@@ -4337,7 +4337,7 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 131 }] }
       : {
           slot: 131,
           transaction: { signatures: [signature], message: {
@@ -4391,7 +4391,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 133 }] }
       : {
           slot: 133,
           transaction: { signatures: [signature], message: {
@@ -4445,7 +4445,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
     const fetchImpl = async (_url, options) => {
       const { method } = JSON.parse(options.body);
       const result = method === "getSignatureStatuses"
-        ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+        ? { value: [{ err: null, confirmationStatus: "finalized", slot: 134 }] }
         : {
             slot: 134,
             transaction: { signatures: [signature], message: {
@@ -4502,7 +4502,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
     const fetchImpl = async (_url, options) => {
       const { method } = JSON.parse(options.body);
       const result = method === "getSignatureStatuses"
-        ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+        ? { value: [{ err: null, confirmationStatus: "finalized", slot: 136 }] }
         : {
             slot: 136,
             transaction: { signatures: [signature], message: {
@@ -4545,7 +4545,7 @@ test("settlement proof rejects a transaction where the bot wallet is not the fee
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 125 }] }
       : {
           slot: 125,
           transaction: {
@@ -4584,7 +4584,7 @@ test("settlement proof requires the requested signature to be the bot fee-payer 
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 127 }] }
       : {
           slot: 127,
           transaction: {
@@ -4617,7 +4617,7 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 124 }] }
       : {
           slot: 124,
           transaction: { signatures: [signature], message: {
@@ -4682,7 +4682,7 @@ test("settlement proof fails closed when finalized CPI inner instructions are un
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 126 }] }
       : {
           slot: 126,
           transaction: { signatures: [signature], message: {
@@ -4708,7 +4708,7 @@ test("settlement proof rejects unknown Jupiter outer instruction discriminators"
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 129 }] }
       : {
           slot: 129,
           transaction: { signatures: [signature], message: {
@@ -4737,7 +4737,7 @@ test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", as
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 128 }] }
       : {
           slot: 128,
           transaction: { signatures: [signature], message: {
@@ -4766,7 +4766,7 @@ test("settlement proof rejects finalized Jupiter route amounts that differ from 
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 130 }] }
       : {
           slot: 130,
           transaction: { signatures: [signature], message: {
@@ -4795,7 +4795,7 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
   const fetchImpl = async (_url, options) => {
     const { method } = JSON.parse(options.body);
     const result = method === "getSignatureStatuses"
-      ? { value: [{ err: null, confirmationStatus: "finalized" }] }
+      ? { value: [{ err: null, confirmationStatus: "finalized", slot: 127 }] }
       : {
           slot: 127,
           transaction: { signatures: [signature], message: {
