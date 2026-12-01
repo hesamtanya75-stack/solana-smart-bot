@@ -107,7 +107,7 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   const stakeAccount = publicKey(171);
   const destination = publicKey(172);
   const clockSysvar = "SysvarC1ock11111111111111111111111111111111";
-  const stakeHistorySysvar = "StakeHistory11111111111111111111111111111111";
+  const stakeHistorySysvar = "SysvarStakeHistory1111111111111111111111111";
   const withdrawAuthority = publicKey(173);
   const lockupAuthority = publicKey(174);
   const programId = "Stake11111111111111111111111111111111111111";
