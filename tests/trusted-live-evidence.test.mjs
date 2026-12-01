@@ -5640,11 +5640,11 @@ function nativeCostFixture(overrides = {}) {
   const wrappedSolSource = publicKey(163);
   const wrappedSolDestination = publicKey(164);
   const wrappedSolMint = "So11111111111111111111111111111111111111112";
-  const tipRecipient = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-  const rentAccount = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-  const closedRentAccount = "11111111111111111111111111111111";
-  const otherRecipient = "SysvarRent111111111111111111111111111111111";
-  const unrelatedSource = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  const tipRecipient = publicKey(165);
+  const rentAccount = publicKey(166);
+  const closedRentAccount = publicKey(167);
+  const otherRecipient = publicKey(168);
+  const unrelatedSource = publicKey(169);
   const movements = [
     { evidenceId: "swap-principal-1", kind: "swap-principal", sourcePubkey: wrappedSolSource,
       destinationPubkey: wrappedSolDestination, amountLamports: "1000000", verified: true },
@@ -5726,7 +5726,7 @@ test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offse
     movements: fixture.movements.filter(row => row.kind !== "unrelated-inflow"),
     nativeBalanceDeltas: fixture.nativeBalanceDeltas.map(row => row.pubkey === BOT_WALLET
       ? { ...row, deltaLamports: "-1547280" }
-      : row.pubkey === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+      : row.pubkey === publicKey(169)
         ? { ...row, deltaLamports: "0" } : row)
   };
   const result = reconcileNativeCosts(withNoInflow);
@@ -5789,13 +5789,13 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
   const wrongOwner = nativeCostFixture();
   wrongOwner.principalEvidence = {
     ...wrongOwner.principalEvidence,
-    ownerPubkey: publicKey(165)
+    ownerPubkey: publicKey(170)
   };
   assert.throws(() => reconcileNativeCosts(wrongOwner), /does not bind the reserved input/);
   const wrongDestination = nativeCostFixture();
   wrongDestination.principalEvidence = {
     ...wrongDestination.principalEvidence,
-    destinationTokenAccountPubkey: publicKey(166)
+    destinationTokenAccountPubkey: publicKey(171)
   };
   assert.throws(() => reconcileNativeCosts(wrongDestination), /principal must reconcile exactly once/);
   const missingEvidence = nativeCostFixture();
