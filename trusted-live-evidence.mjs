@@ -2571,6 +2571,52 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
 }
 
 
+/**
+ * Associates each observed CloseAccount destination with its finalized native
+ * balance movement. A positive delta is only a candidate observation: other
+ * instructions and transfers can affect the same destination, so no rent
+ * refund amount or refund verification is inferred here.
+ */
+export function compareObservedTokenCloseDestinationsToBalanceDeltas(observations, nativeBalanceDeltas) {
+  if (!Array.isArray(observations) || !Array.isArray(nativeBalanceDeltas)) {
+    throw new Error("Token close destination comparison inputs must be arrays");
+  }
+  const balances = new Map();
+  const indexes = new Set();
+  for (const row of nativeBalanceDeltas) {
+    if (!row || typeof row !== "object" ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        indexes.has(row.accountIndex) || !isCanonicalPublicKey(row.pubkey) ||
+        typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        balances.has(row.pubkey)) {
+      throw new Error("Token close destination balance inventory is malformed or duplicated");
+    }
+    indexes.add(row.accountIndex);
+    balances.set(row.pubkey, row);
+  }
+  return Object.freeze(observations.map(observation => {
+    if (!observation || typeof observation !== "object" ||
+        (observation.lamportDestinationPubkey !== null &&
+          !isCanonicalPublicKey(observation.lamportDestinationPubkey))) {
+      throw new Error("Token close destination observation is malformed");
+    }
+    const balance = observation.lamportDestinationPubkey === null
+      ? null
+      : balances.get(observation.lamportDestinationPubkey) ?? null;
+    return Object.freeze({
+      scope: observation.scope,
+      outerInstructionIndex: observation.outerInstructionIndex,
+      lamportDestinationPubkey: observation.lamportDestinationPubkey,
+      destinationBalanceDeltaLamports: balance?.deltaLamports ?? null,
+      destinationBalanceDeltaObserved: balance !== null,
+      rentRefundLamports: null,
+      rentRefundMatchedToBalanceDelta: false,
+      rentRefundVerified: false
+    });
+  }));
+}
+
+
 function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement, transactionVersion) {
   const topLevel = message?.instructions;
   const groups = meta?.innerInstructions;
