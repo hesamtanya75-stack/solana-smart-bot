@@ -90,6 +90,8 @@ main>#demoPanel{grid-column:1/-1;min-width:0;min-height:0;padding:12px!important
 #demoPanel .project-ci-list{display:grid;gap:5px;margin-top:8px}
 #demoPanel .project-ci-row{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid #293d64;border-radius:8px;background:#081329;font-size:10px}
 #demoPanel .project-ci-row a{color:#9cefe2;text-decoration:underline}
+#demoPanel .project-ci-row .gate-detail{display:block;color:#b9c9e8;font-size:9px;line-height:1.4;margin-top:3px}
+#demoPanel .project-ci-row .gate-state{font-weight:700;white-space:nowrap}
 #demoPanel .project-status-note{margin-top:8px;color:#ffd166;font-size:10px;line-height:1.5}
 
 #demoPanel .demo-metric{padding:8px;border:1px solid #2d3b68;border-radius:9px;background:#0b1930}
@@ -1039,7 +1041,9 @@ demoPanel.innerHTML = `
     <div id="projectStatusSummary" class="project-status-meta">دوای چوونەژوورەوە، دۆخی GitHub لێرە پیشان دەدرێت.</div>
     <div id="projectStatusMeta" class="project-status-meta"></div>
     <div id="projectCiList" class="project-ci-list"></div>
-    <div class="project-status-note">تەنها دۆخی GitHub ـە بۆ SHA ـی سەرەوە. سەرکەوتنی Build بە مانای ئامادەبوونی Live Trading نییە. هیچ Merge، Deploy یان Mainnet لەم بەشەدا ناکرێت.</div>
+    <div class="project-status-head"><h3>🛡️ ئامادەبوونی ئاسایش</h3><span id="projectReadinessSummary" class="project-status-meta">پشتڕاستکردنەوە چاوەڕێ دەکات</span></div>
+    <div id="projectSafetyGates" class="project-ci-list"></div>
+    <div class="project-status-note">CI تەنها بۆ SHA ـی دیاریکراوە. گەیتە ئاسایشییەکان fail-closed ـن؛ سەرکەوتنی Build بە مانای ئامادەبوونی Live Trading نییە. هیچ Merge، Deploy، Signing، Submission یان Mainnet لەم داشبۆردەدا ناکرێت.</div>
   </section>
   <div class="demo-metrics">
     <div class="demo-metric"><span>باڵانسی خەیاڵی</span><b id="demoBalance">$100.00</b></div>
@@ -1700,7 +1704,18 @@ async function loadProjectStatus() {
       (data.pullRequest.merged ? " · Merge کراوە" : " · Merge نەکراوە");
     if (meta) meta.textContent = "Branch: " + data.head.branch + "\nSHA: " + data.head.sha +
       "\nسەرچاوە: GitHub API · " + new Date(data.checkedAt).toLocaleString();
-    const runs = Array.isArray(data.workflows) ? data.workflows : [];
+    const ciSummary = data.ciSummary || {};
+    const required = Array.isArray(data.requiredWorkflows) ? data.requiredWorkflows : [];
+    if (summary) {
+      const ciText = ciSummary.allRequiredPassed === true
+        ? "هەموو CI ـی پێویست سەرکەوتووە"
+        : "CI تەواو نییە · سەرکەوتوو: " + (ciSummary.passed || 0) +
+          " · شکستخواردوو: " + (ciSummary.failed || 0) +
+          " · چاوەڕوان: " + (ciSummary.pending || 0) +
+          " · نییە: " + (ciSummary.missing || 0);
+      summary.textContent += "\\n" + ciText;
+    }
+    const runs = required.length ? required : (Array.isArray(data.workflows) ? data.workflows : []);
     if (!runs.length && list) {
       const empty = document.createElement("div");
       empty.className = "project-ci-row";
@@ -1727,6 +1742,38 @@ async function loadProjectStatus() {
       }
       list.appendChild(row);
     }
+    const gatesBox = document.getElementById("projectSafetyGates");
+    const readinessSummary = document.getElementById("projectReadinessSummary");
+    const gates = Array.isArray(data.safetyGates) ? data.safetyGates : [];
+    if (gatesBox) {
+      gatesBox.replaceChildren();
+      const stateLabels = {
+        "not-integrated": "بەستراو نییە",
+        blocked: "بلۆک کراوە",
+        unapproved: "پەسەند نەکراوە",
+        unverified: "پشتڕاست نەکراوە",
+        incomplete: "ناتەواوە",
+        disabled: "ناچالاکە"
+      };
+      for (const gate of gates) {
+        const row = document.createElement("div");
+        row.className = "project-ci-row";
+        const description = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = gate.label || gate.key || "Safety gate";
+        const detail = document.createElement("span");
+        detail.className = "gate-detail";
+        detail.textContent = gate.detail || "";
+        description.append(name, detail);
+        const state = document.createElement("span");
+        state.className = "gate-state bad";
+        state.textContent = stateLabels[gate.status] || "نەپشتڕاستکراو";
+        row.append(description, state);
+        gatesBox.appendChild(row);
+      }
+    }
+    if (readinessSummary) readinessSummary.textContent =
+      gates.length + " گەیتی ئاسایش · هیچکام بە تەنها مۆڵەتی Live Trading نادات";
   } catch (error) {
     if (summary) summary.textContent = String(error?.message || "هەڵە لە هێنانی دۆخی GitHub");
     if (meta) meta.textContent = "ئەم دۆخە پشتڕاست نەکراوەتەوە؛ تکایە دووبارە نوێی بکەرەوە.";
