@@ -2463,11 +2463,12 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
 }
 
 /**
- * Produces an observation-only inventory of recognized System Program and
- * Stake Program native SOL movements, including transfers, nonce withdrawals,
- * stake splits, stake withdrawals, and stake merges. It deliberately does not claim
- * completeness: other instructions, program-specific CPI behavior, account
- * ownership, stake/nonce state, and transfer authority need independent proof.
+ * Produces an observation-only inventory of recognized System, Vote, and
+ * Stake Program native SOL movements, including transfers, nonce and vote
+ * withdrawals, stake splits, stake withdrawals, merges, and stake moves.
+ * It deliberately does not claim completeness: other instructions,
+ * program-specific CPI behavior, account ownership/state, and authority
+ * need independent proof.
  */
 export function collectObservedNativeTransferEvidence(outerInstructions, innerInstructions) {
   if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
@@ -3878,7 +3879,7 @@ export async function verifyFinalizedJupiterSettlement({
       ),
     tokenCloseDestinationBalanceComparisonScope:
       "close-account-destination-native-balance-movement-observation-only-not-rent-refund-proof",
-    nativeTransferBalanceComparisonScope: "recognized-system-and-stake-native-movements-versus-finalized-account-delta-residuals-only",
+    nativeTransferBalanceComparisonScope: "recognized-system-vote-and-stake-native-movements-versus-finalized-account-delta-residuals-only",
     nativeTransferBalanceComparisonComplete: false,
     nativeCostReconciliationComplete: false,
     allInCostsVerified: false,
