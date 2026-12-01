@@ -3320,6 +3320,10 @@ export async function verifyFinalizedJupiterSettlement({
   const nativeTransferBalanceComparison = compareObservedNativeTransfersToBalanceDeltas(
     cpiTrace.nativeTransferObservations, nativeBalanceDeltas
   );
+  const nativeAccountCreationFundingComparisons =
+    compareObservedNativeAccountCreationFundingToBalanceDeltas(
+      cpiTrace.nativeAccountCreationObservations, nativeBalanceDeltas
+    );
 
   return Object.freeze({
     verified: true,
@@ -3357,6 +3361,9 @@ export async function verifyFinalizedJupiterSettlement({
     nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
     nativeBalanceDeltas,
     nativeTransferBalanceComparison,
+    nativeAccountCreationFundingComparisons,
+    nativeAccountCreationFundingComparisonScope:
+      "observed-system-create-account-funding-versus-created-account-native-balance-delta-residual-only-not-rent-proof",
     seededNativeAddressVerifications,
     seededNativeAddressVerificationScope: "create-and-transfer-with-seed-address-derived-from-base-seed-owner",
     seededNativeAddressVerificationCount: seededNativeAddressVerifications.length,
