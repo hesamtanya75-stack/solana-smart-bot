@@ -1168,3 +1168,18 @@ Compared the published `spl-token-confidential-transfer-proof-extraction 0.6.1` 
 Primary source: https://docs.rs/spl-token-confidential-transfer-proof-extraction/0.6.1/src/spl_token_confidential_transfer_proof_extraction/instruction.rs.html
 
 Impact remains unproven. The full processor A != B PoC described above is still required before assigning exploitability or adding a security regression test.
+
+
+
+### Exact-head CI trigger discrepancy — 2026-12-01
+
+Rechecked the workflow definitions against the current PR head `356c816f184d51f85c260ded07c536a5458ac92c` and the exact changed path:
+
+- `.github/workflows/test.yml` declares an unfiltered `pull_request` trigger.
+- `.github/workflows/devnet-preflight.yml` also declares an unfiltered `pull_request` trigger. Its pull-request path runs Node/runtime tests and the read-only Devnet identity/RPC preflight; the faucet-funded signing/transfer job is excluded unless an explicit `workflow_dispatch` opt-in is supplied.
+- `.github/workflows/cloudflare-worker-validation.yml` has a path filter that explicitly includes `SECURITY_REVIEW.md`. The current head changes that file, so this path also matches the Worker build-only workflow.
+- Despite all three trigger conditions matching, the exact-head PR-workflow-runs query returns zero runs. The combined commit status contains only the separate failed Deno Deploy integration context; it is not a substitute for any of the three GitHub Actions workflows.
+
+This is an unresolved Actions event/visibility/connector-query discrepancy, not evidence that tests passed or failed. The available connected GitHub actions in this session do not expose a safe workflow-dispatch operation, so no manual dispatch was attempted. Do not dispatch the funded Devnet lifecycle or alter workflow triggers merely to manufacture a green status. Recheck the new head after this review note; if runs remain absent, inspect repository Actions settings/event delivery and the GitHub Actions UI with repository-owner access.
+
+No workflow, runtime, deployment, binding, secret, or state configuration was changed. No test execution is claimed. Keep PR #109 Open and Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
