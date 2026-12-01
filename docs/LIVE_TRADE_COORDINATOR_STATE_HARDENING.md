@@ -17,6 +17,13 @@ This change hardens the isolated `LiveTradeCoordinator` state boundary. It does 
 - Prototype-sensitive names such as `__proto__`, `constructor`, `toString`, and related object-prototype names are rejected before they can be used as ledger keys.
 - Corrupt ledger state is rejected rather than being enumerated through getters or silently counted incorrectly.
 
+## Settlement confirmation boundary
+
+- Confirmation requests require a base58-shaped transaction signature and a canonical positive u64 output amount before the settlement verifier is called.
+- The reservation's immutable intent and all-in cost fields are snapshotted before external proof verification and compared again inside the final storage transaction. A changed reservation cannot be settled by proof fetched for its earlier contents.
+- Finalized proof and cost objects must be plain data records; accessor-backed values are rejected before field reads.
+- Seeded-address verification evidence must be a dense ordinary array with every item verified, and its completeness, count, failure, and aggregate-match fields must agree. Sparse arrays and contradictory summaries fail closed.
+
 ## Kill-switch audit
 
 - Audit history must be a dense ordinary array within the configured history bound.
@@ -25,7 +32,7 @@ This change hardens the isolated `LiveTradeCoordinator` state boundary. It does 
 
 ## Regression coverage
 
-The live-trade coordinator test file contains 55 cases. New cases cover prototype-sensitive idempotency keys, accessor-backed persisted ledger records, and malformed kill-switch audit history.
+The live-trade coordinator test file contains 58 cases. New cases cover prototype-sensitive idempotency keys, accessor-backed persisted ledger records, malformed kill-switch audit history, settlement request validation, reservation mutation during proof verification, and inconsistent seeded-address proof summaries.
 
 ## Safety and validation status
 
