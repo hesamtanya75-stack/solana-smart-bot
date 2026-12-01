@@ -1153,3 +1153,18 @@ A further review of the pinned 0.2.1 helper's instruction-construction path narr
 - A local `git ls-remote` attempt for the exact upstream Token-2022 source revision failed because this execution environment could not resolve `github.com`. No Rust workspace, `solana-program-test`, or local validator execution was available in this session.
 - Therefore no PoC was built or run, no A/B runtime outcome is claimed, and no regression test is claimed as passing. Do not create a placeholder test that asserts only the helper's account-iterator behavior and label it a Token-2022 exploit reproduction.
 - The next executable step requires a local Rust toolchain and the exact Token-2022 revision `efd0c957fefbd79882d77df5fb2dac88c001249c`, with the pinned proof-extraction crate 0.2.1 and matching ZK proof program. Keep all confidential-transfer semantic and live approval flags false until the full processor test resolves the impact.
+
+
+
+### Published 0.6.1 API comparison — confirmed from crate source
+
+Compared the published `spl-token-confidential-transfer-proof-extraction 0.6.1` source at docs.rs with the pinned 0.2.1 source:
+
+- In 0.2.1, `ProofData::RecordAccount(&Pubkey, u32)` exists. `process_proof_location()` adds the record account to the Token-2022 instruction and encodes the same address into the proof-program instruction. The decoder later consumes the Token-2022 instruction's next AccountInfo and reads proof-context bytes at the encoded offset; it does not compare that AccountInfo key with the proof instruction's record-account meta.
+- In 0.6.1, `ProofData` / `RecordAccount` is absent from this API. `ProofLocation::InstructionOffset` carries proof data directly (`&T`), and `decode_proof_instruction_context()` extracts context from the proof instruction data. The proof extraction helper no longer accepts a record-account path for instruction-offset proofs.
+- Thus 0.6.1 removes the specific record-account A/B mismatch surface by removing that record-account proof-data mode from the public builder/decoder API. This is a source/API-level comparison, not proof that every deployed Token-2022 program or every 0.2.1 consumer is vulnerable.
+- The 0.6.1 source does not demonstrate a direct A/B equality check; rather, the relevant record-account A/B pair no longer exists in this flow. Do not describe this as an explicit key-binding check added in 0.6.1.
+
+Primary source: https://docs.rs/spl-token-confidential-transfer-proof-extraction/0.6.1/src/spl_token_confidential_transfer_proof_extraction/instruction.rs.html
+
+Impact remains unproven. The full processor A != B PoC described above is still required before assigning exploitability or adding a security regression test.
