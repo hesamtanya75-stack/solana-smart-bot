@@ -259,7 +259,14 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
   assert.equal(rows[0].associatedTokenAccountPubkey, ata);
   assert.equal(rows[0].tokenProgramId, tokenProgram);
   assert.equal(rows[1].creationOutcome, "idempotent-outcome-unresolved");
-  assert.ok(rows.every(row => row.rentLamports === null && row.rentRefundVerified === false));
+  assert.ok(rows.every(row =>
+    row.funderRoleVerified === false &&
+    row.associatedTokenAccountVerified === false &&
+    row.creationOutcomeVerified === false &&
+    row.rentLamports === null &&
+    row.rentDebitVerified === false &&
+    row.rentRefundVerified === false
+  ));
   assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
     outerInstructionIndex: 3, programId: ataProgram,
     accountPubkeys: [funder, ata, wallet, mint, system, "11111111111111111111111111111111"],
