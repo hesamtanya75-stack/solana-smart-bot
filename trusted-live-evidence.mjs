@@ -1986,7 +1986,7 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
-        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !isU64DecimalString(decoded.lamports, true) ||
         !isU64DecimalString(decoded.spaceBytes, true) ||
         !isCanonicalPublicKey(decoded.newAccountOwnerProgramId) ||
@@ -2036,7 +2036,7 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
     const minimum = isCreate ? 2 : 3;
     const layout = decoded.accountLayout;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
-        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !isU64DecimalString(decoded.lamports, true) ||
         typeof decoded.seed !== "string" || new TextEncoder().encode(decoded.seed).length > 32 ||
         !isCanonicalPublicKey(isCreate ? decoded.basePubkey : decoded.sourceOwnerProgramId) ||
@@ -2095,7 +2095,7 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
     if (item?.decoded?.decoder !== "spl-token-close-account-v1") return;
     const layout = item.decoded.accountLayout;
     if (![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(item.programId) ||
-        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
         layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
         layout.minimumAccountCount !== 3 ||
