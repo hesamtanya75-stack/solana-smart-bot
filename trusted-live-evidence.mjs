@@ -2574,9 +2574,11 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     throw new Error("Associated Token account comparison inputs must be arrays");
   }
   const balances = new Map();
+  const accountIndexes = new Set();
   for (const row of nativeBalanceDeltas) {
     if (!row || typeof row !== "object" ||
         !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        accountIndexes.has(row.accountIndex) ||
         !isCanonicalPublicKey(row.pubkey) ||
         typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
         ((row.preBalanceLamports === undefined) !== (row.postBalanceLamports === undefined)) ||
@@ -2587,6 +2589,7 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
         balances.has(row.pubkey)) {
       throw new Error("Associated Token account balance inventory is malformed or duplicated");
     }
+    accountIndexes.add(row.accountIndex);
     balances.set(row.pubkey, row);
   }
   const systemCreateCalls = nativeAccountCreationObservations.filter(row =>
