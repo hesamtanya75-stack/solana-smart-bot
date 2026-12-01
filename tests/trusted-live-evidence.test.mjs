@@ -927,6 +927,28 @@ test("CloseAccount destination balance movement remains an unverified observatio
   ]);
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
+  const notDrained = compareObservedTokenCloseDestinationsToBalanceDeltas([
+    { scope: "outer", outerInstructionIndex: 6,
+      closedTokenAccountPubkey: missing, lamportDestinationPubkey: destination }
+  ], [
+    { accountIndex: 1, pubkey: missing, preBalanceLamports: "1000",
+      postBalanceLamports: "1", deltaLamports: "-999" },
+    { accountIndex: 2, pubkey: destination, deltaLamports: "890000" }
+  ]);
+  assert.equal(notDrained[0].closedAccountNativeBalanceDrainedToZeroObserved, false);
+  assert.equal(notDrained[0].rentRefundVerified, false);
+  const zeroStartingBalance = compareObservedTokenCloseDestinationsToBalanceDeltas([
+    { scope: "outer", outerInstructionIndex: 7,
+      closedTokenAccountPubkey: missing, lamportDestinationPubkey: destination }
+  ], [
+    { accountIndex: 1, pubkey: missing, preBalanceLamports: "0",
+      postBalanceLamports: "0", deltaLamports: "0" }
+  ]);
+  assert.equal(zeroStartingBalance[0].closedAccountNativeBalanceDrainedToZeroObserved, false);
+  assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([
+    { scope: "outer", outerInstructionIndex: 8,
+      closedTokenAccountPubkey: "not-a-public-key", lamportDestinationPubkey: destination }
+  ], []), /observation is malformed/);
   assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([], [
     { accountIndex: 1, pubkey: destination, deltaLamports: "01" }
   ]), /malformed or duplicated/);
