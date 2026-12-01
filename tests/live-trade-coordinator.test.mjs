@@ -1170,3 +1170,30 @@ test("confirmed reservation rejects same-signature replay with a different outpu
   assert.equal(replay.body.reservation, undefined);
   assert.equal((await coordinator.status()).openPositions, 1);
 });
+
+test("confirmation fails closed when a seeded native address derivation mismatches", async () => {
+  const verifier = async args => finalizedSettlementFixture(args, {
+    seededNativeAddressVerifications: [{
+      verified: false,
+      sourcePubkey: "11111111111111111111111111111111",
+      derivedSourcePubkey: "Vote111111111111111111111111111111111111111"
+    }],
+    seededNativeAddressVerificationCount: 1,
+    seededNativeAddressVerificationAllMatched: false,
+    seededNativeAddressVerificationFailed: true
+  });
+  const { coordinator } = makeCoordinator(undefined, verifier);
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+
+  const result = await post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001",
+    signature: "C".repeat(64),
+    outputAmount: "987654"
+  });
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /settlement proof is incomplete or mismatched/i);
+  const status = await coordinator.status();
+  assert.equal(status.openPositions, 1);
+  assert.equal(status.dailySpendUsdCents, 201);
+});
