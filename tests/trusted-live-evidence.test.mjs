@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -172,6 +172,44 @@ test("Token-2022 TransferCheckedWithFee decoder preserves raw token fee without 
   assert.equal(decodeToken2022TransferCheckedWithFeeInstructionData(encodeBase58(Buffer.from([26, 2, ...data.subarray(2)])), 4), null);
   assert.throws(() => decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 257), /account count is invalid/);
   assert.equal(Object.isFrozen(decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 4)), true);
+});
+
+test("Associated Token Create and CreateIdempotent observations do not claim rent", () => {
+  const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+  const funder = publicKey(101);
+  const ata = publicKey(102);
+  const wallet = publicKey(103);
+  const mint = publicKey(104);
+  const system = "11111111111111111111111111111111";
+  const tokenProgram = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const create = decodeAssociatedTokenAccountCreationInstructionData(encodeBase58(Uint8Array.from([0])), 6);
+  const idempotent = decodeAssociatedTokenAccountCreationInstructionData(encodeBase58(Uint8Array.from([1])), 6);
+  assert.equal(create.instruction, "Create");
+  assert.equal(idempotent.instruction, "CreateIdempotent");
+  assert.equal(idempotent.creationOutcome, "idempotent-outcome-unresolved");
+  assert.equal(decodeAssociatedTokenAccountCreationInstructionData(encodeBase58(Uint8Array.from([2])), 6), null);
+  assert.equal(decodeAssociatedTokenAccountCreationInstructionData(encodeBase58(Uint8Array.from([0, 0])), 6), null);
+  assert.throws(() => decodeAssociatedTokenAccountCreationInstructionData(encodeBase58(Uint8Array.from([0])), 257), /account count is invalid/);
+  const rows = collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 3, programId: ataProgram,
+    accountPubkeys: [funder, ata, wallet, mint, system, tokenProgram],
+    decoded: { ...create, accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true } }
+  }], [{
+    index: 2, outerInstructionIndex: 3,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId: ataProgram, accountPubkeys: [funder, ata, wallet, mint, system, tokenProgram],
+    decoded: { ...idempotent, accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true } }
+  }]);
+  assert.equal(rows[0].funderPubkey, funder);
+  assert.equal(rows[0].associatedTokenAccountPubkey, ata);
+  assert.equal(rows[0].tokenProgramId, tokenProgram);
+  assert.equal(rows[1].creationOutcome, "idempotent-outcome-unresolved");
+  assert.ok(rows.every(row => row.rentLamports === null && row.rentRefundVerified === false));
+  assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 3, programId: ataProgram,
+    accountPubkeys: [funder, ata, wallet, mint, system, "11111111111111111111111111111111"],
+    decoded: create
+  }], []), /unexpected System or Token program/);
 });
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
