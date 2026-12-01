@@ -135,6 +135,14 @@ export class HistoricalCaptureManifestCursor {
     };
   }
 
+  async readCursor(anchors) {
+    const existing = await this.ctx.storage.get("historical_capture_manifest_cursor_v1");
+    if (!validCursorRecord(existing, anchors)) {
+      throw new Error("Historical capture cursor is uninitialized or invalid");
+    }
+    return existing;
+  }
+
   async ensureCursor(anchors) {
     const existing = await this.ctx.storage.get("historical_capture_manifest_cursor_v1");
     if (existing) {
@@ -172,12 +180,12 @@ export class HistoricalCaptureManifestCursor {
   async fetch(request) {
     const method = request.method.toUpperCase();
     const url = new URL(request.url);
-    if (!["/cursor", "/commit"].includes(url.pathname)) {
+    if (!["/cursor", "/initialize", "/commit"].includes(url.pathname)) {
       return json({ error: "Not found" }, 404);
     }
-    if (!["GET", "POST"].includes(method)) {
-      return json({ error: "Method not allowed" }, 405);
-    }
+    const allowedMethod = url.pathname === "/cursor" ? method === "GET" :
+      method === "POST";
+    if (!allowedMethod) return json({ error: "Method not allowed" }, 405);
 
     let anchors;
     try {
@@ -194,10 +202,22 @@ export class HistoricalCaptureManifestCursor {
 
     if (url.pathname === "/cursor" && method === "GET") {
       try {
-        const record = await this.ensureCursor(anchors);
+        const record = await this.readCursor(anchors);
         return json({ ok: true, cursor: cursorView(record) });
       } catch {
-        return json({ error: "Cursor unavailable; fail closed" }, 503);
+        return json({ error: "Cursor unavailable or uninitialized; fail closed" }, 503);
+      }
+    }
+
+    if (url.pathname === "/initialize" && method === "POST") {
+      if (request.body !== null) {
+        return json({ error: "Initialization request must not contain a body" }, 400);
+      }
+      try {
+        const record = await this.ensureCursor(anchors);
+        return json({ ok: true, initialized: true, cursor: cursorView(record) });
+      } catch {
+        return json({ error: "Cursor initialization failed; fail closed" }, 503);
       }
     }
 
