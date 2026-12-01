@@ -3850,6 +3850,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(instructionDecimalsMismatchEvidence[1].balanceDeltaAvailable, false);
   assert.equal(instructionDecimalsMismatchProof.cpiTrace.semanticInstructionVerification, false);
   checkedInstructionDecimalsMismatch = false;
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x80, 0x96, 0x98, 0, 0, 0, 0, 0, 9]));
 
   wrongCheckedMintFixture = true;
   const wrongCheckedMintProof = await verifyFinalizedJupiterSettlement({
