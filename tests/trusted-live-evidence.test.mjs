@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -36,6 +36,26 @@ test("TransferWithSeed source address is verified with the canonical create_with
   await assert.rejects(() => verifyTransferWithSeedSourceAddress({
     sourcePubkey: "not-a-pubkey", basePubkey, seed, sourceOwnerProgramId
   }), /inputs are malformed/);
+});
+
+test("CreateAccountWithSeed new account address is derived from base, seed, and owner program", async () => {
+  const basePubkey = publicKey(151);
+  const newAccountOwnerProgramId = publicKey(152);
+  const seed = "account-seed-02";
+  const expectedAddress = encodeBase58(createHash("sha256").update(Buffer.concat([
+    Buffer.from(decodeBase58(basePubkey)),
+    Buffer.from(seed, "utf8"),
+    Buffer.from(decodeBase58(newAccountOwnerProgramId))
+  ])).digest());
+  const verified = await verifyCreateAccountWithSeedAddress({
+    newAccountPubkey: expectedAddress, basePubkey, seed, newAccountOwnerProgramId
+  });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.derivedNewAccountPubkey, expectedAddress);
+  const mismatch = await verifyCreateAccountWithSeedAddress({
+    newAccountPubkey: publicKey(153), basePubkey, seed, newAccountOwnerProgramId
+  });
+  assert.equal(mismatch.verified, false);
 });
 
 test("seeded System transfer observations bind source and destination before finalized balance comparison", () => {
