@@ -924,3 +924,41 @@ No reproducible exploit or unsafe execution path was established in this pass: t
 6. Keep priority-fee calculation and `nativeCostReconciliationComplete` / `allInCostsVerified` false until finalized transaction metadata and every relevant native debit/credit are reconciled independently.
 
 No application-code change was made: a static allowlist expansion would create false confidence rather than reproduce Agave's runtime classification. No tests were executed or claimed as passing in this audit.
+
+
+## Pinned Agave release source and Core-BPF feature-ID correction — 2026-12-01
+
+This follow-up pins the runtime-source baseline and clarifies the distinction between actual Core-BPF program migrations and the special Vote-program compute-cost migration entry. It supersedes any broad interpretation of the previous section that might treat every `MigratingBuiltin` cost-table entry as an on-chain Core-BPF migration.
+
+### Release and source provenance
+
+- Agave stable release used as the audit baseline: `v4.4.2`, release commit `1def29ed73e3b6ab84dae0a0df02658b412ae67a` (published 2026-11-27; GitHub release page marks the release commit verified).
+- The Agave feature-gate tracker page last edited 2026-11-30 lists `v4.4.1` as the current version floor for Testnet, Devnet, and Mainnet Beta. This is a cluster minimum, not proof that every validator is running that exact build.
+- The relevant source blobs are byte-identical between tags `v4.4.1` and `v4.4.2` for the files below; the workspace version in `Cargo.toml` changes to `4.4.2`.
+- Exact pinned source links:
+  - `compute-budget-instruction/src/compute_budget_instruction_details.rs`: https://github.com/anza-xyz/agave/blob/1def29ed73e3b6ab84dae0a0df02658b412ae67a/compute-budget-instruction/src/compute_budget_instruction_details.rs (blob `54c1f18e87d039c126aeeb91f747101e8ee1a708`)
+  - `compute-budget-instruction/src/builtin_programs_filter.rs`: https://github.com/anza-xyz/agave/blob/1def29ed73e3b6ab84dae0a0df02658b412ae67a/compute-budget-instruction/src/builtin_programs_filter.rs (blob `5bb7e9bb5ed425b6bb222bfaf00b3085b7cd8a12`)
+  - `builtins-default-costs/src/lib.rs`: https://github.com/anza-xyz/agave/blob/1def29ed73e3b6ab84dae0a0df02658b412ae67a/builtins-default-costs/src/lib.rs (blob `f44cb2121f8fa406e3a7b98d27731f3be855c1a6`)
+  - `feature-set/src/lib.rs`: https://github.com/anza-xyz/agave/blob/1def29ed73e3b6ab84dae0a0df02658b412ae67a/feature-set/src/lib.rs (blob `9ac6eb1395eb47929c61503251ff31f1d3d7296b`)
+  - `builtins/src/lib.rs`: https://github.com/anza-xyz/agave/blob/1def29ed73e3b6ab84dae0a0df02658b412ae67a/builtins/src/lib.rs (blob `67605d116d023543a65b13c23e94229c0a312ce1`)
+  - `compute-budget/src/compute_budget_limits.rs`: https://github.com/anza-xyz/agave/blob/1def29ed73e3b6ab84dae0a0df02658b412ae67a/compute-budget/src/compute_budget_limits.rs (blob `c689afb3c1e777e8eb3f2f27b4b3222e6f772eb8`)
+
+### Exact pinned behavior and correction
+
+- In this release, `MIGRATING_BUILTINS_COSTS` has one entry: Vote Program. The source comment explicitly says Vote is **not** migrating to on-chain BPF; its entry uses `bls_pubkey_management_in_vote_account` so SIMD-0387 can remove Vote from builtin-program cost modeling. The corresponding feature ID is `AnAP9zPV4KL7czAPQbFhpDKV2tx7g4UGNbK9wvXwjaRo`. Therefore, the `MigratingBuiltin` enum label in the cost classifier must not be interpreted as proof of an actual Core-BPF migration for Vote.
+- The pinned `MIGRATING_BUILTINS_COSTS` table is consensus-sensitive. The source warns that changing this map can cause consensus failure. Never reproduce it as an independently maintained hand-written allowlist or mutate it in this project.
+- The pinned `NON_MIGRATING_BUILTINS_COSTS` contains System, Compute Budget, three BPF loaders, Loader V4, secp256k1 precompile, and ed25519 precompile. Other IDs are not builtin entries in this cost table. In particular, SPL Token, Token-2022, Associated Token, Jupiter V6, and ordinary DEX programs must not be labelled Agave builtins merely because the bot has a static "known core" list.
+- The separate `builtins/src/lib.rs` runtime catalogue registers System, Vote, the loader programs, Compute Budget, ZK Token Proof, and ZK ElGamal Proof. It is a different source surface from the builtin-cost table; neither list should be substituted for the other.
+- The FeatureSet source declares actual Core-BPF migration feature IDs for Feature Gate (`4eohviozzEeivk1y9UbrnekbAFMDQyJz5JjA9Y6gyvky`), Config (`2Fr57nzzkLYXW695UdDxDeR5fhnZWSttZeZYemrnpGFV`), Address Lookup Table (`C97eKZygrkU4JxJsZdjgbUY7iQR7rKTr4NyDWo2E5pRm`), and Stake (`6M4oQ6eXneVhtLoiAr4yRYQY43eVLjrKbiDZDJc892yk`). These are actual migration feature gates, distinct from the Vote cost-model feature above.
+- In the pinned Compute Budget implementation, default CU calculation runs only when no SetComputeUnitLimit was supplied. It computes 3,000 CU per non-migrating builtin and per migrating-builtin instruction whose migration/cost-eviction feature is inactive; it computes 200,000 CU per non-builtin and per migrating-builtin instruction whose feature is active; then caps the total at 1,400,000 CU. An explicit SetComputeUnitLimit is used instead, capped at 1,400,000. Duplicate Compute Budget instruction variants are rejected; malformed/unsupported variants are rejected. This is runtime behavior, not something inferable solely from Jupiter's build envelope.
+- `FeatureSet::is_active` consults the active feature map. The default FeatureSet in this source has all features disabled. A program ID or a static route inventory cannot tell us which feature set was active for a particular bank/slot.
+
+### Required evidence before any project-side calculation
+
+1. Identify the actual validator/runtime release and commit for the target cluster and relevant slot; do not assume the current version floor equals every node's running build.
+2. Obtain a trusted, slot-consistent feature activation snapshot for the runtime's active FeatureSet, including the activation slot for each relevant feature. If that cannot be independently established, leave the runtime classification unavailable.
+3. Use the pinned Agave source algorithm and its exact source tables only as a version-specific reference. Do not create a consensus-sensitive clone as a project-side authority.
+4. Add tests for the Vote cost-model feature both inactive and active; the actual Core-BPF migration feature gates listed above; ordinary application/DEX IDs; explicit CU limit precedence; duplicate/invalid Compute Budget instructions; and the 1,400,000 CU cap.
+5. Keep effective CU, priority fee, native-cost reconciliation, and all-in-cost verification unapproved until finalized transaction metadata and all native debits/credits are independently reconciled.
+
+No application-code changes or runtime classifier were added. No validator identity, live FeatureSet, or cluster activation status was queried or inferred. No tests were executed or claimed as passing.
