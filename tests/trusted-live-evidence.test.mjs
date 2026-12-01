@@ -4072,6 +4072,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     inputAmount: "10000000",
     outputAmount: "12345"
   }, fetchImpl), /missing required invocation stack height metadata/);
+  omitInnerStackHeights = false;
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
   // Expose the RPC-reported total transaction fee and signed fee-payer delta.
