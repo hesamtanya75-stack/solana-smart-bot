@@ -1603,6 +1603,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   ];
   let includeTopLevelComputeBudget = false;
   let finalizedTransactionVersion = 0;
+  let finalizedTransactionConfigOverride = null;
+  let omitFinalizedTransactionConfig = false;
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let innerProgramAccountIndexes = [2, 2];
@@ -1645,6 +1647,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               accountKeys: additionalRequiredSigner
                 ? [BOT_WALLET, secondSigner, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]
                 : [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+              ...(finalizedTransactionVersion === 1 && !omitFinalizedTransactionConfig
+                ? { transactionConfig: finalizedTransactionConfigOverride ?? {
+                    priorityFee: 2500, computeUnitLimit: 20000,
+                    loadedAccountsDataSizeLimit: 4 * 1024 * 1024, heapSize: null
+                  } }
+                : {}),
               ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 } }),
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -1788,6 +1796,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(computeBudgetTransactionProof.priorityFeeLamports, null);
   assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false);
   finalizedTransactionVersion = 1;
+  feeOverride = 7500;
   const versionOneComputeBudgetProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
@@ -1797,9 +1806,36 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.cpiTrace.computeBudgetObservations.every(row =>
     row.scope === "outer" && !row.effectiveTransactionConfigCandidate), true,
     "v1 Compute Budget instructions are no-op observations, not effective settings");
-  assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, false);
-  assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, null,
-    "v1 direct priority fee config is not extracted from finalized RPC evidence yet");
+  assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
+  assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
+  assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
+  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
+    "precompile signature fees are not fully reconciled");
+  omitFinalizedTransactionConfig = true;
+  const missingV1ConfigProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(missingV1ConfigProof.computeBudgetConfigurationVerified, false);
+  assert.equal(missingV1ConfigProof.priorityFeeLamports, null);
+  assert.equal(missingV1ConfigProof.priorityFeeVerified, false,
+    "missing v1 transactionConfig must fail closed");
+  omitFinalizedTransactionConfig = false;
+  finalizedTransactionConfigOverride = {
+    priorityFee: "2500", computeUnitLimit: 20000,
+    loadedAccountsDataSizeLimit: 4 * 1024 * 1024, heapSize: null
+  };
+  feeOverride = 7499;
+  const underfundedFeeProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(underfundedFeeProof.computeBudgetConfigurationVerified, true);
+  assert.equal(underfundedFeeProof.priorityFeeLamports, "2500");
+  assert.equal(underfundedFeeProof.priorityFeeVerified, false,
+    "total fee below priority fee plus minimum base fee must not verify");
+  finalizedTransactionConfigOverride = null;
+  feeOverride = null;
   finalizedTransactionVersion = 0;
   includeTopLevelComputeBudget = false;
   assert.equal(proof.cpiTrace.innerInstructions.length, 2);
