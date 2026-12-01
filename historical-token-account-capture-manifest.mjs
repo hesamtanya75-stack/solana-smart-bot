@@ -257,34 +257,36 @@ function authenticateHistoricalTokenAccountCaptureManifestUnchecked(manifest, tr
  * Proxy get trap or accessor is used to obtain a value after its descriptor
  * has been inspected. Reflection traps can still throw, so callers fail closed.
  */
+class ManifestInputShapeError extends Error {}
+
 function snapshotManifestInput(value, limits = { nodes: 0 }) {
   const maxNodes = 20000;
   const maxDepth = 12;
   function visit(input, depth) {
     limits.nodes += 1;
-    if (limits.nodes > maxNodes || depth > maxDepth) throw new Error("manifest input exceeds snapshot limits");
+    if (limits.nodes > maxNodes || depth > maxDepth) throw new ManifestInputShapeError("manifest input exceeds snapshot limits");
     if (input === null || typeof input === "string" ||
         typeof input === "boolean" || typeof input === "number") return input;
-    if (typeof input !== "object") throw new Error("manifest input contains unsupported values");
+    if (typeof input !== "object") throw new ManifestInputShapeError("manifest input contains unsupported values");
     if (Array.isArray(input)) {
       if (Object.getPrototypeOf(input) !== Array.prototype) {
-        throw new Error("manifest input array is invalid");
+        throw new ManifestInputShapeError("manifest input array is invalid");
       }
       const lengthDescriptor = Object.getOwnPropertyDescriptor(input, "length");
       const length = lengthDescriptor?.value;
       if (!lengthDescriptor || !("value" in lengthDescriptor) ||
           !Number.isSafeInteger(length) || length < 0 || length > 4096) {
-        throw new Error("manifest input array length is invalid");
+        throw new ManifestInputShapeError("manifest input array length is invalid");
       }
       const keys = Reflect.ownKeys(input);
       if (keys.length !== length + 1 || !keys.includes("length")) {
-        throw new Error("manifest input array is sparse or decorated");
+        throw new ManifestInputShapeError("manifest input array is sparse or decorated");
       }
       const copy = [];
       for (let index = 0; index < length; index++) {
         const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
         if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
-          throw new Error("manifest input array contains an accessor or hole");
+          throw new ManifestInputShapeError("manifest input array contains an accessor or hole");
         }
         copy.push(visit(descriptor.value, depth + 1));
       }
@@ -292,17 +294,17 @@ function snapshotManifestInput(value, limits = { nodes: 0 }) {
     }
     const prototype = Object.getPrototypeOf(input);
     if (prototype !== Object.prototype && prototype !== null) {
-      throw new Error("manifest input record is not plain");
+      throw new ManifestInputShapeError("manifest input record is not plain");
     }
     const keys = Reflect.ownKeys(input);
     if (keys.length > 64 || keys.some(key => typeof key !== "string")) {
-      throw new Error("manifest input record has unsupported keys");
+      throw new ManifestInputShapeError("manifest input record has unsupported keys");
     }
     const copy = Object.create(null);
     for (const key of keys) {
       const descriptor = Object.getOwnPropertyDescriptor(input, key);
       if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
-        throw new Error("manifest input record contains an accessor or hidden field");
+        throw new ManifestInputShapeError("manifest input record contains an accessor or hidden field");
       }
       copy[key] = visit(descriptor.value, depth + 1);
     }
@@ -321,7 +323,9 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
     const safeManifest = snapshotManifestInput(manifest);
     const safeTrust = snapshotManifestInput(trust);
     return authenticateHistoricalTokenAccountCaptureManifestUnchecked(safeManifest, safeTrust);
-  } catch {
-    return reject("manifest-input-inspection-failed");
+  } catch (error) {
+    return reject(error instanceof ManifestInputShapeError
+      ? "invalid-manifest-shape"
+      : "manifest-input-inspection-failed");
   }
 }
