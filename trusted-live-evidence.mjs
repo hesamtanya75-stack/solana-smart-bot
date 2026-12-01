@@ -2144,26 +2144,32 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
   }
   const observations = [];
   const append = (item, scope) => {
-    if (item?.decoded?.decoder !== "solana-system-transfer-v1") return;
-    const layout = item.decoded.accountLayout;
+    const decoder = item?.decoded?.decoder;
+    const isSeeded = decoder === "solana-system-transfer-with-seed-v1";
+    if (decoder !== "solana-system-transfer-v1" && !isSeeded) return;
+    const decoded = item.decoded;
+    const layout = decoded.accountLayout;
+    const minimum = isSeeded ? 3 : 2;
+    const maxAccounts = isSeeded ? 256 : 2;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
         !Number.isInteger(item.outerInstructionIndex) ||
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
-        !isU64DecimalString(item.decoded.lamports, true) ||
+        !isU64DecimalString(decoded.lamports, true) ||
+        (isSeeded && (typeof decoded.seed !== "string" ||
+          new TextEncoder().encode(decoded.seed).length > 32 ||
+          !isCanonicalPublicKey(decoded.sourceOwnerProgramId))) ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
-        layout.observedAccountCount < 0 || layout.observedAccountCount > 2 ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > maxAccounts ||
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
-        layout.minimumAccountCount !== 2 ||
-        layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
+        layout.minimumAccountCount !== minimum ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Recognized native transfer evidence is malformed or bound to an unexpected program");
     }
-    const completeAccountPair = layout.minimumSatisfied === true &&
-      isCanonicalPublicKey(item.accountPubkeys?.[0]) &&
-      isCanonicalPublicKey(item.accountPubkeys?.[1]);
+    const completeAccountPair = layout.minimumSatisfied === true;
     observations.push(Object.freeze({
       scope,
       outerInstructionIndex: item.outerInstructionIndex,
@@ -2172,9 +2178,16 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         parentProgramId: item.parentProgramId
       } : {}),
       programId: item.programId,
+      ...(isSeeded ? {
+        instruction: "TransferWithSeed",
+        basePubkey: completeAccountPair ? item.accountPubkeys[1] : null,
+        seed: decoded.seed,
+        sourceOwnerProgramId: decoded.sourceOwnerProgramId
+      } : {}),
       sourcePubkey: completeAccountPair ? item.accountPubkeys[0] : null,
-      destinationPubkey: completeAccountPair ? item.accountPubkeys[1] : null,
-      lamports: item.decoded.lamports,
+      destinationPubkey: completeAccountPair
+        ? item.accountPubkeys[isSeeded ? 2 : 1] : null,
+      lamports: decoded.lamports,
       accountLayout: layout
     }));
   };
