@@ -338,9 +338,15 @@ test("concurrent identical commits can advance the cursor only once", async () =
     object.fetch(request("/commit", { method: "POST", body: { manifest } })),
     object.fetch(request("/commit", { method: "POST", body: { manifest } }))
   ]);
-  const statuses = responses.map(response => response.status);
-  assert.equal(statuses.filter(status => status === 200).length, 1);
-  assert.ok(statuses.every(status => status === 200 || status === 409 || status === 422));
+  const results = await Promise.all(responses.map(async response => ({
+    status: response.status,
+    body: await response.json()
+  })));
+  // Both callers may receive success: the second is an idempotent duplicate,
+  // but the persisted cursor must advance exactly once.
+  assert.ok(results.every(result => result.status === 200));
+  assert.equal(results.filter(result => result.body.duplicate === true).length, 1);
+  assert.equal(results.filter(result => result.body.duplicate !== true).length, 1);
   const cursor = await (await object.fetch(request("/cursor"))).json();
   assert.equal(cursor.cursor.nextSequence, 43);
   assert.equal(cursor.cursor.revision, 1);
