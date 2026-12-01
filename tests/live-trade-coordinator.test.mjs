@@ -1471,6 +1471,39 @@ test("fails closed on malformed kill-switch audit history instead of silently re
   assert.equal(storage.values.get("coordinator_state").killSwitchAudit.length, 1);
 });
 
+test("kill-switch deactivation rejects a broken audit chain or a head that disagrees with persisted state", async () => {
+  for (const corruption of ["broken-link", "head-state-mismatch"]) {
+    const { coordinator, storage } = makeCoordinator();
+    await post(coordinator, "/kill-switch", { enabled: false });
+    await post(coordinator, "/kill-switch", { enabled: true });
+
+    const state = await storage.get("coordinator_state");
+    assert.equal(state.killSwitchAudit.length, 2);
+    if (corruption === "broken-link") {
+      // The event is individually well-formed, but no longer continues the prior event.
+      state.killSwitchAudit[1].previousKillSwitch = true;
+    } else {
+      // The audit head is individually valid but does not describe the stored switch state.
+      state.killSwitch = false;
+    }
+    await storage.put("coordinator_state", state);
+
+    const deactivate = await post(coordinator, "/kill-switch", { enabled: false });
+    assert.equal(deactivate.status, 409, corruption);
+    assert.match(deactivate.body.error, /audit is invalid/i, corruption);
+
+    // Emergency activation must remain available even when audit integrity is lost.
+    const activate = await post(coordinator, "/kill-switch", { enabled: true });
+    assert.equal(activate.status, 200, corruption);
+    assert.equal(activate.body.killSwitch, true, corruption);
+    assert.equal(activate.body.auditRecorded, false, corruption);
+
+    const persisted = await storage.get("coordinator_state");
+    assert.equal(persisted.killSwitch, true, corruption);
+    assert.equal(persisted.killSwitchAudit.length, 2, corruption);
+  }
+});
+
 test("confirmation validates transaction signature and output amount before invoking settlement verifier", async () => {
   let verificationCalls = 0;
   const { coordinator } = makeCoordinator(undefined, async args => {
