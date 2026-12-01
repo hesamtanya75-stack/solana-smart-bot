@@ -1946,9 +1946,10 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     }
   }]);
 
-  assert.deepEqual(observed.map(({ instruction, ...row }) => row), [
+  assert.deepEqual(observed, [
     {
       scope: "outer", outerInstructionIndex: 2,
+      instruction: "Transfer",
       programId: "11111111111111111111111111111111",
       sourcePubkey: BOT_WALLET, destinationPubkey: encodeBase58(new Uint8Array(32).fill(61)),
       lamports: "2500",
@@ -1956,12 +1957,14 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     },
     {
       scope: "outer", outerInstructionIndex: 3,
+      instruction: "Transfer",
       programId: "11111111111111111111111111111111",
       sourcePubkey: null, destinationPubkey: null, lamports: "7",
       accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false }
     },
     {
       scope: "cpi", outerInstructionIndex: 0, invocationIndex: 8,
+      instruction: "Transfer",
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       programId: "11111111111111111111111111111111",
       sourcePubkey: encodeBase58(new Uint8Array(32).fill(62)), destinationPubkey: encodeBase58(new Uint8Array(32).fill(63)),
