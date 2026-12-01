@@ -23,6 +23,7 @@ function validCounter(value) {
 }
 
 const MAX_FAILURE_BUCKETS = 1000;
+const MAX_AUTH_GUARD_TOKEN_LENGTH = 256;
 
 function validScope(scope) {
   return typeof scope === "string" && /^[a-zA-Z0-9:_-]{1,160}$/.test(scope);
@@ -433,7 +434,9 @@ export class AuthGuard {
     const authorization = request.headers.get("Authorization") || "";
     const match = /^Bearer ([^\s]+)$/i.exec(authorization);
     const supplied = match ? match[1] : "";
-    if (expected.length < 32 || !constantTimeEqual(supplied, expected)) {
+    if (expected.length < 32 || expected.length > MAX_AUTH_GUARD_TOKEN_LENGTH ||
+        supplied.length < 32 || supplied.length > MAX_AUTH_GUARD_TOKEN_LENGTH ||
+        !constantTimeEqual(supplied, expected)) {
       return json({ error: "Unauthorized" }, 401);
     }
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
