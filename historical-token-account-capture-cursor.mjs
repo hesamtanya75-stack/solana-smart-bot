@@ -56,8 +56,22 @@ async function readBoundedJson(request) {
 }
 
 function validCursorRecord(record, anchors) {
-  return !!record &&
-    record.schema === CURSOR_SCHEMA &&
+  const expectedKeys = [
+    "schema", "streamId", "operatorKeyId", "pinnedOperatorPublicKey",
+    "rootAnchorId", "rootAnchorSlot", "rootAnchorBlockhash",
+    "nextSequence", "previousManifestSha256", "revision"
+  ];
+  if (!record || typeof record !== "object" || Array.isArray(record) ||
+      (Object.getPrototypeOf(record) !== Object.prototype &&
+       Object.getPrototypeOf(record) !== null)) return false;
+  const keys = Reflect.ownKeys(record);
+  if (keys.length !== expectedKeys.length ||
+      !keys.every(key => typeof key === "string" && expectedKeys.includes(key)) ||
+      !expectedKeys.every(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(record, key);
+        return descriptor && "value" in descriptor && descriptor.enumerable;
+      })) return false;
+  return record.schema === CURSOR_SCHEMA &&
     record.streamId === anchors.expectedStreamId &&
     record.operatorKeyId === anchors.operatorKeyId &&
     record.pinnedOperatorPublicKey === anchors.pinnedOperatorPublicKey &&
