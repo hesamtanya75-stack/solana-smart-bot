@@ -362,3 +362,17 @@ test("returns 405 for unsupported methods on known cursor paths", async () => {
   }));
   assert.equal(response.status, 405);
 });
+
+test("fails closed on persisted cursor records with unexpected fields", async () => {
+  const { object, storage } = setup();
+  assert.equal((await object.fetch(request("/cursor"))).status, 200);
+  const persisted = await storage.get("historical_capture_manifest_cursor_v1");
+  persisted.untrustedExtra = "must-not-be-ignored";
+  await storage.values.set("historical_capture_manifest_cursor_v1", persisted);
+
+  const response = await object.fetch(request("/cursor"));
+  assert.equal(response.status, 503);
+  const unchanged = await storage.get("historical_capture_manifest_cursor_v1");
+  assert.equal(unchanged.nextSequence, 40);
+  assert.equal(unchanged.revision, 0);
+});
