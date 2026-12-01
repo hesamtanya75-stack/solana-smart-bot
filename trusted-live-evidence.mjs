@@ -1872,8 +1872,8 @@ export function collectObservedTopLevelInstructionProgramInventory(outerInstruct
   for (const row of observations) counts.set(row.programId, (counts.get(row.programId) ?? 0) + 1);
   return Object.freeze({
     instructionCount: observations.length,
+    // Map insertion order preserves first appearance in the transaction.
     programCounts: Object.freeze([...counts.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
       .map(([programId, count]) => Object.freeze({
         programId,
         count,
