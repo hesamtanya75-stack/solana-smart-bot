@@ -2555,7 +2555,11 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
       // the fixed [account, destination, authority] prefix.
       multisigSignerPubkeys: enoughAccounts ? Object.freeze(item.accountPubkeys.slice(3)) : Object.freeze([]),
       instructionObservedOnly: true,
+      closedAccountRoleVerified: false,
+      refundRecipientRoleVerified: false,
+      closeAuthorityVerified: false,
       accountClosureVerified: false,
+      rentRefundLamports: null,
       rentRefundVerified: false,
       withheldTransferFeeClearanceVerified: false,
       accountLayout: layout
