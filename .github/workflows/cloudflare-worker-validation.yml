@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: 20
 
+      - name: Install Worker build dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false @noble/curves@1.9.7
+
       - name: Verify Wrangler targets the active Worker
         run: |
           node --input-type=module <<'NODE'
