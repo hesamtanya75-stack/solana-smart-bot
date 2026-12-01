@@ -746,6 +746,29 @@ test("coordinator enforces bounded internal and operator token lengths", async (
   assert.equal(shortOperator.status, 401);
 });
 
+test("coordinator rejects oversized configured internal and operator secrets", async () => {
+  const oversizedInternal = new LiveTradeCoordinator({ storage: new MemoryStorage() }, {
+    COORDINATOR_INTERNAL_TOKEN: "i".repeat(257),
+    COORDINATOR_OPERATOR_TOKEN: "test-only-operator-token-32-characters"
+  });
+  const internalResponse = await oversizedInternal.fetch(new Request("https://coordinator/status", {
+    headers: { Authorization: "Bearer " + "i".repeat(257) }
+  }));
+  assert.equal(internalResponse.status, 401);
+
+  const oversizedOperator = new LiveTradeCoordinator({ storage: new MemoryStorage() }, {
+    COORDINATOR_INTERNAL_TOKEN: "test-only-internal-token-32-characters",
+    COORDINATOR_OPERATOR_TOKEN: "o".repeat(257)
+  });
+  const operatorResponse = await oversizedOperator.fetch(new Request("https://coordinator/audit", {
+    headers: {
+      Authorization: "Bearer test-only-internal-token-32-characters",
+      "X-Operator-Token": "o".repeat(257)
+    }
+  }));
+  assert.equal(operatorResponse.status, 401);
+});
+
 test("coordinator rejects requests without the internal bearer credential", async () => {
   const { coordinator } = makeCoordinator();
   const response = await coordinator.fetch(new Request("https://coordinator/status"));
