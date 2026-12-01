@@ -30,9 +30,14 @@ function rejectDuplicateJsonKeys(source) {
   let nodes = 0;
   const maxNodes = 30000;
   const maxDepth = 64;
+  const backslash = String.fromCharCode(92);
 
   function whitespace() {
-    while (index < source.length && /[\\u0009\\u000a\\u000d\\u0020]/.test(source[index])) index++;
+    while (index < source.length) {
+      const code = source.charCodeAt(index);
+      if (code !== 9 && code !== 10 && code !== 13 && code !== 32) break;
+      index++;
+    }
   }
 
   function stringValue() {
@@ -41,10 +46,8 @@ function rejectDuplicateJsonKeys(source) {
     index++;
     while (index < source.length) {
       const character = source[index++];
-      if (character === '"') {
-        return JSON.parse(source.slice(start, index));
-      }
-      if (character === "\\\\") index++;
+      if (character === '"') return JSON.parse(source.slice(start, index));
+      if (character === backslash) index++;
     }
     throw new Error("Unterminated JSON string");
   }
@@ -93,7 +96,13 @@ function rejectDuplicateJsonKeys(source) {
       return;
     }
     const start = index;
-    while (index < source.length && !/[\\u0009\\u000a\\u000d\\u0020,\\]}]/.test(source[index])) index++;
+    while (index < source.length) {
+      const code = source.charCodeAt(index);
+      const current = source[index];
+      if (code === 9 || code === 10 || code === 13 || code === 32 ||
+          current === "," || current === "]" || current === "}") break;
+      index++;
+    }
     if (index === start) throw new Error("JSON value expected");
     // The complete JSON.parse call below validates literals and number grammar.
   }
