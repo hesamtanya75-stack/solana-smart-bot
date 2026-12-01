@@ -2300,7 +2300,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 : [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
-                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : [0, 1])
+                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : (closeAccountCpiFixture ? [0, 1, 2] : [0, 1]))
               }],
               instructions: [
                 ...(includeTopLevelComputeBudget ? computeBudgetInstructionData.map(data => ({ programIdIndex: 4, accounts: [], data })) : []),
@@ -2322,24 +2322,25 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             err: null,
             fee: feeOverride ?? 5000,
             ...(computeUnitsConsumedOverride === null ? {} : { computeUnitsConsumed: computeUnitsConsumedOverride }),
-            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, ...(includeV1Precompile ? [0] : [])] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])))),
-            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, ...(includeV1Precompile ? [0] : [])] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])))),
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, ...(includeV1Precompile ? [0] : [])] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0]))).concat(closeAccountCpiFixture ? [0] : [])),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, ...(includeV1Precompile ? [0] : [])] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0]))).concat(closeAccountCpiFixture ? [0] : [])),
             loadedAddresses: finalizedTransactionVersion === 1 ? { writable: [], readonly: [] } : {
               writable: [],
               readonly: [
                 "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
                 checkedTransferFixture ? (wrongCheckedMintFixture ? encodeBase58(new Uint8Array(32).fill(24)) : "So11111111111111111111111111111111111111112") : encodeBase58(new Uint8Array(32).fill(20)),
                 ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22)), encodeBase58(new Uint8Array(32).fill(23))] : []),
-                ...(includeTopLevelComputeBudget ? ["ComputeBudget111111111111111111111111111111"] : [])
+                ...(includeTopLevelComputeBudget ? ["ComputeBudget111111111111111111111111111111"] : []),
+                ...(closeAccountCpiFixture ? [encodeBase58(new Uint8Array(32).fill(27))] : [])
               ]
             },
             innerInstructions: [
               { index: includeTopLevelComputeBudget ? 4 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
-                // Close the token account at key 3, refund lamports to the
-                // fee-payer wallet at key 0, and use the wallet as close authority.
+                // Close the dedicated token-account key at index 4, refund to the
+                // fee payer at index 0, and use the wallet as close authority.
                 accounts: closeAccountCpiFixture && index === 2
-                  ? [3, 0, 0]
+                  ? [4, 0, 0]
                   : (innerAccountIndexesOverride ?? [0]),
                 data: closeAccountCpiFixture && index === 2
                   ? encodeBase58(Uint8Array.from([9]))
