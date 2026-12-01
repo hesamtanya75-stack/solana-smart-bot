@@ -36,9 +36,11 @@ test("precompile signature fee counter validates fixed-width layouts", () => {
   ]), 3, "precompile instruction data may contain signature/key/message payload after the offset table and nonzero ignored padding");
   assert.equal(countPrecompileSignatureVerifications([
     { programId: PRECOMPILE_ED25519, dataBase58: encodeBase58(Uint8Array.from([0, 4])) },
-    { programId: PRECOMPILE_SECP256K1, dataBase58: encodeBase58(Uint8Array.from([0])) },
+    { programId: PRECOMPILE_SECP256K1, dataBase58: encodeBase58(Uint8Array.from([0])) }
+  ]), 0, "zero-signature Ed25519 and Secp256k1 records permit only their exact prefix length");
+  assert.equal(countPrecompileSignatureVerifications([
     { programId: PRECOMPILE_SECP256R1, dataBase58: encodeBase58(Uint8Array.from([0, 8])) }
-  ]), 0, "zero-signature precompile records permit only their exact prefix length");
+  ]), null, "Secp256r1 rejects zero signatures even when its two-byte prefix is present");
   assert.equal(countPrecompileSignatureVerifications([
     { programId: "11111111111111111111111111111111", dataBase58: "1" }
   ]), 0);
