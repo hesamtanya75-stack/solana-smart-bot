@@ -453,3 +453,27 @@ test("expired buckets are pruned and malformed global recovery markers fail clos
   assert.equal(state.failureStateInvalidUntil, now + 900000);
   assert.equal(Object.hasOwn(state.failures, "scope:login:expired"), false);
 });
+
+test("negative global rate-limit recovery timestamps are treated as corrupted state", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 400000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    failureStateInvalidUntil: -1,
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:negative-marker", now), true);
+  assert.equal(
+    storage.values.get("auth_guard_state").failureStateInvalidUntil,
+    now + 900000
+  );
+});
