@@ -150,6 +150,9 @@ function reservationSettlementBinding(item) {
   ];
   if (!isPlainDataRecord(item) || !isPlainDataRecord(item.allInCosts) ||
       !Number.isSafeInteger(item.amountLamports) || item.amountLamports <= 0 ||
+      !Number.isSafeInteger(item.amountCents) || item.amountCents < 0 ||
+      !isUtcDay(item.day) ||
+      !isPlainDataRecord(item.tokenRiskChecks) ||
       typeof item.idempotencyKey !== "string" ||
       typeof item.intentFingerprint !== "string" ||
       typeof item.inputMint !== "string" ||
@@ -161,6 +164,10 @@ function reservationSettlementBinding(item) {
   return JSON.stringify([
     item.idempotencyKey, item.intentFingerprint, item.amountLamports,
     item.inputMint, item.outputMint, item.destination,
+    item.amountCents, item.day, item.quoteProvider, item.quoteId,
+    item.quoteFetchedAt, item.solUsd, item.tokenRiskProvider,
+    item.tokenRiskMint, item.tokenRiskFetchedAt,
+    Object.keys(item.tokenRiskChecks).sort().map(key => [key, item.tokenRiskChecks[key]]),
     ...costFields.map(field => item.allInCosts[field])
   ]);
 }
@@ -620,6 +627,9 @@ export class LiveTradeCoordinator {
       if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
         throw new Error("Coordinator kill-switch audit is invalid; operator review required");
       }
+      // Never disable the emergency stop while persisted reservation state is corrupt.
+      // Activating the stop remains available even when the ledger needs operator review.
+      if (body.enabled === false) readReservationRecords(state);
       const previous = state.killSwitch !== false;
       const timestamp = new Date().toISOString();
       state.killSwitch = body.enabled;
