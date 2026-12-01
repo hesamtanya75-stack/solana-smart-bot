@@ -1686,6 +1686,7 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
       balanceDeltaAvailable: Boolean(validPair)
     });
   }));
+}
 
 /**
  * Compares a decoded SPL transfer amount with the transaction's per-account
@@ -1765,8 +1766,6 @@ function compareObservedTokenTransferBalanceFlow(decoded) {
     sourceDeltaRaw: sourceDelta.toString(),
     destinationDeltaRaw: destinationDelta.toString()
   });
-}
-
 }
 
 /**
