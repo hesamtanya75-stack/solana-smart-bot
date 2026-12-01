@@ -5809,6 +5809,18 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
     destinationPubkey: publicKey(170)
   };
   assert.throws(() => reconcileNativeCosts(misdirectedFunding), /native funding must reconcile exactly once/);
+  const duplicateFunding = nativeCostFixture();
+  duplicateFunding.movements.push({
+    ...duplicateFunding.movements[1],
+    evidenceId: "wsol-funding-duplicate"
+  });
+  assert.throws(() => reconcileNativeCosts(duplicateFunding), /native funding must reconcile exactly once/);
+  const wrongTokenSource = nativeCostFixture();
+  wrongTokenSource.principalEvidence = {
+    ...wrongTokenSource.principalEvidence,
+    sourceTokenAccountPubkey: publicKey(170)
+  };
+  assert.throws(() => reconcileNativeCosts(wrongTokenSource), /token principal must reconcile exactly once/);
   const missingEvidence = nativeCostFixture();
   delete missingEvidence.principalEvidence;
   assert.throws(() => reconcileNativeCosts(missingEvidence), /principal evidence is missing/);
