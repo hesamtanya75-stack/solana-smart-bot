@@ -141,3 +141,72 @@ test("concurrent emergency-stop activations serialize in Durable Object storage 
     await mf.dispose();
   }
 });
+
+
+test("concurrent emergency-stop toggles preserve a contiguous persisted audit chain", async () => {
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: [
+      { type: "ESModule", path: "tests/fixtures/live-trade-coordinator-runtime.mjs" },
+      { type: "ESModule", path: "live-trade-coordinator.mjs" },
+      { type: "ESModule", path: "trusted-live-evidence.mjs" },
+      { type: "ESModule", path: "rpc-response.mjs" }
+    ],
+    modulesRoot: process.cwd(),
+    compatibilityDate: "2026-11-06",
+    durableObjects: { LIVE_TRADE_COORDINATOR: "LiveTradeCoordinator" },
+    bindings: {
+      COORDINATOR_INTERNAL_TOKEN: INTERNAL_TOKEN,
+      COORDINATOR_OPERATOR_TOKEN: OPERATOR_TOKEN
+    }
+  }));
+
+  try {
+    const namespace = await mf.getDurableObjectNamespace("LIVE_TRADE_COORDINATOR");
+    const id = namespace.idFromName("coordinator-concurrent-kill-switch-toggle-runtime");
+    const stub = namespace.get(id);
+    const requestedStates = Array.from({ length: 8 }, (_, index) => index % 2 === 0 ? false : true);
+    const responses = await Promise.all(requestedStates.map(enabled => stub.fetch(
+      "https://coordinator.internal/kill-switch",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + INTERNAL_TOKEN,
+          "X-Operator-Token": OPERATOR_TOKEN,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ enabled, reason: "concurrent runtime toggle audit test" })
+      }
+    )));
+
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.auditRecorded, true);
+    }
+
+    const auditResponse = await stub.fetch("https://coordinator.internal/audit", {
+      headers: {
+        Authorization: "Bearer " + INTERNAL_TOKEN,
+        "X-Operator-Token": OPERATOR_TOKEN
+      }
+    });
+    assert.equal(auditResponse.status, 200);
+    const audit = await auditResponse.json();
+    assert.equal(audit.events.length, requestedStates.length);
+
+    let previousState = true;
+    for (const event of audit.events) {
+      assert.equal(event.previousKillSwitch, previousState);
+      assert.equal(event.killSwitch, event.action === "activated");
+      previousState = event.killSwitch;
+    }
+
+    const statusResponse = await stub.fetch("https://coordinator.internal/status", {
+      headers: { Authorization: "Bearer " + INTERNAL_TOKEN }
+    });
+    assert.equal(statusResponse.status, 200);
+    assert.equal((await statusResponse.json()).killSwitch, previousState);
+  } finally {
+    await mf.dispose();
+  }
+});
