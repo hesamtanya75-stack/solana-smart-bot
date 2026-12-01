@@ -19,9 +19,14 @@ The `POST /commit` endpoint now:
 
 The stream reader preserves the 413 response even if cancellation itself fails.
 
+Persisted cursor records are now checked against an exact plain-data schema
+before they are exposed or advanced. Unexpected keys, accessors, inherited
+properties, and non-plain record prototypes fail closed rather than being
+silently accepted as cursor state.
+
 ## Regression coverage
 
-Four additional tests cover non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, and unsupported HTTP methods. Together with the prior rotation/fork/sequence tests, the cursor test file contains 16 cases.
+Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, and unexpected persisted cursor fields. The cursor test file now contains 17 cases.
 
 ## Safety and validation status
 
