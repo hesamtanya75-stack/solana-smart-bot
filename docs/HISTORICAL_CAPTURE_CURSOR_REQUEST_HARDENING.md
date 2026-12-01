@@ -28,7 +28,7 @@ counters can advance into an unusable terminal value.
 
 ## Regression coverage
 
-Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, unexpected persisted cursor fields, counter exhaustion, and oversized internal-token configuration. The cursor test file now contains 22 cases.
+Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, unexpected persisted cursor fields, counter exhaustion, and oversized internal-token configuration. The cursor test file now contains 23 cases.
 
 ## Safety and validation status
 
@@ -55,3 +55,10 @@ The bounded JSON request reader now rejects duplicate object keys at every nesti
 The scanner also enforces a maximum nesting depth of 64 and 30,000 JSON values, in addition to the existing 1 MiB streaming byte limit. Invalid JSON remains rejected by the final native `JSON.parse` validation. Regression tests cover duplicate top-level and nested keys, escaped-equivalent keys, excessive depth, and excessive node counts; all cases assert that rejected input does not initialize cursor storage.
 
 These are added tests only. They have not been executed locally or by CI against the current exact branch head.
+
+
+## Internal bearer-token comparison hardening — 2026-12-01
+
+Internal bearer-token comparison now hashes both the supplied candidate and configured token with SHA-256, then compares the two fixed 32-byte digests using a full-length XOR accumulation loop. This avoids a direct character-by-character comparison whose work scales with the longer input and whose early length mismatch would reveal more about token length. Candidate tokens outside the configured 1–256 character comparison bound are rejected. Digest-operation failures return 503 and fail closed rather than escaping the request handler.
+
+Regression coverage checks valid-token authentication separately from uninitialized-cursor behavior, rejects a wrong token, same-prefix shorter and longer tokens, and oversized candidates. Tests remain unexecuted pending an exact-head test run; this change does not provision or rotate any secret.
