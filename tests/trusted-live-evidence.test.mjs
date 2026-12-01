@@ -492,8 +492,8 @@ test("top-level instruction program inventory preserves all programs without gue
   ]);
   assert.equal(observed.instructionCount, 4);
   assert.deepEqual(observed.programCounts, [
-    { programId: computeBudgetProgram, count: 1, builtinClassification: "unresolved" },
     { programId: systemProgram, count: 2, builtinClassification: "unresolved" },
+    { programId: computeBudgetProgram, count: 1, builtinClassification: "unresolved" },
     { programId: userProgram, count: 1, builtinClassification: "unresolved" }
   ]);
   assert.equal(observed.builtinClassificationComplete, false);
