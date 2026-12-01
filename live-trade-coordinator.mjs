@@ -130,6 +130,41 @@ function validateIdempotencyKey(value) {
   return value;
 }
 
+function validateSettlementRequest(signature, outputAmount) {
+  if (typeof signature !== "string" ||
+      !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature)) {
+    throw new Error("A valid base58 transaction signature is required");
+  }
+  if (typeof outputAmount !== "string" ||
+      !/^[1-9][0-9]{0,19}$/.test(outputAmount) ||
+      BigInt(outputAmount) > 18446744073709551615n) {
+    throw new Error("A positive u64 decimal output amount is required");
+  }
+}
+
+function reservationSettlementBinding(item) {
+  const costFields = [
+    "computeUnitPriceMicroLamports", "computeUnitLimit",
+    "maxPriorityFeeLamports", "baseFeeLamports", "tipLamports",
+    "rentLamports", "otherOutflowLamports", "totalFeeLamports", "totalLamports"
+  ];
+  if (!isPlainDataRecord(item) || !isPlainDataRecord(item.allInCosts) ||
+      !Number.isSafeInteger(item.amountLamports) || item.amountLamports <= 0 ||
+      typeof item.idempotencyKey !== "string" ||
+      typeof item.intentFingerprint !== "string" ||
+      typeof item.inputMint !== "string" ||
+      typeof item.outputMint !== "string" ||
+      typeof item.destination !== "string" ||
+      costFields.some(field => !Object.hasOwn(item.allInCosts, field))) {
+    throw new Error("Reservation settlement binding is invalid; operator review required");
+  }
+  return JSON.stringify([
+    item.idempotencyKey, item.intentFingerprint, item.amountLamports,
+    item.inputMint, item.outputMint, item.destination,
+    ...costFields.map(field => item.allInCosts[field])
+  ]);
+}
+
 function usdCentsFromLamports(amountLamports, solUsd) {
   if (!Number.isSafeInteger(amountLamports) || amountLamports <= 0) {
     throw new Error("Amount must be a positive safe integer in lamports");
@@ -471,10 +506,12 @@ export class LiveTradeCoordinator {
     const key = validateIdempotencyKey(body?.idempotencyKey);
     const signature = body?.signature;
     const outputAmount = body?.outputAmount;
+    validateSettlementRequest(signature, outputAmount);
     // The emergency stop blocks new reservations, not reconciliation of a
     // transaction that may already have been submitted. Confirmation below
     // still requires independent finalized on-chain settlement proof.
     const reservation = await this.withState(state => {
+      readReservationRecords(state);
       const item = Object.hasOwn(state.reservations, key) ? state.reservations[key] : undefined;
       if (!item) throw new Error("Reservation does not exist");
       if (item.status === "confirmed") {
@@ -485,7 +522,11 @@ export class LiveTradeCoordinator {
         return { alreadyConfirmed: true, item };
       }
       if (item.status !== "pending") throw new Error("Only a pending reservation can be confirmed");
-      return { alreadyConfirmed: false, item };
+      return {
+        alreadyConfirmed: false,
+        item,
+        settlementBinding: reservationSettlementBinding(item)
+      };
     });
     if (reservation.alreadyConfirmed) {
       return { ok: true, duplicate: true, reservation: reservation.item };
@@ -551,6 +592,9 @@ export class LiveTradeCoordinator {
       }
       if (item.status !== "pending") {
         throw new Error("Reservation state changed while settlement proof was being verified");
+      }
+      if (reservationSettlementBinding(item) !== reservation.settlementBinding) {
+        throw new Error("Reservation intent or reserved costs changed while settlement proof was being verified");
       }
       item.status = "confirmed";
       item.settlementProof = proof;
