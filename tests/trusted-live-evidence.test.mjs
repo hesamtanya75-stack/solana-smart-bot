@@ -1507,6 +1507,8 @@ test("native account creation funding is compared with created-account balance m
       observedFundingLamports: "2039280",
       newAccountBalanceDeltaLamports: "2039000",
       newAccountBalanceDeltaObserved: true,
+      matchingCreationObservationCount: 1,
+      fundingCorrelationOutcome: "unique-created-account-observation",
       fundingResidualLamports: "-280",
       rentDebitVerified: false,
       rentExemptionVerified: false
@@ -1517,6 +1519,8 @@ test("native account creation funding is compared with created-account balance m
       observedFundingLamports: "1000",
       newAccountBalanceDeltaLamports: null,
       newAccountBalanceDeltaObserved: false,
+      matchingCreationObservationCount: 0,
+      fundingCorrelationOutcome: "created-account-key-unavailable",
       fundingResidualLamports: null,
       rentDebitVerified: false,
       rentExemptionVerified: false
@@ -1524,6 +1528,22 @@ test("native account creation funding is compared with created-account balance m
   ]);
   assert.ok(Object.isFrozen(comparisons));
   assert.ok(comparisons.every(Object.isFrozen));
+  const duplicateCreations = compareObservedNativeAccountCreationFundingToBalanceDeltas(
+    [incomplete, { ...incomplete, outerInstructionIndex: 6, invocationIndex: 3 }],
+    [{ accountIndex: 7, pubkey: created, deltaLamports: "2039000" }]
+  );
+  assert.deepEqual(duplicateCreations.map(row => ({
+    matchingCreationObservationCount: row.matchingCreationObservationCount,
+    fundingCorrelationOutcome: row.fundingCorrelationOutcome,
+    fundingResidualLamports: row.fundingResidualLamports
+  })), [
+    { matchingCreationObservationCount: 2,
+      fundingCorrelationOutcome: "multiple-created-account-observations-ambiguous",
+      fundingResidualLamports: null },
+    { matchingCreationObservationCount: 2,
+      fundingCorrelationOutcome: "multiple-created-account-observations-ambiguous",
+      fundingResidualLamports: null }
+  ], "one finalized balance delta must not be attributed independently to repeated create-account observations");
   assert.throws(() => compareObservedNativeAccountCreationFundingToBalanceDeltas(
     [{ ...incomplete, lamports: "-1" }], []
   ), /observation is malformed/);
