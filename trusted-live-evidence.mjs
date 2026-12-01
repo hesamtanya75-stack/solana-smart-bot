@@ -2195,14 +2195,17 @@ export function compareObservedNativeTransfersToBalanceDeltas(observations, nati
     throw new Error("Native transfer comparison inputs must be arrays");
   }
   const balances = new Map();
+  const accountIndexes = new Set();
   for (const row of nativeBalanceDeltas) {
     if (!row || typeof row !== "object" ||
-        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        accountIndexes.has(row.accountIndex) ||
         !isCanonicalPublicKey(row.pubkey) ||
         !(typeof row.deltaLamports === "string" && /^(0|-?[1-9][0-9]*)$/.test(row.deltaLamports)) ||
         balances.has(row.pubkey)) {
       throw new Error("Native balance delta inventory is malformed or contains duplicate accounts");
     }
+    accountIndexes.add(row.accountIndex);
     balances.set(row.pubkey, row);
   }
   const expectedNet = new Map();
