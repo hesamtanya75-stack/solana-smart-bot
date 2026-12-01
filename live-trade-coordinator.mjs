@@ -82,7 +82,7 @@ function readReservationRecords(state) {
   for (const key of Reflect.ownKeys(ledger)) {
     const descriptor = Object.getOwnPropertyDescriptor(ledger, key);
     const item = descriptor.value;
-    if (typeof key !== "string" || !isPlainDataRecord(item) ||
+    if (typeof key !== "string" || RESERVED_IDEMPOTENCY_KEYS.has(key) || !isPlainDataRecord(item) ||
         item.idempotencyKey !== key ||
         typeof item.intentFingerprint !== "string" || item.intentFingerprint.length === 0 ||
         !Number.isSafeInteger(item.amountCents) || item.amountCents < 0 ||
@@ -93,6 +93,26 @@ function readReservationRecords(state) {
     records.push(item);
   }
   return records;
+}
+
+
+function isValidKillSwitchAudit(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length > MAX_KILL_SWITCH_AUDIT_EVENTS ||
+      Reflect.ownKeys(value).length !== value.length + 1) return false;
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    const event = descriptor?.value;
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
+        !isPlainDataRecord(event) ||
+        typeof event.timestamp !== "string" ||
+        !Number.isFinite(Date.parse(event.timestamp)) ||
+        !["activated", "deactivated"].includes(event.action) ||
+        typeof event.previousKillSwitch !== "boolean" ||
+        typeof event.killSwitch !== "boolean" ||
+        event.killSwitch !== (event.action === "activated")) return false;
+  }
+  return true;
 }
 
 const RESERVED_IDEMPOTENCY_KEYS = new Set([
@@ -544,7 +564,9 @@ export class LiveTradeCoordinator {
       const timestamp = new Date().toISOString();
       state.killSwitch = body.enabled;
       state.killSwitchUpdatedAt = timestamp;
-      if (!Array.isArray(state.killSwitchAudit)) state.killSwitchAudit = [];
+      if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
+        throw new Error("Coordinator kill-switch audit is invalid; operator review required");
+      }
       state.killSwitchAudit.push({
         timestamp,
         action: body.enabled ? "activated" : "deactivated",
@@ -559,9 +581,12 @@ export class LiveTradeCoordinator {
   }
 
   async killSwitchAudit() {
-    return this.withState(state => ({
-      events: Array.isArray(state.killSwitchAudit) ? state.killSwitchAudit : []
-    }));
+    return this.withState(state => {
+      if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
+        throw new Error("Coordinator kill-switch audit is invalid; operator review required");
+      }
+      return { events: state.killSwitchAudit };
+    });
   }
 
   async status() {
