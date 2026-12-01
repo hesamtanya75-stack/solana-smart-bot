@@ -504,6 +504,11 @@ test("native transfer comparison binds instruction flows to finalized account de
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(observations, [
     ...deltas, { accountIndex: 2, pubkey: BOT_WALLET, deltaLamports: "0" }
   ]), /duplicate accounts/);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([
+    { sourcePubkey: BOT_WALLET, destinationPubkey: BOT_WALLET, lamports: "3000" }
+  ], [{ accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "0" }]),
+  /incomplete or absent from finalized balance keys/,
+  "self-transfer aliases cannot cancel to a misleading zero net movement");
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
     { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "0" },
     { accountIndex: 0, pubkey: destination, deltaLamports: "0" }
