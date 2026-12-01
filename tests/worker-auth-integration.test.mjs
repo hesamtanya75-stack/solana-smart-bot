@@ -627,3 +627,56 @@ test("scheduled scan defers transient inspection failures so later tokens are no
   }
 });
 
+test("Worker rejects login CSRF requests without same-origin signals", async () => {
+  const { env } = makeEnvironment();
+  const request = headers => worker.fetch(new Request("https://bot.example/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ password: LOGIN_PASSWORD })
+  }), env);
+
+  const missingSignals = await request({});
+  assert.equal(missingSignals.status, 403);
+
+  const crossOrigin = await request({
+    Origin: "https://attacker.example",
+    "Sec-Fetch-Site": "cross-site"
+  });
+  assert.equal(crossOrigin.status, 403);
+
+  const conflictingFetchMetadata = await request({
+    Origin: "https://bot.example",
+    "Sec-Fetch-Site": "cross-site"
+  });
+  assert.equal(conflictingFetchMetadata.status, 403);
+
+  const sameOrigin = await request({
+    Origin: "https://bot.example",
+    "Sec-Fetch-Site": "same-origin"
+  });
+  assert.equal(sameOrigin.status, 200);
+});
+
+test("Worker login fails closed when persisted authentication rate-limit state is malformed", async () => {
+  const { env, guard } = makeEnvironment();
+  guard.ctx.storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: [],
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  const response = await post("/api/login", { password: LOGIN_PASSWORD }, env, {
+    "CF-Connecting-IP": "203.0.113.199"
+  });
+  assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /١٥ خولەک/);
+  const state = guard.ctx.storage.values.get("auth_guard_state");
+  assert.equal(state.failureStateInvalidUntil > Date.now(), true);
+});
