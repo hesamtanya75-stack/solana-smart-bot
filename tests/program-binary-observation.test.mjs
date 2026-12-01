@@ -111,7 +111,7 @@ function mockRpc(programs, programData, options = {}) {
     }
     assert.deepEqual(body.params[0], options.programDataIds);
     return Response.json({ jsonrpc: "2.0", id: 1, result: {
-      context: { slot: options.dataSlot ?? 200 },
+      context: { slot: options.dataSlot ?? options.programSlot ?? 190 },
       value: programData
     } });
   };
@@ -196,7 +196,7 @@ test("immutable ProgramData ignores reserved authority bytes but keeps the fixed
     reservedAuthorityBytes: Buffer.alloc(32, 0xa5)
   });
   const fetchImpl = mockRpc([programAccount(programDataAddress)], [account], {
-    requestedIds: [programId], programDataIds: [programDataAddress], dataSlot: 200
+    requestedIds: [programId], programDataIds: [programDataAddress]
   });
   const result = await inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl);
   assert.equal(result.observations[0].upgradeAuthority, null);
@@ -220,7 +220,7 @@ test("rejects malformed ProgramData ownership, state, slot, and binary bounds", 
   ];
   for (const account of cases) {
     const fetchImpl = mockRpc([programAccount(programDataAddress)], [account], {
-      requestedIds: [programId], programDataIds: [programDataAddress], dataSlot: 200
+      requestedIds: [programId], programDataIds: [programDataAddress]
     });
     await assert.rejects(() => inspectFinalizedBpfProgramBinaryIdentities([programId], fetchImpl));
   }
