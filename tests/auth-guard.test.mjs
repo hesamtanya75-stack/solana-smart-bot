@@ -428,3 +428,28 @@ test("malformed authentication failure storage triggers a temporary global fail-
   assert.equal(await guard.isRateLimited("login:new-scope", now + 899999), true);
   assert.equal(await guard.isRateLimited("login:new-scope", now + 900000), false);
 });
+
+test("expired buckets are pruned and malformed global recovery markers fail closed", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 300000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {
+      "scope:login:expired": { count: 5, resetAt: now - 1 }
+    },
+    failureStateInvalidUntil: "corrupt",
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:new", now), true);
+  const state = storage.values.get("auth_guard_state");
+  assert.equal(state.failureStateInvalidUntil, now + 900000);
+  assert.equal(Object.hasOwn(state.failures, "scope:login:expired"), false);
+});
