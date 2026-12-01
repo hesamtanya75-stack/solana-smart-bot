@@ -1314,3 +1314,22 @@ test("rejects accessor-backed reservation ledger records without invoking getter
   await assert.rejects(() => coordinator.status(), /Coordinator state is invalid|reservation ledger is invalid/);
   assert.equal(getterCalled, false);
 });
+
+test("fails closed on malformed kill-switch audit history instead of silently resetting it", async () => {
+  const { coordinator, storage } = makeCoordinator();
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const state = storage.values.get("coordinator_state");
+  state.killSwitchAudit = new Array(1);
+  storage.values.set("coordinator_state", state);
+
+  await assert.rejects(
+    () => coordinator.setKillSwitch({ enabled: true }),
+    /kill-switch audit is invalid/
+  );
+  await assert.rejects(
+    () => coordinator.killSwitchAudit(),
+    /kill-switch audit is invalid/
+  );
+  assert.equal(storage.values.get("coordinator_state").killSwitch, false);
+  assert.equal(storage.values.get("coordinator_state").killSwitchAudit.length, 1);
+});
