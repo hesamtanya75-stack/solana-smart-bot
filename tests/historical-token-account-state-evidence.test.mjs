@@ -191,3 +191,34 @@ test("rejects accessor-based caller expectations without invoking getters", () =
   assert.equal(validateHistoricalTokenAccountStateEvidence(fixture(), expected).reason,
     "invalid-expected-transaction-binding");
 });
+
+test("rejects sparse and accessor-backed evidence arrays without invoking getters", () => {
+  const sparse = fixture();
+  sparse.accounts = new Array(1);
+  assert.equal(validateHistoricalTokenAccountStateEvidence(sparse).reason,
+    "invalid-account-state-set");
+
+  const accessor = fixture();
+  let getterCalled = false;
+  Object.defineProperty(accessor.accounts, "0", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected account-array getter execution");
+    }
+  });
+  assert.equal(validateHistoricalTokenAccountStateEvidence(accessor).reason,
+    "invalid-account-state-set");
+  assert.equal(getterCalled, false);
+});
+
+test("rejects non-plain account state records", () => {
+  const evidence = fixture();
+  class AccountState {
+    constructor(value) { Object.assign(this, value); }
+  }
+  evidence.accounts[0].preState = new AccountState(evidence.accounts[0].preState);
+  assert.equal(validateHistoricalTokenAccountStateEvidence(evidence).reason,
+    "invalid-or-duplicate-account-state");
+});
