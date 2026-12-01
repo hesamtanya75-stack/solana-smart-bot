@@ -444,6 +444,30 @@ export class HistoricalCaptureManifestCursor {
       });
 
       if (!nextRecord) {
+        // A concurrent request carrying the exact same signed manifest may
+        // have committed after our initial replay check. Re-read atomically
+        // and acknowledge only that exact latest commit; never advance twice.
+        const duplicateRecord = await this.ctx.storage.transaction(async txn => {
+          const current = await txn.get("historical_capture_manifest_cursor_v1");
+          if (!validCursorRecord(current, anchors) ||
+              authentication.sequenceEnd + 1 !== current.nextSequence ||
+              authentication.manifestSha256 !== current.previousManifestSha256) {
+            return null;
+          }
+          return current;
+        });
+        if (duplicateRecord) {
+          return json({
+            ok: true,
+            committed: true,
+            duplicate: true,
+            manifestAuthenticated: true,
+            rootedSlotContinuityVerified: true,
+            verified: false,
+            manifestSha256: authentication.manifestSha256,
+            cursor: cursorView(duplicateRecord)
+          });
+        }
         return json({ error: "Cursor changed concurrently; retry from the latest cursor" }, 409);
       }
       return json({
