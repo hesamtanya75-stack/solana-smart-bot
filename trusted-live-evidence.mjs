@@ -350,6 +350,7 @@ const JUPITER_V6_ROUTE_DISCRIMINATORS = Object.freeze({
 const JUPITER_V6_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const JUPITER_V6_TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const JUPITER_V6_SYSTEM_PROGRAM = "11111111111111111111111111111111";
+const SOLANA_STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
 const SOLANA_COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 
 function readV6U8(bytes, cursor) {
@@ -1754,6 +1755,37 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
  * is omitted when the base is the funding account. Seed bytes are bounded to
  * Solana's 32-byte seed limit and UTF-8 is strict.
  */
+/*
+ * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
+ * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
+ * instruction has stake account, destination, Clock, StakeHistory, and
+ * withdraw-authority metas, plus an optional custodian signer. This does not
+ * verify stake state, authority, custodian authorization, or rent semantics.
+ */
+export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 6) {
+    throw new Error("Stake withdrawal observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 12 || data[0] !== 4 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  let lamports = 0n;
+  for (let index = 0; index < 8; index++) {
+    lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
+  }
+  return Object.freeze({
+    decoder: "solana-stake-withdraw-v1",
+    instruction: "Withdraw",
+    lamports: lamports.toString(),
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 5,
+      minimumSatisfied: observedAccountCount >= 5
+    }),
+    semanticVerification: false
+  });
+}
+
 /**
  * Decode System Program WithdrawNonceAccount (variant 5) for observation only.
  * Bincode layout is the u32 enum tag followed by the u64 lamport amount.
@@ -2198,6 +2230,12 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       data.length === 10 && data[0] === 12) {
     return Object.freeze({ decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked", amountRaw: readU64(1), decimals: data[9], accountLayout: accountLayout(4), tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(meta, accountKeys, [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger), programId, accountPubkeys[1], data[9]), semanticVerification: false });
   }
+  if (programId === SOLANA_STAKE_PROGRAM) {
+    const stakeWithdrawalEvidence = decodeStakeWithdrawalInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (stakeWithdrawalEvidence) return stakeWithdrawalEvidence;
+  }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM) {
     const nonceWithdrawalEvidence = decodeSystemNonceWithdrawalInstructionData(
       dataBase58, accountPubkeys.length
@@ -2245,12 +2283,15 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const decoder = item?.decoded?.decoder;
     const isSeeded = decoder === "solana-system-transfer-with-seed-v1";
     const isNonceWithdrawal = decoder === "solana-system-withdraw-nonce-v1";
-    if (decoder !== "solana-system-transfer-v1" && !isSeeded && !isNonceWithdrawal) return;
+    const isStakeWithdrawal = decoder === "solana-stake-withdraw-v1";
+    if (decoder !== "solana-system-transfer-v1" && !isSeeded &&
+        !isNonceWithdrawal && !isStakeWithdrawal) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
-    const minimum = isSeeded ? 3 : isNonceWithdrawal ? 5 : 2;
-    const maxAccounts = isSeeded || isNonceWithdrawal ? 256 : 2;
-    if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+    const minimum = isSeeded ? 3 : (isNonceWithdrawal || isStakeWithdrawal) ? 5 : 2;
+    const maxAccounts = isSeeded || isNonceWithdrawal ? 256 : isStakeWithdrawal ? 6 : 2;
+    const expectedProgramId = isStakeWithdrawal ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
+    if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !isU64DecimalString(decoded.lamports, true) ||
@@ -2278,7 +2319,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
       } : {}),
       programId: item.programId,
       instruction: isSeeded ? "TransferWithSeed"
-        : isNonceWithdrawal ? "WithdrawNonceAccount" : "Transfer",
+        : isNonceWithdrawal ? "WithdrawNonceAccount"
+        : isStakeWithdrawal ? "Withdraw" : "Transfer",
       ...(isSeeded ? {
         basePubkey: completeAccountPair ? item.accountPubkeys[1] : null,
         seed: decoded.seed,
@@ -3126,7 +3168,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
-    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-and-withdraw-nonce-instructions-only",
+    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-withdraw-instructions-only",
     nativeTransferObservationsComplete: false,
     nativeAccountCreationObservations: collectObservedNativeAccountCreationEvidence(
       outerInstructionEvidence, instructionEvidence
