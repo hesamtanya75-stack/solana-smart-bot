@@ -1211,3 +1211,17 @@ Compared `raydium-cpmm-pool-state.mjs`, `raydium-cpmm-pda.mjs`, and the pool/vau
 - No current production callsite was found for the pool/vault snapshot helper in the reviewed PR files. It remains unapproved, with RPC provenance, historical pool-creation signer proof, price freshness, and semantic CPI verification false.
 
 No code change was warranted. No local Node tests were executed or claimed. Keep PR #109 Open and Draft and all live approval gates closed.
+
+
+
+### Finalized pool snapshot, RPC envelope, and settlement cost-gate re-review — 2026-12-01
+
+Re-reviewed the PR's `finalized-pool-vault-snapshot.mjs`, `raydium-cpmm-rpc-snapshot.mjs`, `raydium-cpmm-pool-vault-snapshot.mjs`, and the settlement/cost-reconciliation path in `trusted-live-evidence.mjs`:
+
+- The finalized pool/vault fetcher makes one `getMultipleAccounts` call with `commitment: finalized`, validates the three-account response shape, enforces a common context slot, bounds pool and token-account payload sizes separately, and requires the pool owner to equal the supplied DEX program ID. Token vault owners are restricted to SPL Token or Token-2022. It still explicitly reports `authenticatedRpcProvenance: false`, `poolStateLayoutVerified: false`, vault mint/authority matching false, and approval/CPI/semantic verification false. The injected RPC transport is a caller trust boundary, not authenticated provider evidence.
+- The Raydium account-response normalizer requires JSON-RPC 2.0 and an `id` field, but has no request-ID input with which to correlate that ID. Its output explicitly keeps `responseIntegrityVerified: false`; it is a pure caller-supplied response normalizer, not the production `rpc()` transport. The separate trusted `rpc()` helper in `trusted-live-evidence.mjs` sends request ID 1 and rejects any response whose `payload.id !== 1`. Do not conflate these two paths or describe the normalizer as response-integrity verification.
+- The higher-level Raydium snapshot checks the supplied pool/vault/mint/observation responses share a slot, decodes the PoolState, verifies derived vault/LP/observation PDA relationships, vault mint and authority, mint decimals, LP mint authority/freeze state, and observation pool ID. It still does not prove the caller fetched those responses from the claimed addresses/provider, and correctly returns an explicitly unverified/unapproved result.
+- The settlement verifier may establish finalized signature status and owner-scoped input/output token balance deltas, but it does not currently reconcile all native costs. It leaves `baseFeeLamports` null, `nativeCostReconciliationComplete` false, and `allInCostsVerified` false. The coordinator requires those fields plus semantic CPI verification to be true before confirming a reservation. Since the verifier currently returns semantic/CPI verification false, confirmation is blocked. This is intentional fail-closed behavior, not a completed settlement implementation.
+- The settlement cost model must not infer base fee from a hard-coded lamports-per-signature rate or treat fee-payer native balance delta as all-in cost; rent refunds and other incoming/outgoing movements can offset one another. The current code preserves those movements as observations only.
+
+No new exploitable defect was established in these paths; no code change was warranted. The Node test suite was not executed in this session. No test or CI success is claimed. Keep semantic CPI, native cost reconciliation, and settlement approval false; keep PR #109 Open and Draft.
