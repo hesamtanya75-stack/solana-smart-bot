@@ -1151,13 +1151,7 @@ test("confirmed reservation rejects same-signature replay with a different outpu
   let verificationCalls = 0;
   const verifier = async args => {
     verificationCalls += 1;
-    return {
-      verified: true, signature: args.signature, inputMint: args.inputMint,
-      inputAmount: args.inputAmount, outputMint: args.outputMint,
-      outputAmount: args.outputAmount, owner: args.expectedOwner,
-      confirmationStatus: "finalized", cpiVerification: true,
-      semanticInstructionVerification: true, routeVerification: "semantically-verified"
-    };
+    return finalizedSettlementFixture(args);
   };
   const { coordinator } = makeCoordinator(undefined, verifier);
   await post(coordinator, "/kill-switch", { enabled: false });
