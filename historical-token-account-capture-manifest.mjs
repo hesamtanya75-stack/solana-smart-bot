@@ -1,0 +1,216 @@
+import { createHash } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519";
+
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const MANIFEST_SCHEMA = "solana-historical-capture-manifest/v1";
+
+function decodeBase58(value, expectedLength) {
+  if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return null;
+  let number = 0n;
+  for (const char of value) number = number * 58n + BigInt(BASE58.indexOf(char));
+  const bytes = [];
+  while (number > 0n) {
+    bytes.unshift(Number(number & 255n));
+    number >>= 8n;
+  }
+  for (let index = 0; index < value.length && value[index] === "1"; index++) bytes.unshift(0);
+  if (bytes.length !== expectedLength) return null;
+  return Uint8Array.from(bytes);
+}
+
+function exactDataRecord(value, keys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const ownKeys = Reflect.ownKeys(value);
+  return ownKeys.length === keys.length &&
+    ownKeys.every(key => typeof key === "string" && keys.includes(key)) &&
+    keys.every(key => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && "value" in descriptor && descriptor.enumerable;
+    });
+}
+
+function isHash(value) {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key =>
+      `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function manifestPayload(value) {
+  return {
+    schema: value.schema,
+    operatorPublicKey: value.operatorPublicKey,
+    streamId: value.streamId,
+    sequenceStart: value.sequenceStart,
+    sequenceEnd: value.sequenceEnd,
+    eventCount: value.eventCount,
+    eventRangeDigest: value.eventRangeDigest,
+    previousManifestSha256: value.previousManifestSha256,
+    transaction: {
+      signature: value.transaction.signature,
+      slot: value.transaction.slot,
+      transactionIndex: value.transaction.transactionIndex,
+      blockhash: value.transaction.blockhash
+    },
+    coverage: {
+      startupSnapshotComplete: value.coverage.startupSnapshotComplete,
+      accountUpdatesComplete: value.coverage.accountUpdatesComplete,
+      transactionNotificationsComplete: value.coverage.transactionNotificationsComplete,
+      gaps: value.coverage.gaps
+    },
+    rootedChain: value.rootedChain.map(root => ({
+      slot: root.slot,
+      blockhash: root.blockhash,
+      parentSlot: root.parentSlot,
+      parentBlockhash: root.parentBlockhash
+    }))
+  };
+}
+
+function reject(reason) {
+  return Object.freeze({
+    schema: MANIFEST_SCHEMA,
+    status: "rejected",
+    manifestAuthenticated: false,
+    rootedSlotContinuityVerified: false,
+    verified: false,
+    reason
+  });
+}
+
+/**
+ * Authenticates a signed capture-manifest against verifier-owned trust anchors.
+ *
+ * The pinned operator key, prior manifest digest/sequence, stream ID and rooted
+ * chain anchor MUST come from trusted verifier configuration, never from the
+ * submitted evidence. This verifies signed operator attestations and the
+ * supplied parent-hash chain; it does not independently prove that a Geyser
+ * operator observed every validator event or that the anchor itself is canonical.
+ */
+export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trust) {
+  const payloadKeys = [
+    "schema", "operatorPublicKey", "streamId", "sequenceStart", "sequenceEnd",
+    "eventCount", "eventRangeDigest", "previousManifestSha256", "transaction",
+    "coverage", "rootedChain"
+  ];
+  const trustKeys = [
+    "pinnedOperatorPublicKey", "expectedStreamId", "expectedNextSequence",
+    "expectedPreviousManifestSha256", "rootAnchor"
+  ];
+  if (!exactDataRecord(manifest, ["payload", "signature"]) ||
+      !exactDataRecord(manifest.payload, payloadKeys) ||
+      !exactDataRecord(trust, trustKeys) ||
+      !exactDataRecord(trust.rootAnchor, ["slot", "blockhash"])) {
+    return reject("invalid-manifest-or-trust-envelope");
+  }
+
+  const value = manifest.payload;
+  const tx = value.transaction;
+  const coverage = value.coverage;
+  if (!exactDataRecord(tx, ["signature", "slot", "transactionIndex", "blockhash"]) ||
+      !exactDataRecord(coverage, [
+        "startupSnapshotComplete", "accountUpdatesComplete",
+        "transactionNotificationsComplete", "gaps"
+      ]) || !Array.isArray(value.rootedChain) ||
+      value.rootedChain.length < 1 || value.rootedChain.length > 4096) {
+    return reject("invalid-manifest-shape");
+  }
+
+  if (value.schema !== MANIFEST_SCHEMA ||
+      value.operatorPublicKey !== trust.pinnedOperatorPublicKey ||
+      value.streamId !== trust.expectedStreamId ||
+      !Number.isSafeInteger(value.sequenceStart) || value.sequenceStart < 0 ||
+      value.sequenceStart !== trust.expectedNextSequence ||
+      !Number.isSafeInteger(value.sequenceEnd) || value.sequenceEnd < value.sequenceStart ||
+      !Number.isSafeInteger(value.eventCount) || value.eventCount < 1 ||
+      value.sequenceEnd - value.sequenceStart + 1 !== value.eventCount ||
+      !isHash(value.eventRangeDigest) ||
+      value.previousManifestSha256 !== trust.expectedPreviousManifestSha256 ||
+      !isHash(value.previousManifestSha256)) {
+    return reject("operator-stream-or-manifest-chain-binding-mismatch");
+  }
+
+  if (!decodeBase58(value.operatorPublicKey, 32) ||
+      !decodeBase58(tx.signature, 64) ||
+      !decodeBase58(tx.blockhash, 32) ||
+      !Number.isSafeInteger(tx.slot) || tx.slot < 1 ||
+      !Number.isSafeInteger(tx.transactionIndex) || tx.transactionIndex < 0 ||
+      coverage.startupSnapshotComplete !== true ||
+      coverage.accountUpdatesComplete !== true ||
+      coverage.transactionNotificationsComplete !== true ||
+      !Array.isArray(coverage.gaps) || coverage.gaps.length !== 0 ||
+      !Number.isSafeInteger(trust.rootAnchor.slot) || trust.rootAnchor.slot < 0 ||
+      !decodeBase58(trust.rootAnchor.blockhash, 32)) {
+    return reject("invalid-transaction-coverage-or-trust-anchor");
+  }
+
+  const signature = decodeBase58(manifest.signature, 64);
+  const publicKey = decodeBase58(value.operatorPublicKey, 32);
+  if (!signature || !publicKey) return reject("invalid-operator-signature-encoding");
+
+  let authenticated = false;
+  try {
+    authenticated = ed25519.verify(
+      signature,
+      new TextEncoder().encode(canonicalJson(manifestPayload(value))),
+      publicKey
+    );
+  } catch {
+    authenticated = false;
+  }
+  if (!authenticated) return reject("operator-signature-verification-failed");
+
+  let parentSlot = trust.rootAnchor.slot;
+  let parentBlockhash = trust.rootAnchor.blockhash;
+  let targetRootSeen = false;
+  for (const root of value.rootedChain) {
+    if (!exactDataRecord(root, ["slot", "blockhash", "parentSlot", "parentBlockhash"]) ||
+        !Number.isSafeInteger(root.slot) || root.slot <= parentSlot ||
+        !Number.isSafeInteger(root.parentSlot) || root.parentSlot !== parentSlot ||
+        root.parentBlockhash !== parentBlockhash ||
+        !decodeBase58(root.blockhash, 32) ||
+        !decodeBase58(root.parentBlockhash, 32)) {
+      return reject("rooted-slot-parent-chain-discontinuity");
+    }
+    if (root.slot === tx.slot && root.blockhash === tx.blockhash) targetRootSeen = true;
+    parentSlot = root.slot;
+    parentBlockhash = root.blockhash;
+  }
+
+  if (!targetRootSeen || parentSlot < tx.slot) {
+    return reject("target-transaction-not-bound-to-rooted-chain");
+  }
+
+  const manifestSha256 = createHash("sha256")
+    .update(canonicalJson(manifestPayload(value)))
+    .update(".")
+    .update(manifest.signature)
+    .digest("hex");
+
+  return Object.freeze({
+    schema: MANIFEST_SCHEMA,
+    status: "authenticated-operator-attestation",
+    manifestAuthenticated: true,
+    rootedSlotContinuityVerified: true,
+    verified: false,
+    operatorPublicKey: value.operatorPublicKey,
+    streamId: value.streamId,
+    sequenceStart: value.sequenceStart,
+    sequenceEnd: value.sequenceEnd,
+    transactionSlot: tx.slot,
+    rootedSlot: parentSlot,
+    manifestSha256,
+    limitations: Object.freeze([
+      "operator-signature-authenticates-an-attestation-not-validator-event-completeness",
+      "event-range-digest-is-not-recomputed-without-the-underlying-event-log",
+      "rooted-chain-is-linked-to-the-configured-anchor-but-anchor-canonicality-is-external",
+      "historical-account-state-and-transaction-write-correlation-remain-separate-verification-steps"
+    ])
+  });
+}
