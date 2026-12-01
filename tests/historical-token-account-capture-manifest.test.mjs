@@ -144,3 +144,15 @@ test("rejects oversized Base58 transaction identifiers before BigInt decoding", 
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "invalid-transaction-coverage-or-trust-anchor");
 });
+
+test("rejects unbounded manifest stream identifiers even when they match trust", () => {
+  const { manifest, trust } = fixture();
+  const oversizedStreamId = "s".repeat(129);
+  manifest.payload.streamId = oversizedStreamId;
+  trust.expectedStreamId = oversizedStreamId;
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "operator-stream-or-manifest-chain-binding-mismatch");
+});
