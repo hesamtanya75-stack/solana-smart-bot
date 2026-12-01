@@ -5832,8 +5832,11 @@ test("Native Cost Reconciler does not accept inherited or accessor-backed covera
 
 test("Native Cost Reconciler rejects sparse arrays and accessor-backed inventory records", () => {
   const sparse = nativeCostFixture();
-  sparse.nativeBalanceDeltas = sparse.nativeBalanceDeltas.filter(row => row.accountIndex !== 3);
+  delete sparse.nativeBalanceDeltas[3];
   assert.throws(() => reconcileNativeCosts(sparse), /sparse, decorated, or outside/);
+  const missingIndex = nativeCostFixture();
+  missingIndex.nativeBalanceDeltas = missingIndex.nativeBalanceDeltas.filter(row => row.accountIndex !== 3);
+  assert.throws(() => reconcileNativeCosts(missingIndex), /missing transaction account index/);
 
   const balanceAccessor = nativeCostFixture();
   Object.defineProperty(balanceAccessor.nativeBalanceDeltas[1], "deltaLamports", {
