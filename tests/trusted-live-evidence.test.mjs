@@ -1639,6 +1639,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let finalizedTransactionConfigOverride = null;
   let omitFinalizedTransactionConfig = false;
   let addV1AddressLookup = false;
+  let includeV1Precompile = false;
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let innerProgramAccountIndexes = [2, 2];
@@ -1681,7 +1682,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
               accountKeys: finalizedTransactionVersion === 1
                 ? [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
                     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                    "So11111111111111111111111111111111111111112", outputMint]
+                    "So11111111111111111111111111111111111111112", outputMint,
+                    ...(includeV1Precompile ? [PRECOMPILE_ED25519] : [])]
                 : (additionalRequiredSigner
                   ? [BOT_WALLET, secondSigner, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]
                   : [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]),
@@ -1691,7 +1693,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                     loadedAccountsDataSizeLimit: 4 * 1024 * 1024, heapSize: null
                   } }
                 : {}),
-              ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: finalizedTransactionVersion === 1 ? 4 : 1 } }),
+              ...(omitFinalizedSignerHeader ? {} : { header: finalizedSignerHeaderOverride ?? { numRequiredSignatures: malformedSignerHeader ? 2 : 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: finalizedTransactionVersion === 1 ? (includeV1Precompile ? 5 : 4) : 1 } }),
               addressTableLookups: finalizedTransactionVersion === 1
                 ? (addV1AddressLookup ? [{
                     accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -1710,6 +1712,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                   : []),
                 ...(addOtherInnerGroup
                   ? [{ programIdIndex: 2, accounts: [0], data: "11111111" }]
+                  : []),
+                ...(finalizedTransactionVersion === 1 && includeV1Precompile
+                  ? [{ programIdIndex: 5, accounts: [],
+                      data: encodeBase58(Uint8Array.from([1, 0, ...new Array(14).fill(0)])) }]
                   : [])
               ]
             }
@@ -1718,8 +1724,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             err: null,
             fee: feeOverride ?? 5000,
             ...(computeUnitsConsumedOverride === null ? {} : { computeUnitsConsumed: computeUnitsConsumedOverride }),
-            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])))),
-            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, 0] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])))),
+            preBalances: nativeBalanceOverride?.pre ?? (checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, ...(includeV1Precompile ? [0] : [])] : (includeTopLevelComputeBudget ? [100_000_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0] : [100_000_000, 0, 0, 0])))),
+            postBalances: nativeBalanceOverride?.post ?? (checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0] : (finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, ...(includeV1Precompile ? [0] : [])] : (includeTopLevelComputeBudget ? [89_995_000, 0, 0, 0, 0] : (additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0] : [89_995_000, 0, 0, 0])))),
             loadedAddresses: finalizedTransactionVersion === 1 ? { writable: [], readonly: [] } : {
               writable: [],
               readonly: [
@@ -1866,6 +1872,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.baseFeeLamports, "5000");
   assert.equal(versionOneComputeBudgetProof.precompileSignatureCount, 0);
   assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
+  includeV1Precompile = true;
+  feeOverride = 12500;
+  const v1PrecompileFeeProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(v1PrecompileFeeProof.precompileSignatureCount, 1);
+  assert.equal(v1PrecompileFeeProof.baseFeeLamports, "10000");
+  assert.equal(v1PrecompileFeeProof.priorityFeeLamports, "2500");
+  assert.equal(v1PrecompileFeeProof.priorityFeeVerified, true,
+    "precompile signature verification fees are included in the base-fee threshold");
+  includeV1Precompile = false;
+  feeOverride = 7500;
   assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
     "precompile signature fees are not fully reconciled");
   addV1AddressLookup = true;
