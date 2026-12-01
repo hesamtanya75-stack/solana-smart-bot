@@ -2499,8 +2499,12 @@ export async function verifyFinalizedJupiterSettlement({
   const transactionFeeLamports = BigInt(meta.fee);
   const precompileSignatureCount =
     countPrecompileSignatureVerifications(cpiTrace.outerInstructions);
-  const baseFeeLamports = precompileSignatureCount === null ? null
-    : BigInt(signatures.length + precompileSignatureCount) * 5_000n;
+  // The finalized transaction RPC does not expose the blockhash-specific
+  // lamports-per-signature rate used by Agave. Preserve the count, but do not
+  // manufacture a base-fee amount from a hard-coded 5,000-lamport assumption.
+  const baseFeeSignatureCount = precompileSignatureCount === null ? null
+    : signatures.length + precompileSignatureCount;
+  const baseFeeLamports = null;
   // V1 stores the priority fee as an absolute lamport total in the message
   // config. It is not a micro-lamports/CU price and must never be multiplied
   // by the compute-unit limit or rounded.
@@ -2655,7 +2659,8 @@ export async function verifyFinalizedJupiterSettlement({
     // Message signer metadata does not prove CPI token-authority authorization.
     cpiAuthorityVerified: false,
     transactionFeeLamports: transactionFeeLamports.toString(),
-    baseFeeLamports: baseFeeLamports === null ? null : baseFeeLamports.toString(),
+    baseFeeLamports: null,
+    baseFeeSignatureCount,
     precompileSignatureCount,
     computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
     // Consumed units are an execution result, not the requested transaction
