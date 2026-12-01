@@ -540,13 +540,17 @@ export class LiveTradeCoordinator {
       expectedOwner: EXPECTED_BOT_WALLET
     }, this.env?.FETCH_IMPL || fetch);
     const seededVerifications = proof?.seededNativeAddressVerifications;
-    const seededAddressVerificationFailed =
-      proof?.seededNativeAddressVerificationFailed === true ||
-      proof?.seededNativeAddressVerificationAllMatched === false ||
-      (seededVerifications !== undefined &&
-        (!Array.isArray(seededVerifications) ||
-          seededVerifications.some(result => !result || result.verified !== true)));
-    if (!proof || seededAddressVerificationFailed || proof.verified !== true ||
+    const seededArrayValid = Array.isArray(seededVerifications) &&
+      Object.getPrototypeOf(seededVerifications) === Array.prototype &&
+      Reflect.ownKeys(seededVerifications).length === seededVerifications.length + 1 &&
+      seededVerifications.every(result => isPlainDataRecord(result) && result.verified === true);
+    const seededSummaryValid = seededArrayValid &&
+      proof.seededNativeAddressVerificationsComplete === true &&
+      proof.seededNativeAddressVerificationCount === seededVerifications.length &&
+      proof.seededNativeAddressVerificationFailed === false &&
+      proof.seededNativeAddressVerificationAllMatched ===
+        (seededVerifications.length > 0 ? true : null);
+    if (!isPlainDataRecord(proof) || !seededSummaryValid || proof.verified !== true ||
         proof.signature !== signature ||
         proof.inputMint !== reservation.item.inputMint ||
         proof.inputAmount !== String(reservation.item.amountLamports) ||
@@ -578,7 +582,8 @@ export class LiveTradeCoordinator {
       throw new Error("Finalized settlement lacks matching independently verified all-in cost evidence");
     }
     return this.withState(state => {
-      const item = state.reservations[key];
+      readReservationRecords(state);
+      const item = Object.hasOwn(state.reservations, key) ? state.reservations[key] : undefined;
       if (!item) throw new Error("Reservation does not exist");
       // Another identical confirmation may finish while this request verifies
       // the same finalized transaction. Treat that exact-signature replay as
