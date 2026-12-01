@@ -76,3 +76,7 @@ The existing transaction still performs the final compare-and-swap checks on rev
 Cursor initialization now distinguishes a missing storage key (`undefined`) from a present but invalid value such as `null`, `false`, `0`, or an empty string. Both the initial read and the transaction's re-check reject any present value that does not match the cursor record schema. This prevents initialization from silently replacing a corrupted persisted record with a fresh cursor.
 
 Regression coverage checks falsy persisted values and a race where a corrupt value appears between the initial read and the initialization transaction. In each case initialization fails closed and preserves the existing value. Tests are added but remain unexecuted pending a run against the exact branch head.
+
+## Bearer authorization whitespace parsing correction — 2026-12-01
+
+A source audit found that the bearer-token regular expression had been double-escaped inside its character class. That pattern did not express the intended non-whitespace check and could reject valid tokens containing the letter `s` while allowing whitespace in other positions. It is corrected to use the `\S` non-whitespace token matcher after the exact `Bearer ` prefix. Regression cases now reject embedded and trailing spaces while preserving the valid-token authentication check. The change does not alter the configured secret or any deployment binding. Tests remain unexecuted against this exact branch head.
