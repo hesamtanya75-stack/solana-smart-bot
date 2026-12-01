@@ -889,6 +889,17 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       programId: "ComputeBudget111111111111111111111111111111",
       accountPubkeys: [],
       decoded: { decoder: "unrecognized", instruction: null }
+    },
+    {
+      outerInstructionIndex: 5,
+      programId: "11111111111111111111111111111111",
+      accountPubkeys: [BOT_WALLET, encodeBase58(new Uint8Array(32).fill(64)), encodeBase58(new Uint8Array(32).fill(65))],
+      decoded: {
+        decoder: "solana-system-transfer-with-seed-v1",
+        instruction: "TransferWithSeed", lamports: "777000", seed: "seed",
+        sourceOwnerProgramId: "BPFLoaderUpgradeab1e11111111111111111111111",
+        accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }
+      }
     }
   ], [{
     index: 8,
@@ -924,8 +935,28 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       sourcePubkey: encodeBase58(new Uint8Array(32).fill(62)), destinationPubkey: encodeBase58(new Uint8Array(32).fill(63)),
       lamports: "900",
       accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
+    },
+    {
+      scope: "outer", outerInstructionIndex: 5,
+      programId: "11111111111111111111111111111111",
+      instruction: "TransferWithSeed",
+      basePubkey: encodeBase58(new Uint8Array(32).fill(64)),
+      seed: "seed",
+      sourceOwnerProgramId: "BPFLoaderUpgradeab1e11111111111111111111111",
+      sourcePubkey: BOT_WALLET,
+      destinationPubkey: encodeBase58(new Uint8Array(32).fill(65)),
+      lamports: "777000",
+      accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }
     }
   ]);
+  const seededComparison = compareObservedNativeTransfersToBalanceDeltas(
+    [observed[3]],
+    [
+      { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "-777000" },
+      { accountIndex: 1, pubkey: encodeBase58(new Uint8Array(32).fill(65)), deltaLamports: "777000" }
+    ]
+  );
+  assert.deepEqual(seededComparison.map(row => row.residualLamports), ["0", "0"]);
   assert.ok(Object.isFrozen(observed));
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedNativeTransferEvidence(null, []), /must be arrays/);
