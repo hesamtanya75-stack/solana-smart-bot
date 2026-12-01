@@ -440,8 +440,10 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
       newAccountPubkey: ata, lamports: "2039280", newAccountRoleVerified: false }
   ];
   const deltas = [
-    { accountIndex: 6, pubkey: ata, deltaLamports: "2039280" },
-    { accountIndex: 7, pubkey: wallet, deltaLamports: "0" }
+    { accountIndex: 6, pubkey: ata, preBalanceLamports: "0",
+      postBalanceLamports: "2039280", deltaLamports: "2039280" },
+    { accountIndex: 7, pubkey: wallet, preBalanceLamports: "0",
+      postBalanceLamports: "0", deltaLamports: "0" }
   ];
   const rows = compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     observations, systemCreates, deltas
@@ -473,9 +475,24 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
     }
   ]);
   assert.ok(rows.every(Object.isFrozen));
+  const preexistingAccount = compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    [observations[0]], systemCreates, [{
+      accountIndex: 6, pubkey: ata, preBalanceLamports: "100",
+      postBalanceLamports: "2039380", deltaLamports: "2039280"
+    }]
+  );
+  assert.equal(preexistingAccount[0].associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding, false,
+    "a matching delta is insufficient when the ATA had a pre-transaction balance");
+  assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    observations, systemCreates, [{
+      accountIndex: 6, pubkey: ata, preBalanceLamports: "0",
+      postBalanceLamports: "2039281", deltaLamports: "2039280"
+    }]
+  ), /inventory is malformed or duplicated/,
+  "balance delta must equal post minus pre balance");
   assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     observations, systemCreates, [
-      ...deltas, { accountIndex: 8, pubkey: ata, deltaLamports: "0" }
+      ...deltas, { accountIndex: 8, pubkey: publicKey(115), deltaLamports: "0" }
     ]
   ), /inventory is malformed or duplicated/);
   assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
