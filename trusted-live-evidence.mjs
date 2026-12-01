@@ -1851,6 +1851,39 @@ export function decodeStakeMergeInstructionData(dataBase58, observedAccountCount
 }
 
 /**
+ * Decode Stake Program MoveLamports (variant 17) for observation only.
+ * The instruction carries a u64 amount and uses [source stake, destination
+ * stake, stake authority] account metas. It moves only available unstaked
+ * lamports; this decoder does not verify stake state or authority semantics.
+ */
+export function decodeStakeMoveLamportsInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("Stake MoveLamports observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 12 || data[0] !== 17 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  if (observedAccountCount > 3) {
+    throw new Error("Stake MoveLamports observed account count is invalid");
+  }
+  let lamports = 0n;
+  for (let index = 0; index < 8; index++) {
+    lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
+  }
+  return Object.freeze({
+    decoder: "solana-stake-move-lamports-v1",
+    instruction: "MoveLamports",
+    lamports: lamports.toString(),
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 3,
+      minimumSatisfied: observedAccountCount >= 3
+    }),
+    semanticVerification: false
+  });
+}
+
+/**
  * Decode System Program WithdrawNonceAccount (variant 5) for observation only.
  * Bincode layout is the u32 enum tag followed by the u64 lamport amount.
  * Accounts are nonce, destination, recent-blockhashes sysvar, rent sysvar,
@@ -2315,6 +2348,10 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (stakeMergeEvidence) return stakeMergeEvidence;
+    const stakeMoveLamportsEvidence = decodeStakeMoveLamportsInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (stakeMoveLamportsEvidence) return stakeMoveLamportsEvidence;
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM) {
     const nonceWithdrawalEvidence = decodeSystemNonceWithdrawalInstructionData(
@@ -2366,17 +2403,19 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const isStakeWithdrawal = decoder === "solana-stake-withdraw-v1";
     const isStakeSplit = decoder === "solana-stake-split-v1";
     const isStakeMerge = decoder === "solana-stake-merge-v1";
+    const isStakeMoveLamports = decoder === "solana-stake-move-lamports-v1";
     if (decoder !== "solana-system-transfer-v1" && !isSeeded &&
-        !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit && !isStakeMerge) return;
+        !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit &&
+        !isStakeMerge && !isStakeMoveLamports) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
-    const minimum = isSeeded || isStakeSplit ? 3
+    const minimum = isSeeded || isStakeSplit || isStakeMoveLamports ? 3
       : isNonceWithdrawal ? 5
       : (isStakeWithdrawal || isStakeMerge)
         ? (layout?.layoutVariant === "legacy-sysvars" ? 5 : 3)
       : 2;
     const maxAccounts = isSeeded ? 256 : (isStakeWithdrawal || isStakeMerge) ? 6
-      : isNonceWithdrawal ? 5 : isStakeSplit ? 3 : 2;
+      : isNonceWithdrawal ? 5 : (isStakeSplit || isStakeMoveLamports) ? 3 : 2;
     const stakeWithdrawalMetasValid = !isStakeWithdrawal ||
       (layout?.layoutVariant === "compact"
         ? (layout.observedAccountCount < 3 ||
@@ -2396,7 +2435,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
           item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
           item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111") &&
       (!isStakeMerge || item.accountPubkeys?.[0] !== item.accountPubkeys?.[1]);
-    const expectedProgramId = (isStakeWithdrawal || isStakeSplit || isStakeMerge)
+    const expectedProgramId = (isStakeWithdrawal || isStakeSplit || isStakeMerge ||
+      isStakeMoveLamports)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
@@ -2432,7 +2472,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         : isNonceWithdrawal ? "WithdrawNonceAccount"
         : isStakeWithdrawal ? "Withdraw"
         : isStakeSplit ? "Split"
-        : isStakeMerge ? "Merge" : "Transfer",
+        : isStakeMerge ? "Merge"
+        : isStakeMoveLamports ? "MoveLamports" : "Transfer",
       ...(isSeeded ? {
         basePubkey: completeAccountPair ? item.accountPubkeys[1] : null,
         seed: decoded.seed,
@@ -3318,7 +3359,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
-    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-split-withdraw-merge-instructions-only",
+    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-split-withdraw-merge-move-lamports-instructions-only",
     nativeTransferObservationsComplete: false,
     nativeAccountCreationObservations: collectObservedNativeAccountCreationEvidence(
       outerInstructionEvidence, instructionEvidence
