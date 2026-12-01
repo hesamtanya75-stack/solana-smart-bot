@@ -5646,7 +5646,7 @@ function nativeCostFixture(overrides = {}) {
   const otherRecipient = publicKey(168);
   const unrelatedSource = publicKey(169);
   const movements = [
-    { evidenceId: "token-principal-1", kind: "token-principal", sourcePubkey: wrappedSolSource,
+    { evidenceId: "route-principal-1", kind: "token-principal", sourcePubkey: wrappedSolSource,
       destinationPubkey: wrappedSolDestination, amountLamports: "1000000", verified: true },
     { evidenceId: "wsol-funding-1", kind: "wsol-funding", sourcePubkey: payer,
       destinationPubkey: wrappedSolSource, amountLamports: "1000000", verified: true },
@@ -5666,8 +5666,8 @@ function nativeCostFixture(overrides = {}) {
   ];
   const expected = new Map([
     [payer, -2540280n],
-    [wrappedSolSource, 1000000n],
-    [wrappedSolDestination, 0n],
+    [wrappedSolSource, 0n],
+    [wrappedSolDestination, 1000000n],
     [tipRecipient, 1000n],
     [rentAccount, 2039280n],
     [closedRentAccount, -500000n],
@@ -5800,6 +5800,15 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
     destinationTokenAccountPubkey: publicKey(166)
   };
   assert.throws(() => reconcileNativeCosts(wrongDestination), /token principal must reconcile exactly once/);
+  const missingFunding = nativeCostFixture();
+  missingFunding.movements = missingFunding.movements.filter(row => row.kind !== "wsol-funding");
+  assert.throws(() => reconcileNativeCosts(missingFunding), /native funding must reconcile exactly once/);
+  const misdirectedFunding = nativeCostFixture();
+  misdirectedFunding.movements[1] = {
+    ...misdirectedFunding.movements[1],
+    destinationPubkey: publicKey(170)
+  };
+  assert.throws(() => reconcileNativeCosts(misdirectedFunding), /native funding must reconcile exactly once/);
   const missingEvidence = nativeCostFixture();
   delete missingEvidence.principalEvidence;
   assert.throws(() => reconcileNativeCosts(missingEvidence), /principal evidence is missing/);
