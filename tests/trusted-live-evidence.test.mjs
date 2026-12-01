@@ -1956,9 +1956,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeLamports, "30866");
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeSource, "legacy-v0-compute-budget");
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, false,
-    "legacy/v0 fee uses ceil(micro-lamports per CU × requested CU limit / 1,000,000)");
+    "priority fee is derived, but total-fee verification stays closed without the historical blockhash fee rate");
   assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, false,
-    "RPC total exactly equals derived base fee plus priority fee");
+    "a hard-coded base signature rate must not be presented as a verified fee breakdown");
 
   // Runtime accepts u32 CU/data-size requests and clamps the effective limits.
   const originalLimitInstruction = computeBudgetInstructionData[0];
@@ -2035,9 +2035,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(v1PrecompileFeeProof.baseFeeSignatureCount, 2);
   assert.equal(v1PrecompileFeeProof.priorityFeeLamports, "2500");
   assert.equal(v1PrecompileFeeProof.priorityFeeVerified, false,
-    "precompile signature verification fees are included in the base-fee threshold");
+    "precompile signature count is observed, but its lamport fee cannot be verified without the historical rate");
   assert.equal(v1PrecompileFeeProof.feeBreakdownVerified, false,
-    "RPC total exactly includes the precompile-aware base fee and priority fee");
+    "no exact fee breakdown is claimed without the historical blockhash fee rate");
   feeOverride = 12499;
   const underpaidPrecompileFeeProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
@@ -2047,12 +2047,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, null);
   assert.equal(underpaidPrecompileFeeProof.baseFeeSignatureCount, 2);
   assert.equal(underpaidPrecompileFeeProof.priorityFeeVerified, false,
-    "one lamport below base fee plus priority fee must fail verification");
+    "underpayment cannot be classified without the historical blockhash fee rate");
   assert.equal(underpaidPrecompileFeeProof.feeBreakdownVerified, false);
   includeV1Precompile = false;
   feeOverride = 7500;
   assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
-    "RPC total exactly equals V1 base fee plus message-config priority fee");
+    "V1 priority fee is decoded, but total-fee verification remains closed without the historical base rate");
   addV1AddressLookup = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
