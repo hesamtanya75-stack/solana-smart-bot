@@ -611,6 +611,22 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       accountLayout: { minimumSatisfied: true }
     }
   }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 0,
+    programId: "11111111111111111111111111111111",
+    decoded: {
+      decoder: "solana-system-transfer-v1", lamports: "1",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 3, minimumSatisfied: false }
+    }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedNativeTransferEvidence([], [{
+    index: 0, outerInstructionIndex: 0, parentProgramId: "invalid",
+    programId: "11111111111111111111111111111111",
+    decoded: {
+      decoder: "solana-system-transfer-v1", lamports: "1",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
+    }
+  }]), /malformed or bound to an unexpected program/);
 });
 
 test("v1 transaction rejects duplicate inline account addresses", () => {
