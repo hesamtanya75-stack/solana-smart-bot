@@ -2315,10 +2315,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeLamports, "30866");
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeSource, "legacy-v0-compute-budget");
-  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, false,
-    "priority fee is derived, but total-fee verification stays closed without the historical blockhash fee rate");
-  assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, false,
-    "a hard-coded base signature rate must not be presented as a verified fee breakdown");
+  assert.equal(verifiedLegacyPriorityFeeProof.baseFeeLamports, "5000");
+  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, true);
+  assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, true);
+  assert.equal(verifiedLegacyPriorityFeeProof.baseFeeRateVerified, false,
+    "the exact fee residual is known without asserting a historical signature rate");
 
   // Runtime accepts u32 CU/data-size requests and clamps the effective limits.
   const originalLimitInstruction = computeBudgetInstructionData[0];
@@ -2334,8 +2335,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "u32::MAX limit requests are valid and clamped by the runtime");
   assert.equal(clampedLegacyBudgetProof.priorityFeeLamports, "35000",
     "priority fee uses the 1.4M effective CU cap, not the unbounded requested u32");
-  assert.equal(clampedLegacyBudgetProof.priorityFeeVerified, false);
-  assert.equal(clampedLegacyBudgetProof.feeBreakdownVerified, false);
+  assert.equal(clampedLegacyBudgetProof.baseFeeLamports, "5000");
+  assert.equal(clampedLegacyBudgetProof.priorityFeeVerified, true);
+  assert.equal(clampedLegacyBudgetProof.feeBreakdownVerified, true);
+  assert.equal(clampedLegacyBudgetProof.baseFeeRateVerified, false);
   computeBudgetInstructionData[0] = originalLimitInstruction;
   computeBudgetInstructionData[2] = originalLoadedLimitInstruction;
 
@@ -2363,8 +2366,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "default resource limit remains unresolved without runtime builtin-migration evidence");
   assert.equal(missingLimitZeroPriceProof.priorityFeeLamports, "0",
     "the protocol's absent CU-price default is zero independent of the CU limit");
-  assert.equal(missingLimitZeroPriceProof.priorityFeeVerified, false);
-  assert.equal(missingLimitZeroPriceProof.feeBreakdownVerified, false);
+  assert.equal(missingLimitZeroPriceProof.baseFeeLamports, "5000");
+  assert.equal(missingLimitZeroPriceProof.priorityFeeVerified, true);
+  assert.equal(missingLimitZeroPriceProof.feeBreakdownVerified, true);
+  assert.equal(missingLimitZeroPriceProof.baseFeeRateVerified, false);
   computeBudgetInstructionData.unshift(omittedPriceInstruction, omittedLimitInstruction);
   feeOverride = null;
   finalizedTransactionVersion = 1;
@@ -2380,10 +2385,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
   assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
   assert.equal(versionOneComputeBudgetProof.priorityFeeSource, "v1-message-config");
-  assert.equal(versionOneComputeBudgetProof.baseFeeLamports, null);
+  assert.equal(versionOneComputeBudgetProof.baseFeeLamports, "5000");
   assert.equal(versionOneComputeBudgetProof.baseFeeSignatureCount, 1);
   assert.equal(versionOneComputeBudgetProof.precompileSignatureCount, 0);
-  assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, false);
+  assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
+  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, true);
+  assert.equal(versionOneComputeBudgetProof.baseFeeRateVerified, false);
   includeV1Precompile = true;
   feeOverride = 12500;
   const v1PrecompileFeeProof = await verifyFinalizedJupiterSettlement({
@@ -2391,28 +2398,28 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(v1PrecompileFeeProof.precompileSignatureCount, 1);
-  assert.equal(v1PrecompileFeeProof.baseFeeLamports, null);
+  assert.equal(v1PrecompileFeeProof.baseFeeLamports, "10000");
   assert.equal(v1PrecompileFeeProof.baseFeeSignatureCount, 2);
   assert.equal(v1PrecompileFeeProof.priorityFeeLamports, "2500");
-  assert.equal(v1PrecompileFeeProof.priorityFeeVerified, false,
-    "precompile signature count is observed, but its lamport fee cannot be verified without the historical rate");
-  assert.equal(v1PrecompileFeeProof.feeBreakdownVerified, false,
-    "no exact fee breakdown is claimed without the historical blockhash fee rate");
+  assert.equal(v1PrecompileFeeProof.priorityFeeVerified, true);
+  assert.equal(v1PrecompileFeeProof.feeBreakdownVerified, true);
+  assert.equal(v1PrecompileFeeProof.baseFeeRateVerified, false,
+    "the exact residual is reported without claiming the historical per-signature rate");
   feeOverride = 12499;
   const underpaidPrecompileFeeProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(underpaidPrecompileFeeProof.precompileSignatureCount, 1);
-  assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, null);
+  assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, "9999");
   assert.equal(underpaidPrecompileFeeProof.baseFeeSignatureCount, 2);
-  assert.equal(underpaidPrecompileFeeProof.priorityFeeVerified, false,
-    "underpayment cannot be classified without the historical blockhash fee rate");
-  assert.equal(underpaidPrecompileFeeProof.feeBreakdownVerified, false);
+  assert.equal(underpaidPrecompileFeeProof.priorityFeeVerified, true);
+  assert.equal(underpaidPrecompileFeeProof.feeBreakdownVerified, true);
+  assert.equal(underpaidPrecompileFeeProof.baseFeeRateVerified, false,
+    "the lower exact residual is observed; historical rate compliance remains unverified");
   includeV1Precompile = false;
   feeOverride = 7500;
-  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
-    "V1 priority fee is decoded, but total-fee verification remains closed without the historical base rate");
+  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, true);
   addV1AddressLookup = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
@@ -2440,8 +2447,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(underfundedFeeProof.computeBudgetConfigurationVerified, true);
   assert.equal(underfundedFeeProof.priorityFeeLamports, "2500");
-  assert.equal(underfundedFeeProof.priorityFeeVerified, false,
-    "total fee below priority fee plus minimum base fee must not verify");
+  assert.equal(underfundedFeeProof.baseFeeLamports, "4999");
+  assert.equal(underfundedFeeProof.priorityFeeVerified, true);
+  assert.equal(underfundedFeeProof.feeBreakdownVerified, true);
+  assert.equal(underfundedFeeProof.baseFeeRateVerified, false,
+    "the RPC-reported total and priority fee give an exact residual, not a historical-rate assertion");
   finalizedTransactionConfigOverride = {
     priorityFee: null, computeUnitLimit: 20000,
     loadedAccountsDataSizeLimit: 4 * 1024 * 1024, heapSize: null
@@ -2453,7 +2463,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(zeroPriorityFeeProof.computeBudgetConfigurationVerified, true);
   assert.equal(zeroPriorityFeeProof.priorityFeeLamports, "0");
-  assert.equal(zeroPriorityFeeProof.priorityFeeVerified, false);
+  assert.equal(zeroPriorityFeeProof.baseFeeLamports, "5000");
+  assert.equal(zeroPriorityFeeProof.priorityFeeVerified, true);
+  assert.equal(zeroPriorityFeeProof.feeBreakdownVerified, true);
+  assert.equal(zeroPriorityFeeProof.baseFeeRateVerified, false);
   finalizedTransactionConfigOverride = null;
   feeOverride = null;
   finalizedTransactionVersion = 0;
