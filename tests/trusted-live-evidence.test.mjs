@@ -641,12 +641,16 @@ test("System seeded native instructions preserve amounts and account scope", () 
   Buffer.from(decodeBase58(owner)).copy(create, offset);
   const createEncoded = encodeBase58(create);
   const createDecoded = decodeSystemSeededInstructionData(createEncoded, 3);
+  const incompleteCreateDecoded = decodeSystemSeededInstructionData(createEncoded, 2);
+  assert.equal(incompleteCreateDecoded.accountLayout.minimumAccountCount, 3);
+  assert.equal(incompleteCreateDecoded.accountLayout.minimumSatisfied, false,
+    "CreateAccountWithSeed requires the base account in addition to payer and new account");
   assert.deepEqual(createDecoded, {
     decoder: "solana-system-create-account-with-seed-v1",
     instruction: "CreateAccountWithSeed",
     basePubkey: base, seed, lamports: "2039280", spaceBytes: "165",
     newAccountOwnerProgramId: owner,
-    accountLayout: { observedAccountCount: 3, minimumAccountCount: 2, minimumSatisfied: true },
+    accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true },
     semanticVerification: false
   });
   const transfer = Buffer.alloc(4 + 8 + 8 + seedBytes.length + 32);
