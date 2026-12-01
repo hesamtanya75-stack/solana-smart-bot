@@ -1746,6 +1746,36 @@ export function decodeSystemSeededInstructionData(dataBase58, observedAccountCou
 }
 
 
+/**
+ * Decodes Token-2022 TransferCheckedWithFee (extension tag 26, subtag 1).
+ * Amount and fee are raw token units, not SOL/lamports or verified economic cost.
+ */
+export function decodeToken2022TransferCheckedWithFeeInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("Token-2022 transfer-fee observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 19 || data[0] !== 26 || data[1] !== 1) return null;
+  const readU64 = offset => {
+    let value = 0n;
+    for (let index = 0; index < 8; index++) value |= BigInt(data[offset + index]) << BigInt(index * 8);
+    return value.toString();
+  };
+  return Object.freeze({
+    decoder: "token-2022-transfer-checked-with-fee-v1",
+    instruction: "TransferCheckedWithFee",
+    amountRaw: readU64(2),
+    decimals: data[10],
+    transferFeeRaw: readU64(11),
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 4,
+      minimumSatisfied: observedAccountCount >= 4
+    }),
+    semanticVerification: false
+  });
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1761,6 +1791,12 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     minimumAccountCount: minimum,
     minimumSatisfied: accountPubkeys.length >= minimum
   });
+  if (programId === JUPITER_V6_TOKEN_2022_PROGRAM) {
+    const transferFeeEvidence = decodeToken2022TransferCheckedWithFeeInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (transferFeeEvidence) return transferFeeEvidence;
+  }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 1 && data[0] === 9) {
     return Object.freeze({
