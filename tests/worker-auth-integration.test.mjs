@@ -250,6 +250,19 @@ test("Worker TOTP setup and confirmation persist MFA state in AuthGuard", async 
   assert.equal((await profile.json()).totpEnabled, true);
 });
 
+test("concurrent invalid password logins enforce one atomic per-IP limit", async () => {
+  const { env } = makeEnvironment();
+  const responses = await Promise.all(Array.from({ length: 8 }, () =>
+    post("/api/login", { password: "incorrect-password" }, env)
+  ));
+  const statuses = responses.map(response => response.status);
+  assert.equal(statuses.filter(status => status === 401).length, 4);
+  assert.equal(statuses.filter(status => status === 429).length, 4);
+
+  const blocked = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(blocked.status, 429);
+});
+
 test("Worker logout revokes the bearer session immediately", async () => {
   const { env } = makeEnvironment();
   const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
