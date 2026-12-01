@@ -351,7 +351,8 @@ export class HistoricalCaptureManifestCursor {
     }
 
     try {
-      const snapshot = await this.ensureCursor(anchors);
+      // Initialization is an explicit, separate operation; commits never create cursor state.
+      const snapshot = await this.readCursor(anchors);
       if (snapshot.revision >= Number.MAX_SAFE_INTEGER - 1 ||
           snapshot.nextSequence >= Number.MAX_SAFE_INTEGER - 1) {
         return json({ error: "Cursor sequence or revision space exhausted; no state changed" }, 503);
