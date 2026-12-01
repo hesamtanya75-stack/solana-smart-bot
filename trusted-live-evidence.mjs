@@ -2169,7 +2169,6 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
-        (isCreate && layout.minimumSatisfied && item.accountPubkeys[2] !== decoded.basePubkey) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Recognized native transfer evidence is malformed or bound to an unexpected program");
@@ -2470,6 +2469,7 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
+        (isCreate && layout.minimumSatisfied && item.accountPubkeys[2] !== decoded.basePubkey) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Seeded native evidence is malformed or bound to an unexpected program");
