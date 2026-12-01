@@ -33,7 +33,7 @@ This change hardens the isolated `LiveTradeCoordinator` state boundary. It does 
 
 ## Regression coverage
 
-The live-trade coordinator test file contains 59 cases. New cases cover prototype-sensitive idempotency keys, accessor-backed persisted ledger records, malformed kill-switch audit history, settlement request validation, reservation mutation during proof verification, inconsistent seeded-address proof summaries, and kill-switch behavior with a corrupt ledger.
+The live-trade coordinator test file contains 60 cases. New cases cover prototype-sensitive idempotency keys, accessor-backed persisted ledger records, malformed kill-switch audit history, settlement request validation, reservation mutation during proof verification, inconsistent seeded-address proof summaries, accessor-backed settlement proof rejection, and kill-switch behavior with a corrupt ledger.
 
 ## Safety and validation status
 
