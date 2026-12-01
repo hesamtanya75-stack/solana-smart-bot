@@ -669,6 +669,8 @@ test("System seeded native instructions preserve amounts and account scope", () 
   Buffer.from(decodeBase58(owner)).copy(transfer, 52 + seedBytes.length);
   const transferEncoded = encodeBase58(transfer);
   const transferDecoded = decodeSystemSeededInstructionData(transferEncoded, 3);
+  assert.equal(decodeSystemSeededInstructionData(encodeBase58(transfer.subarray(0, transfer.length - 1)), 3), null,
+    "TransferWithSeed must reject truncated owner bytes");
   assert.deepEqual(transferDecoded, {
     decoder: "solana-system-transfer-with-seed-v1",
     instruction: "TransferWithSeed",
@@ -713,6 +715,10 @@ test("System seeded native instructions preserve amounts and account scope", () 
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
   assert.equal(rows[0].basePubkey, base);
+  assert.equal(rows[1].sourcePubkey, payer);
+  assert.equal(rows[1].basePubkey, base);
+  assert.equal(rows[1].destinationPubkey, destination);
+  assert.equal(rows[1].sourceOwnerProgramId, owner);
   assert.throws(() => collectObservedSeededNativeEvidence([{
     outerInstructionIndex: 9, programId,
     accountPubkeys: [payer, destination, base], decoded: transferDecoded
