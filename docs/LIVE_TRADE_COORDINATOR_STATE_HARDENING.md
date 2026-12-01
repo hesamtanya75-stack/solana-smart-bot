@@ -28,8 +28,9 @@ This change hardens the isolated `LiveTradeCoordinator` state boundary. It does 
 
 - Audit history must be a dense ordinary array within the configured history bound.
 - Each audit entry must be a plain data record with a valid timestamp, action, and consistent previous/current boolean state.
-- Malformed audit history is not silently replaced with an empty array. Coordinator state fails closed while the malformed audit is present.
-- Disabling the kill switch requires a valid reservation ledger; activating the emergency stop remains possible even when the ledger is corrupt.
+- Malformed audit history is never silently replaced with an empty array. Ordinary state operations and audit reads fail closed while it remains corrupt.
+- Emergency activation remains possible even with corrupt audit history: the damaged history is preserved, no fabricated event is appended, and the response reports `auditRecorded: false`.
+- Disabling the kill switch requires both valid audit history and a valid reservation ledger; activating the emergency stop remains possible when the ledger is corrupt.
 
 ## Regression coverage
 
