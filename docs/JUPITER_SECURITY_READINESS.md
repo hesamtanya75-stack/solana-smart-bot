@@ -500,3 +500,12 @@ PR #109 remains Open and Draft.
 - Transaction-version compatibility is part of the contract: the current Jupiter sell-route probe pins version 0. The coordinator's current schema is a legacy/v0 micro-lamports-per-CU schema; finalized V1 carries an absolute `priorityFee` lamport value and cannot be represented by inventing a per-CU price. V1 reservation support requires an explicit versioned schema, or V1 must remain rejected.
 - This integration audit does not resolve the independent holder-census snapshot or semantic CPI/program-identity blockers. The holder census is complete but not proven slot-coherent; Jupiter build evidence remains envelope-only. Neither reservation nor settlement gates may be relaxed.
 - Static source/test inspection only. No runtime test pass is claimed. Keep PR Open and Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
+
+
+### Wrapped-SOL native/token movement reconciliation blocker — 2026-12-01
+
+- The finalized trace records recognized SPL Token and Token-2022 `SyncNative` instructions, but the observation deliberately leaves the native mint unverified, synchronized lamports unknown, and wrapped-SOL amount unverified.
+- Native account lamport deltas and owner-scoped token balance deltas are separate evidence streams. Neither a `SyncNative` instruction nor a positive/negative lamport residual alone proves the amount wrapped, unwrapped, refunded, or spent by the swap.
+- Added the explicit `wrapped-sol-funding-and-unwrapping-not-reconciled` native-cost blocker. This is diagnostic only; `nativeCostReconciliationComplete` and `allInCostsVerified` remain false.
+- Completing this area requires identifying the exact native-mint token accounts and owners, validating token-program ownership and account state, correlating every native transfer/create/close/sync instruction with pre/post native and token balances, and distinguishing transaction-fee, rent, close-account, and swap movements without double counting. Any unclassified residual keeps the gate closed.
+- Regression coverage asserts the new immutable blocker is present. No runtime test pass is claimed until GitHub Actions reports results for the exact resulting commit.
