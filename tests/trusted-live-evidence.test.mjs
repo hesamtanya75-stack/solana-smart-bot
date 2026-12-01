@@ -652,17 +652,17 @@ test("CloseAccount destination balance movement remains an unverified observatio
     { scope: "outer", outerInstructionIndex: 3, lamportDestinationPubkey: destination,
       matchingCloseObservationCount: 1,
       destinationBalanceDeltaLamports: "890000", destinationBalanceDeltaObserved: true,
-      destinationDeltaAttributionUnique: true,
+      closeObservationUniqueForDestination: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
     { scope: "cpi", outerInstructionIndex: 4, lamportDestinationPubkey: missing,
       matchingCloseObservationCount: 1,
       destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
-      destinationDeltaAttributionUnique: false,
+      closeObservationUniqueForDestination: false,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
     { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null,
       matchingCloseObservationCount: 0,
       destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
-      destinationDeltaAttributionUnique: false,
+      closeObservationUniqueForDestination: false,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
   ]);
   assert.ok(Object.isFrozen(rows));
@@ -5063,17 +5063,17 @@ test("CloseAccount collector and finalized destination deltas stay separate from
   );
   assert.deepEqual(comparisons.map(row => ({
     matchingCloseObservationCount: row.matchingCloseObservationCount,
-    destinationDeltaAttributionUnique: row.destinationDeltaAttributionUnique,
+    closeObservationUniqueForDestination: row.closeObservationUniqueForDestination,
     destinationBalanceDeltaLamports: row.destinationBalanceDeltaLamports,
     destinationBalanceDeltaObserved: row.destinationBalanceDeltaObserved,
     rentRefundLamports: row.rentRefundLamports,
     rentRefundMatchedToBalanceDelta: row.rentRefundMatchedToBalanceDelta,
     rentRefundVerified: row.rentRefundVerified
   })), [
-    { matchingCloseObservationCount: 2, destinationDeltaAttributionUnique: false,
+    { matchingCloseObservationCount: 2, closeObservationUniqueForDestination: false,
       destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
-    { matchingCloseObservationCount: 2, destinationDeltaAttributionUnique: false,
+    { matchingCloseObservationCount: 2, closeObservationUniqueForDestination: false,
       destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
   ]);
