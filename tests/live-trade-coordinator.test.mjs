@@ -11,7 +11,13 @@ class MemoryStorage {
     let release;
     this.tail = new Promise(resolve => { release = resolve; });
     await previous;
-    try { return await fn(); } finally { release(); }
+    try {
+      const txn = {
+        get: async key => this.values.get(key),
+        put: async (key, value) => { this.values.set(key, structuredClone(value)); }
+      };
+      return await fn(txn);
+    } finally { release(); }
   }
 }
 function trustedEvidence(overrides = {}) {
@@ -1269,4 +1275,43 @@ test("confirmation rejects every contradictory seeded address verification summa
     assert.equal(status.openPositions, 1, scenario.name);
     assert.equal(status.dailySpendUsdCents, 201, scenario.name);
   }
+});
+
+test("rejects prototype-sensitive idempotency keys without changing coordinator state", async () => {
+  for (const idempotencyKey of [
+    "__proto__", "constructor", "toString", "hasOwnProperty"
+  ]) {
+    const { coordinator } = makeCoordinator();
+    await post(coordinator, "/kill-switch", { enabled: false });
+    const result = await post(coordinator, "/reserve", validReservation({ idempotencyKey }));
+    assert.equal(result.status, 400, idempotencyKey);
+    assert.match(result.body.error, /non-reserved idempotency key/i);
+    const status = await coordinator.status();
+    assert.equal(status.openPositions, 0);
+    assert.equal(status.dailySpendUsdCents, 0);
+  }
+});
+
+test("rejects accessor-backed reservation ledger records without invoking getters", async () => {
+  const { coordinator, storage } = makeCoordinator();
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const state = {
+    killSwitch: false,
+    reservations: {},
+    killSwitchAudit: []
+  };
+  let getterCalled = false;
+  const record = {};
+  Object.defineProperty(record, "idempotencyKey", {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected ledger getter execution");
+    }
+  });
+  state.reservations["order-key-0001"] = record;
+  await storage.put("coordinator_state", state);
+  const result = await coordinator.status();
+  assert.equal(result.openPositions, undefined);
+  assert.equal(getterCalled, false);
 });
