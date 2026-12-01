@@ -475,3 +475,9 @@ PR #109 remains Open and Draft.
 - The current blockers identify: unverified base-fee rate; incomplete native transfer coverage; unverified System/ATA rent attribution; unverified Token-2022 withheld-fee lifecycle; incomplete semantic CPI/route value-flow verification; and unclassified tip/other native outflows.
 - The observed transaction fee and residual base-fee arithmetic remain observations. They are not a complete all-in cost attestation, and account-balance deltas alone do not prove rent, tip, or other outflow semantics.
 - Regression coverage asserts the exact blocker set is immutable and that `nativeCostReconciliationComplete` and `allInCostsVerified` remain false. Reservation and confirmation remain fail-closed.
+
+### Native transfer endpoint alias rejection — 2026-12-01
+
+- The native transfer-to-balance comparator now rejects any observed transfer whose source and destination resolve to the same public key. Previously, aggregating the debit and credit by public key could cancel the amount to a zero net movement and conceal an aliased/self-transfer observation.
+- A regression fixture proves that a same-key transfer is rejected instead of being reported as a reconciled zero delta. Existing multiple-transfer aggregation for distinct endpoints remains observation-only; it does not make native-cost reconciliation complete.
+- This hardening does not verify authority, instruction semantics, or rent/tip attribution. The all-in cost and semantic CPI gates remain false.
