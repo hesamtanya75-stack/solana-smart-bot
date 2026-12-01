@@ -156,3 +156,18 @@ test("rejects unbounded manifest stream identifiers even when they match trust",
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "operator-stream-or-manifest-chain-binding-mismatch");
 });
+
+test("accepts the trust-anchor identifier returned by the Worker trust loader", () => {
+  const { manifest, trust } = fixture();
+  trust.rootAnchor.id = "root-anchor-100";
+  const result = authenticateHistoricalTokenAccountCaptureManifest(manifest, trust);
+  assert.equal(result.manifestAuthenticated, true);
+  assert.equal(result.verified, false);
+});
+
+test("rejects malformed optional trust-anchor identifiers", () => {
+  const { manifest, trust } = fixture();
+  trust.rootAnchor.id = "../unexpected";
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "invalid-manifest-or-trust-envelope");
+});
