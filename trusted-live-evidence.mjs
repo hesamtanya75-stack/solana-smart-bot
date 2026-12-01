@@ -2437,6 +2437,7 @@ export async function verifyFinalizedJupiterSettlement({
   let priorityFeeLamports = null;
   let priorityFeeSource = null;
   let priorityFeeVerified = false;
+  let feeBreakdownVerified = false;
   if (transaction.version === 1) {
     const config = message.transactionConfig;
     const priorityFeeValue = config?.priorityFee;
@@ -2468,6 +2469,8 @@ export async function verifyFinalizedJupiterSettlement({
       // signature fee; precompile signature verification may increase it.
       priorityFeeVerified = baseFeeLamports !== null &&
         transactionFeeLamports >= priorityFee + baseFeeLamports;
+      feeBreakdownVerified = baseFeeLamports !== null &&
+        transactionFeeLamports === priorityFee + baseFeeLamports;
     }
   }
   else if (transaction.version === "legacy" || transaction.version === 0) {
@@ -2496,6 +2499,32 @@ export async function verifyFinalizedJupiterSettlement({
       const limitRows = topLevelComputeBudget.filter(row =>
         row.instruction === "SetComputeUnitLimit"
       );
+      const loadedRows = topLevelComputeBudget.filter(row =>
+        row.instruction === "SetLoadedAccountsDataSizeLimit"
+      );
+      const heapRows = topLevelComputeBudget.filter(row =>
+        row.instruction === "RequestHeapFrame"
+      );
+      const validLimit = limitRows.length === 1 &&
+        Number.isInteger(limitRows[0].computeUnitLimit) &&
+        limitRows[0].computeUnitLimit >= 1 &&
+        limitRows[0].computeUnitLimit <= 1_400_000;
+      const validLoadedLimit = loadedRows.length === 0 ||
+        (loadedRows.length === 1 &&
+          Number.isInteger(loadedRows[0].loadedAccountsDataSizeLimit) &&
+          loadedRows[0].loadedAccountsDataSizeLimit >= 1 &&
+          loadedRows[0].loadedAccountsDataSizeLimit <= 64 * 1024 * 1024);
+      const validHeap = heapRows.length === 0 ||
+        (heapRows.length === 1 &&
+          Number.isInteger(heapRows[0].heapFrameBytes) &&
+          heapRows[0].heapFrameBytes >= 32768 &&
+          heapRows[0].heapFrameBytes <= 262144 &&
+          heapRows[0].heapFrameBytes % 1024 === 0);
+      const validPrice = priceRows.length <= 1 &&
+        (priceRows.length === 0 ||
+          isU64DecimalString(priceRows[0].microLamportsPerComputeUnit, true));
+      computeBudgetConfigurationVerified =
+        validLimit && validLoadedLimit && validHeap && validPrice;
       let derivedPriorityFee = null;
       if (priceRows.length === 0) {
         derivedPriorityFee = 0n;
@@ -2503,10 +2532,7 @@ export async function verifyFinalizedJupiterSettlement({
         const microLamportsPerComputeUnit = BigInt(priceRows[0].microLamportsPerComputeUnit);
         if (microLamportsPerComputeUnit === 0n) {
           derivedPriorityFee = 0n;
-        } else if (limitRows.length === 1 &&
-            Number.isInteger(limitRows[0].computeUnitLimit) &&
-            limitRows[0].computeUnitLimit >= 1 &&
-            limitRows[0].computeUnitLimit <= 1_400_000) {
+        } else if (validLimit) {
           const microLamports = microLamportsPerComputeUnit *
             BigInt(limitRows[0].computeUnitLimit);
           derivedPriorityFee = (microLamports + 999_999n) / 1_000_000n;
@@ -2517,6 +2543,8 @@ export async function verifyFinalizedJupiterSettlement({
         priorityFeeSource = "legacy-v0-compute-budget";
         priorityFeeVerified = baseFeeLamports !== null &&
           transactionFeeLamports >= derivedPriorityFee + baseFeeLamports;
+        feeBreakdownVerified = baseFeeLamports !== null &&
+          transactionFeeLamports === derivedPriorityFee + baseFeeLamports;
       }
     }
   }
@@ -2560,7 +2588,7 @@ export async function verifyFinalizedJupiterSettlement({
     priorityFeeLamports,
     priorityFeeSource,
     priorityFeeVerified,
-    feeBreakdownVerified: false,
+    feeBreakdownVerified,
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
     feePayerDeltaExcludingTransactionFeeLamports: feePayerDeltaExcludingTransactionFeeLamports.toString(),
     nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
