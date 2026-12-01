@@ -1025,6 +1025,13 @@ test("native account creation funding is compared with created-account balance m
       { accountIndex: 7, pubkey: publicKey(174), deltaLamports: "2" }
     ]
   ), /inventory is malformed or duplicated/);
+  assert.throws(() => compareObservedNativeAccountCreationFundingToBalanceDeltas(
+    [incomplete], [{
+      accountIndex: 7, pubkey: created, preBalanceLamports: "100",
+      postBalanceLamports: "500", deltaLamports: "399"
+    }]
+  ), /inventory is malformed or duplicated/,
+  "native account balance delta must equal post minus pre balance");
 });
 
 test("Compute Budget wire decoder accepts exact supported layouts only", () => {
