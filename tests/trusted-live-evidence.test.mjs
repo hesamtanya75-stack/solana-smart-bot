@@ -9,6 +9,56 @@ const PRECOMPILE_ED25519 = "Ed25519SigVerify111111111111111111111111111";
 const PRECOMPILE_SECP256K1 = "KeccakSecp256k11111111111111111111111111111";
 const PRECOMPILE_SECP256R1 = "Secp256r1SigVerify1111111111111111111111111";
 
+test("seeded System transfer observations bind source and destination before finalized balance comparison", () => {
+  const base = publicKey(141);
+  const source = BOT_WALLET;
+  const destination = publicKey(142);
+  const programId = "11111111111111111111111111111111";
+  const seed = "vault-seed-01";
+  const decoded = {
+    decoder: "solana-system-transfer-with-seed-v1",
+    instruction: "TransferWithSeed",
+    lamports: "777000",
+    seed,
+    sourceOwnerProgramId: publicKey(143),
+    accountLayout: {
+      observedAccountCount: 3,
+      minimumAccountCount: 3,
+      minimumSatisfied: true
+    },
+    semanticVerification: false
+  };
+  const observations = collectObservedNativeTransferEvidence([
+    { outerInstructionIndex: 2, programId,
+      accountPubkeys: [source, base, destination], decoded }
+  ], []);
+  assert.equal(observations.length, 1);
+  assert.deepEqual({
+    scope: observations[0].scope,
+    instruction: observations[0].instruction,
+    sourcePubkey: observations[0].sourcePubkey,
+    destinationPubkey: observations[0].destinationPubkey,
+    lamports: observations[0].lamports
+  }, {
+    scope: "outer",
+    instruction: "TransferWithSeed",
+    sourcePubkey: source,
+    destinationPubkey: destination,
+    lamports: "777000"
+  });
+  const comparison = compareObservedNativeTransfersToBalanceDeltas(observations, [
+    { accountIndex: 0, pubkey: source, preBalanceLamports: "5000000",
+      postBalanceLamports: "4223000", deltaLamports: "-777000" },
+    { accountIndex: 2, pubkey: destination, preBalanceLamports: "1000",
+      postBalanceLamports: "778000", deltaLamports: "777000" }
+  ]);
+  assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
+  assert.equal(observations[0].seed, seed);
+  assert.equal(observations[0].sourceOwnerProgramId, decoded.sourceOwnerProgramId);
+  assert.ok(Object.isFrozen(observations));
+  assert.ok(Object.isFrozen(observations[0]));
+});
+
 test("native transfer comparison binds instruction flows to finalized account deltas without claiming cost completeness", () => {
   const destination = publicKey(61);
   const observations = [
