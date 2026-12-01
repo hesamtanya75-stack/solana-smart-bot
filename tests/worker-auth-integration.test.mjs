@@ -250,6 +250,47 @@ test("Worker TOTP setup and confirmation persist MFA state in AuthGuard", async 
   assert.equal((await profile.json()).totpEnabled, true);
 });
 
+test("password login racing MFA enrollment cannot issue an authorized pre-enrollment session", async () => {
+  const { env } = makeEnvironment();
+  const initialLogin = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(initialLogin.status, 200);
+  const { token: setupToken } = await initialLogin.json();
+  const authHeader = { Authorization: "Bearer " + setupToken };
+
+  const setup = await post("/api/totp/setup", { password: LOGIN_PASSWORD }, env, authHeader);
+  assert.equal(setup.status, 200);
+  const { secret } = await setup.json();
+
+  const originalPut = env.BOT_STATE.put.bind(env.BOT_STATE);
+  let signalSessionWrite;
+  let releaseSessionWrite;
+  const sessionWriteReached = new Promise(resolve => { signalSessionWrite = resolve; });
+  const sessionWriteRelease = new Promise(resolve => { releaseSessionWrite = resolve; });
+  let pauseNextSessionWrite = true;
+  env.BOT_STATE.put = async (key, value) => {
+    if (pauseNextSessionWrite && key.startsWith("session:")) {
+      pauseNextSessionWrite = false;
+      signalSessionWrite();
+      await sessionWriteRelease;
+    }
+    return originalPut(key, value);
+  };
+
+  const racingLoginPromise = post("/api/login", { password: LOGIN_PASSWORD }, env);
+  await sessionWriteReached;
+
+  const code = await totpCode(secret, Math.floor(Date.now() / 30000));
+  const confirmation = await post("/api/totp/confirm", { code }, env, authHeader);
+  assert.equal(confirmation.status, 200);
+
+  releaseSessionWrite();
+  const racingLogin = await racingLoginPromise;
+  assert.equal(racingLogin.status, 200);
+  const staleSession = await racingLogin.json();
+  assert.equal(typeof staleSession.token, "string");
+  assert.equal((await get("/api/profile", env, staleSession.token)).status, 401);
+});
+
 test("concurrent MFA completion requests cannot redeem one challenge and backup code twice", async () => {
   const { env } = makeEnvironment();
   const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
