@@ -1998,7 +1998,7 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
     }
   ]);
   const seededComparison = compareObservedNativeTransfersToBalanceDeltas(
-    [observed[3]],
+    [observed[2]],
     [
       { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "-777000" },
       { accountIndex: 1, pubkey: encodeBase58(new Uint8Array(32).fill(65)), deltaLamports: "777000" }
