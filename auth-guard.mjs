@@ -49,9 +49,9 @@ function pruneExpiredFailures(state, now) {
   }
 }
 
-function failureCapacityReached(state, key) {
+function failureCapacityReached(state, key, now) {
   if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
-      state.failureStateInvalidUntil > Date.now()) return true;
+      state.failureStateInvalidUntil > now) return true;
   return !Object.prototype.hasOwnProperty.call(state.failures, key) &&
     Object.keys(state.failures).length >= MAX_FAILURE_BUCKETS;
 }
@@ -173,7 +173,7 @@ export class AuthGuard {
     return this.withState(state => {
       pruneExpiredFailures(state, now);
       const key = "scope:" + scope;
-      if (failureCapacityReached(state, key)) {
+      if (failureCapacityReached(state, key, now)) {
         const resetAt = Number.isSafeInteger(state.failureStateInvalidUntil)
           ? state.failureStateInvalidUntil
           : Math.min(...Object.values(state.failures).map(entry => entry.resetAt));
@@ -280,7 +280,7 @@ export class AuthGuard {
     return this.withState(async state => {
       pruneExpiredFailures(state, now);
       const key = "scope:" + failureScope;
-      if (failureCapacityReached(state, key)) return { ok: false, reason: "rate-limited" };
+      if (failureCapacityReached(state, key, now)) return { ok: false, reason: "rate-limited" };
       const current = state.failures[key];
       if (current && Number(current.resetAt) > now && Number(current.count || 0) >= 5) {
         return { ok: false, reason: "rate-limited" };
@@ -316,7 +316,7 @@ export class AuthGuard {
     return this.withState(state => {
       pruneExpiredFailures(state, now);
       const key = "scope:" + scope;
-      if (failureCapacityReached(state, key)) throw new Error("Authentication failure bucket capacity reached");
+      if (failureCapacityReached(state, key, now)) throw new Error("Authentication failure bucket capacity reached");
       const current = state.failures[key];
       if (current && Number(current.resetAt) > now) {
         const nextCount = Math.max(0, Math.min(5, Number(current.count) || 0), count);
@@ -336,7 +336,7 @@ export class AuthGuard {
       const key = "scope:" + scope;
       // If every bounded bucket is occupied, deny unknown scopes rather than
       // allowing an attacker to evade throttling by rotating scope identifiers.
-      if (failureCapacityReached(state, key)) return true;
+      if (failureCapacityReached(state, key, now)) return true;
       const entry = state.failures[key];
       return !!entry && Number(entry.resetAt) > now && Number(entry.count || 0) >= 5;
     });
@@ -398,7 +398,7 @@ export class AuthGuard {
       }
       pruneExpiredFailures(state, now);
       const failureKey = failureScope === null ? null : "scope:" + failureScope;
-      if (failureKey && failureCapacityReached(state, failureKey)) {
+      if (failureKey && failureCapacityReached(state, failureKey, now)) {
         return { ok: false, reason: "rate-limited" };
       }
       const failures = failureKey ? state.failures[failureKey] : null;
