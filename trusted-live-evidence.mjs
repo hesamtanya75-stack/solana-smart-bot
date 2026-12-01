@@ -3921,6 +3921,23 @@ export async function verifyFinalizedJupiterSettlement({
     "semantic-cpi-and-route-value-flow-not-verified",
     "tip-and-other-native-outflows-not-fully-classified"
   ]);
+  // Preserve recognized SPL transfer observations with their per-account
+  // pre/post token balance rows. These are still observations, not proof of
+  // token-account ownership, CPI authority, or route-value-flow semantics.
+  const observedTokenTransfers = Object.freeze([
+    ...cpiTrace.outerInstructions,
+    ...cpiTrace.innerInstructions
+  ].filter(row => row?.decoded?.tokenAccountBalanceEvidence)
+    .map(row => Object.freeze({
+      scope: Number.isInteger(row.index) ? "inner" : "outer",
+      outerInstructionIndex: row.outerInstructionIndex,
+      instructionIndex: Number.isInteger(row.index) ? row.index : null,
+      programId: row.programId,
+      parentProgramId: row.parentProgramId ?? null,
+      accountPubkeys: row.accountPubkeys,
+      decoded: row.decoded
+    })));
+
   // Explicit hand-off boundary for the Native Cost Reconciler. This provider
   // publishes finalized observations but deliberately does not manufacture
   // verified movements, WSOL principal proof, or coverage attestations.
@@ -3938,6 +3955,7 @@ export async function verifyFinalizedJupiterSettlement({
     observedAssociatedTokenAccountCreations: cpiTrace.associatedTokenAccountCreationObservations,
     observedTokenCloses: cpiTrace.tokenCloseObservations,
     observedComputeBudget: cpiTrace.computeBudgetObservations,
+    observedTokenTransfers,
     principalEvidence: null,
     classifiedMovements: null,
     coverage: null,
