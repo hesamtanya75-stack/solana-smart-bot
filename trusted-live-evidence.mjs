@@ -4310,6 +4310,10 @@ export async function verifyFinalizedJupiterSettlement({
 
 
 function parseMintAccount(account) {
+  const contextSlot = account?.context?.slot;
+  if (!Number.isSafeInteger(contextSlot) || contextSlot < 1) {
+    throw new Error("Mint account finalized RPC context slot is unavailable");
+  }
   const value = account?.value;
   if (!value) throw new Error("Mint account is unavailable");
   if (!EXPECTED_TOKEN_PROGRAMS.has(value.owner)) {
@@ -4339,6 +4343,8 @@ function parseMintAccount(account) {
     }
   }
   return {
+    contextSlot,
+    stateScope: "latest-finalized-mint-account-observation-not-transaction-slot-history",
     mintAuthoritySafe: mintOption === 0,
     freezeAuthoritySafe: freezeOption === 0,
     // Without a trusted Token-2022 TLV/account-type decoder, accept only
@@ -4442,6 +4448,8 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     rugScore: Number(rug.score),
     holderAccountCount: holderAccounts.length,
     holderOwnerCount: ownerBalances.size,
+    mintAccountContextSlot: mintSafety.contextSlot,
+    mintAccountStateScope: mintSafety.stateScope,
     holderCensusComplete: true,
     holderCensusSnapshotVerified,
     holderSampleOnly: false,
