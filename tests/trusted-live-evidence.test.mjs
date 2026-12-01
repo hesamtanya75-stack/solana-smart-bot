@@ -454,6 +454,13 @@ test("CloseAccount destination balance movement remains an unverified observatio
   assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([], [
     { accountIndex: 1, pubkey: destination, deltaLamports: "01" }
   ]), /malformed or duplicated/);
+  assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([
+    { scope: "cpi", outerInstructionIndex: 4, invocationIndex: -1,
+      parentProgramId: publicKey(97), lamportDestinationPubkey: destination }
+  ], []), /observation is malformed/);
+  assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([
+    { scope: "unknown", outerInstructionIndex: 4, lamportDestinationPubkey: destination }
+  ], []), /observation is malformed/);
 });
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
