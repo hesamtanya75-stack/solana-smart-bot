@@ -2729,6 +2729,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       mintBytes.writeUInt16LE(1, 168);
       mintBytes[170] = 1;
       return Response.json({ jsonrpc: "2.0", id: 1, result: {
+        context: { slot: 500 },
         value: {
           owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
           data: mintAccountDataOverride ?? [mintBytes.toString("base64"), "base64"]
@@ -2863,6 +2864,9 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.sellRoute.walletTokenBalance, undefined);
   assert.equal(risk.sellRoute.routeVerification, "build-envelope-only");
   assert.equal(risk.sellRoute.instructionCount, 1);
+  assert.equal(risk.mintAccountContextSlot, 500);
+  assert.equal(risk.mintAccountStateScope,
+    "latest-finalized-mint-account-observation-not-transaction-slot-history");
   assert.deepEqual(risk.sellRoute.instructionProgramIds, ["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]);
   assert.equal(risk.sellRoute.cpiVerification, false);
   assert.equal(risk.passed, false);
@@ -5471,7 +5475,7 @@ test("production trusted evidence integration never claims semantic trust or all
     if (request.method === "getAccountInfo") {
       return Response.json({
         jsonrpc: "2.0", id: request.id,
-        result: { value: {
+        result: { context: { slot: 501 }, value: {
           owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
           data: { parsed: { info: { mintAuthority: null, freezeAuthority: null } } }
         } }
