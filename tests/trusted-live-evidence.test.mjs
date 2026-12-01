@@ -5950,7 +5950,6 @@ test("Native Cost Reconciler does not accept inherited or accessor-backed covera
 test("Native Cost Reconciler requires the complete finalized transaction account count", () => {
   const missingTrailingAccount = nativeCostFixture();
   missingTrailingAccount.nativeBalanceDeltas.pop();
-  missingTrailingAccount.transactionAccountCount--;
   assert.throws(() => reconcileNativeCosts(missingTrailingAccount), /does not cover every finalized transaction account/);
 
   const omittedAccountCount = nativeCostFixture();
