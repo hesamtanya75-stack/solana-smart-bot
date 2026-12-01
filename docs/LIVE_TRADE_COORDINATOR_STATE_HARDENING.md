@@ -48,3 +48,10 @@ Tests have been added but have not been executed against the current exact branc
 Added a deterministic concurrency regression in which two requests attempt to confirm the same pending reservation using different transaction signatures while both independent proof verifications are in flight. The expected outcome is exactly one successful commit and one conflict; the stored reservation must retain only the winning signature and remain a single open position. This complements the existing concurrent-identical-confirmation replay test and sequential changed-signature rejection test.
 
 The regression is added but has not been executed. Exact-head CI is still required; the coordinator remains isolated from Worker routes, and this test does not enable signing, submission, or Mainnet trading.
+
+
+## Durable Object runtime kill-switch concurrency regression — 2026-12-02
+
+Added a Miniflare runtime test that sends eight concurrent emergency-stop activation requests to the same Durable Object instance, then recreates the namespace stub and verifies that all eight serialized audit events and the active stop state remain persisted. This exercises the actual Durable Object storage transaction boundary rather than only the in-memory unit-test adapter.
+
+The regression is added but has not been executed. It does not exercise reservation evidence collection, signing, submission, Worker routing, or Mainnet trading; exact-head CI remains required.
