@@ -3672,7 +3672,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
         owner: BOT_WALLET, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
         amount: "0", decimals: 9
       }],
-      mintMatchesInstruction: false, balanceDeltaRaw: "-10000000", balanceDeltaAvailable: true
+      mintMatchesInstruction: false, decimalsMatchInstruction: false, balanceDeltaRaw: null, balanceDeltaAvailable: false
     },
     {
       position: 1, pubkey: encodeBase58(new Uint8Array(32).fill(20)), accountIndex: 3,
@@ -3683,7 +3683,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
         programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
         amount: "12345", decimals: 6
       }],
-      mintMatchesInstruction: false, balanceDeltaRaw: null, balanceDeltaAvailable: false
+      mintMatchesInstruction: false, decimalsMatchInstruction: false, balanceDeltaRaw: null, balanceDeltaAvailable: false
     }
   ]);
   assert.equal(correlatedTokenAccountsProof.cpiTrace.semanticInstructionVerification, false);
