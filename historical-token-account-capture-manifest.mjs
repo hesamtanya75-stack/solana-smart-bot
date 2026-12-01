@@ -126,6 +126,9 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
 
   if (value.schema !== MANIFEST_SCHEMA ||
       value.operatorPublicKey !== trust.pinnedOperatorPublicKey ||
+      typeof value.streamId !== "string" || value.streamId.length < 1 ||
+      value.streamId.length > 128 || typeof trust.expectedStreamId !== "string" ||
+      trust.expectedStreamId.length < 1 || trust.expectedStreamId.length > 128 ||
       value.streamId !== trust.expectedStreamId ||
       !Number.isSafeInteger(value.sequenceStart) || value.sequenceStart < 0 ||
       value.sequenceStart !== trust.expectedNextSequence ||
