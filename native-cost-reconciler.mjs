@@ -222,13 +222,16 @@ export function reconcileNativeCosts({
   let principalFlows = 0;
   let principalFlowLamports = 0n;
   let principalMovement = null;
+  let wsolFundingFlows = 0;
+  let wsolFundingLamports = 0n;
+  let wsolFundingMovement = null;
   let tipLamports = 0n;
   let rentDeposited = 0n;
   let rentRefunded = 0n;
   let otherOutflowLamports = 0n;
 
   const kinds = new Set([
-    "swap-principal", "internal-transfer", "rent-deposit", "rent-refund",
+    "token-principal", "wsol-funding", "internal-transfer", "rent-deposit", "rent-refund",
     "tip", "other-outflow", "unrelated-inflow"
   ]);
   for (const rawMovement of movementRows) {
@@ -250,13 +253,19 @@ export function reconcileNativeCosts({
       throw new Error("Native movement accounts are absent, duplicated, or identical");
     }
     const amount = unsigned(movement.amountLamports, "movement amount", { allowZero: false });
-    expected.set(source, expected.get(source) - amount);
-    expected.set(destination, expected.get(destination) + amount);
+    if (movement.kind !== "token-principal") {
+      expected.set(source, expected.get(source) - amount);
+      expected.set(destination, expected.get(destination) + amount);
+    }
 
-    if (movement.kind === "swap-principal") {
+    if (movement.kind === "token-principal") {
       principalFlows++;
       principalFlowLamports += amount;
-      principalMovement = { source, destination, amount };
+      principalMovement = { evidenceId: movement.evidenceId, source, destination, amount };
+    } else if (movement.kind === "wsol-funding") {
+      wsolFundingFlows++;
+      wsolFundingLamports += amount;
+      wsolFundingMovement = { source, destination, amount };
     } else if (movement.kind === "rent-deposit" || movement.kind === "rent-refund") {
       if (typeof movement.rentId !== "string" || movement.rentId.length === 0) {
         throw new Error("Rent movement is missing its stable rentId");
@@ -284,10 +293,17 @@ export function reconcileNativeCosts({
   }
 
   if (principalFlows !== 1 || principalFlowLamports !== principal ||
-      !principalMovement || principalMovement.source !== principalSource ||
+      !principalMovement || principalMovement.evidenceId !== principalProof.evidenceId ||
+      principalMovement.source !== principalSource ||
       principalMovement.destination !== principalDestination ||
       principalMovement.amount !== principal) {
-    throw new Error("Wrapped-SOL swap principal must reconcile exactly once to the verified token-account flow");
+    throw new Error("Wrapped-SOL token principal must reconcile exactly once to the verified token-account flow");
+  }
+  if (wsolFundingFlows !== 1 || wsolFundingLamports !== principal ||
+      !wsolFundingMovement || wsolFundingMovement.source !== payer ||
+      wsolFundingMovement.destination !== principalSource ||
+      wsolFundingMovement.amount !== principal) {
+    throw new Error("Wrapped-SOL native funding must reconcile exactly once from the fee payer to its source token account");
   }
   for (const [rentId, refund] of rentRefunds) {
     const deposit = rentDeposits.get(rentId);
