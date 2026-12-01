@@ -3490,6 +3490,24 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.cpiTrace.innerInstructions[0].parentProgramId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
   assert.deepEqual(proof.cpiTrace.innerInstructions[0].accountPubkeys, [BOT_WALLET]);
   assert.equal(proof.cpiTrace.innerInstructions[0].dataBase58, makeFinalizedJupiterRouteData());
+  assert.equal(proof.cpiTrace.accountPrivilegeEvidenceScope,
+    "transaction-message-signer-and-writable-ceilings-only-not-effective-cpi-privileges");
+  assert.deepEqual(proof.cpiTrace.transactionAccountPrivilegeCeilings[0], {
+    accountIndex: 0,
+    pubkey: BOT_WALLET,
+    transactionSignerCeiling: true,
+    transactionWritableCeiling: true,
+    source: "static-message-header"
+  });
+  assert.deepEqual(proof.cpiTrace.transactionAccountPrivilegeCeilings[1], {
+    accountIndex: 1,
+    pubkey: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    transactionSignerCeiling: false,
+    transactionWritableCeiling: false,
+    source: "static-message-header"
+  });
+  assert.deepEqual(proof.cpiTrace.innerInstructions[0].transactionAccountPrivilegeCeilings,
+    [proof.cpiTrace.transactionAccountPrivilegeCeilings[0]]);
   assert.ok(proof.cpiTrace.evidenceDataBytes > 0);
   assert.ok(Object.isFrozen(proof.cpiTrace.outerInstructions));
   assert.ok(Object.isFrozen(proof.cpiTrace.innerInstructions));
