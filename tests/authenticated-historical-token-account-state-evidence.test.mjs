@@ -167,7 +167,7 @@ test("rejects structurally invalid account evidence after manifest authenticatio
     evidence, makeManifest(), makeTrust()
   );
   assert.equal(result.reason, "historical-token-account-structural-validation-failed");
-  assert.equal(result.operatorAttestationAuthenticated, false);
+  assert.equal(result.operatorAttestationAuthenticated, true);
   assert.equal(result.structuralValidation, false);
 });
 
