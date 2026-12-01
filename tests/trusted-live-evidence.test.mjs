@@ -481,10 +481,12 @@ test("System CreateAccount decoder and inventory expose funding without claiming
     decoded: { ...decoded, accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false } }
   }]);
   assert.deepEqual(observations.map(row => ({
-    scope: row.scope, lamports: row.lamports, newAccountPubkey: row.newAccountPubkey
+    scope: row.scope, lamports: row.lamports, payerPubkey: row.payerPubkey,
+    newAccountPubkey: row.newAccountPubkey
   })), [
-    { scope: "outer", lamports: "2039280", newAccountPubkey: publicKey(73) },
-    { scope: "cpi", lamports: "2039280", newAccountPubkey: null }
+    { scope: "outer", lamports: "2039280", payerPubkey: BOT_WALLET,
+      newAccountPubkey: publicKey(73) },
+    { scope: "cpi", lamports: "2039280", payerPubkey: null, newAccountPubkey: null }
   ]);
   assert.ok(Object.isFrozen(observations));
   assert.ok(observations.every(Object.isFrozen));
