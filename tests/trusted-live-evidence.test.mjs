@@ -468,11 +468,18 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
     outerInstructionIndex: 256, programId: tokenProgram,
     accountPubkeys: [closed, destination, authority], decoded
   }], []), /malformed or bound to an unexpected program/);
-  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+  const multisigSigner = publicKey(94);
+  const multisigRows = collectObservedTokenCloseAccountEvidence([{
     outerInstructionIndex: 12, programId: tokenProgram,
-    accountPubkeys: [closed, destination, authority, publicKey(94)],
+    accountPubkeys: [closed, destination, authority, multisigSigner],
     decoded: { ...decoded, accountLayout: { observedAccountCount: 4, minimumAccountCount: 3, minimumSatisfied: true } }
-  }], []), /malformed or bound to an unexpected program/);
+  }], []);
+  assert.equal(multisigRows[0].closedTokenAccountPubkey, closed);
+  assert.equal(multisigRows[0].lamportDestinationPubkey, destination);
+  assert.equal(multisigRows[0].closeAuthorityPubkey, authority);
+  assert.deepEqual(multisigRows[0].multisigSignerPubkeys, [multisigSigner]);
+  assert.equal(multisigRows[0].accountClosureVerified, false);
+  assert.equal(multisigRows[0].rentRefundVerified, false);
   assert.throws(() => collectObservedTokenCloseAccountEvidence([{
     outerInstructionIndex: 13, programId: tokenProgram,
     accountPubkeys: [closed, destination, "invalid"],
