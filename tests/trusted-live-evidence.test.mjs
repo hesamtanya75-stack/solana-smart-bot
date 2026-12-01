@@ -3106,6 +3106,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let duplicateCheckedDestinationPre = false;
   let wrongCheckedDestinationProgram = false;
   let checkedDestinationDecimalsMismatch = false;
+  let checkedTransferBalanceMismatch = false;
   let checkedInstructionDecimalsMismatch = false;
   let malformedSignerHeader = false;
   let omitFinalizedSignerHeader = false;
@@ -3230,7 +3231,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             }],
             postTokenBalances: checkedTransferFixture ? [
               { accountIndex: 4, mint: "So11111111111111111111111111111111111111112", programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "0", decimals: 9 } },
-              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: wrongCheckedDestinationProgram ? encodeBase58(new Uint8Array(32).fill(26)) : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: "10000000", decimals: checkedDestinationDecimalsMismatch ? 8 : 9 } },
+              { accountIndex: 5, mint: "So11111111111111111111111111111111111111112", programId: wrongCheckedDestinationProgram ? encodeBase58(new Uint8Array(32).fill(26)) : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: encodeBase58(new Uint8Array(32).fill(25)), uiTokenAmount: { amount: checkedTransferBalanceMismatch ? "9999999" : "10000000", decimals: checkedDestinationDecimalsMismatch ? 8 : 9 } },
               { accountIndex: 6, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", owner: BOT_WALLET, uiTokenAmount: { amount: "12345", decimals: 6 } }
             ] : [
               {
@@ -3589,6 +3590,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(checkedBalanceFlowObservation.destinationDeltaRaw, "10000000");
   assert.equal(checkedBalanceFlowObservation.verified, false);
   assert.equal(validCheckedTransferProof.semanticInstructionVerification, false);
+
+  checkedTransferBalanceMismatch = true;
+  const mismatchedBalanceFlowProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  const mismatchedBalanceFlow = mismatchedBalanceFlowProof.nativeCostEvidence.observedTokenTransfers
+    .find(row => row.decoded.instruction === "TransferChecked")?.balanceFlowObservation;
+  assert.equal(mismatchedBalanceFlow.matchesInstructionAmount, false);
+  assert.equal(mismatchedBalanceFlow.sourceDeltaRaw, "-10000000");
+  assert.equal(mismatchedBalanceFlow.destinationDeltaRaw, "9999999");
+  assert.equal(mismatchedBalanceFlow.verified, false);
+  checkedTransferBalanceMismatch = false;
 
   malformedSignerHeader = true;
   await assert.rejects(
