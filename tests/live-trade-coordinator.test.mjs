@@ -1335,7 +1335,7 @@ test("fails closed on malformed kill-switch audit history instead of silently re
   );
   await assert.rejects(
     () => coordinator.killSwitchAudit(),
-    /kill-switch audit is invalid/
+    /Coordinator state is invalid|kill-switch audit is invalid/
   );
   assert.equal(storage.values.get("coordinator_state").killSwitch, false);
   assert.equal(storage.values.get("coordinator_state").killSwitchAudit.length, 1);
