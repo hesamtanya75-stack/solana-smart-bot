@@ -4733,3 +4733,45 @@ test("SyncNative observations never infer wrapped-SOL mint or synchronized amoun
     accountPubkeys: [], decoded
   }], []), /malformed or bound to an unexpected program/);
 });
+
+test("associated token account funding deltas are not promoted to verified rent", () => {
+  const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+  const payer = BOT_WALLET;
+  const ata = publicKey(156);
+  const wallet = publicKey(157);
+  const mint = publicKey(158);
+  const system = "11111111111111111111111111111111";
+  const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const decoded = decodeAssociatedTokenAccountCreationInstructionData(
+    encodeBase58(Uint8Array.from([0])), 6
+  );
+  const [observation] = collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 12,
+    programId: ataProgram,
+    accountPubkeys: [payer, ata, wallet, mint, system, tokenProgram],
+    decoded: {
+      ...decoded,
+      accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true }
+    }
+  }], []);
+
+  const finalizedDeltas = [
+    { accountIndex: 0, pubkey: payer,
+      preBalanceLamports: "10000000", postBalanceLamports: "7960720",
+      deltaLamports: "-2039280" },
+    { accountIndex: 1, pubkey: ata,
+      preBalanceLamports: "0", postBalanceLamports: "2039280",
+      deltaLamports: "2039280" }
+  ];
+  assert.equal(observation.funderPubkey, payer);
+  assert.equal(observation.associatedTokenAccountPubkey, ata);
+  assert.equal(observation.funderRoleVerified, false);
+  assert.equal(observation.associatedTokenAccountVerified, false);
+  assert.equal(observation.creationOutcomeVerified, false);
+  assert.equal(observation.rentLamports, null);
+  assert.equal(observation.rentDebitVerified, false);
+  assert.equal(observation.rentRefundVerified, false);
+  assert.deepEqual(compareObservedNativeTransfersToBalanceDeltas([], finalizedDeltas), []);
+  assert.equal(finalizedDeltas[0].deltaLamports, "-2039280");
+  assert.equal(finalizedDeltas[1].deltaLamports, "2039280");
+});
