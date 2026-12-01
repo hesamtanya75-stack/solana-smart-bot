@@ -259,11 +259,12 @@ export function reconcileNativeCosts({
       throw new Error("Native movement accounts are absent, duplicated, or identical");
     }
     const amount = unsigned(movement.amountLamports, "movement amount", { allowZero: false });
-    // WSOL token transfers move the backing native lamports between native
-    // token accounts, so both funding and the token-principal leg reconcile
-    // against the finalized native balance deltas.
-    expected.set(source, expected.get(source) - amount);
-    expected.set(destination, expected.get(destination) + amount);
+    // SPL token transfers change token-account data, not account lamports.
+    // Only the native funding leg belongs in this lamport movement inventory.
+    if (movement.kind !== "token-principal") {
+      expected.set(source, expected.get(source) - amount);
+      expected.set(destination, expected.get(destination) + amount);
+    }
 
     if (movement.kind === "token-principal") {
       principalFlows++;
