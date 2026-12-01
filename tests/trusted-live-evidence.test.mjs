@@ -1811,8 +1811,18 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   ]);
   assert.equal(computeBudgetTransactionProof.cpiTrace.computeBudgetObservationsComplete, false);
   assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, false);
-  assert.equal(computeBudgetTransactionProof.priorityFeeLamports, null);
-  assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false);
+  assert.equal(computeBudgetTransactionProof.priorityFeeLamports, "30866");
+  assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false,
+    "the reported total fee is too small to cover the computed priority fee and base fee");
+  feeOverride = 35866;
+  const verifiedLegacyPriorityFeeProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeLamports, "30866");
+  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, true,
+    "legacy/v0 fee uses ceil(micro-lamports per CU × requested CU limit / 1,000,000)");
+  feeOverride = null;
   finalizedTransactionVersion = 1;
   includeTopLevelComputeBudget = false;
   feeOverride = 7500;
@@ -2248,8 +2258,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.transactionFeeLamports, "5000");
   assert.equal(proof.computeUnitsConsumed, null);
   assert.equal(proof.computeBudgetConfigurationVerified, false);
-  assert.equal(proof.priorityFeeLamports, null);
-  assert.equal(proof.priorityFeeVerified, false);
+  assert.equal(proof.priorityFeeLamports, "0");
+  assert.equal(proof.priorityFeeVerified, true,
+    "no Compute Budget price instruction means the legacy/v0 default priority fee is zero");
   assert.equal(proof.feeBreakdownVerified, false);
   computeUnitsConsumedOverride = 180_000;
   const withComputeUnits = await verifyFinalizedJupiterSettlement({
@@ -2258,8 +2269,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(withComputeUnits.computeUnitsConsumed, 180_000);
   assert.equal(withComputeUnits.computeBudgetConfigurationVerified, false);
-  assert.equal(withComputeUnits.priorityFeeLamports, null);
-  assert.equal(withComputeUnits.priorityFeeVerified, false);
+  assert.equal(withComputeUnits.priorityFeeLamports, "0");
+  assert.equal(withComputeUnits.priorityFeeVerified, true);
   assert.equal(withComputeUnits.transactionFeeLamports, "5000");
   assert.equal(withComputeUnits.feeBreakdownVerified, false);
   computeUnitsConsumedOverride = -1;
