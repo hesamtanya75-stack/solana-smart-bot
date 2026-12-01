@@ -1502,6 +1502,38 @@ test("fails closed on malformed kill-switch audit history instead of silently re
   assert.equal(storage.values.get("coordinator_state").killSwitchAudit.length, 1);
 });
 
+test("empty corrupted audit history cannot be used to disable the kill switch after emergency recovery", async () => {
+  const { coordinator, storage } = makeCoordinator();
+  storage.values.set("coordinator_state", {
+    killSwitch: false,
+    reservations: {},
+    killSwitchAudit: []
+  });
+
+  const rejectEmptyHistory = await post(coordinator, "/kill-switch", { enabled: false });
+  assert.equal(rejectEmptyHistory.status, 409);
+  assert.match(rejectEmptyHistory.body.error, /audit is invalid/i);
+
+  // Emergency activation is always available, but it must persist an integrity
+  // latch when the audit history cannot be trusted.
+  const activate = await post(coordinator, "/kill-switch", { enabled: true });
+  assert.equal(activate.status, 200);
+  assert.equal(activate.body.killSwitch, true);
+  assert.equal(activate.body.auditRecorded, false);
+
+  const recovered = await storage.get("coordinator_state");
+  assert.equal(recovered.killSwitch, true);
+  assert.equal(recovered.killSwitchAuditIntegrityBlocked, true);
+  assert.deepEqual(recovered.killSwitchAudit, []);
+
+  // A subsequent request must not mistake the empty history for a fresh,
+  // valid initial state and turn the emergency stop off.
+  const rejectAfterRecovery = await post(coordinator, "/kill-switch", { enabled: false });
+  assert.equal(rejectAfterRecovery.status, 409);
+  assert.match(rejectAfterRecovery.body.error, /audit is invalid/i);
+  assert.equal((await storage.get("coordinator_state")).killSwitch, true);
+});
+
 test("kill-switch deactivation rejects a broken audit chain or a head that disagrees with persisted state", async () => {
   for (const corruption of ["broken-link", "head-state-mismatch"]) {
     const { coordinator, storage } = makeCoordinator();
