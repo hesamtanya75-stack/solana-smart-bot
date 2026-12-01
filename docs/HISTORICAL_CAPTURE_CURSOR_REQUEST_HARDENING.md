@@ -62,3 +62,11 @@ These are added tests only. They have not been executed locally or by CI against
 Internal bearer-token comparison now hashes both the supplied candidate and configured token with SHA-256, then compares the two fixed 32-byte digests using a full-length XOR accumulation loop. This avoids a direct character-by-character comparison whose work scales with the longer input and whose early length mismatch would reveal more about token length. Candidate tokens outside the configured 1–256 character comparison bound are rejected. Digest-operation failures return 503 and fail closed rather than escaping the request handler.
 
 Regression coverage checks valid-token authentication separately from uninitialized-cursor behavior, rejects a wrong token, same-prefix shorter and longer tokens, and oversized candidates. Tests remain unexecuted pending an exact-head test run; this change does not provision or rotate any secret.
+
+## Explicit initialization required before commit — 2026-12-01
+
+`POST /commit` now requires an already initialized, valid persisted cursor. It reads the current record and fails closed with 503 when the cursor is absent or invalid; it never calls the initialization path. Only the separate authenticated, bodyless `POST /initialize` route can create the initial record.
+
+This prevents a validly shaped but unauthenticated, malformed, or otherwise rejected manifest request from creating persistent cursor state as a side effect. Callers must explicitly initialize first, then submit commits. Regression coverage checks that both a valid commit attempt and a tampered-manifest attempt leave an uninitialized store empty, and that a commit succeeds after explicit initialization.
+
+The existing transaction still performs the final compare-and-swap checks on revision, next sequence, and previous-manifest digest before writing the next cursor record. The commit remains observation/authentication bookkeeping only; its response keeps `verified: false` and does not establish provider completeness or historical ledger truth.
