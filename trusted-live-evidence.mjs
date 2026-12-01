@@ -3200,6 +3200,12 @@ export async function verifyFinalizedJupiterSettlement({
     nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
     nativeBalanceDeltas,
     nativeTransferBalanceComparison,
+    tokenCloseDestinationBalanceComparison:
+      compareObservedTokenCloseDestinationsToBalanceDeltas(
+        cpiTrace.tokenCloseObservations, nativeBalanceDeltas
+      ),
+    tokenCloseDestinationBalanceComparisonScope:
+      "close-account-destination-native-balance-movement-observation-only-not-rent-refund-proof",
     nativeTransferBalanceComparisonScope: "observed-system-transfers-versus-account-delta-residuals-only",
     nativeTransferBalanceComparisonComplete: false,
     nativeCostReconciliationComplete: false,
