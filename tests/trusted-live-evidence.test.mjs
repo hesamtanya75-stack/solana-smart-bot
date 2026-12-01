@@ -3601,6 +3601,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   const checkedTransfer = validCheckedTransferProof.cpiTrace.innerInstructions[0].decoded;
   assert.equal(checkedTransfer.instruction, "TransferChecked");
+  const checkedTransferRoles = validCheckedTransferProof.cpiTrace.innerInstructions[0].observedTokenAccountRoles;
+  assert.deepEqual(checkedTransferRoles.map(row => row.candidateRole), [
+    "source-token-account", "mint-account", "destination-token-account", "authority"
+  ]);
+  assert.equal(checkedTransferRoles[0].tokenBalanceMetadataObservation.ownerStableAcrossSnapshotsObserved, true);
+  assert.equal(checkedTransferRoles[0].tokenBalanceMetadataObservation.mintStableAcrossSnapshotsObserved, true);
+  assert.equal(checkedTransferRoles[0].tokenBalanceMetadataObservation.balanceDeltaRaw, "-10000000");
+  assert.equal(checkedTransferRoles[2].tokenBalanceMetadataObservation.balanceDeltaRaw, "10000000");
+  assert.equal(checkedTransferRoles[3].tokenBalanceMetadataObservation, null);
+  assert.equal(checkedTransferRoles[0].accountOwnerVerified, false);
+  assert.equal(checkedTransferRoles[0].authorityVerified, false);
+  assert.ok(Object.isFrozen(checkedTransferRoles));
+  assert.ok(checkedTransferRoles.every(Object.isFrozen));
   assert.equal(checkedTransfer.amountRaw, "10000000");
   assert.equal(checkedTransfer.decimals, 9);
   assert.deepEqual(checkedTransfer.accountLayout, {
