@@ -2326,7 +2326,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
       : (isNonceWithdrawal || isStakeWithdrawal) ? 5 : 2;
     const maxAccounts = isSeeded ? 256 : isStakeWithdrawal || isNonceWithdrawal ? 6
       : isStakeSplit ? 3 : 2;
-    const expectedProgramId = isStakeWithdrawal ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
+    const expectedProgramId = (isStakeWithdrawal || isStakeSplit)
+      ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
