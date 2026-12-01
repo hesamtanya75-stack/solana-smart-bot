@@ -4048,7 +4048,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "native-account-creation-rent-not-verified",
     "associated-token-account-rent-not-verified",
     "token2022-withheld-fee-lifecycle-not-verified",
-    "token-account-state-at-finalized-slot-not-verified",
+    "historical-token-account-state-at-transaction-slot-not-verified",
     "wsol-principal-source-destination-flow-not-verified",
     "wrapped-sol-funding-and-unwrapping-not-reconciled",
     "semantic-cpi-and-route-value-flow-not-verified",
