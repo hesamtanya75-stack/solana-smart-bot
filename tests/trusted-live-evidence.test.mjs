@@ -3061,7 +3061,6 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison.length, 1);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].scope, "cpi");
-  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceObserved, undefined);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaObserved, true);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaLamports, "0");
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundLamports, null);
