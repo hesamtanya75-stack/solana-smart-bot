@@ -2433,6 +2433,8 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
         layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        !Array.isArray(item.accountPubkeys) ||
+        item.accountPubkeys.length !== layout.observedAccountCount ||
         layout.minimumAccountCount !== 3 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 3) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
