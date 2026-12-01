@@ -88,7 +88,7 @@ function sameState(left, right) {
  * authenticate the capture operator, prove stream completeness, or verify
  * ledger finality. A successful result is structural validation only.
  */
-export function validateHistoricalTokenAccountStateEvidence(evidence, expected = {}) {
+function validateHistoricalTokenAccountStateEvidenceUnchecked(evidence, expected = {}) {
   const maxTotalWrites = 512;
   const fail = reason => Object.freeze({
     schema: "solana-historical-token-account-state-evidence/v1",
@@ -183,4 +183,24 @@ export function validateHistoricalTokenAccountStateEvidence(evidence, expected =
       "account-data-digests-prove-integrity-only-not-provenance"
     ])
   });
+}
+
+
+/**
+ * Converts hostile Proxy/descriptor inspection failures into a stable rejected
+ * result. The inner validator still performs structural checks only; this
+ * wrapper does not authenticate capture provenance or ledger completeness.
+ */
+export function validateHistoricalTokenAccountStateEvidence(evidence, expected = {}) {
+  try {
+    return validateHistoricalTokenAccountStateEvidenceUnchecked(evidence, expected);
+  } catch {
+    return Object.freeze({
+      schema: "solana-historical-token-account-state-evidence/v1",
+      status: "rejected",
+      verified: false,
+      structuralValidation: false,
+      reason: "evidence-inspection-failed"
+    });
+  }
 }
