@@ -29,10 +29,11 @@ This change hardens the isolated `LiveTradeCoordinator` state boundary. It does 
 - Audit history must be a dense ordinary array within the configured history bound.
 - Each audit entry must be a plain data record with a valid timestamp, action, and consistent previous/current boolean state.
 - Malformed audit history is not silently replaced with an empty array. Coordinator state fails closed while the malformed audit is present.
+- Disabling the kill switch requires a valid reservation ledger; activating the emergency stop remains possible even when the ledger is corrupt.
 
 ## Regression coverage
 
-The live-trade coordinator test file contains 58 cases. New cases cover prototype-sensitive idempotency keys, accessor-backed persisted ledger records, malformed kill-switch audit history, settlement request validation, reservation mutation during proof verification, and inconsistent seeded-address proof summaries.
+The live-trade coordinator test file contains 59 cases. New cases cover prototype-sensitive idempotency keys, accessor-backed persisted ledger records, malformed kill-switch audit history, settlement request validation, reservation mutation during proof verification, inconsistent seeded-address proof summaries, and kill-switch behavior with a corrupt ledger.
 
 ## Safety and validation status
 
