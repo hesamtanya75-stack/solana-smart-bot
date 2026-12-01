@@ -652,7 +652,9 @@ async function readProfile(env) {
 async function authGuardCall(env, body) {
   const namespace = env.AUTH_GUARD;
   const token = String(env.AUTH_GUARD_INTERNAL_TOKEN || "");
-  if (!namespace || token.length < 32) throw new Error("Authentication guard is not configured");
+  if (!namespace || token.length < 32 || token.length > 256) {
+    throw new Error("Authentication guard is not configured");
+  }
   const id = namespace.idFromName("admin");
   const stub = namespace.get(id);
   const response = await stub.fetch("https://auth-guard.internal/", {
