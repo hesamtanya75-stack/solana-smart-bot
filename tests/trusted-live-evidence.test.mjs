@@ -1,4 +1,5 @@
 import test from "node:test";
+import { reconcileNativeCosts } from "../native-cost-reconciler.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
@@ -5616,4 +5617,160 @@ test("CloseAccount collector and finalized destination deltas stay separate from
     row.refundRecipientRoleVerified === false &&
     row.rentRefundVerified === false
   ));
+});
+
+
+const nativeCostCoverage = Object.freeze({
+  instructionCoverageComplete: true,
+  accountRolesVerified: true,
+  accountOwnershipVerified: true,
+  wrappedSolLifecycleVerified: true,
+  rentLifecycleVerified: true,
+  tipClassificationVerified: true,
+  otherOutflowsClassified: true,
+  baseFeeRateVerified: true,
+  computeBudgetVerified: true,
+  semanticCpiVerified: true,
+  routeValueFlowVerified: true,
+  noUnknownInstructions: true
+});
+
+function nativeCostFixture(overrides = {}) {
+  const payer = BOT_WALLET;
+  const wrappedSol = "So11111111111111111111111111111111111111112";
+  const tipRecipient = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const rentAccount = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const closedRentAccount = "11111111111111111111111111111111";
+  const otherRecipient = "SysvarRent111111111111111111111111111111111";
+  const unrelatedSource = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  const movements = [
+    { evidenceId: "swap-principal-1", kind: "swap-principal", sourcePubkey: payer,
+      destinationPubkey: wrappedSol, amountLamports: "1000000", verified: true },
+    { evidenceId: "tip-1", kind: "tip", sourcePubkey: payer,
+      destinationPubkey: tipRecipient, amountLamports: "1000", verified: true },
+    { evidenceId: "rent-deposit-1", kind: "rent-deposit", rentId: "rent-1",
+      sourcePubkey: payer, destinationPubkey: rentAccount,
+      amountLamports: "2039280", verified: true },
+    { evidenceId: "rent-refund-1", kind: "rent-refund", rentId: "rent-1",
+      sourcePubkey: closedRentAccount, destinationPubkey: payer,
+      amountLamports: "500000", verified: true },
+    { evidenceId: "other-outflow-1", kind: "other-outflow", sourcePubkey: payer,
+      destinationPubkey: otherRecipient, amountLamports: "2000", verified: true },
+    { evidenceId: "unrelated-inflow-1", kind: "unrelated-inflow",
+      sourcePubkey: unrelatedSource, destinationPubkey: payer,
+      amountLamports: "7000", verified: true }
+  ];
+  const expected = new Map([
+    [payer, -1740280n],
+    [wrappedSol, 1000000n],
+    [tipRecipient, 1000n],
+    [rentAccount, 2039280n],
+    [closedRentAccount, -500000n],
+    [otherRecipient, 2000n],
+    [unrelatedSource, -7000n]
+  ]);
+  const nativeBalanceDeltas = [...expected.entries()].map(([pubkey, deltaLamports], accountIndex) => ({
+    accountIndex, pubkey, deltaLamports: deltaLamports.toString()
+  }));
+  return {
+    amountLamports: "1000000",
+    feePayer: payer,
+    transactionFeeLamports: "5000",
+    baseFeeLamports: "4998",
+    priorityFeeLamports: "2",
+    computeUnitPriceMicroLamports: "1000000",
+    computeUnitLimit: 2,
+    nativeBalanceDeltas,
+    movements,
+    coverage: nativeCostCoverage,
+    ...overrides
+  };
+}
+
+test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other outflows and unrelated inflows exactly once", async () => {
+  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+  const result = reconcileNativeCosts(nativeCostFixture());
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+  assert.deepEqual(result.costs, {
+    computeUnitPriceMicroLamports: "1000000",
+    computeUnitLimit: 2,
+    maxPriorityFeeLamports: 2,
+    baseFeeLamports: 4998,
+    tipLamports: 1000,
+    rentLamports: 1539280,
+    otherOutflowLamports: 2000,
+    totalFeeLamports: 1547280,
+    totalLamports: 2547280
+  });
+  assert.deepEqual(result.blockers, []);
+  assert.ok(Object.isFrozen(result) && Object.isFrozen(result.costs));
+});
+
+test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offset", async () => {
+  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+  const fixture = nativeCostFixture();
+  const withNoInflow = {
+    ...fixture,
+    movements: fixture.movements.filter(row => row.kind !== "unrelated-inflow"),
+    nativeBalanceDeltas: fixture.nativeBalanceDeltas.map(row => row.pubkey === BOT_WALLET
+      ? { ...row, deltaLamports: "-1747280" }
+      : row.pubkey === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+        ? { ...row, deltaLamports: "0" } : row)
+  };
+  const result = reconcileNativeCosts(withNoInflow);
+  assert.equal(result.costs.totalLamports, 2547280);
+  assert.equal(result.costs.otherOutflowLamports, 2000);
+});
+
+test("Native Cost Reconciler withholds costs when any independent coverage attestation is missing", async () => {
+  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+  const result = reconcileNativeCosts(nativeCostFixture({
+    coverage: { ...nativeCostCoverage, accountOwnershipVerified: false }
+  }));
+  assert.equal(result.nativeCostReconciliationComplete, false);
+  assert.equal(result.allInCostsVerified, false);
+  assert.equal(result.costs, null);
+  assert.deepEqual(result.blockers, ["missing-accountOwnershipVerified"]);
+});
+
+test("Native Cost Reconciler rejects duplicate movement evidence and unbalanced account deltas", async () => {
+  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+  const duplicate = nativeCostFixture();
+  duplicate.movements[1] = { ...duplicate.movements[1], evidenceId: duplicate.movements[0].evidenceId };
+  assert.throws(() => reconcileNativeCosts(duplicate), /unverified, malformed, or duplicated/);
+  const unbalanced = nativeCostFixture();
+  unbalanced.nativeBalanceDeltas[0] = {
+    ...unbalanced.nativeBalanceDeltas[0],
+    deltaLamports: "-1740279"
+  };
+  assert.throws(() => reconcileNativeCosts(unbalanced), /does not reconcile/);
+});
+
+test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mismatched wrapped-SOL principal", async () => {
+  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+  const excessRefund = nativeCostFixture();
+  excessRefund.movements[3] = { ...excessRefund.movements[3], amountLamports: "2039281" };
+  excessRefund.nativeBalanceDeltas[0] = {
+    ...excessRefund.nativeBalanceDeltas[0], deltaLamports: "-2039279"
+  };
+  excessRefund.nativeBalanceDeltas[4] = {
+    ...excessRefund.nativeBalanceDeltas[4], deltaLamports: "-2039281"
+  };
+  assert.throws(() => reconcileNativeCosts(excessRefund), /unmatched or exceeds/);
+  const mismatchedPrincipal = nativeCostFixture();
+  mismatchedPrincipal.movements[0] = {
+    ...mismatchedPrincipal.movements[0], amountLamports: "999999"
+  };
+  assert.throws(() => reconcileNativeCosts(mismatchedPrincipal), /principal must reconcile exactly once/);
+});
+
+test("Native Cost Reconciler requires fee and compute-budget arithmetic to agree", async () => {
+  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+  assert.throws(() => reconcileNativeCosts(nativeCostFixture({
+    priorityFeeLamports: "3"
+  })), /fee breakdown does not reconcile/);
+  assert.throws(() => reconcileNativeCosts(nativeCostFixture({
+    computeUnitPriceMicroLamports: "999999"
+  })), /fee breakdown does not reconcile/);
 });
