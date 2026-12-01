@@ -51,7 +51,7 @@ function finalizedSettlementFixture(args, overrides = {}) {
   const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
     costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
   return {
-    verified: true, signature: args.signature, inputMint: args.inputMint,
+    verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
     inputAmount: args.inputAmount, outputMint: args.outputMint,
     outputAmount: args.outputAmount, owner: args.expectedOwner,
     confirmationStatus: "finalized", cpiVerification: true,
@@ -585,7 +585,7 @@ test("concurrent identical confirmations are idempotent after finalized settleme
 
 test("mismatched settlement proof cannot confirm a reservation", async () => {
   const verifier = async args => ({
-    verified: true, signature: args.signature, inputMint: args.inputMint,
+    verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
     inputAmount: args.inputAmount, outputMint: args.outputMint,
     outputAmount: "1", owner: args.expectedOwner, confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
   });
@@ -926,7 +926,7 @@ test("coordinator reservation ledger survives object recreation and preserves id
     LIVE_MAX_PRIORITY_FEE_LAMPORTS: "3000",
     FETCH_TRUSTED_LIVE_EVIDENCE: async () => trustedEvidence(),
     VERIFY_FINALIZED_SETTLEMENT: async args => ({
-      verified: true, signature: args.signature, inputMint: args.inputMint,
+      verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
       inputAmount: args.inputAmount, outputMint: args.outputMint,
       outputAmount: args.outputAmount, owner: args.expectedOwner,
       confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
@@ -1014,7 +1014,7 @@ test("coordinator fails closed when trusted evidence lacks semantic verification
 
 test("confirmation fails closed when finalized settlement lacks semantic CPI verification", async () => {
   const verifier = async args => ({
-    verified: true, signature: args.signature, inputMint: args.inputMint,
+    verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
     inputAmount: args.inputAmount, outputMint: args.outputMint,
     outputAmount: args.outputAmount, owner: args.expectedOwner,
     confirmationStatus: "finalized",
@@ -1045,7 +1045,7 @@ test("confirmation independently enforces every semantic CPI attestation field",
   ];
   for (const scenario of invalidProofs) {
     const verifier = async args => ({
-      verified: true, signature: args.signature, inputMint: args.inputMint,
+      verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
       inputAmount: args.inputAmount, outputMint: args.outputMint,
       outputAmount: args.outputAmount, owner: args.expectedOwner,
       confirmationStatus: "finalized",
@@ -1092,7 +1092,7 @@ test("confirmation independently requires both native-cost reconciliation attest
       const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
         costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
       return {
-        verified: true, signature: args.signature, inputMint: args.inputMint,
+        verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
         inputAmount: args.inputAmount, outputMint: args.outputMint,
         outputAmount: args.outputAmount, owner: args.expectedOwner,
         confirmationStatus: "finalized", cpiVerification: true,
@@ -1120,7 +1120,7 @@ test("confirmation independently requires both native-cost reconciliation attest
 
 test("confirmation fails closed when finalized settlement has no independently verified all-in costs", async () => {
   const verifier = async args => ({
-    verified: true, signature: args.signature, inputMint: args.inputMint,
+    verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
     inputAmount: args.inputAmount, outputMint: args.outputMint,
     outputAmount: args.outputAmount, owner: args.expectedOwner,
     confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified", costs: null
@@ -1147,7 +1147,7 @@ test("confirmation rejects finalized all-in cost evidence that differs from the 
     const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
       costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
     return {
-      verified: true, signature: args.signature, inputMint: args.inputMint,
+      verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
       inputAmount: args.inputAmount, outputMint: args.outputMint,
       outputAmount: args.outputAmount, owner: args.expectedOwner,
       confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified",
@@ -1390,4 +1390,46 @@ test("confirmation rejects a reservation whose immutable intent or costs change 
   const status = await coordinator.status();
   assert.equal(status.openPositions, 1);
   assert.equal(status.dailySpendUsdCents, 201);
+});
+
+test("confirmation rejects inconsistent seeded-address proof summaries and sparse evidence arrays", async () => {
+  const invalidProofs = [
+    {
+      name: "missing completeness attestation",
+      overrides: { seededNativeAddressVerificationsComplete: false }
+    },
+    {
+      name: "incorrect item count",
+      overrides: { seededNativeAddressVerificationCount: 1 }
+    },
+    {
+      name: "contradictory empty-array aggregate",
+      overrides: { seededNativeAddressVerificationAllMatched: true }
+    },
+    {
+      name: "sparse verification array",
+      overrides: { seededNativeAddressVerifications: new Array(1), seededNativeAddressVerificationCount: 1,
+        seededNativeAddressVerificationAllMatched: true }
+    },
+    {
+      name: "unverified array item",
+      overrides: { seededNativeAddressVerifications: [{ verified: false }], seededNativeAddressVerificationCount: 1,
+        seededNativeAddressVerificationAllMatched: true }
+    }
+  ];
+
+  for (const scenario of invalidProofs) {
+    const verifier = async args => finalizedSettlementFixture(args, scenario.overrides);
+    const { coordinator } = makeCoordinator(undefined, verifier);
+    await post(coordinator, "/kill-switch", { enabled: false });
+    await post(coordinator, "/reserve", validReservation());
+    const result = await post(coordinator, "/confirm", {
+      idempotencyKey: "order-key-0001",
+      signature: "4".repeat(64),
+      outputAmount: "987654"
+    });
+    assert.equal(result.status, 409, scenario.name);
+    assert.match(result.body.error, /settlement proof is incomplete or mismatched/i, scenario.name);
+    assert.equal((await coordinator.status()).openPositions, 1, scenario.name);
+  }
 });
