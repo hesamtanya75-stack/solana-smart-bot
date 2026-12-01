@@ -36,3 +36,40 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     );
   }
 });
+
+test("dashboard keeps live trading visibly disabled and paper automation non-signing", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  const runtime = html + "\n" + worker;
+
+  assert.match(
+    html,
+    /id="liveTradingNotice"[\s\S]*?مامەڵەی ڕاستەقینە ناچالاکە/,
+    "the dashboard must show an explicit live-trading-disabled notice"
+  );
+  assert.match(
+    html,
+    /const liveNotice = document\.getElementById\("liveTradingNotice"\);[\s\S]*?demoPanel\.appendChild\(liveNotice\)/,
+    "the live-trading-disabled notice must remain inside the rendered dashboard"
+  );
+  assert.match(
+    html,
+    /کڕینی خەیاڵی/,
+    "automatic buying controls must be identified as paper trading"
+  );
+  assert.match(
+    worker,
+    /async function autoBuy\(state, env\)[\s\S]*?state\.trades\.push/,
+    "server automation must remain on the paper-trade state path"
+  );
+  assert.doesNotMatch(
+    runtime,
+    /\b(?:signTransaction|sendTransaction|sendRawTransaction)\b/,
+    "dashboard and Worker must not introduce wallet signing or transaction submission"
+  );
+  assert.doesNotMatch(
+    runtime,
+    /url\.pathname\s*===?\s*["']\/api\/(?:buy|sell|trade|order)(?:["'\/]|$)/,
+    "dashboard and Worker must not expose live buy, sell, trade, or order routes"
+  );
+});
