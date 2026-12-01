@@ -477,3 +477,25 @@ test("negative global rate-limit recovery timestamps are treated as corrupted st
     now + 900000
   );
 });
+
+test("AuthGuard refuses to normalize corrupted session generations to zero", async () => {
+  const { guard, storage } = makeGuard();
+  for (const invalidGeneration of [-1, "0", null, 1.5]) {
+    storage.values.set("auth_guard_state", {
+      initialized: true,
+      sessionGeneration: invalidGeneration,
+      backupHash: null,
+      lastTotpCounter: -1,
+      failures: {},
+      challenges: {},
+      totpEnabled: false,
+      totpSecret: null,
+      pendingTotpSecret: null,
+      pendingTotpAt: null
+    });
+    await assert.rejects(
+      guard.getProfile(),
+      /Invalid authentication session generation/
+    );
+  }
+});
