@@ -1787,7 +1787,7 @@ export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount
  * verify stake state, authority, custodian authorization, or rent semantics.
  */
 export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 6) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 4) {
     throw new Error("Stake withdrawal observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
@@ -1803,8 +1803,8 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
     lamports: lamports.toString(),
     accountLayout: Object.freeze({
       observedAccountCount,
-      minimumAccountCount: 5,
-      minimumSatisfied: observedAccountCount >= 5
+      minimumAccountCount: 3,
+      minimumSatisfied: observedAccountCount >= 3
     }),
     semanticVerification: false
   });
@@ -2322,10 +2322,10 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
-    const minimum = isSeeded || isStakeSplit ? 3
-      : (isNonceWithdrawal || isStakeWithdrawal) ? 5 : 2;
-    const maxAccounts = isSeeded ? 256 : isStakeWithdrawal || isNonceWithdrawal ? 6
-      : isStakeSplit ? 3 : 2;
+    const minimum = isSeeded || isStakeSplit || isStakeWithdrawal ? 3
+      : isNonceWithdrawal ? 5 : 2;
+    const maxAccounts = isSeeded ? 256 : isStakeWithdrawal ? 4
+      : isNonceWithdrawal ? 6 : isStakeSplit ? 3 : 2;
     const expectedProgramId = (isStakeWithdrawal || isStakeSplit)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
