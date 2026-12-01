@@ -3870,17 +3870,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   wrongCheckedMintFixture = false;
 
   duplicateCheckedDestinationPre = true;
-  const duplicateBalanceProof = await verifyFinalizedJupiterSettlement({
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
-  }, fetchImpl);
-  const duplicateDestinationEvidence = duplicateBalanceProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
-  assert.equal(duplicateDestinationEvidence.preTokenBalances.length, 2);
-  assert.equal(duplicateDestinationEvidence.preTokenBalanceRecordState, "duplicate");
-  assert.equal(duplicateDestinationEvidence.lifecycleObservation, "ambiguous-duplicate-records");
-  assert.equal(duplicateDestinationEvidence.balanceDeltaRaw, null);
-  assert.equal(duplicateDestinationEvidence.balanceDeltaAvailable, false);
-  assert.equal(duplicateBalanceProof.cpiTrace.semanticInstructionVerification, false);
+  }, fetchImpl), /duplicate token balance account rows/);
   duplicateCheckedDestinationPre = false;
 
   wrongCheckedDestinationProgram = true;
