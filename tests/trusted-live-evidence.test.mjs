@@ -452,7 +452,8 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
     {
       scope: "cpi", outerInstructionIndex: 9, invocationIndex: 3,
       instruction: "Create", associatedTokenAccountPubkey: ata,
-      creationOutcome: "matching-system-create-account-cpi-observed",
+      creationOutcome: "unique-matching-system-create-account-cpi-observed",
+      matchingAtaObservationCount: 1,
       matchingSystemCreateAccountCpiCount: 1,
       matchingSystemCreateAccountLamports: "2039280",
       associatedTokenAccountBalanceDeltaLamports: "2039280",
@@ -465,6 +466,7 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
       scope: "cpi", outerInstructionIndex: 10, invocationIndex: 4,
       instruction: "CreateIdempotent", associatedTokenAccountPubkey: wallet,
       creationOutcome: "idempotent-outcome-unresolved",
+      matchingAtaObservationCount: 1,
       matchingSystemCreateAccountCpiCount: 0,
       matchingSystemCreateAccountLamports: null,
       associatedTokenAccountBalanceDeltaLamports: "0",
@@ -483,6 +485,13 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
   );
   assert.equal(preexistingAccount[0].associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding, false,
     "a matching delta is insufficient when the ATA had a pre-transaction balance");
+  const duplicatedAtaObservation = compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    [observations[0], observations[0]], systemCreates, deltas
+  );
+  assert.ok(duplicatedAtaObservation.every(row =>
+    row.creationOutcome === "multiple-matching-create-observations-ambiguous" &&
+    row.associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding === false
+  ), "duplicate ATA observations cannot each claim the same System CreateAccount CPI");
   assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     observations, systemCreates, [{
       accountIndex: 6, pubkey: ata, preBalanceLamports: "0",
