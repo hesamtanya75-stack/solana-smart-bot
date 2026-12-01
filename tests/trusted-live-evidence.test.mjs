@@ -431,11 +431,15 @@ test("System seeded native instructions preserve amounts and account scope", () 
   }]);
   assert.deepEqual(rows.map(row => ({
     scope: row.scope, instruction: row.instruction, lamports: row.lamports,
+    payerPubkey: row.payerPubkey ?? null,
     sourcePubkey: row.sourcePubkey ?? null, newAccountPubkey: row.newAccountPubkey ?? null
   })), [
-    { scope: "outer", instruction: "CreateAccountWithSeed", lamports: "2039280", sourcePubkey: null, newAccountPubkey: created },
-    { scope: "outer", instruction: "TransferWithSeed", lamports: "777000", sourcePubkey: payer, newAccountPubkey: null },
-    { scope: "cpi", instruction: "TransferWithSeed", lamports: "777000", sourcePubkey: null, newAccountPubkey: null }
+    { scope: "outer", instruction: "CreateAccountWithSeed", lamports: "2039280",
+      payerPubkey: payer, sourcePubkey: null, newAccountPubkey: created },
+    { scope: "outer", instruction: "TransferWithSeed", lamports: "777000",
+      payerPubkey: null, sourcePubkey: payer, newAccountPubkey: null },
+    { scope: "cpi", instruction: "TransferWithSeed", lamports: "777000",
+      payerPubkey: null, sourcePubkey: null, newAccountPubkey: null }
   ]);
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
