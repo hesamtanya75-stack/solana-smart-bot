@@ -2,13 +2,90 @@ import test from "node:test";
 import { reconcileNativeCosts } from "../native-cost-reconciler.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, inspectLatestFinalizedTokenAccountSnapshots, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const PRECOMPILE_ED25519 = "Ed25519SigVerify111111111111111111111111111";
 const PRECOMPILE_SECP256K1 = "KeccakSecp256k11111111111111111111111111111";
 const PRECOMPILE_SECP256R1 = "Secp256r1SigVerify1111111111111111111111111";
+
+test("latest finalized token account snapshots expose base layout without historical or authority verification", async () => {
+  const tokenAccount = publicKey(201);
+  const mint = publicKey(202);
+  const authority = publicKey(203);
+  const delegate = publicKey(204);
+  const closeAuthority = publicKey(205);
+  const bytes = Buffer.alloc(165);
+  Buffer.from(decodeBase58(mint)).copy(bytes, 0);
+  Buffer.from(decodeBase58(authority)).copy(bytes, 32);
+  bytes.writeBigUInt64LE(123456789n, 64);
+  bytes.writeUInt32LE(1, 72);
+  Buffer.from(decodeBase58(delegate)).copy(bytes, 76);
+  bytes[108] = 1;
+  bytes.writeUInt32LE(1, 129);
+  Buffer.from(decodeBase58(closeAuthority)).copy(bytes, 133);
+  const mockFetch = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(request.method, "getMultipleAccounts");
+    assert.deepEqual(request.params[0], [tokenAccount]);
+    assert.deepEqual(request.params[1], { commitment: "finalized", encoding: "base64" });
+    return Response.json({
+      jsonrpc: "2.0", id: 1,
+      result: { context: { slot: 900 }, value: [{
+        owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        executable: false, lamports: 2039280,
+        data: [bytes.toString("base64"), "base64"]
+      }] }
+    });
+  };
+  const snapshot = await inspectLatestFinalizedTokenAccountSnapshots([tokenAccount], mockFetch);
+  assert.equal(snapshot.contextSlot, 900);
+  assert.equal(snapshot.verified, false);
+  assert.equal(snapshot.historicalAtTransactionSlotVerified, false);
+  assert.equal(snapshot.rows[0].mint, mint);
+  assert.equal(snapshot.rows[0].tokenAuthority, authority);
+  assert.equal(snapshot.rows[0].delegate, delegate);
+  assert.equal(snapshot.rows[0].closeAuthority, closeAuthority);
+  assert.equal(snapshot.rows[0].amountRaw, "123456789");
+  assert.equal(snapshot.rows[0].accountOwnerVerified, false);
+  assert.equal(snapshot.rows[0].authorityVerified, false);
+  assert.equal(snapshot.rows[0].roleVerified, false);
+  assert.ok(Object.isFrozen(snapshot));
+  assert.ok(Object.isFrozen(snapshot.rows));
+  assert.ok(Object.isFrozen(snapshot.rows[0]));
+});
+
+test("latest finalized token account snapshots fail closed for Token-2022 extensions and malformed RPC context", async () => {
+  const tokenAccount = publicKey(211);
+  const extended = Buffer.alloc(171);
+  extended[165] = 2;
+  extended.writeUInt16LE(7, 166);
+  extended.writeUInt16LE(1, 168);
+  extended[170] = 1;
+  const response = async result => async (_url, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(request.method, "getMultipleAccounts");
+    return Response.json({ jsonrpc: "2.0", id: 1, result });
+  };
+  const unsupported = await inspectLatestFinalizedTokenAccountSnapshots([tokenAccount],
+    response({ context: { slot: 901 }, value: [{
+      owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      executable: false, lamports: 1, data: [extended.toString("base64"), "base64"]
+    }] }));
+  assert.equal(unsupported.rows[0].status, "unsupported-token-account-layout");
+  assert.equal(unsupported.verified, false);
+  await assert.rejects(
+    inspectLatestFinalizedTokenAccountSnapshots([tokenAccount],
+      response({ context: { slot: 0 }, value: [null] })),
+    /RPC context or account count is invalid/
+  );
+  await assert.rejects(
+    inspectLatestFinalizedTokenAccountSnapshots([tokenAccount, tokenAccount],
+      response({ context: { slot: 902 }, value: [null, null] })),
+    /unique canonical public keys/
+  );
+});
 
 test("TransferWithSeed source address is verified with the canonical create_with_seed SHA-256 recipe", async () => {
   const basePubkey = publicKey(141);
