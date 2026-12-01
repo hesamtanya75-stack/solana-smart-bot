@@ -4,7 +4,7 @@ import { PaperTradingState } from "../paper-trading-state.mjs";
 import Worker from "../worker.js";
 
 class MemoryStorage {
-  constructor() { this.values = new Map(); this.tail = Promise.resolve(); }
+  constructor() { this.values = new Map(); this.tail = Promise.resolve(); this.failNextCommit = false; }
   async get(key) { return structuredClone(this.values.get(key)); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
   async transaction(callback) {
@@ -12,12 +12,20 @@ class MemoryStorage {
     const previous = this.tail;
     this.tail = new Promise(resolve => { release = resolve; });
     await previous;
+    const staged = new Map([...this.values].map(([key, value]) => [key, structuredClone(value)]));
     const tx = {
-      get: async key => structuredClone(this.values.get(key)),
-      put: async (key, value) => { this.values.set(key, structuredClone(value)); }
+      get: async key => structuredClone(staged.get(key)),
+      put: async (key, value) => { staged.set(key, structuredClone(value)); }
     };
-    try { return await callback(tx); }
-    finally { release(); }
+    try {
+      const result = await callback(tx);
+      if (this.failNextCommit) {
+        this.failNextCommit = false;
+        throw new Error("simulated transaction commit failure");
+      }
+      this.values = staged;
+      return result;
+    } finally { release(); }
   }
 }
 class MemoryKV {
@@ -120,6 +128,22 @@ test("missing Durable Object storage never resurrects the stale KV snapshot", as
   const result = await call(instance, { operation: "get" });
   assert.equal(result.status, 503);
   assert.equal(result.body.error, "Paper trading state operation failed");
+});
+
+test("failed Durable Object transaction rolls back staged paper-state writes", async () => {
+  const { instance, storage } = makeDO({ balance: 100, trades: [], autoEnabled: false, paused: false, updatedAt: null });
+  const initial = await call(instance, { operation: "get" });
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.revision, 0);
+
+  storage.failNextCommit = true;
+  const failed = await call(instance, { operation: "automation", settings: { enabled: true } });
+  assert.equal(failed.status, 503);
+
+  const current = await call(instance, { operation: "get" });
+  assert.equal(current.status, 200);
+  assert.equal(current.body.state.autoEnabled, false);
+  assert.equal(current.body.revision, 0);
 });
 
 test("compare-and-set rejects stale snapshots without overwriting current state", async () => {
