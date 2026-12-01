@@ -109,3 +109,17 @@ This source review found no path connecting historical capture evidence to a liv
 The Worker does contain paper-trading scheduled behavior and Mainnet RPC endpoints for market observation; this review does not describe those read-only market data requests as live transaction execution. The repository's Mainnet gate documentation continues to prohibit deployment as a live trader and states that signing/submission are not implemented.
 
 No code change was made because no integration defect was established. No bindings, namespaces, Durable Objects, KV, secrets, live state, deployment, signing, submission, Mainnet setting, or PR merge were touched.
+
+
+## Funded Devnet workflow trusted-ref hardening — 2026-12-01
+
+A workflow-dispatch trust-boundary issue was found during source review: the funded Devnet job required an explicit boolean opt-in, but it did not restrict the selected ref to a trusted branch. A maintainer dispatching the workflow on an untrusted PR branch could have caused the job to check out PR-controlled lifecycle code while exposing the dedicated Devnet RPC secret.
+
+The workflow now requires all three conditions before the funded job can run:
+- event is `workflow_dispatch`;
+- selected ref is exactly `refs/heads/main`;
+- `run_funded_devnet_lifecycle` is explicitly `true`.
+
+The funded job now checks out only `github.sha` from that selected trusted ref. Its secret remains scoped to the funded job; the pull-request/read-only job continues to use the public Devnet RPC endpoint and receives no repository RPC secret. Regression assertions require the trusted-ref condition and checkout SHA and reject PR-head checkout in the funded job.
+
+This is a workflow configuration hardening only. The funded job was not dispatched; no faucet request, signing, transaction submission, Devnet transfer, Mainnet action, Cloudflare change, or deployment was performed. Exact-head CI must still execute the regression tests before this change is considered validated.
