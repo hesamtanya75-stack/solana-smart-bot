@@ -3,9 +3,24 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-const rpcModuleUrl = new URL("../rpc-response.mjs", import.meta.url).href;
-const isolatedWorkerSource = workerSource.replace('"./rpc-response.mjs"', JSON.stringify(rpcModuleUrl));
-assert.notEqual(isolatedWorkerSource, workerSource, "Worker RPC import must be rewritten for isolated Node loading");
+const isolatedImports = new Map([
+  ["./rpc-response.mjs", new URL("../rpc-response.mjs", import.meta.url).href],
+  ["./live-trade-coordinator.mjs", new URL("../live-trade-coordinator.mjs", import.meta.url).href],
+  ["./auth-guard.mjs", new URL("../auth-guard.mjs", import.meta.url).href],
+  ["./paper-trading-state.mjs", new URL("../paper-trading-state.mjs", import.meta.url).href]
+]);
+let isolatedWorkerSource = workerSource;
+for (const [specifier, fileUrl] of isolatedImports) {
+  isolatedWorkerSource = isolatedWorkerSource.replaceAll(JSON.stringify(specifier), JSON.stringify(fileUrl));
+}
+for (const specifier of isolatedImports.keys()) {
+  assert.equal(
+    isolatedWorkerSource.includes(JSON.stringify(specifier)),
+    false,
+    `Worker import ${specifier} must be rewritten for isolated Node loading`
+  );
+}
+assert.notEqual(isolatedWorkerSource, workerSource, "Worker imports must be rewritten for isolated Node loading");
 const { default: worker } = await import(
   "data:text/javascript;base64," + Buffer.from(isolatedWorkerSource).toString("base64")
 );
