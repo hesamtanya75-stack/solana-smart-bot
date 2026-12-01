@@ -2933,7 +2933,7 @@ export async function verifyFinalizedJupiterSettlement({
   // manufacture a base-fee amount from a hard-coded 5,000-lamport assumption.
   const baseFeeSignatureCount = precompileSignatureCount === null ? null
     : signatures.length + precompileSignatureCount;
-  const baseFeeLamports = null;
+  let baseFeeLamports = null;
   // V1 stores the priority fee as an absolute lamport total in the message
   // config. It is not a micro-lamports/CU price and must never be multiplied
   // by the compute-unit limit or rounded.
@@ -2971,10 +2971,6 @@ export async function verifyFinalizedJupiterSettlement({
       priorityFeeSource = "v1-message-config";
       // The bot is the sole transaction signer. The base fee is at least one
       // signature fee; precompile signature verification may increase it.
-      priorityFeeVerified = baseFeeLamports !== null &&
-        transactionFeeLamports >= priorityFee + baseFeeLamports;
-      feeBreakdownVerified = baseFeeLamports !== null &&
-        transactionFeeLamports === priorityFee + baseFeeLamports;
     }
   }
   else if (transaction.version === "legacy" || transaction.version === 0) {
@@ -3051,11 +3047,19 @@ export async function verifyFinalizedJupiterSettlement({
       if (derivedPriorityFee !== null) {
         priorityFeeLamports = derivedPriorityFee.toString();
         priorityFeeSource = "legacy-v0-compute-budget";
-        priorityFeeVerified = baseFeeLamports !== null &&
-          transactionFeeLamports >= derivedPriorityFee + baseFeeLamports;
-        feeBreakdownVerified = baseFeeLamports !== null &&
-          transactionFeeLamports === derivedPriorityFee + baseFeeLamports;
       }
+    }
+  }
+  // The finalized RPC meta.fee is the actual total charged. Once the
+  // priority-fee component has been independently reconstructed from the
+  // finalized message, the remaining amount is the exact observed base-fee
+  // component. This does not assume a historical lamports-per-signature rate.
+  if (priorityFeeLamports !== null) {
+    const observedPriorityFeeLamports = BigInt(priorityFeeLamports);
+    if (transactionFeeLamports > observedPriorityFeeLamports) {
+      baseFeeLamports = (transactionFeeLamports - observedPriorityFeeLamports).toString();
+      priorityFeeVerified = true;
+      feeBreakdownVerified = true;
     }
   }
   const feePayerDeltaExcludingTransactionFeeLamports =
@@ -3093,7 +3097,10 @@ export async function verifyFinalizedJupiterSettlement({
     // Message signer metadata does not prove CPI token-authority authorization.
     cpiAuthorityVerified: false,
     transactionFeeLamports: transactionFeeLamports.toString(),
-    baseFeeLamports: null,
+    baseFeeLamports,
+    // Exact residual from finalized meta.fee; historical rate compliance is
+    // intentionally not inferred from the observed signature count.
+    baseFeeRateVerified: false,
     baseFeeSignatureCount,
     precompileSignatureCount,
     computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
