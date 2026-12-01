@@ -3026,7 +3026,8 @@ export function collectObservedTokenCloseAccountEvidence(outerInstructions, inne
  * balance movement. Even a destination used by only one observed close can
  * receive lamports from other instructions, so uniqueness here means only
  * uniqueness among observed close destinations; it is not delta attribution
- * or rent-refund verification.
+ * or rent-refund verification. The closed account's own balance reaching zero
+ * is exposed separately as a drain observation, never as proof of closure.
  */
 export function compareObservedTokenCloseDestinationsToBalanceDeltas(observations, nativeBalanceDeltas) {
   if (!Array.isArray(observations) || !Array.isArray(nativeBalanceDeltas)) {
@@ -3071,17 +3072,32 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
           (!Number.isInteger(observation.invocationIndex) || observation.invocationIndex < 0 ||
            !isCanonicalPublicKey(observation.parentProgramId))) ||
         (observation.lamportDestinationPubkey !== null &&
-          !isCanonicalPublicKey(observation.lamportDestinationPubkey))) {
+          !isCanonicalPublicKey(observation.lamportDestinationPubkey)) ||
+        (observation.closedTokenAccountPubkey !== undefined &&
+          observation.closedTokenAccountPubkey !== null &&
+          !isCanonicalPublicKey(observation.closedTokenAccountPubkey))) {
       throw new Error("Token close destination observation is malformed");
     }
     const balance = observation.lamportDestinationPubkey === null
       ? null
       : balances.get(observation.lamportDestinationPubkey) ?? null;
+    const closedAccountBalance = observation.closedTokenAccountPubkey == null
+      ? null : balances.get(observation.closedTokenAccountPubkey) ?? null;
+    const closedAccountNativeBalanceDrainedToZeroObserved =
+      closedAccountBalance !== null &&
+      closedAccountBalance.preBalanceLamports !== undefined &&
+      BigInt(closedAccountBalance.preBalanceLamports) > 0n &&
+      closedAccountBalance.postBalanceLamports === "0" &&
+      BigInt(closedAccountBalance.deltaLamports) < 0n;
     const matchingCloseObservationCount = observation.lamportDestinationPubkey === null
       ? 0 : destinationObservationCounts.get(observation.lamportDestinationPubkey) ?? 0;
     return Object.freeze({
       scope: observation.scope,
       outerInstructionIndex: observation.outerInstructionIndex,
+      closedTokenAccountPubkey: observation.closedTokenAccountPubkey ?? null,
+      closedAccountBalanceDeltaLamports: closedAccountBalance?.deltaLamports ?? null,
+      closedAccountNativeBalanceDeltaObserved: closedAccountBalance !== null,
+      closedAccountNativeBalanceDrainedToZeroObserved,
       lamportDestinationPubkey: observation.lamportDestinationPubkey,
       matchingCloseObservationCount,
       destinationBalanceDeltaLamports: balance?.deltaLamports ?? null,
