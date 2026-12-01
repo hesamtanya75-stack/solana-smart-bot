@@ -226,3 +226,80 @@ test("does not silently reset a persisted cursor when trusted anchors change", a
   const response = await changed.fetch(request("/cursor"));
   assert.equal(response.status, 503);
 });
+
+
+test("rejects operator public-key rotation against an initialized cursor without resetting state", async () => {
+  const env = makeEnv();
+  const { object, storage } = setup(env);
+  const initial = await object.fetch(request("/cursor"));
+  assert.equal(initial.status, 200);
+
+  const rotatedEnv = {
+    ...env,
+    HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY:
+      encodeBase58(ed25519.getPublicKey(new Uint8Array(32).fill(99)))
+  };
+  const rotated = new HistoricalCaptureManifestCursor({ storage }, rotatedEnv);
+  const response = await rotated.fetch(request("/cursor"));
+  assert.equal(response.status, 503);
+  const persisted = await storage.get("historical_capture_manifest_cursor_v1");
+  assert.equal(persisted.nextSequence, 40);
+  assert.equal(persisted.revision, 0);
+  assert.equal(persisted.pinnedOperatorPublicKey, publicKey);
+});
+
+test("rejects stream identity rotation against an initialized cursor without resetting state", async () => {
+  const env = makeEnv();
+  const { object, storage } = setup(env);
+  assert.equal((await object.fetch(request("/cursor"))).status, 200);
+
+  const rotatedEnv = { ...env, HISTORICAL_CAPTURE_STREAM_ID: "geyser-stream-b" };
+  const rotated = new HistoricalCaptureManifestCursor({ storage }, rotatedEnv);
+  assert.equal((await rotated.fetch(request("/cursor"))).status, 503);
+  const persisted = await storage.get("historical_capture_manifest_cursor_v1");
+  assert.equal(persisted.streamId, "geyser-stream-a");
+  assert.equal(persisted.nextSequence, 40);
+  assert.equal(persisted.revision, 0);
+});
+
+test("rejects a correctly signed forked rooted chain without advancing the cursor", async () => {
+  const { object } = setup();
+  const manifest = makeManifest();
+  manifest.payload.rootedChain[1].parentBlockhash = rootHash;
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+
+  const response = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  const result = await response.json();
+  assert.equal(response.status, 422);
+  assert.equal(result.reason, "rooted-slot-parent-chain-discontinuity");
+
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 40);
+  assert.equal(cursor.cursor.revision, 0);
+  assert.equal(cursor.cursor.previousManifestSha256, previousDigest);
+});
+
+test("rejects a signed sequence gap without advancing the cursor", async () => {
+  const { object } = setup();
+  const manifest = makeManifest();
+  manifest.payload.sequenceStart = 41;
+  manifest.payload.sequenceEnd = 43;
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+
+  const response = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  const result = await response.json();
+  assert.equal(response.status, 422);
+  assert.equal(result.reason, "operator-stream-or-manifest-chain-binding-mismatch");
+
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 40);
+  assert.equal(cursor.cursor.revision, 0);
+});
