@@ -171,7 +171,8 @@ export class AuthGuard {
   async acceptTotpCounter(counter) {
     if (!validCounter(counter)) return false;
     return this.withState(state => {
-      if (counter <= Number(state.lastTotpCounter ?? -1)) return false;
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) return false;
+      if (counter <= state.lastTotpCounter) return false;
       state.lastTotpCounter = counter;
       return true;
     });
@@ -240,6 +241,9 @@ export class AuthGuard {
     return this.withState(state => {
       if (!Number.isSafeInteger(state.sessionGeneration) || state.sessionGeneration < 0) {
         throw new Error("Invalid authentication session generation");
+      }
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
+        throw new Error("Invalid authentication TOTP counter");
       }
       return {
         initialized: state.initialized === true,
@@ -313,6 +317,9 @@ export class AuthGuard {
       }
       if (!Number.isSafeInteger(state.sessionGeneration) || state.sessionGeneration < 0) {
         throw new Error("Invalid authentication session generation");
+      }
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
+        throw new Error("Invalid authentication TOTP counter");
       }
       state.totpSecret = state.pendingTotpSecret;
       state.totpEnabled = true;
@@ -406,6 +413,9 @@ export class AuthGuard {
       }
       const challenge = state.challenges[challengeId];
       if (!challenge) return { ok: false, reason: "missing" };
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
+        return { ok: false, reason: "invalid-state" };
+      }
       if (!Number.isSafeInteger(challenge.createdAt) ||
           now < challenge.createdAt || now - challenge.createdAt > 300000) {
         delete state.challenges[challengeId];
@@ -430,7 +440,7 @@ export class AuthGuard {
         return { ok: false, reason: "rate-limited", resetAt: failures.resetAt };
       }
 
-      if (totpCounter !== null && state.totpEnabled && totpCounter > Number(state.lastTotpCounter ?? -1)) {
+      if (totpCounter !== null && state.totpEnabled && totpCounter > state.lastTotpCounter) {
         state.lastTotpCounter = totpCounter;
         delete state.challenges[challengeId];
         if (failureKey) delete state.failures[failureKey];
