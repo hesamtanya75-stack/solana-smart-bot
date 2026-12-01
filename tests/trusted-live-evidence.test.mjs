@@ -3251,7 +3251,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 : [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
                 writableIndexes: [],
-                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : (closeAccountCpiFixture ? [0, 1, 2] : [0, 1]))
+                readonlyIndexes: checkedTransferFixture ? [0, 1, 2, 3, 4] : (includeTopLevelComputeBudget ? [0, 1, 2] : (closeAccountCpiFixture ? (closeAccountMultisigFixture ? [0, 1, 2, 3] : [0, 1, 2]) : [0, 1]))
               }],
               instructions: [
                 ...(includeTopLevelComputeBudget ? computeBudgetInstructionData.map(data => ({ programIdIndex: 4, accounts: [], data })) : []),
