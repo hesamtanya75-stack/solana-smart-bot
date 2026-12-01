@@ -1756,12 +1756,15 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
  * stake state, authority, rent reserve treatment, or semantic value flow.
  */
 export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 3) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("Stake split observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
   if (data.length !== 12 || data[0] !== 3 || data[1] !== 0 ||
       data[2] !== 0 || data[3] !== 0) return null;
+  if (observedAccountCount > 3) {
+    throw new Error("Stake split observed account count is invalid");
+  }
   let lamports = 0n;
   for (let index = 0; index < 8; index++) {
     lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
@@ -1787,12 +1790,15 @@ export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount
  * state, authority, lockup authorization, or rent semantics.
  */
 export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 4) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("Stake withdrawal observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
   if (data.length !== 12 || data[0] !== 4 || data[1] !== 0 ||
       data[2] !== 0 || data[3] !== 0) return null;
+  if (observedAccountCount > 4) {
+    throw new Error("Stake withdrawal observed account count is invalid");
+  }
   let lamports = 0n;
   for (let index = 0; index < 8; index++) {
     lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
@@ -1817,12 +1823,15 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
  * and nonce authority. This does not verify nonce state or authority.
  */
 export function decodeSystemNonceWithdrawalInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 5) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("System nonce withdrawal observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
   if (data.length !== 12 || data[0] !== 5 || data[1] !== 0 ||
       data[2] !== 0 || data[3] !== 0) return null;
+  if (observedAccountCount > 5) {
+    throw new Error("System nonce withdrawal observed account count is invalid");
+  }
   let lamports = 0n;
   for (let index = 0; index < 8; index++) {
     lamports |= BigInt(data[4 + index]) << BigInt(index * 8);
