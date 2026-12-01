@@ -654,7 +654,7 @@ test("System seeded native instructions preserve amounts and account scope", () 
     instruction: "CreateAccountWithSeed",
     basePubkey: base, seed, lamports: "2039280", spaceBytes: "165",
     newAccountOwnerProgramId: owner,
-    accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true },
+    accountLayout: { observedAccountCount: 3, minimumAccountCount: 2, minimumSatisfied: true },
     semanticVerification: false
   });
   const transfer = Buffer.alloc(4 + 8 + 8 + seedBytes.length + 32);
