@@ -3300,7 +3300,7 @@ export async function verifyFinalizedJupiterSettlement({
     nativeBalanceDeltas,
     nativeTransferBalanceComparison,
     seededNativeAddressVerifications,
-    seededNativeAddressVerificationScope: "transfer-with-seed-source-pubkey-derived-from-base-seed-owner",
+    seededNativeAddressVerificationScope: "create-and-transfer-with-seed-address-derived-from-base-seed-owner",
     seededNativeAddressVerificationCount: seededNativeAddressVerifications.length,
     seededNativeAddressVerificationsComplete: true,
     seededNativeAddressVerificationAllMatched: seededNativeAddressVerifications.length > 0
