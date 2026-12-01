@@ -1846,6 +1846,45 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
  * It does not resolve duplicate-setting precedence, validate runtime acceptance,
  * or derive a priority fee.
  */
+/**
+ * Inventory every top-level instruction program without guessing builtin status.
+ * Agave's default CU calculation depends on the runtime builtin filter and
+ * feature set at the transaction slot; a program ID list alone is not enough
+ * to classify migrating builtins historically.
+ */
+export function collectObservedTopLevelInstructionProgramInventory(outerInstructions) {
+  if (!Array.isArray(outerInstructions) || outerInstructions.length > 256) {
+    throw new Error("Top-level instruction inventory inputs must be a bounded array");
+  }
+  const observations = outerInstructions.map((item, index) => {
+    if (!item || typeof item !== "object" ||
+        item.outerInstructionIndex !== index ||
+        !isCanonicalPublicKey(item.programId)) {
+      throw new Error("Top-level instruction program inventory is malformed or out of order");
+    }
+    return Object.freeze({
+      outerInstructionIndex: index,
+      programId: item.programId,
+      builtinClassification: "unresolved"
+    });
+  });
+  const counts = new Map();
+  for (const row of observations) counts.set(row.programId, (counts.get(row.programId) ?? 0) + 1);
+  return Object.freeze({
+    instructionCount: observations.length,
+    programCounts: Object.freeze([...counts.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([programId, count]) => Object.freeze({
+        programId,
+        count,
+        builtinClassification: "unresolved"
+      }))),
+    instructions: Object.freeze(observations),
+    builtinClassificationComplete: false,
+    defaultComputeUnitLimitDerivable: false
+  });
+}
+
 export function collectObservedComputeBudgetEvidence(outerInstructions, innerInstructions, transactionVersion = null) {
   if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
     throw new Error("Compute Budget observation inputs must be arrays");
@@ -2289,6 +2328,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     seededNativeObservationScope: "recognized-system-seeded-instructions-only",
     seededNativeObservationsComplete: false,
+    topLevelInstructionProgramInventory:
+      collectObservedTopLevelInstructionProgramInventory(outerInstructionEvidence),
+    topLevelInstructionProgramInventoryScope: "all-finalized-top-level-instructions-program-ids-only",
     computeBudgetObservations: collectObservedComputeBudgetEvidence(
       outerInstructionEvidence, instructionEvidence, transactionVersion
     ),
