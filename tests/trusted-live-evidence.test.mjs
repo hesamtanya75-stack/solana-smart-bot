@@ -19,7 +19,7 @@ test("precompile signature fee counter validates fixed-width layouts", () => {
     { programId: PRECOMPILE_SECP256R1, dataBase58: encodeOffsets(1, 14, 2) }
   ]), 6);
   assert.equal(countPrecompileSignatureVerifications([
-    { programId: PRECOMPILE_ED25519, dataBase58: encodeOffsets(1, 14, 2).slice(0, -1) }
+    { programId: PRECOMPILE_ED25519, dataBase58: encodeBase58(Uint8Array.from([1, 0, ...new Array(13).fill(0)])) }
   ]), null);
   assert.equal(countPrecompileSignatureVerifications([
     { programId: PRECOMPILE_SECP256R1, dataBase58: encodeOffsets(9, 14, 2) }
