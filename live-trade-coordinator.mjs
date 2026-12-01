@@ -119,7 +119,7 @@ function isValidKillSwitchAudit(value) {
 const RESERVED_IDEMPOTENCY_KEYS = new Set([
   "__proto__", "prototype", "constructor", "toString", "toLocaleString",
   "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable",
-  "__defineGetter__", "__defineSetter__"
+  "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"
 ]);
 
 function validateIdempotencyKey(value) {
@@ -324,7 +324,7 @@ export class LiveTradeCoordinator {
       // be mistaken for permission to continue toward signing or submission.
       if (state.killSwitch !== false) throw new Error("Emergency kill switch is active");
       const records = readReservationRecords(state);
-      const existing = state.reservations[key];
+      const existing = Object.hasOwn(state.reservations, key) ? state.reservations[key] : undefined;
       if (!existing) {
         if (records.length >= MAX_RESERVATIONS) {
           throw new Error("Coordinator reservation history capacity reached; operator review required");
@@ -475,7 +475,7 @@ export class LiveTradeCoordinator {
     // transaction that may already have been submitted. Confirmation below
     // still requires independent finalized on-chain settlement proof.
     const reservation = await this.withState(state => {
-      const item = state.reservations[key];
+      const item = Object.hasOwn(state.reservations, key) ? state.reservations[key] : undefined;
       if (!item) throw new Error("Reservation does not exist");
       if (item.status === "confirmed") {
         if (item.settlementProof?.signature !== signature ||
