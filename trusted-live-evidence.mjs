@@ -1695,7 +1695,9 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
 /**
  * Decode System Program CreateAccountWithSeed (variant 3) and
  * TransferWithSeed (variant 11) fixed bincode layouts for observation only.
- * Seed bytes are bounded to Solana's 32-byte seed limit and UTF-8 is strict.
+ * CreateAccountWithSeed has two required metas; its optional third base meta
+ * is omitted when the base is the funding account. Seed bytes are bounded to
+ * Solana's 32-byte seed limit and UTF-8 is strict.
  */
 export function decodeSystemSeededInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
@@ -2455,6 +2457,8 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
     const isCreate = decoder === "solana-system-create-account-with-seed-v1";
     const minimum = isCreate ? 2 : 3;
     const layout = decoded.accountLayout;
+    // The optional base meta is omitted only when base === funding account.
+    const baseAccountIndex = layout?.observedAccountCount === 2 ? 0 : 2;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !isU64DecimalString(decoded.lamports, true) ||
@@ -2469,9 +2473,8 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
-        (isCreate && layout.minimumSatisfied && item.accountPubkeys[
-          layout.observedAccountCount === 2 ? 0 : 2
-        ] !== decoded.basePubkey) ||
+        (isCreate && layout.minimumSatisfied &&
+          item.accountPubkeys[baseAccountIndex] !== decoded.basePubkey) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Seeded native evidence is malformed or bound to an unexpected program");
