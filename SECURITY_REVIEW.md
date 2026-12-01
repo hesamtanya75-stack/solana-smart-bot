@@ -1225,3 +1225,37 @@ Re-reviewed the PR's `finalized-pool-vault-snapshot.mjs`, `raydium-cpmm-rpc-snap
 - The settlement cost model must not infer base fee from a hard-coded lamports-per-signature rate or treat fee-payer native balance delta as all-in cost; rent refunds and other incoming/outgoing movements can offset one another. The current code preserves those movements as observations only.
 
 No new exploitable defect was established in these paths; no code change was warranted. The Node test suite was not executed in this session. No test or CI success is claimed. Keep semantic CPI, native cost reconciliation, and settlement approval false; keep PR #109 Open and Draft.
+
+
+### Confidential Transfer proof-record account binding — pinned source review — 2026-12-01
+
+A deeper comparison of the pinned Token-2022 source and matching Agave ZK proof processor confirms a concrete account-binding gap in the legacy `RecordAccount` proof-location path. This is a source-level security concern; end-to-end exploitability and deployed-version applicability remain unproven.
+
+Pinned source revisions reviewed:
+- Token-2022: `efd0c957fefbd79882d77df5fb2dac88c001249c`
+- Agave ZK ElGamal proof processor: `8b11c7d5bf529ed690f4954cb1f96c8be66bb8e8`
+- Token-2022 proof extraction helper: `confidential-transfer/proof-extraction/src/instruction.rs`
+- Token-2022 proof-context consumers: `program/src/extension/confidential_transfer/verify_proof.rs`, `processor.rs`, and `proof-extraction/src/transfer.rs`.
+
+Observed control flow:
+1. Agave's ZK proof processor interprets a five-byte proof instruction as record-account mode and reads proof data from account index 0 of the ZK proof instruction's own account list. It verifies that data cryptographically and returns the context embedded in that verified record.
+2. Token-2022's `verify_and_extract_context()` independently loads the referenced proof instruction from the Instructions sysvar, checks its program ID and proof discriminator, then calls `decode_proof_instruction_context()`. In five-byte record mode, that helper consumes the next account from the Token-2022 instruction's own AccountInfo iterator and extracts context bytes at the offset. It does not compare that consumed account key with the record-account key in the referenced ZK proof instruction.
+3. The SDK constructor `process_proof_location()` places the same address in both account lists, so SDK-built instructions preserve A == B. A manually assembled transaction can potentially supply record A to the ZK proof instruction and a different record B to the Token-2022 instruction.
+4. Token-2022's transfer proof-context constructors perform structural cross-context checks (for example, matching source public keys and Pedersen commitments/bit lengths), and later transfer processing checks source/destination ElGamal keys, source ciphertext arithmetic, mint/account state, and source authority. These checks do not themselves rerun the ZK proof verification over context bytes extracted from B.
+
+Security significance:
+- The ZK program's successful verification of A does not, by itself, establish that Token-2022 consumed the same context bytes from B.
+- This creates a potential proof-context substitution boundary. It could undermine the range/validity guarantees expected by confidential transfer processing if an attacker can construct a B context that passes Token-2022's downstream consistency and ciphertext checks while A contains an unrelated valid proof.
+- Source-account authority checks remain present; this observation is not evidence of a direct authority bypass or theft from an arbitrary victim.
+- No A != B transaction was executed, no valid-proof fixture was constructed, no Token-2022 processor state transition was reproduced, and no balance inflation/underflow impact was demonstrated. Do not label this a confirmed exploitable vulnerability or assign severity until a differential processor-level PoC demonstrates it.
+
+Required validation before any stronger conclusion:
+- Build a control transaction using the SDK path with A == B and prove it succeeds.
+- Hand-assemble the otherwise identical transaction with A != B while preserving instruction offsets, proof discriminators, record offsets, account ordering, signer privileges, and all required accounts.
+- Confirm whether Token-2022 accepts the mismatched transaction and compare source available-balance ciphertext, destination pending-balance ciphertexts, withheld-fee state (where applicable), and decrypted values before/after.
+- Repeat for no-fee transfer, transfer-with-fee, and withdraw paths as applicable; the helper is shared but account iteration differs.
+- Check the exact deployed Token-2022 program build/version before making any production applicability claim.
+
+The later proof-extraction 0.6.1 API reviewed previously removes the legacy `RecordAccount(&Pubkey, u32)` variant in favor of inline `InstructionOffset` proof data. That API difference is not proof that every deployed Token-2022 binary has the newer behavior.
+
+No project runtime decoder, exploit PoC, or speculative fix was added. Keep confidential semantic verification and all live-trading gates false pending processor-level evidence. No test execution or CI success is claimed.
