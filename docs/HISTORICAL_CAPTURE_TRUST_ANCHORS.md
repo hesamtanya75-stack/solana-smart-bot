@@ -1,0 +1,35 @@
+# Historical capture trust-anchor provisioning
+
+## Phase 1 implementation contract
+
+`historical-token-account-capture-trust.mjs` reads the operator identity and initial rooted-chain anchor from server-side Worker environment bindings. It never reads the manifest, HTTP request, browser state, or capture-store data. It does not generate or accept private keys.
+
+Required bindings:
+
+| Binding | Purpose |
+| --- | --- |
+| `HISTORICAL_CAPTURE_TRUST_CONFIG_VERSION` | Must be `1` |
+| `HISTORICAL_CAPTURE_OPERATOR_KEY_ID` | Auditable operator-key identifier |
+| `HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY` | Canonical base58 Ed25519 public key |
+| `HISTORICAL_CAPTURE_STREAM_ID` | Exact configured capture stream |
+| `HISTORICAL_CAPTURE_ROOT_ANCHOR_ID` | Auditable bootstrap-anchor identifier |
+| `HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT` | Canonical non-negative decimal slot |
+| `HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH` | Canonical base58 32-byte blockhash |
+
+The loader returns a frozen trust-anchor object only when every binding is present and valid. Missing or malformed configuration returns `configured: false`; it never falls back to manifest-supplied values. The result deliberately reports `verified: false`: syntax validation is not proof that the operator key belongs to an authorized organization or that the root anchor is canonical.
+
+## Operational provisioning requirements (not performed by this PR)
+
+1. Obtain the operator's Ed25519 public key through an independently authenticated operator/key-management channel. Keep the corresponding private key outside this repository and outside the Worker runtime.
+2. Review and approve the key ID, public key, stream ID, and rotation/revocation policy through the project's independent change-control process.
+3. Obtain the bootstrap root slot and blockhash from an independently trusted finalized Solana source. Record the source, observation time, cluster identity, and reviewer approval alongside the anchor ID in the operator's external audit record.
+4. Configure these non-secret trust values as server-side Worker environment bindings through the authorized deployment/change process. This code change does not edit Wrangler bindings, Cloudflare resources, secrets, namespaces, KV, Durable Objects, or production state.
+5. Verify the values independently before enabling any consumer. Until all bindings are provisioned and reviewed, the loader remains unconfigured and all manifest authentication consumers must fail closed.
+
+The root anchor is not self-authenticating merely because it is configured. Cluster identity and canonicality remain external trust decisions. Key rotation or anchor replacement must be explicit, reviewed, and auditable; never silently accept a new key or anchor from a submitted manifest.
+
+## Separation from later phases
+
+This module does not create the durable stream cursor, expected next sequence, or previous-manifest digest. Those belong to Phase 2's separately protected atomic cursor. It is not wired into the historical evidence validator, settlement, cost reconciliation, coordinator, or any live route. A successful configuration load alone must never set historical evidence `verified`, semantic CPI verification, settlement readiness, or live-trading readiness.
+
+No private key is committed. No merge, deployment, signing, submission, Mainnet activation, or live-state mutation is part of this phase.
