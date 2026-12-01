@@ -617,6 +617,14 @@ test("SyncNative decoder and collector preserve account observation without WSOL
   ]);
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
+  assert.deepEqual(collectObservedNativeTransferEvidence([
+    { outerInstructionIndex: 7, programId: tokenProgram,
+      accountPubkeys: [account], decoded }
+  ], [{
+    index: 3, outerInstructionIndex: 7,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId: token2022Program, accountPubkeys: [account], decoded
+  }]), [], "SyncNative must never be classified as a System Program SOL transfer");
   const incomplete = collectObservedSyncNativeEvidence([{
     outerInstructionIndex: 8, programId: tokenProgram,
     accountPubkeys: [],
