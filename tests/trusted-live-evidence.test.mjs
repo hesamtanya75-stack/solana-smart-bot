@@ -119,6 +119,23 @@ test("native transfer comparison binds instruction flows to finalized account de
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(null, deltas), /must be arrays/);
 });
 
+test("native transfer comparison does not classify CreateAccount funding as a transfer or rent", () => {
+  const createdAccount = publicKey(151);
+  const creationOnlyBalanceDeltas = [
+    { accountIndex: 1, pubkey: createdAccount,
+      preBalanceLamports: "0", postBalanceLamports: "2039280",
+      deltaLamports: "2039280" }
+  ];
+  const comparison = compareObservedNativeTransfersToBalanceDeltas(
+    [], creationOnlyBalanceDeltas
+  );
+  assert.deepEqual(comparison, [],
+    "an account-creation balance increase is outside the recognized transfer-flow comparison");
+  assert.equal(creationOnlyBalanceDeltas[0].deltaLamports, "2039280");
+  assert.equal(Object.hasOwn(creationOnlyBalanceDeltas[0], "rentLamports"), false);
+  assert.equal(Object.hasOwn(creationOnlyBalanceDeltas[0], "rentDebitVerified"), false);
+});
+
 test("precompile signature fee counter validates fixed-width layouts", () => {
   const encodeOffsets = (count, width, header = 1, padding = 0) =>
     encodeBase58(Uint8Array.from([count, ...(header === 2 ? [padding] : []),
