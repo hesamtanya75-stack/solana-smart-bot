@@ -354,11 +354,11 @@ test("rejects an oversized manifest body before cursor initialization", async ()
   assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
 });
 
-test("returns method-not-allowed for unsupported methods on known cursor paths", async () => {
+test("returns 405 for unsupported methods on known cursor paths", async () => {
   const { object } = setup();
   const response = await object.fetch(new Request("https://cursor.internal/commit", {
     method: "PUT",
     headers: { Authorization: `Bearer ${internalToken}` }
   }));
-  assert.equal(response.status, 404);
+  assert.equal(response.status, 405);
 });
