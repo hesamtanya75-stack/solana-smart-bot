@@ -316,8 +316,17 @@ test("SyncNative decoder and collector preserve account observation without WSOL
   ]);
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
+  const incomplete = collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 8, programId: tokenProgram,
+    accountPubkeys: [],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 0, minimumAccountCount: 1, minimumSatisfied: false } }
+  }], []);
+  assert.equal(incomplete[0].tokenAccountPubkey, null);
+  assert.equal(incomplete[0].nativeMintVerified, false);
+  assert.equal(incomplete[0].synchronizedLamports, null);
+  assert.equal(incomplete[0].wrappedSolAmountVerified, false);
   assert.throws(() => collectObservedSyncNativeEvidence([{
-    outerInstructionIndex: 7, programId: tokenProgram,
+    outerInstructionIndex: 9, programId: tokenProgram,
     accountPubkeys: [],
     decoded: { ...decoded, accountLayout: { observedAccountCount: 1, minimumAccountCount: 1, minimumSatisfied: true } }
   }], []), /malformed or bound to an unexpected program/);
