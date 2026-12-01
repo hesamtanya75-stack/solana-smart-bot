@@ -92,6 +92,9 @@ test("Stake Program Split is included in native SOL movement observations", () =
   assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
   assert.equal(decodeStakeSplitInstructionData(encodeBase58(Buffer.from([3, 0, 0, 0])), 3), null);
   assert.throws(() => decodeStakeSplitInstructionData(encoded, 4), /account count is invalid/);
+  const withdrawBytes = Buffer.alloc(12);
+  withdrawBytes.writeUInt32LE(4, 0);
+  assert.equal(decodeStakeSplitInstructionData(encodeBase58(withdrawBytes), 4), null);
   const incomplete = collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 2, programId,
     accountPubkeys: [sourceStake, destinationStake],
@@ -140,6 +143,9 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   assert.equal(withoutLockupAuthority.accountLayout.minimumSatisfied, true);
   assert.equal(decodeStakeWithdrawalInstructionData(encoded, 2).accountLayout.minimumSatisfied, false);
   assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 5), /account count is invalid/);
+  const splitBytes = Buffer.alloc(12);
+  splitBytes.writeUInt32LE(3, 0);
+  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(splitBytes), 5), null);
   assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([4, 0, 0, 0])), 3), null);
   assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([5, 0, 0, 0, ...bytes.subarray(4)])), 3), null);
   assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 7), /account count is invalid/);
@@ -194,6 +200,9 @@ test("System WithdrawNonceAccount is included in native transfer observations wi
   ]);
   assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
   assert.throws(() => decodeSystemNonceWithdrawalInstructionData(encoded, 6), /account count is invalid/);
+  const transferBytes = Buffer.alloc(12);
+  transferBytes.writeUInt32LE(2, 0);
+  assert.equal(decodeSystemNonceWithdrawalInstructionData(encodeBase58(transferBytes), 6), null);
   assert.equal(decodeSystemNonceWithdrawalInstructionData(encoded, 4).accountLayout.minimumSatisfied, false);
   const incomplete = collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 2, programId,
