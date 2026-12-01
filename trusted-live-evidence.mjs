@@ -3648,6 +3648,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   const semanticInstructionBlockers = new Set([
     "program-binary-identity-not-verified",
     "account-privileges-and-authority-not-verified",
+    "effective-cpi-privileges-not-exposed-by-finalized-rpc",
     "transaction-slot-account-state-not-verified",
     "pool-ownership-and-vault-mint-relationships-not-verified",
     "complete-native-and-token-value-flow-not-verified",
