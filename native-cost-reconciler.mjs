@@ -131,6 +131,7 @@ export function reconcileNativeCosts({
   computeUnitPriceMicroLamports,
   computeUnitLimit,
   nativeBalanceDeltas,
+  transactionAccountCount,
   movements,
   principalEvidence,
   coverage
@@ -151,7 +152,13 @@ export function reconcileNativeCosts({
   if (calculatedPriority !== priorityFee || baseFee + priorityFee !== transactionFee) {
     throw new Error("Finalized fee breakdown does not reconcile to the transaction fee");
   }
+  if (!Number.isInteger(transactionAccountCount) || transactionAccountCount < 1 || transactionAccountCount > 256) {
+    throw new Error("transactionAccountCount is invalid");
+  }
   const balanceRows = snapshotDenseArray(nativeBalanceDeltas, 256, 1, "Native balance inventory");
+  if (balanceRows.length !== transactionAccountCount) {
+    throw new Error("Native balance inventory does not cover every finalized transaction account");
+  }
   const movementRows = snapshotDenseArray(movements, 2048, 0, "Native movement inventory");
 
   const balances = new Map();
