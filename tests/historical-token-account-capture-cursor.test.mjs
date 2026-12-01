@@ -1,0 +1,228 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ed25519 } from "@noble/curves/ed25519";
+import { HistoricalCaptureManifestCursor } from "../historical-token-account-capture-cursor.mjs";
+
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function encodeBase58(bytes) {
+  let number = 0n;
+  for (const byte of bytes) number = number * 256n + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = ALPHABET[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded;
+}
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key =>
+      `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const privateKey = new Uint8Array(32).fill(31);
+const publicKey = encodeBase58(ed25519.getPublicKey(privateKey));
+const rootHash = encodeBase58(new Uint8Array(32).fill(41));
+const targetHash = encodeBase58(new Uint8Array(32).fill(42));
+const tipHash = encodeBase58(new Uint8Array(32).fill(43));
+const txSignature = encodeBase58(new Uint8Array(64).fill(44));
+const previousDigest = "b".repeat(64);
+const internalToken = "cursor-internal-test-token-0123456789";
+
+function makeEnv() {
+  return {
+    HISTORICAL_CAPTURE_TRUST_CONFIG_VERSION: "1",
+    HISTORICAL_CAPTURE_OPERATOR_KEY_ID: "operator-key-a",
+    HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY: publicKey,
+    HISTORICAL_CAPTURE_STREAM_ID: "geyser-stream-a",
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "trusted-root-a",
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT: "100",
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: rootHash,
+    HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN: internalToken,
+    HISTORICAL_CAPTURE_INITIAL_SEQUENCE: "40",
+    HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256: previousDigest
+  };
+}
+
+function makeManifest() {
+  const payload = {
+    schema: "solana-historical-capture-manifest/v1",
+    operatorPublicKey: publicKey,
+    streamId: "geyser-stream-a",
+    sequenceStart: 40,
+    sequenceEnd: 42,
+    eventCount: 3,
+    eventRangeDigest: "a".repeat(64),
+    previousManifestSha256: previousDigest,
+    transaction: {
+      signature: txSignature,
+      slot: 101,
+      transactionIndex: 2,
+      blockhash: targetHash
+    },
+    coverage: {
+      startupSnapshotComplete: true,
+      accountUpdatesComplete: true,
+      transactionNotificationsComplete: true,
+      gaps: []
+    },
+    rootedChain: [
+      { slot: 101, blockhash: targetHash, parentSlot: 100, parentBlockhash: rootHash },
+      { slot: 105, blockhash: tipHash, parentSlot: 101, parentBlockhash: targetHash }
+    ]
+  };
+  return {
+    payload,
+    signature: encodeBase58(ed25519.sign(
+      new TextEncoder().encode(canonicalJson(payload)), privateKey
+    ))
+  };
+}
+
+class MemoryStorage {
+  constructor() { this.values = new Map(); this.tail = Promise.resolve(); }
+  async get(key) {
+    const value = this.values.get(key);
+    return value === undefined ? undefined : structuredClone(value);
+  }
+  async transaction(callback) {
+    const previous = this.tail;
+    let release;
+    this.tail = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      const txn = {
+        get: async key => {
+          const value = this.values.get(key);
+          return value === undefined ? undefined : structuredClone(value);
+        },
+        put: async (key, value) => { this.values.set(key, structuredClone(value)); }
+      };
+      return await callback(txn);
+    } finally {
+      release();
+    }
+  }
+}
+
+function setup(env = makeEnv()) {
+  const storage = new MemoryStorage();
+  const ctx = { storage };
+  return { storage, object: new HistoricalCaptureManifestCursor(ctx, env) };
+}
+function request(path, { method = "GET", token = internalToken, body } = {}) {
+  const headers = {};
+  if (token !== null) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return new Request(`https://cursor.internal${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+test("initializes the cursor only from trusted server bindings and exposes no key material", async () => {
+  const { object } = setup();
+  const response = await object.fetch(request("/cursor"));
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.cursor.nextSequence, 40);
+  assert.equal(result.cursor.previousManifestSha256, previousDigest);
+  assert.equal(result.cursor.revision, 0);
+  assert.equal("pinnedOperatorPublicKey" in result.cursor, false);
+});
+
+test("authenticates then atomically advances sequence and previous-manifest digest", async () => {
+  const { object } = setup();
+  const response = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest: makeManifest() }
+  }));
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.committed, true);
+  assert.equal(result.manifestAuthenticated, true);
+  assert.equal(result.rootedSlotContinuityVerified, true);
+  assert.equal(result.verified, false);
+  assert.equal(result.cursor.nextSequence, 43);
+  assert.equal(result.cursor.revision, 1);
+  assert.equal(result.cursor.previousManifestSha256, result.manifestSha256);
+});
+
+test("rejects replayed manifests without advancing the cursor twice", async () => {
+  const { object } = setup();
+  const manifest = makeManifest();
+  const first = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
+  const second = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 422);
+  assert.equal(cursor.cursor.nextSequence, 43);
+  assert.equal(cursor.cursor.revision, 1);
+});
+
+test("concurrent identical commits can advance the cursor only once", async () => {
+  const { object } = setup();
+  const manifest = makeManifest();
+  const responses = await Promise.all([
+    object.fetch(request("/commit", { method: "POST", body: { manifest } })),
+    object.fetch(request("/commit", { method: "POST", body: { manifest } }))
+  ]);
+  const statuses = responses.map(response => response.status);
+  assert.equal(statuses.filter(status => status === 200).length, 1);
+  assert.ok(statuses.every(status => status === 200 || status === 409 || status === 422));
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 43);
+  assert.equal(cursor.cursor.revision, 1);
+});
+
+test("rejects tampered manifests and leaves cursor unchanged", async () => {
+  const { object } = setup();
+  const manifest = makeManifest();
+  manifest.payload.eventRangeDigest = "c".repeat(64);
+  const response = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  const result = await response.json();
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(response.status, 422);
+  assert.equal(result.reason, "operator-signature-verification-failed");
+  assert.equal(cursor.cursor.nextSequence, 40);
+  assert.equal(cursor.cursor.revision, 0);
+});
+
+test("requires internal authentication and rejects extra request fields", async () => {
+  const { object } = setup();
+  const unauthorized = await object.fetch(request("/cursor", { token: "wrong-token" }));
+  assert.equal(unauthorized.status, 401);
+  const malformed = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest: makeManifest(), nextSequence: 999 }
+  }));
+  assert.equal(malformed.status, 400);
+});
+
+test("fails closed when initial cursor bindings are absent or malformed", async () => {
+  const missing = makeEnv();
+  delete missing.HISTORICAL_CAPTURE_INITIAL_SEQUENCE;
+  const first = await setup(missing).object.fetch(request("/cursor"));
+  assert.equal(first.status, 503);
+
+  const malformed = makeEnv();
+  malformed.HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256 = "not-a-digest";
+  const second = await setup(malformed).object.fetch(request("/cursor"));
+  assert.equal(second.status, 503);
+});
+
+test("does not silently reset a persisted cursor when trusted anchors change", async () => {
+  const env = makeEnv();
+  const { object, storage } = setup(env);
+  await object.fetch(request("/cursor"));
+  const changedEnv = { ...env, HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "replacement-root" };
+  const changed = new HistoricalCaptureManifestCursor({ storage }, changedEnv);
+  const response = await changed.fetch(request("/cursor"));
+  assert.equal(response.status, 503);
+});
