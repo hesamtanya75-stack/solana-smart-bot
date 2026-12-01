@@ -195,7 +195,7 @@ test("rejects accessor-backed evidence envelopes without invoking getters", () =
   const result = validateAuthenticatedHistoricalTokenAccountStateEvidence(
     evidence, makeManifest(), makeTrust()
   );
-  assert.equal(result.reason, "invalid-evidence-or-expected-binding-envelope");
+  assert.equal(result.reason, "authenticated-evidence-input-inspection-failed");
   assert.equal(getterCalled, false);
 });
 
