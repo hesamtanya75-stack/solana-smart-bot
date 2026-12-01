@@ -3275,14 +3275,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             ...(computeUnitsConsumedOverride === null ? {} : { computeUnitsConsumed: computeUnitsConsumedOverride }),
             preBalances: nativeBalanceOverride?.pre ?? [
               ...(checkedTransferFixture ? [100_000_000, 0, 0, 0, 0, 0, 0]
-                : finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
+                : finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
                 : includeTopLevelComputeBudget || additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0]
                 : [100_000_000, 0, 0, 0]),
               ...(closeAccountCpiFixture ? [2_039_280, ...(closeAccountMultisigFixture ? [0] : [])] : [])
             ],
             postBalances: nativeBalanceOverride?.post ?? [
               ...(checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0]
-                : finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
+                : finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
                 : includeTopLevelComputeBudget || additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0]
                 : closeAccountCpiFixture ? [92_034_280, 0, 0, 0] : [89_995_000, 0, 0, 0]),
               ...(closeAccountCpiFixture ? [0, ...(closeAccountMultisigFixture ? [0] : [])] : [])
