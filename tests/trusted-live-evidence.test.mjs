@@ -5738,7 +5738,7 @@ test("Native Cost Reconciler rejects duplicate movement evidence and unbalanced 
   const unbalanced = nativeCostFixture();
   unbalanced.nativeBalanceDeltas[0] = {
     ...unbalanced.nativeBalanceDeltas[0],
-    deltaLamports: "-1740279"
+    deltaLamports: "-2540279"
   };
   assert.throws(() => reconcileNativeCosts(unbalanced), /does not reconcile/);
 });
