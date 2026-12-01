@@ -721,6 +721,31 @@ test("kill switch requires a separate operator credential and records an audit t
 });
 
 
+test("coordinator enforces bounded internal and operator token lengths", async () => {
+  const { coordinator } = makeCoordinator();
+  const longToken = "x".repeat(257);
+  const internalTooLong = await coordinator.fetch(new Request("https://coordinator/status", {
+    headers: { Authorization: "Bearer " + longToken }
+  }));
+  assert.equal(internalTooLong.status, 401);
+
+  const operatorTooLong = await coordinator.fetch(new Request("https://coordinator/audit", {
+    headers: {
+      Authorization: "Bearer test-only-internal-token-32-characters",
+      "X-Operator-Token": longToken
+    }
+  }));
+  assert.equal(operatorTooLong.status, 401);
+
+  const shortOperator = await coordinator.fetch(new Request("https://coordinator/audit", {
+    headers: {
+      Authorization: "Bearer test-only-internal-token-32-characters",
+      "X-Operator-Token": "short"
+    }
+  }));
+  assert.equal(shortOperator.status, 401);
+});
+
 test("coordinator rejects requests without the internal bearer credential", async () => {
   const { coordinator } = makeCoordinator();
   const response = await coordinator.fetch(new Request("https://coordinator/status"));
@@ -743,6 +768,44 @@ test("coordinator requires a well-formed Bearer authorization header", async () 
     }));
     assert.equal(response.status, 401, authorization);
   }
+});
+
+test("audit API rejects extra persisted event fields and does not serialize them", async () => {
+  const { coordinator, storage } = makeCoordinator();
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const state = await storage.get("coordinator_state");
+  state.killSwitchAudit[0].operatorToken = "sensitive-test-value";
+  await storage.put("coordinator_state", state);
+
+  const response = await coordinator.fetch(new Request("https://coordinator/audit", {
+    headers: {
+      Authorization: "Bearer test-only-internal-token-32-characters",
+      "X-Operator-Token": "test-only-operator-token-32-characters"
+    }
+  }));
+  assert.equal(response.status, 409);
+  const body = await response.json();
+  assert.deepEqual(body, { error: "Coordinator audit is invalid; operator review required" });
+  assert.equal(JSON.stringify(body).includes("sensitive-test-value"), false);
+});
+
+test("status API exposes only aggregate operational fields, never persisted secrets", async () => {
+  const { coordinator, storage } = makeCoordinator();
+  await storage.put("coordinator_state", {
+    killSwitch: true,
+    reservations: {},
+    killSwitchAudit: [],
+    operatorToken: "sensitive-test-value",
+    internalToken: "another-sensitive-value"
+  });
+  const response = await coordinator.fetch(new Request("https://coordinator/status", {
+    headers: { Authorization: "Bearer test-only-internal-token-32-characters" }
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body).sort(), ["dailySpendUsdCents", "killSwitch", "limits", "openPositions"].sort());
+  assert.equal(JSON.stringify(body).includes("sensitive-test-value"), false);
+  assert.equal(JSON.stringify(body).includes("another-sensitive-value"), false);
 });
 
 test("idempotency binds mint, destination, slippage and quote identity", async () => {
