@@ -4166,11 +4166,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     signature, inputMint: "So11111111111111111111111111111111111111112",
     outputMint, inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
-  assert.equal(multisigCloseAccountProof.tokenCloseObservations.length, 1);
-  assert.deepEqual(multisigCloseAccountProof.tokenCloseObservations[0].multisigSignerPubkeys,
+  assert.equal(multisigCloseAccountProof.cpiTrace.tokenCloseObservations.length, 1);
+  assert.deepEqual(multisigCloseAccountProof.cpiTrace.tokenCloseObservations[0].multisigSignerPubkeys,
     [encodeBase58(new Uint8Array(32).fill(28))]);
-  assert.equal(multisigCloseAccountProof.tokenCloseObservations[0].closeAuthorityVerified, false);
-  assert.equal(multisigCloseAccountProof.tokenCloseObservations[0].rentRefundVerified, false);
+  assert.equal(multisigCloseAccountProof.cpiTrace.tokenCloseObservations[0].closeAuthorityVerified, false);
+  assert.equal(multisigCloseAccountProof.cpiTrace.tokenCloseObservations[0].rentRefundVerified, false);
   assert.equal(multisigCloseAccountProof.nativeCostReconciliationComplete, false);
   closeAccountMultisigFixture = false;
   closeAccountToken2022Fixture = true;
