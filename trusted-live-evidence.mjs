@@ -1686,6 +1686,87 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
       balanceDeltaAvailable: Boolean(validPair)
     });
   }));
+
+/**
+ * Compares a decoded SPL transfer amount with the transaction's per-account
+ * pre/post token-balance deltas. This is a consistency observation only:
+ * it does not establish token-account authority, CPI authorization, or
+ * exclusive causation when multiple instructions affect the same accounts.
+ */
+function compareObservedTokenTransferBalanceFlow(decoded) {
+  const unavailable = Object.freeze({
+    scope: "rpc-pre-post-token-balance-delta-observation-only",
+    matchesInstructionAmount: false,
+    verified: false
+  });
+  if (!decoded || !["Transfer", "TransferChecked"].includes(decoded.instruction) ||
+      decoded.accountLayout?.minimumSatisfied !== true ||
+      !isU64DecimalString(decoded.amountRaw, false) ||
+      !Array.isArray(decoded.tokenAccountBalanceEvidence) ||
+      decoded.tokenAccountBalanceEvidence.length !== 2) {
+    return unavailable;
+  }
+  const [source, destination] = decoded.tokenAccountBalanceEvidence;
+  if (!source || !destination ||
+      source.accountIndex === destination.accountIndex ||
+      !isCanonicalPublicKey(source.pubkey) ||
+      !isCanonicalPublicKey(destination.pubkey) ||
+      source.pubkey === destination.pubkey ||
+      source.balanceDeltaAvailable !== true ||
+      destination.balanceDeltaAvailable !== true ||
+      source.preTokenBalances?.length !== 1 ||
+      source.postTokenBalances?.length !== 1 ||
+      destination.preTokenBalances?.length !== 1 ||
+      destination.postTokenBalances?.length !== 1) {
+    return unavailable;
+  }
+  const sourcePre = source.preTokenBalances[0];
+  const sourcePost = source.postTokenBalances[0];
+  const destinationPre = destination.preTokenBalances[0];
+  const destinationPost = destination.postTokenBalances[0];
+  const rows = [sourcePre, sourcePost, destinationPre, destinationPost];
+  if (rows.some(row => !row || !isCanonicalPublicKey(row.mint) ||
+      !isCanonicalPublicKey(row.owner) ||
+      !EXPECTED_TOKEN_PROGRAMS.has(row.programId) ||
+      !isU64DecimalString(row.amount, true) ||
+      !Number.isInteger(row.decimals) || row.decimals < 0 || row.decimals > 255)) {
+    return unavailable;
+  }
+  const mint = sourcePre.mint;
+  const programId = sourcePre.programId;
+  const decimals = sourcePre.decimals;
+  const stableAccountState = sourcePost.mint === mint &&
+    destinationPre.mint === mint && destinationPost.mint === mint &&
+    rows.every(row => row.programId === programId && row.decimals === decimals) &&
+    sourcePre.owner === sourcePost.owner &&
+    destinationPre.owner === destinationPost.owner;
+  if (!stableAccountState ||
+      (decoded.instruction === "TransferChecked" &&
+        (source.mintMatchesInstruction !== true ||
+          destination.mintMatchesInstruction !== true ||
+          source.decimalsMatchInstruction !== true ||
+          destination.decimalsMatchInstruction !== true))) {
+    return unavailable;
+  }
+  const sourceDelta = BigInt(sourcePost.amount) - BigInt(sourcePre.amount);
+  const destinationDelta = BigInt(destinationPost.amount) - BigInt(destinationPre.amount);
+  const amount = BigInt(decoded.amountRaw);
+  return Object.freeze({
+    scope: "rpc-pre-post-token-balance-delta-observation-only",
+    matchesInstructionAmount: sourceDelta === -amount && destinationDelta === amount,
+    verified: false,
+    mint,
+    tokenProgramId: programId,
+    sourceTokenAccountPubkey: source.pubkey,
+    destinationTokenAccountPubkey: destination.pubkey,
+    sourceOwnerStable: true,
+    destinationOwnerStable: true,
+    amountRaw: amount.toString(),
+    sourceDeltaRaw: sourceDelta.toString(),
+    destinationDeltaRaw: destinationDelta.toString()
+  });
+}
+
 }
 
 /**
@@ -3937,7 +4018,8 @@ export async function verifyFinalizedJupiterSettlement({
       programId: row.programId,
       parentProgramId: row.parentProgramId ?? null,
       accountPubkeys: row.accountPubkeys,
-      decoded: row.decoded
+      decoded: row.decoded,
+      balanceFlowObservation: compareObservedTokenTransferBalanceFlow(row.decoded)
     })));
 
   // Explicit hand-off boundary for the Native Cost Reconciler. This provider
