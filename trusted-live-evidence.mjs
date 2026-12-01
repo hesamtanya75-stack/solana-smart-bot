@@ -3303,6 +3303,7 @@ export async function verifyFinalizedJupiterSettlement({
     seededNativeAddressVerificationScope: "create-and-transfer-with-seed-address-derived-from-base-seed-owner",
     seededNativeAddressVerificationCount: seededNativeAddressVerifications.length,
     seededNativeAddressVerificationsComplete: true,
+    seededNativeAddressVerificationFailed: seededNativeAddressVerifications.some(result => result.verified !== true),
     seededNativeAddressVerificationAllMatched: seededNativeAddressVerifications.length > 0
       ? seededNativeAddressVerifications.every(result => result.verified) : null,
     tokenCloseDestinationBalanceComparison:
