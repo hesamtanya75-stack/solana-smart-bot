@@ -2338,6 +2338,8 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
       lamports: decoded.lamports,
       spaceBytes: decoded.spaceBytes,
       newAccountOwnerProgramId: decoded.newAccountOwnerProgramId,
+      payerPubkey: decoded.accountLayout.minimumSatisfied === true &&
+        isCanonicalPublicKey(item.accountPubkeys?.[0]) ? item.accountPubkeys[0] : null,
       newAccountPubkey: decoded.accountLayout.minimumSatisfied === true &&
         isCanonicalPublicKey(item.accountPubkeys?.[1]) ? item.accountPubkeys[1] : null,
       accountLayout: decoded.accountLayout
