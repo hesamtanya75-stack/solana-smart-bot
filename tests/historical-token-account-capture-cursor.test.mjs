@@ -159,6 +159,25 @@ test("cursor reads are side-effect free and initialization is explicit", async (
   assert.equal((await after.json()).cursor.nextSequence, 40);
 });
 
+test("does not overwrite falsy or null persisted cursor values during initialization", async () => {
+  for (const corrupted of [null, false, 0, ""]) {
+    const { object, storage } = setup();
+    storage.values.set("historical_capture_manifest_cursor_v1", corrupted);
+    const response = await object.fetch(request("/initialize", { method: "POST" }));
+    assert.equal(response.status, 503);
+    assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), corrupted);
+  }
+
+  // Exercise the transaction re-check when a corrupt value appears after the
+  // initial read but before the initialization transaction obtains the lock.
+  const { object, storage } = setup();
+  storage.values.set("historical_capture_manifest_cursor_v1", null);
+  storage.get = async () => undefined;
+  const raced = await object.fetch(request("/initialize", { method: "POST" }));
+  assert.equal(raced.status, 503);
+  assert.equal(storage.values.get("historical_capture_manifest_cursor_v1"), null);
+});
+
 test("rejects GET initialization and bodies on the explicit initialization route", async () => {
   const { object, storage } = setup();
   assert.equal((await object.fetch(request("/initialize"))).status, 405);
