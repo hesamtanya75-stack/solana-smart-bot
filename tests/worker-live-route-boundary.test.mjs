@@ -13,7 +13,7 @@ function makeEnv({ authenticated = false } = {}) {
       authGeneration: 7
     }));
   }
-  const calls = { coordinatorBindingReads: 0, authGuardCalls: 0 };
+  const calls = { coordinatorBindingReads: 0, authGuardCalls: 0, kvWrites: 0, kvDeletes: 0 };
   const env = {
     BOT_STATE: {
       async get(key, type) {
@@ -21,8 +21,8 @@ function makeEnv({ authenticated = false } = {}) {
         if (type === "json") return value == null ? null : JSON.parse(value);
         return value ?? null;
       },
-      async put(key, value) { values.set(key, value); },
-      async delete(key) { values.delete(key); }
+      async put(key, value) { calls.kvWrites += 1; values.set(key, value); },
+      async delete(key) { calls.kvDeletes += 1; values.delete(key); }
     },
     AUTH_GUARD_INTERNAL_TOKEN: "test-auth-guard-internal-token-32chars",
     AUTH_GUARD: {
@@ -62,6 +62,8 @@ test("Worker rejects unauthenticated live API paths before routing or coordinato
   assert.deepEqual(await response.json(), { error: "Unauthorized" });
   assert.equal(calls.coordinatorBindingReads, 0);
   assert.equal(calls.authGuardCalls, 0);
+  assert.equal(calls.kvWrites, 0);
+  assert.equal(calls.kvDeletes, 0);
 });
 
 test("valid browser session cannot expose an unknown live route or access coordinator binding", async () => {
@@ -77,6 +79,8 @@ test("valid browser session cannot expose an unknown live route or access coordi
   assert.deepEqual(await response.json(), { error: "Not found" });
   assert.equal(calls.authGuardCalls, 1);
   assert.equal(calls.coordinatorBindingReads, 0);
+  assert.equal(calls.kvWrites, 0);
+  assert.equal(calls.kvDeletes, 0);
 });
 
 test("cross-origin live mutations are rejected before session or coordinator access", async () => {
@@ -98,4 +102,6 @@ test("cross-origin live mutations are rejected before session or coordinator acc
   assert.deepEqual(await response.json(), { error: "Cross-origin API request rejected" });
   assert.equal(calls.authGuardCalls, 0);
   assert.equal(calls.coordinatorBindingReads, 0);
+  assert.equal(calls.kvWrites, 0);
+  assert.equal(calls.kvDeletes, 0);
 });
