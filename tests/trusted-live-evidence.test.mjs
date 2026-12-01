@@ -1812,6 +1812,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(computeBudgetTransactionProof.cpiTrace.computeBudgetObservationsComplete, false);
   assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, false);
   assert.equal(computeBudgetTransactionProof.priorityFeeLamports, "30866");
+  assert.equal(computeBudgetTransactionProof.priorityFeeSource, "legacy-v0-compute-budget");
   assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false,
     "the reported total fee is too small to cover the computed priority fee and base fee");
   feeOverride = 35866;
@@ -1820,6 +1821,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeLamports, "30866");
+  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeSource, "legacy-v0-compute-budget");
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, true,
     "legacy/v0 fee uses ceil(micro-lamports per CU × requested CU limit / 1,000,000)");
   feeOverride = null;
@@ -1835,6 +1837,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "v1 transactions use message config and do not use Compute Budget instructions");
   assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
   assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
+  assert.equal(versionOneComputeBudgetProof.priorityFeeSource, "v1-message-config");
   assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
   assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
     "precompile signature fees are not fully reconciled");
@@ -2253,12 +2256,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl), /missing required invocation stack height metadata/);
   assert.equal(transactionRequestConfig.maxSupportedTransactionVersion, 1);
   assert.equal(transactionRequestConfig.commitment, "finalized");
-  // Expose the RPC-reported total transaction fee and signed fee-payer delta, but
-  // explicitly do not claim priority-fee, rent, tip, or all-in reconciliation.
+  // Expose the RPC-reported total transaction fee and signed fee-payer delta.
+  // Priority fee is reported separately; rent, tips, and all-in costs remain unresolved.
   assert.equal(proof.transactionFeeLamports, "5000");
   assert.equal(proof.computeUnitsConsumed, null);
   assert.equal(proof.computeBudgetConfigurationVerified, false);
   assert.equal(proof.priorityFeeLamports, "0");
+  assert.equal(proof.priorityFeeSource, "legacy-v0-compute-budget");
   assert.equal(proof.priorityFeeVerified, true,
     "no Compute Budget price instruction means the legacy/v0 default priority fee is zero");
   assert.equal(proof.feeBreakdownVerified, false);
