@@ -411,3 +411,11 @@ PR #109 remains Open and Draft.
 - Added regression coverage for the four recognized fixed-width variants: heap frame, compute-unit limit, compute-unit price, and loaded-account-data-size limit.
 - Tests exercise maximum u32 and u64 decoding (with u64 preserved as a decimal string), exact payload lengths, truncated and trailing-byte rejection, unknown tags, invalid base58, and frozen decoder output.
 - This validates the local byte-layout decoder only. It does not establish runtime acceptance, legal value ranges, effective transaction configuration, or priority-fee calculation.
+
+### Transaction-version-aware Compute Budget evidence — 2026-12-01
+
+- Finalized transaction evidence now passes the RPC-reported transaction version into the Compute Budget observation collector.
+- Recognized top-level Compute Budget instructions are marked as effective-configuration candidates only for explicitly identified legacy or v0 transactions. CPI observations remain non-candidates, duplicate settings remain non-candidates, and unknown transaction versions fail closed.
+- For v1 transactions, Compute Budget program instructions are retained only as no-op observations; they are not treated as configuration. The v1 direct priority-fee lamports value is not yet extracted from finalized RPC evidence, so `computeBudgetConfigurationVerified`, `priorityFeeLamports`, and `priorityFeeVerified` remain unresolved.
+- Regression coverage includes legacy/v0, v1 no-op handling, unknown-version fail-closed behavior, CPI scoping, and duplicate settings. Exact-head CI execution is still required.
+- This change is observation-only and does not alter trading, signing, submission, deployment, or live-state gates.
