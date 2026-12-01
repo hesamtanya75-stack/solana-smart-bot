@@ -5830,8 +5830,22 @@ test("Native Cost Reconciler does not accept inherited or accessor-backed covera
 });
 
 
-test("Native Cost Reconciler rejects sparse finalized account-index inventories", () => {
-  const fixture = nativeCostFixture();
-  fixture.nativeBalanceDeltas = fixture.nativeBalanceDeltas.filter(row => row.accountIndex !== 3);
-  assert.throws(() => reconcileNativeCosts(fixture), /missing transaction account index/);
+test("Native Cost Reconciler rejects sparse arrays and accessor-backed inventory records", () => {
+  const sparse = nativeCostFixture();
+  sparse.nativeBalanceDeltas = sparse.nativeBalanceDeltas.filter(row => row.accountIndex !== 3);
+  assert.throws(() => reconcileNativeCosts(sparse), /sparse, decorated, or outside/);
+
+  const balanceAccessor = nativeCostFixture();
+  Object.defineProperty(balanceAccessor.nativeBalanceDeltas[1], "deltaLamports", {
+    configurable: true,
+    get() { throw new Error("untrusted balance accessor executed"); }
+  });
+  assert.throws(() => reconcileNativeCosts(balanceAccessor), /own data fields/);
+
+  const movementAccessor = nativeCostFixture();
+  Object.defineProperty(movementAccessor.movements[0], "amountLamports", {
+    configurable: true,
+    get() { throw new Error("untrusted movement accessor executed"); }
+  });
+  assert.throws(() => reconcileNativeCosts(movementAccessor), /own data fields/);
 });
