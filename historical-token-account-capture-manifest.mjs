@@ -180,15 +180,18 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
   let parentSlot = trust.rootAnchor.slot;
   let parentBlockhash = trust.rootAnchor.blockhash;
   let targetRootSeen = false;
+  const seenRootBlockhashes = new Set([trust.rootAnchor.blockhash]);
   for (const root of value.rootedChain) {
     if (!exactDataRecord(root, ["slot", "blockhash", "parentSlot", "parentBlockhash"]) ||
         !Number.isSafeInteger(root.slot) || root.slot <= parentSlot ||
         !Number.isSafeInteger(root.parentSlot) || root.parentSlot !== parentSlot ||
         root.parentBlockhash !== parentBlockhash ||
         !decodeBase58(root.blockhash, 32) ||
-        !decodeBase58(root.parentBlockhash, 32)) {
+        !decodeBase58(root.parentBlockhash, 32) ||
+        seenRootBlockhashes.has(root.blockhash)) {
       return reject("rooted-slot-parent-chain-discontinuity");
     }
+    seenRootBlockhashes.add(root.blockhash);
     if (root.slot === tx.slot && root.blockhash === tx.blockhash) targetRootSeen = true;
     parentSlot = root.slot;
     parentBlockhash = root.blockhash;
