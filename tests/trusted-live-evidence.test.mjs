@@ -3409,10 +3409,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions.length, 5);
   assert.equal(computeBudgetTransactionProof.cpiTrace.outerInstructions[4].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
   assert.deepEqual(computeBudgetTransactionProof.cpiTrace.computeBudgetObservations, [
-    { scope: "outer", outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_234_624, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 1, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 2, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 3, programId: "ComputeBudget111111111111111111111111111111", instruction: "RequestHeapFrame", heapFrameBytes: 65_536, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
+    { scope: "outer", outerInstructionIndex: 0, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_234_624, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 1, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 2, programId: "ComputeBudget111111111111111111111111111111", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 3, programId: "ComputeBudget111111111111111111111111111111", instruction: "RequestHeapFrame", heapFrameBytes: 65_536, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
   ]);
   assert.equal(computeBudgetTransactionProof.cpiTrace.computeBudgetObservationsComplete, false);
   assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, true,
