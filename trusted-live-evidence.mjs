@@ -3921,6 +3921,28 @@ export async function verifyFinalizedJupiterSettlement({
     "semantic-cpi-and-route-value-flow-not-verified",
     "tip-and-other-native-outflows-not-fully-classified"
   ]);
+  // Explicit hand-off boundary for the Native Cost Reconciler. This provider
+  // publishes finalized observations but deliberately does not manufacture
+  // verified movements, WSOL principal proof, or coverage attestations.
+  const nativeCostEvidence = Object.freeze({
+    schema: "solana-native-cost-evidence/v1",
+    status: "observation-only-incomplete",
+    verified: false,
+    signature,
+    slot: transaction.slot,
+    feePayer: expectedOwner,
+    transactionFeeLamports: transactionFeeLamports.toString(),
+    nativeBalanceDeltas,
+    observedNativeTransfers: cpiTrace.nativeTransferObservations,
+    observedAccountCreations: cpiTrace.nativeAccountCreationObservations,
+    observedAssociatedTokenAccountCreations: cpiTrace.associatedTokenAccountCreationObservations,
+    observedTokenCloses: cpiTrace.tokenCloseObservations,
+    observedComputeBudget: cpiTrace.computeBudgetObservations,
+    principalEvidence: null,
+    classifiedMovements: null,
+    coverage: null,
+    blockers: nativeCostReconciliationBlockers
+  });
 
   return Object.freeze({
     verified: true,
@@ -3982,6 +4004,7 @@ export async function verifyFinalizedJupiterSettlement({
     nativeTransferBalanceComparisonScope: "recognized-system-vote-and-stake-native-movements-versus-finalized-account-delta-residuals-only",
     nativeTransferBalanceComparisonComplete: false,
     nativeCostReconciliationBlockers,
+    nativeCostEvidence,
     nativeCostReconciliationComplete: false,
     allInCostsVerified: false,
     cpiTrace,
