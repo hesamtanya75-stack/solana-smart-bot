@@ -2240,6 +2240,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let transactionRequestConfig;
   let innerStackHeights = [2, 3];
   let innerProgramAccountIndexes = [2, 2];
+  let closeAccountCpiFixture = false;
   let omitInnerStackHeights = false;
   let addUntracedJupiterInstruction = false;
   let addOtherInnerGroup = false;
@@ -2335,8 +2336,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
             innerInstructions: [
               { index: includeTopLevelComputeBudget ? 4 : 0, instructions: innerStackHeights.map((stackHeight, index) => ({
                 programIdIndex: innerProgramAccountIndexes[index] ?? innerProgramAccountIndexes[0],
-                accounts: innerAccountIndexesOverride ?? [0],
-                data: innerDataOverride ?? makeFinalizedJupiterRouteData(),
+                accounts: closeAccountCpiFixture && index === 2
+                  ? [0, 1, 2]
+                  : (innerAccountIndexesOverride ?? [0]),
+                data: closeAccountCpiFixture && index === 2
+                  ? encodeBase58(Uint8Array.from([9]))
+                  : (innerDataOverride ?? makeFinalizedJupiterRouteData()),
                 ...(omitInnerStackHeights ? {} : { stackHeight })
               })) },
               ...(addOtherInnerGroup ? [{
@@ -3047,6 +3052,25 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeBalanceDeltas[3].postBalanceLamports, "0");
   assert.equal(proof.nativeBalanceDeltas[3].deltaLamports, "0");
   assert.deepEqual(proof.tokenCloseDestinationBalanceComparison, []);
+  closeAccountCpiFixture = true;
+  innerStackHeights = [2, 3, 3];
+  innerProgramAccountIndexes = [2, 2, 2];
+  const closeAccountProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison.length, 1);
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].scope, "cpi");
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceObserved, undefined);
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaObserved, true);
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaLamports, "0");
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundLamports, null);
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundMatchedToBalanceDelta, false);
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundVerified, false);
+  assert.equal(closeAccountProof.nativeCostReconciliationComplete, false);
+  closeAccountCpiFixture = false;
+  innerStackHeights = [2, 3];
+  innerProgramAccountIndexes = [2, 2];
   assert.equal(proof.tokenCloseDestinationBalanceComparisonScope,
     "close-account-destination-native-balance-movement-observation-only-not-rent-refund-proof");
   assert.ok(Object.isFrozen(proof.tokenCloseDestinationBalanceComparison));
