@@ -912,6 +912,22 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       lamports: "900",
       accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
     }
+  }, {
+    index: 9,
+    outerInstructionIndex: 6,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId: "11111111111111111111111111111111",
+    accountPubkeys: [
+      encodeBase58(new Uint8Array(32).fill(66)),
+      encodeBase58(new Uint8Array(32).fill(67)),
+      encodeBase58(new Uint8Array(32).fill(68))
+    ],
+    decoded: {
+      decoder: "solana-system-transfer-with-seed-v1",
+      instruction: "TransferWithSeed", lamports: "888000", seed: "seed-cpi",
+      sourceOwnerProgramId: "BPFLoaderUpgradeab1e11111111111111111111111",
+      accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }
+    }
   }]);
 
   assert.deepEqual(observed, [
@@ -946,6 +962,19 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       sourcePubkey: BOT_WALLET,
       destinationPubkey: encodeBase58(new Uint8Array(32).fill(65)),
       lamports: "777000",
+      accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }
+    },
+    {
+      scope: "cpi", outerInstructionIndex: 6, invocationIndex: 9,
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      programId: "11111111111111111111111111111111",
+      instruction: "TransferWithSeed",
+      basePubkey: encodeBase58(new Uint8Array(32).fill(67)),
+      seed: "seed-cpi",
+      sourceOwnerProgramId: "BPFLoaderUpgradeab1e11111111111111111111111",
+      sourcePubkey: encodeBase58(new Uint8Array(32).fill(66)),
+      destinationPubkey: encodeBase58(new Uint8Array(32).fill(68)),
+      lamports: "888000",
       accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }
     }
   ]);
