@@ -245,13 +245,24 @@ export class AuthGuard {
       if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
         throw new Error("Invalid authentication TOTP counter");
       }
+      const totpSecret = state.totpSecret ?? null;
+      const pendingTotpSecret = state.pendingTotpSecret ?? null;
+      const pendingTotpAt = state.pendingTotpAt ?? null;
+      const backupHash = state.backupHash ?? null;
+      if (typeof state.initialized !== "boolean" || typeof state.totpEnabled !== "boolean" ||
+          !validTotpSecret(totpSecret) || (state.totpEnabled && !totpSecret) ||
+          !validTotpSecret(pendingTotpSecret) ||
+          (pendingTotpAt !== null && (!Number.isSafeInteger(pendingTotpAt) || pendingTotpAt < 0)) ||
+          (backupHash !== null && (typeof backupHash !== "string" || !/^[a-f0-9]{64}$/i.test(backupHash)))) {
+        throw new Error("Invalid authentication MFA profile state");
+      }
       return {
-        initialized: state.initialized === true,
+        initialized: state.initialized,
         sessionGeneration: state.sessionGeneration,
-        totpEnabled: state.totpEnabled === true,
-        totpSecret: state.totpSecret || null,
-        pendingTotpSecret: state.pendingTotpSecret || null,
-        pendingTotpAt: state.pendingTotpAt ?? null
+        totpEnabled: state.totpEnabled,
+        totpSecret,
+        pendingTotpSecret,
+        pendingTotpAt
       };
     });
   }
