@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -147,6 +147,32 @@ function validUnsignedTransaction(programIdBytes = new Array(32).fill(0), signat
   ]);
   return Buffer.from(Uint8Array.from([1, ...new Array(64).fill(signatureByte), ...message])).toString("base64");
 }
+
+test("Token-2022 TransferCheckedWithFee decoder preserves raw token fee without semantic claims", () => {
+  const data = Buffer.alloc(19);
+  data[0] = 26; // TransferFeeExtension
+  data[1] = 1; // TransferCheckedWithFee
+  data.writeBigUInt64LE(1_000_000n, 2);
+  data[10] = 6;
+  data.writeBigUInt64LE(1_500n, 11);
+  const encoded = encodeBase58(data);
+  assert.deepEqual(decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 4), {
+    decoder: "token-2022-transfer-checked-with-fee-v1",
+    instruction: "TransferCheckedWithFee",
+    amountRaw: "1000000",
+    decimals: 6,
+    transferFeeRaw: "1500",
+    accountLayout: { observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true },
+    semanticVerification: false
+  });
+  const incomplete = decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 3);
+  assert.equal(incomplete.accountLayout.minimumSatisfied, false);
+  assert.equal(incomplete.transferFeeRaw, "1500");
+  assert.equal(decodeToken2022TransferCheckedWithFeeInstructionData(encodeBase58(data.subarray(0, 18)), 4), null);
+  assert.equal(decodeToken2022TransferCheckedWithFeeInstructionData(encodeBase58(Buffer.from([26, 2, ...data.subarray(2)])), 4), null);
+  assert.throws(() => decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 257), /account count is invalid/);
+  assert.equal(Object.isFrozen(decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 4)), true);
+});
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
   const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
