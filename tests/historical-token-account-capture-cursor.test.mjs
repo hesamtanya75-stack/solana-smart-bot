@@ -295,6 +295,26 @@ test("concurrent identical commits can advance the cursor only once", async () =
   assert.equal(cursor.cursor.revision, 1);
 });
 
+test("fails closed when the atomic cursor write throws before commit", async () => {
+  const { object, storage } = setup();
+  await initializeCursor(object);
+  const before = await storage.get("historical_capture_manifest_cursor_v1");
+  const originalTransaction = storage.transaction.bind(storage);
+  storage.transaction = callback => originalTransaction(txn => callback({
+    get: txn.get,
+    put: async () => { throw new Error("simulated durable write failure"); }
+  }));
+
+  const response = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest: makeManifest() }
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(
+    await storage.get("historical_capture_manifest_cursor_v1"),
+    before
+  );
+});
+
 test("rejects tampered manifests and leaves cursor unchanged", async () => {
   const { object } = setup();
   await initializeCursor(object);
