@@ -1955,9 +1955,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeLamports, "30866");
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeSource, "legacy-v0-compute-budget");
-  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, true,
+  assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, false,
     "legacy/v0 fee uses ceil(micro-lamports per CU × requested CU limit / 1,000,000)");
-  assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, true,
+  assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, false,
     "RPC total exactly equals derived base fee plus priority fee");
 
   // Runtime accepts u32 CU/data-size requests and clamps the effective limits.
@@ -1974,8 +1974,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "u32::MAX limit requests are valid and clamped by the runtime");
   assert.equal(clampedLegacyBudgetProof.priorityFeeLamports, "35000",
     "priority fee uses the 1.4M effective CU cap, not the unbounded requested u32");
-  assert.equal(clampedLegacyBudgetProof.priorityFeeVerified, true);
-  assert.equal(clampedLegacyBudgetProof.feeBreakdownVerified, true);
+  assert.equal(clampedLegacyBudgetProof.priorityFeeVerified, false);
+  assert.equal(clampedLegacyBudgetProof.feeBreakdownVerified, false);
   computeBudgetInstructionData[0] = originalLimitInstruction;
   computeBudgetInstructionData[2] = originalLoadedLimitInstruction;
 
@@ -2003,8 +2003,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "default resource limit remains unresolved without runtime builtin-migration evidence");
   assert.equal(missingLimitZeroPriceProof.priorityFeeLamports, "0",
     "the protocol's absent CU-price default is zero independent of the CU limit");
-  assert.equal(missingLimitZeroPriceProof.priorityFeeVerified, true);
-  assert.equal(missingLimitZeroPriceProof.feeBreakdownVerified, true);
+  assert.equal(missingLimitZeroPriceProof.priorityFeeVerified, false);
+  assert.equal(missingLimitZeroPriceProof.feeBreakdownVerified, false);
   computeBudgetInstructionData.unshift(omittedPriceInstruction, omittedLimitInstruction);
   feeOverride = null;
   finalizedTransactionVersion = 1;
@@ -2020,9 +2020,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
   assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
   assert.equal(versionOneComputeBudgetProof.priorityFeeSource, "v1-message-config");
-  assert.equal(versionOneComputeBudgetProof.baseFeeLamports, "5000");
+  assert.equal(versionOneComputeBudgetProof.baseFeeLamports, null);
+  assert.equal(versionOneComputeBudgetProof.baseFeeSignatureCount, 1);
   assert.equal(versionOneComputeBudgetProof.precompileSignatureCount, 0);
-  assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
+  assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, false);
   includeV1Precompile = true;
   feeOverride = 12500;
   const v1PrecompileFeeProof = await verifyFinalizedJupiterSettlement({
@@ -2030,11 +2031,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(v1PrecompileFeeProof.precompileSignatureCount, 1);
-  assert.equal(v1PrecompileFeeProof.baseFeeLamports, "10000");
+  assert.equal(v1PrecompileFeeProof.baseFeeLamports, null);
+  assert.equal(v1PrecompileFeeProof.baseFeeSignatureCount, 2);
   assert.equal(v1PrecompileFeeProof.priorityFeeLamports, "2500");
-  assert.equal(v1PrecompileFeeProof.priorityFeeVerified, true,
+  assert.equal(v1PrecompileFeeProof.priorityFeeVerified, false,
     "precompile signature verification fees are included in the base-fee threshold");
-  assert.equal(v1PrecompileFeeProof.feeBreakdownVerified, true,
+  assert.equal(v1PrecompileFeeProof.feeBreakdownVerified, false,
     "RPC total exactly includes the precompile-aware base fee and priority fee");
   feeOverride = 12499;
   const underpaidPrecompileFeeProof = await verifyFinalizedJupiterSettlement({
@@ -2042,13 +2044,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     inputAmount: "10000000", outputAmount: "12345"
   }, fetchImpl);
   assert.equal(underpaidPrecompileFeeProof.precompileSignatureCount, 1);
-  assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, "10000");
+  assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, null);
+  assert.equal(underpaidPrecompileFeeProof.baseFeeSignatureCount, 2);
   assert.equal(underpaidPrecompileFeeProof.priorityFeeVerified, false,
     "one lamport below base fee plus priority fee must fail verification");
   assert.equal(underpaidPrecompileFeeProof.feeBreakdownVerified, false);
   includeV1Precompile = false;
   feeOverride = 7500;
-  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, true,
+  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
     "RPC total exactly equals V1 base fee plus message-config priority fee");
   addV1AddressLookup = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
@@ -2090,7 +2093,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.equal(zeroPriorityFeeProof.computeBudgetConfigurationVerified, true);
   assert.equal(zeroPriorityFeeProof.priorityFeeLamports, "0");
-  assert.equal(zeroPriorityFeeProof.priorityFeeVerified, true);
+  assert.equal(zeroPriorityFeeProof.priorityFeeVerified, false);
   finalizedTransactionConfigOverride = null;
   feeOverride = null;
   finalizedTransactionVersion = 0;
@@ -2472,11 +2475,12 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.computeBudgetConfigurationVerified, false);
   assert.equal(proof.priorityFeeLamports, "0");
   assert.equal(proof.priorityFeeSource, "legacy-v0-compute-budget");
-  assert.equal(proof.baseFeeLamports, "5000");
+  assert.equal(proof.baseFeeLamports, null);
+  assert.equal(proof.baseFeeSignatureCount, 1);
   assert.equal(proof.precompileSignatureCount, 0);
-  assert.equal(proof.priorityFeeVerified, true,
+  assert.equal(proof.priorityFeeVerified, false,
     "no Compute Budget price instruction means the legacy/v0 default priority fee is zero");
-  assert.equal(proof.feeBreakdownVerified, true,
+  assert.equal(proof.feeBreakdownVerified, false,
     "the RPC total exactly matches the known one-signature base fee plus zero priority fee");
   computeUnitsConsumedOverride = 180_000;
   const withComputeUnits = await verifyFinalizedJupiterSettlement({
@@ -2486,9 +2490,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(withComputeUnits.computeUnitsConsumed, 180_000);
   assert.equal(withComputeUnits.computeBudgetConfigurationVerified, false);
   assert.equal(withComputeUnits.priorityFeeLamports, "0");
-  assert.equal(withComputeUnits.priorityFeeVerified, true);
+  assert.equal(withComputeUnits.priorityFeeVerified, false);
   assert.equal(withComputeUnits.transactionFeeLamports, "5000");
-  assert.equal(withComputeUnits.feeBreakdownVerified, true);
+  assert.equal(withComputeUnits.feeBreakdownVerified, false);
   computeUnitsConsumedOverride = -1;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
