@@ -250,6 +250,36 @@ test("Worker TOTP setup and confirmation persist MFA state in AuthGuard", async 
   assert.equal((await profile.json()).totpEnabled, true);
 });
 
+test("concurrent MFA completion requests cannot redeem one challenge and backup code twice", async () => {
+  const { env } = makeEnvironment();
+  const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const authHeader = { Authorization: "Bearer " + token };
+
+  const setup = await post("/api/totp/setup", { password: LOGIN_PASSWORD }, env, authHeader);
+  assert.equal(setup.status, 200);
+  const setupBody = await setup.json();
+  const code = await totpCode(setupBody.secret, Math.floor(Date.now() / 30000));
+  const confirmation = await post("/api/totp/confirm", { code }, env, authHeader);
+  assert.equal(confirmation.status, 200);
+  const { backupCode } = await confirmation.json();
+
+  const mfaStart = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(mfaStart.status, 200);
+  const challenge = await mfaStart.json();
+  assert.equal(challenge.mfaRequired, true);
+
+  const completions = await Promise.all(Array.from({ length: 8 }, () =>
+    post("/api/login/totp", { challengeId: challenge.challengeId, code: backupCode }, env)
+  ));
+  assert.equal(completions.filter(response => response.status === 200).length, 1);
+  assert.equal(completions.filter(response => response.status === 401).length, 7);
+  const successful = await completions.find(response => response.status === 200).json();
+  assert.equal(typeof successful.token, "string");
+  assert.equal((await get("/api/profile", env, successful.token)).status, 200);
+});
+
 test("concurrent invalid password logins enforce one atomic per-IP limit", async () => {
   const { env } = makeEnvironment();
   const responses = await Promise.all(Array.from({ length: 8 }, () =>
