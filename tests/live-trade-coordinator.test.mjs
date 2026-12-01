@@ -1282,7 +1282,8 @@ test("confirmation rejects every contradictory seeded address verification summa
 
 test("rejects prototype-sensitive idempotency keys without changing coordinator state", async () => {
   for (const idempotencyKey of [
-    "__proto__", "constructor", "toString", "hasOwnProperty"
+    "__proto__", "constructor", "toString", "hasOwnProperty",
+    "__lookupGetter__", "__lookupSetter__"
   ]) {
     const { coordinator } = makeCoordinator();
     await post(coordinator, "/kill-switch", { enabled: false });
