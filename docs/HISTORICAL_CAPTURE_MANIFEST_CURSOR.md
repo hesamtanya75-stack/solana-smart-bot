@@ -22,7 +22,8 @@ Missing or malformed bindings cause HTTP 503. There is no default cursor, genera
 
 The Durable Object persists one record containing the stream ID, operator key ID and public-key pin, root-anchor ID/slot/blockhash, next expected sequence, previous accepted manifest digest, and monotonic revision.
 
-- `GET /cursor` initializes the record exactly once from trusted server bindings, then returns a redacted cursor view.
+- `POST /initialize` initializes the record exactly once from trusted server bindings and returns a redacted cursor view. The request must have no body.
+- `GET /cursor` is read-only: it returns the existing redacted cursor view or 503 if no valid record exists. It never initializes or mutates storage.
 - `POST /commit` accepts only a `manifest` field. It reads the current cursor, authenticates the signed manifest with the Phase 1 operator pin and root anchor, and checks the exact next sequence and previous digest.
 - The commit then enters a Durable Object storage transaction and compares the revision, next sequence, and previous digest against the snapshot it authenticated. Only an exact match can advance the cursor.
 - A successful commit stores `sequenceEnd + 1`, the digest of the accepted signed manifest, and an incremented revision in the same atomic transaction.
@@ -41,3 +42,10 @@ The internal token must be provisioned independently before a future caller is c
 `tests/historical-token-account-capture-cursor.test.mjs` covers trusted initialization, a successful signed-manifest commit, replay rejection, concurrent duplicate commits, signature tampering, internal authorization, invalid initial bindings, and changed-anchor fail-closed behavior.
 
 No Wrangler binding, namespace, KV, secret, deployment, signing, transaction submission, Mainnet activation, or live state is changed by this isolated implementation.
+
+
+## Explicit initialization and read-only retrieval — 2026-12-01
+
+Cursor initialization is now an explicit authenticated `POST /initialize` operation. It accepts no request body and can only seed an absent record from trusted server bindings. `GET /cursor` no longer creates state; an uninitialized or invalid cursor returns 503 without writing storage. This avoids hidden state mutation through a retrieval request and makes the initialization boundary auditable.
+
+Regression tests verify that GET on an uninitialized cursor leaves Durable Object storage empty, explicit POST initialization creates the trusted initial cursor, GET subsequently reads it, and GET initialization or body-bearing initialization requests are rejected. The Durable Object remains unbound and no Cloudflare resources or persisted live cursor state were touched.
