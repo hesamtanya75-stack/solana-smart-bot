@@ -19,7 +19,8 @@ configuration, trust anchors, or any live-trading behavior.
   configured anchor hash, even when the operator signature is otherwise valid.
 - Manifest rooted-chain arrays must be dense arrays with ordinary data elements;
   sparse arrays, accessors, custom array properties, and non-plain root records
-  are rejected before canonicalization or signature verification.
+  are rejected before canonicalization or signature verification. Every root
+  record is preflighted before any of its fields enter the signed payload.
 - Stream identifiers are validated against the same bounded character set and
   length used by the Worker trust-anchor loader. The manifest verifier accepts
   its optional validated root-anchor `id` alongside slot and blockhash, so the
@@ -38,7 +39,8 @@ configuration, trust anchors, or any live-trading behavior.
   records are rejected without invoking getters.
 - Regression tests cover oversized Base58 inputs, aggregate write limits,
   canonical property ordering, duplicate rooted hashes, sparse/accessor arrays,
-  non-plain records, and accessor-backed evidence/expected-binding objects.
+  pre-canonicalization root-record checks, non-plain records, and accessor-backed
+  evidence/expected-binding objects.
 
 ## Verification boundary
 
