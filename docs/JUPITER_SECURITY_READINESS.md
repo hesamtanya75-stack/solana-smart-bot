@@ -425,7 +425,7 @@ PR #109 remains Open and Draft.
 - Finalized settlement now reads V1 priority fee only from the RPC-reported `message.transactionConfig.priorityFee` field. The value is an absolute lamport total; it is not multiplied by compute-unit limit and is not rounded.
 - V1 configuration is marked verified only when the RPC config includes the priority-fee field (including explicit `null` for zero), a supported nonzero compute-unit limit, a supported nonzero loaded-account data limit, and a valid optional heap size.
 - The fee amount is marked verified only when the finalized RPC total transaction fee is at least the configured priority fee plus the bot's minimum one-signature base fee. Missing/malformed V1 config remains unverified; an insufficient total fee does not pass the priority-fee check.
-- `feeBreakdownVerified` remains false because additional precompile signature-verification fees are not yet fully reconciled. Legacy/v0 priority-fee derivation also remains unresolved.
+- `feeBreakdownVerified` remains false because additional precompile signature-verification fees are not yet fully reconciled. Legacy/v0 priority-fee derivation is handled separately below.
 - Regression tests cover numeric and decimal-string RPC priority-fee values, missing config, and a total fee below the priority-fee-plus-minimum-base-fee threshold. Tests still require exact-head CI.
 - This is evidence-only accounting. It does not approve all-in costs or change any reservation, signing, submission, deployment, or trading gate.
 - Finalized V1 messages are also rejected if they report address lookup table descriptors or loaded ALT addresses; V1 fixtures now use inline static account keys only.
@@ -437,4 +437,4 @@ PR #109 remains Open and Draft.
 - The calculation uses integer arithmetic and ceiling division: `(microLamportsPerCU × requestedComputeUnitLimit + 999,999) / 1,000,000`. It deliberately uses the requested CU limit, never `meta.computeUnitsConsumed`.
 - Unknown Compute Budget instruction layouts, duplicate settings, missing required limits, or an insufficient total transaction fee leave priority-fee verification false. V1 continues to use the absolute `message.transactionConfig.priorityFee` field instead.
 - Regression tests cover the default zero fee, a nonzero legacy/v0 fee with ceiling rounding, and a total fee too small to cover the derived amount plus the minimum base fee.
-- `computeBudgetConfigurationVerified` and `feeBreakdownVerified` remain false for legacy/v0; the complete effective resource configuration and all signature/precompile fee components are not yet reconciled.
+- `computeBudgetConfigurationVerified` and `feeBreakdownVerified` remain false for legacy/v0; the complete effective resource configuration and all signature/precompile fee components are not yet reconciled. The output includes `priorityFeeSource: "legacy-v0-compute-budget"` when a value is derived, or `"v1-message-config"` for V1.
