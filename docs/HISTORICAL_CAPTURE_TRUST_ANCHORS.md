@@ -162,3 +162,10 @@ This improves unit-test fidelity; it is not a real Cloudflare Durable Object run
 The Node test workflow previously ran `npm audit fix --ignore-scripts --no-fund || true` before its enforced audit. That step could silently rewrite the temporary dependency tree and lockfile to newer semver-compatible versions, making the audit describe an automatically modified resolution rather than the initially resolved test dependency set. Removed the automatic fix step. The workflow now audits the generated temporary lockfile as resolved and fails closed when vulnerabilities or an unsuccessful audit exit are reported. Dependency remediation must be an explicit reviewed change rather than an implicit CI mutation.
 
 This is a CI configuration change only. The Node test suite and audit have not been executed for the resulting commit; exact-head CI is required. No dependency versions in the project manifest were changed, and no deployment, signing, submission, Mainnet setting, Cloudflare resource, secret, binding, or live state was touched.
+
+
+## PaperTradingState concurrent initialization regression — 2026-12-02
+
+Added a regression test that issues three simultaneous first-read requests against an uninitialized PaperTradingState instance. It asserts that every caller observes the same imported legacy balance/trade snapshot, revision remains zero, the single persisted Durable Object record has its migration marker cleared, and the KV completion marker is complete. This covers the initialization interleaving in the serialized transaction test double; it is not a Cloudflare production-runtime or KV consistency guarantee.
+
+The test suite has not been executed in this environment. Exact-head CI remains required. No live KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or PR merge was touched.
