@@ -650,13 +650,19 @@ test("CloseAccount destination balance movement remains an unverified observatio
   ], [{ accountIndex: 2, pubkey: destination, deltaLamports: "890000" }]);
   assert.deepEqual(rows, [
     { scope: "outer", outerInstructionIndex: 3, lamportDestinationPubkey: destination,
+      matchingCloseObservationCount: 1,
       destinationBalanceDeltaLamports: "890000", destinationBalanceDeltaObserved: true,
+      destinationDeltaAttributionUnique: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
     { scope: "cpi", outerInstructionIndex: 4, lamportDestinationPubkey: missing,
+      matchingCloseObservationCount: 1,
       destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
+      destinationDeltaAttributionUnique: false,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
     { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null,
+      matchingCloseObservationCount: 0,
       destinationBalanceDeltaLamports: null, destinationBalanceDeltaObserved: false,
+      destinationDeltaAttributionUnique: false,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
   ]);
   assert.ok(Object.isFrozen(rows));
@@ -664,6 +670,11 @@ test("CloseAccount destination balance movement remains an unverified observatio
   assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([], [
     { accountIndex: 1, pubkey: destination, deltaLamports: "01" }
   ]), /malformed or duplicated/);
+  assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([], [{
+    accountIndex: 1, pubkey: destination, preBalanceLamports: "100",
+    postBalanceLamports: "500", deltaLamports: "399"
+  }]), /malformed or duplicated/,
+  "close destination delta must equal post minus pre balance");
   assert.throws(() => compareObservedTokenCloseDestinationsToBalanceDeltas([
     { scope: "cpi", outerInstructionIndex: 4, invocationIndex: -1,
       parentProgramId: publicKey(97), lamportDestinationPubkey: destination }
@@ -5051,15 +5062,19 @@ test("CloseAccount collector and finalized destination deltas stay separate from
     [{ accountIndex: 2, pubkey: destination, deltaLamports: "4078560" }]
   );
   assert.deepEqual(comparisons.map(row => ({
+    matchingCloseObservationCount: row.matchingCloseObservationCount,
+    destinationDeltaAttributionUnique: row.destinationDeltaAttributionUnique,
     destinationBalanceDeltaLamports: row.destinationBalanceDeltaLamports,
     destinationBalanceDeltaObserved: row.destinationBalanceDeltaObserved,
     rentRefundLamports: row.rentRefundLamports,
     rentRefundMatchedToBalanceDelta: row.rentRefundMatchedToBalanceDelta,
     rentRefundVerified: row.rentRefundVerified
   })), [
-    { destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
+    { matchingCloseObservationCount: 2, destinationDeltaAttributionUnique: false,
+      destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
-    { destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
+    { matchingCloseObservationCount: 2, destinationDeltaAttributionUnique: false,
+      destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
       rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
   ]);
   assert.ok(observations.every(row =>
