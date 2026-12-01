@@ -1748,7 +1748,7 @@ export function decodeSystemCreateAccountInstructionData(dataBase58, observedAcc
   });
 }
 
-/*
+/**
  * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
  * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
  * instruction has stake account, destination, Clock, StakeHistory, and
@@ -1809,6 +1809,13 @@ export function decodeSystemNonceWithdrawalInstructionData(dataBase58, observedA
   });
 }
 
+/**
+ * Decode System Program CreateAccountWithSeed (variant 3) and
+ * TransferWithSeed (variant 11) fixed bincode layouts for observation only.
+ * CreateAccountWithSeed has two required metas; its optional third base meta
+ * is omitted when the base is the funding account. Seed bytes are bounded to
+ * Solana's 32-byte seed limit and UTF-8 is strict.
+ */
 export function decodeSystemSeededInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("System seeded instruction observed account count is invalid");
