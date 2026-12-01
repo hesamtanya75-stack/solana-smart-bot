@@ -1450,3 +1450,37 @@ A focused static review compared the signed manifest schema, historical account-
 6. Add adversarial tests for substituted provider IDs, a write attached to the wrong pubkey/index, an account absent from the transaction key list, forged or reused writeVersion values, omitted intermediate writes, and eventCount/digest disagreement.
 
 This is a missing cross-source provenance link, not a defect that can safely be repaired by trusting additional fields from the same operator-supplied bundle. No runtime behavior or verification claim was promoted. Static inspection only; no tests/build were run. PR #109 remains Open and Draft; no merge, deployment, signing, submission, Mainnet activation, or Cloudflare/live-state mutation.
+
+
+### Native Cost Reconciler arithmetic and trust-boundary audit — 2026-12-01
+
+Reviewed `native-cost-reconciler.mjs`, its colocated regression coverage in `tests/trusted-live-evidence.test.mjs`, and the production `verifyFinalizedJupiterSettlement()` hand-off.
+
+**Arithmetic/structural controls confirmed by static inspection**
+- Canonical unsigned decimal strings and bounded u64 arithmetic are used for lamport inputs; output conversion rejects values beyond JavaScript's safe-integer range.
+- The priority fee is recomputed from micro-lamports-per-compute-unit and the compute-unit limit using ceiling division; base plus priority fee must equal the finalized transaction fee.
+- The native balance inventory must cover every transaction account index exactly once, contain unique pubkeys, and place the fee payer at index zero. Optional pre/post balances must reconcile to each supplied delta.
+- Movement records require unique evidence IDs, recognized kinds, non-zero amounts, distinct source/destination accounts present in the balance inventory, and a `verified: true` assertion. The aggregate movement deltas must reconcile against every supplied native balance delta.
+- Wrapped-SOL principal and its native funding leg are separately required exactly once and must match the supplied principal proof, payer, source token account, destination token account, and amount.
+- Rent refunds must refer to an earlier identified deposit, reverse the same account pair, and not exceed the deposit. Fees, tips, net rent, and other outflows are separately tallied.
+- The twelve required coverage flags are checked as own data properties; inherited or accessor-backed flags do not satisfy coverage. Missing flags return null costs and explicit blockers.
+
+**Critical trust boundary — arithmetic consistency is not evidence provenance**
+- The reconciler receives `nativeBalanceDeltas`, `movements`, `principalEvidence`, and `coverage` as arguments. It verifies their internal arithmetic and shape, but does not itself fetch or authenticate the finalized transaction, resolve each supplied movement's account index against the finalized message, decode instruction/CPI semantics, authenticate account ownership/authority at the transaction slot, or prove completeness of the movement inventory.
+- A movement's `verified: true`, principal's `verified: true` / `semanticVerification: true`, and the twelve coverage booleans are caller assertions. The function does not cryptographically verify the issuer or provenance of those assertions. Caller-authored fixtures that set them true prove arithmetic behavior only, not independent settlement provenance.
+- `baseFeeRateVerified`, `computeBudgetVerified`, and the other coverage flags are not independently derived by this function. In particular, fee arithmetic consistency does not prove the base-fee rate/signature count or that the supplied compute-budget price/limit were decoded from the exact finalized transaction.
+- The helper does not bind a movement's source/destination pubkeys to instruction account roles or an authenticated transaction write/event record. Therefore a fabricated but internally balanced movement inventory could satisfy the arithmetic layer if a caller also supplies all true attestations. This is an explicit caller trust boundary, not a standalone proof of costs.
+
+**Production integration status**
+- `verifyFinalizedJupiterSettlement()` currently publishes `nativeCostEvidence.status = observation-only-incomplete`, `verified: false`, and null `accountOwnershipEvidence`, `accountAuthorityEvidence`, `principalEvidence`, `classifiedMovements`, and `coverage`.
+- The production provider does not call `reconcileNativeCosts()`; it keeps `nativeCostReconciliationComplete` and `allInCostsVerified` false and emits blockers. This is the correct fail-closed state while provenance is missing.
+- The reconciler's positive fixture result must not be interpreted as production readiness or permission to enable settlement/coordinator gates.
+
+**Required next work before any production integration**
+1. Construct the reconciler inputs only inside a trusted adapter from the exact finalized transaction artifact and independently authenticated transaction-slot account/event evidence; do not accept caller-supplied booleans as proof.
+2. Bind every movement to canonical resolved account indexes/pubkeys and decoded outer/CPI instruction roles, with explicit handling for address lookup tables and transaction account lifecycle.
+3. Derive base fee from the finalized fee schedule/signature facts and derive compute-budget price/limit from the exact finalized instruction trace; cross-check against metadata.
+4. Authenticate historical account ownership, authority, rent lifecycle, WSOL principal, tip destination, and all other outflows; prove the movement inventory is exhaustive and reconcile unknown residuals to zero.
+5. Add adversarial integration tests for internally balanced but fabricated movements, swapped account roles/indexes, false fee-rate and compute-budget claims, omitted/duplicated outflows, and substituted principal/movement evidence.
+
+**Disposition:** no arithmetic defect was established in this static pass, so no runtime code or trust gate was changed. The unresolved issue is the missing trusted provenance adapter and independent evidence, not a need to loosen the reconciler. No tests or build were executed in this pass. PR #109 remains Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation.
