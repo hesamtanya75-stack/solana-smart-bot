@@ -749,6 +749,12 @@ test("System CreateAccount decoder and inventory expose funding without claiming
   ]);
   assert.ok(Object.isFrozen(observations));
   assert.ok(observations.every(Object.isFrozen));
+  assert.equal(observations[0].lamports, "2039280");
+  assert.equal(observations[0].spaceBytes, "165");
+  assert.equal(observations[0].rentDebitVerified, false,
+    "CreateAccount funding and allocated byte count do not establish rent-exemption debit");
+  assert.equal(Object.hasOwn(observations[0], "rentLamports"), false,
+    "do not relabel observed funding as a measured rent amount");
   assert.throws(() => collectObservedNativeAccountCreationEvidence([{
     programId: "ComputeBudget111111111111111111111111111111", decoded
   }], []), /unexpected program/);
