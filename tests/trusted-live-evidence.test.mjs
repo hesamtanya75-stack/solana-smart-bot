@@ -2479,9 +2479,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.baseFeeSignatureCount, 1);
   assert.equal(proof.precompileSignatureCount, 0);
   assert.equal(proof.priorityFeeVerified, false,
-    "no Compute Budget price instruction means the legacy/v0 default priority fee is zero");
+    "no Compute Budget price instruction means the legacy/v0 default priority fee is zero, but total-fee verification still needs the historical base rate");
   assert.equal(proof.feeBreakdownVerified, false,
-    "the RPC total exactly matches the known one-signature base fee plus zero priority fee");
+    "the RPC total is not independently reconciled against a historical one-signature base fee");
   computeUnitsConsumedOverride = 180_000;
   const withComputeUnits = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
