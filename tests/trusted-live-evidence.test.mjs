@@ -5687,8 +5687,7 @@ function nativeCostFixture(overrides = {}) {
   };
 }
 
-test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other outflows and unrelated inflows exactly once", async () => {
-  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other outflows and unrelated inflows exactly once", () => {
   const result = reconcileNativeCosts(nativeCostFixture());
   assert.equal(result.nativeCostReconciliationComplete, true);
   assert.equal(result.allInCostsVerified, true);
@@ -5707,8 +5706,7 @@ test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other
   assert.ok(Object.isFrozen(result) && Object.isFrozen(result.costs));
 });
 
-test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offset", async () => {
-  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offset", () => {
   const fixture = nativeCostFixture();
   const withNoInflow = {
     ...fixture,
@@ -5723,8 +5721,7 @@ test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offse
   assert.equal(result.costs.otherOutflowLamports, 2000);
 });
 
-test("Native Cost Reconciler withholds costs when any independent coverage attestation is missing", async () => {
-  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+test("Native Cost Reconciler withholds costs when any independent coverage attestation is missing", () => {
   const result = reconcileNativeCosts(nativeCostFixture({
     coverage: { ...nativeCostCoverage, accountOwnershipVerified: false }
   }));
@@ -5734,8 +5731,7 @@ test("Native Cost Reconciler withholds costs when any independent coverage attes
   assert.deepEqual(result.blockers, ["missing-accountOwnershipVerified"]);
 });
 
-test("Native Cost Reconciler rejects duplicate movement evidence and unbalanced account deltas", async () => {
-  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+test("Native Cost Reconciler rejects duplicate movement evidence and unbalanced account deltas", () => {
   const duplicate = nativeCostFixture();
   duplicate.movements[1] = { ...duplicate.movements[1], evidenceId: duplicate.movements[0].evidenceId };
   assert.throws(() => reconcileNativeCosts(duplicate), /unverified, malformed, or duplicated/);
@@ -5747,8 +5743,7 @@ test("Native Cost Reconciler rejects duplicate movement evidence and unbalanced 
   assert.throws(() => reconcileNativeCosts(unbalanced), /does not reconcile/);
 });
 
-test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mismatched wrapped-SOL principal", async () => {
-  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mismatched wrapped-SOL principal", () => {
   const excessRefund = nativeCostFixture();
   excessRefund.movements[3] = { ...excessRefund.movements[3], amountLamports: "2039281" };
   excessRefund.nativeBalanceDeltas[0] = {
@@ -5765,12 +5760,11 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
   assert.throws(() => reconcileNativeCosts(mismatchedPrincipal), /principal must reconcile exactly once/);
 });
 
-test("Native Cost Reconciler requires fee and compute-budget arithmetic to agree", async () => {
-  const { reconcileNativeCosts } = await import("../native-cost-reconciler.mjs");
+test("Native Cost Reconciler requires fee and compute-budget arithmetic to agree", () => {
   assert.throws(() => reconcileNativeCosts(nativeCostFixture({
     priorityFeeLamports: "3"
   })), /fee breakdown does not reconcile/);
   assert.throws(() => reconcileNativeCosts(nativeCostFixture({
-    computeUnitPriceMicroLamports: "999999"
+    computeUnitPriceMicroLamports: "500000"
   })), /fee breakdown does not reconcile/);
 });
