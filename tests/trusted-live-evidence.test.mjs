@@ -501,6 +501,13 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
   "balance delta must equal post minus pre balance");
   assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     observations, systemCreates, [
+      deltas[0],
+      { ...deltas[1], accountIndex: deltas[0].accountIndex }
+    ]
+  ), /inventory is malformed or duplicated/,
+  "different account keys cannot share one finalized transaction account index");
+  assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+    observations, systemCreates, [
       ...deltas, { accountIndex: 8, pubkey: publicKey(115), deltaLamports: "0" }
     ]
   ), /inventory is malformed or duplicated/);
