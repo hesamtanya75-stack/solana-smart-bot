@@ -2327,13 +2327,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 : finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
                 : includeTopLevelComputeBudget || additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0]
                 : [100_000_000, 0, 0, 0]),
-              ...(closeAccountCpiFixture ? [0] : [])
+              ...(closeAccountCpiFixture ? [2_039_280] : [])
             ],
             postBalances: nativeBalanceOverride?.post ?? [
               ...(checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0]
                 : finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
                 : includeTopLevelComputeBudget || additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0]
-                : [89_995_000, 0, 0, 0]),
+                : closeAccountCpiFixture ? [92_034_280, 0, 0, 0] : [89_995_000, 0, 0, 0]),
               ...(closeAccountCpiFixture ? [0] : [])
             ],
             loadedAddresses: finalizedTransactionVersion === 1 ? { writable: [], readonly: [] } : {
@@ -3079,7 +3079,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].scope, "cpi");
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].lamportDestinationPubkey, BOT_WALLET);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaObserved, true);
-  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaLamports, "-10005000");
+  assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].destinationBalanceDeltaLamports, "-7965720");
+  assert.equal(closeAccountProof.nativeBalanceDeltas[4].preBalanceLamports, "2039280");
+  assert.equal(closeAccountProof.nativeBalanceDeltas[4].postBalanceLamports, "0");
+  assert.equal(closeAccountProof.nativeBalanceDeltas[4].deltaLamports, "-2039280");
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundLamports, null);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundMatchedToBalanceDelta, false);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundVerified, false);
