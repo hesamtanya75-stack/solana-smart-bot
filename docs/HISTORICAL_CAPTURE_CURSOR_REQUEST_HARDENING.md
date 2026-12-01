@@ -28,7 +28,7 @@ counters can advance into an unusable terminal value.
 
 ## Regression coverage
 
-Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, unexpected persisted cursor fields, counter exhaustion, and oversized internal-token configuration. The cursor test file now contains 19 cases.
+Regression coverage includes non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, unsupported HTTP methods, rotation/fork/sequence protection, unexpected persisted cursor fields, counter exhaustion, and oversized internal-token configuration. The cursor test file now contains 20 cases.
 
 ## Safety and validation status
 
