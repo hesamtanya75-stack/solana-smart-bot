@@ -2199,7 +2199,7 @@ export function compareObservedNativeTransfersToBalanceDeltas(observations, nati
     if (!row || typeof row !== "object" ||
         !Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
         !isCanonicalPublicKey(row.pubkey) ||
-        !isSignedDecimalString(row.deltaLamports) ||
+        !(typeof row.deltaLamports === "string" && /^(0|-?[1-9][0-9]*)$/.test(row.deltaLamports)) ||
         balances.has(row.pubkey)) {
       throw new Error("Native balance delta inventory is malformed or contains duplicate accounts");
     }
@@ -3070,6 +3070,9 @@ export async function verifyFinalizedJupiterSettlement({
         BigInt(meta.preBalances[accountIndex])).toString()
     })
   ));
+  const nativeTransferBalanceComparison = compareObservedNativeTransfersToBalanceDeltas(
+    cpiTrace.nativeTransferObservations, nativeBalanceDeltas
+  );
 
   return Object.freeze({
     verified: true,
@@ -3103,6 +3106,9 @@ export async function verifyFinalizedJupiterSettlement({
     feePayerDeltaExcludingTransactionFeeLamports: feePayerDeltaExcludingTransactionFeeLamports.toString(),
     nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
     nativeBalanceDeltas,
+    nativeTransferBalanceComparison,
+    nativeTransferBalanceComparisonScope: "observed-system-transfers-versus-account-delta-residuals-only",
+    nativeTransferBalanceComparisonComplete: false,
     nativeCostReconciliationComplete: false,
     allInCostsVerified: false,
     cpiTrace,
