@@ -5801,6 +5801,12 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
   const missingEvidence = nativeCostFixture();
   delete missingEvidence.principalEvidence;
   assert.throws(() => reconcileNativeCosts(missingEvidence), /principal evidence is missing/);
+  const accessorEvidence = nativeCostFixture();
+  Object.defineProperty(accessorEvidence.principalEvidence, "amountLamports", {
+    configurable: true,
+    get() { throw new Error("untrusted principal accessor executed"); }
+  });
+  assert.throws(() => reconcileNativeCosts(accessorEvidence), /own data fields/);
 });
 
 test("Native Cost Reconciler does not accept inherited coverage attestations", () => {
