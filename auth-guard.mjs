@@ -40,8 +40,13 @@ function pruneExpiredFailures(state, now) {
     return;
   }
   for (const [key, entry] of Object.entries(state.failures)) {
+    if (entry && typeof entry === "object" && !Array.isArray(entry) &&
+        Number.isSafeInteger(entry.resetAt) && entry.resetAt <= now) {
+      delete state.failures[key];
+      continue;
+    }
     if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
-        !Number.isSafeInteger(entry.resetAt) || entry.resetAt <= now ||
+        !Number.isSafeInteger(entry.resetAt) ||
         !Number.isSafeInteger(entry.count) || entry.count < 0 || entry.count > 5) {
       // A damaged bucket must never become an unthrottled bucket.
       state.failures[key] = { count: 5, resetAt: now + 900000 };
