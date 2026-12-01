@@ -539,18 +539,25 @@ export class LiveTradeCoordinator {
       outputAmount,
       expectedOwner: EXPECTED_BOT_WALLET
     }, this.env?.FETCH_IMPL || fetch);
-    const seededVerifications = proof?.seededNativeAddressVerifications;
+    if (!isPlainDataRecord(proof)) {
+      throw new Error("Independent finalized settlement proof is not a plain data record");
+    }
+    const seededVerifications = proof.seededNativeAddressVerifications;
     const seededArrayValid = Array.isArray(seededVerifications) &&
       Object.getPrototypeOf(seededVerifications) === Array.prototype &&
       Reflect.ownKeys(seededVerifications).length === seededVerifications.length + 1 &&
-      seededVerifications.every(result => isPlainDataRecord(result) && result.verified === true);
+      Array.from({ length: seededVerifications.length }, (_, index) => {
+        const descriptor = Object.getOwnPropertyDescriptor(seededVerifications, String(index));
+        return descriptor && descriptor.enumerable && "value" in descriptor &&
+          isPlainDataRecord(descriptor.value) && descriptor.value.verified === true;
+      }).every(Boolean);
     const seededSummaryValid = seededArrayValid &&
       proof.seededNativeAddressVerificationsComplete === true &&
       proof.seededNativeAddressVerificationCount === seededVerifications.length &&
       proof.seededNativeAddressVerificationFailed === false &&
       proof.seededNativeAddressVerificationAllMatched ===
         (seededVerifications.length > 0 ? true : null);
-    if (!isPlainDataRecord(proof) || !seededSummaryValid || proof.verified !== true ||
+    if (!seededSummaryValid || proof.verified !== true ||
         proof.signature !== signature ||
         proof.inputMint !== reservation.item.inputMint ||
         proof.inputAmount !== String(reservation.item.amountLamports) ||
@@ -575,8 +582,7 @@ export class LiveTradeCoordinator {
     ];
     if (proof.nativeCostReconciliationComplete !== true ||
         proof.allInCostsVerified !== true ||
-        !expectedCosts || !settledCosts || typeof settledCosts !== "object" ||
-        Array.isArray(settledCosts) ||
+        !expectedCosts || !isPlainDataRecord(settledCosts) ||
         costFields.some(field => !Object.prototype.hasOwnProperty.call(settledCosts, field) ||
           settledCosts[field] !== expectedCosts[field])) {
       throw new Error("Finalized settlement lacks matching independently verified all-in cost evidence");
