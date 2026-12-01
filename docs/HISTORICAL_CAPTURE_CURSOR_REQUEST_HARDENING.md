@@ -1,0 +1,30 @@
+# Historical capture cursor request-boundary hardening
+
+## Scope
+
+This phase hardens the isolated cursor's request boundary. It does not expose or bind the Durable Object, add a Worker route, or change any Cloudflare resources.
+
+## Request handling
+
+The `POST /commit` endpoint now:
+
+- Requires `Content-Type: application/json` (parameters such as charset are permitted).
+- Rejects a malformed declared `Content-Length`.
+- Rejects declared bodies larger than 1 MiB before reading them.
+- Enforces the 1 MiB limit while streaming, so a missing or understated length cannot bypass the cap.
+- Uses fatal UTF-8 decoding before JSON parsing; invalid byte sequences are rejected.
+- Keeps the existing exact top-level request shape: only `{ "manifest": ... }` is accepted.
+- Returns 405 for unsupported methods on known paths and 404 for unknown paths.
+- Does not initialize cursor storage for rejected media types, malformed JSON, invalid UTF-8, or oversized bodies.
+
+The stream reader preserves the 413 response even if cancellation itself fails.
+
+## Regression coverage
+
+Four additional tests cover non-JSON media type, malformed JSON and invalid UTF-8, a body exceeding 1 MiB, and unsupported HTTP methods. Together with the prior rotation/fork/sequence tests, the cursor test file contains 16 cases.
+
+## Safety and validation status
+
+The cursor remains isolated and unbound in the Worker configuration. No secrets, Durable Object namespaces/bindings, KV, live state, or production settings were changed.
+
+These tests have been added but have not been executed locally or by GitHub Actions against the current exact branch head. Do not treat them as passing until exact-head CI or an approved local test run confirms them. The Deno Deploy billing suspension is separate from Node test execution.
