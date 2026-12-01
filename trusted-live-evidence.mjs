@@ -2422,7 +2422,10 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
         isCanonicalPublicKey(item.accountPubkeys?.[0]) ? item.accountPubkeys[0] : null,
       newAccountPubkey: decoded.accountLayout.minimumSatisfied === true &&
         isCanonicalPublicKey(item.accountPubkeys?.[1]) ? item.accountPubkeys[1] : null,
-      accountLayout: decoded.accountLayout
+      accountLayout: decoded.accountLayout,
+      payerRoleVerified: false,
+      newAccountRoleVerified: false,
+      rentDebitVerified: false
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
@@ -2492,7 +2495,12 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
           ? item.accountPubkeys[2] : null,
         sourceOwnerProgramId: decoded.sourceOwnerProgramId
       }),
-      accountLayout: layout
+      accountLayout: layout,
+      ...(isCreate ? {
+        payerRoleVerified: false,
+        newAccountRoleVerified: false,
+        rentDebitVerified: false
+      } : {})
     }));
   };
   for (const item of outerInstructions) append(item, "outer");
