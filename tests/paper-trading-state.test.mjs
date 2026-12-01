@@ -198,6 +198,29 @@ test("replayed paper-buy idempotency key charges the paper balance once", async 
   assert.equal(current.body.state.trades.length, 1);
 });
 
+test("paper-buy idempotency rejects a replay with a changed price", async () => {
+  const { instance } = makeDO({ balance: 20, trades: [], updatedAt: null });
+  const requestIdValue = requestId("price-bound");
+  const first = await call(instance, {
+    operation: "paper-buy", mint: mintA, price: 2, requestId: requestIdValue
+  });
+  const changedPrice = await call(instance, {
+    operation: "paper-buy", mint: mintA, price: 3, requestId: requestIdValue
+  });
+  const invalidReplay = await call(instance, {
+    operation: "paper-buy", mint: mintA, price: 0, requestId: requestIdValue
+  });
+
+  assert.equal(first.status, 200);
+  assert.equal(changedPrice.status, 409);
+  assert.match(changedPrice.body.error, /Idempotency key was reused/);
+  assert.equal(invalidReplay.status, 400);
+  const current = await call(instance, { operation: "get" });
+  assert.equal(current.body.state.balance, 15);
+  assert.equal(current.body.state.trades.length, 1);
+  assert.equal(current.body.state.trades[0].buyPrice, 2);
+});
+
 test("idempotency keys cannot be replayed for a different mint or operation", async () => {
   const { instance } = makeDO({ balance: 20, trades: [], updatedAt: null });
   const first = await call(instance, {
