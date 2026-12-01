@@ -1197,3 +1197,17 @@ Compared the PR's observation decoder and pool/vault snapshot tests with the exa
 - This is a source/layout compatibility confirmation, not price freshness, market safety, authenticated RPC provenance, or trading approval. The helper correctly leaves those claims false.
 
 No code change was warranted. No local Node test execution is claimed. Keep the pool/CPI/semantic approval gates closed and PR #109 Open and Draft; no merge, deployment, signing, submission, Mainnet activation, or live-state mutation.
+
+
+
+### Pinned Raydium CPMM PoolState layout and signer-created pool boundary — 2026-12-01
+
+Compared `raydium-cpmm-pool-state.mjs`, `raydium-cpmm-pda.mjs`, and the pool/vault snapshot wrapper with the exact upstream CP-Swap revision `3d69122790e97cd6aff24e8ba95940793773f58c` (`states/pool.rs`, `instructions/initialize.rs`):
+
+- The upstream PoolState declares the same 637-byte account size and field order used by the decoder: ten 32-byte public keys after the 8-byte discriminator; authority bump and status/decimal bytes; seven u64 accounting/time fields; creator-fee mode/flag and padding; creator-fee counters; then reserved padding. The decoder's offsets for `auth_bump` (328), status (329), decimals (330–332), LP supply (333), creator-fee mode/flag (389–390), and creator-fee balances (397/405) match that layout.
+- The upstream seed strings match the PDA helper's recipes for authority, pool, vault, LP mint, and observation addresses.
+- The upstream initializer permits either the deterministic pool PDA or a non-PDA pool account that signs creation. The helper deliberately allows the signer-created case, but the current finalized snapshot does not fetch/verify the historical pool-creation transaction or its signer. A non-matching deterministic pool address must therefore remain unresolved evidence, not an independently verified signer-created pool.
+- The PoolState decoder exposes swap/deposit/withdraw status and `openTime`; the higher-level pool/vault snapshot is a structural account-consistency result, not a trading-readiness verdict. Its output must not be interpreted as proof that swapping is enabled, the pool's open time has arrived, or the pool is safe/liquid.
+- No current production callsite was found for the pool/vault snapshot helper in the reviewed PR files. It remains unapproved, with RPC provenance, historical pool-creation signer proof, price freshness, and semantic CPI verification false.
+
+No code change was warranted. No local Node tests were executed or claimed. Keep PR #109 Open and Draft and all live approval gates closed.
