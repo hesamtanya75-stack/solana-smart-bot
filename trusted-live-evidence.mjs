@@ -2427,7 +2427,7 @@ export async function verifyFinalizedJupiterSettlement({
       // The bot is the sole transaction signer. The base fee is at least one
       // signature fee; precompile signature verification may increase it.
       priorityFeeVerified =
-        transactionFeeLamports >= priorityFee + 5_000n;
+        transactionFeeLamports >= priorityFee + BigInt(signatures.length) * 5_000n;
     }
   }
   else if (transaction.version === "legacy" || transaction.version === 0) {
@@ -2463,7 +2463,10 @@ export async function verifyFinalizedJupiterSettlement({
         const microLamportsPerComputeUnit = BigInt(priceRows[0].microLamportsPerComputeUnit);
         if (microLamportsPerComputeUnit === 0n) {
           derivedPriorityFee = 0n;
-        } else if (limitRows.length === 1) {
+        } else if (limitRows.length === 1 &&
+            Number.isInteger(limitRows[0].computeUnitLimit) &&
+            limitRows[0].computeUnitLimit >= 1 &&
+            limitRows[0].computeUnitLimit <= 1_400_000) {
           const microLamports = microLamportsPerComputeUnit *
             BigInt(limitRows[0].computeUnitLimit);
           derivedPriorityFee = (microLamports + 999_999n) / 1_000_000n;
@@ -2473,7 +2476,7 @@ export async function verifyFinalizedJupiterSettlement({
         priorityFeeLamports = derivedPriorityFee.toString();
         priorityFeeSource = "legacy-v0-compute-budget";
         priorityFeeVerified =
-          transactionFeeLamports >= derivedPriorityFee + 5_000n;
+          transactionFeeLamports >= derivedPriorityFee + BigInt(signatures.length) * 5_000n;
       }
     }
   }
