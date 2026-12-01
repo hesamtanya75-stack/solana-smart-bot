@@ -1895,6 +1895,12 @@ export function collectObservedComputeBudgetEvidence(outerInstructions, innerIns
     if (item.programId !== SOLANA_COMPUTE_BUDGET_PROGRAM) {
       throw new Error("Compute Budget observation is bound to an unexpected program");
     }
+    if (!Number.isInteger(item.outerInstructionIndex) ||
+        item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("Compute Budget observation instruction location is malformed");
+    }
     const decoded = item.decoded;
     const allowed = {
       SetComputeUnitLimit: ["computeUnitLimit"],
