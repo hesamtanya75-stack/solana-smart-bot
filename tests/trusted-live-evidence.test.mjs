@@ -3525,6 +3525,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   for (const blocker of [
     "program-binary-identity-not-verified",
     "account-privileges-and-authority-not-verified",
+    "effective-cpi-privileges-not-exposed-by-finalized-rpc",
     "transaction-slot-account-state-not-verified",
     "pool-ownership-and-vault-mint-relationships-not-verified",
     "complete-native-and-token-value-flow-not-verified",
