@@ -169,9 +169,20 @@ async function authorized(request, env) {
   // A generation change (MFA enrollment) invalidates all older sessions.
   try {
     const auth = await ensureAuthGuard(env);
-    return Number.isSafeInteger(auth.sessionGeneration) &&
-      auth.sessionGeneration >= 0 &&
-      session.authGeneration === auth.sessionGeneration;
+    if (!Number.isSafeInteger(auth.sessionGeneration) ||
+        auth.sessionGeneration < 0 ||
+        session.authGeneration !== auth.sessionGeneration) return false;
+
+    // Re-read the KV session after the AuthGuard round-trip. A logout can
+    // delete the session while this request is waiting for AuthGuard; without
+    // this second read, the stale first read would still authorize the request.
+    const currentSession = await env.BOT_STATE.get("session:" + token, "json");
+    return !!currentSession &&
+      Number.isSafeInteger(currentSession.expiresAt) &&
+      currentSession.expiresAt > Date.now() &&
+      Number.isSafeInteger(currentSession.authGeneration) &&
+      currentSession.expiresAt === session.expiresAt &&
+      currentSession.authGeneration === session.authGeneration;
   } catch {
     // Corrupted or unavailable AuthGuard state must never authorize a session.
     return false;
