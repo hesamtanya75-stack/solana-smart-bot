@@ -1814,10 +1814,10 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
  * Decode System Program WithdrawNonceAccount (variant 5) for observation only.
  * Bincode layout is the u32 enum tag followed by the u64 lamport amount.
  * Accounts are nonce, destination, recent-blockhashes sysvar, rent sysvar,
- * authority, and an optional custodian. This does not verify state/authority.
+ * and nonce authority. This does not verify nonce state or authority.
  */
 export function decodeSystemNonceWithdrawalInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 6) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 5) {
     throw new Error("System nonce withdrawal observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
@@ -2325,7 +2325,7 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const minimum = isSeeded || isStakeSplit || isStakeWithdrawal ? 3
       : isNonceWithdrawal ? 5 : 2;
     const maxAccounts = isSeeded ? 256 : isStakeWithdrawal ? 4
-      : isNonceWithdrawal ? 6 : isStakeSplit ? 3 : 2;
+      : isNonceWithdrawal ? 5 : isStakeSplit ? 3 : 2;
     const expectedProgramId = (isStakeWithdrawal || isStakeSplit)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
