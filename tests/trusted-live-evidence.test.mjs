@@ -1576,14 +1576,20 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     }
     if (request.method === "getAccountInfo") {
       assert.equal(request.params[1].commitment, "finalized");
+      assert.equal(request.params[1].encoding, "base64",
+        "Token-2022 safety must inspect raw account bytes, not incomplete jsonParsed extension metadata");
+      // Simulate a Token-2022 mint with a TransferHook TLV extension. A
+      // jsonParsed response omitting this extension must not be able to pass
+      // the safety check; the raw account length forces the gate closed.
+      const mintBytes = Buffer.alloc(171);
+      mintBytes[165] = 1; // Token-2022 Mint account type
+      mintBytes.writeUInt16LE(14, 166); // TransferHook extension type
+      mintBytes.writeUInt16LE(1, 168);
+      mintBytes[170] = 1;
       return Response.json({ jsonrpc: "2.0", id: 1, result: {
         value: {
           owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-          data: { parsed: { info: {
-            mintAuthority: null,
-            freezeAuthority: null,
-            extensions: [{ extension: "transferHook" }]
-          } } }
+          data: [mintBytes.toString("base64"), "base64"]
         }
       } });
     }
