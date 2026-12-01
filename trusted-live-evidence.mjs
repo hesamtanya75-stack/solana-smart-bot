@@ -2183,6 +2183,57 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
   return Object.freeze(observations);
 }
 
+
+/**
+ * Compares recognized System Program transfer flows with finalized native
+ * balance deltas. Residuals are observations only: other instructions,
+ * transaction fees, rent, tips, and unrelated transfers can affect the same
+ * accounts, so this comparison cannot establish complete native-cost proof.
+ */
+export function compareObservedNativeTransfersToBalanceDeltas(observations, nativeBalanceDeltas) {
+  if (!Array.isArray(observations) || !Array.isArray(nativeBalanceDeltas)) {
+    throw new Error("Native transfer comparison inputs must be arrays");
+  }
+  const balances = new Map();
+  for (const row of nativeBalanceDeltas) {
+    if (!row || typeof row !== "object" ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        !isCanonicalPublicKey(row.pubkey) ||
+        !isSignedDecimalString(row.deltaLamports) ||
+        balances.has(row.pubkey)) {
+      throw new Error("Native balance delta inventory is malformed or contains duplicate accounts");
+    }
+    balances.set(row.pubkey, row);
+  }
+  const expectedNet = new Map();
+  for (const observation of observations) {
+    if (!observation || typeof observation !== "object" ||
+        !isCanonicalPublicKey(observation.sourcePubkey) ||
+        !isCanonicalPublicKey(observation.destinationPubkey) ||
+        !isU64DecimalString(observation.lamports, true) ||
+        !balances.has(observation.sourcePubkey) ||
+        !balances.has(observation.destinationPubkey)) {
+      throw new Error("Observed native transfer is incomplete or absent from finalized balance keys");
+    }
+    const amount = BigInt(observation.lamports);
+    expectedNet.set(observation.sourcePubkey,
+      (expectedNet.get(observation.sourcePubkey) ?? 0n) - amount);
+    expectedNet.set(observation.destinationPubkey,
+      (expectedNet.get(observation.destinationPubkey) ?? 0n) + amount);
+  }
+  return Object.freeze([...expectedNet.entries()].map(([pubkey, expected]) => {
+    const balance = balances.get(pubkey);
+    const actual = BigInt(balance.deltaLamports);
+    return Object.freeze({
+      accountIndex: balance.accountIndex,
+      pubkey,
+      observedTransferNetLamports: expected.toString(),
+      nativeBalanceDeltaLamports: actual.toString(),
+      residualLamports: (actual - expected).toString()
+    });
+  }));
+}
+
 /**
  * Inventory every top-level instruction program without guessing builtin status.
  * Agave's default CU calculation depends on the runtime builtin filter and
