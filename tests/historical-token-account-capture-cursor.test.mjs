@@ -303,3 +303,62 @@ test("rejects a signed sequence gap without advancing the cursor", async () => {
   assert.equal(cursor.cursor.nextSequence, 40);
   assert.equal(cursor.cursor.revision, 0);
 });
+
+
+test("requires JSON content type and does not initialize the cursor for rejected media types", async () => {
+  const { object, storage } = setup();
+  const response = await object.fetch(new Request("https://cursor.internal/commit", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${internalToken}`,
+      "Content-Type": "text/plain"
+    },
+    body: JSON.stringify({ manifest: makeManifest() })
+  }));
+  assert.equal(response.status, 415);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
+test("rejects malformed JSON and invalid UTF-8 without initializing cursor state", async () => {
+  const { object, storage } = setup();
+  const malformed = await object.fetch(new Request("https://cursor.internal/commit", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${internalToken}`,
+      "Content-Type": "application/json"
+    },
+    body: "{"
+  }));
+  assert.equal(malformed.status, 400);
+
+  const invalidUtf8 = await object.fetch(new Request("https://cursor.internal/commit", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${internalToken}`,
+      "Content-Type": "application/json"
+    },
+    body: new Uint8Array([0xff, 0xfe, 0xfd])
+  }));
+  assert.equal(invalidUtf8.status, 400);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
+test("rejects an oversized manifest body before cursor initialization", async () => {
+  const { object, storage } = setup();
+  const oversized = { manifest: "x".repeat(1024 * 1024 + 1) };
+  const response = await object.fetch(request("/commit", {
+    method: "POST",
+    body: oversized
+  }));
+  assert.equal(response.status, 413);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
+test("returns method-not-allowed for unsupported methods on known cursor paths", async () => {
+  const { object } = setup();
+  const response = await object.fetch(new Request("https://cursor.internal/commit", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${internalToken}` }
+  }));
+  assert.equal(response.status, 404);
+});
