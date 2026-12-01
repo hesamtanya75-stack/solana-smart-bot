@@ -5637,15 +5637,17 @@ const nativeCostCoverage = Object.freeze({
 
 function nativeCostFixture(overrides = {}) {
   const payer = BOT_WALLET;
-  const wrappedSol = "So11111111111111111111111111111111111111112";
+  const wrappedSolSource = publicKey(163);
+  const wrappedSolDestination = publicKey(164);
+  const wrappedSolMint = "So11111111111111111111111111111111111111112";
   const tipRecipient = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
   const rentAccount = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
   const closedRentAccount = "11111111111111111111111111111111";
   const otherRecipient = "SysvarRent111111111111111111111111111111111";
   const unrelatedSource = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
   const movements = [
-    { evidenceId: "swap-principal-1", kind: "swap-principal", sourcePubkey: payer,
-      destinationPubkey: wrappedSol, amountLamports: "1000000", verified: true },
+    { evidenceId: "swap-principal-1", kind: "swap-principal", sourcePubkey: wrappedSolSource,
+      destinationPubkey: wrappedSolDestination, amountLamports: "1000000", verified: true },
     { evidenceId: "tip-1", kind: "tip", sourcePubkey: payer,
       destinationPubkey: tipRecipient, amountLamports: "1000", verified: true },
     { evidenceId: "rent-deposit-1", kind: "rent-deposit", rentId: "rent-1",
@@ -5661,8 +5663,9 @@ function nativeCostFixture(overrides = {}) {
       amountLamports: "7000", verified: true }
   ];
   const expected = new Map([
-    [payer, -2540280n],
-    [wrappedSol, 1000000n],
+    [payer, -1741280n],
+    [wrappedSolSource, -1000000n],
+    [wrappedSolDestination, 1000000n],
     [tipRecipient, 1000n],
     [rentAccount, 2039280n],
     [closedRentAccount, -500000n],
@@ -5682,6 +5685,16 @@ function nativeCostFixture(overrides = {}) {
     computeUnitLimit: 2,
     nativeBalanceDeltas,
     movements,
+    principalEvidence: {
+      evidenceId: "route-principal-1",
+      inputMint: wrappedSolMint,
+      sourceTokenAccountPubkey: wrappedSolSource,
+      destinationTokenAccountPubkey: wrappedSolDestination,
+      ownerPubkey: payer,
+      amountLamports: "1000000",
+      verified: true,
+      semanticVerification: true
+    },
     coverage: nativeCostCoverage,
     ...overrides
   };
@@ -5712,7 +5725,7 @@ test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offse
     ...fixture,
     movements: fixture.movements.filter(row => row.kind !== "unrelated-inflow"),
     nativeBalanceDeltas: fixture.nativeBalanceDeltas.map(row => row.pubkey === BOT_WALLET
-      ? { ...row, deltaLamports: "-2547280" }
+      ? { ...row, deltaLamports: "-1748280" }
       : row.pubkey === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
         ? { ...row, deltaLamports: "0" } : row)
   };
@@ -5770,13 +5783,24 @@ test("Native Cost Reconciler requires fee and compute-budget arithmetic to agree
 });
 
 
-test("Native Cost Reconciler rejects a swap principal funded by an account other than the fee payer", () => {
+test("Native Cost Reconciler binds WSOL principal to the verified source and destination token accounts", () => {
   const fixture = nativeCostFixture();
-  fixture.movements[0] = {
-    ...fixture.movements[0],
-    sourcePubkey: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+  assert.equal(reconcileNativeCosts(fixture).allInCostsVerified, true);
+  const wrongOwner = nativeCostFixture();
+  wrongOwner.principalEvidence = {
+    ...wrongOwner.principalEvidence,
+    ownerPubkey: publicKey(165)
   };
-  assert.throws(() => reconcileNativeCosts(fixture), /principal must reconcile exactly once/);
+  assert.throws(() => reconcileNativeCosts(wrongOwner), /does not bind the reserved input/);
+  const wrongDestination = nativeCostFixture();
+  wrongDestination.principalEvidence = {
+    ...wrongDestination.principalEvidence,
+    destinationTokenAccountPubkey: publicKey(166)
+  };
+  assert.throws(() => reconcileNativeCosts(wrongDestination), /principal must reconcile exactly once/);
+  const missingEvidence = nativeCostFixture();
+  delete missingEvidence.principalEvidence;
+  assert.throws(() => reconcileNativeCosts(missingEvidence), /principal evidence is missing/);
 });
 
 test("Native Cost Reconciler does not accept inherited coverage attestations", () => {
