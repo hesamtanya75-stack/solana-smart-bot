@@ -15,12 +15,19 @@ function json(data, status = 200) {
   });
 }
 
-function constantTimeEqual(left, right) {
-  if (typeof left !== "string" || typeof right !== "string") return false;
-  const length = Math.max(left.length, right.length);
-  let mismatch = left.length ^ right.length;
-  for (let index = 0; index < length; index++) {
-    mismatch |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
+async function constantTimeTokenEqual(candidate, expected) {
+  if (typeof candidate !== "string" || typeof expected !== "string" ||
+      candidate.length === 0 || candidate.length > 256) return false;
+  const encoder = new TextEncoder();
+  const [candidateDigest, expectedDigest] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected))
+  ]);
+  const left = new Uint8Array(candidateDigest);
+  const right = new Uint8Array(expectedDigest);
+  let mismatch = 0;
+  for (let index = 0; index < 32; index++) {
+    mismatch |= left[index] ^ right[index];
   }
   return mismatch === 0;
 }
@@ -285,7 +292,7 @@ export class HistoricalCaptureManifestCursor {
 
     const authorization = request.headers.get("Authorization") || "";
     const match = /^Bearer ([^\s]+)$/.exec(authorization);
-    if (!match || !constantTimeEqual(match[1], anchors.internalToken)) {
+    if (!match || !(await constantTimeTokenEqual(match[1], anchors.internalToken))) {
       return json({ error: "Unauthorized" }, 401);
     }
 
