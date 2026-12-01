@@ -2870,13 +2870,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.computeBudgetConfigurationVerified, false);
   assert.equal(proof.priorityFeeLamports, "0");
   assert.equal(proof.priorityFeeSource, "legacy-v0-compute-budget");
-  assert.equal(proof.baseFeeLamports, null);
+  assert.equal(proof.baseFeeLamports, "5000");
+  assert.equal(proof.baseFeeRateVerified, false);
   assert.equal(proof.baseFeeSignatureCount, 1);
   assert.equal(proof.precompileSignatureCount, 0);
-  assert.equal(proof.priorityFeeVerified, false,
-    "no Compute Budget price instruction means the legacy/v0 default priority fee is zero, but total-fee verification still needs the historical base rate");
-  assert.equal(proof.feeBreakdownVerified, false,
-    "the RPC total is not independently reconciled against a historical one-signature base fee");
+  assert.equal(proof.priorityFeeVerified, true,
+    "the absent CU-price instruction establishes a zero priority fee and the RPC total supplies the exact residual base fee");
+  assert.equal(proof.feeBreakdownVerified, true);
   computeUnitsConsumedOverride = 180_000;
   const withComputeUnits = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
@@ -2885,9 +2885,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(withComputeUnits.computeUnitsConsumed, 180_000);
   assert.equal(withComputeUnits.computeBudgetConfigurationVerified, false);
   assert.equal(withComputeUnits.priorityFeeLamports, "0");
-  assert.equal(withComputeUnits.priorityFeeVerified, false);
+  assert.equal(withComputeUnits.baseFeeLamports, "5000");
+  assert.equal(withComputeUnits.priorityFeeVerified, true);
   assert.equal(withComputeUnits.transactionFeeLamports, "5000");
-  assert.equal(withComputeUnits.feeBreakdownVerified, false);
+  assert.equal(withComputeUnits.feeBreakdownVerified, true);
   computeUnitsConsumedOverride = -1;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
