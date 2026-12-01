@@ -2385,8 +2385,7 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         : layout?.layoutVariant === "legacy-sysvars" &&
           layout.observedAccountCount >= 5 &&
           item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
-          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111") &&
-      (!isStakeMerge || item.accountPubkeys?.[0] !== item.accountPubkeys?.[1]);
+          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111");
     const stakeMergeMetasValid = !isStakeMerge ||
       (layout?.layoutVariant === "compact"
         ? (layout.observedAccountCount < 3 ||
@@ -2395,7 +2394,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         : layout?.layoutVariant === "legacy-sysvars" &&
           layout.observedAccountCount === 5 &&
           item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
-          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111");
+          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111") &&
+      (!isStakeMerge || item.accountPubkeys?.[0] !== item.accountPubkeys?.[1]);
     const expectedProgramId = (isStakeWithdrawal || isStakeSplit || isStakeMerge)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
