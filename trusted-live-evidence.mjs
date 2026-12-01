@@ -2400,7 +2400,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
-        !isU64DecimalString(decoded.lamports, true) ||
+        (!isStakeMerge && !isU64DecimalString(decoded.lamports, true)) ||
+        (isStakeMerge && decoded.lamports !== undefined) ||
         (isSeeded && (typeof decoded.seed !== "string" ||
           new TextEncoder().encode(decoded.seed).length > 32 ||
           !isCanonicalPublicKey(decoded.sourceOwnerProgramId))) ||
