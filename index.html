@@ -1682,6 +1682,7 @@ function projectStatusLabel(run) {
   if (run.conclusion === "failure") return "شکستی هێنا";
   if (run.conclusion === "cancelled") return "هەڵوەشێنراوەتەوە";
   if (run.conclusion === "skipped") return "تێپەڕێنرا";
+  if (run.status === "missing") return "تۆمار نەکراوە";
   return run.conclusion || run.status || "نەزانراو";
 }
 async function loadProjectStatus() {
@@ -1713,7 +1714,7 @@ async function loadProjectStatus() {
           " · شکستخواردوو: " + (ciSummary.failed || 0) +
           " · چاوەڕوان: " + (ciSummary.pending || 0) +
           " · نییە: " + (ciSummary.missing || 0);
-      summary.textContent += "\\n" + ciText;
+      summary.textContent += "\n" + ciText;
     }
     const runs = required.length ? required : (Array.isArray(data.workflows) ? data.workflows : []);
     if (!runs.length && list) {
