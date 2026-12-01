@@ -425,8 +425,14 @@ export class HistoricalCaptureManifestCursor {
 
       const nextRecord = await this.ctx.storage.transaction(async txn => {
         const current = await txn.get("historical_capture_manifest_cursor_v1");
-        if (!validCursorRecord(current, anchors) ||
-            current.revision >= Number.MAX_SAFE_INTEGER - 1 ||
+        if (!validCursorRecord(current, anchors)) return null;
+        // If another request committed this exact manifest while we were
+        // authenticating, acknowledge it idempotently inside the same lock.
+        if (authentication.sequenceEnd + 1 === current.nextSequence &&
+            authentication.manifestSha256 === current.previousManifestSha256) {
+          return current;
+        }
+        if (current.revision >= Number.MAX_SAFE_INTEGER - 1 ||
             current.nextSequence >= Number.MAX_SAFE_INTEGER - 1 ||
             current.revision !== snapshot.revision ||
             current.nextSequence !== snapshot.nextSequence ||
