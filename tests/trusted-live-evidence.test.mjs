@@ -1754,14 +1754,14 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
   }], 0);
   assert.deepEqual(observed, [
-    { scope: "outer", outerInstructionIndex: 0, programId, computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 1, programId, microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 2, programId, loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 3, programId, heapFrameBytes: 65_536, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 3, programId, instruction: "RequestHeapFrame", heapFrameBytes: 65_536, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
     {
       scope: "cpi", outerInstructionIndex: 0, invocationIndex: 5,
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
-      programId, microLamportsPerComputeUnit: "0",
+      programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0",
       configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: false
     }
   ]);
@@ -1963,15 +1963,6 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       accountLayout: { observedAccountCount: 1, minimumAccountCount: 2, minimumSatisfied: false }
     },
     {
-      scope: "cpi", outerInstructionIndex: 0, invocationIndex: 8,
-      instruction: "Transfer",
-      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
-      programId: "11111111111111111111111111111111",
-      sourcePubkey: encodeBase58(new Uint8Array(32).fill(62)), destinationPubkey: encodeBase58(new Uint8Array(32).fill(63)),
-      lamports: "900",
-      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
-    },
-    {
       scope: "outer", outerInstructionIndex: 5,
       programId: "11111111111111111111111111111111",
       instruction: "TransferWithSeed",
@@ -1982,6 +1973,15 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       destinationPubkey: encodeBase58(new Uint8Array(32).fill(65)),
       lamports: "777000",
       accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true }
+    },
+    {
+      scope: "cpi", outerInstructionIndex: 0, invocationIndex: 8,
+      instruction: "Transfer",
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      programId: "11111111111111111111111111111111",
+      sourcePubkey: encodeBase58(new Uint8Array(32).fill(62)), destinationPubkey: encodeBase58(new Uint8Array(32).fill(63)),
+      lamports: "900",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
     },
     {
       scope: "cpi", outerInstructionIndex: 6, invocationIndex: 9,
@@ -3376,7 +3376,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
       signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
       inputAmount: "10000000", outputAmount: "12345"
     }, fetchImpl),
-    /signature status slot is missing or does not match/
+    /signature status slot does not match the fetched transaction slot/
   );
   signatureStatusSlotOverride = 123;
   assert.deepEqual(proof.cpiTrace.programIds, ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
