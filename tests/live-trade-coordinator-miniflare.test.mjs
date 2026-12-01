@@ -72,3 +72,72 @@ test("LiveTradeCoordinator persists emergency-stop state in Durable Objects stor
     await mf.dispose();
   }
 });
+
+
+test("concurrent emergency-stop activations serialize in Durable Object storage and retain audit history", async () => {
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: [
+      { type: "ESModule", path: "tests/fixtures/live-trade-coordinator-runtime.mjs" },
+      { type: "ESModule", path: "live-trade-coordinator.mjs" },
+      { type: "ESModule", path: "trusted-live-evidence.mjs" },
+      { type: "ESModule", path: "rpc-response.mjs" }
+    ],
+    modulesRoot: process.cwd(),
+    compatibilityDate: "2026-11-06",
+    durableObjects: { LIVE_TRADE_COORDINATOR: "LiveTradeCoordinator" },
+    bindings: {
+      COORDINATOR_INTERNAL_TOKEN: INTERNAL_TOKEN,
+      COORDINATOR_OPERATOR_TOKEN: OPERATOR_TOKEN
+    }
+  }));
+
+  try {
+    const namespace = await mf.getDurableObjectNamespace("LIVE_TRADE_COORDINATOR");
+    const id = namespace.idFromName("coordinator-concurrent-kill-switch-runtime");
+    const stub = namespace.get(id);
+    const activate = () => stub.fetch("https://coordinator.internal/kill-switch", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + INTERNAL_TOKEN,
+        "X-Operator-Token": OPERATOR_TOKEN,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ enabled: true, reason: "concurrent runtime activation" })
+    });
+
+    const responses = await Promise.all(Array.from({ length: 8 }, activate));
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.killSwitch, true);
+      assert.equal(body.auditRecorded, true);
+    }
+
+    const recreatedNamespace = await mf.getDurableObjectNamespace("LIVE_TRADE_COORDINATOR");
+    const recreatedStub = recreatedNamespace.get(
+      recreatedNamespace.idFromName("coordinator-concurrent-kill-switch-runtime")
+    );
+    const auditResponse = await recreatedStub.fetch("https://coordinator.internal/audit", {
+      headers: {
+        Authorization: "Bearer " + INTERNAL_TOKEN,
+        "X-Operator-Token": OPERATOR_TOKEN
+      }
+    });
+    assert.equal(auditResponse.status, 200);
+    const audit = await auditResponse.json();
+    assert.equal(audit.events.length, 8);
+    for (const event of audit.events) {
+      assert.equal(event.action, "activated");
+      assert.equal(event.previousKillSwitch, true);
+      assert.equal(event.killSwitch, true);
+    }
+
+    const statusResponse = await recreatedStub.fetch("https://coordinator.internal/status", {
+      headers: { Authorization: "Bearer " + INTERNAL_TOKEN }
+    });
+    assert.equal(statusResponse.status, 200);
+    assert.equal((await statusResponse.json()).killSwitch, true);
+  } finally {
+    await mf.dispose();
+  }
+});
