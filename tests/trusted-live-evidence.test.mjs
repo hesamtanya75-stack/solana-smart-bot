@@ -10,8 +10,8 @@ const PRECOMPILE_SECP256K1 = "KeccakSecp256k11111111111111111111111111111";
 const PRECOMPILE_SECP256R1 = "Secp256r1SigVerify1111111111111111111111111";
 
 test("precompile signature fee counter validates fixed-width layouts", () => {
-  const encodeOffsets = (count, width, header = 1) =>
-    encodeBase58(Uint8Array.from([count, ...(header === 2 ? [0] : []),
+  const encodeOffsets = (count, width, header = 1, padding = 0) =>
+    encodeBase58(Uint8Array.from([count, ...(header === 2 ? [padding] : []),
       ...new Array(count * width).fill(0)]));
   assert.equal(countPrecompileSignatureVerifications([
     { programId: PRECOMPILE_ED25519, dataBase58: encodeOffsets(2, 14, 2) },
@@ -28,12 +28,17 @@ test("precompile signature fee counter validates fixed-width layouts", () => {
     encodeBase58(Uint8Array.from([...decodeBase58(offsetTable), ...payload]));
   assert.equal(countPrecompileSignatureVerifications([
     { programId: PRECOMPILE_ED25519,
-      dataBase58: appendPayload(encodeOffsets(1, 14, 2), [1, 2, 3, 4]) },
+      dataBase58: appendPayload(encodeOffsets(1, 14, 2, 7), [1, 2, 3, 4]) },
     { programId: PRECOMPILE_SECP256K1,
       dataBase58: appendPayload(encodeOffsets(1, 11), [5, 6, 7]) },
     { programId: PRECOMPILE_SECP256R1,
-      dataBase58: appendPayload(encodeOffsets(1, 14, 2), [8, 9, 10]) }
-  ]), 3, "precompile instruction data may contain signature/key/message payload after the offset table");
+      dataBase58: appendPayload(encodeOffsets(1, 14, 2, 9), [8, 9, 10]) }
+  ]), 3, "precompile instruction data may contain signature/key/message payload after the offset table and nonzero ignored padding");
+  assert.equal(countPrecompileSignatureVerifications([
+    { programId: PRECOMPILE_ED25519, dataBase58: encodeBase58(Uint8Array.from([0, 4])) },
+    { programId: PRECOMPILE_SECP256K1, dataBase58: encodeBase58(Uint8Array.from([0])) },
+    { programId: PRECOMPILE_SECP256R1, dataBase58: encodeBase58(Uint8Array.from([0, 8])) }
+  ]), 0, "zero-signature precompile records permit only their exact prefix length");
   assert.equal(countPrecompileSignatureVerifications([
     { programId: "11111111111111111111111111111111", dataBase58: "1" }
   ]), 0);
