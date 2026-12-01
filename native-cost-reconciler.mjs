@@ -62,6 +62,9 @@ export function reconcileNativeCosts({
   movements,
   coverage
 }) {
+  if (!(typeof amountLamports === "string" || Number.isSafeInteger(amountLamports))) {
+    throw new Error("amountLamports must be an exact decimal string or safe integer");
+  }
   const principal = unsigned(String(amountLamports), "amountLamports", { allowZero: false });
   const payer = publicKey(feePayer, "feePayer");
   const transactionFee = unsigned(transactionFeeLamports, "transactionFeeLamports");
@@ -75,7 +78,7 @@ export function reconcileNativeCosts({
   if (calculatedPriority !== priorityFee || baseFee + priorityFee !== transactionFee) {
     throw new Error("Finalized fee breakdown does not reconcile to the transaction fee");
   }
-  if (!Array.isArray(nativeBalanceDeltas) || nativeBalanceDeltas.length === 0 ||
+  if (!Array.isArray(nativeBalanceDeltas) || nativeBalanceDeltas.length === 0 || nativeBalanceDeltas.length > 256 ||
       !Array.isArray(movements) || movements.length > 2048) {
     throw new Error("Native balance or movement inventory is missing or unbounded");
   }
@@ -152,7 +155,12 @@ export function reconcileNativeCosts({
         rentDeposits.set(movement.rentId, amount);
         rentDeposited += amount;
       } else {
-        rentRefunds.set(movement.rentId, (rentRefunds.get(movement.rentId) ?? 0n) + amount);
+        const deposit = rentDeposits.get(movement.rentId);
+        const refunded = (rentRefunds.get(movement.rentId) ?? 0n) + amount;
+        if (deposit === undefined || refunded > deposit) {
+          throw new Error("Rent refund is unmatched or exceeds its verified deposit");
+        }
+        rentRefunds.set(movement.rentId, refunded);
         rentRefunded += amount;
       }
     } else if (movement.kind === "tip") {
