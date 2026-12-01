@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ed25519 } from "@noble/curves/ed25519";
 import { authenticateHistoricalTokenAccountCaptureManifest } from "../historical-token-account-capture-manifest.mjs";
+import { loadHistoricalCaptureTrustAnchorsFromWorkerEnv } from "../historical-token-account-capture-trust.mjs";
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function encodeBase58(bytes) {
@@ -157,9 +158,25 @@ test("rejects unbounded manifest stream identifiers even when they match trust",
     "operator-stream-or-manifest-chain-binding-mismatch");
 });
 
-test("accepts the trust-anchor identifier returned by the Worker trust loader", () => {
-  const { manifest, trust } = fixture();
-  trust.rootAnchor.id = "root-anchor-100";
+test("accepts the root anchor shape emitted by the Worker trust loader", () => {
+  const { manifest } = fixture();
+  const loaded = loadHistoricalCaptureTrustAnchorsFromWorkerEnv({
+    HISTORICAL_CAPTURE_TRUST_CONFIG_VERSION: "1",
+    HISTORICAL_CAPTURE_OPERATOR_KEY_ID: "test-operator",
+    HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY: publicKey,
+    HISTORICAL_CAPTURE_STREAM_ID: "geyser-stream-a",
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "root-anchor-100",
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT: "100",
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: anchorHash
+  });
+  assert.equal(loaded.configured, true);
+  const trust = {
+    pinnedOperatorPublicKey: loaded.pinnedOperatorPublicKey,
+    expectedStreamId: loaded.expectedStreamId,
+    expectedNextSequence: 40,
+    expectedPreviousManifestSha256: "b".repeat(64),
+    rootAnchor: loaded.rootAnchor
+  };
   const result = authenticateHistoricalTokenAccountCaptureManifest(manifest, trust);
   assert.equal(result.manifestAuthenticated, true);
   assert.equal(result.verified, false);
