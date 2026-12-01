@@ -705,6 +705,11 @@ test("System seeded native instructions preserve amounts and account scope", () 
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
   assert.equal(rows[0].basePubkey, base);
+  assert.throws(() => collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 6, programId,
+    accountPubkeys: [payer, created, destination], decoded: createDecoded
+  }], []), /malformed or bound to an unexpected program/,
+  "CreateAccountWithSeed account meta 2 must equal the encoded base pubkey");
   assert.equal(rows[0].spaceBytes, "165");
   assert.equal(rows[0].newAccountOwnerProgramId, owner);
   assert.equal(rows[0].rentDebitVerified, false,
