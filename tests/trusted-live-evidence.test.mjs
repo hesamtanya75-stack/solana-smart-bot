@@ -3303,6 +3303,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeBalanceDeltas[3].postBalanceLamports, "0");
   assert.equal(proof.nativeBalanceDeltas[3].deltaLamports, "0");
   assert.deepEqual(proof.tokenCloseDestinationBalanceComparison, []);
+  assert.deepEqual(proof.nativeAccountCreationFundingComparisons, []);
+  assert.equal(proof.nativeAccountCreationFundingComparisonScope,
+    "observed-system-create-account-funding-versus-created-account-native-balance-delta-residual-only-not-rent-proof");
+  assert.equal(proof.nativeCostReconciliationComplete, false);
+  assert.equal(proof.allInCostsVerified, false);
   closeAccountCpiFixture = true;
   // Each token-program CPI is a direct child of the Jupiter route invocation.
   innerStackHeights = [2, 2, 2];
