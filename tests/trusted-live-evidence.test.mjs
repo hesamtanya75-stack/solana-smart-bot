@@ -187,6 +187,50 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   }], []), /unexpected program/);
 });
 
+test("Stake Program Merge observes compact and legacy source-drain layouts", () => {
+  const destination = publicKey(191);
+  const sourceStake = publicKey(192);
+  const authority = publicKey(193);
+  const clockSysvar = "SysvarC1ock11111111111111111111111111111111";
+  const stakeHistorySysvar = "SysvarStakeHistory1111111111111111111111111";
+  const programId = "Stake11111111111111111111111111111111111111";
+  const encoded = encodeBase58(Buffer.from([7, 0, 0, 0]));
+
+  const compact = decodeStakeMergeInstructionData(encoded, 3);
+  assert.equal(compact.instruction, "Merge");
+  assert.equal(compact.amountEncoding, "source-account-full-drain");
+  const compactObservation = collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 1, programId,
+    accountPubkeys: [destination, sourceStake, authority],
+    decoded: compact
+  }], [])[0];
+  assert.equal(compactObservation.sourcePubkey, sourceStake);
+  assert.equal(compactObservation.destinationPubkey, destination);
+  assert.equal(compactObservation.lamports, null);
+
+  const legacy = decodeStakeMergeInstructionData(encoded, 5);
+  const legacyObservation = collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 2, programId,
+    accountPubkeys: [destination, sourceStake, clockSysvar, stakeHistorySysvar, authority],
+    decoded: legacy
+  }], [])[0];
+  const comparison = compareObservedNativeTransfersToBalanceDeltas([legacyObservation], [
+    { accountIndex: 0, pubkey: destination, preBalanceLamports: "2000000",
+      postBalanceLamports: "3000000", deltaLamports: "1000000" },
+    { accountIndex: 1, pubkey: sourceStake, preBalanceLamports: "1000000",
+      postBalanceLamports: "0", deltaLamports: "-1000000" }
+  ]);
+  assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
+  assert.throws(() => compareObservedNativeTransferEvidenceToBalanceDeltas([legacyObservation], []), /not implemented/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 3, programId,
+    accountPubkeys: [destination, sourceStake, clockSysvar, stakeHistorySysvar],
+    decoded: decodeStakeMergeInstructionData(encoded, 4)
+  }], []), /malformed or bound/);
+  assert.equal(decodeStakeMergeInstructionData(encodeBase58(Buffer.from([3, 0, 0, 0])), 3), null);
+  assert.throws(() => decodeStakeMergeInstructionData(encoded, 6), /account count is invalid/);
+});
+
 test("System WithdrawNonceAccount is included in native transfer observations without authority or rent claims", () => {
   const nonce = publicKey(161);
   const destination = publicKey(162);
