@@ -509,3 +509,12 @@ PR #109 remains Open and Draft.
 - Added the explicit `wrapped-sol-funding-and-unwrapping-not-reconciled` native-cost blocker. This is diagnostic only; `nativeCostReconciliationComplete` and `allInCostsVerified` remain false.
 - Completing this area requires identifying the exact native-mint token accounts and owners, validating token-program ownership and account state, correlating every native transfer/create/close/sync instruction with pre/post native and token balances, and distinguishing transaction-fee, rent, close-account, and swap movements without double counting. Any unclassified residual keeps the gate closed.
 - Regression coverage asserts the new immutable blocker is present. No runtime test pass is claimed until GitHub Actions reports results for the exact resulting commit.
+
+
+### Holder-census pagination and snapshot-coherence audit — 2026-12-01
+
+- `fetchCompleteMintTokenAccounts()` reads Alchemy `getTokenAccounts` in numbered pages of 100, rejects malformed envelopes, non-empty indexing errors, duplicate account addresses, invalid owners/mints/amounts, and stops only on a page shorter than 100. The loop is capped at 100 pages; reaching the cap without a short page fails closed.
+- The provider response consumed by this implementation has no shared finalized context slot attached to the page set. The separately fetched mint supply is not a substitute for a common slot: equal aggregate balances do not prove that every owner/account row was observed at one ledger state.
+- `holderCensusComplete: true` therefore means pagination terminated and the aggregate positive account balances matched the fetched supply; it does not mean the census is slot-coherent or independently finalized.
+- `holderCensusSnapshotVerified` is explicitly fixed to `false`, and `holderConcentrationSafe` requires that flag as well as the concentration threshold. The regression test checks that even a low concentration fails this gate when snapshot evidence is absent.
+- No implementation change is made to weaken this gate. A future provider must return verifiable context/slot metadata for every page (or an equivalent reproducible snapshot), and the supply/account census must be pinned to that same slot before concentration can be trusted.
