@@ -1813,6 +1813,9 @@ export function collectObservedAssociatedTokenAccountCreationEvidence(outerInstr
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !layout || !Number.isInteger(layout.observedAccountCount) ||
         layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        !Array.isArray(item.accountPubkeys) ||
+        item.accountPubkeys.length !== layout.observedAccountCount ||
+        !["Create", "CreateIdempotent"].includes(item.decoded.instruction) ||
         layout.minimumAccountCount !== 6 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 6) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
