@@ -1745,7 +1745,7 @@ export function decodeSystemSeededInstructionData(dataBase58, observedAccountCou
       decoder: "solana-system-create-account-with-seed-v1",
       instruction: "CreateAccountWithSeed",
       basePubkey: base, seed: seedValue.seed, lamports, spaceBytes,
-      newAccountOwnerProgramId, accountLayout: layout(3),
+      newAccountOwnerProgramId, accountLayout: layout(2),
       semanticVerification: false
     });
   }
@@ -2453,7 +2453,7 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         decoder !== "solana-system-transfer-with-seed-v1") return;
     const decoded = item.decoded;
     const isCreate = decoder === "solana-system-create-account-with-seed-v1";
-    const minimum = 3;
+    const minimum = isCreate ? 2 : 3;
     const layout = decoded.accountLayout;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
         !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
@@ -2469,7 +2469,9 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
-        (isCreate && layout.minimumSatisfied && item.accountPubkeys[2] !== decoded.basePubkey) ||
+        (isCreate && layout.minimumSatisfied && item.accountPubkeys[
+          layout.observedAccountCount === 2 ? 0 : 2
+        ] !== decoded.basePubkey) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Seeded native evidence is malformed or bound to an unexpected program");
