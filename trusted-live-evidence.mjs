@@ -3999,6 +3999,7 @@ export async function verifyFinalizedJupiterSettlement({
     "associated-token-account-rent-not-verified",
     "token2022-withheld-fee-lifecycle-not-verified",
     "historical-token-account-state-at-transaction-slot-not-verified",
+    "native-account-owner-and-authority-at-transaction-slot-not-verified",
     "wsol-principal-source-destination-flow-not-verified",
     "wrapped-sol-funding-and-unwrapping-not-reconciled",
     "semantic-cpi-and-route-value-flow-not-verified",
@@ -4072,6 +4073,11 @@ export async function verifyFinalizedJupiterSettlement({
     observedTokenCloses: cpiTrace.tokenCloseObservations,
     observedComputeBudget: cpiTrace.computeBudgetObservations,
     observedTokenTransfers,
+    // Transaction metadata contains account keys and balance deltas, not the
+    // historical program-owner/data/authority state required to classify every
+    // native movement at this transaction slot. Never substitute latest-state RPC.
+    accountOwnershipEvidence: null,
+    accountAuthorityEvidence: null,
     principalEvidence: null,
     classifiedMovements: null,
     coverage: null,
