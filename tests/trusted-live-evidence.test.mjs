@@ -3496,6 +3496,19 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.ok(proof.cpiTrace.innerInstructions.every(Object.isFrozen));
   assert.equal(proof.cpiTrace.dexProgramIdentityVerified, false);
   assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
+  assert.ok(Object.isFrozen(proof.cpiTrace.semanticInstructionBlockers));
+  for (const blocker of [
+    "program-binary-identity-not-verified",
+    "account-privileges-and-authority-not-verified",
+    "transaction-slot-account-state-not-verified",
+    "pool-ownership-and-vault-mint-relationships-not-verified",
+    "complete-native-and-token-value-flow-not-verified",
+    "token-2022-extension-lifecycle-not-verified",
+    "cpi-trace-provider-authenticity-not-independently-verified",
+    "instruction-semantic-decoder-incomplete"
+  ]) {
+    assert.ok(proof.cpiTrace.semanticInstructionBlockers.includes(blocker), blocker);
+  }
   assert.equal(proof.cpiTrace.token2022ExtensionInstructionCoverageComplete, false);
   assert.equal(proof.cpiTrace.token2022ExtensionAccountBalancesVerified, false);
   assert.equal(proof.cpiTrace.token2022WithheldFeeLifecycleVerified, false);
@@ -3787,6 +3800,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.deepEqual(unclassifiedProgramProof.cpiTrace.unclassifiedJupiterChildProgramIds,
     [encodeBase58(new Uint8Array(32).fill(20))]);
   assert.equal(unclassifiedProgramProof.cpiTrace.dexProgramIdentityVerified, false);
+  assert.ok(unclassifiedProgramProof.cpiTrace.semanticInstructionBlockers.includes(
+    "unclassified-invoked-program-identity"
+  ));
+  assert.ok(unclassifiedProgramProof.cpiTrace.semanticInstructionBlockers.includes(
+    "unclassified-jupiter-child-program-identity"
+  ));
+  assert.equal(unclassifiedProgramProof.cpiTrace.semanticInstructionVerification, false);
   innerProgramAccountIndexes = [2, 2];
   assert.equal(proof.cpiVerification, false);
   assert.equal(proof.semanticInstructionVerification, false);
