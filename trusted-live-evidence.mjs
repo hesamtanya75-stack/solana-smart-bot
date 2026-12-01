@@ -1785,8 +1785,8 @@ export function decodeStakeSplitInstructionData(dataBase58, observedAccountCount
 /**
  * Decode Stake Program Withdraw (variant 4) for observation only. The fixed
  * bincode payload is a u32 enum tag followed by a u64 lamport amount. The
- * canonical account metas are stake account, recipient, Clock sysvar,
- * StakeHistory sysvar, withdraw authority, plus an optional lockup custodian.
+ * Supports the current compact metas (stake, recipient, withdraw authority,
+ * optional lockup authority) and the legacy Clock/StakeHistory-prefixed metas.
  * This does not verify stake state, authority, lockup authorization, or rent.
  */
 export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccountCount) {
@@ -1796,7 +1796,7 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
   const data = decodeBase58(dataBase58);
   if (data.length !== 12 || data[0] !== 4 || data[1] !== 0 ||
       data[2] !== 0 || data[3] !== 0) return null;
-  if (observedAccountCount > 4) {
+  if (observedAccountCount > 6) {
     throw new Error("Stake withdrawal observed account count is invalid");
   }
   let lamports = 0n;
@@ -1809,8 +1809,11 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
     lamports: lamports.toString(),
     accountLayout: Object.freeze({
       observedAccountCount,
-      minimumAccountCount: 5,
+      layoutVariant: observedAccountCount >= 5 ? "legacy-sysvars" : "compact",
+      minimumAccountCount: observedAccountCount >= 5 ? 5 : 3,
       minimumSatisfied: observedAccountCount >= 5
+        ? observedAccountCount >= 5
+        : observedAccountCount >= 3
     }),
     semanticVerification: false
   });
@@ -2332,9 +2335,20 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
     const minimum = isSeeded || isStakeSplit ? 3
-      : isNonceWithdrawal ? 5 : isStakeWithdrawal ? 5 : 2;
+      : isNonceWithdrawal ? 5
+      : isStakeWithdrawal ? (layout?.layoutVariant === "legacy-sysvars" ? 5 : 3)
+      : 2;
     const maxAccounts = isSeeded ? 256 : isStakeWithdrawal ? 6
       : isNonceWithdrawal ? 5 : isStakeSplit ? 3 : 2;
+    const stakeWithdrawalMetasValid = !isStakeWithdrawal ||
+      (layout?.layoutVariant === "compact"
+        ? (layout.observedAccountCount < 3 ||
+          (layout.observedAccountCount <= 4 &&
+            item.accountPubkeys?.[2] !== "SysvarC1ock11111111111111111111111111111111"))
+        : layout?.layoutVariant === "legacy-sysvars" &&
+          layout.observedAccountCount >= 5 &&
+          item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
+          item.accountPubkeys?.[3] === "StakeHistory11111111111111111111111111111111");
     const expectedProgramId = (isStakeWithdrawal || isStakeSplit)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
@@ -2349,6 +2363,7 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
+        !stakeWithdrawalMetasValid ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
