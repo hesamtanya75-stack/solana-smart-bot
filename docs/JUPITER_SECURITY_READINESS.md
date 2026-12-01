@@ -429,3 +429,12 @@ PR #109 remains Open and Draft.
 - Regression tests cover numeric and decimal-string RPC priority-fee values, missing config, and a total fee below the priority-fee-plus-minimum-base-fee threshold. Tests still require exact-head CI.
 - This is evidence-only accounting. It does not approve all-in costs or change any reservation, signing, submission, deployment, or trading gate.
 - Finalized V1 messages are also rejected if they report address lookup table descriptors or loaded ALT addresses; V1 fixtures now use inline static account keys only.
+
+### Legacy/v0 priority-fee derivation — 2026-12-01
+
+- Finalized legacy/v0 settlement derives priority fee only when every top-level Compute Budget instruction is recognized and unique.
+- When `SetComputeUnitPrice` is absent, the protocol default price is zero and the derived priority fee is zero. When a nonzero price is present, exactly one `SetComputeUnitLimit` is required.
+- The calculation uses integer arithmetic and ceiling division: `(microLamportsPerCU × requestedComputeUnitLimit + 999,999) / 1,000,000`. It deliberately uses the requested CU limit, never `meta.computeUnitsConsumed`.
+- Unknown Compute Budget instruction layouts, duplicate settings, missing required limits, or an insufficient total transaction fee leave priority-fee verification false. V1 continues to use the absolute `message.transactionConfig.priorityFee` field instead.
+- Regression tests cover the default zero fee, a nonzero legacy/v0 fee with ceiling rounding, and a total fee too small to cover the derived amount plus the minimum base fee.
+- `computeBudgetConfigurationVerified` and `feeBreakdownVerified` remain false for legacy/v0; the complete effective resource configuration and all signature/precompile fee components are not yet reconciled.
