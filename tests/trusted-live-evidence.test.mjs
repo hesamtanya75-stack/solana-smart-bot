@@ -4237,7 +4237,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.ok(Object.isFrozen(proof.nativeCostReconciliationBlockers));
   assert.equal(proof.nativeCostReconciliationComplete, false);
   assert.equal(proof.allInCostsVerified, false);
-  for (const field of ["priorityFeeLamports", "rentLamports", "tipLamports", "totalLamports"]) {
+  assert.equal(Object.hasOwn(proof, "priorityFeeLamports"), true);
+  assert.equal(proof.priorityFeeLamports, "0");
+  assert.equal(proof.priorityFeeVerified, true,
+    "the absent priority-fee setting is independently observable as zero");
+  for (const field of ["rentLamports", "tipLamports", "totalLamports"]) {
     assert.equal(Object.hasOwn(proof, field), false, field);
   }
   omitInnerStackHeights = false;
