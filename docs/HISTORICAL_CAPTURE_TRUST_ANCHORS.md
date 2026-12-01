@@ -169,3 +169,10 @@ This is a CI configuration change only. The Node test suite and audit have not b
 Added a regression test that issues three simultaneous first-read requests against an uninitialized PaperTradingState instance. It asserts that every caller observes the same imported legacy balance/trade snapshot, revision remains zero, the single persisted Durable Object record has its migration marker cleared, and the KV completion marker is complete. This covers the initialization interleaving in the serialized transaction test double; it is not a Cloudflare production-runtime or KV consistency guarantee.
 
 The test suite has not been executed in this environment. Exact-head CI remains required. No live KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or PR merge was touched.
+
+
+## PaperTradingState migration failure and isolate-race regressions — 2026-12-02
+
+Added two targeted tests: (1) two independently constructed isolate instances sharing the same Durable Object storage and KV namespace concurrently initialize, and both must observe one imported record at revision zero with a completed marker; (2) a one-shot failure writing the `initializing` KV marker must leave no partial Durable Object record, return a fail-closed error, and allow a later retry to import the unchanged legacy snapshot. Together with the existing interrupted-completion-marker and missing-DO-storage tests, these cover the principal migration interruption boundaries in the test harness.
+
+These are deterministic unit tests using a serialized transaction test double, not a proof of Cloudflare KV consistency or production crash semantics. They have not been executed in this environment; exact-head CI remains required. No live KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or merge was touched.
