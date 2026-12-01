@@ -1,13 +1,45 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const PRECOMPILE_ED25519 = "Ed25519SigVerify111111111111111111111111111";
 const PRECOMPILE_SECP256K1 = "KeccakSecp256k11111111111111111111111111111";
 const PRECOMPILE_SECP256R1 = "Secp256r1SigVerify1111111111111111111111111";
+
+test("native transfer comparison binds instruction flows to finalized account deltas without claiming cost completeness", () => {
+  const destination = publicKey(61);
+  const observations = [
+    { sourcePubkey: BOT_WALLET, destinationPubkey: destination, lamports: "2500" },
+    { sourcePubkey: BOT_WALLET, destinationPubkey: destination, lamports: "500" }
+  ];
+  const deltas = [
+    { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "-3005" },
+    { accountIndex: 1, pubkey: destination, deltaLamports: "3000" }
+  ];
+  const comparison = compareObservedNativeTransfersToBalanceDeltas(observations, deltas);
+  assert.deepEqual(comparison, [
+    { accountIndex: 0, pubkey: BOT_WALLET, observedTransferNetLamports: "-3000",
+      nativeBalanceDeltaLamports: "-3005", residualLamports: "-5" },
+    { accountIndex: 1, pubkey: destination, observedTransferNetLamports: "3000",
+      nativeBalanceDeltaLamports: "3000", residualLamports: "0" }
+  ]);
+  assert.ok(Object.isFrozen(comparison));
+  assert.ok(comparison.every(Object.isFrozen));
+  assert.deepEqual(compareObservedNativeTransfersToBalanceDeltas([], deltas), []);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(
+    [{ sourcePubkey: BOT_WALLET, destinationPubkey: publicKey(62), lamports: "1" }], deltas
+  ), /absent from finalized balance keys/);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(observations, [
+    ...deltas, { accountIndex: 2, pubkey: BOT_WALLET, deltaLamports: "0" }
+  ]), /duplicate accounts/);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
+    { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "-0" }
+  ]), /malformed or contains duplicate accounts/);
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(null, deltas), /must be arrays/);
+});
 
 test("precompile signature fee counter validates fixed-width layouts", () => {
   const encodeOffsets = (count, width, header = 1, padding = 0) =>
