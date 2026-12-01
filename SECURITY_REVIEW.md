@@ -1279,3 +1279,23 @@ Important boundary of that coverage:
 - Thus the existing integration tests are useful compatibility/control cases, but they do not refute the account-substitution concern or establish that A != B is accepted.
 
 Next validation should extend the existing ProgramTest harness with a hand-assembled mismatched-account transaction and compare it against the existing SDK-generated A == B control. Keep this as an isolated test-only investigation; do not alter live runtime behavior or claim impact until the processor-level result and before/after confidential state are observed.
+
+
+### Token-2022 0.2.1 RecordAccount processor binding — source-level result (2026-12-01)
+
+Inspected the pinned Token-2022 source at `efd0c957fefbd79882d77df5fb2dac88c001249c`:
+
+- `program/src/extension/confidential_transfer/verify_proof.rs` calls the proof-extraction helper sequentially for each proof context.
+- In `confidential-transfer/proof-extraction/src/instruction.rs`, `decode_proof_instruction_context()` validates the referenced instruction's ZK proof program ID and proof discriminator. For the 5-byte record-account form, it then consumes the next `AccountInfo` from the Token-2022 instruction's account iterator and reads the requested byte range.
+- That extraction path does not compare the consumed account's public key with the record-account meta in the referenced ZK proof instruction, and does not check the consumed account's owner before reading the bytes.
+- The ZK proof instruction independently references its own record account through its own account metas. Thus the Token-2022 context-extraction path and the proof program's proof-record input are not explicitly bound by a key-equality check in this helper.
+
+The downstream checks are material and limit what can be claimed:
+- `TransferProofContext::verify_and_extract()` checks source-key agreement between context structures, commitment correspondence, and expected bit lengths.
+- The Token-2022 processor checks the source and destination ElGamal keys against the actual token-account extensions, recomputes the encrypted source-balance subtraction, and requires it to equal the supplied new-source ciphertext.
+- The processor also validates the token-account owner/authority signature. The source-level mismatch observation therefore does not establish an authority/signature bypass, a successful unauthorized transfer, or a practical theft path.
+- The downstream context consistency checks validate relationships between extracted context fields; they are not themselves a cryptographic verification of the proof bytes read from the Token-2022-side record account.
+
+Assessment: a concrete missing record-account identity/owner binding exists in this pinned 0.2.1 source path. Exploitability and security impact remain unproven. A decisive test still needs a hand-assembled transaction with proof-program record A and Token-2022-side record B, using the real ProgramTest processor and comparing success/failure plus confidential account state against an A == B control. It must also establish what an attacker can achieve without the source authority signature. Do not mark the issue as confirmed exploitable or change live program behavior based on source inspection alone.
+
+Version boundary: the separately reviewed proof-extraction 0.6.1 API uses inline `InstructionOffset` proof data and no longer exposes the old `RecordAccount(&Pubkey, u32)` variant. This 0.2.1 finding must not be generalized to 0.6.1 or to an unspecified deployed Token-2022 binary.
