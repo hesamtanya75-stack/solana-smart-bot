@@ -155,3 +155,10 @@ This is a paper-trading state correctness fix only. The Node test suite has not 
 The PaperTradingState test storage previously wrote directly to its backing map from inside a simulated transaction. If a callback failed after a write, the test double retained the partial mutation, unlike the atomic commit/rollback contract expected from Durable Object storage transactions. The test double now stages writes in a private map and publishes them only after the callback completes successfully. A one-shot commit-failure injection regression test verifies that a failed automation-state transaction returns an error without changing the persisted state or revision.
 
 This improves unit-test fidelity; it is not a real Cloudflare Durable Object runtime test and does not prove platform crash-recovery behavior. The Node suite has not been run in this environment. Exact-head CI remains required. No live state, KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or PR merge was touched.
+
+
+## Dependency audit reproducibility — 2026-12-02
+
+The Node test workflow previously ran `npm audit fix --ignore-scripts --no-fund || true` before its enforced audit. That step could silently rewrite the temporary dependency tree and lockfile to newer semver-compatible versions, making the audit describe an automatically modified resolution rather than the initially resolved test dependency set. Removed the automatic fix step. The workflow now audits the generated temporary lockfile as resolved and fails closed when vulnerabilities or an unsuccessful audit exit are reported. Dependency remediation must be an explicit reviewed change rather than an implicit CI mutation.
+
+This is a CI configuration change only. The Node test suite and audit have not been executed for the resulting commit; exact-head CI is required. No dependency versions in the project manifest were changed, and no deployment, signing, submission, Mainnet setting, Cloudflare resource, secret, binding, or live state was touched.
