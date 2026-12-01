@@ -1484,3 +1484,36 @@ Reviewed `native-cost-reconciler.mjs`, its colocated regression coverage in `tes
 5. Add adversarial integration tests for internally balanced but fabricated movements, swapped account roles/indexes, false fee-rate and compute-budget claims, omitted/duplicated outflows, and substituted principal/movement evidence.
 
 **Disposition:** no arithmetic defect was established in this static pass, so no runtime code or trust gate was changed. The unresolved issue is the missing trusted provenance adapter and independent evidence, not a need to loosen the reconciler. No tests or build were executed in this pass. PR #109 remains Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, or Cloudflare namespace/KV/Durable Object/secret/live-state mutation.
+
+### CPI and semantic-instruction verification audit — 2026-12-01 (exact head `ce02856d4e2b2bfb9e6ae9764bc9d1ce9154bc0e`)
+
+Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction decoder dispatch, Jupiter V6 route-payload checks, `cpi-program-registry.mjs`, `native-cost-reconciler.mjs`, and the associated regression-test inventory on `security/jupiter-build-route-probe`.
+
+**Controls confirmed by static source inspection**
+- The finalized transaction parser validates every top-level compiled instruction's program/account indexes and bounded canonical base58 data before route identification.
+- Inner-instruction groups must reference valid, unique, strictly increasing outer-instruction indexes. The trace requires stack-height metadata for every inner instruction, bounds the supported stack depth, rejects impossible stack-height jumps, and records the observed parent program ID for each invocation.
+- The settlement trace requires exactly one top-level Jupiter V6 route instruction and its corresponding inner-instruction group. It decodes the finalized route payload and binds the one-hop/100-percent route, input/output account indexes, zero platform fee, and exact reserved input/output amounts.
+- The observation decoder recognizes a bounded set of System Program, SPL Token, Token-2022, Associated Token, Compute Budget, Vote, and Stake instruction layouts. Unknown instructions remain explicitly unrecognized. Decoder outputs and account-layout minimums are observations, not role/authority attestations.
+- The registry validator checks record shape and one-to-one program/variant consistency but always returns `approved: false`, `cpiVerification: false`, and `semanticInstructionVerification: false`. The production approved registry remains empty.
+- The native-cost reconciler requires complete explicit coverage flags, a fee-payer-bound balance inventory, exact movement-to-delta reconciliation, and verified wrapped-SOL principal/funding evidence. The production settlement path does not currently supply the independent historical account-owner/authority and complete semantic-CPI evidence needed to satisfy those requirements.
+
+**Blocking semantic and trust-boundary gaps**
+- Program IDs observed in a finalized CPI trace, including direct Jupiter children, are candidate identifiers only. They are not independently matched to reviewed deployed binary hashes or an authenticated release/upgrade-authority policy.
+- The Jupiter route payload does not prove which pool accounts were used, that the pool accounts are owned by the expected DEX program, or that the invoked DEX program's deployed binary is the reviewed implementation.
+- Current decoder account-layout checks do not prove signer/writable privileges, token-account/mint/authority relationships, multisig/delegate authority, Token-2022 extension state, or complete instruction-specific value flow.
+- The recognized instruction set is intentionally incomplete. An unrecognized outer or inner instruction cannot be treated as economically inert. The trace and native-movement collectors expose incomplete-coverage flags; they must remain blockers rather than be promoted to complete.
+- A later finalized account read is not historical account state at the transaction slot. Account owner, data, authority, delegate, and lifecycle state must be obtained from a pinned historical source with documented point-in-time semantics and bound to the exact transaction slot/blockhash.
+- Structural stack ancestry and matching instruction amounts do not independently authenticate the RPC provider's trace or prove execution semantics beyond the returned finalized transaction evidence.
+
+**Required next implementation and regression scope**
+1. Build an explicit per-program semantic policy layer for the supported Jupiter V6 route variants and each supported System/SPL Token/Token-2022 instruction. Bind every instruction account position to signer/writable privilege, owner, mint, authority/delegate/multisig, and value-flow expectations; reject unsupported variants and extensions.
+2. Authenticate DEX program identity using independently reviewed release hashes and finalized Program/ProgramData evidence, including upgrade-authority policy. Do not populate the registry from route labels, `ammKey`, or observed CPI IDs.
+3. Add version-pinned pool/account decoders and prove pool ownership and vault/mint relationships against the same transaction-slot historical-state evidence.
+4. Reconcile every outer and inner native/token movement to finalized per-account deltas without double-counting wrapped-SOL funding, rent deposits/refunds, tips, fees, Token-2022 withheld fees, or unrelated inflows.
+5. Add adversarial fixtures for unknown instructions, forged program IDs, wrong pool owner, signer/writable privilege mismatch, token authority/delegate substitution, Token-2022 extension paths, CPI sibling/nested ancestry, and historical-state slot/provider substitution.
+
+**Validation and decision**
+- PR #109 was confirmed Open and Draft at exact head `ce02856d4e2b2bfb9e6ae9764bc9d1ce9154bc0e`; it is not merged.
+- The exact-head GitHub Actions workflow-runs query returned zero runs. Combined status contains only the separate failed Deno Deploy context. No Node test, Worker build, or Devnet test pass is claimed for this head.
+- This pass is static source inspection and documentation of the remaining trust boundary. No production semantic/CPI approval was added because independent program identity, pool ownership, account-role, and historical-state evidence are not yet available.
+- Keep `semanticInstructionVerification`, `cpiVerification`, `sellRouteAvailable`, and live reservation gates false. Keep the PR Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
