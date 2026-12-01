@@ -1820,6 +1820,37 @@ export function decodeStakeWithdrawalInstructionData(dataBase58, observedAccount
 }
 
 /**
+ * Decode Stake Program Merge (variant 7). Merge has no amount field: the
+ * source stake account is drained into the destination. Current compact and
+ * legacy Clock/StakeHistory account layouts are observed separately; actual
+ * lamports are inferred only from a complete finalized source-account drain.
+ */
+export function decodeStakeMergeInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("Stake merge observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 4 || data[0] !== 7 || data[1] !== 0 ||
+      data[2] !== 0 || data[3] !== 0) return null;
+  if (observedAccountCount > 5) {
+    throw new Error("Stake merge observed account count is invalid");
+  }
+  const legacy = observedAccountCount >= 4;
+  return Object.freeze({
+    decoder: "solana-stake-merge-v1",
+    instruction: "Merge",
+    amountEncoding: "source-account-full-drain",
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      layoutVariant: legacy ? "legacy-sysvars" : "compact",
+      minimumAccountCount: legacy ? 5 : 3,
+      minimumSatisfied: legacy ? observedAccountCount >= 5 : observedAccountCount >= 3
+    }),
+    semanticVerification: false
+  });
+}
+
+/**
  * Decode System Program WithdrawNonceAccount (variant 5) for observation only.
  * Bincode layout is the u32 enum tag followed by the u64 lamport amount.
  * Accounts are nonce, destination, recent-blockhashes sysvar, rent sysvar,
@@ -2280,6 +2311,10 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (stakeWithdrawalEvidence) return stakeWithdrawalEvidence;
+    const stakeMergeEvidence = decodeStakeMergeInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (stakeMergeEvidence) return stakeMergeEvidence;
   }
   if (programId === JUPITER_V6_SYSTEM_PROGRAM) {
     const nonceWithdrawalEvidence = decodeSystemNonceWithdrawalInstructionData(
@@ -2315,7 +2350,7 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
 /**
  * Produces an observation-only inventory of recognized System Program and
  * Stake Program native SOL movements, including transfers, nonce withdrawals,
- * stake splits, and stake withdrawals. It deliberately does not claim
+ * stake splits, stake withdrawals, and stake merges. It deliberately does not claim
  * completeness: other instructions, program-specific CPI behavior, account
  * ownership, stake/nonce state, and transfer authority need independent proof.
  */
@@ -2330,15 +2365,17 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     const isNonceWithdrawal = decoder === "solana-system-withdraw-nonce-v1";
     const isStakeWithdrawal = decoder === "solana-stake-withdraw-v1";
     const isStakeSplit = decoder === "solana-stake-split-v1";
+    const isStakeMerge = decoder === "solana-stake-merge-v1";
     if (decoder !== "solana-system-transfer-v1" && !isSeeded &&
-        !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit) return;
+        !isNonceWithdrawal && !isStakeWithdrawal && !isStakeSplit && !isStakeMerge) return;
     const decoded = item.decoded;
     const layout = decoded.accountLayout;
     const minimum = isSeeded || isStakeSplit ? 3
       : isNonceWithdrawal ? 5
-      : isStakeWithdrawal ? (layout?.layoutVariant === "legacy-sysvars" ? 5 : 3)
+      : (isStakeWithdrawal || isStakeMerge)
+        ? (layout?.layoutVariant === "legacy-sysvars" ? 5 : 3)
       : 2;
-    const maxAccounts = isSeeded ? 256 : isStakeWithdrawal ? 6
+    const maxAccounts = isSeeded ? 256 : (isStakeWithdrawal || isStakeMerge) ? 6
       : isNonceWithdrawal ? 5 : isStakeSplit ? 3 : 2;
     const stakeWithdrawalMetasValid = !isStakeWithdrawal ||
       (layout?.layoutVariant === "compact"
@@ -2349,7 +2386,16 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
           layout.observedAccountCount >= 5 &&
           item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
           item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111");
-    const expectedProgramId = (isStakeWithdrawal || isStakeSplit)
+    const stakeMergeMetasValid = !isStakeMerge ||
+      (layout?.layoutVariant === "compact"
+        ? (layout.observedAccountCount < 3 ||
+          (layout.observedAccountCount === 3 &&
+            item.accountPubkeys?.[2] !== "SysvarC1ock11111111111111111111111111111111"))
+        : layout?.layoutVariant === "legacy-sysvars" &&
+          layout.observedAccountCount === 5 &&
+          item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
+          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111");
+    const expectedProgramId = (isStakeWithdrawal || isStakeSplit || isStakeMerge)
       ? SOLANA_STAKE_PROGRAM : JUPITER_V6_SYSTEM_PROGRAM;
     if (item.programId !== expectedProgramId ||
         !Number.isInteger(item.outerInstructionIndex) ||
@@ -2363,7 +2409,7 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
         item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
-        !stakeWithdrawalMetasValid ||
+        !stakeWithdrawalMetasValid || !stakeMergeMetasValid ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
@@ -2382,16 +2428,19 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
       instruction: isSeeded ? "TransferWithSeed"
         : isNonceWithdrawal ? "WithdrawNonceAccount"
         : isStakeWithdrawal ? "Withdraw"
-        : isStakeSplit ? "Split" : "Transfer",
+        : isStakeSplit ? "Split"
+        : isStakeMerge ? "Merge" : "Transfer",
       ...(isSeeded ? {
         basePubkey: completeAccountPair ? item.accountPubkeys[1] : null,
         seed: decoded.seed,
         sourceOwnerProgramId: decoded.sourceOwnerProgramId
       } : {}),
-      sourcePubkey: completeAccountPair ? item.accountPubkeys[0] : null,
+      sourcePubkey: completeAccountPair
+        ? item.accountPubkeys[isStakeMerge ? 1 : 0] : null,
       destinationPubkey: completeAccountPair
-        ? item.accountPubkeys[isSeeded ? 2 : 1] : null,
-      lamports: decoded.lamports,
+        ? item.accountPubkeys[isStakeMerge ? 0 : isSeeded ? 2 : 1] : null,
+      lamports: isStakeMerge ? null : decoded.lamports,
+      ...(isStakeMerge ? { amountSemantics: "source-account-full-drain" } : {}),
       accountLayout: layout
     }));
   };
@@ -2435,12 +2484,32 @@ export function compareObservedNativeTransfersToBalanceDeltas(observations, nati
     if (!observation || typeof observation !== "object" ||
         !isCanonicalPublicKey(observation.sourcePubkey) ||
         !isCanonicalPublicKey(observation.destinationPubkey) ||
-        !isU64DecimalString(observation.lamports, true) ||
         !balances.has(observation.sourcePubkey) ||
         !balances.has(observation.destinationPubkey)) {
       throw new Error("Observed native transfer is incomplete or absent from finalized balance keys");
     }
-    const amount = BigInt(observation.lamports);
+    let amount;
+    if (observation.instruction === "Merge" &&
+        observation.amountSemantics === "source-account-full-drain" &&
+        observation.lamports === null) {
+      const sourceBalance = balances.get(observation.sourcePubkey);
+      if (sourceBalance.preBalanceLamports === undefined ||
+          sourceBalance.postBalanceLamports !== "0" ||
+          BigInt(sourceBalance.deltaLamports) >= 0n ||
+          -BigInt(sourceBalance.deltaLamports) !== BigInt(sourceBalance.preBalanceLamports)) {
+        throw new Error("Stake merge source is not proven to be a complete finalized account drain");
+      }
+      amount = BigInt(sourceBalance.preBalanceLamports);
+      if (amount <= 0n) {
+        throw new Error("Stake merge source drain amount is invalid");
+      }
+    } else {
+      if (!isU64DecimalString(observation.lamports, true) ||
+          observation.amountSemantics !== undefined) {
+        throw new Error("Observed native transfer amount is malformed");
+      }
+      amount = BigInt(observation.lamports);
+    }
     expectedNet.set(observation.sourcePubkey,
       (expectedNet.get(observation.sourcePubkey) ?? 0n) - amount);
     expectedNet.set(observation.destinationPubkey,
