@@ -89,37 +89,59 @@ function isCanonicalPublicKey(value) {
 }
 
 /**
- * Verifies the System Program TransferWithSeed source address using
- * Pubkey::create_with_seed: SHA256(base || UTF8(seed) || owner).
- * This verifies address derivation only; it does not prove signer authority,
- * account ownership at execution time, or transaction authorization.
+ * Derives a Solana create-with-seed address using SHA256(base || UTF8(seed) || owner).
+ * Address derivation does not prove signer authority or transaction authorization.
  */
-export async function verifyTransferWithSeedSourceAddress({
-  sourcePubkey, basePubkey, seed, sourceOwnerProgramId
-}) {
-  if (!isCanonicalPublicKey(sourcePubkey) ||
-      !isCanonicalPublicKey(basePubkey) ||
-      !isCanonicalPublicKey(sourceOwnerProgramId) ||
+export async function deriveCreateWithSeedAddress({ basePubkey, seed, ownerProgramId }) {
+  if (!isCanonicalPublicKey(basePubkey) || !isCanonicalPublicKey(ownerProgramId) ||
       typeof seed !== "string") {
-    throw new Error("TransferWithSeed address verification inputs are malformed");
+    throw new Error("CreateWithSeed address derivation inputs are malformed");
   }
   const seedBytes = new TextEncoder().encode(seed);
-  if (seedBytes.length > 32) throw new Error("TransferWithSeed seed exceeds the 32-byte limit");
+  if (seedBytes.length > 32) throw new Error("CreateWithSeed seed exceeds the 32-byte limit");
   const subtle = globalThis.crypto?.subtle;
   if (!subtle || typeof subtle.digest !== "function") {
-    throw new Error("WebCrypto SHA-256 is unavailable; TransferWithSeed address cannot be verified");
+    throw new Error("WebCrypto SHA-256 is unavailable; CreateWithSeed address cannot be derived");
   }
   const preimage = new Uint8Array(32 + seedBytes.length + 32);
   preimage.set(decodeBase58(basePubkey), 0);
   preimage.set(seedBytes, 32);
-  preimage.set(decodeBase58(sourceOwnerProgramId), 32 + seedBytes.length);
-  const derivedSourcePubkey = encodeBase58(new Uint8Array(await subtle.digest("SHA-256", preimage)));
+  preimage.set(decodeBase58(ownerProgramId), 32 + seedBytes.length);
+  return encodeBase58(new Uint8Array(await subtle.digest("SHA-256", preimage)));
+}
+
+export async function verifyTransferWithSeedSourceAddress({
+  sourcePubkey, basePubkey, seed, sourceOwnerProgramId
+}) {
+  if (!isCanonicalPublicKey(sourcePubkey)) {
+    throw new Error("TransferWithSeed source address is malformed");
+  }
+  const derivedSourcePubkey = await deriveCreateWithSeedAddress({
+    basePubkey, seed, ownerProgramId: sourceOwnerProgramId
+  });
   return Object.freeze({
     verified: derivedSourcePubkey === sourcePubkey,
     sourcePubkey, derivedSourcePubkey, basePubkey, seed, sourceOwnerProgramId,
     verification: "solana-create-with-seed-sha256"
   });
 }
+
+export async function verifyCreateAccountWithSeedAddress({
+  newAccountPubkey, basePubkey, seed, newAccountOwnerProgramId
+}) {
+  if (!isCanonicalPublicKey(newAccountPubkey)) {
+    throw new Error("CreateAccountWithSeed new account address is malformed");
+  }
+  const derivedNewAccountPubkey = await deriveCreateWithSeedAddress({
+    basePubkey, seed, ownerProgramId: newAccountOwnerProgramId
+  });
+  return Object.freeze({
+    verified: derivedNewAccountPubkey === newAccountPubkey,
+    newAccountPubkey, derivedNewAccountPubkey, basePubkey, seed, newAccountOwnerProgramId,
+    verification: "solana-create-with-seed-sha256"
+  });
+}
+
 
 function isU64DecimalString(value, allowZero = false) {
   if (typeof value !== "string" || value.length > 20 ||
@@ -3036,14 +3058,25 @@ export async function verifyFinalizedJupiterSettlement({
   // metas observed in the finalized transaction. This is address derivation
   // evidence only; it does not establish signer authority or CPI semantics.
   const seededNativeAddressVerifications = Object.freeze(await Promise.all(
-    cpiTrace.seededNativeObservations
-      .filter(observation => observation.instruction === "TransferWithSeed")
-      .map(async observation => verifyTransferWithSeedSourceAddress({
-        sourcePubkey: observation.sourcePubkey,
-        basePubkey: observation.basePubkey,
-        seed: observation.seed,
-        sourceOwnerProgramId: observation.sourceOwnerProgramId
-      }))
+    cpiTrace.seededNativeObservations.map(async observation => {
+      if (observation.instruction === "TransferWithSeed") {
+        return verifyTransferWithSeedSourceAddress({
+          sourcePubkey: observation.sourcePubkey,
+          basePubkey: observation.basePubkey,
+          seed: observation.seed,
+          sourceOwnerProgramId: observation.sourceOwnerProgramId
+        });
+      }
+      if (observation.instruction === "CreateAccountWithSeed") {
+        return verifyCreateAccountWithSeedAddress({
+          newAccountPubkey: observation.newAccountPubkey,
+          basePubkey: observation.basePubkey,
+          seed: observation.seed,
+          newAccountOwnerProgramId: observation.newAccountOwnerProgramId
+        });
+      }
+      throw new Error("Unsupported seeded native instruction in address verification");
+    })
   ));
 
   const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
