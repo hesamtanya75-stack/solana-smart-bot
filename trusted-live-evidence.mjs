@@ -1602,10 +1602,25 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
       isU64DecimalString(pre.amount, true) && isU64DecimalString(post.amount, true) &&
       Number.isInteger(pre.decimals) && pre.decimals === post.decimals &&
       (!Number.isInteger(expectedDecimals) || pre.decimals === expectedDecimals);
+    // RPC row presence is an observation only: a missing side is not proof
+    // that an account was created/closed, since metadata can be incomplete.
+    const preRecordState = preTokenBalances.length === 0 ? "absent"
+      : preTokenBalances.length === 1 ? "single" : "duplicate";
+    const postRecordState = postTokenBalances.length === 0 ? "absent"
+      : postTokenBalances.length === 1 ? "single" : "duplicate";
+    const lifecycleObservation = preRecordState === "duplicate" || postRecordState === "duplicate"
+      ? "ambiguous-duplicate-records"
+      : preRecordState === "single" && postRecordState === "single" ? "record-on-both-sides"
+      : preRecordState === "absent" && postRecordState === "single" ? "post-only-record-observed"
+      : preRecordState === "single" && postRecordState === "absent" ? "pre-only-record-observed"
+      : "no-record-on-either-side";
     return Object.freeze({
       position,
       pubkey: accountKeys[accountIndex],
       accountIndex,
+      preTokenBalanceRecordState: preRecordState,
+      postTokenBalanceRecordState: postRecordState,
+      lifecycleObservation,
       preTokenBalances: Object.freeze(preTokenBalances),
       postTokenBalances: Object.freeze(postTokenBalances),
       mintMatchesInstruction: expectedMint ? Boolean(pre && post && pre.mint === expectedMint && post.mint === expectedMint) : null,
