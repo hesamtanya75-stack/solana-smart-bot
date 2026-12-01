@@ -2402,7 +2402,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         !Number.isInteger(item.outerInstructionIndex) ||
         item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         (!isStakeMerge && !isU64DecimalString(decoded.lamports, true)) ||
-        (isStakeMerge && decoded.lamports !== undefined) ||
+        (isStakeMerge && (decoded.lamports !== undefined ||
+          decoded.amountEncoding !== "source-account-full-drain")) ||
         (isSeeded && (typeof decoded.seed !== "string" ||
           new TextEncoder().encode(decoded.seed).length > 32 ||
           !isCanonicalPublicKey(decoded.sourceOwnerProgramId))) ||
