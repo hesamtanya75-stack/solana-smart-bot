@@ -181,3 +181,37 @@ test("rejects an unpinned or invalid manifest before accepting evidence", () => 
   assert.equal(result.reason, "operator-stream-or-manifest-chain-binding-mismatch");
   assert.equal(result.verified, false);
 });
+
+test("rejects accessor-backed evidence envelopes without invoking getters", () => {
+  let getterCalled = false;
+  const evidence = makeEvidence();
+  Object.defineProperty(evidence, "transaction", {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected evidence getter execution");
+    }
+  });
+  const result = validateAuthenticatedHistoricalTokenAccountStateEvidence(
+    evidence, makeManifest(), makeTrust()
+  );
+  assert.equal(result.reason, "invalid-evidence-or-expected-binding-envelope");
+  assert.equal(getterCalled, false);
+});
+
+test("rejects accessor-backed caller expectations without invoking getters", () => {
+  let getterCalled = false;
+  const expected = {};
+  Object.defineProperty(expected, "slot", {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected expected-binding getter execution");
+    }
+  });
+  const result = validateAuthenticatedHistoricalTokenAccountStateEvidence(
+    makeEvidence(), makeManifest(), makeTrust(), expected
+  );
+  assert.equal(result.reason, "invalid-evidence-or-expected-binding-envelope");
+  assert.equal(getterCalled, false);
+});
