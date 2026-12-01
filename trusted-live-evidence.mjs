@@ -2380,6 +2380,44 @@ export async function verifyFinalizedJupiterSettlement({
   const feePayerNativeDeltaLamports =
     BigInt(meta.postBalances[ownerIndex]) - BigInt(meta.preBalances[ownerIndex]);
   const transactionFeeLamports = BigInt(meta.fee);
+  // V1 stores the priority fee as an absolute lamport total in the message
+  // config. It is not a micro-lamports/CU price and must never be multiplied
+  // by the compute-unit limit or rounded.
+  let computeBudgetConfigurationVerified = false;
+  let priorityFeeLamports = null;
+  let priorityFeeVerified = false;
+  if (transaction.version === 1) {
+    const config = message.transactionConfig;
+    const priorityFeeValue = config?.priorityFee;
+    const priorityFee = priorityFeeValue === null ? 0n
+      : (typeof priorityFeeValue === "string" &&
+          isU64DecimalString(priorityFeeValue, true) ? BigInt(priorityFeeValue)
+        : (Number.isSafeInteger(priorityFeeValue) && priorityFeeValue >= 0
+          ? BigInt(priorityFeeValue) : null));
+    const validHeapSize = config?.heapSize === null ||
+      (Number.isInteger(config?.heapSize) && config.heapSize >= 32768 &&
+        config.heapSize <= 262144 && config.heapSize % 1024 === 0);
+    const validV1Config = config && typeof config === "object" && !Array.isArray(config) &&
+      Object.hasOwn(config, "priorityFee") &&
+      Object.hasOwn(config, "computeUnitLimit") &&
+      Object.hasOwn(config, "loadedAccountsDataSizeLimit") &&
+      Object.hasOwn(config, "heapSize") &&
+      priorityFee !== null &&
+      Number.isInteger(config.computeUnitLimit) &&
+      config.computeUnitLimit >= 1 && config.computeUnitLimit <= 1_400_000 &&
+      Number.isInteger(config.loadedAccountsDataSizeLimit) &&
+      config.loadedAccountsDataSizeLimit >= 1 &&
+      config.loadedAccountsDataSizeLimit <= 64 * 1024 * 1024 &&
+      validHeapSize;
+    if (validV1Config) {
+      computeBudgetConfigurationVerified = true;
+      priorityFeeLamports = priorityFee.toString();
+      // The bot is the sole transaction signer. The base fee is at least one
+      // signature fee; precompile signature verification may increase it.
+      priorityFeeVerified =
+        transactionFeeLamports >= priorityFee + 5_000n;
+    }
+  }
   const feePayerDeltaExcludingTransactionFeeLamports =
     feePayerNativeDeltaLamports + transactionFeeLamports;
   // Preserve every resolved account's exact native-balance movement for
@@ -2412,11 +2450,11 @@ export async function verifyFinalizedJupiterSettlement({
     transactionFeeLamports: transactionFeeLamports.toString(),
     computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
     // Consumed units are an execution result, not the requested transaction
-    // limit. This verifier does not yet bind an accepted top-level Compute
-    // Budget configuration to the finalized transaction's fee calculation.
-    computeBudgetConfigurationVerified: false,
-    priorityFeeLamports: null,
-    priorityFeeVerified: false,
+    // limit. V1 configuration is read from the finalized message config;
+    // legacy/v0 fee derivation remains unresolved in this verifier.
+    computeBudgetConfigurationVerified,
+    priorityFeeLamports,
+    priorityFeeVerified,
     feeBreakdownVerified: false,
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
     feePayerDeltaExcludingTransactionFeeLamports: feePayerDeltaExcludingTransactionFeeLamports.toString(),
