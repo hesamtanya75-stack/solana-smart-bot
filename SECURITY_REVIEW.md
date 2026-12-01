@@ -825,3 +825,62 @@ No merge, production deployment, Mainnet activation, signing, transaction submis
 ## Follow-up provenance — documentation head `d928acfc9b1c98e446a5e3dda44472a1caa49cce`
 
 The preceding section records the exact CI state for source head `827edfe7e40fe717324c0318259c56d21ed953d7`. This follow-up is a documentation-only commit that records that provenance; it does not change application code. The new documentation head itself has 0 pull-request workflow runs and only the unrelated Deno Deploy billing-suspension status. It therefore also has no exact-head Node, Worker, or Devnet CI evidence. Re-run and inspect the relevant workflows against a later source snapshot before making any CI pass claim.
+
+
+## Token-2022 confidential-transfer, proof-instruction, and authority-position audit — 2026-12-01 (exact source head `46687c606a2a0dc37ee0679a63295c161a80713f`)
+
+This is a source/documentation audit only. It does not add a decoder, approve an extension, change execution behavior, or claim any on-chain transaction was exercised.
+
+### Official Solana evidence reviewed
+
+- Confidential Balances overview: https://solana.com/docs/tokens/extensions/confidential-transfer
+- Confidential transfer sequence and proof requirements: https://solana.com/docs/tokens/extensions/confidential-transfer/transfer-tokens
+- Confidential account layout and wallet/integration requirements: https://solana.com/docs/tokens/extensions/confidential-transfer/integration-guide
+- Confidential account configuration and PubkeyValidity proof flow: https://solana.com/docs/tokens/extensions/confidential-transfer/create-token-account
+- Token-2022 transfer-fee lifecycle: https://solana.com/docs/tokens/extensions/transfer-fees
+- The Solana documentation links to Token-2022 source at commit `efd0c957fefbd79882d77df5fb2dac88c001249c` for confidential-transfer processing. Treat source revision as part of the decoder evidence; do not silently track a moving branch.
+
+### Confidential balance and transfer findings
+
+- A ConfidentialTransferAccount contains encrypted pending and available balances, an ElGamal public key, an AES-encrypted `decryptable_available_balance`, credit controls, and pending-credit counters. Public token-account balance rows are not the complete token balance for such an account.
+- Routine owner display uses the owner's AES key to decrypt `decryptable_available_balance`. Pending amounts and ElGamal ciphertexts are not plaintext token amounts. When keys are unavailable, an integration must report the confidential balance as locked, not as zero.
+- A confidential transfer requires three distinct proof statements: ciphertext/commitment equality, grouped ciphertext validity (source, destination, and optional auditor), and range validity. Solana's documented flow verifies these with the ZK ElGamal Proof program into proof context-state accounts, passes those contexts to the Token-2022 confidential transfer instruction, and closes the proof accounts afterward to reclaim rent.
+- The optional mint auditor ElGamal key adds an encrypted copy for audit viewing; it is not a token-transfer authority. Confidential account configuration normally requires the token-account owner to sign and prove ownership of the ElGamal key. The registry-based configuration path is a separate mechanism and must not be conflated with ordinary owner-authorized configuration.
+- A transaction parser must therefore recognize (at minimum) proof verification, context-state account creation/closure, confidential token transfer, and their transaction/invocation ordering. A proof instruction observed by itself is not proof that the token transfer consumed that context, and a transfer instruction observed by itself is not proof that its required proofs were verified or that the encrypted balances reconciled.
+- Transaction v1 may allow a different proof transport/inline arrangement than legacy/v0 transactions. Any implementation must decode the actual supported instruction form and version, not assume every proof is represented by a context account.
+
+### Transfer-fee authority and account-position findings
+
+- Solana documents that transfer fees are withheld on the destination token account. `TransferCheckedWithFee` carries a caller-supplied expected fee, but that instruction payload alone does not prove the amount ultimately withheld or withdrawn.
+- `HarvestWithheldTokensToMint` is permissionless and moves withheld amounts from source token accounts into the mint's withheld accumulator. `WithdrawWithheldTokensFromAccounts` and `WithdrawWithheldTokensFromMint` require the mint's `withdraw_withheld_authority` to sign; this authority is distinct from the transfer authority and the transfer-fee configuration authority.
+- Current `collectObservedToken2022TransferFeeManagementEvidence()` records mint/destination/source candidates from positional account keys, but leaves `authorityVerified: false`, `semanticVerification: false`, `withheldTokenAmountRaw: null`, and `token2022TransferFeeManagementObservationsComplete: false`. It does not emit or independently verify the authority pubkey, signer privilege, writable privilege, mint's configured withdraw authority, token-account mint/owner relationships, or finalized withheld-balance movement.
+- In particular, the present positional extraction (mint/destination candidates and source-account tail) is an observation heuristic, not a reviewed account-role contract. Do not promote indexes to verified roles until the exact pinned Token-2022 instruction constructor and processor account iteration/authority checks are cross-checked for every supported variant, including multisig signer tails and optional/remaining accounts.
+- A CloseAccount observation must not be treated as withheld-fee clearance. Account closure, rent refund, withheld fee harvest/withdrawal, and confidential EmptyAccount requirements are separate state transitions and require their own finalized evidence.
+
+### Current PR source boundary
+
+At `trusted-live-evidence.mjs` on the exact head above:
+
+- Token-2022 TransferCheckedWithFee and three transfer-fee management variants are structurally decoded, but all are explicitly semantic-unverified.
+- No confidential-transfer instruction decoder or ZK ElGamal proof-program instruction decoder is present in the reviewed path.
+- `token2022ExtensionInstructionCoverageComplete`, `token2022ExtensionAccountBalancesVerified`, `confidentialTransferSemanticsVerified`, and `interestBearingUiAmountsVerified` remain false.
+- CloseAccount records only observed account/destination/authority positions; `accountClosureVerified`, `rentRefundVerified`, and `withheldTransferFeeClearanceVerified` remain false.
+
+### Required next implementation gate
+
+1. Pin the exact Token-2022 and ZK ElGamal proof interface/source revisions used as the decoder contract.
+2. Extract every supported confidential-transfer and proof instruction's wire discriminator, data layout, exact ordered account metas, signer/writable requirements, context-state authority, and close-account authority from the pinned official source.
+3. Add pure decoders and immutable observation records only; preserve outer-instruction index, CPI parent/invocation ancestry, transaction version, and exact account-key positions.
+4. Bind each proof context to its verifier instruction, context-state account, authority, subsequent consuming confidential instruction, and eventual close. Reject missing, duplicated, reordered, mismatched, or reused contexts.
+5. Verify transfer-fee authority against the mint's finalized TransferFeeConfig state; verify each source/destination token account's mint, Token-2022 program ownership, and required privileges. Treat multisig signers and optional accounts explicitly.
+6. Keep encrypted amount semantics, proof correctness, withheld amounts, account closure, rent refunds, and all economic effects unverified until finalized state/balance evidence independently reconciles them.
+7. Add adversarial fixtures for wrong program IDs, malformed/truncated proof payloads, wrong proof types, wrong context authority, swapped/aliased accounts, missing signers, writable escalation, wrong mint/fee receiver, mismatched source counts, duplicated contexts, close-before-consume, missing close, and unsupported transaction versions.
+
+No confidential-transfer or proof decoder was added in this pass because the full ordered account-meta/authority contract has not yet been independently extracted and cross-checked. No speculative decoder was added.
+
+### Validation and safety status
+
+- Exact branch head was re-fetched as `46687c606a2a0dc37ee0679a63295c161a80713f`.
+- Exact-head PR workflow-runs lookup returned zero runs. The combined commit status contains only the separate failed Deno Deploy billing/integration context; it is not Node tests, Worker build validation, or Devnet validation.
+- No tests were executed or claimed as passing in this audit.
+- PR #109 remains Open and Draft. No merge, production deployment, Mainnet trading/signing/submission, Cloudflare resource/secret/KV/Durable Object mutation, live-state change, or Dashboard/UI redesign was performed.
