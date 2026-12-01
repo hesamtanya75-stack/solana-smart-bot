@@ -1620,7 +1620,7 @@ function inspectFinalizedMessageSigners(message, staticAddresses, signatures, ex
   const readonlySigned = header.numReadonlySignedAccounts;
   const readonlyUnsigned = header.numReadonlyUnsignedAccounts;
   if (!Number.isInteger(required) || required < 1 || required > staticAddresses.length ||
-      !Number.isInteger(readonlySigned) || readonlySigned < 0 || readonlySigned > required ||
+      !Number.isInteger(readonlySigned) || readonlySigned < 0 || readonlySigned >= required ||
       !Number.isInteger(readonlyUnsigned) || readonlyUnsigned < 0 ||
       readonlyUnsigned > staticAddresses.length - required ||
       !Array.isArray(signatures) || signatures.length !== required) {
