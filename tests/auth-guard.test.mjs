@@ -499,3 +499,53 @@ test("AuthGuard refuses to normalize corrupted session generations to zero", asy
     );
   }
 });
+
+test("MFA challenge creation fails closed when persisted challenge collection is malformed", async () => {
+  const { guard, storage } = makeGuard();
+  for (const malformed of [null, [], "invalid", 7]) {
+    const state = {
+      initialized: true,
+      sessionGeneration: 0,
+      backupHash: null,
+      lastTotpCounter: -1,
+      failures: {},
+      challenges: malformed,
+      totpEnabled: true,
+      totpSecret: "JBSWY3DPEHPK3PXP",
+      pendingTotpSecret: null,
+      pendingTotpAt: null
+    };
+    storage.values.set("auth_guard_state", state);
+    assert.equal(
+      await guard.createMfaChallenge("123e4567-e89b-42d3-a456-426614174099", 1000),
+      false
+    );
+    assert.deepEqual(storage.values.get("auth_guard_state").challenges, {});
+  }
+});
+
+test("MFA challenge completion rejects malformed challenge collections without authenticating", async () => {
+  const { guard, storage } = makeGuard();
+  for (const malformed of [null, [], "invalid", 7]) {
+    storage.values.set("auth_guard_state", {
+      initialized: true,
+      sessionGeneration: 0,
+      backupHash: "a".repeat(64),
+      lastTotpCounter: -1,
+      failures: {},
+      challenges: malformed,
+      totpEnabled: true,
+      totpSecret: "JBSWY3DPEHPK3PXP",
+      pendingTotpSecret: null,
+      pendingTotpAt: null
+    });
+    const result = await guard.completeMfaChallenge({
+      challengeId: "123e4567-e89b-42d3-a456-426614174099",
+      backupHash: "a".repeat(64),
+      failureScope: "totp:corrupt"
+    });
+    assert.deepEqual(result, { ok: false, reason: "invalid-state" });
+    assert.deepEqual(storage.values.get("auth_guard_state").challenges, {});
+    assert.equal(storage.values.get("auth_guard_state").backupHash, "a".repeat(64));
+  }
+});
