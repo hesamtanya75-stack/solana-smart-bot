@@ -3958,6 +3958,16 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.ok(Object.isFrozen(proof.tokenCloseDestinationBalanceComparison));
   assert.ok(Object.isFrozen(proof.nativeBalanceDeltas));
   assert.ok(proof.nativeBalanceDeltas.every(Object.isFrozen));
+  assert.deepEqual(proof.nativeCostReconciliationBlockers, [
+    "base-fee-rate-not-independently-verified",
+    "native-transfer-flow-coverage-incomplete",
+    "native-account-creation-rent-not-verified",
+    "associated-token-account-rent-not-verified",
+    "token2022-withheld-fee-lifecycle-not-verified",
+    "semantic-cpi-and-route-value-flow-not-verified",
+    "tip-and-other-native-outflows-not-fully-classified"
+  ]);
+  assert.ok(Object.isFrozen(proof.nativeCostReconciliationBlockers));
   assert.equal(proof.nativeCostReconciliationComplete, false);
   assert.equal(proof.allInCostsVerified, false);
   for (const field of ["priorityFeeLamports", "rentLamports", "tipLamports", "totalLamports"]) {
