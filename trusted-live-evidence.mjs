@@ -4309,6 +4309,111 @@ export async function verifyFinalizedJupiterSettlement({
 }
 
 
+/**
+ * Fetches a bounded latest-finalized snapshot of token accounts and decodes
+ * only the base SPL account layout. This is not historical transaction-slot
+ * state, and no owner/authority or CPI permission is verified.
+ */
+export async function inspectLatestFinalizedTokenAccountSnapshots(accountPubkeys, fetchImpl = fetch) {
+  if (!Array.isArray(accountPubkeys) || accountPubkeys.length < 1 ||
+      accountPubkeys.length > 64 ||
+      accountPubkeys.some(key => !isCanonicalPublicKey(key)) ||
+      new Set(accountPubkeys).size !== accountPubkeys.length) {
+    throw new Error("Token account snapshot keys must be 1-64 unique canonical public keys");
+  }
+  const result = await rpc(fetchImpl, "getMultipleAccounts", [
+    accountPubkeys, { commitment: "finalized", encoding: "base64" }
+  ]);
+  const contextSlot = result?.context?.slot;
+  const values = result?.value;
+  if (!Number.isSafeInteger(contextSlot) || contextSlot < 1 ||
+      !Array.isArray(values) || values.length !== accountPubkeys.length) {
+    throw new Error("Token account snapshot RPC context or account count is invalid");
+  }
+  const rows = values.map((account, index) => {
+    const base = {
+      pubkey: accountPubkeys[index],
+      contextSlot,
+      stateScope: "latest-finalized-account-observation-not-transaction-slot-history",
+      accountOwnerVerified: false,
+      authorityVerified: false,
+      historicalAtTransactionSlotVerified: false
+    };
+    if (account === null) {
+      return Object.freeze({ ...base, status: "account-unavailable" });
+    }
+    if (!account || typeof account !== "object" || Array.isArray(account) ||
+        !EXPECTED_TOKEN_PROGRAMS.has(account.owner) || account.executable !== false ||
+        !Number.isSafeInteger(account.lamports) || account.lamports < 0 ||
+        !Array.isArray(account.data) || account.data.length !== 2 ||
+        typeof account.data[0] !== "string" || account.data[1] !== "base64") {
+      return Object.freeze({ ...base, status: "malformed-or-unsupported-account-envelope" });
+    }
+    const encoded = account.data[0];
+    if (encoded.length > 4 * Math.ceil(165 / 3) + 4096) {
+      return Object.freeze({ ...base, status: "account-data-exceeds-bounded-size" });
+    }
+    let decoded;
+    try {
+      decoded = atob(encoded);
+    } catch {
+      return Object.freeze({ ...base, status: "account-data-base64-invalid" });
+    }
+    if (btoa(decoded) !== encoded) {
+      return Object.freeze({ ...base, status: "account-data-base64-noncanonical" });
+    }
+    const bytes = Uint8Array.from(decoded, character => character.charCodeAt(0));
+    // Token-2022 TLV/account-type and extension semantics are intentionally
+    // not interpreted here. Extended accounts are observation-only blockers.
+    if (bytes.length !== 165) {
+      return Object.freeze({ ...base, status: "unsupported-token-account-layout" });
+    }
+    const readOption = offset => {
+      const option = (bytes[offset] | (bytes[offset + 1] << 8) |
+        (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+      if (option > 1) throw new Error("invalid COption");
+      return option === 0 ? null : encodeBase58(bytes.slice(offset + 4, offset + 36));
+    };
+    const state = bytes[108];
+    if (state !== 0 && state !== 1 && state !== 2) {
+      return Object.freeze({ ...base, status: "invalid-token-account-state" });
+    }
+    try {
+      const mint = encodeBase58(bytes.slice(0, 32));
+      const tokenAuthority = encodeBase58(bytes.slice(32, 64));
+      const delegate = readOption(72);
+      const closeAuthority = readOption(129);
+      const amount = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        .getBigUint64(64, true).toString();
+      return Object.freeze({
+        ...base,
+        status: "base-layout-observed",
+        tokenProgramId: account.owner,
+        mint,
+        tokenAuthority,
+        amountRaw: amount,
+        delegate,
+        closeAuthority,
+        accountState: state === 0 ? "uninitialized" : state === 1 ? "initialized" : "frozen",
+        // Parsed fields remain observations of latest finalized state only.
+        roleVerified: false
+      });
+    } catch {
+      return Object.freeze({ ...base, status: "invalid-token-account-layout" });
+    }
+  });
+  return Object.freeze({
+    schema: "solana-token-account-snapshot-observation/v1",
+    contextSlot,
+    stateScope: "latest-finalized-account-observation-not-transaction-slot-history",
+    verified: false,
+    accountOwnerVerified: false,
+    authorityVerified: false,
+    historicalAtTransactionSlotVerified: false,
+    rows: Object.freeze(rows)
+  });
+}
+
 function parseMintAccount(account) {
   const contextSlot = account?.context?.slot;
   if (!Number.isSafeInteger(contextSlot) || contextSlot < 1) {
