@@ -2667,6 +2667,20 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     ["-10005000", "0", "10", "-6"]);
   assert.equal(observedNativeDeltas.nativeCostReconciliationComplete, false,
     "raw balance deltas must not be misrepresented as classified costs");
+  nativeBalanceOverride = {
+    pre: [100_000_000, 0, 5, 9],
+    post: [100_005_000, 0, 5, 9]
+  };
+  const incomingLamportsProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(incomingLamportsProof.feePayerNativeBalanceDeltaLamports, "5000",
+    "positive fee-payer movement must remain signed when incoming SOL offsets the transaction fee");
+  assert.equal(incomingLamportsProof.feePayerDeltaExcludingTransactionFeeLamports, "10000",
+    "excluding the fee is arithmetic only and does not classify the incoming SOL as a refund");
+  assert.equal(incomingLamportsProof.nativeCostReconciliationComplete, false);
+  assert.equal(incomingLamportsProof.allInCostsVerified, false);
   nativeBalanceOverride = undefined;
   innerStackHeights = [2, 4];
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
