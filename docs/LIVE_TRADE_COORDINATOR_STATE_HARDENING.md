@@ -41,3 +41,10 @@ The live-trade coordinator test file contains 60 cases. New cases cover prototyp
 The coordinator remains isolated. No Worker route, Durable Object binding, Cloudflare resource, secret, or production setting was changed. No Mainnet trading, signing, or transaction submission was enabled.
 
 Tests have been added but have not been executed against the current exact branch head. Do not treat them as passing until an approved local run or exact-head CI confirms them.
+
+
+## Competing settlement confirmation regression — 2026-12-02
+
+Added a deterministic concurrency regression in which two requests attempt to confirm the same pending reservation using different transaction signatures while both independent proof verifications are in flight. The expected outcome is exactly one successful commit and one conflict; the stored reservation must retain only the winning signature and remain a single open position. This complements the existing concurrent-identical-confirmation replay test and sequential changed-signature rejection test.
+
+The regression is added but has not been executed. Exact-head CI is still required; the coordinator remains isolated from Worker routes, and this test does not enable signing, submission, or Mainnet trading.
