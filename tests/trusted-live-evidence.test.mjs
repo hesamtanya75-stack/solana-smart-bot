@@ -413,15 +413,15 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
   }], 0);
   assert.deepEqual(observed, [
-    { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
-    { scope: "outer", outerInstructionIndex: 3, programId, instruction: "RequestHeapFrame", heapFrameBytes: 65_536, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
+    { scope: "outer", outerInstructionIndex: 3, programId, instruction: "RequestHeapFrame", heapFrameBytes: 65_536, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
     {
       scope: "cpi", outerInstructionIndex: 0, invocationIndex: 5,
       parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
       programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0",
-      duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: false
+      configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: false
     }
   ]);
   assert.equal(observed.slice(0, 4).every(row => row.effectiveTransactionConfigCandidate), true);
@@ -468,6 +468,24 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   }], []);
   assert.equal(unknownVersion[0].effectiveTransactionConfigCandidate, false,
     "unknown transaction versions must not infer Compute Budget instruction effect");
+  const invalidHeap = collectObservedComputeBudgetEvidence([{
+    outerInstructionIndex: 0, programId, decoded: {
+      decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame",
+      heapFrameBytes: 32 * 1024 + 1
+    }
+  }], [], 0);
+  assert.equal(invalidHeap[0].configurationValueValid, false);
+  assert.equal(invalidHeap[0].effectiveTransactionConfigCandidate, false,
+    "heap requests must be within runtime bounds and aligned to 1024 bytes");
+  const zeroLoadedAccountsLimit = collectObservedComputeBudgetEvidence([{
+    outerInstructionIndex: 0, programId, decoded: {
+      decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit",
+      loadedAccountsDataSizeLimit: 0
+    }
+  }], [], 0);
+  assert.equal(zeroLoadedAccountsLimit[0].configurationValueValid, false);
+  assert.equal(zeroLoadedAccountsLimit[0].effectiveTransactionConfigCandidate, false,
+    "a zero loaded-accounts data limit is rejected by the runtime");
   assert.ok(Object.isFrozen(observed));
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedComputeBudgetEvidence(null, []), /must be arrays/);
