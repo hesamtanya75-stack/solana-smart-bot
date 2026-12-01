@@ -188,3 +188,30 @@ test("rejects malformed optional trust-anchor identifiers", () => {
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "invalid-manifest-or-trust-envelope");
 });
+
+function reverseRecordKeyOrder(value) {
+  if (Array.isArray(value)) return value.map(reverseRecordKeyOrder);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).reverse().map(([key, child]) =>
+      [key, reverseRecordKeyOrder(child)]));
+  }
+  return value;
+}
+
+test("canonical signature verification is independent of JSON object key insertion order", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload = reverseRecordKeyOrder(manifest.payload);
+  const result = authenticateHistoricalTokenAccountCaptureManifest(manifest, trust);
+  assert.equal(result.manifestAuthenticated, true);
+  assert.equal(result.verified, false);
+});
+
+test("rejects a repeated rooted blockhash even when the operator signs the chain", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.rootedChain[1].blockhash = txHash;
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "rooted-slot-parent-chain-discontinuity");
+});
