@@ -3884,14 +3884,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   wrongCheckedDestinationProgram = false;
 
   checkedDestinationDecimalsMismatch = true;
-  const decimalsMismatchProof = await verifyFinalizedJupiterSettlement({
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
-  }, fetchImpl);
-  const decimalsMismatchDestination = decimalsMismatchProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
-  assert.equal(decimalsMismatchDestination.mintMatchesInstruction, true);
-  assert.equal(decimalsMismatchDestination.balanceDeltaRaw, null);
-  assert.equal(decimalsMismatchDestination.balanceDeltaAvailable, false);
+  }, fetchImpl), /inconsistent token balance decimals for a mint/);
   checkedDestinationDecimalsMismatch = false;
 
   checkedTransferFixture = false;
