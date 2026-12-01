@@ -1,6 +1,7 @@
 const MAX_U64 = 18446744073709551615n;
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const PUBKEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const COVERAGE_REQUIREMENTS = Object.freeze([
   "instructionCoverageComplete",
   "accountRolesVerified",
@@ -60,6 +61,7 @@ export function reconcileNativeCosts({
   computeUnitLimit,
   nativeBalanceDeltas,
   movements,
+  principalEvidence,
   coverage
 }) {
   if (!(typeof amountLamports === "string" || Number.isSafeInteger(amountLamports))) {
@@ -118,6 +120,44 @@ export function reconcileNativeCosts({
     throw new Error("Fee payer must be the first finalized transaction account");
   }
 
+  const principalFields = [
+    "evidenceId", "inputMint", "sourceTokenAccountPubkey",
+    "destinationTokenAccountPubkey", "ownerPubkey", "amountLamports",
+    "verified", "semanticVerification"
+  ];
+  if (!principalEvidence || typeof principalEvidence !== "object" ||
+      Array.isArray(principalEvidence) ||
+      (Object.getPrototypeOf(principalEvidence) !== Object.prototype &&
+        Object.getPrototypeOf(principalEvidence) !== null)) {
+    throw new Error("Wrapped-SOL principal evidence is missing or malformed");
+  }
+  const principalDescriptors = Object.getOwnPropertyDescriptors(principalEvidence);
+  const principalKeys = Reflect.ownKeys(principalEvidence);
+  if (principalKeys.length !== principalFields.length ||
+      principalKeys.some(key => typeof key !== "string" || !principalFields.includes(key)) ||
+      principalFields.some(key => !Object.hasOwn(principalDescriptors, key) ||
+        !Object.hasOwn(principalDescriptors[key], "value"))) {
+    throw new Error("Wrapped-SOL principal evidence must contain only own data fields");
+  }
+  const principalProof = Object.fromEntries(principalFields.map(key =>
+    [key, principalDescriptors[key].value]
+  ));
+  const principalSource = publicKey(
+    principalProof.sourceTokenAccountPubkey, "principal source token account"
+  );
+  const principalDestination = publicKey(
+    principalProof.destinationTokenAccountPubkey, "principal destination token account"
+  );
+  if (typeof principalProof.evidenceId !== "string" || principalProof.evidenceId.length === 0 ||
+      principalProof.inputMint !== WRAPPED_SOL_MINT ||
+      principalSource === principalDestination ||
+      principalProof.ownerPubkey !== payer ||
+      !balances.has(principalSource) || !balances.has(principalDestination) ||
+      unsigned(principalProof.amountLamports, "principal evidence amount", { allowZero: false }) !== principal ||
+      principalProof.verified !== true || principalProof.semanticVerification !== true) {
+    throw new Error("Wrapped-SOL principal evidence does not bind the reserved input to verified token accounts");
+  }
+
   const expected = new Map([...balances.keys()].map(key => [key, 0n]));
   expected.set(payer, -transactionFee);
   const evidenceIds = new Set();
@@ -125,7 +165,7 @@ export function reconcileNativeCosts({
   const rentRefunds = new Map();
   let principalFlows = 0;
   let principalFlowLamports = 0n;
-  let principalSource = null;
+  let principalMovement = null;
   let tipLamports = 0n;
   let rentDeposited = 0n;
   let rentRefunded = 0n;
@@ -154,7 +194,7 @@ export function reconcileNativeCosts({
     if (movement.kind === "swap-principal") {
       principalFlows++;
       principalFlowLamports += amount;
-      principalSource = source;
+      principalMovement = { source, destination, amount };
     } else if (movement.kind === "rent-deposit" || movement.kind === "rent-refund") {
       if (typeof movement.rentId !== "string" || movement.rentId.length === 0) {
         throw new Error("Rent movement is missing its stable rentId");
@@ -181,8 +221,11 @@ export function reconcileNativeCosts({
     // are deliberately not netted against transaction costs.
   }
 
-  if (principalFlows !== 1 || principalFlowLamports !== principal || principalSource !== payer) {
-    throw new Error("Wrapped-SOL swap principal must reconcile exactly once to the reserved input amount");
+  if (principalFlows !== 1 || principalFlowLamports !== principal ||
+      !principalMovement || principalMovement.source !== principalSource ||
+      principalMovement.destination !== principalDestination ||
+      principalMovement.amount !== principal) {
+    throw new Error("Wrapped-SOL swap principal must reconcile exactly once to the verified token-account flow");
   }
   for (const [rentId, refund] of rentRefunds) {
     const deposit = rentDeposits.get(rentId);
