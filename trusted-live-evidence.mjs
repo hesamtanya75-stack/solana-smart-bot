@@ -3855,6 +3855,9 @@ export async function verifyFinalizedJupiterSettlement({
       status.err !== null || status.confirmationStatus !== "finalized") {
     throw new Error("Swap signature is not successfully finalized");
   }
+  if (!Number.isSafeInteger(status.slot) || status.slot < 1) {
+    throw new Error("Finalized signature status slot is missing or malformed");
+  }
 
   const transaction = await rpc(fetchImpl, "getTransaction", [
     signature, {
@@ -3863,9 +3866,8 @@ export async function verifyFinalizedJupiterSettlement({
       maxSupportedTransactionVersion: 1
     }
   ]);
-  if (!Number.isSafeInteger(status.slot) || status.slot < 1 ||
-      status.slot !== transaction?.slot) {
-    throw new Error("Finalized signature status slot is missing or does not match the fetched transaction slot");
+  if (status.slot !== transaction?.slot) {
+    throw new Error("Finalized signature status slot does not match the fetched transaction slot");
   }
   const meta = transaction?.meta;
   const message = transaction?.transaction?.message;
@@ -3897,6 +3899,10 @@ export async function verifyFinalizedJupiterSettlement({
     }
   }
   const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
+  const ownerIndex = keyStrings.indexOf(expectedOwner);
+  // Check the fee-payer binding before interpreting signer roles. A transaction
+  // with another fee payer is never eligible to settle this bot's reservation.
+  if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
   const messageSignerEvidence = inspectFinalizedMessageSigners(
     message, keyStrings.slice(0, message.accountKeys.length), signatures, expectedOwner
   );
@@ -3915,10 +3921,6 @@ export async function verifyFinalizedJupiterSettlement({
     Number.isSafeInteger(balance) && balance >= 0)) {
     throw new Error("Finalized transaction contains an invalid or unsafe native lamport balance");
   }
-  const ownerIndex = keyStrings.indexOf(expectedOwner);
-  // Solana's first required signer is the fee payer. Require the pinned bot
-  // wallet in that position so a third-party transaction cannot settle an order.
-  if (ownerIndex !== 0) throw new Error("Expected bot wallet is not the finalized transaction fee payer");
   if (BigInt(meta.fee) > BigInt(meta.preBalances[ownerIndex])) {
     throw new Error("Finalized transaction fee exceeds the fee payer's pre-transaction native balance");
   }
