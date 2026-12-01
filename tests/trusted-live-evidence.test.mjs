@@ -207,6 +207,16 @@ test("Stake Program Merge observes compact and legacy source-drain layouts", () 
   assert.equal(compactObservation.sourcePubkey, sourceStake);
   assert.equal(compactObservation.destinationPubkey, destination);
   assert.equal(compactObservation.lamports, null);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 2, programId,
+    accountPubkeys: [destination, sourceStake, authority],
+    decoded: { ...compact, amountEncoding: "caller-supplied-amount" }
+  }], []), /malformed or bound/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 2, programId,
+    accountPubkeys: [destination, destination, authority],
+    decoded: compact
+  }], []), /malformed or bound/);
 
   const legacy = decodeStakeMergeInstructionData(encoded, 5);
   const legacyObservation = collectObservedNativeTransferEvidence([{
