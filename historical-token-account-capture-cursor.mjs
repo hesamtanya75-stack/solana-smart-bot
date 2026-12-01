@@ -353,6 +353,41 @@ export class HistoricalCaptureManifestCursor {
     try {
       // Initialization is an explicit, separate operation; commits never create cursor state.
       const snapshot = await this.readCursor(anchors);
+
+      // Recover a lost successful response without advancing storage again.
+      // Authenticate the signed manifest against its own predecessor digest,
+      // then require its exact end sequence and content digest to match cursor.
+      const replayPayload = body.manifest?.payload;
+      if (replayPayload && Number.isSafeInteger(replayPayload.sequenceStart) &&
+          typeof replayPayload.previousManifestSha256 === "string") {
+        const replay = authenticateHistoricalTokenAccountCaptureManifest(body.manifest, {
+          pinnedOperatorPublicKey: anchors.pinnedOperatorPublicKey,
+          expectedStreamId: anchors.expectedStreamId,
+          expectedNextSequence: replayPayload.sequenceStart,
+          expectedPreviousManifestSha256: replayPayload.previousManifestSha256,
+          rootAnchor: {
+            slot: anchors.rootAnchor.slot,
+            blockhash: anchors.rootAnchor.blockhash
+          }
+        });
+        if (replay.manifestAuthenticated === true &&
+            replay.rootedSlotContinuityVerified === true &&
+            replay.verified === false &&
+            replay.sequenceEnd + 1 === snapshot.nextSequence &&
+            replay.manifestSha256 === snapshot.previousManifestSha256) {
+          return json({
+            ok: true,
+            committed: true,
+            duplicate: true,
+            manifestAuthenticated: true,
+            rootedSlotContinuityVerified: true,
+            verified: false,
+            manifestSha256: replay.manifestSha256,
+            cursor: cursorView(snapshot)
+          });
+        }
+      }
+
       if (snapshot.revision >= Number.MAX_SAFE_INTEGER - 1 ||
           snapshot.nextSequence >= Number.MAX_SAFE_INTEGER - 1) {
         return json({ error: "Cursor sequence or revision space exhausted; no state changed" }, 503);
