@@ -1532,3 +1532,10 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - No signer/writable, historical account, pool ownership, binary identity, or value-flow proof has been fabricated. The approved CPI registry remains empty.
 - Tests were updated but have not been executed in this environment. No CI result is claimed for the resulting commit.
 - PR #109 remains Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
+
+### CPI blocker implementation follow-up — 2026-12-01
+
+- Follow-up source review caught and corrected the initial diagnostic wiring so the unclassified-program blocker checks use the same locally computed, sorted program-ID inventories that are returned in the trace. The returned arrays remain frozen.
+- The test changes assert the standard trust-boundary blockers and the additional unclassified-program/Jupiter-child blockers. They also assert the blocker array is immutable and that semantic verification remains false.
+- Source and test files were re-fetched from the branch after the correction. This is a static consistency check only; no Node test execution or CI pass is claimed.
+- Current implementation remains observation-only. It does not approve any DEX identity or authorize a trade.
