@@ -269,6 +269,48 @@ test("Worker logout revokes the bearer session immediately", async () => {
   assert.equal(afterLogout.status, 401);
 });
 
+test("concurrent logout invalidates a request paused after its initial session read", async () => {
+  const { env, guard } = makeEnvironment();
+  const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+
+  let signalAuthEntered;
+  let releaseAuth;
+  const authEntered = new Promise(resolve => { signalAuthEntered = resolve; });
+  const authRelease = new Promise(resolve => { releaseAuth = resolve; });
+  let pausedFirstCall = false;
+  env.AUTH_GUARD = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (input, init) => {
+        if (!pausedFirstCall) {
+          pausedFirstCall = true;
+          signalAuthEntered();
+          await authRelease;
+        }
+        return guard.fetch(new Request(input, init));
+      }
+    })
+  };
+
+  // This request reads the session, then pauses during its AuthGuard round-trip.
+  const inFlight = get("/api/profile", env, token);
+  await authEntered;
+
+  // A second request logs out successfully while the first request is paused.
+  const logout = await post("/api/logout", {}, env, {
+    Authorization: "Bearer " + token
+  });
+  assert.equal(logout.status, 200);
+  assert.equal(await env.BOT_STATE.get("session:" + token, "json"), null);
+
+  // The first request must re-read KV and reject the now-revoked session.
+  releaseAuth();
+  const staleRequest = await inFlight;
+  assert.equal(staleRequest.status, 401);
+});
+
 test("Worker rejects expired bearer sessions", async () => {
   const { env } = makeEnvironment();
   const token = "123e4567-e89b-42d3-a456-426614174000";
