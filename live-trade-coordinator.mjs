@@ -6,6 +6,7 @@ const MAX_OPEN_POSITIONS = 10;
 // Preserve idempotency history without allowing unbounded Durable Object state growth.
 const MAX_RESERVATIONS = 1000;
 const MAX_KILL_SWITCH_AUDIT_EVENTS = 1000;
+const MAX_COORDINATOR_TOKEN_LENGTH = 256;
 const MAX_QUOTE_AGE_MS = 30_000;
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -106,6 +107,11 @@ function isValidKillSwitchAudit(value) {
     const event = descriptor?.value;
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
         !isPlainDataRecord(event) ||
+        Reflect.ownKeys(event).length !== 4 ||
+        !Object.hasOwn(event, "timestamp") ||
+        !Object.hasOwn(event, "action") ||
+        !Object.hasOwn(event, "previousKillSwitch") ||
+        !Object.hasOwn(event, "killSwitch") ||
         typeof event.timestamp !== "string" ||
         !Number.isFinite(Date.parse(event.timestamp)) ||
         !["activated", "deactivated"].includes(event.action) ||
@@ -281,7 +287,9 @@ export class LiveTradeCoordinator {
     const expected = String(this.env?.COORDINATOR_OPERATOR_TOKEN || "");
     const supplied = request.headers.get("X-Operator-Token") || "";
     const internal = String(this.env?.COORDINATOR_INTERNAL_TOKEN || "");
-    return expected.length >= 32 && expected !== internal && constantTimeEqual(supplied, expected);
+    return expected.length >= 32 && expected.length <= MAX_COORDINATOR_TOKEN_LENGTH &&
+      supplied.length >= 32 && supplied.length <= MAX_COORDINATOR_TOKEN_LENGTH &&
+      expected !== internal && constantTimeEqual(supplied, expected);
   }
 
   async withState(operation) {
@@ -306,7 +314,9 @@ export class LiveTradeCoordinator {
     const authorization = request.headers.get("Authorization") || "";
     const match = /^Bearer ([^\s]+)$/i.exec(authorization);
     const suppliedToken = match ? match[1] : "";
-    if (expectedToken.length < 32 || !constantTimeEqual(suppliedToken, expectedToken)) {
+    if (expectedToken.length < 32 || expectedToken.length > MAX_COORDINATOR_TOKEN_LENGTH ||
+        suppliedToken.length < 32 || suppliedToken.length > MAX_COORDINATOR_TOKEN_LENGTH ||
+        !constantTimeEqual(suppliedToken, expectedToken)) {
       return json({ error: "Unauthorized coordinator request" }, 401);
     }
     const url = new URL(request.url);
@@ -319,7 +329,11 @@ export class LiveTradeCoordinator {
     }
     if (request.method === "GET" && url.pathname === "/audit") {
       if (!this.authorizeOperator(request)) return json({ error: "Unauthorized operator request" }, 401);
-      return json(await this.killSwitchAudit());
+      try {
+        return json(await this.killSwitchAudit());
+      } catch {
+        return json({ error: "Coordinator audit is invalid; operator review required" }, 409);
+      }
     }
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -676,7 +690,13 @@ export class LiveTradeCoordinator {
       if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
         throw new Error("Coordinator kill-switch audit is invalid; operator review required");
       }
-      return { events: state.killSwitchAudit };
+      // Return an explicit allowlist projection; never serialize arbitrary persisted fields.
+      return { events: state.killSwitchAudit.map(event => ({
+        timestamp: event.timestamp,
+        action: event.action,
+        previousKillSwitch: event.previousKillSwitch,
+        killSwitch: event.killSwitch
+      })) };
     });
   }
 
