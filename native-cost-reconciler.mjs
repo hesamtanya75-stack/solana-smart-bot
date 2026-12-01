@@ -17,6 +17,54 @@ const COVERAGE_REQUIREMENTS = Object.freeze([
   "noUnknownInstructions"
 ]);
 
+function snapshotDenseArray(value, maxLength, minLength, name) {
+  if (!Array.isArray(value)) throw new Error(name + " must be an array");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  const lengthDescriptor = descriptors.length;
+  const length = lengthDescriptor && Object.hasOwn(lengthDescriptor, "value")
+    ? lengthDescriptor.value : -1;
+  if (!Number.isInteger(length) || length < minLength || length > maxLength ||
+      keys.length !== length + 1) {
+    throw new Error(name + " is sparse, decorated, or outside its supported bounds");
+  }
+  const result = [];
+  for (let index = 0; index < length; index++) {
+    const descriptor = descriptors[String(index)];
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error(name + " contains a sparse or accessor-backed entry");
+    }
+    result.push(descriptor.value);
+  }
+  return result;
+}
+
+function snapshotPlainRecord(value, requiredKeys, optionalKeys, name) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(name + " must be a plain data record");
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error(name + " must be a plain data record");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  const allowed = new Set([...requiredKeys, ...optionalKeys]);
+  if (keys.some(key => typeof key !== "string" || !allowed.has(key)) ||
+      requiredKeys.some(key => !Object.hasOwn(descriptors, key))) {
+    throw new Error(name + " has missing or unexpected fields");
+  }
+  const snapshot = Object.create(null);
+  for (const key of keys) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error(name + " must contain only enumerable own data fields");
+    }
+    snapshot[key] = descriptor.value;
+  }
+  return snapshot;
+}
+
 function unsigned(value, name, { allowZero = true, max = MAX_U64 } = {}) {
   if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(value) || value.length > 20) {
     throw new Error(name + " must be a canonical unsigned decimal string");
@@ -84,14 +132,18 @@ export function reconcileNativeCosts({
   if (calculatedPriority !== priorityFee || baseFee + priorityFee !== transactionFee) {
     throw new Error("Finalized fee breakdown does not reconcile to the transaction fee");
   }
-  if (!Array.isArray(nativeBalanceDeltas) || nativeBalanceDeltas.length === 0 || nativeBalanceDeltas.length > 256 ||
-      !Array.isArray(movements) || movements.length > 2048) {
-    throw new Error("Native balance or movement inventory is missing or unbounded");
-  }
+  const balanceRows = snapshotDenseArray(nativeBalanceDeltas, 256, 1, "Native balance inventory");
+  const movementRows = snapshotDenseArray(movements, 2048, 0, "Native movement inventory");
 
   const balances = new Map();
   const indexes = new Set();
-  for (const row of nativeBalanceDeltas) {
+  for (const rawRow of balanceRows) {
+    const row = snapshotPlainRecord(
+      rawRow,
+      ["accountIndex", "pubkey", "deltaLamports"],
+      ["preBalanceLamports", "postBalanceLamports"],
+      "Native balance row"
+    );
     if (!row || typeof row !== "object" ||
         !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
         indexes.has(row.accountIndex)) {
@@ -179,7 +231,13 @@ export function reconcileNativeCosts({
     "swap-principal", "internal-transfer", "rent-deposit", "rent-refund",
     "tip", "other-outflow", "unrelated-inflow"
   ]);
-  for (const movement of movements) {
+  for (const rawMovement of movementRows) {
+    const movement = snapshotPlainRecord(
+      rawMovement,
+      ["evidenceId", "kind", "sourcePubkey", "destinationPubkey", "amountLamports", "verified"],
+      ["rentId"],
+      "Native movement row"
+    );
     if (!movement || typeof movement !== "object" || !kinds.has(movement.kind) ||
         movement.verified !== true || typeof movement.evidenceId !== "string" ||
         movement.evidenceId.length === 0 || evidenceIds.has(movement.evidenceId)) {
