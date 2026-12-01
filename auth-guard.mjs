@@ -30,9 +30,13 @@ function validScope(scope) {
 }
 
 function pruneExpiredFailures(state, now) {
-  if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
-      state.failureStateInvalidUntil <= now) {
-    delete state.failureStateInvalidUntil;
+  if (Object.prototype.hasOwnProperty.call(state, "failureStateInvalidUntil")) {
+    if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
+        state.failureStateInvalidUntil <= now) {
+      delete state.failureStateInvalidUntil;
+    } else if (!Number.isSafeInteger(state.failureStateInvalidUntil)) {
+      state.failureStateInvalidUntil = now + 900000;
+    }
   }
   if (!state.failures || typeof state.failures !== "object" || Array.isArray(state.failures)) {
     state.failures = {};
