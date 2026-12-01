@@ -36,6 +36,15 @@ test("native transfer comparison binds instruction flows to finalized account de
     ...deltas, { accountIndex: 2, pubkey: BOT_WALLET, deltaLamports: "0" }
   ]), /duplicate accounts/);
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
+    { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "0" },
+    { accountIndex: 0, pubkey: destination, deltaLamports: "0" }
+  ]), /malformed or contains duplicate accounts/,
+  "distinct pubkeys cannot claim the same transaction account index");
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
+    { accountIndex: 256, pubkey: BOT_WALLET, deltaLamports: "0" }
+  ]), /malformed or contains duplicate accounts/,
+  "transaction account indexes are bounded to the u8 index space");
+  assert.throws(() => compareObservedNativeTransfersToBalanceDeltas([], [
     { accountIndex: 0, pubkey: BOT_WALLET, deltaLamports: "-0" }
   ]), /malformed or contains duplicate accounts/);
   assert.throws(() => compareObservedNativeTransfersToBalanceDeltas(null, deltas), /must be arrays/);
