@@ -655,3 +655,37 @@ test("negative persisted authentication failure reset timestamps are treated as 
   const bucket = storage.values.get("auth_guard_state").failures["scope:login:negative-reset"];
   assert.deepEqual(bucket, { count: 5, resetAt: now + 900000 });
 });
+
+test("AuthGuard rejects malformed persisted MFA profile flags and secrets", async () => {
+  const { guard, storage } = makeGuard();
+  const base = {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  };
+  const malformedStates = [
+    { ...base, totpEnabled: "false" },
+    { ...base, totpEnabled: 0 },
+    { ...base, totpEnabled: true, totpSecret: null },
+    { ...base, totpEnabled: true, totpSecret: "not-base32-secret" },
+    { ...base, pendingTotpSecret: "not-base32-secret" },
+    { ...base, pendingTotpAt: -1 },
+    { ...base, backupHash: "not-a-hash" },
+    { ...base, initialized: "true" }
+  ];
+
+  for (const malformed of malformedStates) {
+    storage.values.set("auth_guard_state", malformed);
+    await assert.rejects(
+      guard.getProfile(),
+      /Invalid authentication MFA profile state/
+    );
+  }
+});
