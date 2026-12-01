@@ -3891,6 +3891,17 @@ export async function verifyFinalizedJupiterSettlement({
       cpiTrace.nativeAccountCreationObservations,
       nativeBalanceDeltas
     );
+  // Publish explicit blockers instead of allowing observed fee arithmetic or
+  // partial balance comparisons to be mistaken for complete all-in costs.
+  const nativeCostReconciliationBlockers = Object.freeze([
+    "base-fee-rate-not-independently-verified",
+    "native-transfer-flow-coverage-incomplete",
+    "native-account-creation-rent-not-verified",
+    "associated-token-account-rent-not-verified",
+    "token2022-withheld-fee-lifecycle-not-verified",
+    "semantic-cpi-and-route-value-flow-not-verified",
+    "tip-and-other-native-outflows-not-fully-classified"
+  ]);
 
   return Object.freeze({
     verified: true,
@@ -3951,6 +3962,7 @@ export async function verifyFinalizedJupiterSettlement({
       "close-account-destination-native-balance-movement-observation-only-not-rent-refund-proof",
     nativeTransferBalanceComparisonScope: "recognized-system-vote-and-stake-native-movements-versus-finalized-account-delta-residuals-only",
     nativeTransferBalanceComparisonComplete: false,
+    nativeCostReconciliationBlockers,
     nativeCostReconciliationComplete: false,
     allInCostsVerified: false,
     cpiTrace,
