@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -713,6 +713,81 @@ test("Token-2022 TransferCheckedWithFee decoder preserves raw token fee without 
   assert.equal(decodeToken2022TransferCheckedWithFeeInstructionData(encodeBase58(Buffer.from([26, 2, ...data.subarray(2)])), 4), null);
   assert.throws(() => decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 257), /account count is invalid/);
   assert.equal(Object.isFrozen(decodeToken2022TransferCheckedWithFeeInstructionData(encoded, 4)), true);
+});
+
+test("Token-2022 TransferCheckedWithFee collection records declared fee without clearance claims", () => {
+  const token2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const source = publicKey(203);
+  const mint = publicKey(204);
+  const destination = publicKey(205);
+  const authority = publicKey(206);
+  const multisig = publicKey(207);
+  const parent = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  const bytes = Buffer.alloc(19);
+  bytes[0] = 26;
+  bytes[1] = 1;
+  bytes.writeBigUInt64LE(3_500_000n, 2);
+  bytes[10] = 6;
+  bytes.writeBigUInt64LE(7_500n, 11);
+  const decoded = decodeToken2022TransferCheckedWithFeeInstructionData(encodeBase58(bytes), 5);
+  const rows = collectObservedToken2022TransferFeeEvidence([{
+    outerInstructionIndex: 14, programId: token2022,
+    accountPubkeys: [source, mint, destination, authority, multisig],
+    decoded
+  }], [{
+    index: 6, outerInstructionIndex: 15, parentProgramId: parent,
+    programId: token2022, accountPubkeys: [source, mint, destination, authority],
+    decoded: { ...decoded, accountLayout: {
+      observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true
+    } }
+  }]);
+  assert.equal(rows[0].sourceTokenAccountPubkey, source);
+  assert.equal(rows[0].mintPubkey, mint);
+  assert.equal(rows[0].destinationTokenAccountPubkey, destination);
+  assert.equal(rows[0].authorityPubkey, authority);
+  assert.equal(rows[0].amountRaw, "3500000");
+  assert.equal(rows[0].declaredTransferFeeRaw, "7500");
+  assert.equal(rows[0].decimals, 6);
+  assert.equal(rows[1].scope, "cpi");
+  assert.equal(rows[1].invocationIndex, 6);
+  assert.ok(rows.every(row =>
+    row.tokenAccountRolesVerified === false &&
+    row.authorityVerified === false &&
+    row.transferFeeChargedVerified === false &&
+    row.withheldFeeCreditedVerified === false &&
+    row.withheldTransferFeeClearanceVerified === false &&
+    row.nativeLamportCost === null &&
+    row.semanticVerification === false
+  ));
+  assert.ok(Object.isFrozen(rows));
+  assert.ok(rows.every(Object.isFrozen));
+  const incomplete = collectObservedToken2022TransferFeeEvidence([{
+    outerInstructionIndex: 16, programId: token2022,
+    accountPubkeys: [source, mint, destination],
+    decoded: { ...decoded, accountLayout: {
+      observedAccountCount: 3, minimumAccountCount: 4, minimumSatisfied: false
+    } }
+  }], []);
+  assert.equal(incomplete[0].sourceTokenAccountPubkey, null);
+  assert.equal(incomplete[0].mintPubkey, null);
+  assert.equal(incomplete[0].destinationTokenAccountPubkey, null);
+  assert.equal(incomplete[0].declaredTransferFeeRaw, "7500");
+  assert.equal(incomplete[0].withheldTransferFeeClearanceVerified, false);
+  assert.throws(() => collectObservedToken2022TransferFeeEvidence([{
+    outerInstructionIndex: 17, programId: "11111111111111111111111111111111",
+    accountPubkeys: [source, mint, destination, authority], decoded
+  }], []), /unexpected program/);
+  assert.throws(() => collectObservedToken2022TransferFeeEvidence([{
+    outerInstructionIndex: 18, programId: token2022,
+    accountPubkeys: [source, mint, destination, authority, "invalid"], decoded
+  }], []), /malformed or bound/);
+  assert.throws(() => collectObservedToken2022TransferFeeEvidence([{
+    outerInstructionIndex: 19, programId: token2022,
+    accountPubkeys: [source, mint, destination, authority],
+    decoded: { ...decoded, accountLayout: {
+      observedAccountCount: 4, minimumAccountCount: 3, minimumSatisfied: true
+    } }
+  }], []), /malformed or bound/);
 });
 
 test("Associated Token Create and CreateIdempotent observations do not claim rent", () => {
