@@ -140,8 +140,8 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   assert.equal(withoutLockupAuthority.accountLayout.minimumSatisfied, true);
   assert.equal(decodeStakeWithdrawalInstructionData(encoded, 2).accountLayout.minimumSatisfied, false);
   assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 5), /account count is invalid/);
-  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([4, 0, 0, 0])), 5), null);
-  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([5, 0, 0, 0, ...bytes.subarray(4)])), 5), null);
+  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([4, 0, 0, 0])), 3), null);
+  assert.equal(decodeStakeWithdrawalInstructionData(encodeBase58(Buffer.from([5, 0, 0, 0, ...bytes.subarray(4)])), 3), null);
   assert.throws(() => decodeStakeWithdrawalInstructionData(encoded, 7), /account count is invalid/);
 
   const incomplete = collectObservedNativeTransferEvidence([{
@@ -154,7 +154,7 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
   assert.throws(() => collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 4, programId: "11111111111111111111111111111111",
     accountPubkeys: [stakeAccount, destination, withdrawAuthority],
-    decoded: decodeStakeWithdrawalInstructionData(encoded, 5)
+    decoded: decodeStakeWithdrawalInstructionData(encoded, 3)
   }], []), /unexpected program/);
 });
 
