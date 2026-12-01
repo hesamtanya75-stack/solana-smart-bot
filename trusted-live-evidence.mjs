@@ -2325,6 +2325,7 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
         layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== 2 ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
@@ -2381,6 +2382,7 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
         !Array.isArray(item.accountPubkeys) ||
         item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
         layout.minimumAccountCount !== minimum ||
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
