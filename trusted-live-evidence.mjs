@@ -2678,6 +2678,7 @@ export function compareObservedNativeTransfersToBalanceDeltas(observations, nati
     if (!observation || typeof observation !== "object" ||
         !isCanonicalPublicKey(observation.sourcePubkey) ||
         !isCanonicalPublicKey(observation.destinationPubkey) ||
+        observation.sourcePubkey === observation.destinationPubkey ||
         !balances.has(observation.sourcePubkey) ||
         !balances.has(observation.destinationPubkey)) {
       throw new Error("Observed native transfer is incomplete or absent from finalized balance keys");
