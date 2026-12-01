@@ -109,7 +109,9 @@ export function reconcileNativeCosts({
     balances.set(pubkey, { accountIndex: row.accountIndex, delta });
     indexes.add(row.accountIndex);
   }
-  if (!balances.has(payer)) throw new Error("Fee payer is absent from finalized native balances");
+  if (!balances.has(payer) || balances.get(payer).accountIndex !== 0) {
+    throw new Error("Fee payer must be the first finalized transaction account");
+  }
 
   const expected = new Map([...balances.keys()].map(key => [key, 0n]));
   expected.set(payer, -transactionFee);
@@ -118,6 +120,7 @@ export function reconcileNativeCosts({
   const rentRefunds = new Map();
   let principalFlows = 0;
   let principalFlowLamports = 0n;
+  let principalSource = null;
   let tipLamports = 0n;
   let rentDeposited = 0n;
   let rentRefunded = 0n;
@@ -146,6 +149,7 @@ export function reconcileNativeCosts({
     if (movement.kind === "swap-principal") {
       principalFlows++;
       principalFlowLamports += amount;
+      principalSource = source;
     } else if (movement.kind === "rent-deposit" || movement.kind === "rent-refund") {
       if (typeof movement.rentId !== "string" || movement.rentId.length === 0) {
         throw new Error("Rent movement is missing its stable rentId");
@@ -172,7 +176,7 @@ export function reconcileNativeCosts({
     // are deliberately not netted against transaction costs.
   }
 
-  if (principalFlows !== 1 || principalFlowLamports !== principal) {
+  if (principalFlows !== 1 || principalFlowLamports !== principal || principalSource !== payer) {
     throw new Error("Wrapped-SOL swap principal must reconcile exactly once to the reserved input amount");
   }
   for (const [rentId, refund] of rentRefunds) {
