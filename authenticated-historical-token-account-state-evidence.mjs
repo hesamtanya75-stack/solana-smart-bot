@@ -2,7 +2,9 @@ import { authenticateHistoricalTokenAccountCaptureManifest } from "./historical-
 import { validateHistoricalTokenAccountStateEvidence } from "./historical-token-account-state-evidence.mjs";
 
 function hasExactDataKeys(value, expected) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype &&
+       Object.getPrototypeOf(value) !== null)) return false;
   const keys = Reflect.ownKeys(value);
   return keys.length === expected.length &&
     keys.every(key => typeof key === "string" && expected.includes(key)) &&
