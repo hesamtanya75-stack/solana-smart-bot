@@ -203,7 +203,7 @@ test("malformed reservation ledger fails closed before requesting live evidence"
         status: "pending"
       }
     },
-    killSwitchAudit: []
+    killSwitchAudit: [{ timestamp: new Date().toISOString(), action: "deactivated", previousKillSwitch: true, killSwitch: false }]
   });
 
   const result = await post(coordinator, "/reserve", validReservation());
@@ -1481,7 +1481,7 @@ test("rejects accessor-backed reservation ledger records without invoking getter
     get: async () => state,
     put: async () => {}
   });
-  await assert.rejects(() => coordinator.status(), /reservation ledger is invalid/);
+  await assert.rejects(() => coordinator.status(), /reservation ledger contains an invalid record/);
   assert.equal(getterCalled, false);
 });
 
@@ -1507,7 +1507,7 @@ test("empty corrupted audit history cannot be used to disable the kill switch af
   storage.values.set("coordinator_state", {
     killSwitch: false,
     reservations: {},
-    killSwitchAudit: [{ timestamp: new Date().toISOString(), action: "deactivated", previousKillSwitch: true, killSwitch: false }]
+    killSwitchAudit: []
   });
 
   const rejectEmptyHistory = await post(coordinator, "/kill-switch", { enabled: false });
