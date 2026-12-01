@@ -21,7 +21,7 @@ function isCanonicalPublicKey(value) {
 
 function readPlainRecord(value, label, allowedKeys, requiredKeys = allowedKeys) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.getPrototypeOf(value) !== Object.prototype) {
+      (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
     throw new Error(label + " must be a plain object");
   }
   const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -115,7 +115,8 @@ export async function fetchFinalizedPoolVaultAccountSnapshot(input) {
   const request = readPlainRecord(
     input,
     "Finalized pool/vault snapshot input",
-    ["programId", "poolAddress", "vaultAddresses", "rpc"]
+    ["programId", "poolAddress", "vaultAddresses", "rpc"],
+    ["programId", "poolAddress", "vaultAddresses"]
   );
   const { programId, poolAddress, vaultAddresses, rpc } = request;
   if (!isCanonicalPublicKey(programId) || !isCanonicalPublicKey(poolAddress) ||
