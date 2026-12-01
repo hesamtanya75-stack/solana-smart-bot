@@ -3734,7 +3734,7 @@ export async function verifyFinalizedJupiterSettlement({
       ),
     tokenCloseDestinationBalanceComparisonScope:
       "close-account-destination-native-balance-movement-observation-only-not-rent-refund-proof",
-    nativeTransferBalanceComparisonScope: "observed-system-transfers-versus-account-delta-residuals-only",
+    nativeTransferBalanceComparisonScope: "recognized-system-and-stake-native-movements-versus-finalized-account-delta-residuals-only",
     nativeTransferBalanceComparisonComplete: false,
     nativeCostReconciliationComplete: false,
     allInCostsVerified: false,
