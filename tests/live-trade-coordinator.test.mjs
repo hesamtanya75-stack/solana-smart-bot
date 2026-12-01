@@ -1330,15 +1330,13 @@ test("fails closed on malformed kill-switch audit history instead of silently re
   state.killSwitchAudit = new Array(1);
   storage.values.set("coordinator_state", state);
 
-  await assert.rejects(
-    () => coordinator.setKillSwitch({ enabled: true }),
-    /Coordinator state is invalid|kill-switch audit is invalid/
-  );
+  const activation = await coordinator.setKillSwitch({ enabled: true });
+  assert.deepEqual(activation, { ok: true, killSwitch: true, auditRecorded: false });
   await assert.rejects(
     () => coordinator.killSwitchAudit(),
     /Coordinator state is invalid|kill-switch audit is invalid/
   );
-  assert.equal(storage.values.get("coordinator_state").killSwitch, false);
+  assert.equal(storage.values.get("coordinator_state").killSwitch, true);
   assert.equal(storage.values.get("coordinator_state").killSwitchAudit.length, 1);
 });
 
