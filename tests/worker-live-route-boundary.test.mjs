@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../worker.js";
+import { readFile } from "node:fs/promises";
+
+const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+const rpcModuleUrl = new URL("../rpc-response.mjs", import.meta.url).href;
+const isolatedWorkerSource = workerSource.replace('"./rpc-response.mjs"', JSON.stringify(rpcModuleUrl));
+const { default: worker } = await import(
+  "data:text/javascript;base64," + Buffer.from(isolatedWorkerSource).toString("base64")
+);
 
 function makeEnv({ authenticated = false } = {}) {
   const values = new Map([
