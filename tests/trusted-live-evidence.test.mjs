@@ -1,10 +1,35 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+const PRECOMPILE_ED25519 = "Ed25519SigVerify111111111111111111111111111";
+const PRECOMPILE_SECP256K1 = "KeccakSecp256k11111111111111111111111111111";
+const PRECOMPILE_SECP256R1 = "Secp256r1SigVerify1111111111111111111111111";
+
+test("precompile signature fee counter validates fixed-width layouts", () => {
+  const encodeOffsets = (count, width, header = 1) =>
+    encodeBase58(Uint8Array.from([count, ...(header === 2 ? [0] : []),
+      ...new Array(count * width).fill(0)]));
+  assert.equal(countPrecompileSignatureVerifications([
+    { programId: PRECOMPILE_ED25519, dataBase58: encodeOffsets(2, 14, 2) },
+    { programId: PRECOMPILE_SECP256K1, dataBase58: encodeOffsets(3, 11) },
+    { programId: PRECOMPILE_SECP256R1, dataBase58: encodeOffsets(1, 14, 2) }
+  ]), 6);
+  assert.equal(countPrecompileSignatureVerifications([
+    { programId: PRECOMPILE_ED25519, dataBase58: encodeOffsets(1, 14, 2).slice(0, -1) }
+  ]), null);
+  assert.equal(countPrecompileSignatureVerifications([
+    { programId: PRECOMPILE_SECP256R1, dataBase58: encodeOffsets(9, 14, 2) }
+  ]), null);
+  assert.equal(countPrecompileSignatureVerifications([
+    { programId: "11111111111111111111111111111111", dataBase58: "1" }
+  ]), 0);
+  assert.equal(countPrecompileSignatureVerifications(null), null);
+});
+
 const publicKey = byte => encodeBase58(new Uint8Array(32).fill(byte));
 function decodeBase58(value) {
   let number = 0n;
@@ -1838,6 +1863,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
   assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
   assert.equal(versionOneComputeBudgetProof.priorityFeeSource, "v1-message-config");
+  assert.equal(versionOneComputeBudgetProof.baseFeeLamports, "5000");
+  assert.equal(versionOneComputeBudgetProof.precompileSignatureCount, 0);
   assert.equal(versionOneComputeBudgetProof.priorityFeeVerified, true);
   assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
     "precompile signature fees are not fully reconciled");
@@ -2263,6 +2290,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.computeBudgetConfigurationVerified, false);
   assert.equal(proof.priorityFeeLamports, "0");
   assert.equal(proof.priorityFeeSource, "legacy-v0-compute-budget");
+  assert.equal(proof.baseFeeLamports, "5000");
+  assert.equal(proof.precompileSignatureCount, 0);
   assert.equal(proof.priorityFeeVerified, true,
     "no Compute Budget price instruction means the legacy/v0 default priority fee is zero");
   assert.equal(proof.feeBreakdownVerified, false);
