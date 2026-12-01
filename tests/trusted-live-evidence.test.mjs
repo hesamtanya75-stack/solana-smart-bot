@@ -3990,6 +3990,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeCostEvidence.signature, signature);
   assert.equal(proof.nativeCostEvidence.slot, proof.slot);
   assert.equal(proof.nativeCostEvidence.feePayer, BOT_WALLET);
+  assert.ok(Object.isFrozen(proof.nativeCostEvidence.observedTokenTransfers));
+  assert.ok(proof.nativeCostEvidence.observedTokenTransfers.every(row =>
+    Object.isFrozen(row) && row.decoded.semanticVerification === false &&
+    Array.isArray(row.decoded.tokenAccountBalanceEvidence)
+  ));
   assert.equal(proof.nativeCostEvidence.principalEvidence, null);
   assert.equal(proof.nativeCostEvidence.classifiedMovements, null);
   assert.equal(proof.nativeCostEvidence.coverage, null);
