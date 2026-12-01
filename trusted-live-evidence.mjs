@@ -24,6 +24,42 @@ function decodeBase58(value) {
   return Uint8Array.from(bytes);
 }
 
+const ED25519_PRECOMPILE_PROGRAM = "Ed25519SigVerify111111111111111111111111111";
+const SECP256K1_PRECOMPILE_PROGRAM = "KeccakSecp256k11111111111111111111111111111";
+const SECP256R1_PRECOMPILE_PROGRAM = "Secp256r1SigVerify1111111111111111111111111";
+
+/**
+ * Counts signatures charged by Solana's top-level signature-verification
+ * precompiles. A null result means at least one recognized precompile payload
+ * could not be decoded with its canonical fixed-width offset layout.
+ */
+export function countPrecompileSignatureVerifications(outerInstructions) {
+  if (!Array.isArray(outerInstructions)) return null;
+  let total = 0;
+  for (const instruction of outerInstructions) {
+    if (!instruction || typeof instruction !== "object") return null;
+    const programId = instruction.programId;
+    if (![ED25519_PRECOMPILE_PROGRAM, SECP256K1_PRECOMPILE_PROGRAM,
+      SECP256R1_PRECOMPILE_PROGRAM].includes(programId)) continue;
+    if (typeof instruction.dataBase58 !== "string") return null;
+    let data;
+    try { data = decodeBase58(instruction.dataBase58); } catch { return null; }
+    if (data.length === 0 || encodeBase58(data) !== instruction.dataBase58) return null;
+    const count = data[0];
+    if (count < 1) return null;
+    if (programId === ED25519_PRECOMPILE_PROGRAM) {
+      if (data.length !== 2 + count * 14 || data[1] !== 0) return null;
+    } else if (programId === SECP256K1_PRECOMPILE_PROGRAM) {
+      if (data.length !== 1 + count * 11) return null;
+    } else if (programId === SECP256R1_PRECOMPILE_PROGRAM) {
+      if (count > 8 || data.length !== 2 + count * 14 || data[1] !== 0) return null;
+    }
+    total += count;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
+
 function encodeBase58(bytes) {
   let number = 0n;
   for (const byte of bytes) number = number * 256n + BigInt(byte);
@@ -2390,6 +2426,10 @@ export async function verifyFinalizedJupiterSettlement({
   const feePayerNativeDeltaLamports =
     BigInt(meta.postBalances[ownerIndex]) - BigInt(meta.preBalances[ownerIndex]);
   const transactionFeeLamports = BigInt(meta.fee);
+  const precompileSignatureCount =
+    countPrecompileSignatureVerifications(cpiTrace.outerInstructions);
+  const baseFeeLamports = precompileSignatureCount === null ? null
+    : BigInt(signatures.length + precompileSignatureCount) * 5_000n;
   // V1 stores the priority fee as an absolute lamport total in the message
   // config. It is not a micro-lamports/CU price and must never be multiplied
   // by the compute-unit limit or rounded.
@@ -2426,8 +2466,8 @@ export async function verifyFinalizedJupiterSettlement({
       priorityFeeSource = "v1-message-config";
       // The bot is the sole transaction signer. The base fee is at least one
       // signature fee; precompile signature verification may increase it.
-      priorityFeeVerified =
-        transactionFeeLamports >= priorityFee + BigInt(signatures.length) * 5_000n;
+      priorityFeeVerified = baseFeeLamports !== null &&
+        transactionFeeLamports >= priorityFee + baseFeeLamports;
     }
   }
   else if (transaction.version === "legacy" || transaction.version === 0) {
@@ -2475,8 +2515,8 @@ export async function verifyFinalizedJupiterSettlement({
       if (derivedPriorityFee !== null) {
         priorityFeeLamports = derivedPriorityFee.toString();
         priorityFeeSource = "legacy-v0-compute-budget";
-        priorityFeeVerified =
-          transactionFeeLamports >= derivedPriorityFee + BigInt(signatures.length) * 5_000n;
+        priorityFeeVerified = baseFeeLamports !== null &&
+          transactionFeeLamports >= derivedPriorityFee + baseFeeLamports;
       }
     }
   }
@@ -2510,6 +2550,8 @@ export async function verifyFinalizedJupiterSettlement({
     // Message signer metadata does not prove CPI token-authority authorization.
     cpiAuthorityVerified: false,
     transactionFeeLamports: transactionFeeLamports.toString(),
+    baseFeeLamports: baseFeeLamports === null ? null : baseFeeLamports.toString(),
+    precompileSignatureCount,
     computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
     // Consumed units are an execution result, not the requested transaction
     // limit. V1 configuration is read from the finalized message config;
