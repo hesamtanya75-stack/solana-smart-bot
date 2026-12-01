@@ -1561,7 +1561,7 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - Added a bounded read-only helper for 1-64 unique token-account public keys using one finalized `getMultipleAccounts` request with base64 data.
 - For exact 165-byte base SPL layouts, it records the raw mint, token authority, u64 amount, delegate, close authority, and initialized/frozen state. It records the RPC context slot and freezes the returned evidence.
 - The helper is explicitly a latest-finalized snapshot, not historical state at a transaction slot. Every row and the aggregate keep `accountOwnerVerified`, `authorityVerified`, `historicalAtTransactionSlotVerified`, and `verified` false. It is not wired into settlement or native-cost reconciliation.
-- Extended Token-2022 account layouts are rejected as unsupported rather than partially decoding TLV extensions. Missing accounts, malformed encodings, invalid state/options, wrong owners, oversized data, and invalid context fail closed or produce explicit unavailable/unsupported statuses.
+- Extended Token-2022 account layouts are rejected as unsupported rather than partially decoding TLV extensions. COption empty-key encodings, native-reserve options, delegated-amount consistency, account state, malformed encodings, wrong owners, oversized data, and invalid context are checked fail-closed or produce explicit unavailable/unsupported statuses.
 - Regression fixtures cover base-layout decoding, delegate/close-authority extraction, immutable outputs, Token-2022 extension rejection, invalid context, and duplicate input keys. Tests have not yet been executed in this environment.
 
 ### Mint authority snapshot-slot provenance — 2026-12-01
