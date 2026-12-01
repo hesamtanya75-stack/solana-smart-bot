@@ -1431,6 +1431,12 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
 }
 
 
+/**
+ * Sum only RPC uiTokenAmount base units for owner-scoped token balances.
+ * Token-2022 withheld transfer-fee extension amounts are not included here:
+ * never add them to spendable balance or infer them from transfer instruction data.
+ * A mismatch against the reserved settlement amount therefore remains fail-closed.
+ */
 function sumOwnedTokenBalance(rows, mint, owner, accountKeyCount) {
   if (!Array.isArray(rows)) throw new Error("Finalized transaction token balance metadata is unavailable");
   let total = 0n;
@@ -2979,6 +2985,8 @@ export async function verifyFinalizedJupiterSettlement({
     inputAmount,
     outputMint,
     outputAmount,
+    tokenBalanceEvidenceScope: "rpc-ui-token-amount-owner-scoped-base-units-only",
+    token2022WithheldTransferFeesVerified: false,
     owner: expectedOwner,
     messageSignerEvidence,
     // Message signer metadata does not prove CPI token-authority authorization.
