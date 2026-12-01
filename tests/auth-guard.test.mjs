@@ -195,6 +195,29 @@ test("a backup code is consumed atomically when completing an MFA challenge", as
   assert.equal(results.filter(result => result.ok && result.method === "backup").length, 1);
 });
 
+test("MFA failures share one atomic IP limit across distinct challenges", async () => {
+  const { guard } = makeGuard();
+  await guard.initializeFromLegacy({
+    totpEnabled: true,
+    totpSecret: "JBSWY3DPEHPK3PXP"
+  });
+  const ids = Array.from({ length: 8 }, (_, index) =>
+    "323e4567-e89b-12d3-a456-" + String(index).padStart(12, "0")
+  );
+  for (const id of ids) assert.equal(await guard.createMfaChallenge(id, 500000), true);
+
+  const results = await Promise.all(ids.map(challengeId =>
+    guard.completeMfaChallenge({
+      challengeId,
+      now: 500001,
+      failureScope: "totp:shared-ip-limit"
+    })
+  ));
+  assert.equal(results.filter(result => result.reason === "invalid").length, 4);
+  assert.equal(results.filter(result => result.reason === "rate-limited").length, 4);
+  assert.equal(await guard.isRateLimited("totp:shared-ip-limit", 500002), true);
+});
+
 test("MFA challenges expire and failed attempts are rate limited atomically", async () => {
   const { guard } = makeGuard();
   const expiredId = "123e4567-e89b-12d3-a456-426614174010";
