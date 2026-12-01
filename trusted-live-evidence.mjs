@@ -2497,6 +2497,64 @@ export function collectObservedNativeAccountCreationEvidence(outerInstructions, 
 }
 
 /**
+ * Compares observed System CreateAccount funding with the created account's
+ * finalized native balance delta. The residual is observation only: later
+ * instructions may move lamports, and this does not prove rent exemption,
+ * payer authorization, or a complete rent debit/refund classification.
+ */
+export function compareObservedNativeAccountCreationFundingToBalanceDeltas(observations, nativeBalanceDeltas) {
+  if (!Array.isArray(observations) || !Array.isArray(nativeBalanceDeltas)) {
+    throw new Error("Native account creation comparison inputs must be arrays");
+  }
+  const balances = new Map();
+  const indexes = new Set();
+  for (const row of nativeBalanceDeltas) {
+    if (!row || typeof row !== "object" ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        indexes.has(row.accountIndex) || !isCanonicalPublicKey(row.pubkey) ||
+        typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        balances.has(row.pubkey)) {
+      throw new Error("Native account creation balance inventory is malformed or duplicated");
+    }
+    indexes.add(row.accountIndex);
+    balances.set(row.pubkey, row);
+  }
+  if (observations.length > 512) {
+    throw new Error("Native account creation observations exceed the bounded limit");
+  }
+  return Object.freeze(observations.map(observation => {
+    if (!observation || typeof observation !== "object" ||
+        !["outer", "cpi"].includes(observation.scope) ||
+        !Number.isInteger(observation.outerInstructionIndex) ||
+        observation.outerInstructionIndex < 0 || observation.outerInstructionIndex > 255 ||
+        (observation.scope === "cpi" &&
+          (!Number.isInteger(observation.invocationIndex) || observation.invocationIndex < 0 ||
+           !isCanonicalPublicKey(observation.parentProgramId))) ||
+        !isU64DecimalString(observation.lamports, true) ||
+        (observation.newAccountPubkey !== null &&
+          !isCanonicalPublicKey(observation.newAccountPubkey))) {
+      throw new Error("Native account creation observation is malformed");
+    }
+    const balance = observation.newAccountPubkey === null
+      ? null : balances.get(observation.newAccountPubkey) ?? null;
+    const observedDelta = balance ? BigInt(balance.deltaLamports) : null;
+    const funding = BigInt(observation.lamports);
+    return Object.freeze({
+      scope: observation.scope,
+      outerInstructionIndex: observation.outerInstructionIndex,
+      ...(observation.scope === "cpi" ? { invocationIndex: observation.invocationIndex } : {}),
+      newAccountPubkey: observation.newAccountPubkey,
+      observedFundingLamports: observation.lamports,
+      newAccountBalanceDeltaLamports: balance?.deltaLamports ?? null,
+      newAccountBalanceDeltaObserved: balance !== null,
+      fundingResidualLamports: observedDelta === null ? null : (observedDelta - funding).toString(),
+      rentDebitVerified: false,
+      rentExemptionVerified: false
+    });
+  }));
+}
+
+/**
  * Inventory of seeded System Program funding/transfer instructions.
  * It records instruction amounts and observed keys but does not prove authority,
  * ownership, rent treatment, or whether the source is economically the payer.
