@@ -2282,6 +2282,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.ok(proof.cpiTrace.innerInstructions.every(Object.isFrozen));
   assert.equal(proof.cpiTrace.dexProgramIdentityVerified, false);
   assert.equal(proof.cpiTrace.semanticInstructionVerification, false);
+  assert.equal(proof.cpiTrace.token2022ExtensionInstructionCoverageComplete, false);
+  assert.equal(proof.cpiTrace.token2022ExtensionAccountBalancesVerified, false);
+  assert.equal(proof.cpiTrace.confidentialTransferSemanticsVerified, false);
+  assert.equal(proof.cpiTrace.interestBearingUiAmountsVerified, false);
   innerDataOverride = encodeBase58(Uint8Array.from([12, 0x87, 0xd6, 0x12, 0, 0, 0, 0, 0, 6]));
   const decodedTransferProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
