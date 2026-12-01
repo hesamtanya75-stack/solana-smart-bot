@@ -5745,6 +5745,7 @@ function nativeCostFixture(overrides = {}) {
     priorityFeeLamports: "2",
     computeUnitPriceMicroLamports: "1000000",
     computeUnitLimit: 2,
+    transactionAccountCount: nativeBalanceDeltas.length,
     nativeBalanceDeltas,
     movements,
     principalEvidence: {
@@ -5945,6 +5946,17 @@ test("Native Cost Reconciler does not accept inherited or accessor-backed covera
   assert.ok(accessorResult.blockers.includes("missing-semanticCpiVerified"));
 });
 
+
+test("Native Cost Reconciler requires the complete finalized transaction account count", () => {
+  const missingTrailingAccount = nativeCostFixture();
+  missingTrailingAccount.nativeBalanceDeltas.pop();
+  missingTrailingAccount.transactionAccountCount--;
+  assert.throws(() => reconcileNativeCosts(missingTrailingAccount), /does not cover every finalized transaction account/);
+
+  const omittedAccountCount = nativeCostFixture();
+  delete omittedAccountCount.transactionAccountCount;
+  assert.throws(() => reconcileNativeCosts(omittedAccountCount), /transactionAccountCount is invalid/);
+});
 
 test("Native Cost Reconciler rejects sparse arrays and accessor-backed inventory records", () => {
   const sparse = nativeCostFixture();
