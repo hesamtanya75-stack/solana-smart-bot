@@ -62,14 +62,27 @@ function isUtcDay(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function isPlainDataRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype &&
+       Object.getPrototypeOf(value) !== null)) return false;
+  return Reflect.ownKeys(value).every(key => {
+    if (typeof key !== "string") return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor && "value" in descriptor && descriptor.enumerable;
+  });
+}
+
 function readReservationRecords(state) {
   const ledger = state?.reservations;
-  if (!ledger || typeof ledger !== "object" || Array.isArray(ledger)) {
+  if (!isPlainDataRecord(ledger)) {
     throw new Error("Coordinator reservation ledger is invalid; operator review required");
   }
-  const records = Object.entries(ledger);
-  for (const [key, item] of records) {
-    if (!item || typeof item !== "object" || Array.isArray(item) ||
+  const records = [];
+  for (const key of Reflect.ownKeys(ledger)) {
+    const descriptor = Object.getOwnPropertyDescriptor(ledger, key);
+    const item = descriptor.value;
+    if (typeof key !== "string" || !isPlainDataRecord(item) ||
         item.idempotencyKey !== key ||
         typeof item.intentFingerprint !== "string" || item.intentFingerprint.length === 0 ||
         !Number.isSafeInteger(item.amountCents) || item.amountCents < 0 ||
@@ -77,13 +90,21 @@ function readReservationRecords(state) {
         !["pending", "confirmed", "failed", "closed"].includes(item.status)) {
       throw new Error("Coordinator reservation ledger contains an invalid record; operator review required");
     }
+    records.push(item);
   }
-  return records.map(([, item]) => item);
+  return records;
 }
 
+const RESERVED_IDEMPOTENCY_KEYS = new Set([
+  "__proto__", "prototype", "constructor", "toString", "toLocaleString",
+  "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable",
+  "__defineGetter__", "__defineSetter__"
+]);
+
 function validateIdempotencyKey(value) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(value)) {
-    throw new Error("A valid idempotency key is required");
+  if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(value) ||
+      RESERVED_IDEMPOTENCY_KEYS.has(value)) {
+    throw new Error("A valid non-reserved idempotency key is required");
   }
   return value;
 }
@@ -201,13 +222,21 @@ export class LiveTradeCoordinator {
   }
 
   async withState(operation) {
-    let result;
-    await this.ctx.storage.transaction(async () => {
-      const state = (await this.ctx.storage.get("coordinator_state")) || emptyState();
-      result = await operation(state);
-      await this.ctx.storage.put("coordinator_state", state);
+    return this.ctx.storage.transaction(async txn => {
+      const stored = await txn.get("coordinator_state");
+      const state = stored === undefined ? emptyState() : stored;
+      if (!isPlainDataRecord(state) ||
+          typeof state.killSwitch !== "boolean" ||
+          !Object.hasOwn(state, "reservations") ||
+          !Object.hasOwn(state, "killSwitchAudit")) {
+        throw new Error("Coordinator state is invalid; operator review required");
+      }
+      return txn.get ? await (async () => {
+        const result = await operation(state);
+        await txn.put("coordinator_state", state);
+        return result;
+      })() : (() => { throw new Error("Transactional storage API is unavailable"); })();
     });
-    return result;
   }
 
   async fetch(request) {
