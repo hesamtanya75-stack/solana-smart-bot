@@ -1498,6 +1498,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   let jupiterResponseOverride = null;
   let holderRowsOverride = null;
   let holderErrorsOverride = null;
+  let mintAccountDataOverride = null;
   let clock = 1000;
   const originalNow = Date.now;
   Date.now = () => clock;
@@ -1589,7 +1590,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       return Response.json({ jsonrpc: "2.0", id: 1, result: {
         value: {
           owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-          data: [mintBytes.toString("base64"), "base64"]
+          data: mintAccountDataOverride ?? [mintBytes.toString("base64"), "base64"]
         }
       } });
     }
@@ -1724,6 +1725,27 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.deepEqual(risk.sellRoute.instructionProgramIds, ["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]);
   assert.equal(risk.sellRoute.cpiVerification, false);
   assert.equal(risk.passed, false);
+
+  // The RPC account-data tuple is part of the trust boundary: accept only
+  // exactly [encodedBytes, "base64"], not truncated, relabeled, or extended tuples.
+  const encodedMintFixture = Buffer.alloc(171).toString("base64");
+  for (const [label, malformedData] of [
+    ["missing encoding label", [encodedMintFixture]],
+    ["wrong encoding label", [encodedMintFixture, "jsonParsed"]],
+    ["extra tuple element", [encodedMintFixture, "base64", "unexpected"]]
+  ]) {
+    mintAccountDataOverride = malformedData;
+    await assert.rejects(
+      fetchTrustedTokenRisk(
+        mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+      ),
+      error => {
+        assert.match(error.message, /Mint account encoding is unsupported/, label);
+        return true;
+      }
+    );
+  }
+  mintAccountDataOverride = null;
 
   // Even a low calculated concentration must not pass while the paginated
   // Alchemy census lacks one independently verified finalized snapshot slot.
