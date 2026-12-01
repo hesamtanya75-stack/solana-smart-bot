@@ -841,6 +841,51 @@ export default {
         await env.BOT_STATE.delete("session:" + token);
         return json({ ok: true, message: "Session revoked" });
       }
+      if (url.pathname === "/api/project-status" && request.method === "GET") {
+        try {
+          const headers = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+          const prResponse = await fetch("https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/pulls/109", {
+            headers, signal: AbortSignal.timeout(8000)
+          });
+          if (!prResponse.ok) throw new Error("GitHub PR status unavailable (" + prResponse.status + ")");
+          const pr = await prResponse.json();
+          const headSha = String(pr.head?.sha || "");
+          if (!/^[a-f0-9]{40}$/.test(headSha)) throw new Error("GitHub returned an invalid PR head SHA");
+          const runsResponse = await fetch(
+            "https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/actions/runs?head_sha=" + headSha + "&per_page=30",
+            { headers, signal: AbortSignal.timeout(8000) }
+          );
+          if (!runsResponse.ok) throw new Error("GitHub CI status unavailable (" + runsResponse.status + ")");
+          const runsPayload = await runsResponse.json();
+          const workflows = (Array.isArray(runsPayload.workflow_runs) ? runsPayload.workflow_runs : [])
+            .filter(run => run.head_sha === headSha)
+            .map(run => ({
+              name: String(run.name || "Workflow").slice(0, 100),
+              status: String(run.status || "unknown"),
+              conclusion: run.conclusion == null ? null : String(run.conclusion),
+              runNumber: Number.isSafeInteger(run.run_number) ? run.run_number : null,
+              url: typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/")
+                ? run.html_url : null
+            }))
+            .slice(0, 20);
+          return json({
+            repository: "hesamtanya75-stack/solana-smart-bot",
+            pullRequest: {
+              number: 109,
+              state: pr.state === "open" ? "open" : String(pr.state || "unknown"),
+              draft: pr.draft === true,
+              merged: pr.merged === true,
+              url: "https://github.com/hesamtanya75-stack/solana-smart-bot/pull/109"
+            },
+            head: { branch: String(pr.head.ref || "").slice(0, 120), sha: headSha },
+            workflows,
+            checkedAt: new Date().toISOString(),
+            source: "GitHub API"
+          });
+        } catch (error) {
+          return json({ error: "نەتوانرا دۆخی ڕاستەقینەی GitHub بهێنرێت: " + String(error?.message || error) }, 503);
+        }
+      }
       if (url.pathname === "/api/profile" && request.method === "GET") {
         const p = await readProfile(env);
         const auth = await ensureAuthGuard(env);
