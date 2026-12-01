@@ -2682,6 +2682,13 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     token2022TransferFeeManagementObservationScope: "recognized-token-2022-transfer-fee-withdraw-and-harvest-instructions-only",
     token2022TransferFeeManagementObservationsComplete: false,
+    // Extension-specific instruction/account semantics are deliberately not
+    // treated as complete: confidential transfers and scaled UI amounts are
+    // outside this decoder's verified evidence scope.
+    token2022ExtensionInstructionCoverageComplete: false,
+    token2022ExtensionAccountBalancesVerified: false,
+    confidentialTransferSemanticsVerified: false,
+    interestBearingUiAmountsVerified: false,
     syncNativeObservations: collectObservedSyncNativeEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
