@@ -3364,6 +3364,7 @@ export async function verifyFinalizedJupiterSettlement({
     nativeAccountCreationFundingComparisons,
     nativeAccountCreationFundingComparisonScope:
       "observed-system-create-account-funding-versus-created-account-native-balance-delta-residual-only-not-rent-proof",
+    nativeAccountCreationFundingComparisonsComplete: false,
     seededNativeAddressVerifications,
     seededNativeAddressVerificationScope: "create-and-transfer-with-seed-address-derived-from-base-seed-owner",
     seededNativeAddressVerificationCount: seededNativeAddressVerifications.length,
