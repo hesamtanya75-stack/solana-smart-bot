@@ -361,6 +361,14 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
   assert.equal(incomplete[0].closedTokenAccountPubkey, null);
   assert.equal(incomplete[0].lamportDestinationPubkey, null);
   assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 10, programId: tokenProgram,
+    accountPubkeys: [closed], decoded
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 11, programId: tokenProgram,
+    accountPubkeys: null, decoded
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
     outerInstructionIndex: 0, programId: "11111111111111111111111111111111",
     accountPubkeys: [closed, destination, authority], decoded
   }], []), /unexpected program/);
