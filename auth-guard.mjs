@@ -32,9 +32,11 @@ function validScope(scope) {
 function pruneExpiredFailures(state, now) {
   if (Object.prototype.hasOwnProperty.call(state, "failureStateInvalidUntil")) {
     if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
+        state.failureStateInvalidUntil >= 0 &&
         state.failureStateInvalidUntil <= now) {
       delete state.failureStateInvalidUntil;
-    } else if (!Number.isSafeInteger(state.failureStateInvalidUntil)) {
+    } else if (!Number.isSafeInteger(state.failureStateInvalidUntil) ||
+        state.failureStateInvalidUntil < 0) {
       state.failureStateInvalidUntil = now + 900000;
     }
   }
