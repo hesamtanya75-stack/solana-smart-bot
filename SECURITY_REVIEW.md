@@ -1377,3 +1377,31 @@ This is a more exact test recipe, not an exploit result. The legacy tests cover 
 - Worker authorization now denies sessions when AuthGuard is unavailable or returns invalid state. Integration coverage checks that malformed MFA flags cannot produce a password-only session.
 - Regression tests were added for negative timestamps, malformed challenge maps/records, corrupted session generations and replay counters, malformed MFA profile state, oversized internal credentials, and Worker fail-closed behavior.
 - Static source and test-file inspection only. These tests have not been executed locally or confirmed by exact-head CI. PR #109 remains Open and Draft; no merge, deployment, signing, transaction submission, Mainnet activation, Cloudflare resource mutation, or live-state migration.
+
+
+### Native movement account-owner/authority provenance — finalized-slot boundary — 2026-12-01
+
+A targeted review of the production settlement evidence path confirms that `verifyFinalizedJupiterSettlement()` receives one finalized `getTransaction` response and derives the static + ALT account-key order, native pre/post lamport balances, instruction metas, and inner-instruction trace from that response. These fields do not include the historical account program-owner, account data, token authority/delegate, or stake/vote authority state for every account at the transaction slot.
+
+The existing generic `getAccountInfo` / `getMultipleAccounts` calls elsewhere in this module request `commitment: "finalized"`. The official Solana RPC `getAccountInfo` contract describes `minContextSlot` as a minimum evaluation slot and returns the context slot at which the node evaluated the request; it does not define a historical point-in-time state selector. A later finalized account read therefore cannot be treated as the account state at an earlier transaction slot. Reference: https://solana.com/developers/docs/rpc/http/getaccountinfo
+
+Implications:
+- Transaction message account keys and lamport deltas prove account positions and observed native balance changes, not account program ownership or authority semantics.
+- Token-balance metadata owner fields are limited to token-balance rows and do not supply complete historical owner/delegate/multisig/extension state for every token account involved in CPI.
+- A `minContextSlot` constraint would only require the response to be evaluated no earlier than that slot; it would not recreate the account state at the transaction slot.
+- Historical account archive services may offer provider-specific point-in-time parameters, but no such provider contract, request/response authentication, coverage guarantee, or slot-exact integration is implemented in this production evidence path. Do not silently treat a vendor-specific extension as standard Solana RPC.
+
+Fail-closed code clarification:
+- `nativeCostEvidence.accountOwnershipEvidence` and `accountAuthorityEvidence` are explicitly `null`.
+- The blocker `native-account-owner-and-authority-at-transaction-slot-not-verified` is emitted.
+- `principalEvidence`, `classifiedMovements`, and `coverage` remain null; native-cost completion and all-in cost verification remain false.
+- Tests assert the absent ownership/authority evidence and the explicit blocker.
+
+Required next implementation before any promotion:
+1. Select and pin a historical-state source with documented point-in-time semantics and coverage for the target transaction slots; authenticate the provider/response and bind every result to the requested pubkey and exact slot.
+2. Retrieve account owner, raw data, lamports, executable flag, and relevant token/mint/stake/vote authority state as of the transaction slot, including closed/created account lifecycle boundaries.
+3. Decode each relevant program's account state using version-pinned layouts and validate token account owner/delegate, mint relationship, multisig threshold/signers, Token-2022 extensions, and native program account roles.
+4. Correlate every account-state proof with the same signature, slot, blockhash, and resolved account-key index used by the finalized instruction trace; reject missing, ambiguous, unsupported, or provider-inconsistent records.
+5. Add adversarial tests for later account mutation, closure/recreation, mismatched historical slot, provider response substitution, missing account history, and authority/delegate changes between the transaction slot and the latest finalized state.
+
+No account-ownership or authority verification was fabricated from transaction metadata or current account reads. No runtime trust gate was promoted. Static source/test inspection only; no test execution or pass is claimed. PR #109 remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, or Cloudflare/live-state mutation.
