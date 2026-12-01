@@ -2393,6 +2393,8 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
       lamports: decoded.lamports,
       seed: decoded.seed,
       ...(isCreate ? {
+        payerPubkey: enoughAccounts && isCanonicalPublicKey(item.accountPubkeys?.[0])
+          ? item.accountPubkeys[0] : null,
         basePubkey: decoded.basePubkey,
         spaceBytes: decoded.spaceBytes,
         newAccountOwnerProgramId: decoded.newAccountOwnerProgramId,
