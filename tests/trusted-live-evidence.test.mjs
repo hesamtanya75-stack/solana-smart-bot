@@ -3591,6 +3591,22 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(checkedBalanceFlowObservation.verified, false);
   assert.equal(validCheckedTransferProof.semanticInstructionVerification, false);
 
+  innerStackHeights = [2, 3, 4];
+  innerProgramAccountIndexes = [2, 2, 2];
+  const sharedAccountTransferProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(sharedAccountTransferProof.nativeCostEvidence.observedTokenTransfers.length, 3);
+  assert.ok(sharedAccountTransferProof.nativeCostEvidence.observedTokenTransfers.every(row =>
+    row.balanceFlowObservation.matchesInstructionAmount === false &&
+    row.balanceFlowObservation.verified === false &&
+    row.balanceFlowObservation.ambiguity ===
+      "token-account-is-used-by-multiple-observed-transfer-instructions"
+  ));
+  innerStackHeights = [2, 3];
+  innerProgramAccountIndexes = [2, 2];
+
   checkedTransferBalanceMismatch = true;
   const mismatchedBalanceFlowProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
