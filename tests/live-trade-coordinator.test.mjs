@@ -37,29 +37,30 @@ function trustedEvidence(overrides = {}) {
     ...overrides
   };
 }
-function makeCoordinator(evidenceProvider = async () => trustedEvidence(), settlementVerifier = async args => ({
-    verified: true, signature: args.signature, inputMint: args.inputMint, inputAmount: args.inputAmount,
-    outputMint: args.outputMint, outputAmount: args.outputAmount, owner: args.expectedOwner,
-    confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
-  })) {
+function finalizedSettlementFixture(args, overrides = {}) {
+  const costs = trustedEvidence().costs;
+  const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
+    costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
+  return {
+    verified: true, signature: args.signature, inputMint: args.inputMint,
+    inputAmount: args.inputAmount, outputMint: args.outputMint,
+    outputAmount: args.outputAmount, owner: args.expectedOwner,
+    confirmationStatus: "finalized", cpiVerification: true,
+    semanticInstructionVerification: true, routeVerification: "semantically-verified",
+    costs: { ...costs, totalFeeLamports,
+      totalLamports: Number(args.inputAmount) + totalFeeLamports },
+    nativeCostReconciliationComplete: true, allInCostsVerified: true,
+    ...overrides
+  };
+}
+function makeCoordinator(evidenceProvider = async () => trustedEvidence(), settlementVerifier = async args => finalizedSettlementFixture(args)) {
   const storage = new MemoryStorage();
   const coordinator = new LiveTradeCoordinator({ storage }, {
     COORDINATOR_INTERNAL_TOKEN: "test-only-internal-token-32-characters",
     COORDINATOR_OPERATOR_TOKEN: "test-only-operator-token-32-characters",
     LIVE_MAX_PRIORITY_FEE_LAMPORTS: "3000",
     FETCH_TRUSTED_LIVE_EVIDENCE: evidenceProvider,
-    VERIFY_FINALIZED_SETTLEMENT: async args => {
-      const proof = await settlementVerifier(args);
-      if (proof && !Object.prototype.hasOwnProperty.call(proof, "costs")) {
-        const costs = trustedEvidence().costs;
-        const totalFeeLamports = costs.maxPriorityFeeLamports + costs.baseFeeLamports +
-          costs.tipLamports + costs.rentLamports + costs.otherOutflowLamports;
-        return { ...proof, costs: { ...costs, totalFeeLamports,
-          totalLamports: Number(args.inputAmount) + totalFeeLamports },
-          nativeCostReconciliationComplete: true, allInCostsVerified: true };
-      }
-      return proof;
-    }
+    VERIFY_FINALIZED_SETTLEMENT: settlementVerifier
   });
   return { coordinator, storage };
 }
@@ -440,12 +441,7 @@ test("fail and close transitions remain blocked without independent proof; confi
 });
 
 test("confirmed positions cannot be closed or release daily spend without independent exit proof", async () => {
-  const verifier = async args => ({
-    verified: true, signature: args.signature, inputMint: args.inputMint,
-    inputAmount: args.inputAmount, outputMint: args.outputMint,
-    outputAmount: args.outputAmount, owner: args.expectedOwner,
-    confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
-  });
+  const verifier = async args => finalizedSettlementFixture(args);
   const { coordinator } = makeCoordinator(undefined, verifier);
   await post(coordinator, "/kill-switch", { enabled: false });
   await post(coordinator, "/reserve", validReservation());
@@ -473,12 +469,7 @@ test("confirmation stores only independently verified finalized settlement evide
   let verifiedArgs;
   const verifier = async args => {
     verifiedArgs = args;
-    return {
-      verified: true, signature: args.signature, inputMint: args.inputMint,
-      inputAmount: args.inputAmount, outputMint: args.outputMint,
-      outputAmount: args.outputAmount, owner: args.expectedOwner,
-      confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
-    };
+    return finalizedSettlementFixture(args);
   };
   const { coordinator } = makeCoordinator(undefined, verifier);
   await post(coordinator, "/kill-switch", { enabled: false });
@@ -501,12 +492,7 @@ test("confirmed reservation rejects replay with a different finalized signature"
   let verificationCalls = 0;
   const verifier = async args => {
     verificationCalls += 1;
-    return {
-      verified: true, signature: args.signature, inputMint: args.inputMint,
-      inputAmount: args.inputAmount, outputMint: args.outputMint,
-      outputAmount: args.outputAmount, owner: args.expectedOwner,
-      confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
-    };
+    return finalizedSettlementFixture(args);
   };
   const { coordinator } = makeCoordinator(undefined, verifier);
   await post(coordinator, "/kill-switch", { enabled: false });
@@ -544,12 +530,7 @@ test("concurrent identical confirmations are idempotent after finalized settleme
     } else {
       await bothVerificationsStarted;
     }
-    return {
-      verified: true, signature: args.signature, inputMint: args.inputMint,
-      inputAmount: args.inputAmount, outputMint: args.outputMint,
-      outputAmount: args.outputAmount, owner: args.expectedOwner,
-      confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
-    };
+    return finalizedSettlementFixture(args);
   };
   const { coordinator } = makeCoordinator(undefined, verifier);
   await post(coordinator, "/kill-switch", { enabled: false });
@@ -885,12 +866,7 @@ test("kill switch activated during settlement verification does not strand a sub
   let coordinator;
   const verifier = async args => {
     await post(coordinator, "/kill-switch", { enabled: true });
-    return {
-      verified: true, signature: args.signature, inputMint: args.inputMint,
-      inputAmount: args.inputAmount, outputMint: args.outputMint,
-      outputAmount: args.outputAmount, owner: args.expectedOwner,
-      confirmationStatus: "finalized", cpiVerification: true, semanticInstructionVerification: true, routeVerification: "semantically-verified"
-    };
+    return finalizedSettlementFixture(args);
   };
   ({ coordinator } = makeCoordinator(undefined, verifier));
   await post(coordinator, "/kill-switch", { enabled: false });
