@@ -1636,6 +1636,55 @@ function inspectFinalizedMessageSigners(message, staticAddresses, signatures, ex
   });
 }
 
+/**
+ * Derives transaction-message privilege ceilings from the Solana message header.
+ * These are not effective per-CPI privileges: CPI callers may reduce privileges,
+ * and finalized getTransaction does not expose each invocation's effective metas.
+ */
+function inspectFinalizedAccountPrivilegeCeilings(message, meta, accountKeys) {
+  const staticKeys = message?.accountKeys;
+  const header = message?.header;
+  const loaded = meta?.loadedAddresses ?? { writable: [], readonly: [] };
+  if (!Array.isArray(staticKeys) || !header || typeof header !== "object" ||
+      !Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly) ||
+      staticKeys.length + loaded.writable.length + loaded.readonly.length !== accountKeys.length) {
+    throw new Error("Finalized transaction account privilege inputs are incomplete");
+  }
+  const required = header.numRequiredSignatures;
+  const readonlySigned = header.numReadonlySignedAccounts;
+  const readonlyUnsigned = header.numReadonlyUnsignedAccounts;
+  if (!Number.isInteger(required) || required < 1 || required > staticKeys.length ||
+      !Number.isInteger(readonlySigned) || readonlySigned < 0 || readonlySigned >= required ||
+      !Number.isInteger(readonlyUnsigned) || readonlyUnsigned < 0 ||
+      readonlyUnsigned > staticKeys.length - required) {
+    throw new Error("Finalized transaction account privilege header is inconsistent");
+  }
+  const writableSignedEnd = required - readonlySigned;
+  const writableUnsignedEnd = staticKeys.length - readonlyUnsigned;
+  return Object.freeze(accountKeys.map((pubkey, accountIndex) => {
+    let signerCeiling = false;
+    let writableCeiling = false;
+    let source = "lookup-readonly";
+    if (accountIndex < staticKeys.length) {
+      signerCeiling = accountIndex < required;
+      writableCeiling = signerCeiling
+        ? accountIndex < writableSignedEnd
+        : accountIndex < writableUnsignedEnd;
+      source = "static-message-header";
+    } else if (accountIndex < staticKeys.length + loaded.writable.length) {
+      writableCeiling = true;
+      source = "lookup-writable";
+    }
+    return Object.freeze({
+      accountIndex,
+      pubkey,
+      transactionSignerCeiling: signerCeiling,
+      transactionWritableCeiling: writableCeiling,
+      source
+    });
+  }));
+}
+
 function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, tokenProgramId, expectedMint, expectedDecimals) {
   const collect = (entries, accountIndex) => {
     if (!Array.isArray(entries)) return [];
@@ -3407,6 +3456,12 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       !Array.isArray(groups) || groups.length === 0) {
     throw new Error("Finalized CPI trace is unavailable; inner instructions are required");
   }
+  const accountPrivilegeCeilings = inspectFinalizedAccountPrivilegeCeilings(message, meta, accountKeys);
+  const privilegeEvidenceFor = accountIndexes => Object.freeze(accountIndexes.map(accountIndex => {
+    const evidence = accountPrivilegeCeilings[accountIndex];
+    if (!evidence) throw new Error("Finalized instruction references an account without privilege evidence");
+    return evidence;
+  }));
   const seenOuterIndexes = new Set();
   const programIds = new Set();
   // Validate every compiled outer instruction before identifying the Jupiter
@@ -3446,6 +3501,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       outerInstructionIndex: index,
       programId,
       accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
+      transactionAccountPrivilegeCeilings: privilegeEvidenceFor(instruction.accounts),
       dataBase58: instruction.data,
       decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts)
     });
@@ -3566,6 +3622,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       instructionEvidence.push(Object.freeze({
         ...invocation,
         accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
+        transactionAccountPrivilegeCeilings: privilegeEvidenceFor(instruction.accounts),
         dataBase58: instruction.data,
         decoded: decodeObservedInstructionSemantics(programId, instruction.data, instruction.accounts.map(accountIndex => accountKeys[accountIndex]), meta, accountKeys, instruction.accounts)
       }));
@@ -3618,6 +3675,8 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     innerInstructions: Object.freeze(instructionEvidence),
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
+    transactionAccountPrivilegeCeilings: accountPrivilegeCeilings,
+    accountPrivilegeEvidenceScope: "transaction-message-signer-and-writable-ceilings-only-not-effective-cpi-privileges",
     programInvocations: Object.freeze(programInvocations),
     // These are only invoked CPI program IDs not matched to the small known
     // core-program exclusion set. They are candidates for independent review,
