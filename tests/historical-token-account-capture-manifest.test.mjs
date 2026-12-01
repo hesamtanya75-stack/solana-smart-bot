@@ -271,3 +271,63 @@ test("rejects rooted-chain arrays with custom properties", () => {
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "invalid-manifest-shape");
 });
+
+
+test("uses descriptor snapshots rather than spoofed Proxy get-trap values", () => {
+  const { manifest, trust } = fixture();
+  let getTrapCalls = 0;
+  const payload = new Proxy(manifest.payload, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "operatorPublicKey") return encodeBase58(new Uint8Array(32).fill(99));
+      if (key === "transaction") return { ...target.transaction, signature: "1".repeat(64) };
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const rootedChain = new Proxy(manifest.payload.rootedChain, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "0") return { ...target[0], blockhash: tipHash };
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const manifestProxy = new Proxy({
+    ...manifest,
+    payload: new Proxy({ ...manifest.payload, rootedChain }, {
+      get(target, key, receiver) {
+        getTrapCalls += 1;
+        if (key === "operatorPublicKey") return encodeBase58(new Uint8Array(32).fill(98));
+        return Reflect.get(target, key, receiver);
+      }
+    })
+  }, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "signature") return encodeBase58(new Uint8Array(64).fill(1));
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const trustProxy = new Proxy(trust, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "pinnedOperatorPublicKey") return encodeBase58(new Uint8Array(32).fill(97));
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const result = authenticateHistoricalTokenAccountCaptureManifest(manifestProxy, trustProxy);
+  assert.equal(result.manifestAuthenticated, true);
+  assert.equal(result.rootedSlotContinuityVerified, true);
+  assert.equal(result.verified, false);
+  assert.equal(getTrapCalls, 0);
+});
+
+test("converts throwing Proxy reflection traps into a stable rejection", () => {
+  const { manifest, trust } = fixture();
+  const hostile = new Proxy(manifest, {
+    ownKeys() { throw new Error("hostile ownKeys trap"); }
+  });
+  const result = authenticateHistoricalTokenAccountCaptureManifest(hostile, trust);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.manifestAuthenticated, false);
+  assert.equal(result.reason, "manifest-input-inspection-failed");
+});
