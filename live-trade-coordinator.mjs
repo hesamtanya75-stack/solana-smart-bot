@@ -101,7 +101,8 @@ function readReservationRecords(state) {
 function isValidKillSwitchAudit(value, currentKillSwitch) {
   if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
       value.length > MAX_KILL_SWITCH_AUDIT_EVENTS ||
-      Reflect.ownKeys(value).length !== value.length + 1) return false;
+      Reflect.ownKeys(value).length !== value.length + 1 ||
+      (value.length === 0 && currentKillSwitch !== true)) return false;
   for (let index = 0; index < value.length; index++) {
     const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
     const event = descriptor?.value;
@@ -650,11 +651,14 @@ export class LiveTradeCoordinator {
       if (!isPlainDataRecord(state) ||
           typeof state.killSwitch !== "boolean" ||
           !Object.hasOwn(state, "reservations") ||
-          !Object.hasOwn(state, "killSwitchAudit")) {
+          !Object.hasOwn(state, "killSwitchAudit") ||
+          (Object.hasOwn(state, "killSwitchAuditIntegrityBlocked") &&
+            typeof state.killSwitchAuditIntegrityBlocked !== "boolean")) {
         throw new Error("Coordinator state is invalid; operator review required");
       }
 
-      const auditValid = isValidKillSwitchAudit(state.killSwitchAudit, state.killSwitch);
+      const auditValid = state.killSwitchAuditIntegrityBlocked !== true &&
+        isValidKillSwitchAudit(state.killSwitchAudit, state.killSwitch);
       if (body.enabled === false) {
         if (!auditValid) {
           throw new Error("Coordinator kill-switch audit is invalid; operator review required");
@@ -669,8 +673,9 @@ export class LiveTradeCoordinator {
       state.killSwitchUpdatedAt = timestamp;
 
       // Emergency activation must remain available even when audit history is
-      // corrupt. Preserve the damaged history untouched and report that no
-      // audit event could safely be appended.
+      // corrupt. Latch the integrity failure so a later request cannot treat
+      // an empty history as a fresh, valid initial state and disable the stop.
+      if (!auditValid) state.killSwitchAuditIntegrityBlocked = true;
       if (auditValid) {
         state.killSwitchAudit.push({
           timestamp,
