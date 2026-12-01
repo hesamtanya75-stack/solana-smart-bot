@@ -2385,7 +2385,8 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
         : layout?.layoutVariant === "legacy-sysvars" &&
           layout.observedAccountCount >= 5 &&
           item.accountPubkeys?.[2] === "SysvarC1ock11111111111111111111111111111111" &&
-          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111");
+          item.accountPubkeys?.[3] === "SysvarStakeHistory1111111111111111111111111") &&
+      (!isStakeMerge || item.accountPubkeys?.[0] !== item.accountPubkeys?.[1]);
     const stakeMergeMetasValid = !isStakeMerge ||
       (layout?.layoutVariant === "compact"
         ? (layout.observedAccountCount < 3 ||
@@ -3300,7 +3301,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
-    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-split-withdraw-instructions-only",
+    nativeTransferObservationScope: "recognized-system-transfer-transfer-with-seed-withdraw-nonce-and-stake-split-withdraw-merge-instructions-only",
     nativeTransferObservationsComplete: false,
     nativeAccountCreationObservations: collectObservedNativeAccountCreationEvidence(
       outerInstructionEvidence, instructionEvidence
