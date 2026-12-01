@@ -4372,7 +4372,12 @@ export async function inspectLatestFinalizedTokenAccountSnapshots(accountPubkeys
       const option = (bytes[offset] | (bytes[offset + 1] << 8) |
         (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
       if (option > 1) throw new Error("invalid COption");
-      return option === 0 ? null : encodeBase58(bytes.slice(offset + 4, offset + 36));
+      const keyBytes = bytes.slice(offset + 4, offset + 36);
+      if (option === 0) {
+        if (keyBytes.some(byte => byte !== 0)) throw new Error("noncanonical empty COption");
+        return null;
+      }
+      return encodeBase58(keyBytes);
     };
     const state = bytes[108];
     if (state !== 0 && state !== 1 && state !== 2) {
@@ -4383,8 +4388,19 @@ export async function inspectLatestFinalizedTokenAccountSnapshots(accountPubkeys
       const tokenAuthority = encodeBase58(bytes.slice(32, 64));
       const delegate = readOption(72);
       const closeAuthority = readOption(129);
-      const amount = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-        .getBigUint64(64, true).toString();
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const amount = view.getBigUint64(64, true).toString();
+      const nativeOption = (bytes[109] | (bytes[110] << 8) |
+        (bytes[111] << 16) | (bytes[112] << 24)) >>> 0;
+      if (nativeOption > 1) throw new Error("invalid native COption");
+      const nativeReserveBytes = bytes.slice(113, 121);
+      if (nativeOption === 0 && nativeReserveBytes.some(byte => byte !== 0)) {
+        throw new Error("noncanonical empty native COption");
+      }
+      const delegatedAmount = view.getBigUint64(121, true);
+      if (delegate === null && delegatedAmount !== 0n) {
+        throw new Error("delegated amount exists without a delegate");
+      }
       return Object.freeze({
         ...base,
         status: "base-layout-observed",
@@ -4393,6 +4409,9 @@ export async function inspectLatestFinalizedTokenAccountSnapshots(accountPubkeys
         tokenAuthority,
         amountRaw: amount,
         delegate,
+        delegatedAmountRaw: delegatedAmount.toString(),
+        isNativeReserveLamports: nativeOption === 1
+          ? view.getBigUint64(113, true).toString() : null,
         closeAuthority,
         accountState: state === 0 ? "uninitialized" : state === 1 ? "initialized" : "frozen",
         // Parsed fields remain observations of latest finalized state only.
