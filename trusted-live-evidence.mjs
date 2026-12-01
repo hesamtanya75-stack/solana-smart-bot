@@ -2428,6 +2428,52 @@ export async function verifyFinalizedJupiterSettlement({
         transactionFeeLamports >= priorityFee + 5_000n;
     }
   }
+  else if (transaction.version === "legacy" || transaction.version === 0) {
+    // Legacy/v0 priority fees are ceil(price-per-CU * requested-CU-limit / 1M).
+    // Only derive a value when every top-level Compute Budget instruction is
+    // recognized and unique; an omitted CU price has the protocol default 0.
+    const computeProgramInstructions = cpiTrace.outerInstructions.filter(item =>
+      item.programId === SOLANA_COMPUTE_BUDGET_PROGRAM
+    );
+    const topLevelComputeBudget = cpiTrace.computeBudgetObservations.filter(row =>
+      row.scope === "outer"
+    );
+    const allComputeInstructionsRecognized =
+      computeProgramInstructions.length === topLevelComputeBudget.length &&
+      computeProgramInstructions.every(item =>
+        item.decoded?.decoder === "solana-compute-budget-v1"
+      );
+    const noDuplicateSettings = topLevelComputeBudget.every(row =>
+      row.duplicateTopLevelSetting === false &&
+      row.effectiveTransactionConfigCandidate === true
+    );
+    if (allComputeInstructionsRecognized && noDuplicateSettings) {
+      const priceRows = topLevelComputeBudget.filter(row =>
+        row.instruction === "SetComputeUnitPrice"
+      );
+      const limitRows = topLevelComputeBudget.filter(row =>
+        row.instruction === "SetComputeUnitLimit"
+      );
+      let derivedPriorityFee = null;
+      if (priceRows.length === 0) {
+        derivedPriorityFee = 0n;
+      } else if (priceRows.length === 1) {
+        const microLamportsPerComputeUnit = BigInt(priceRows[0].microLamportsPerComputeUnit);
+        if (microLamportsPerComputeUnit === 0n) {
+          derivedPriorityFee = 0n;
+        } else if (limitRows.length === 1) {
+          const microLamports = microLamportsPerComputeUnit *
+            BigInt(limitRows[0].computeUnitLimit);
+          derivedPriorityFee = (microLamports + 999_999n) / 1_000_000n;
+        }
+      }
+      if (derivedPriorityFee !== null) {
+        priorityFeeLamports = derivedPriorityFee.toString();
+        priorityFeeVerified =
+          transactionFeeLamports >= derivedPriorityFee + 5_000n;
+      }
+    }
+  }
   const feePayerDeltaExcludingTransactionFeeLamports =
     feePayerNativeDeltaLamports + transactionFeeLamports;
   // Preserve every resolved account's exact native-balance movement for
@@ -2461,7 +2507,7 @@ export async function verifyFinalizedJupiterSettlement({
     computeUnitsConsumed: meta.computeUnitsConsumed ?? null,
     // Consumed units are an execution result, not the requested transaction
     // limit. V1 configuration is read from the finalized message config;
-    // legacy/v0 fee derivation remains unresolved in this verifier.
+    // legacy/v0 priority fees are derived only from unique recognized settings.
     computeBudgetConfigurationVerified,
     priorityFeeLamports,
     priorityFeeVerified,
