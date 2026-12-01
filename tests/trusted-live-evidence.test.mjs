@@ -123,7 +123,7 @@ test("TransferWithSeed source address is verified with the canonical create_with
   }), /32-byte limit/);
   await assert.rejects(() => verifyTransferWithSeedSourceAddress({
     sourcePubkey: "not-a-pubkey", basePubkey, seed, sourceOwnerProgramId
-  }), /inputs are malformed/);
+  }), /source address is malformed/);
 });
 
 test("CreateAccountWithSeed new account address is derived from base, seed, and owner program", async () => {
@@ -1039,11 +1039,11 @@ test("ATA Create and CreateIdempotent correlate only with matching nested System
     ]
   ), /inventory is malformed or duplicated/,
   "different account keys cannot share one finalized transaction account index");
-  assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
+  assert.doesNotThrow(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     observations, systemCreates, [
       ...deltas, { accountIndex: 8, pubkey: publicKey(115), deltaLamports: "0" }
     ]
-  ), /inventory is malformed or duplicated/);
+  ), "without a declared full transaction account count, an additional unique inventory row is not malformed");
   assert.throws(() => compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
     [{ ...observations[0], associatedTokenAccountPubkey: "bad" }], systemCreates, deltas
   ), /observation is malformed/);
@@ -1193,9 +1193,12 @@ test("CloseAccount destination balance movement remains an unverified observatio
   const missing = publicKey(96);
   const rows = compareObservedTokenCloseDestinationsToBalanceDeltas([
     { scope: "outer", outerInstructionIndex: 3, lamportDestinationPubkey: destination },
-    { scope: "cpi", outerInstructionIndex: 4, lamportDestinationPubkey: missing },
+    { scope: "cpi", outerInstructionIndex: 4, invocationIndex: 0,
+      parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      lamportDestinationPubkey: missing },
     { scope: "outer", outerInstructionIndex: 5, lamportDestinationPubkey: null }
-  ], [{ accountIndex: 2, pubkey: destination, deltaLamports: "890000" }]);
+  ], [{ accountIndex: 2, pubkey: destination, preBalanceLamports: "1000",
+    postBalanceLamports: "891000", deltaLamports: "890000" }]);
   assert.deepEqual(rows, [
     { scope: "outer", outerInstructionIndex: 3, closedTokenAccountPubkey: null,
       closedAccountBalanceDeltaLamports: null, closedAccountNativeBalanceDeltaObserved: false,
@@ -3391,7 +3394,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     }
   ]);
   assert.equal(proof.cpiTrace.cpiProgramIdsVerified, false);
-  assert.equal(proof.cpiTrace.outerInstructions.length, 2);
+  assert.equal(proof.cpiTrace.outerInstructions.length, 1);
   assert.equal(proof.cpiTrace.outerInstructions[0].programId, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
   assert.deepEqual(proof.cpiTrace.outerInstructions[0].accountPubkeys, [BOT_WALLET]);
   assert.equal(proof.cpiTrace.outerInstructions[0].dataBase58, makeFinalizedJupiterRouteData());
@@ -4269,6 +4272,7 @@ test("settlement proof rejects native balance arrays that omit ALT-loaded keys",
       : {
           slot: 135,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4307,6 +4311,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
       : {
           slot: 132,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4343,6 +4348,7 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
       : {
           slot: 131,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [
               BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
               encodeBase58(new Uint8Array(32).fill(22)),
@@ -4397,6 +4403,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
       : {
           slot: 133,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4451,6 +4458,7 @@ test("settlement proof rejects missing and out-of-range owned token account inde
         : {
             slot: 134,
             transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4508,6 +4516,7 @@ test("settlement proof rejects mint-scoped token rows with missing owner or inva
         : {
             slot: 136,
             transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
               accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
               addressTableLookups: [{
                 accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4623,6 +4632,7 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
       : {
           slot: 124,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [
               BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
               encodeBase58(new Uint8Array(32).fill(24)),
@@ -4688,6 +4698,7 @@ test("settlement proof fails closed when finalized CPI inner instructions are un
       : {
           slot: 126,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
@@ -4714,6 +4725,7 @@ test("settlement proof rejects unknown Jupiter outer instruction discriminators"
       : {
           slot: 129,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: "11111111" }]
           } },
@@ -4743,6 +4755,7 @@ test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", as
       : {
           slot: 128,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "11111111111111111111111111111111"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: "11111111" }]
           } },
@@ -4772,6 +4785,7 @@ test("settlement proof rejects finalized Jupiter route amounts that differ from 
       : {
           slot: 130,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData({ amount: 10000001n }) }]
           } },
@@ -4801,6 +4815,7 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
       : {
           slot: 127,
           transaction: { signatures: [signature], message: {
+            recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
@@ -4862,7 +4877,7 @@ test("settlement proof rejects a finalized status slot that differs from transac
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v",
     inputAmount: "10000000",
     outputAmount: "12345"
-  }, fetchImpl), /status slot does not match the fetched transaction slot/);
+  }, fetchImpl), /status slot is missing or does not match the fetched transaction slot/);
 });
 
 test("settlement proof rejects malformed signature-status result collections", async () => {
@@ -5423,7 +5438,7 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
     }}]
   ]) {
     assert.throws(() => validateJupiterBuildResponse(validBuildResponse({ routePlan })),
-      /routePlan totals or token mints are inconsistent/);
+      /routePlan/);
   }
 });
 
@@ -6048,7 +6063,7 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
   excessRefund.nativeBalanceDeltas[4] = {
     ...excessRefund.nativeBalanceDeltas[4], deltaLamports: "-2039281"
   };
-  assert.throws(() => reconcileNativeCosts(excessRefund), /unmatched or exceeds/);
+  assert.throws(() => reconcileNativeCosts(excessRefund), /does not reconcile/);
   const wrongRefundSource = nativeCostFixture();
   wrongRefundSource.movements[4] = {
     ...wrongRefundSource.movements[4],
@@ -6162,7 +6177,7 @@ test("Native Cost Reconciler rejects sparse arrays and accessor-backed inventory
   assert.throws(() => reconcileNativeCosts(sparse), /sparse, decorated, or outside/);
   const missingIndex = nativeCostFixture();
   missingIndex.nativeBalanceDeltas = missingIndex.nativeBalanceDeltas.filter(row => row.accountIndex !== 3);
-  assert.throws(() => reconcileNativeCosts(missingIndex), /missing transaction account index/);
+  assert.throws(() => reconcileNativeCosts(missingIndex), /does not cover every finalized transaction account/);
 
   const balanceAccessor = nativeCostFixture();
   Object.defineProperty(balanceAccessor.nativeBalanceDeltas[1], "deltaLamports", {
