@@ -1865,7 +1865,11 @@ export function collectObservedAssociatedTokenAccountCreationEvidence(outerInstr
       tokenProgramId,
       creationOutcome: item.decoded.creationOutcome,
       accountLayout: layout,
+      funderRoleVerified: false,
+      associatedTokenAccountVerified: false,
+      creationOutcomeVerified: false,
       rentLamports: null,
+      rentDebitVerified: false,
       rentRefundVerified: false
     }));
   };
