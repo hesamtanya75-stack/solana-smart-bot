@@ -3046,6 +3046,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeBalanceDeltas[3].preBalanceLamports, "0");
   assert.equal(proof.nativeBalanceDeltas[3].postBalanceLamports, "0");
   assert.equal(proof.nativeBalanceDeltas[3].deltaLamports, "0");
+  assert.deepEqual(proof.tokenCloseDestinationBalanceComparison, []);
+  assert.equal(proof.tokenCloseDestinationBalanceComparisonScope,
+    "close-account-destination-native-balance-movement-observation-only-not-rent-refund-proof");
+  assert.ok(Object.isFrozen(proof.tokenCloseDestinationBalanceComparison));
   assert.ok(Object.isFrozen(proof.nativeBalanceDeltas));
   assert.ok(proof.nativeBalanceDeltas.every(Object.isFrozen));
   assert.equal(proof.nativeCostReconciliationComplete, false);
