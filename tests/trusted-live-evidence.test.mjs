@@ -48,6 +48,8 @@ test("latest finalized token account snapshots expose base layout without histor
   assert.equal(snapshot.rows[0].delegate, delegate);
   assert.equal(snapshot.rows[0].closeAuthority, closeAuthority);
   assert.equal(snapshot.rows[0].amountRaw, "123456789");
+  assert.equal(snapshot.rows[0].delegatedAmountRaw, "0");
+  assert.equal(snapshot.rows[0].isNativeReserveLamports, null);
   assert.equal(snapshot.rows[0].accountOwnerVerified, false);
   assert.equal(snapshot.rows[0].authorityVerified, false);
   assert.equal(snapshot.rows[0].roleVerified, false);
@@ -75,6 +77,14 @@ test("latest finalized token account snapshots fail closed for Token-2022 extens
     }] }));
   assert.equal(unsupported.rows[0].status, "unsupported-token-account-layout");
   assert.equal(unsupported.verified, false);
+  const malformedOption = Buffer.alloc(165);
+  malformedOption[76] = 1; // Delegate key bytes cannot be nonzero when COption is None.
+  const invalidOption = await inspectLatestFinalizedTokenAccountSnapshots([tokenAccount],
+    response({ context: { slot: 901 }, value: [{
+      owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      executable: false, lamports: 1, data: [malformedOption.toString("base64"), "base64"]
+    }] }));
+  assert.equal(invalidOption.rows[0].status, "invalid-token-account-layout");
   await assert.rejects(
     inspectLatestFinalizedTokenAccountSnapshots([tokenAccount],
       response({ context: { slot: 0 }, value: [null] })),
