@@ -3633,6 +3633,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   );
   malformedSignerHeader = false;
   for (const invalidHeader of [
+    { numRequiredSignatures: 1, numReadonlySignedAccounts: 1, numReadonlyUnsignedAccounts: 0 },
     { numRequiredSignatures: 1, numReadonlySignedAccounts: 2, numReadonlyUnsignedAccounts: 0 },
     { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 2 }
   ]) {
