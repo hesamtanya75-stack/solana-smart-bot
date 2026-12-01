@@ -498,6 +498,10 @@ test("System seeded native instructions preserve amounts and account scope", () 
     outerInstructionIndex: 7, programId, accountPubkeys: null,
     decoded: transferDecoded
   }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 7, programId, accountPubkeys: [payer, "bad", destination],
+    decoded: transferDecoded
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("System CreateAccount decoder and inventory expose funding without claiming rent", () => {
@@ -556,6 +560,9 @@ test("System CreateAccount decoder and inventory expose funding without claiming
   }], []), /malformed/);
   assert.throws(() => collectObservedNativeAccountCreationEvidence([{
     outerInstructionIndex: 4, programId, accountPubkeys: null, decoded
+  }], []), /malformed/);
+  assert.throws(() => collectObservedNativeAccountCreationEvidence([{
+    outerInstructionIndex: 4, programId, accountPubkeys: [BOT_WALLET, "not-a-public-key"], decoded
   }], []), /malformed/);
 });
 
