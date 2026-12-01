@@ -4775,3 +4775,45 @@ test("associated token account funding deltas are not promoted to verified rent"
   assert.equal(finalizedDeltas[0].deltaLamports, "-2039280");
   assert.equal(finalizedDeltas[1].deltaLamports, "2039280");
 });
+
+test("CloseAccount collector and finalized destination deltas stay separate from rent proof", () => {
+  const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const token2022Program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const closedSpl = publicKey(159);
+  const closed2022 = publicKey(160);
+  const destination = publicKey(161);
+  const authority = publicKey(162);
+  const decoded = {
+    decoder: "spl-token-close-account-v1",
+    instruction: "CloseAccount",
+    accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true },
+    semanticVerification: false
+  };
+  const observations = collectObservedTokenCloseAccountEvidence([
+    { outerInstructionIndex: 13, programId: tokenProgram,
+      accountPubkeys: [closedSpl, destination, authority], decoded },
+    { outerInstructionIndex: 14, programId: token2022Program,
+      accountPubkeys: [closed2022, destination, authority], decoded }
+  ], []);
+  const comparisons = compareObservedTokenCloseDestinationsToBalanceDeltas(
+    observations,
+    [{ accountIndex: 2, pubkey: destination, deltaLamports: "4078560" }]
+  );
+  assert.deepEqual(comparisons.map(row => ({
+    destinationBalanceDeltaLamports: row.destinationBalanceDeltaLamports,
+    destinationBalanceDeltaObserved: row.destinationBalanceDeltaObserved,
+    rentRefundLamports: row.rentRefundLamports,
+    rentRefundMatchedToBalanceDelta: row.rentRefundMatchedToBalanceDelta,
+    rentRefundVerified: row.rentRefundVerified
+  })), [
+    { destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
+      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false },
+    { destinationBalanceDeltaLamports: "4078560", destinationBalanceDeltaObserved: true,
+      rentRefundLamports: null, rentRefundMatchedToBalanceDelta: false, rentRefundVerified: false }
+  ]);
+  assert.ok(observations.every(row =>
+    row.accountClosureVerified === false &&
+    row.refundRecipientRoleVerified === false &&
+    row.rentRefundVerified === false
+  ));
+});
