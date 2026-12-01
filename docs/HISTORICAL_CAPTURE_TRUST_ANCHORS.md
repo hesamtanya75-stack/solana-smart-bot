@@ -134,3 +134,10 @@ Both now declare top-level `permissions: contents: read` and bounded job timeout
 The Worker validation remains a Wrangler dry-run only; no deployment command without `--dry-run` was introduced. The Devnet funded job remains restricted to explicit workflow dispatch on `refs/heads/main`, with no funded job run in this review.
 
 These are configuration-level source changes. Exact-head CI must still execute before any test result is considered passed. No secrets, Cloudflare resources, bindings, namespaces, Durable Objects, KV, live state, deployment, signing, submission, Mainnet action, or PR merge was performed.
+
+
+## Devnet workflow regression-test source correction — 2026-12-01
+
+A source inspection found two literal escaped newline sequences embedded in the Devnet workflow trust-boundary test assertions. They were intended to be ordinary source line breaks, but the literal backslash-n text would make the JavaScript test source invalid. Corrected the two sequences so the assertions are separate JavaScript statements. The assertions still enforce the funded job's trusted `main` ref, exact `github.sha` checkout, and rejection of PR-head checkout.
+
+This is a source correction only. The test suite has not been executed in this environment; a passing result must come from CI on the exact resulting commit SHA. No funded Devnet lifecycle, faucet request, signing, transaction submission, Mainnet action, deployment, Cloudflare resource change, or PR merge was performed.
