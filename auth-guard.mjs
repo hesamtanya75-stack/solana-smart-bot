@@ -363,10 +363,14 @@ export class AuthGuard {
       throw new Error("Invalid MFA challenge");
     }
     return this.withState(state => {
-      state.challenges ||= {};
+      if (!state.challenges || typeof state.challenges !== "object" || Array.isArray(state.challenges)) {
+        state.challenges = {};
+        return false;
+      }
       for (const [id, challenge] of Object.entries(state.challenges)) {
-        if (!Number.isSafeInteger(challenge?.createdAt) ||
-            !Number.isSafeInteger(challenge?.attempts) ||
+        if (!challenge || typeof challenge !== "object" || Array.isArray(challenge) ||
+            !Number.isSafeInteger(challenge.createdAt) || challenge.createdAt < 0 ||
+            !Number.isSafeInteger(challenge.attempts) ||
             challenge.attempts < 0 || challenge.attempts >= 5 ||
             now - challenge.createdAt > 300000 || now < challenge.createdAt) {
           delete state.challenges[id];
@@ -394,7 +398,10 @@ export class AuthGuard {
       throw new Error("Invalid MFA challenge completion");
     }
     return this.withState(state => {
-      state.challenges ||= {};
+      if (!state.challenges || typeof state.challenges !== "object" || Array.isArray(state.challenges)) {
+        state.challenges = {};
+        return { ok: false, reason: "invalid-state" };
+      }
       const challenge = state.challenges[challengeId];
       if (!challenge) return { ok: false, reason: "missing" };
       if (!Number.isSafeInteger(challenge.createdAt) ||
