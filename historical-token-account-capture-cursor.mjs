@@ -157,9 +157,11 @@ export class HistoricalCaptureManifestCursor {
   async fetch(request) {
     const method = request.method.toUpperCase();
     const url = new URL(request.url);
-    if (!["GET", "POST"].includes(method) ||
-        !["/cursor", "/commit"].includes(url.pathname)) {
+    if (!["/cursor", "/commit"].includes(url.pathname)) {
       return json({ error: "Not found" }, 404);
+    }
+    if (!["GET", "POST"].includes(method)) {
+      return json({ error: "Method not allowed" }, 405);
     }
 
     let anchors;
