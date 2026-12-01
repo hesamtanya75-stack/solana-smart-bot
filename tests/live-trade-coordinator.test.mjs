@@ -1433,3 +1433,19 @@ test("confirmation rejects inconsistent seeded-address proof summaries and spars
     assert.equal((await coordinator.status()).openPositions, 1, scenario.name);
   }
 });
+
+test("corrupt reservation ledger blocks kill-switch deactivation but still permits activation", async () => {
+  const { coordinator, storage } = makeCoordinator();
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const state = storage.values.get("coordinator_state");
+  state.reservations = [];
+  storage.values.set("coordinator_state", state);
+
+  const deactivate = await post(coordinator, "/kill-switch", { enabled: false });
+  assert.equal(deactivate.status, 409);
+  assert.match(deactivate.body.error, /reservation ledger is invalid/);
+
+  const activate = await post(coordinator, "/kill-switch", { enabled: true });
+  assert.equal(activate.status, 200);
+  assert.equal(activate.body.killSwitch, true);
+});
