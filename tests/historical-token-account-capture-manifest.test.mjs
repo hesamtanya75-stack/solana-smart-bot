@@ -215,3 +215,36 @@ test("rejects a repeated rooted blockhash even when the operator signs the chain
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "rooted-slot-parent-chain-discontinuity");
 });
+
+test("rejects sparse and accessor-backed rooted-chain arrays before canonicalization", () => {
+  const sparseFixture = fixture();
+  sparseFixture.manifest.payload.rootedChain = new Array(1);
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(
+    sparseFixture.manifest, sparseFixture.trust
+  ).reason, "invalid-manifest-shape");
+
+  const accessorFixture = fixture();
+  let getterCalled = false;
+  Object.defineProperty(accessorFixture.manifest.payload.rootedChain, "0", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected rooted-chain getter execution");
+    }
+  });
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(
+    accessorFixture.manifest, accessorFixture.trust
+  ).reason, "invalid-manifest-shape");
+  assert.equal(getterCalled, false);
+});
+
+test("rejects non-plain rooted-chain records", () => {
+  const { manifest, trust } = fixture();
+  class RootRecord {
+    constructor(value) { Object.assign(this, value); }
+  }
+  manifest.payload.rootedChain[0] = new RootRecord(manifest.payload.rootedChain[0]);
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "invalid-manifest-shape");
+});
