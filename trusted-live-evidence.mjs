@@ -1853,8 +1853,9 @@ export function decodeStakeMergeInstructionData(dataBase58, observedAccountCount
 /**
  * Decode Stake Program MoveStake (variant 16) for observation only.
  * The fixed bincode payload is a u32 enum tag followed by a u64 stake amount.
- * Accounts are [source stake, destination stake, stake authority]. The amount
- * represents delegated stake moved, not an independently verified SOL transfer.
+ * Accounts are [source stake, destination stake, stake authority]. The Stake
+ * processor relocates the same lamport amount between those accounts while
+ * updating delegation state; this decoder does not verify that state or authority.
  */
 export function decodeStakeMoveStakeInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
