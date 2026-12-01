@@ -2242,6 +2242,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   let innerProgramAccountIndexes = [2, 2];
   let closeAccountCpiFixture = false;
   let closeAccountToken2022Fixture = false;
+  let closeAccountMultisigFixture = false;
   let omitInnerStackHeights = false;
   let addUntracedJupiterInstruction = false;
   let addOtherInnerGroup = false;
@@ -2328,14 +2329,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 : finalizedTransactionVersion === 1 ? [100_000_000, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
                 : includeTopLevelComputeBudget || additionalRequiredSigner ? [100_000_000, 0, 0, 0, 0]
                 : [100_000_000, 0, 0, 0]),
-              ...(closeAccountCpiFixture ? [2_039_280] : [])
+              ...(closeAccountCpiFixture ? [2_039_280, ...(closeAccountMultisigFixture ? [0] : [])] : [])
             ],
             postBalances: nativeBalanceOverride?.post ?? [
               ...(checkedTransferFixture ? [89_995_000, 0, 0, 0, 0, 0, 0]
                 : finalizedTransactionVersion === 1 ? [89_992_500, 0, 0, 0, ...(includeV1Precompile ? [0] : [])]
                 : includeTopLevelComputeBudget || additionalRequiredSigner ? [89_995_000, 0, 0, 0, 0]
                 : closeAccountCpiFixture ? [92_034_280, 0, 0, 0] : [89_995_000, 0, 0, 0]),
-              ...(closeAccountCpiFixture ? [0] : [])
+              ...(closeAccountCpiFixture ? [0, ...(closeAccountMultisigFixture ? [0] : [])] : [])
             ],
             loadedAddresses: finalizedTransactionVersion === 1 ? { writable: [], readonly: [] } : {
               writable: [],
@@ -2346,7 +2347,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 checkedTransferFixture ? (wrongCheckedMintFixture ? encodeBase58(new Uint8Array(32).fill(24)) : "So11111111111111111111111111111111111111112") : encodeBase58(new Uint8Array(32).fill(20)),
                 ...(checkedTransferFixture ? [encodeBase58(new Uint8Array(32).fill(21)), encodeBase58(new Uint8Array(32).fill(22)), encodeBase58(new Uint8Array(32).fill(23))] : []),
                 ...(includeTopLevelComputeBudget ? ["ComputeBudget111111111111111111111111111111"] : []),
-                ...(closeAccountCpiFixture ? [encodeBase58(new Uint8Array(32).fill(27))] : [])
+                ...(closeAccountCpiFixture ? [encodeBase58(new Uint8Array(32).fill(27)), ...(closeAccountMultisigFixture ? [encodeBase58(new Uint8Array(32).fill(28))] : [])] : [])
               ]
             },
             innerInstructions: [
@@ -2355,7 +2356,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
                 // Close the dedicated token-account key at index 4, refund to the
                 // fee payer at index 0, and use the wallet as close authority.
                 accounts: closeAccountCpiFixture && index === 2
-                  ? [4, 0, 0]
+                  ? [4, 0, 0, ...(closeAccountMultisigFixture ? [5] : [])]
                   : (innerAccountIndexesOverride ?? [0]),
                 data: closeAccountCpiFixture && index === 2
                   ? encodeBase58(Uint8Array.from([9]))
@@ -3090,6 +3091,18 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundMatchedToBalanceDelta, false);
   assert.equal(closeAccountProof.tokenCloseDestinationBalanceComparison[0].rentRefundVerified, false);
   assert.equal(closeAccountProof.nativeCostReconciliationComplete, false);
+  closeAccountMultisigFixture = true;
+  const multisigCloseAccountProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112",
+    outputMint, inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(multisigCloseAccountProof.tokenCloseObservations.length, 1);
+  assert.deepEqual(multisigCloseAccountProof.tokenCloseObservations[0].multisigSignerPubkeys,
+    [encodeBase58(new Uint8Array(32).fill(28))]);
+  assert.equal(multisigCloseAccountProof.tokenCloseObservations[0].closeAuthorityVerified, false);
+  assert.equal(multisigCloseAccountProof.tokenCloseObservations[0].rentRefundVerified, false);
+  assert.equal(multisigCloseAccountProof.nativeCostReconciliationComplete, false);
+  closeAccountMultisigFixture = false;
   closeAccountToken2022Fixture = true;
   const token2022CloseAccountProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
