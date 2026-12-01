@@ -5762,6 +5762,18 @@ function nativeCostFixture(overrides = {}) {
   };
 }
 
+test("Native Cost Reconciler rejects Base58 strings that do not decode to 32-byte Solana public keys", () => {
+  const invalidFeePayer = nativeCostFixture({ feePayer: "1".repeat(33) });
+  assert.throws(() => reconcileNativeCosts(invalidFeePayer), /decode to exactly 32 bytes/);
+
+  const invalidMovementAccount = nativeCostFixture();
+  invalidMovementAccount.movements[2] = {
+    ...invalidMovementAccount.movements[2],
+    destinationPubkey: "z".repeat(44)
+  };
+  assert.throws(() => reconcileNativeCosts(invalidMovementAccount), /decode to exactly 32 bytes/);
+});
+
 test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other outflows and unrelated inflows exactly once", () => {
   const result = reconcileNativeCosts(nativeCostFixture());
   assert.equal(result.nativeCostReconciliationComplete, true);
