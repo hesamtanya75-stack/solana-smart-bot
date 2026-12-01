@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveLamportsInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -185,6 +185,48 @@ test("Stake Program Withdraw is included in native SOL outflow observations with
     accountPubkeys: [stakeAccount, destination, clockSysvar, stakeHistorySysvar, withdrawAuthority],
     decoded: decodeStakeWithdrawalInstructionData(encoded, 5)
   }], []), /unexpected program/);
+});
+
+test("Stake Program MoveLamports is reconciled as an observed native SOL movement", () => {
+  const sourceStake = publicKey(194);
+  const destinationStake = publicKey(195);
+  const authority = publicKey(196);
+  const programId = "Stake11111111111111111111111111111111111111";
+  const bytes = Buffer.alloc(12);
+  bytes.writeUInt32LE(17, 0);
+  bytes.writeBigUInt64LE(640000n, 4);
+  const encoded = encodeBase58(bytes);
+  const decoded = decodeStakeMoveLamportsInstructionData(encoded, 3);
+  assert.equal(decoded.instruction, "MoveLamports");
+  assert.equal(decoded.lamports, "640000");
+  assert.equal(decoded.semanticVerification, false);
+  assert.deepEqual(decoded.accountLayout, {
+    observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true
+  });
+  const observations = collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 9, programId,
+    accountPubkeys: [sourceStake, destinationStake, authority],
+    decoded
+  }], []);
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].instruction, "MoveLamports");
+  assert.equal(observations[0].sourcePubkey, sourceStake);
+  assert.equal(observations[0].destinationPubkey, destinationStake);
+  const comparison = compareObservedNativeTransfersToBalanceDeltas(observations, [
+    { accountIndex: 0, pubkey: sourceStake, preBalanceLamports: "4000000",
+      postBalanceLamports: "3360000", deltaLamports: "-640000" },
+    { accountIndex: 1, pubkey: destinationStake, preBalanceLamports: "1000000",
+      postBalanceLamports: "1640000", deltaLamports: "640000" }
+  ]);
+  assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
+  assert.equal(decodeStakeMoveLamportsInstructionData(encodeBase58(Buffer.from([16, 0, 0, 0])), 3), null);
+  assert.equal(decodeStakeMoveLamportsInstructionData(encodeBase58(Buffer.from([17, 0, 0, 0])), 3), null);
+  assert.throws(() => decodeStakeMoveLamportsInstructionData(encoded, 4), /account count is invalid/);
+  assert.equal(decodeStakeMoveLamportsInstructionData(encoded, 2).accountLayout.minimumSatisfied, false);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 10, programId: "11111111111111111111111111111111",
+    accountPubkeys: [sourceStake, destinationStake, authority], decoded
+  }], []), /malformed or bound/);
 });
 
 test("Stake Program Merge observes compact and legacy source-drain layouts", () => {
