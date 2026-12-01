@@ -1776,6 +1776,79 @@ export function decodeToken2022TransferCheckedWithFeeInstructionData(dataBase58,
   });
 }
 
+/**
+ * Decode Associated Token Program Create and CreateIdempotent observations.
+ * An idempotent instruction can succeed without creating or funding a new ATA.
+ */
+export function decodeAssociatedTokenAccountCreationInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("Associated Token account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data.length !== 1 || (data[0] !== 0 && data[0] !== 1)) return null;
+  return Object.freeze({
+    decoder: "associated-token-account-create-v1",
+    instruction: data[0] === 0 ? "Create" : "CreateIdempotent",
+    accountLayout: Object.freeze({
+      observedAccountCount,
+      minimumAccountCount: 6,
+      minimumSatisfied: observedAccountCount >= 6
+    }),
+    creationOutcome: data[0] === 0
+      ? "create-instruction-observed"
+      : "idempotent-outcome-unresolved",
+    semanticVerification: false
+  });
+}
+
+export function collectObservedAssociatedTokenAccountCreationEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Associated Token account observation inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "associated-token-account-create-v1") return;
+    const layout = item.decoded.accountLayout;
+    if (item.programId !== "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.minimumAccountCount !== 6 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 6) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("Associated Token account evidence is malformed or bound to an unexpected program");
+    }
+    const complete = layout.minimumSatisfied === true &&
+      item.accountPubkeys.slice(0, 6).every(isCanonicalPublicKey);
+    const tokenProgramId = complete ? item.accountPubkeys[5] : null;
+    if (complete && (item.accountPubkeys[4] !== "11111111111111111111111111111111" ||
+        ![JUPITER_V6_TOKEN_PROGRAM, JUPITER_V6_TOKEN_2022_PROGRAM].includes(tokenProgramId))) {
+      throw new Error("Associated Token account evidence has an unexpected System or Token program");
+    }
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      programId: item.programId,
+      instruction: item.decoded.instruction,
+      funderPubkey: complete ? item.accountPubkeys[0] : null,
+      associatedTokenAccountPubkey: complete ? item.accountPubkeys[1] : null,
+      walletPubkey: complete ? item.accountPubkeys[2] : null,
+      mintPubkey: complete ? item.accountPubkeys[3] : null,
+      systemProgramId: complete ? item.accountPubkeys[4] : null,
+      tokenProgramId,
+      creationOutcome: item.decoded.creationOutcome,
+      accountLayout: layout,
+      rentLamports: null,
+      rentRefundVerified: false
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1827,6 +1900,12 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
   if (programId === JUPITER_V6_SYSTEM_PROGRAM && data.length === 12 &&
       data[0] === 2 && data[1] === 0 && data[2] === 0 && data[3] === 0) {
     return Object.freeze({ decoder: "solana-system-transfer-v1", instruction: "Transfer", lamports: readU64(4), accountLayout: accountLayout(2), semanticVerification: false });
+  }
+  if (programId === "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL") {
+    const associatedTokenEvidence = decodeAssociatedTokenAccountCreationInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (associatedTokenEvidence) return associatedTokenEvidence;
   }
   if (programId === SOLANA_COMPUTE_BUDGET_PROGRAM) {
     const computeBudgetEvidence = decodeComputeBudgetInstructionData(dataBase58);
@@ -2377,6 +2456,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     nativeAccountCreationObservationScope: "recognized-system-create-account-instructions-only",
     nativeAccountCreationObservationsComplete: false,
+    associatedTokenAccountCreationObservations: collectObservedAssociatedTokenAccountCreationEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    associatedTokenAccountCreationObservationScope: "recognized-associated-token-create-and-idempotent-instructions-only",
+    associatedTokenAccountCreationObservationsComplete: false,
     tokenCloseObservations: collectObservedTokenCloseAccountEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
