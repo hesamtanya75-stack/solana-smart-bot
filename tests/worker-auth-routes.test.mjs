@@ -97,7 +97,8 @@ test("login and TOTP routes delegate MFA state and rate limits to AuthGuard", ()
 });
 
 test("AuthGuard calls fail closed when the dedicated binding or secret is absent", () => {
-  assert.ok(workerSource.includes('if (!namespace || token.length < 32) throw new Error("Authentication guard is not configured")'));
+  assert.ok(workerSource.includes('if (!namespace || token.length < 32 || token.length > 256) {'));
+  assert.ok(workerSource.includes('throw new Error("Authentication guard is not configured");'));
   assert.ok(workerSource.includes('"AUTH_GUARD_INTERNAL_TOKEN"') || workerSource.includes("env.AUTH_GUARD_INTERNAL_TOKEN"));
 });
 
