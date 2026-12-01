@@ -660,18 +660,19 @@ test("System seeded native instructions preserve amounts and account scope", () 
     accountLayout: { observedAccountCount: 3, minimumAccountCount: 2, minimumSatisfied: true },
     semanticVerification: false
   });
-  const transfer = Buffer.alloc(4 + 8 + 8 + seedBytes.length + 32);
+  const transfer = Buffer.alloc(4 + 8 + 32 + 8 + seedBytes.length + 32);
   transfer.writeUInt32LE(11, 0);
   transfer.writeBigUInt64LE(777_000n, 4);
-  transfer.writeBigUInt64LE(BigInt(seedBytes.length), 12);
-  seedBytes.copy(transfer, 20);
-  Buffer.from(decodeBase58(owner)).copy(transfer, 20 + seedBytes.length);
+  Buffer.from(decodeBase58(base)).copy(transfer, 12);
+  transfer.writeBigUInt64LE(BigInt(seedBytes.length), 44);
+  seedBytes.copy(transfer, 52);
+  Buffer.from(decodeBase58(owner)).copy(transfer, 52 + seedBytes.length);
   const transferEncoded = encodeBase58(transfer);
   const transferDecoded = decodeSystemSeededInstructionData(transferEncoded, 3);
   assert.deepEqual(transferDecoded, {
     decoder: "solana-system-transfer-with-seed-v1",
     instruction: "TransferWithSeed",
-    lamports: "777000", seed,
+    lamports: "777000", basePubkey: base, seed,
     sourceOwnerProgramId: owner,
     accountLayout: { observedAccountCount: 3, minimumAccountCount: 3, minimumSatisfied: true },
     semanticVerification: false
@@ -712,6 +713,11 @@ test("System seeded native instructions preserve amounts and account scope", () 
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
   assert.equal(rows[0].basePubkey, base);
+  assert.throws(() => collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 9, programId,
+    accountPubkeys: [payer, destination, base], decoded: transferDecoded
+  }], []), /malformed or bound to an unexpected program/,
+  "TransferWithSeed account meta 1 must equal the encoded base pubkey");
   const samePayerBaseRows = collectObservedSeededNativeEvidence([{
     outerInstructionIndex: 8, programId,
     accountPubkeys: [payer, created],
