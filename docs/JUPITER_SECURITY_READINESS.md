@@ -560,3 +560,12 @@ PR #109 remains Open and Draft.
 - The validator always returns `verified: false`, including on structurally valid evidence. Capture coverage flags, provider identity, rooted-slot lineage, transaction-index correlation, and write-version provenance are caller-supplied and unauthenticated in this implementation. It is not wired into `verifyFinalizedJupiterSettlement`, the native-cost reconciler, principal evidence, or any live-trading path.
 - Regression tests cover a structurally valid envelope, exact target transaction binding, capture gaps, incomplete startup snapshot, foreign-transaction writes, out-of-order writes, data digest tampering, duplicate accounts, post-state mismatch, and invalid token-program ownership. The fixture uses distinct canonical 32-byte account keys and separate transaction/root blockhash values. These tests are added but have not been executed locally or by exact-head CI.
 - The next required component is a separately trusted capture-manifest authentication and completeness verifier, backed by a pinned operator identity and independently auditable rooted-slot/stream continuity. Until that exists, the evidence cannot clear `historical-token-account-state-at-transaction-slot-not-verified`.
+
+
+### Historical evidence validator exception boundary — 2026-12-01
+
+- Wrapped the structural historical-token-account evidence validator so exceptions raised by hostile Proxy traps or descriptor inspection are converted into a frozen rejection with reason `evidence-inspection-failed`, rather than escaping as an unhandled exception.
+- Added regressions for throwing `getPrototypeOf` and `ownKeys` traps across the evidence and expected-transaction inputs.
+- This is defensive error containment only. Proxy traps may still execute during JavaScript reflection; the wrapper does not authenticate capture manifests, prove Geyser stream completeness, establish rooted-slot lineage, or make the evidence trusted. `verified` remains false and the historical-state blocker remains active.
+- Tests are added but are not claimed to have executed. Exact-head CI must validate the resulting commit.
+- PR #109 remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
