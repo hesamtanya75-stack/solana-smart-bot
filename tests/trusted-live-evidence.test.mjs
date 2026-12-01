@@ -2291,7 +2291,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     decoder: "spl-token-transfer-checked-v1", instruction: "TransferChecked",
     amountRaw: "1234567", decimals: 6,
     accountLayout: { observedAccountCount: 1, minimumAccountCount: 4, minimumSatisfied: false },
-    tokenAccountBalanceEvidence: [{ position: 0, pubkey: BOT_WALLET, accountIndex: 0, preTokenBalances: [], postTokenBalances: [] }],
+    tokenAccountBalanceEvidence: [{ position: 0, pubkey: BOT_WALLET, accountIndex: 0, preTokenBalanceRecordState: "absent", postTokenBalanceRecordState: "absent", lifecycleObservation: "no-record-on-either-side", preTokenBalances: [], postTokenBalances: [] }],
     semanticVerification: false
   });
   assert.equal(decodedTransferProof.cpiTrace.semanticInstructionVerification, false);
@@ -2303,6 +2303,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.deepEqual(correlatedTokenAccountsProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence, [
     {
       position: 0, pubkey: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", accountIndex: 2,
+      preTokenBalanceRecordState: "single", postTokenBalanceRecordState: "single", lifecycleObservation: "record-on-both-sides",
       preTokenBalances: [{
         accountIndex: 2, mint: "So11111111111111111111111111111111111111112",
         owner: BOT_WALLET, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -2317,6 +2318,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     },
     {
       position: 1, pubkey: encodeBase58(new Uint8Array(32).fill(20)), accountIndex: 3,
+      preTokenBalanceRecordState: "absent", postTokenBalanceRecordState: "single", lifecycleObservation: "post-only-record-observed",
       preTokenBalances: [],
       postTokenBalances: [{
         accountIndex: 3, mint: outputMint, owner: BOT_WALLET,
@@ -2457,6 +2459,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   const duplicateDestinationEvidence = duplicateBalanceProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
   assert.equal(duplicateDestinationEvidence.preTokenBalances.length, 2);
+  assert.equal(duplicateDestinationEvidence.preTokenBalanceRecordState, "duplicate");
+  assert.equal(duplicateDestinationEvidence.lifecycleObservation, "ambiguous-duplicate-records");
   assert.equal(duplicateDestinationEvidence.balanceDeltaRaw, null);
   assert.equal(duplicateDestinationEvidence.balanceDeltaAvailable, false);
   assert.equal(duplicateBalanceProof.cpiTrace.semanticInstructionVerification, false);
