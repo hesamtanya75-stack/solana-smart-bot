@@ -88,6 +88,39 @@ function isCanonicalPublicKey(value) {
   }
 }
 
+/**
+ * Verifies the System Program TransferWithSeed source address using
+ * Pubkey::create_with_seed: SHA256(base || UTF8(seed) || owner).
+ * This verifies address derivation only; it does not prove signer authority,
+ * account ownership at execution time, or transaction authorization.
+ */
+export async function verifyTransferWithSeedSourceAddress({
+  sourcePubkey, basePubkey, seed, sourceOwnerProgramId
+}) {
+  if (!isCanonicalPublicKey(sourcePubkey) ||
+      !isCanonicalPublicKey(basePubkey) ||
+      !isCanonicalPublicKey(sourceOwnerProgramId) ||
+      typeof seed !== "string") {
+    throw new Error("TransferWithSeed address verification inputs are malformed");
+  }
+  const seedBytes = new TextEncoder().encode(seed);
+  if (seedBytes.length > 32) throw new Error("TransferWithSeed seed exceeds the 32-byte limit");
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle || typeof subtle.digest !== "function") {
+    throw new Error("WebCrypto SHA-256 is unavailable; TransferWithSeed address cannot be verified");
+  }
+  const preimage = new Uint8Array(32 + seedBytes.length + 32);
+  preimage.set(decodeBase58(basePubkey), 0);
+  preimage.set(seedBytes, 32);
+  preimage.set(decodeBase58(sourceOwnerProgramId), 32 + seedBytes.length);
+  const derivedSourcePubkey = encodeBase58(new Uint8Array(await subtle.digest("SHA-256", preimage)));
+  return Object.freeze({
+    verified: derivedSourcePubkey === sourcePubkey,
+    sourcePubkey, derivedSourcePubkey, basePubkey, seed, sourceOwnerProgramId,
+    verification: "solana-create-with-seed-sha256"
+  });
+}
+
 function isU64DecimalString(value, allowZero = false) {
   if (typeof value !== "string" || value.length > 20 ||
       !/^(?:0|[1-9]\d*)$/.test(value)) return false;
