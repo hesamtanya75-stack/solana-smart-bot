@@ -126,15 +126,31 @@ function request(path, { method = "GET", token = internalToken, body } = {}) {
   });
 }
 
-test("initializes the cursor only from trusted server bindings and exposes no key material", async () => {
-  const { object } = setup();
-  const response = await object.fetch(request("/cursor"));
+test("cursor reads are side-effect free and initialization is explicit", async () => {
+  const { object, storage } = setup();
+  const before = await object.fetch(request("/cursor"));
+  assert.equal(before.status, 503);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+
+  const response = await object.fetch(request("/initialize", { method: "POST" }));
   const result = await response.json();
   assert.equal(response.status, 200);
   assert.equal(result.cursor.nextSequence, 40);
   assert.equal(result.cursor.previousManifestSha256, previousDigest);
   assert.equal(result.cursor.revision, 0);
   assert.equal("pinnedOperatorPublicKey" in result.cursor, false);
+  const after = await object.fetch(request("/cursor"));
+  assert.equal(after.status, 200);
+  assert.equal((await after.json()).cursor.nextSequence, 40);
+});
+
+test("rejects GET initialization and bodies on the explicit initialization route", async () => {
+  const { object, storage } = setup();
+  assert.equal((await object.fetch(request("/initialize"))).status, 405);
+  assert.equal((await object.fetch(request("/initialize", {
+    method: "POST", body: { nextSequence: 999 }
+  }))).status, 400);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
 });
 
 test("authenticates then atomically advances sequence and previous-manifest digest", async () => {
@@ -220,7 +236,7 @@ test("fails closed when initial cursor bindings are absent or malformed", async 
 test("does not silently reset a persisted cursor when trusted anchors change", async () => {
   const env = makeEnv();
   const { object, storage } = setup(env);
-  await object.fetch(request("/cursor"));
+  await object.fetch(request("/initialize", { method: "POST" }));
   const changedEnv = { ...env, HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "replacement-root" };
   const changed = new HistoricalCaptureManifestCursor({ storage }, changedEnv);
   const response = await changed.fetch(request("/cursor"));
@@ -231,7 +247,7 @@ test("does not silently reset a persisted cursor when trusted anchors change", a
 test("rejects operator public-key rotation against an initialized cursor without resetting state", async () => {
   const env = makeEnv();
   const { object, storage } = setup(env);
-  const initial = await object.fetch(request("/cursor"));
+  const initial = await object.fetch(request("/initialize", { method: "POST" }));
   assert.equal(initial.status, 200);
 
   const rotatedEnv = {
@@ -251,7 +267,7 @@ test("rejects operator public-key rotation against an initialized cursor without
 test("rejects stream identity rotation against an initialized cursor without resetting state", async () => {
   const env = makeEnv();
   const { object, storage } = setup(env);
-  assert.equal((await object.fetch(request("/cursor"))).status, 200);
+  assert.equal((await object.fetch(request("/initialize", { method: "POST" }))).status, 200);
 
   const rotatedEnv = { ...env, HISTORICAL_CAPTURE_STREAM_ID: "geyser-stream-b" };
   const rotated = new HistoricalCaptureManifestCursor({ storage }, rotatedEnv);
