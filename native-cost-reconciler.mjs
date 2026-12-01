@@ -304,13 +304,13 @@ export function reconcileNativeCosts({
       }
       if (movement.kind === "rent-deposit") {
         if (rentDeposits.has(movement.rentId)) throw new Error("Rent deposit id is duplicated");
-        rentDeposits.set(movement.rentId, amount);
+        rentDeposits.set(movement.rentId, { amount, source, destination });
         rentDeposited += amount;
       } else {
         const deposit = rentDeposits.get(movement.rentId);
         const refunded = (rentRefunds.get(movement.rentId) ?? 0n) + amount;
-        if (deposit === undefined || refunded > deposit) {
-          throw new Error("Rent refund is unmatched or exceeds its verified deposit");
+        if (deposit === undefined || source !== deposit.destination || refunded > deposit.amount) {
+          throw new Error("Rent refund is unmatched, sourced from the wrong account, or exceeds its verified deposit");
         }
         rentRefunds.set(movement.rentId, refunded);
         rentRefunded += amount;
@@ -339,7 +339,7 @@ export function reconcileNativeCosts({
   }
   for (const [rentId, refund] of rentRefunds) {
     const deposit = rentDeposits.get(rentId);
-    if (deposit === undefined || refund > deposit) {
+    if (deposit === undefined || refund > deposit.amount) {
       throw new Error("Rent refund is unmatched or exceeds its verified deposit");
     }
   }
