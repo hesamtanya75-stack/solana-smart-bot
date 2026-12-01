@@ -228,17 +228,29 @@ test("authenticates then atomically advances sequence and previous-manifest dige
   assert.equal(result.cursor.previousManifestSha256, result.manifestSha256);
 });
 
-test("rejects replayed manifests without advancing the cursor twice", async () => {
-  const { object } = setup();
+test("returns idempotent duplicate success after commit when the original response is lost", async () => {
+  const { object, storage } = setup();
   await initializeCursor(object);
   const manifest = makeManifest();
   const first = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
-  const second = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
-  const cursor = await (await object.fetch(request("/cursor"))).json();
+  const firstResult = await first.json();
   assert.equal(first.status, 200);
-  assert.equal(second.status, 422);
-  assert.equal(cursor.cursor.nextSequence, 43);
-  assert.equal(cursor.cursor.revision, 1);
+  assert.equal(firstResult.committed, true);
+  assert.equal(firstResult.duplicate, undefined);
+
+  // Simulate response loss by retrying the exact signed request.
+  const persistedAfterCommit = await storage.get("historical_capture_manifest_cursor_v1");
+  const retry = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
+  const retryResult = await retry.json();
+  assert.equal(retry.status, 200);
+  assert.equal(retryResult.committed, true);
+  assert.equal(retryResult.duplicate, true);
+  assert.equal(retryResult.manifestSha256, firstResult.manifestSha256);
+  assert.deepEqual(retryResult.cursor, firstResult.cursor);
+  assert.deepEqual(
+    await storage.get("historical_capture_manifest_cursor_v1"),
+    persistedAfterCommit
+  );
 });
 
 test("concurrent identical commits can advance the cursor only once", async () => {
