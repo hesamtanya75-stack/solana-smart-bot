@@ -1183,3 +1183,17 @@ Rechecked the workflow definitions against the current PR head `356c816f184d51f8
 This is an unresolved Actions event/visibility/connector-query discrepancy, not evidence that tests passed or failed. The available connected GitHub actions in this session do not expose a safe workflow-dispatch operation, so no manual dispatch was attempted. Do not dispatch the funded Devnet lifecycle or alter workflow triggers merely to manufacture a green status. Recheck the new head after this review note; if runs remain absent, inspect repository Actions settings/event delivery and the GitHub Actions UI with repository-owner access.
 
 No workflow, runtime, deployment, binding, secret, or state configuration was changed. No test execution is claimed. Keep PR #109 Open and Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
+
+
+
+### Pinned Raydium CPMM ObservationState lifecycle cross-check — 2026-12-01
+
+Compared the PR's observation decoder and pool/vault snapshot tests with the exact pinned upstream Raydium CP-Swap revision `3d69122790e97cd6aff24e8ba95940793773f58c`:
+
+- `states/oracle.rs` defines each observation as a 40-byte record: an 8-byte timestamp and two 16-byte cumulative-price values. The state layout is discriminator (8), initialized flag (1), observation index (2), pool ID (32), 100 observations (4,000), last-update timestamp (8), and three padding u64 values (24), for 4,075 bytes total.
+- `instructions/initialize.rs` allocates the observation account with `load_init()` and sets its `pool_id`; it does not mark the oracle initialized at pool creation.
+- The first `ObservationState::update()` writes the initial observation and changes `initialized` to true. Therefore, an uninitialized observation account can be legitimate for a newly created pool that has not yet had its first qualifying observation update.
+- The PR decoder's 4,075-byte bound, field offsets, circular-buffer record width, and test that preserves `initialized: false` as an observation rather than treating it as malformed are consistent with this pinned source.
+- This is a source/layout compatibility confirmation, not price freshness, market safety, authenticated RPC provenance, or trading approval. The helper correctly leaves those claims false.
+
+No code change was warranted. No local Node test execution is claimed. Keep the pool/CPI/semantic approval gates closed and PR #109 Open and Draft; no merge, deployment, signing, submission, Mainnet activation, or live-state mutation.
