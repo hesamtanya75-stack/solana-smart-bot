@@ -1752,14 +1752,16 @@ export function decodeSystemSeededInstructionData(dataBase58, observedAccountCou
     });
   }
   if (variant === 11) {
-    if (data.length < 4 + 8 + 8 + 32) return null;
+    // TransferWithSeed bincode fields: enum tag, lamports, base, seed, owner.
+    if (data.length < 4 + 8 + 32 + 8 + 32) return null;
     const lamports = readU64(4).toString();
-    const seedValue = readSeed(12);
+    const basePubkey = encodeBase58(data.slice(12, 44));
+    const seedValue = readSeed(44);
     if (!seedValue || seedValue.nextOffset + 32 !== data.length) return null;
     return Object.freeze({
       decoder: "solana-system-transfer-with-seed-v1",
       instruction: "TransferWithSeed",
-      lamports, seed: seedValue.seed,
+      lamports, basePubkey, seed: seedValue.seed,
       sourceOwnerProgramId: encodeBase58(data.slice(seedValue.nextOffset)),
       accountLayout: layout(3),
       semanticVerification: false
@@ -2475,6 +2477,8 @@ export function collectObservedSeededNativeEvidence(outerInstructions, innerInst
         layout.minimumSatisfied !== (layout.observedAccountCount >= minimum) ||
         (isCreate && layout.minimumSatisfied &&
           item.accountPubkeys[baseAccountIndex] !== decoded.basePubkey) ||
+        (!isCreate && layout.minimumSatisfied &&
+          item.accountPubkeys[1] !== decoded.basePubkey) ||
         (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Seeded native evidence is malformed or bound to an unexpected program");
