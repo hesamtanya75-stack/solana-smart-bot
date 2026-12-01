@@ -3268,9 +3268,10 @@ export async function verifyFinalizedJupiterSettlement({
     nativeTransferBalanceComparison,
     seededNativeAddressVerifications,
     seededNativeAddressVerificationScope: "transfer-with-seed-source-pubkey-derived-from-base-seed-owner",
+    seededNativeAddressVerificationCount: seededNativeAddressVerifications.length,
     seededNativeAddressVerificationsComplete: true,
-    seededNativeAddressVerificationAllMatched:
-      seededNativeAddressVerifications.every(result => result.verified),
+    seededNativeAddressVerificationAllMatched: seededNativeAddressVerifications.length > 0
+      ? seededNativeAddressVerifications.every(result => result.verified) : null,
     tokenCloseDestinationBalanceComparison:
       compareObservedTokenCloseDestinationsToBalanceDeltas(
         cpiTrace.tokenCloseObservations, nativeBalanceDeltas
