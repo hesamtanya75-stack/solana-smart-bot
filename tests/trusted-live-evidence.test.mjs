@@ -4047,6 +4047,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     Object.isFrozen(row) && row.decoded.semanticVerification === false &&
     Array.isArray(row.decoded.tokenAccountBalanceEvidence)
   ));
+  assert.equal(proof.nativeCostEvidence.accountOwnershipEvidence, null);
+  assert.equal(proof.nativeCostEvidence.accountAuthorityEvidence, null);
   assert.equal(proof.nativeCostEvidence.principalEvidence, null);
   assert.equal(proof.nativeCostEvidence.classifiedMovements, null);
   assert.equal(proof.nativeCostEvidence.coverage, null);
@@ -4060,6 +4062,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "associated-token-account-rent-not-verified",
     "token2022-withheld-fee-lifecycle-not-verified",
     "historical-token-account-state-at-transaction-slot-not-verified",
+    "native-account-owner-and-authority-at-transaction-slot-not-verified",
     "wsol-principal-source-destination-flow-not-verified",
     "wrapped-sol-funding-and-unwrapping-not-reconciled",
     "semantic-cpi-and-route-value-flow-not-verified",
