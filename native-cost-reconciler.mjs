@@ -247,6 +247,10 @@ export function reconcileNativeCosts({
       throw new Error("Native movement is unverified, malformed, or duplicated");
     }
     evidenceIds.add(movement.evidenceId);
+    if (movement.kind !== "rent-deposit" && movement.kind !== "rent-refund" &&
+        Object.hasOwn(movement, "rentId")) {
+      throw new Error("Non-rent native movement contains an unexpected rentId");
+    }
     const source = publicKey(movement.sourcePubkey, "movement source");
     const destination = publicKey(movement.destinationPubkey, "movement destination");
     if (source === destination || !expected.has(source) || !expected.has(destination)) {
