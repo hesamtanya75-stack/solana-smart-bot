@@ -192,7 +192,12 @@ export function reconcileNativeCosts({
     }
   }
 
-  const missingCoverage = COVERAGE_REQUIREMENTS.filter(key => coverage?.[key] !== true);
+  const coverageIsPlainObject = coverage !== null && typeof coverage === "object" &&
+    !Array.isArray(coverage) &&
+    (Object.getPrototypeOf(coverage) === Object.prototype || Object.getPrototypeOf(coverage) === null);
+  const missingCoverage = COVERAGE_REQUIREMENTS.filter(key =>
+    !coverageIsPlainObject || !Object.hasOwn(coverage, key) || coverage[key] !== true
+  );
   if (missingCoverage.length > 0) {
     return Object.freeze({
       nativeCostReconciliationComplete: false,
