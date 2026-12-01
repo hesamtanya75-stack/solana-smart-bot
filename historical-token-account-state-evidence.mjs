@@ -29,7 +29,9 @@ function isBase58(value, decodedLength) {
 }
 
 function hasExactKeys(value, expected) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype &&
+       Object.getPrototypeOf(value) !== null)) return false;
   const keys = Reflect.ownKeys(value);
   return keys.length === expected.length &&
     keys.every(key => typeof key === "string" && expected.includes(key)) &&
@@ -37,6 +39,19 @@ function hasExactKeys(value, expected) {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       return descriptor && "value" in descriptor && descriptor.enumerable;
     });
+}
+
+
+function isDenseDataArray(value, maxLength = Number.MAX_SAFE_INTEGER) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length > maxLength) return false;
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== value.length + 1 || !keys.includes("length")) return false;
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) return false;
+  }
+  return true;
 }
 
 function hasOnlyDataKeys(value, allowed) {
@@ -116,19 +131,18 @@ export function validateHistoricalTokenAccountStateEvidence(evidence, expected =
       capture.transactionNotificationsComplete !== true ||
       !Number.isSafeInteger(capture.rootedSlot) || capture.rootedSlot < tx.slot ||
       !isBase58(capture.rootedBlockhash, 32) ||
-      !Array.isArray(capture.gaps) || capture.gaps.length !== 0) {
+      !isDenseDataArray(capture.gaps, 0) || capture.gaps.length !== 0) {
     return fail("capture-coverage-or-root-attestation-incomplete");
   }
 
-  if (!Array.isArray(evidence.accounts) || evidence.accounts.length < 1 ||
-      evidence.accounts.length > 64) return fail("invalid-account-state-set");
+  if (!isDenseDataArray(evidence.accounts, 64) || evidence.accounts.length < 1) return fail("invalid-account-state-set");
   const seenAccounts = new Set();
   let totalWrites = 0;
   for (const account of evidence.accounts) {
     if (!hasExactKeys(account, ["pubkey", "preState", "writes", "postState"]) ||
         !isBase58(account.pubkey, 32) || seenAccounts.has(account.pubkey) ||
         !validStateShape(account.preState) || !validStateShape(account.postState) ||
-        !Array.isArray(account.writes) || account.writes.length > 128) {
+        !isDenseDataArray(account.writes, 128)) {
       return fail("invalid-or-duplicate-account-state");
     }
     totalWrites += account.writes.length;
