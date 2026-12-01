@@ -1883,6 +1883,15 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(v1PrecompileFeeProof.priorityFeeLamports, "2500");
   assert.equal(v1PrecompileFeeProof.priorityFeeVerified, true,
     "precompile signature verification fees are included in the base-fee threshold");
+  feeOverride = 12499;
+  const underpaidPrecompileFeeProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(underpaidPrecompileFeeProof.precompileSignatureCount, 1);
+  assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, "10000");
+  assert.equal(underpaidPrecompileFeeProof.priorityFeeVerified, false,
+    "one lamport below base fee plus priority fee must fail verification");
   includeV1Precompile = false;
   feeOverride = 7500;
   assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
