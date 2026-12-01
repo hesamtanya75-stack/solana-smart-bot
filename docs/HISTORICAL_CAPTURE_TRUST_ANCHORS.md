@@ -46,3 +46,19 @@ The loader's configured result and the manifest's authenticated-operator-attesta
 The trust-loader and manifest-authentication test files currently declare 6 and 20 Node tests respectively (26 total, counted from source). The new oversized-input regression has been added but has not been executed in this review. Exact-head GitHub Actions validation remains required.
 
 No Worker binding, Cloudflare resource, secret, cursor storage, deployment, signing, submission, Mainnet setting, or live state was changed.
+
+
+## Isolated cursor integration review — 2026-12-01
+
+A source-level review of `historical-token-account-capture-cursor.mjs` and its test file found the cursor boundary remains isolated and fail-closed:
+
+- Reads do not initialize state; initialization is a separate authenticated POST with no body.
+- Commits require an existing cursor, an exact one-field JSON envelope, bounded streamed body size, fatal UTF-8 decoding, duplicate-key rejection at every object depth, and valid JSON media type.
+- Cursor records are checked against the currently provisioned operator key, stream ID, root anchor, and exact field set. Configuration rotation does not silently reset persisted state.
+- Manifest authentication occurs before state advancement. The transaction re-reads the record and compares revision, next sequence, and predecessor digest before atomically writing the next cursor.
+- Identical concurrent commits cannot advance the cursor twice. A lost successful response can be recovered only when the exact manifest digest and resulting sequence match the current persisted cursor.
+- Sequence/revision exhaustion, malformed records, invalid manifests, and storage errors remain fail-closed. Responses retain `verified: false`.
+
+The cursor test file currently declares 29 Node tests by source inspection. This count is not an execution result. The class comment and Worker configuration confirm it is not yet bound in `wrangler.jsonc` or invoked from `worker.js`; therefore these source-level properties do not establish deployed Durable Object behavior, real storage transaction semantics, configured secrets, or operational readiness.
+
+No concrete cursor defect was established in this read-only pass, so no cursor source change was made. The cursor must remain isolated until the production trust-provisioning, authenticated server-side invocation, durable-state lifecycle/backup, and exact-head CI requirements are independently addressed. No Cloudflare resource, binding, secret, deployment, signing, submission, Mainnet setting, or live state was changed.
