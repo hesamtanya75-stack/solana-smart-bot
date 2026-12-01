@@ -267,15 +267,21 @@ function snapshotManifestInput(value, limits = { nodes: 0 }) {
         typeof input === "boolean" || typeof input === "number") return input;
     if (typeof input !== "object") throw new Error("manifest input contains unsupported values");
     if (Array.isArray(input)) {
-      if (Object.getPrototypeOf(input) !== Array.prototype || input.length > 4096) {
+      if (Object.getPrototypeOf(input) !== Array.prototype) {
         throw new Error("manifest input array is invalid");
       }
+      const lengthDescriptor = Object.getOwnPropertyDescriptor(input, "length");
+      const length = lengthDescriptor?.value;
+      if (!lengthDescriptor || !("value" in lengthDescriptor) ||
+          !Number.isSafeInteger(length) || length < 0 || length > 4096) {
+        throw new Error("manifest input array length is invalid");
+      }
       const keys = Reflect.ownKeys(input);
-      if (keys.length !== input.length + 1 || !keys.includes("length")) {
+      if (keys.length !== length + 1 || !keys.includes("length")) {
         throw new Error("manifest input array is sparse or decorated");
       }
       const copy = [];
-      for (let index = 0; index < input.length; index++) {
+      for (let index = 0; index < length; index++) {
         const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
         if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
           throw new Error("manifest input array contains an accessor or hole");
