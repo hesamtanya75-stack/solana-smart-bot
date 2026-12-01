@@ -3582,6 +3582,13 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   });
   assert.equal(validCheckedTransferProof.cpiAuthorityVerified, false);
   assert.equal(checkedTransfer.semanticVerification, false);
+  const checkedBalanceFlowObservation = validCheckedTransferProof.nativeCostEvidence.observedTokenTransfers
+    .find(row => row.decoded.instruction === "TransferChecked")?.balanceFlowObservation;
+  assert.equal(checkedBalanceFlowObservation.matchesInstructionAmount, true);
+  assert.equal(checkedBalanceFlowObservation.sourceDeltaRaw, "-10000000");
+  assert.equal(checkedBalanceFlowObservation.destinationDeltaRaw, "10000000");
+  assert.equal(checkedBalanceFlowObservation.verified, false);
+  assert.equal(validCheckedTransferProof.semanticInstructionVerification, false);
 
   malformedSignerHeader = true;
   await assert.rejects(
@@ -3665,6 +3672,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(wrongMintEvidence[1].mintMatchesInstruction, false);
   assert.equal(wrongMintEvidence[1].balanceDeltaRaw, "10000000");
   assert.equal(wrongCheckedMintProof.cpiTrace.semanticInstructionVerification, false);
+  const wrongMintBalanceFlowObservation = wrongCheckedMintProof.nativeCostEvidence.observedTokenTransfers
+    .find(row => row.decoded.instruction === "TransferChecked")?.balanceFlowObservation;
+  assert.equal(wrongMintBalanceFlowObservation.matchesInstructionAmount, false);
+  assert.equal(wrongMintBalanceFlowObservation.verified, false);
   wrongCheckedMintFixture = false;
 
   duplicateCheckedDestinationPre = true;
