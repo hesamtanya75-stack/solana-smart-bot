@@ -5566,7 +5566,7 @@ test("production trusted evidence integration never claims semantic trust or all
         jsonrpc: "2.0", id: request.id,
         result: { context: { slot: 501 }, value: {
           owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-          data: { parsed: { info: { mintAuthority: null, freezeAuthority: null } } }
+          data: [Buffer.alloc(82).toString("base64"), "base64"]
         } }
       });
     }
