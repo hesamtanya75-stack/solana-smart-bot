@@ -1133,3 +1133,23 @@ A later Token-2022 source snapshot at commit `274160052d8bac88135fbd8513b0b0124e
 - `verify_and_extract_context()` reads the referenced instruction from the Instructions sysvar and extracts proof context from that same introspected instruction. The old separate record-account A/B binding surface is therefore absent in this later API.
 
 This is a source-level API comparison only. It does not establish why or when the record-account path was removed, does not prove the 0.2.1 behavior was exploitable, and does not prove that a particular deployed Token-2022 program uses 0.6.1. Runtime/deployed program provenance is still unknown. It strengthens the requirement to keep this PR fail-closed and to resolve the exact 0.2.1 concern with a reproducible test or authoritative upstream disposition before claiming confidential-proof verification.
+
+
+
+### Proof-record A/B PoC construction refinement — 2026-12-01
+
+A further review of the pinned 0.2.1 helper's instruction-construction path narrows the reproduction:
+
+- The official `process_proof_location()` builder handles `ProofData::RecordAccount(address, offset)` by adding `address` to the Token-2022 consumer's account metas and passing the same `address` to `encode_verify_proof_from_account()` for the ZK proof instruction. Transactions produced by this builder therefore use A == B.
+- The suspected mismatch is consequently not demonstrated by a normal SDK-generated instruction. A meaningful negative test must deliberately bypass the official builder and hand-assemble the two instructions/account-meta lists: the ZK proof instruction's record-account meta is A, while the Token-2022 transfer's corresponding proof-record AccountInfo is B.
+- Keep the Instructions sysvar offset, proof discriminator, proof record byte offset, account ordering, and all other proof contexts valid. Use an actually generated valid proof in A; do not substitute arbitrary proof bytes or mock the cryptographic verifier.
+- First establish the control: A == B succeeds and produces the expected confidential account state. Then run A != B with B containing a deliberately different but correctly sized proof-context payload. Record the exact transaction error/result and before/after source, destination, and mint state.
+- A mismatch that is rejected by another Token-2022 invariant is evidence against exploitability for that construction. A mismatch that merely passes proof extraction is not yet an impact PoC. A security impact is established only if the full Token-2022 processor accepts the mismatched transaction and commits a confidential balance transition that the proof in A did not authorize.
+- If the A != B case is accepted, add a regression asserting rejection before any state mutation, and verify A == B remains accepted. If it fails for another reason, preserve the failing transaction logs and revise the hypothesis rather than claiming an exploit.
+
+### Execution status and environment limitation
+
+- The source review above confirms the helper-level missing key comparison and the official builder's A == B behavior. It does not establish an unauthorized balance transition.
+- A local `git ls-remote` attempt for the exact upstream Token-2022 source revision failed because this execution environment could not resolve `github.com`. No Rust workspace, `solana-program-test`, or local validator execution was available in this session.
+- Therefore no PoC was built or run, no A/B runtime outcome is claimed, and no regression test is claimed as passing. Do not create a placeholder test that asserts only the helper's account-iterator behavior and label it a Token-2022 exploit reproduction.
+- The next executable step requires a local Rust toolchain and the exact Token-2022 revision `efd0c957fefbd79882d77df5fb2dac88c001249c`, with the pinned proof-extraction crate 0.2.1 and matching ZK proof program. Keep all confidential-transfer semantic and live approval flags false until the full processor test resolves the impact.
