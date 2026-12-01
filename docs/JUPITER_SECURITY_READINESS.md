@@ -481,3 +481,9 @@ PR #109 remains Open and Draft.
 - The native transfer-to-balance comparator now rejects any observed transfer whose source and destination resolve to the same public key. Previously, aggregating the debit and credit by public key could cancel the amount to a zero net movement and conceal an aliased/self-transfer observation.
 - A regression fixture proves that a same-key transfer is rejected instead of being reported as a reconciled zero delta. Existing multiple-transfer aggregation for distinct endpoints remains observation-only; it does not make native-cost reconciliation complete.
 - This hardening does not verify authority, instruction semantics, or rent/tip attribution. The all-in cost and semantic CPI gates remain false.
+
+### Repeated native account-creation correlation guard — 2026-12-01
+
+- The finalized native balance delta for a created account is now correlated to a funding observation only when exactly one recognized System CreateAccount observation names that account key in the transaction evidence set.
+- If multiple creation observations name the same new-account key, each result reports `multiple-created-account-observations-ambiguous`, preserves the observed balance delta, and leaves `fundingResidualLamports` null. This avoids attributing one end-of-transaction balance delta independently to multiple creation events (including possible close/recreate sequences).
+- Missing account keys remain uncorrelated. Rent debit, rent exemption, payer authority, and all-in native cost verification remain false; this is an ambiguity guard, not a rent proof.
