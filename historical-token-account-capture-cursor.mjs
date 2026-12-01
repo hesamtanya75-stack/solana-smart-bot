@@ -25,6 +25,84 @@ function constantTimeEqual(left, right) {
   return mismatch === 0;
 }
 
+function rejectDuplicateJsonKeys(source) {
+  let index = 0;
+  let nodes = 0;
+  const maxNodes = 30000;
+  const maxDepth = 64;
+
+  function whitespace() {
+    while (index < source.length && /[\\u0009\\u000a\\u000d\\u0020]/.test(source[index])) index++;
+  }
+
+  function stringValue() {
+    const start = index;
+    if (source[index] !== '"') throw new Error("JSON string expected");
+    index++;
+    while (index < source.length) {
+      const character = source[index++];
+      if (character === '"') {
+        return JSON.parse(source.slice(start, index));
+      }
+      if (character === "\\\\") index++;
+    }
+    throw new Error("Unterminated JSON string");
+  }
+
+  function value(depth) {
+    if (depth > maxDepth || ++nodes > maxNodes) {
+      throw new Error("JSON structure exceeds parser limits");
+    }
+    whitespace();
+    const character = source[index];
+    if (character === "{") {
+      index++;
+      whitespace();
+      const keys = new Set();
+      if (source[index] === "}") { index++; return; }
+      while (index < source.length) {
+        whitespace();
+        const key = stringValue();
+        if (keys.has(key)) throw new Error("Duplicate JSON object key");
+        keys.add(key);
+        whitespace();
+        if (source[index++] !== ":") throw new Error("JSON object colon expected");
+        value(depth + 1);
+        whitespace();
+        const separator = source[index++];
+        if (separator === "}") return;
+        if (separator !== ",") throw new Error("JSON object separator expected");
+      }
+      throw new Error("Unterminated JSON object");
+    }
+    if (character === "[") {
+      index++;
+      whitespace();
+      if (source[index] === "]") { index++; return; }
+      while (index < source.length) {
+        value(depth + 1);
+        whitespace();
+        const separator = source[index++];
+        if (separator === "]") return;
+        if (separator !== ",") throw new Error("JSON array separator expected");
+      }
+      throw new Error("Unterminated JSON array");
+    }
+    if (character === '"') {
+      stringValue();
+      return;
+    }
+    const start = index;
+    while (index < source.length && !/[\\u0009\\u000a\\u000d\\u0020,\\]}]/.test(source[index])) index++;
+    if (index === start) throw new Error("JSON value expected");
+    // The complete JSON.parse call below validates literals and number grammar.
+  }
+
+  value(0);
+  whitespace();
+  if (index !== source.length) throw new Error("Trailing JSON content");
+}
+
 async function readBoundedJson(request) {
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Request body required");
@@ -48,7 +126,9 @@ async function readBoundedJson(request) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  rejectDuplicateJsonKeys(source);
+  const value = JSON.parse(source);
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("JSON object required");
   }
