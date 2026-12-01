@@ -253,6 +253,32 @@ test("returns idempotent duplicate success after commit when the original respon
   );
 });
 
+test("does not classify an older committed manifest as the latest idempotent retry", async () => {
+  const { object } = setup();
+  await initializeCursor(object);
+  const firstManifest = makeManifest();
+  const first = await object.fetch(request("/commit", { method: "POST", body: { manifest: firstManifest } }));
+  const firstResult = await first.json();
+  assert.equal(first.status, 200);
+
+  const laterManifest = makeManifest();
+  laterManifest.payload.sequenceStart = 43;
+  laterManifest.payload.sequenceEnd = 45;
+  laterManifest.payload.previousManifestSha256 = firstResult.manifestSha256;
+  laterManifest.payload.eventRangeDigest = "c".repeat(64);
+  laterManifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(laterManifest.payload)), privateKey
+  ));
+  const later = await object.fetch(request("/commit", { method: "POST", body: { manifest: laterManifest } }));
+  assert.equal(later.status, 200);
+
+  const staleRetry = await object.fetch(request("/commit", { method: "POST", body: { manifest: firstManifest } }));
+  assert.equal(staleRetry.status, 422);
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 46);
+  assert.equal(cursor.cursor.revision, 2);
+});
+
 test("concurrent identical commits can advance the cursor only once", async () => {
   const { object } = setup();
   await initializeCursor(object);
