@@ -2215,6 +2215,11 @@ export function compareObservedNativeTransfersToBalanceDeltas(observations, nati
         accountIndexes.has(row.accountIndex) ||
         !isCanonicalPublicKey(row.pubkey) ||
         !(typeof row.deltaLamports === "string" && /^(0|-?[1-9][0-9]*)$/.test(row.deltaLamports)) ||
+        ((row.preBalanceLamports === undefined) !== (row.postBalanceLamports === undefined)) ||
+        (row.preBalanceLamports !== undefined &&
+          (!isU64DecimalString(row.preBalanceLamports, true) ||
+           !isU64DecimalString(row.postBalanceLamports, true) ||
+           (BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports)).toString() !== row.deltaLamports)) ||
         balances.has(row.pubkey)) {
       throw new Error("Native balance delta inventory is malformed or contains duplicate accounts");
     }
