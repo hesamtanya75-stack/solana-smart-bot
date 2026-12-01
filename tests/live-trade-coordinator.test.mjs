@@ -1341,3 +1341,53 @@ test("fails closed on malformed kill-switch audit history instead of silently re
   assert.equal(storage.values.get("coordinator_state").killSwitch, false);
   assert.equal(storage.values.get("coordinator_state").killSwitchAudit.length, 1);
 });
+
+test("confirmation validates transaction signature and output amount before invoking settlement verifier", async () => {
+  let verificationCalls = 0;
+  const { coordinator } = makeCoordinator(undefined, async args => {
+    verificationCalls += 1;
+    return finalizedSettlementFixture(args);
+  });
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+
+  for (const [signature, outputAmount] of [
+    ["!".repeat(64), "987654"],
+    ["4".repeat(63), "987654"],
+    ["4".repeat(64), "0"],
+    ["4".repeat(64), "01"],
+    ["4".repeat(64), "18446744073709551616"]
+  ]) {
+    const result = await post(coordinator, "/confirm", {
+      idempotencyKey: "order-key-0001", signature, outputAmount
+    });
+    assert.equal(result.status, 400);
+    assert.match(result.body.error, /valid base58 transaction signature|positive u64 decimal output amount/);
+  }
+  assert.equal(verificationCalls, 0);
+  assert.equal((await coordinator.status()).openPositions, 1);
+});
+
+test("confirmation rejects a reservation whose immutable intent or costs change during proof verification", async () => {
+  let storage;
+  const { coordinator, storage: coordinatorStorage } = makeCoordinator(undefined, async args => {
+    const state = storage.values.get("coordinator_state");
+    state.reservations["order-key-0001"].allInCosts.baseFeeLamports += 1;
+    storage.values.set("coordinator_state", state);
+    return finalizedSettlementFixture(args);
+  });
+  storage = coordinatorStorage;
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+
+  const result = await post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001",
+    signature: "4".repeat(64),
+    outputAmount: "987654"
+  });
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /Reservation intent or reserved costs changed/);
+  const status = await coordinator.status();
+  assert.equal(status.openPositions, 1);
+  assert.equal(status.dailySpendUsdCents, 201);
+});
