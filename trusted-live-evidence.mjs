@@ -2513,6 +2513,11 @@ export function compareObservedNativeAccountCreationFundingToBalanceDeltas(obser
         !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
         indexes.has(row.accountIndex) || !isCanonicalPublicKey(row.pubkey) ||
         typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        ((row.preBalanceLamports === undefined) !== (row.postBalanceLamports === undefined)) ||
+        (row.preBalanceLamports !== undefined &&
+          (!isU64DecimalString(row.preBalanceLamports, true) ||
+           !isU64DecimalString(row.postBalanceLamports, true) ||
+           (BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports)).toString() !== row.deltaLamports)) ||
         balances.has(row.pubkey)) {
       throw new Error("Native account creation balance inventory is malformed or duplicated");
     }
@@ -2574,6 +2579,11 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
         !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
         !isCanonicalPublicKey(row.pubkey) ||
         typeof row.deltaLamports !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        ((row.preBalanceLamports === undefined) !== (row.postBalanceLamports === undefined)) ||
+        (row.preBalanceLamports !== undefined &&
+          (!isU64DecimalString(row.preBalanceLamports, true) ||
+           !isU64DecimalString(row.postBalanceLamports, true) ||
+           (BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports)).toString() !== row.deltaLamports)) ||
         balances.has(row.pubkey)) {
       throw new Error("Associated Token account balance inventory is malformed or duplicated");
     }
@@ -2629,6 +2639,8 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
       associatedTokenAccountBalanceDeltaObserved: balance !== null,
       associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding:
         balance !== null && matchingSystemCreates.length === 1 &&
+        balance.preBalanceLamports === "0" &&
+        balance.postBalanceLamports === matchingSystemCreates[0].lamports &&
         BigInt(balance.deltaLamports) === BigInt(matchingSystemCreates[0].lamports),
       creationOutcomeVerified: false,
       rentLamports: null,
