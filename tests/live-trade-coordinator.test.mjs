@@ -1197,3 +1197,57 @@ test("confirmation fails closed when a seeded native address derivation mismatch
   assert.equal(status.openPositions, 1);
   assert.equal(status.dailySpendUsdCents, 201);
 });
+
+test("confirmation rejects every contradictory seeded address verification summary", async () => {
+  const scenarios = [
+    {
+      name: "explicit failure flag",
+      overrides: {
+        seededNativeAddressVerificationFailed: true,
+        seededNativeAddressVerificationAllMatched: null,
+        seededNativeAddressVerifications: []
+      }
+    },
+    {
+      name: "false aggregate match despite matching item",
+      overrides: {
+        seededNativeAddressVerificationFailed: false,
+        seededNativeAddressVerificationAllMatched: false,
+        seededNativeAddressVerifications: [{ verified: true }]
+      }
+    },
+    {
+      name: "malformed verification collection",
+      overrides: {
+        seededNativeAddressVerificationFailed: false,
+        seededNativeAddressVerificationAllMatched: null,
+        seededNativeAddressVerifications: {}
+      }
+    },
+    {
+      name: "unverified collection item",
+      overrides: {
+        seededNativeAddressVerificationFailed: false,
+        seededNativeAddressVerificationAllMatched: null,
+        seededNativeAddressVerifications: [{ verified: false }]
+      }
+    }
+  ];
+
+  for (const scenario of scenarios) {
+    const verifier = async args => finalizedSettlementFixture(args, scenario.overrides);
+    const { coordinator } = makeCoordinator(undefined, verifier);
+    await post(coordinator, "/kill-switch", { enabled: false });
+    await post(coordinator, "/reserve", validReservation());
+    const result = await post(coordinator, "/confirm", {
+      idempotencyKey: "order-key-0001",
+      signature: "D".repeat(64),
+      outputAmount: "987654"
+    });
+    assert.equal(result.status, 409, scenario.name);
+    assert.match(result.body.error, /settlement proof is incomplete or mismatched/i, scenario.name);
+    const status = await coordinator.status();
+    assert.equal(status.openPositions, 1, scenario.name);
+    assert.equal(status.dailySpendUsdCents, 201, scenario.name);
+  }
+});
