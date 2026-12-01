@@ -583,6 +583,51 @@ test("concurrent identical confirmations are idempotent after finalized settleme
   assert.equal((await coordinator.status()).openPositions, 1);
 });
 
+test("concurrent confirmations with different signatures cannot both settle one reservation", async () => {
+  let releaseVerifications;
+  let signalVerifications;
+  const bothVerificationsStarted = new Promise(resolve => { signalVerifications = resolve; });
+  const verificationGate = new Promise(resolve => { releaseVerifications = resolve; });
+  let verificationCalls = 0;
+  const verifier = async args => {
+    verificationCalls += 1;
+    if (verificationCalls === 2) signalVerifications();
+    await verificationGate;
+    return finalizedSettlementFixture(args);
+  };
+  const { coordinator, storage } = makeCoordinator(undefined, verifier);
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+
+  const first = post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001",
+    signature: "9".repeat(64),
+    outputAmount: "987654"
+  });
+  const competing = post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001",
+    signature: "A".repeat(64),
+    outputAmount: "987654"
+  });
+  await bothVerificationsStarted;
+  releaseVerifications();
+
+  const results = await Promise.all([first, competing]);
+  assert.equal(verificationCalls, 2);
+  assert.equal(results.filter(result => result.status === 200).length, 1);
+  assert.equal(results.filter(result => result.status === 409).length, 1);
+  const committed = results.find(result => result.status === 200);
+  const rejected = results.find(result => result.status === 409);
+  assert.equal(committed.body.duplicate, false);
+  assert.match(rejected.body.error, /cannot be replayed with different settlement details/);
+  const state = await storage.get("coordinator_state");
+  const reservation = state.reservations["order-key-0001"];
+  assert.equal(reservation.status, "confirmed");
+  assert.ok(["9".repeat(64), "A".repeat(64)].includes(reservation.settlementProof.signature));
+  assert.equal(reservation.settlementProof.outputAmount, "987654");
+  assert.equal((await coordinator.status()).openPositions, 1);
+});
+
 test("mismatched settlement proof cannot confirm a reservation", async () => {
   const verifier = async args => ({
     verified: true, seededNativeAddressVerifications: [], seededNativeAddressVerificationCount: 0, seededNativeAddressVerificationsComplete: true, seededNativeAddressVerificationFailed: false, seededNativeAddressVerificationAllMatched: null, signature: args.signature, inputMint: args.inputMint,
