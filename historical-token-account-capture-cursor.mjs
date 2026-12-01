@@ -35,7 +35,7 @@ async function readBoundedJson(request) {
     if (done) break;
     total += value.byteLength;
     if (total > MAX_BODY_BYTES) {
-      await reader.cancel();
+      try { await reader.cancel(); } catch { /* preserve the size-limit response */ }
       const error = new Error("Request body too large");
       error.status = 413;
       throw error;
@@ -48,7 +48,7 @@ async function readBoundedJson(request) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const value = JSON.parse(new TextDecoder().decode(bytes));
+  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("JSON object required");
   }
@@ -186,6 +186,21 @@ export class HistoricalCaptureManifestCursor {
 
     if (url.pathname !== "/commit" || method !== "POST") {
       return json({ error: "Method not allowed" }, 405);
+    }
+
+    const contentType = request.headers.get("Content-Type") || "";
+    if (contentType.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
+      return json({ error: "Content-Type must be application/json" }, 415);
+    }
+
+    const declaredLength = request.headers.get("Content-Length");
+    if (declaredLength !== null) {
+      if (!/^(0|[1-9][0-9]*)$/.test(declaredLength)) {
+        return json({ error: "Invalid Content-Length" }, 400);
+      }
+      if (Number(declaredLength) > MAX_BODY_BYTES) {
+        return json({ error: "Request body too large" }, 413);
+      }
     }
 
     let body;
