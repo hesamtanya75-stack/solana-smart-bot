@@ -35,3 +35,14 @@ This is an authenticated operator attestation combined with structurally consist
 `tests/authenticated-historical-token-account-state-evidence.test.mjs` covers a successful join and rejects transaction-signature mismatch, blockhash mismatch, stream/rooted-tip mismatch, caller-expected transaction mismatch, structurally invalid account evidence, and an unpinned operator.
 
 No Worker route or scheduled handler calls this composition yet. It is an isolated verification API pending exact-head CI and later source/data provenance work. No merge, deployment, signing, submission, Mainnet activation, or live-state mutation is included.
+
+
+## Descriptor-snapshot hardening — 2026-12-01
+
+The composite authenticated-evidence verifier now snapshots all four caller inputs (historical account evidence, signed manifest, verifier trust anchors, and expected transaction binding) from own data descriptors before joining them. It does not use ordinary property reads to retrieve values after descriptor inspection, preventing Proxy `get` traps from substituting a different transaction, operator pin, or caller expectation between validation steps.
+
+The bounded snapshot rejects accessors, hidden/decorated fields, sparse/decorated arrays, non-plain records, unsupported values, excessive nesting, and oversized input structures. Throwing reflection traps produce a stable `authenticated-evidence-input-inspection-failed` rejection.
+
+Regression tests cover spoofing `get` traps on all four top-level inputs and a throwing `ownKeys` trap. This is input-consistency hardening only. The composite result remains `verified: false`; operator attestation and structural consistency do not prove validator event completeness, canonical rooted ledger history, or historical account-state provenance.
+
+Tests are added but are not claimed to have executed until exact-head CI reports results. No Worker binding, cursor, Durable Object, Cloudflare resource, or production configuration was changed.
