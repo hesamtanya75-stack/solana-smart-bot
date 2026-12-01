@@ -884,3 +884,43 @@ No confidential-transfer or proof decoder was added in this pass because the ful
 - Exact-head PR workflow-runs lookup returned zero runs. The combined commit status contains only the separate failed Deno Deploy billing/integration context; it is not Node tests, Worker build validation, or Devnet validation.
 - No tests were executed or claimed as passing in this audit.
 - PR #109 remains Open and Draft. No merge, production deployment, Mainnet trading/signing/submission, Cloudflare resource/secret/KV/Durable Object mutation, live-state change, or Dashboard/UI redesign was performed.
+
+
+## Agave builtin / Core-BPF migration and default-CU classification audit — 2026-12-01 (source head `6b823f29f2c7a53894db54457c5a498760725725`)
+
+This pass compared the PR's instruction-program inventories and Compute Budget observation code with the current official Solana documentation and the Anza Agave runtime implementation. It is a source audit only; no runtime FeatureSet is inferred from transaction data and no compute-cost attestation is created.
+
+### Official runtime contract reviewed
+
+- Solana Core Programs: https://solana.com/docs/core/programs/builtin-programs
+- Solana Compute Budget/default CU rules: https://solana.com/docs/core/fees/compute-budget
+- Agave's `ComputeBudgetInstructionDetails` implementation: https://github.com/anza-xyz/agave/blob/master/compute-budget-instruction/src/compute_budget_instruction_details.rs
+- Agave's builtin catalogue crate documentation: https://docs.rs/solana-builtins/latest/solana_builtins/
+- Agave's FeatureSet source: https://github.com/anza-xyz/agave/blob/master/feature-set/src/lib.rs
+
+The Agave implementation does not classify every instruction using a static public-key allowlist. It uses `BuiltinProgramsFilter` to distinguish `Builtin`, `NotBuiltin`, and `MigratingBuiltin`. For migrating builtins, it records the migration feature index and consults the runtime `FeatureSet::is_active(...)` when deriving the default compute-unit limit. The source's default-limit calculation uses 3,000 CUs for non-migrated builtin instructions and 200,000 CUs for non-builtin instructions and builtins whose Core-BPF migration feature is active, then clamps the result to the transaction maximum. An explicit valid SetComputeUnitLimit overrides that default. The exact implementation must be pinned to a specific Agave release/commit before it is used as a decoder or cost oracle; a moving `master` URL is provenance for this audit, not a production dependency pin.
+
+Solana's current Compute Budget documentation also identifies Stake, Config, and Address Lookup Table as migrated Core-BPF programs (loader-v3-owned), which are treated as non-builtin for the default-CU calculation. Therefore, a program's historical identity as a builtin is not enough to infer its current runtime category or CU allocation. Feature activation and the validator/runtime version matter.
+
+### Findings in the PR source
+
+- `live-trading.mjs` defines `IDENTIFIED_CORE_PROGRAM_IDS` as a fixed set containing System, Compute Budget, SPL Token, Token-2022, Associated Token, and Jupiter V6. SPL Token, Token-2022, Associated Token, and Jupiter V6 are not equivalent to Agave's runtime builtin classification. The derived `knownCoreProgramId` / `allProgramIdsKnownCore` fields are address-inventory labels only; they must not be read as a FeatureSet-backed builtin verdict, a Core-BPF migration verdict, or a compute-cost classification.
+- That static set also does not represent the complete Agave builtin catalogue or the migrating-builtin table. It omits core IDs such as Vote, Stake, Config, Address Lookup Table, ZK ElGamal Proof, and loader/precompile programs, while including application programs. This makes it unsuitable for classifying the runtime's builtin/non-builtin/migrating-builtin categories.
+- `trusted-live-evidence.mjs` decodes the four supported Compute Budget instruction wire layouts and records top-level candidate settings. It deliberately keeps `semanticVerification: false`, ignores CPI settings as effective transaction settings, and does not calculate the transaction's default CU limit.
+- `collectObservedComputeBudgetEvidence()` correctly does not treat an observed SetComputeUnitLimit/Price as proof of the final fee or of runtime acceptance. It does not possess an authenticated Agave `FeatureSet`, a pinned Agave build identity, or the complete builtin/migration catalogue required to reproduce the default CU calculation.
+- The small `KNOWN_NON_DEX_CPI_PROGRAM_IDS` set is only an exclusion list for candidate DEX review. Entries omitted from it can appear as unclassified review candidates; that is not an approval. Do not repurpose this list as a runtime builtin catalogue.
+
+### Security and accounting conclusion
+
+No reproducible exploit or unsafe execution path was established in this pass: the relevant evidence remains observational, and semantic/CPI/cost gates remain false. The concrete issue is a classification/provenance limitation: the current fixed ID set cannot establish Agave runtime builtin status or effective default CU allocation. In particular, never derive a priority-fee or all-in-cost proof from the static set or from an assumed universal 3,000/200,000 CU rule.
+
+### Required next gate
+
+1. Pin an exact Agave release/commit and the corresponding `solana-builtins`, `solana-builtins-default-costs`, `agave-feature-set`, and compute-budget source revisions as one compatible source set.
+2. Extract the exact builtin and migrating-builtin catalogue, feature IDs, and `ProgramKind` classification contract from that pinned source. Do not hand-maintain a guessed allowlist.
+3. Obtain authenticated cluster/runtime provenance and a finalized-slot-consistent active FeatureSet/feature-account snapshot, or keep the runtime classification unavailable. Transaction instructions alone do not reveal the validator's active FeatureSet.
+4. Reproduce Agave's classification and default-CU algorithm only when both the pinned runtime build and the applicable FeatureSet are known. Preserve explicit SetComputeUnitLimit precedence, duplicate/invalid instruction behavior, the 1,400,000 CU clamp, and the legacy/v0/v1 transaction-version rules applicable to the pinned runtime.
+5. Add golden fixtures for native builtins, ordinary SBF programs, each migrating builtin before and after its feature activation, unsupported/unknown program IDs, stale or mismatched feature snapshots, and transactions with/without explicit CU limits.
+6. Keep priority-fee calculation and `nativeCostReconciliationComplete` / `allInCostsVerified` false until finalized transaction metadata and every relevant native debit/credit are reconciled independently.
+
+No application-code change was made: a static allowlist expansion would create false confidence rather than reproduce Agave's runtime classification. No tests were executed or claimed as passing in this audit.
