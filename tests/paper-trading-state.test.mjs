@@ -105,6 +105,58 @@ test("concurrent first reads converge on one imported paper-state record", async
   assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
 });
 
+test("concurrent isolates sharing one Durable Object storage import legacy state only once", async () => {
+  const kv = new MemoryKV({
+    balance: 54.75,
+    trades: [{ mint: mintA, amount: 5, buyPrice: 2, currentPrice: 2, tokens: 2.5, sold: false }],
+    autoEnabled: false, paused: false, updatedAt: "2026-11-01T00:00:00.000Z"
+  });
+  const storage = new MemoryStorage();
+  const firstIsolate = new PaperTradingState({ storage }, { BOT_STATE: kv });
+  const secondIsolate = new PaperTradingState({ storage }, { BOT_STATE: kv });
+
+  const results = await Promise.all([
+    call(firstIsolate, { operation: "get" }),
+    call(secondIsolate, { operation: "get" })
+  ]);
+
+  assert.deepEqual(results.map(result => result.status), [200, 200]);
+  assert.deepEqual(results.map(result => result.body.state.balance), [54.75, 54.75]);
+  assert.deepEqual(results.map(result => result.body.revision), [0, 0]);
+  const persisted = await storage.get("paper_state_v1");
+  assert.equal(persisted.state.balance, 54.75);
+  assert.equal(persisted.state.trades.length, 1);
+  assert.equal(persisted.revision, 0);
+  assert.equal(persisted.migrationMarkerPending, false);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
+});
+
+test("failed initializing-marker write leaves no partial DO record and can retry", async () => {
+  const kv = new MemoryKV({ balance: 47.5, trades: [], updatedAt: null });
+  const originalPut = kv.put.bind(kv);
+  let failInitializingOnce = true;
+  kv.put = async (key, value) => {
+    if (key === "paper_state_do_migration_v1" && value === "initializing" && failInitializingOnce) {
+      failInitializingOnce = false;
+      throw new Error("simulated initializing marker write failure");
+    }
+    return originalPut(key, value);
+  };
+  const storage = new MemoryStorage();
+  const instance = new PaperTradingState({ storage }, { BOT_STATE: kv });
+
+  const interrupted = await call(instance, { operation: "get" });
+  assert.equal(interrupted.status, 503);
+  assert.equal(await storage.get("paper_state_v1"), undefined);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), null);
+
+  const recovered = await call(instance, { operation: "get" });
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.state.balance, 47.5);
+  assert.equal(recovered.body.revision, 0);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
+});
+
 test("interrupted initializing marker safely resumes the one-time KV import", async () => {
   const kv = new MemoryKV({ balance: 61.5, trades: [], updatedAt: "2026-11-01T00:00:00.000Z" });
   await kv.put("paper_state_do_migration_v1", "initializing");
