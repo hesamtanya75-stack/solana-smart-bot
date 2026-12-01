@@ -5666,8 +5666,8 @@ function nativeCostFixture(overrides = {}) {
   ];
   const expected = new Map([
     [payer, -2540280n],
-    [wrappedSolSource, 0n],
-    [wrappedSolDestination, 1000000n],
+    [wrappedSolSource, 1000000n],
+    [wrappedSolDestination, 0n],
     [tipRecipient, 1000n],
     [rentAccount, 2039280n],
     [closedRentAccount, -500000n],
