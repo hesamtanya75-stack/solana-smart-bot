@@ -35,3 +35,14 @@ Regression coverage includes non-JSON media type, malformed JSON and invalid UTF
 The cursor remains isolated and unbound in the Worker configuration. No secrets, Durable Object namespaces/bindings, KV, live state, or production settings were changed.
 
 These tests have been added but have not been executed locally or by GitHub Actions against the current exact branch head. Do not treat them as passing until exact-head CI or an approved local test run confirms them. The Deno Deploy billing suspension is separate from Node test execution.
+
+
+## Read-only retrieval and explicit initialization — 2026-12-01
+
+The cursor route now separates retrieval from initialization:
+
+- `GET /cursor` never creates or updates cursor state. An absent or invalid record returns 503.
+- `POST /initialize` is the only initialization route. It requires the internal bearer token, accepts no request body, and initializes only from trusted server-side bindings.
+- `GET /initialize` and body-bearing initialization requests are rejected without creating state.
+
+This makes state creation explicit instead of hiding a write behind a GET request. The new tests assert that an initial GET leaves storage empty and that only the authenticated bodyless POST initializes the cursor. The Durable Object remains unbound and no Cloudflare configuration or live state is touched.
