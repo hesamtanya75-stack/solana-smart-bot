@@ -296,6 +296,8 @@ test("System CreateAccount decoder and inventory expose funding without claiming
   });
   assert.equal(decodeSystemCreateAccountInstructionData(encodeBase58(data.subarray(0, 20)), 2), null);
   assert.throws(() => decodeSystemCreateAccountInstructionData(encoded, -1), /account count is invalid/);
+  assert.throws(() => decodeSystemCreateAccountInstructionData(encoded, 257), /account count is invalid/);
+  assert.throws(() => decodeSystemCreateAccountInstructionData(encoded, 1.5), /account count is invalid/);
   const programId = "11111111111111111111111111111111";
   const observations = collectObservedNativeAccountCreationEvidence([{
     outerInstructionIndex: 4, programId, accountPubkeys: [BOT_WALLET, publicKey(73)],
