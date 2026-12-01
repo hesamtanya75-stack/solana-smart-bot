@@ -1815,8 +1815,15 @@ export function collectObservedNativeTransferEvidence(outerInstructions, innerIn
     if (item?.decoded?.decoder !== "solana-system-transfer-v1") return;
     const layout = item.decoded.accountLayout;
     if (item.programId !== JUPITER_V6_SYSTEM_PROGRAM ||
+        !Number.isInteger(item.outerInstructionIndex) ||
+        item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
         !isU64DecimalString(item.decoded.lamports, true) ||
-        !layout || typeof layout.minimumSatisfied !== "boolean") {
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        layout.minimumAccountCount !== 2 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 2) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Recognized native transfer evidence is malformed or bound to an unexpected program");
     }
     const completeAccountPair = layout.minimumSatisfied === true &&
