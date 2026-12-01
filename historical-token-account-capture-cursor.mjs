@@ -241,7 +241,7 @@ export class HistoricalCaptureManifestCursor {
 
   async ensureCursor(anchors) {
     const existing = await this.ctx.storage.get("historical_capture_manifest_cursor_v1");
-    if (existing) {
+    if (existing !== undefined) {
       if (!validCursorRecord(existing, anchors)) {
         throw new Error("Persisted historical capture cursor does not match trusted configuration");
       }
@@ -250,7 +250,7 @@ export class HistoricalCaptureManifestCursor {
 
     return this.ctx.storage.transaction(async txn => {
       const current = await txn.get("historical_capture_manifest_cursor_v1");
-      if (current) {
+      if (current !== undefined) {
         if (!validCursorRecord(current, anchors)) {
           throw new Error("Persisted historical capture cursor does not match trusted configuration");
         }
