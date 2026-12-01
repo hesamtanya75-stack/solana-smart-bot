@@ -1539,3 +1539,11 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - The test changes assert the standard trust-boundary blockers and the additional unclassified-program/Jupiter-child blockers. They also assert the blocker array is immutable and that semantic verification remains false.
 - Source and test files were re-fetched from the branch after the correction. This is a static consistency check only; no Node test execution or CI pass is claimed.
 - Current implementation remains observation-only. It does not approve any DEX identity or authorize a trade.
+
+### Transaction account privilege ceilings — 2026-12-01
+
+- Added a bounded, immutable privilege inventory derived from the finalized message header and the resolved static / address-lookup account ordering.
+- Each outer and inner instruction account reference now carries its account index, pubkey, and the transaction-level signer/writable privilege ceiling plus its source (static message header, lookup writable, or lookup readonly).
+- Added regression assertions for the fee payer's signer+writable ceiling, a readonly static program account, and a readonly ALT-loaded account. The CPI instruction evidence carries the corresponding account-reference ceiling.
+- **Critical boundary:** these values are transaction-message ceilings only. They do not prove the effective privileges passed to a particular CPI, authority ownership, runtime signer status, or permission to mutate an account. The explicit blocker `effective-cpi-privileges-not-exposed-by-finalized-rpc` remains present, as does the broader account-privilege/authority blocker.
+- No account role is approved and no live-trading gate is changed. Static source/test review only; tests and CI have not been executed here.
