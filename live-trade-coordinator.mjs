@@ -82,7 +82,8 @@ function readReservationRecords(state) {
   for (const key of Reflect.ownKeys(ledger)) {
     const descriptor = Object.getOwnPropertyDescriptor(ledger, key);
     const item = descriptor.value;
-    if (typeof key !== "string" || RESERVED_IDEMPOTENCY_KEYS.has(key) || !isPlainDataRecord(item) ||
+    if (typeof key !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(key) ||
+        RESERVED_IDEMPOTENCY_KEYS.has(key) || !isPlainDataRecord(item) ||
         item.idempotencyKey !== key ||
         typeof item.intentFingerprint !== "string" || item.intentFingerprint.length === 0 ||
         !Number.isSafeInteger(item.amountCents) || item.amountCents < 0 ||
@@ -248,7 +249,8 @@ export class LiveTradeCoordinator {
       if (!isPlainDataRecord(state) ||
           typeof state.killSwitch !== "boolean" ||
           !Object.hasOwn(state, "reservations") ||
-          !Object.hasOwn(state, "killSwitchAudit")) {
+          !Object.hasOwn(state, "killSwitchAudit") ||
+          !isValidKillSwitchAudit(state.killSwitchAudit)) {
         throw new Error("Coordinator state is invalid; operator review required");
       }
       const result = await operation(state);
