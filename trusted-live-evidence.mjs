@@ -2873,7 +2873,7 @@ export function compareObservedTokenCloseDestinationsToBalanceDeltas(observation
       matchingCloseObservationCount,
       destinationBalanceDeltaLamports: balance?.deltaLamports ?? null,
       destinationBalanceDeltaObserved: balance !== null,
-      closeObservationUniqueForDestination: matchingCloseObservationCount === 1,
+      uniqueCloseDestinationBalanceObservation: balance !== null && matchingCloseObservationCount === 1,
       rentRefundLamports: null,
       rentRefundMatchedToBalanceDelta: false,
       rentRefundVerified: false
