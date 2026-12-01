@@ -291,9 +291,13 @@ export class HistoricalCaptureManifestCursor {
     }
 
     const authorization = request.headers.get("Authorization") || "";
-    const match = /^Bearer ([^\s]+)$/.exec(authorization);
-    if (!match || !(await constantTimeTokenEqual(match[1], anchors.internalToken))) {
-      return json({ error: "Unauthorized" }, 401);
+    const match = /^Bearer ([^\\s]+)$/.exec(authorization);
+    try {
+      if (!match || !(await constantTimeTokenEqual(match[1], anchors.internalToken))) {
+        return json({ error: "Unauthorized" }, 401);
+      }
+    } catch {
+      return json({ error: "Internal authentication unavailable" }, 503);
     }
 
     if (url.pathname === "/cursor" && method === "GET") {
