@@ -17,7 +17,9 @@ function encodeBase58(bytes) {
 }
 
 function decodeCanonicalBase58(value, expectedLength) {
-  if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return null;
+  const maxEncodedLength = Math.ceil(expectedLength * Math.log(256) / Math.log(58));
+  if (typeof value !== "string" || value.length > maxEncodedLength ||
+      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return null;
   let number = 0n;
   for (const char of value) number = number * 58n + BigInt(BASE58.indexOf(char));
   const bytes = [];
