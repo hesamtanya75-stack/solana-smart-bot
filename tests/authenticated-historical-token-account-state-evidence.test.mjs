@@ -215,3 +215,59 @@ test("rejects accessor-backed caller expectations without invoking getters", () 
   assert.equal(result.reason, "invalid-evidence-or-expected-binding-envelope");
   assert.equal(getterCalled, false);
 });
+
+
+test("uses descriptor snapshots for evidence, manifest, trust, and expected bindings", () => {
+  const evidence = makeEvidence();
+  const manifest = makeManifest();
+  const trust = makeTrust();
+  const expected = { signature: txSignature, slot: 101, transactionIndex: 4 };
+  let getTrapCalls = 0;
+  const evidenceProxy = new Proxy(evidence, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "transaction") return { ...target.transaction, signature: "1".repeat(64) };
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const manifestProxy = new Proxy(manifest, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "payload") return { ...target.payload, operatorPublicKey: "1".repeat(32) };
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const trustProxy = new Proxy(trust, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "pinnedOperatorPublicKey") return encodeBase58(new Uint8Array(32).fill(99));
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const expectedProxy = new Proxy(expected, {
+    get(target, key, receiver) {
+      getTrapCalls += 1;
+      if (key === "slot") return 999;
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const result = validateAuthenticatedHistoricalTokenAccountStateEvidence(
+    evidenceProxy, manifestProxy, trustProxy, expectedProxy
+  );
+  assert.equal(result.operatorAttestationAuthenticated, true);
+  assert.equal(result.structuralValidation, true);
+  assert.equal(result.verified, false);
+  assert.equal(getTrapCalls, 0);
+});
+
+test("rejects throwing Proxy reflection traps without throwing from the composite verifier", () => {
+  const hostileEvidence = new Proxy(makeEvidence(), {
+    ownKeys() { throw new Error("hostile ownKeys trap"); }
+  });
+  const result = validateAuthenticatedHistoricalTokenAccountStateEvidence(
+    hostileEvidence, makeManifest(), makeTrust()
+  );
+  assert.equal(result.status, "rejected");
+  assert.equal(result.verified, false);
+  assert.equal(result.reason, "authenticated-evidence-input-inspection-failed");
+});
