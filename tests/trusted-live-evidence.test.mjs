@@ -1841,7 +1841,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     { scope: "outer", outerInstructionIndex: 3, programId: "ComputeBudget111111111111111111111111111111", instruction: "RequestHeapFrame", heapFrameBytes: 65_536, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true }
   ]);
   assert.equal(computeBudgetTransactionProof.cpiTrace.computeBudgetObservationsComplete, false);
-  assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, false);
+  assert.equal(computeBudgetTransactionProof.computeBudgetConfigurationVerified, true,
+    "explicit unique limit, price, loaded-data and heap settings reconstruct the legacy/v0 budget");
   assert.equal(computeBudgetTransactionProof.priorityFeeLamports, "30866");
   assert.equal(computeBudgetTransactionProof.priorityFeeSource, "legacy-v0-compute-budget");
   assert.equal(computeBudgetTransactionProof.priorityFeeVerified, false,
@@ -1855,6 +1856,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeSource, "legacy-v0-compute-budget");
   assert.equal(verifiedLegacyPriorityFeeProof.priorityFeeVerified, true,
     "legacy/v0 fee uses ceil(micro-lamports per CU × requested CU limit / 1,000,000)");
+  assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, true,
+    "RPC total exactly equals derived base fee plus priority fee");
   feeOverride = null;
   finalizedTransactionVersion = 1;
   includeTopLevelComputeBudget = false;
@@ -1883,6 +1886,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(v1PrecompileFeeProof.priorityFeeLamports, "2500");
   assert.equal(v1PrecompileFeeProof.priorityFeeVerified, true,
     "precompile signature verification fees are included in the base-fee threshold");
+  assert.equal(v1PrecompileFeeProof.feeBreakdownVerified, true,
+    "RPC total exactly includes the precompile-aware base fee and priority fee");
   feeOverride = 12499;
   const underpaidPrecompileFeeProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
@@ -1892,10 +1897,11 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(underpaidPrecompileFeeProof.baseFeeLamports, "10000");
   assert.equal(underpaidPrecompileFeeProof.priorityFeeVerified, false,
     "one lamport below base fee plus priority fee must fail verification");
+  assert.equal(underpaidPrecompileFeeProof.feeBreakdownVerified, false);
   includeV1Precompile = false;
   feeOverride = 7500;
-  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, false,
-    "precompile signature fees are not fully reconciled");
+  assert.equal(versionOneComputeBudgetProof.feeBreakdownVerified, true,
+    "RPC total exactly equals V1 base fee plus message-config priority fee");
   addV1AddressLookup = true;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
@@ -2322,7 +2328,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.precompileSignatureCount, 0);
   assert.equal(proof.priorityFeeVerified, true,
     "no Compute Budget price instruction means the legacy/v0 default priority fee is zero");
-  assert.equal(proof.feeBreakdownVerified, false);
+  assert.equal(proof.feeBreakdownVerified, true,
+    "the RPC total exactly matches the known one-signature base fee plus zero priority fee");
   computeUnitsConsumedOverride = 180_000;
   const withComputeUnits = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
@@ -2333,7 +2340,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(withComputeUnits.priorityFeeLamports, "0");
   assert.equal(withComputeUnits.priorityFeeVerified, true);
   assert.equal(withComputeUnits.transactionFeeLamports, "5000");
-  assert.equal(withComputeUnits.feeBreakdownVerified, false);
+  assert.equal(withComputeUnits.feeBreakdownVerified, true);
   computeUnitsConsumedOverride = -1;
   await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
