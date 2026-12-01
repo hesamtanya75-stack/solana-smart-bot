@@ -4705,3 +4705,31 @@ test("seeded account creation funding stays outside transfer and rent reconcilia
   assert.equal(finalizedDeltas[0].deltaLamports, "-2039280");
   assert.equal(finalizedDeltas[1].deltaLamports, "2039280");
 });
+
+test("SyncNative observations never infer wrapped-SOL mint or synchronized amount", () => {
+  const tokenAccount = publicKey(155);
+  const splToken = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const token2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const decoded = decodeSyncNativeInstructionData(encodeBase58(Uint8Array.from([17])), 1);
+  assert.equal(decoded.instruction, "SyncNative");
+  assert.equal(decoded.semanticVerification, false);
+
+  const rows = collectObservedSyncNativeEvidence([
+    { outerInstructionIndex: 9, programId: splToken,
+      accountPubkeys: [tokenAccount], decoded },
+    { outerInstructionIndex: 10, programId: token2022,
+      accountPubkeys: [tokenAccount], decoded }
+  ], []);
+  assert.deepEqual(rows.map(row => row.tokenProgramKind), ["spl-token", "token-2022"]);
+  assert.ok(rows.every(row =>
+    row.tokenAccountPubkey === tokenAccount &&
+    row.nativeMintVerified === false &&
+    row.synchronizedLamports === null &&
+    row.wrappedSolAmountVerified === false
+  ));
+  assert.equal(decodeSyncNativeInstructionData(encodeBase58(Uint8Array.from([17, 0])), 1), null);
+  assert.throws(() => collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 11, programId: splToken,
+    accountPubkeys: [], decoded
+  }], []), /malformed or bound to an unexpected program/);
+});
