@@ -3580,6 +3580,14 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       !seenOuterIndexes.has(jupiterOuterIndexes[0])) {
     throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation with its complete inner-instruction group");
   }
+  const unclassifiedInvokedProgramIds = [...programIds]
+    .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
+    .sort();
+  const unclassifiedJupiterChildProgramIds = [...new Set(programInvocations
+    .filter(invocation => invocation.parentProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4")
+    .map(invocation => invocation.programId))]
+    .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
+    .sort();
   const semanticInstructionBlockers = new Set([
     "program-binary-identity-not-verified",
     "account-privileges-and-authority-not-verified",
@@ -3614,18 +3622,10 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     // These are only invoked CPI program IDs not matched to the small known
     // core-program exclusion set. They are candidates for independent review,
     // not DEX classifications or trusted/approved identities.
-    unclassifiedInvokedProgramIds: Object.freeze(
-      [...programIds].filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId)).sort()
-    ),
+    unclassifiedInvokedProgramIds: Object.freeze(unclassifiedInvokedProgramIds),
     // A direct child of the Jupiter router is a more useful DEX-review lead
     // than an arbitrary nested CPI. It remains an untrusted candidate only.
-    unclassifiedJupiterChildProgramIds: Object.freeze(
-      [...new Set(programInvocations
-        .filter(invocation => invocation.parentProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4")
-        .map(invocation => invocation.programId))]
-        .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
-        .sort()
-    ),
+    unclassifiedJupiterChildProgramIds: Object.freeze(unclassifiedJupiterChildProgramIds),
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
