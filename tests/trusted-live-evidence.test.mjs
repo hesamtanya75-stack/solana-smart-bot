@@ -1,13 +1,42 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const PRECOMPILE_ED25519 = "Ed25519SigVerify111111111111111111111111111";
 const PRECOMPILE_SECP256K1 = "KeccakSecp256k11111111111111111111111111111";
 const PRECOMPILE_SECP256R1 = "Secp256r1SigVerify1111111111111111111111111";
+
+test("TransferWithSeed source address is verified with the canonical create_with_seed SHA-256 recipe", async () => {
+  const basePubkey = publicKey(141);
+  const sourceOwnerProgramId = publicKey(143);
+  const seed = "vault-seed-01";
+  const expectedSource = encodeBase58(createHash("sha256").update(Buffer.concat([
+    Buffer.from(decodeBase58(basePubkey)),
+    Buffer.from(seed, "utf8"),
+    Buffer.from(decodeBase58(sourceOwnerProgramId))
+  ])).digest());
+  const verified = await verifyTransferWithSeedSourceAddress({
+    sourcePubkey: expectedSource, basePubkey, seed, sourceOwnerProgramId
+  });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.derivedSourcePubkey, expectedSource);
+  assert.equal(verified.verification, "solana-create-with-seed-sha256");
+  assert.ok(Object.isFrozen(verified));
+  const mismatch = await verifyTransferWithSeedSourceAddress({
+    sourcePubkey: publicKey(144), basePubkey, seed, sourceOwnerProgramId
+  });
+  assert.equal(mismatch.verified, false,
+    "a source meta that does not match the derived address must fail verification");
+  await assert.rejects(() => verifyTransferWithSeedSourceAddress({
+    sourcePubkey: expectedSource, basePubkey, seed: "x".repeat(33), sourceOwnerProgramId
+  }), /32-byte limit/);
+  await assert.rejects(() => verifyTransferWithSeedSourceAddress({
+    sourcePubkey: "not-a-pubkey", basePubkey, seed, sourceOwnerProgramId
+  }), /inputs are malformed/);
+});
 
 test("seeded System transfer observations bind source and destination before finalized balance comparison", () => {
   const base = publicKey(141);
