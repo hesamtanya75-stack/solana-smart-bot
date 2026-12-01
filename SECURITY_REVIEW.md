@@ -962,3 +962,31 @@ This follow-up pins the runtime-source baseline and clarifies the distinction be
 5. Keep effective CU, priority fee, native-cost reconciliation, and all-in-cost verification unapproved until finalized transaction metadata and all native debits/credits are independently reconciled.
 
 No application-code changes or runtime classifier were added. No validator identity, live FeatureSet, or cluster activation status was queried or inferred. No tests were executed or claimed as passing.
+
+
+## Compute Budget v1 message-config and legacy/v0 decoder compatibility audit — 2026-12-01
+
+This pass compared the PR's finalized settlement parser with the official Solana v1 transaction/Compute Budget documentation and the pinned Agave v4.4.2 implementation. It is a source review only; no transaction was submitted or simulated.
+
+### Protocol behavior confirmed
+
+- Official references: https://solana.com/docs/core/transactions/versioned-transactions and https://solana.com/docs/core/fees/compute-budget
+- Legacy/v0 transactions obtain compute-unit limit, loaded-account-data limit, heap size, and priority fee through Compute Budget instructions. Duplicate variants reject. A missing CU limit is a runtime default derived from instruction kinds and, for migrating-cost entries, the active FeatureSet.
+- V1 transactions carry resource settings in `message.transactionConfig`. Compute Budget instructions, if present, are no-ops for configuration (they still consume an instruction slot and 150 CUs). Priority fee is an absolute lamport amount, not micro-lamports per CU. Unset compute-unit and loaded-account-data limits are zero, not legacy/v0 defaults.
+- Agave v4.4.2's Compute Budget parser uses `try_from_slice_unchecked`, which deserializes a known variant without requiring the entire byte slice to be consumed. The PR's local fixed-layout decoder intentionally requires exact 5-byte/u32 or 9-byte/u64 forms. Thus a payload with trailing bytes that the pinned runtime deserializer could parse is conservatively reported as unrecognized by this project. This is a false-negative/availability limitation, not evidence that the project accepts extra bytes or approves the instruction.
+
+### Current PR implementation review
+
+- `collectObservedComputeBudgetEvidence()` only marks outer instructions as effective candidates for legacy/v0 (numeric version 0 or legacy); v1 observations are not treated as settings. This matches the v1 no-op rule.
+- `verifyFinalizedJupiterSettlement()` reads v1 settings from `message.transactionConfig`, interprets `priorityFee` as an absolute lamport amount, and does not multiply it by the CU limit. It requires the config fields and checks nonzero/bounded compute and loaded-data limits plus heap-size shape.
+- For legacy/v0, settlement fee derivation requires all top-level Compute Budget instructions to be recognized and unique, and requires an explicit valid SetComputeUnitLimit before deriving a nonzero priority fee. It does not try to guess the runtime default CU allocation from a program-ID allowlist or unknown FeatureSet. This is appropriately fail-closed.
+- The code leaves `baseFeeLamports` unavailable (`null`), so `priorityFeeVerified` and `feeBreakdownVerified` remain false even when a v1 config is structurally valid or a legacy/v0 priority fee can be derived. A valid config shape is not independent fee reconciliation.
+- Existing regression tests include exact wire layouts, truncation/trailing-byte rejection, u64 precision, duplicate settings, CPI observations not becoming effective transaction settings, and v1 observations being treated as no-ops. These tests were inspected, not executed in this pass.
+
+### Assessment and remaining boundary
+
+No new exploitable bypass was identified in the reviewed Compute Budget settlement branch. The strict decoder may withhold evidence for runtime-deserializable trailing-byte payloads; that conservative behavior should remain explicit and must not be loosened without a pinned compatibility contract and adversarial tests.
+
+This does not close Compute Budget or economic verification: no authenticated validator build/FeatureSet snapshot is available; the legacy/v0 default CU algorithm is not reproduced by the bot; base-fee amount is not independently established; and native transfers, rent/refunds, tips, and all-in costs are not fully reconciled. Keep `computeBudgetObservationsComplete`, `nativeCostReconciliationComplete`, and `allInCostsVerified` false.
+
+No application-code changes were made. No tests were executed or claimed as passing.
