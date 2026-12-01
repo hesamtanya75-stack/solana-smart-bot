@@ -468,3 +468,10 @@ PR #109 remains Open and Draft.
 - The current coordinator reservation schema derives `maxPriorityFeeLamports` from `computeUnitPriceMicroLamports × computeUnitLimit` with ceiling division. It cannot faithfully represent a V1 absolute fee by substituting that amount into the per-CU price field.
 - A regression test now verifies that a V1-style absolute fee cannot be smuggled into the legacy reservation schema: the reservation rejects when the declared absolute fee does not reconcile with the derived per-CU amount.
 - Supporting V1 reservations requires a versioned cost schema that carries the fee source and absolute priority-fee amount, and independently validates that representation against the finalized V1 message. Until then, keep V1 all-in cost reservation/confirmation blocked; do not synthesize a per-CU price or loosen the arithmetic check.
+
+### Explicit native all-in cost reconciliation blockers — 2026-12-01
+
+- Finalized settlement evidence now returns a frozen `nativeCostReconciliationBlockers` list alongside the existing false completeness flags. This is diagnostic evidence only; it does not promote any cost or route verification flag.
+- The current blockers identify: unverified base-fee rate; incomplete native transfer coverage; unverified System/ATA rent attribution; unverified Token-2022 withheld-fee lifecycle; incomplete semantic CPI/route value-flow verification; and unclassified tip/other native outflows.
+- The observed transaction fee and residual base-fee arithmetic remain observations. They are not a complete all-in cost attestation, and account-balance deltas alone do not prove rent, tip, or other outflow semantics.
+- Regression coverage asserts the exact blocker set is immutable and that `nativeCostReconciliationComplete` and `allInCostsVerified` remain false. Reservation and confirmation remain fail-closed.
