@@ -5661,7 +5661,7 @@ function nativeCostFixture(overrides = {}) {
       amountLamports: "7000", verified: true }
   ];
   const expected = new Map([
-    [payer, -1740280n],
+    [payer, -2540280n],
     [wrappedSol, 1000000n],
     [tipRecipient, 1000n],
     [rentAccount, 2039280n],
@@ -5714,7 +5714,7 @@ test("Native Cost Reconciler never treats unrelated incoming SOL as a cost offse
     ...fixture,
     movements: fixture.movements.filter(row => row.kind !== "unrelated-inflow"),
     nativeBalanceDeltas: fixture.nativeBalanceDeltas.map(row => row.pubkey === BOT_WALLET
-      ? { ...row, deltaLamports: "-1747280" }
+      ? { ...row, deltaLamports: "-2547280" }
       : row.pubkey === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
         ? { ...row, deltaLamports: "0" } : row)
   };
