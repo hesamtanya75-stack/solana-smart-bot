@@ -13,7 +13,10 @@ class MemoryStorage {
     await previous;
     try {
       const txn = {
-        get: async key => this.values.get(key),
+        get: async key => {
+          const value = this.values.get(key);
+          return value === undefined ? undefined : structuredClone(value);
+        },
         put: async (key, value) => { this.values.set(key, structuredClone(value)); }
       };
       return await fn(txn);
