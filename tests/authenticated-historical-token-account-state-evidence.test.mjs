@@ -212,7 +212,7 @@ test("rejects accessor-backed caller expectations without invoking getters", () 
   const result = validateAuthenticatedHistoricalTokenAccountStateEvidence(
     makeEvidence(), makeManifest(), makeTrust(), expected
   );
-  assert.equal(result.reason, "invalid-evidence-or-expected-binding-envelope");
+  assert.equal(result.reason, "authenticated-evidence-input-inspection-failed");
   assert.equal(getterCalled, false);
 });
 
