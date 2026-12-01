@@ -2321,6 +2321,16 @@ export async function verifyFinalizedJupiterSettlement({
   if (signatures[0] !== signature) {
     throw new Error("Requested settlement signature is not the bot fee-payer signature");
   }
+  if (transaction.version === 1) {
+    const lookups = message.addressTableLookups;
+    const loaded = meta.loadedAddresses;
+    if ((lookups !== undefined && lookups !== null &&
+        (!Array.isArray(lookups) || lookups.length !== 0)) ||
+        (loaded && (!Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly) ||
+          loaded.writable.length !== 0 || loaded.readonly.length !== 0))) {
+      throw new Error("Finalized V1 transaction must not use address lookup tables");
+    }
+  }
   const keyStrings = resolveFinalizedTransactionAccountKeys(meta, message);
   const messageSignerEvidence = inspectFinalizedMessageSigners(
     message, keyStrings.slice(0, message.accountKeys.length), signatures, expectedOwner
