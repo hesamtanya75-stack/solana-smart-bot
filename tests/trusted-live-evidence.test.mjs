@@ -3370,6 +3370,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeAccountCreationFundingComparisonScope,
     "observed-system-create-account-funding-versus-created-account-native-balance-delta-residual-only-not-rent-proof");
   assert.equal(proof.nativeAccountCreationFundingComparisonsComplete, false);
+  assert.deepEqual(proof.associatedTokenAccountCreationComparisons, []);
+  assert.equal(proof.associatedTokenAccountCreationComparisonScope,
+    "ata-instruction-correlated-with-nested-system-create-account-cpi-and-finalized-account-balance-delta-observation-only-not-rent-proof");
+  assert.equal(proof.associatedTokenAccountCreationComparisonsComplete, false);
   assert.equal(proof.nativeCostReconciliationComplete, false);
   assert.equal(proof.allInCostsVerified, false);
   closeAccountCpiFixture = true;
