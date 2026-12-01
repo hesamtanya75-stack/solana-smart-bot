@@ -4653,3 +4653,55 @@ test("finalized BPF observation rejects Program and ProgramData reads from diffe
   );
   assert.equal(requestCount, 2);
 });
+
+test("seeded account creation funding stays outside transfer and rent reconciliation", () => {
+  const payer = BOT_WALLET;
+  const createdAccount = publicKey(152);
+  const base = publicKey(153);
+  const ownerProgram = publicKey(154);
+  const programId = "11111111111111111111111111111111";
+  const decoded = {
+    decoder: "solana-system-create-account-with-seed-v1",
+    instruction: "CreateAccountWithSeed",
+    basePubkey: base,
+    seed: "vault-seed-02",
+    lamports: "2039280",
+    spaceBytes: "165",
+    newAccountOwnerProgramId: ownerProgram,
+    accountLayout: {
+      observedAccountCount: 3,
+      minimumAccountCount: 2,
+      minimumSatisfied: true
+    },
+    semanticVerification: false
+  };
+  const [observation] = collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 8,
+    programId,
+    accountPubkeys: [payer, createdAccount, base],
+    decoded
+  }], []);
+
+  assert.equal(observation.instruction, "CreateAccountWithSeed");
+  assert.equal(observation.payerPubkey, payer);
+  assert.equal(observation.newAccountPubkey, createdAccount);
+  assert.equal(observation.lamports, "2039280");
+  assert.equal(observation.payerRoleVerified, false);
+  assert.equal(observation.newAccountRoleVerified, false);
+  assert.equal(observation.rentDebitVerified, false);
+
+  const finalizedDeltas = [
+    { accountIndex: 0, pubkey: payer,
+      preBalanceLamports: "10000000", postBalanceLamports: "7960720",
+      deltaLamports: "-2039280" },
+    { accountIndex: 1, pubkey: createdAccount,
+      preBalanceLamports: "0", postBalanceLamports: "2039280",
+      deltaLamports: "2039280" }
+  ];
+  assert.deepEqual(compareObservedNativeTransfersToBalanceDeltas([], finalizedDeltas), [],
+    "seeded account-creation funding is not a recognized transfer-flow observation");
+  assert.equal(Object.hasOwn(observation, "rentLamports"), false);
+  assert.equal(Object.hasOwn(observation, "rentDebitAmountLamports"), false);
+  assert.equal(finalizedDeltas[0].deltaLamports, "-2039280");
+  assert.equal(finalizedDeltas[1].deltaLamports, "2039280");
+});
