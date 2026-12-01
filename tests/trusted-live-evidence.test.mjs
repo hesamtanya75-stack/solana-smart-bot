@@ -641,10 +641,14 @@ test("System seeded native instructions preserve amounts and account scope", () 
   Buffer.from(decodeBase58(owner)).copy(create, offset);
   const createEncoded = encodeBase58(create);
   const createDecoded = decodeSystemSeededInstructionData(createEncoded, 3);
-  const incompleteCreateDecoded = decodeSystemSeededInstructionData(createEncoded, 2);
-  assert.equal(incompleteCreateDecoded.accountLayout.minimumAccountCount, 3);
+  const samePayerBaseDecoded = decodeSystemSeededInstructionData(createEncoded, 2);
+  const incompleteCreateDecoded = decodeSystemSeededInstructionData(createEncoded, 1);
+  assert.equal(samePayerBaseDecoded.accountLayout.minimumAccountCount, 2);
+  assert.equal(samePayerBaseDecoded.accountLayout.minimumSatisfied, true,
+    "the base may be the payer, so the base account meta is optional");
+  assert.equal(incompleteCreateDecoded.accountLayout.minimumAccountCount, 2);
   assert.equal(incompleteCreateDecoded.accountLayout.minimumSatisfied, false,
-    "CreateAccountWithSeed requires the base account in addition to payer and new account");
+    "CreateAccountWithSeed still requires payer and new-account metas");
   assert.deepEqual(createDecoded, {
     decoder: "solana-system-create-account-with-seed-v1",
     instruction: "CreateAccountWithSeed",
@@ -705,6 +709,25 @@ test("System seeded native instructions preserve amounts and account scope", () 
   assert.ok(Object.isFrozen(rows));
   assert.ok(rows.every(Object.isFrozen));
   assert.equal(rows[0].basePubkey, base);
+  const samePayerBaseRows = collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 8, programId,
+    accountPubkeys: [payer, created],
+    decoded: { ...createDecoded, basePubkey: payer,
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true } }
+  }], []);
+  assert.equal(samePayerBaseRows.length, 1,
+    "two-account CreateAccountWithSeed is valid when payer is the encoded base");
+  assert.equal(samePayerBaseRows[0].payerPubkey, payer);
+  assert.equal(samePayerBaseRows[0].newAccountPubkey, created);
+  assert.equal(samePayerBaseRows[0].basePubkey, payer);
+  assert.throws(() => collectObservedSeededNativeEvidence([{
+    outerInstructionIndex: 8, programId,
+    accountPubkeys: [payer, created],
+    decoded: { ...createDecoded, accountLayout: {
+      observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true
+    } }
+  }], []), /malformed or bound to an unexpected program/,
+  "two-account CreateAccountWithSeed must bind the encoded base to the payer");
   assert.throws(() => collectObservedSeededNativeEvidence([{
     outerInstructionIndex: 6, programId,
     accountPubkeys: [payer, created, destination], decoded: createDecoded
