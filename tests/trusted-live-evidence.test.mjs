@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -478,6 +478,35 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
     programId: "11111111111111111111111111111111",
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1 }
   }], []), /unexpected program/);
+});
+
+test("top-level instruction program inventory preserves all programs without guessing builtin status", () => {
+  const systemProgram = "11111111111111111111111111111111";
+  const computeBudgetProgram = "ComputeBudget111111111111111111111111111111";
+  const userProgram = "BPFLoaderUpgradeab1e11111111111111111111111";
+  const observed = collectObservedTopLevelInstructionProgramInventory([
+    { outerInstructionIndex: 0, programId: systemProgram },
+    { outerInstructionIndex: 1, programId: computeBudgetProgram },
+    { outerInstructionIndex: 2, programId: userProgram },
+    { outerInstructionIndex: 3, programId: systemProgram }
+  ]);
+  assert.equal(observed.instructionCount, 4);
+  assert.deepEqual(observed.programCounts, [
+    { programId: computeBudgetProgram, count: 1, builtinClassification: "unresolved" },
+    { programId: systemProgram, count: 2, builtinClassification: "unresolved" },
+    { programId: userProgram, count: 1, builtinClassification: "unresolved" }
+  ]);
+  assert.equal(observed.builtinClassificationComplete, false);
+  assert.equal(observed.defaultComputeUnitLimitDerivable, false);
+  assert.ok(observed.instructions.every(row => row.builtinClassification === "unresolved"));
+  assert.ok(Object.isFrozen(observed));
+  assert.throws(() => collectObservedTopLevelInstructionProgramInventory(null), /bounded array/);
+  assert.throws(() => collectObservedTopLevelInstructionProgramInventory([
+    { outerInstructionIndex: 1, programId: systemProgram }
+  ]), /malformed or out of order/);
+  assert.throws(() => collectObservedTopLevelInstructionProgramInventory([
+    { outerInstructionIndex: 0, programId: "not-a-public-key" }
+  ]), /malformed or out of order/);
 });
 
 test("native transfer inventory is observation-only and preserves outer/CPI scope", () => {
