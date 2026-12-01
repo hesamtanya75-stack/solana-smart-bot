@@ -1336,3 +1336,18 @@ This makes the mismatch more than a cosmetic owner-validation concern: a transac
 Still unproven: constructing all B context records for the real processor, meeting the source/destination/auditor ciphertext-key and commitment relationships, passing every processor check, and observing a successful state transition with an overdrawn/deceptively credited plaintext amount. No such transaction has been generated or run. This remains a high-priority security hypothesis, not a confirmed vulnerability or assigned severity.
 
 The issue is not currently evidenced as an arbitrary third-party/no-signature theft path: the reviewed processor still calls `Processor::validate_owner()` for the source token account. Keep source-authority signature requirements explicit in any PoC and impact statement. Do not change runtime code or enable trading pending reproducible ProgramTest evidence and deployed-binary applicability review.
+
+
+### RecordAccount A/B mismatch — ciphertext construction feasibility (2026-12-01)
+
+A further review of the pinned 0.2.1 source narrows the PoC construction requirements:
+
+- `PodTransferAmountCiphertext::try_extract_ciphertext()` delegates to grouped-ciphertext handle extraction; it is not a proof verifier.
+- The grouped ElGamal SDK exposes encryption of an amount under the source, destination, and auditor public keys. Thus a context record B can, in principle, contain well-formed grouped ciphertexts for attacker-chosen low/high transfer components, with valid curve points and handles for all three public keys.
+- The pinned `subtract_with_lo_hi()` implementation performs homomorphic group operations: multiply the high ciphertext by 2^16, add low and high components, then subtract the combined ciphertext from the source available-balance ciphertext. It does not decrypt the balance or compare plaintext amounts. For well-formed group points, the arithmetic itself is not a range/balance proof.
+- The equality context in B can carry the resulting new-source ciphertext and its commitment; the range context in B can repeat the corresponding commitments and expected bit-length metadata. The reviewed `TransferProofContext::verify_and_extract()` checks these structural relationships but does not cryptographically verify a range proof for B.
+- Destination processing adds the B-derived destination ciphertext components to pending balance after checking the destination ElGamal key.
+
+This makes the A/B substitution hypothesis materially more plausible and gives a concrete construction outline: obtain a valid unrelated proof record A; construct B using SDK-generated grouped ciphertexts for a chosen transfer amount; derive the new-source ciphertext by homomorphic subtraction from the actual source ciphertext; populate B's equality/range contexts consistently; then submit with the legitimate source authority signature. No source plaintext balance or source ElGamal secret key is required for the homomorphic subtraction itself.
+
+Important limitations: this is a source-derived construction outline, not an executed exploit. It does not yet establish that all instruction account ordering, record offsets, proof-data POD layouts, transaction sanitization, runtime syscalls, and processor checks can be satisfied together. It also does not establish the exact observable decrypted result, nor applicability to a deployed program. A differential ProgramTest remains mandatory before claiming a confirmed vulnerability or assigning severity. The no-authority-signature case remains separately blocked by the reviewed `Processor::validate_owner()` call.
