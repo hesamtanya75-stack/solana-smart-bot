@@ -1556,6 +1556,14 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - Added a persistent semantic blocker `token-account-roles-and-authority-not-verified` and regression assertions for CloseAccount role ordering and fail-closed flags.
 - Static source/test consistency reviewed; tests and CI have not been executed here. No live-state or deployment action was taken.
 
+### Mint authority snapshot-slot provenance — 2026-12-01
+
+- The mint-risk path reads raw mint bytes with getAccountInfo at finalized commitment. That is a latest finalized observation, not historical account state at the slot of a separate swap transaction.
+- The parser now requires a positive, safe-integer RPC context slot and returns it as mintAccountContextSlot, together with the explicit scope label latest-finalized-mint-account-observation-not-transaction-slot-history.
+- This makes the observation's freshness context visible without treating it as transaction-slot proof. It does not verify historical mint/freeze authority at the swap slot, and it does not promote token-account ownership, delegate/multisig authority, Token-2022 extension lifecycle, CPI semantics, or native-cost verification.
+- Regression fixtures now provide explicit context slots and assert that the scope label is retained. Missing/invalid context is rejected by the parser.
+- This change is a provenance clarification only. All existing fail-closed trade and settlement gates remain unchanged.
+
 ### Token account balance metadata linkage — 2026-12-01
 
 - Candidate token-account roles for decoded `Transfer` and `TransferChecked` are now linked to the exact matching account-index pre/post token-balance rows.
