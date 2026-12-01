@@ -409,9 +409,17 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
       decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit",
       computeUnitLimit: 300_000
     } }
-  ], []);
+  ], [], 0);
   assert.equal(duplicateLimit.every(row => row.duplicateTopLevelSetting), true);
   assert.equal(duplicateLimit.every(row => !row.effectiveTransactionConfigCandidate), true);
+  const unknownVersion = collectObservedComputeBudgetEvidence([{
+    outerInstructionIndex: 0, programId, decoded: {
+      decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice",
+      microLamportsPerComputeUnit: "25000"
+    }
+  }], []);
+  assert.equal(unknownVersion[0].effectiveTransactionConfigCandidate, false,
+    "unknown transaction versions must not infer Compute Budget instruction effect");
   assert.ok(Object.isFrozen(observed));
   assert.ok(observed.every(Object.isFrozen));
   assert.throws(() => collectObservedComputeBudgetEvidence(null, []), /must be arrays/);
