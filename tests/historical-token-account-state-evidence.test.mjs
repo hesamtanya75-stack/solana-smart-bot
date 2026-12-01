@@ -4,10 +4,26 @@ import { createHash } from "node:crypto";
 import { validateHistoricalTokenAccountStateEvidence } from "../historical-token-account-state-evidence.mjs";
 
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+function encodeBase58(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = number * 256n + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = alphabet[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded;
+}
 const SIGNATURE = "1".repeat(64);
-const BLOCKHASH = "1".repeat(32);
-const SOURCE = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
-const DESTINATION = "11111111111111111111111111111111";
+const BLOCKHASH = encodeBase58(new Uint8Array(32).fill(5));
+const ROOT_BLOCKHASH = encodeBase58(new Uint8Array(32).fill(6));
+const SOURCE = encodeBase58(Uint8Array.from({ length: 32 }, (_, index) => index + 1));
+const DESTINATION = encodeBase58(Uint8Array.from({ length: 32 }, (_, index) => 255 - index));
 
 function state(dataHex, lamports = 2039280) {
   return {
@@ -37,7 +53,7 @@ function fixture() {
       accountUpdatesComplete: true,
       transactionNotificationsComplete: true,
       rootedSlot: 905,
-      rootedBlockhash: BLOCKHASH,
+      rootedBlockhash: ROOT_BLOCKHASH,
       gaps: []
     },
     accounts: [
