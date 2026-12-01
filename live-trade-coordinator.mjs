@@ -560,13 +560,13 @@ export class LiveTradeCoordinator {
   async setKillSwitch(body) {
     if (typeof body?.enabled !== "boolean") throw new Error("enabled must be a boolean");
     return this.withState(state => {
+      if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
+        throw new Error("Coordinator kill-switch audit is invalid; operator review required");
+      }
       const previous = state.killSwitch !== false;
       const timestamp = new Date().toISOString();
       state.killSwitch = body.enabled;
       state.killSwitchUpdatedAt = timestamp;
-      if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
-        throw new Error("Coordinator kill-switch audit is invalid; operator review required");
-      }
       state.killSwitchAudit.push({
         timestamp,
         action: body.enabled ? "activated" : "deactivated",
