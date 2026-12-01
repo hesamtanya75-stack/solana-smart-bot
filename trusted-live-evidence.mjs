@@ -3051,7 +3051,7 @@ function parseMintAccount(account) {
     throw new Error("Mint account is owned by an unsupported token program");
   }
   const raw = value.data;
-  if (!Array.isArray(raw) || typeof raw[0] !== "string") {
+  if (!Array.isArray(raw) || raw.length !== 2 || typeof raw[0] !== "string" || raw[1] !== "base64") {
     throw new Error("Mint account encoding is unsupported");
   }
   const bytes = Uint8Array.from(atob(raw[0]), char => char.charCodeAt(0));
