@@ -24,6 +24,16 @@ test("precompile signature fee counter validates fixed-width layouts", () => {
   assert.equal(countPrecompileSignatureVerifications([
     { programId: PRECOMPILE_SECP256R1, dataBase58: encodeOffsets(9, 14, 2) }
   ]), null);
+  const appendPayload = (offsetTable, payload) =>
+    encodeBase58(Uint8Array.from([...decodeBase58(offsetTable), ...payload]));
+  assert.equal(countPrecompileSignatureVerifications([
+    { programId: PRECOMPILE_ED25519,
+      dataBase58: appendPayload(encodeOffsets(1, 14, 2), [1, 2, 3, 4]) },
+    { programId: PRECOMPILE_SECP256K1,
+      dataBase58: appendPayload(encodeOffsets(1, 11), [5, 6, 7]) },
+    { programId: PRECOMPILE_SECP256R1,
+      dataBase58: appendPayload(encodeOffsets(1, 14, 2), [8, 9, 10]) }
+  ]), 3, "precompile instruction data may contain signature/key/message payload after the offset table");
   assert.equal(countPrecompileSignatureVerifications([
     { programId: "11111111111111111111111111111111", dataBase58: "1" }
   ]), 0);
