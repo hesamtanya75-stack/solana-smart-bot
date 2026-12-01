@@ -13,6 +13,10 @@ configuration, trust anchors, or any live-trading behavior.
   This prevents oversized untrusted strings from causing disproportionate
   decoding work. Public keys/blockhashes remain 32-byte values and signatures
   remain 64-byte values.
+- Stream identifiers are validated against the same bounded character set and
+  length used by the Worker trust-anchor loader. The manifest verifier accepts
+  its optional validated root-anchor `id` alongside slot and blockhash, so the
+  server-loaded anchor shape can be composed without silently dropping identity.
 - Historical token-account evidence is limited to 512 writes across the whole
   evidence bundle, in addition to the existing per-account and account-count
   limits. This bounds aggregate snapshot validation work.
