@@ -46,13 +46,16 @@ export function countPrecompileSignatureVerifications(outerInstructions) {
     try { data = decodeBase58(instruction.dataBase58); } catch { return null; }
     if (data.length === 0 || encodeBase58(data) !== instruction.dataBase58) return null;
     const count = data[0];
-    if (count < 1) return null;
     if (programId === ED25519_PRECOMPILE_PROGRAM) {
-      if (data.length !== 2 + count * 14 || data[1] !== 0) return null;
+      // Signature/key/message bytes may follow the offset table, or be
+      // referenced from other top-level instructions. Require the full table,
+      // not an exact instruction-data length.
+      if (data.length < 2 + count * 14 || (count === 0 && data.length !== 2)) return null;
     } else if (programId === SECP256K1_PRECOMPILE_PROGRAM) {
-      if (data.length !== 1 + count * 11) return null;
+      if (data.length < 1 + count * 11 || (count === 0 && data.length !== 1)) return null;
     } else if (programId === SECP256R1_PRECOMPILE_PROGRAM) {
-      if (count > 8 || data.length !== 2 + count * 14 || data[1] !== 0) return null;
+      if (count > 8 || data.length < 2 + count * 14 ||
+          (count === 0 && data.length !== 2)) return null;
     }
     total += count;
     if (!Number.isSafeInteger(total)) return null;
