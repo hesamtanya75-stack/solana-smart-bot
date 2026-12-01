@@ -57,8 +57,7 @@ export function countPrecompileSignatureVerifications(outerInstructions) {
       if (data.length < 1 + count * 11 || (count === 0 && data.length !== 1)) return null;
     } else if (programId === SECP256R1_PRECOMPILE_PROGRAM) {
       // As with Ed25519, byte 1 is ignored by the precompile parser.
-      if (count > 8 || data.length < 2 + count * 14 ||
-          (count === 0 && data.length !== 2)) return null;
+      if (count === 0 || count > 8 || data.length < 2 + count * 14) return null;
     }
     total += count;
     if (!Number.isSafeInteger(total)) return null;
