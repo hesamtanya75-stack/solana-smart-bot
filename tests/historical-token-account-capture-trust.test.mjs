@@ -77,6 +77,18 @@ test("rejects malformed or noncanonical base58 public keys and root hashes", () 
     "trusted-anchor-encoding-invalid");
 });
 
+test("rejects oversized base58 trust-anchor bindings before BigInt decoding", () => {
+  const oversizedKey = env();
+  oversizedKey.HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY = "1".repeat(100_000);
+  assert.equal(loadHistoricalCaptureTrustAnchorsFromWorkerEnv(oversizedKey).reason,
+    "trusted-anchor-encoding-invalid");
+
+  const oversizedRoot = env();
+  oversizedRoot.HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH = "1".repeat(100_000);
+  assert.equal(loadHistoricalCaptureTrustAnchorsFromWorkerEnv(oversizedRoot).reason,
+    "trusted-anchor-encoding-invalid");
+});
+
 test("rejects unsafe integer root slots", () => {
   const bindings = env();
   bindings.HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT = "9007199254740992";
