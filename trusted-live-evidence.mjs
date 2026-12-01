@@ -4006,11 +4006,38 @@ export async function verifyFinalizedJupiterSettlement({
   // Preserve recognized SPL transfer observations with their per-account
   // pre/post token balance rows. These are still observations, not proof of
   // token-account ownership, CPI authority, or route-value-flow semantics.
-  const observedTokenTransfers = Object.freeze([
+  const observedTokenTransferRows = [
     ...cpiTrace.outerInstructions,
     ...cpiTrace.innerInstructions
-  ].filter(row => row?.decoded?.tokenAccountBalanceEvidence)
-    .map(row => Object.freeze({
+  ].filter(row => row?.decoded?.tokenAccountBalanceEvidence);
+  const tokenTransferAccountUseCounts = new Map();
+  for (const row of observedTokenTransferRows) {
+    const evidence = row.decoded.tokenAccountBalanceEvidence;
+    if (!Array.isArray(evidence)) continue;
+    for (const account of evidence) {
+      if (!Number.isInteger(account?.accountIndex)) continue;
+      tokenTransferAccountUseCounts.set(
+        account.accountIndex,
+        (tokenTransferAccountUseCounts.get(account.accountIndex) ?? 0) + 1
+      );
+    }
+  }
+  const observedTokenTransfers = Object.freeze(observedTokenTransferRows.map(row => {
+    const balanceFlowObservation = compareObservedTokenTransferBalanceFlow(row.decoded);
+    const touchesReusedTokenAccount = row.decoded.tokenAccountBalanceEvidence.some(account =>
+      Number.isInteger(account?.accountIndex) &&
+      (tokenTransferAccountUseCounts.get(account.accountIndex) ?? 0) > 1
+    );
+    const scopedBalanceFlowObservation = touchesReusedTokenAccount
+      ? Object.freeze({
+          ...balanceFlowObservation,
+          scope: "rpc-pre-post-token-balance-delta-observation-only-ambiguous-shared-account",
+          matchesInstructionAmount: false,
+          verified: false,
+          ambiguity: "token-account-is-used-by-multiple-observed-transfer-instructions"
+        })
+      : balanceFlowObservation;
+    return Object.freeze({
       scope: Number.isInteger(row.index) ? "inner" : "outer",
       outerInstructionIndex: row.outerInstructionIndex,
       instructionIndex: Number.isInteger(row.index) ? row.index : null,
@@ -4018,8 +4045,9 @@ export async function verifyFinalizedJupiterSettlement({
       parentProgramId: row.parentProgramId ?? null,
       accountPubkeys: row.accountPubkeys,
       decoded: row.decoded,
-      balanceFlowObservation: compareObservedTokenTransferBalanceFlow(row.decoded)
-    })));
+      balanceFlowObservation: scopedBalanceFlowObservation
+    });
+  }));
 
   // Explicit hand-off boundary for the Native Cost Reconciler. This provider
   // publishes finalized observations but deliberately does not manufacture
