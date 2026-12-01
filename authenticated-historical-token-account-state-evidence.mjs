@@ -1,6 +1,29 @@
 import { authenticateHistoricalTokenAccountCaptureManifest } from "./historical-token-account-capture-manifest.mjs";
 import { validateHistoricalTokenAccountStateEvidence } from "./historical-token-account-state-evidence.mjs";
 
+function hasExactDataKeys(value, expected) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Reflect.ownKeys(value);
+  return keys.length === expected.length &&
+    keys.every(key => typeof key === "string" && expected.includes(key)) &&
+    keys.every(key => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && "value" in descriptor && descriptor.enumerable;
+    });
+}
+
+function hasOnlyDataKeys(value, allowed) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Reflect.ownKeys(value);
+  return (Object.getPrototypeOf(value) === Object.prototype ||
+      Object.getPrototypeOf(value) === null) &&
+    keys.every(key => typeof key === "string" && allowed.includes(key)) &&
+    keys.every(key => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && "value" in descriptor && descriptor.enumerable;
+    });
+}
+
 function reject(reason, manifestAuthentication = null, structuralValidation = null) {
   return Object.freeze({
     schema: "solana-authenticated-historical-token-account-state-evidence/v1",
@@ -41,8 +64,18 @@ export function validateAuthenticatedHistoricalTokenAccountStateEvidence(
   }
 
   const payload = manifest.payload;
-  const tx = evidence?.transaction;
-  const capture = evidence?.capture;
+  if (!hasOnlyDataKeys(expected, ["signature", "slot", "transactionIndex"]) ||
+      !hasExactDataKeys(evidence, ["schema", "transaction", "capture", "accounts"])) {
+    return reject("invalid-evidence-or-expected-binding-envelope", authentication);
+  }
+  const tx = evidence.transaction;
+  const capture = evidence.capture;
+  if (!hasExactDataKeys(tx, ["signature", "slot", "transactionIndex", "blockhash"]) ||
+      !hasExactDataKeys(capture, ["providerId", "streamId", "startupSnapshotComplete",
+        "accountUpdatesComplete", "transactionNotificationsComplete",
+        "rootedSlot", "rootedBlockhash", "gaps"])) {
+    return reject("invalid-evidence-or-expected-binding-envelope", authentication);
+  }
   const rootedTip = payload.rootedChain[payload.rootedChain.length - 1];
 
   if (!tx || !capture ||
