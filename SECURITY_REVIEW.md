@@ -1259,3 +1259,23 @@ Required validation before any stronger conclusion:
 The later proof-extraction 0.6.1 API reviewed previously removes the legacy `RecordAccount(&Pubkey, u32)` variant in favor of inline `InstructionOffset` proof data. That API difference is not proof that every deployed Token-2022 binary has the newer behavior.
 
 No project runtime decoder, exploit PoC, or speculative fix was added. Keep confidential semantic verification and all live-trading gates false pending processor-level evidence. No test execution or CI success is claimed.
+
+
+### Legacy RecordAccount integration-test coverage refinement — 2026-12-01
+
+The Token-2022 test suite at pinned revision `efd0c957fefbd79882d77df5fb2dac88c001249c` does exercise the legacy RecordAccount mode; it would be inaccurate to describe that mode as wholly untested.
+
+Verified test evidence in `clients/rust-legacy/tests/confidential_transfer.rs`:
+- `ConfidentialTransferOption` includes `InstructionData`, `RecordAccount`, and `ContextStateAccount` (declared in `clients/rust-legacy/tests/program_test.rs`).
+- The `confidential_transfer_with_option` helper creates separate record accounts for equality, ciphertext-validity, and range proofs, then passes those ProofAccount values through the high-level SDK transfer builder.
+- The `confidential_transfer_with_fee_with_option` helper similarly creates record accounts for equality, transfer ciphertext-validity, fee sigma, fee ciphertext-validity, and range proofs before invoking the SDK transfer-with-fee builder.
+- The `confidential_transfer_withdraw_with_option` helper creates record accounts for equality and range proofs before invoking the SDK withdraw builder.
+- The corresponding test entry points invoke the RecordAccount option as well as inline instruction data and context-state-account modes.
+
+Important boundary of that coverage:
+- These tests validate supported SDK-generated RecordAccount flows and expected confidential balance outcomes.
+- They do not construct a deliberately mismatched transaction where the ZK proof instruction references record A while the Token-2022 instruction's account iterator supplies record B.
+- The SDK builder's normal path derives both account references from the same `ProofAccount::RecordAccount(pubkey, offset)` value, so these positive tests preserve A == B by construction.
+- Thus the existing integration tests are useful compatibility/control cases, but they do not refute the account-substitution concern or establish that A != B is accepted.
+
+Next validation should extend the existing ProgramTest harness with a hand-assembled mismatched-account transaction and compare it against the existing SDK-generated A == B control. Keep this as an isolated test-only investigation; do not alter live runtime behavior or claim impact until the processor-level result and before/after confidential state are observed.
