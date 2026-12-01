@@ -10,7 +10,9 @@ const ACCOUNT_STATE_KEYS = [
 ];
 
 function isBase58(value, decodedLength) {
-  if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
+  const maxEncodedLength = Math.ceil(decodedLength * Math.log(256) / Math.log(58));
+  if (typeof value !== "string" || value.length > maxEncodedLength ||
+      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
   let number = 0n;
   for (const character of value) {
     const digit = BASE58.indexOf(character);
@@ -32,6 +34,18 @@ function hasExactKeys(value, expected) {
   return keys.length === expected.length &&
     keys.every(key => typeof key === "string" && expected.includes(key)) &&
     expected.every(key => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && "value" in descriptor && descriptor.enumerable;
+    });
+}
+
+function hasOnlyDataKeys(value, allowed) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Reflect.ownKeys(value);
+  return (Object.getPrototypeOf(value) === Object.prototype ||
+      Object.getPrototypeOf(value) === null) &&
+    keys.every(key => typeof key === "string" && allowed.includes(key)) &&
+    keys.every(key => {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       return descriptor && "value" in descriptor && descriptor.enumerable;
     });
@@ -60,6 +74,7 @@ function sameState(left, right) {
  * ledger finality. A successful result is structural validation only.
  */
 export function validateHistoricalTokenAccountStateEvidence(evidence, expected = {}) {
+  const maxTotalWrites = 512;
   const fail = reason => Object.freeze({
     schema: "solana-historical-token-account-state-evidence/v1",
     status: "rejected",
@@ -67,6 +82,9 @@ export function validateHistoricalTokenAccountStateEvidence(evidence, expected =
     structuralValidation: false,
     reason
   });
+  if (!hasOnlyDataKeys(expected, ["signature", "slot", "transactionIndex"])) {
+    return fail("invalid-expected-transaction-binding");
+  }
   const topKeys = ["schema", "transaction", "capture", "accounts"];
   if (!hasExactKeys(evidence, topKeys) ||
       evidence.schema !== "solana-historical-token-account-state-evidence/v1") {
@@ -105,6 +123,7 @@ export function validateHistoricalTokenAccountStateEvidence(evidence, expected =
   if (!Array.isArray(evidence.accounts) || evidence.accounts.length < 1 ||
       evidence.accounts.length > 64) return fail("invalid-account-state-set");
   const seenAccounts = new Set();
+  let totalWrites = 0;
   for (const account of evidence.accounts) {
     if (!hasExactKeys(account, ["pubkey", "preState", "writes", "postState"]) ||
         !isBase58(account.pubkey, 32) || seenAccounts.has(account.pubkey) ||
@@ -112,6 +131,8 @@ export function validateHistoricalTokenAccountStateEvidence(evidence, expected =
         !Array.isArray(account.writes) || account.writes.length > 128) {
       return fail("invalid-or-duplicate-account-state");
     }
+    totalWrites += account.writes.length;
+    if (totalWrites > maxTotalWrites) return fail("account-state-write-limit-exceeded");
     seenAccounts.add(account.pubkey);
     let previousWriteVersion = -1;
     let expectedPostState = account.preState;
