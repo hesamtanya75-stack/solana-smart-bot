@@ -123,3 +123,14 @@ The workflow now requires all three conditions before the funded job can run:
 The funded job now checks out only `github.sha` from that selected trusted ref. Its secret remains scoped to the funded job; the pull-request/read-only job continues to use the public Devnet RPC endpoint and receives no repository RPC secret. Regression assertions require the trusted-ref condition and checkout SHA and reject PR-head checkout in the funded job.
 
 This is a workflow configuration hardening only. The funded job was not dispatched; no faucet request, signing, transaction submission, Devnet transfer, Mainnet action, Cloudflare change, or deployment was performed. Exact-head CI must still execute the regression tests before this change is considered validated.
+
+
+## CI workflow least-privilege hardening — 2026-12-01
+
+Reviewed the Node test, Worker dry-run validation, frontend syntax, and Devnet preflight workflows. The Worker and Devnet workflows already declare read-only repository permissions. The Node test and frontend syntax workflows did not explicitly constrain the Actions token permissions or job duration.
+
+Both now declare top-level `permissions: contents: read` and bounded job timeouts (20 minutes for Node tests; 5 minutes for frontend syntax validation). This reduces the authority of code executed in those jobs and bounds runaway jobs without changing their test commands or deployment behavior.
+
+The Worker validation remains a Wrangler dry-run only; no deployment command without `--dry-run` was introduced. The Devnet funded job remains restricted to explicit workflow dispatch on `refs/heads/main`, with no funded job run in this review.
+
+These are configuration-level source changes. Exact-head CI must still execute before any test result is considered passed. No secrets, Cloudflare resources, bindings, namespaces, Durable Objects, KV, live state, deployment, signing, submission, Mainnet action, or PR merge was performed.
