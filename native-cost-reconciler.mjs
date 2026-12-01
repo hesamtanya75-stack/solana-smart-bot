@@ -1,6 +1,7 @@
 const MAX_U64 = 18446744073709551615n;
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const PUBKEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const COVERAGE_REQUIREMENTS = Object.freeze([
   "instructionCoverageComplete",
@@ -79,6 +80,22 @@ function unsigned(value, name, { allowZero = true, max = MAX_U64 } = {}) {
 function publicKey(value, name) {
   if (typeof value !== "string" || !PUBKEY.test(value)) {
     throw new Error(name + " must be a canonical public key");
+  }
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) throw new Error(name + " must be a canonical public key");
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let decodedBytes = 0;
+  while (decoded > 0n) {
+    decoded >>= 8n;
+    decodedBytes++;
+  }
+  let leadingZeroBytes = 0;
+  while (value[leadingZeroBytes] === "1") leadingZeroBytes++;
+  if (leadingZeroBytes + decodedBytes !== 32) {
+    throw new Error(name + " must decode to exactly 32 bytes");
   }
   return value;
 }
