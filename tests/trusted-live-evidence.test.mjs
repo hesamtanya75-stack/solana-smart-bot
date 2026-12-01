@@ -5795,7 +5795,7 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
   const wrongDestination = nativeCostFixture();
   wrongDestination.principalEvidence = {
     ...wrongDestination.principalEvidence,
-    destinationTokenAccountPubkey: publicKey(171)
+    destinationTokenAccountPubkey: publicKey(166)
   };
   assert.throws(() => reconcileNativeCosts(wrongDestination), /principal must reconcile exactly once/);
   const missingEvidence = nativeCostFixture();
