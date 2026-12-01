@@ -28,10 +28,16 @@ test("PaperTradingState uses real Durable Object transactions and imports KV onc
       return { status: response.status, body: await response.json() };
     };
 
-    const initial = await call({ operation: "get" });
-    assert.equal(initial.status, 200);
-    assert.equal(initial.body.state.balance, 12);
-    assert.equal(initial.body.revision, 0);
+    const initialReads = await Promise.all([
+      call({ operation: "get" }),
+      call({ operation: "get" }),
+      call({ operation: "get" })
+    ]);
+    for (const initial of initialReads) {
+      assert.equal(initial.status, 200);
+      assert.equal(initial.body.state.balance, 12);
+      assert.equal(initial.body.revision, 0);
+    }
 
     const buys = await Promise.all([
       call({ operation: "paper-buy", mint: "So11111111111111111111111111111111111111112", price: 2, requestId: "runtime-paper-buy-0001" }),
