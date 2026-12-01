@@ -5768,3 +5768,22 @@ test("Native Cost Reconciler requires fee and compute-budget arithmetic to agree
     computeUnitPriceMicroLamports: "500000"
   })), /fee breakdown does not reconcile/);
 });
+
+
+test("Native Cost Reconciler rejects a swap principal funded by an account other than the fee payer", () => {
+  const fixture = nativeCostFixture();
+  fixture.movements[0] = {
+    ...fixture.movements[0],
+    sourcePubkey: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+  };
+  assert.throws(() => reconcileNativeCosts(fixture), /principal must reconcile exactly once/);
+});
+
+test("Native Cost Reconciler does not accept inherited coverage attestations", () => {
+  const inheritedCoverage = Object.create(nativeCostCoverage);
+  const result = reconcileNativeCosts(nativeCostFixture({ coverage: inheritedCoverage }));
+  assert.equal(result.nativeCostReconciliationComplete, false);
+  assert.equal(result.allInCostsVerified, false);
+  assert.equal(result.costs, null);
+  assert.equal(result.blockers.length, 12);
+});
