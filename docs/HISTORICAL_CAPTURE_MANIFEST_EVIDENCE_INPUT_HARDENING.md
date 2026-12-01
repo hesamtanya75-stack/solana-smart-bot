@@ -10,6 +10,11 @@ configuration, trust anchors, or any live-trading behavior.
 ## Changes
 
 - Base58 identifiers are length-bounded before conversion to `BigInt`.
+- Rooted parent chains reject any repeated blockhash, including reuse of the
+  configured anchor hash, even when the operator signature is otherwise valid.
+- Manifest signature verification uses canonical JSON with sorted object keys;
+  regression coverage confirms harmless property insertion-order changes do not
+  alter signature verification.
   This prevents oversized untrusted strings from causing disproportionate
   decoding work. Public keys/blockhashes remain 32-byte values and signatures
   remain 64-byte values.
