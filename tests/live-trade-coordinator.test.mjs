@@ -1310,8 +1310,7 @@ test("rejects accessor-backed reservation ledger records without invoking getter
     }
   });
   state.reservations["order-key-0001"] = record;
-  await storage.put("coordinator_state", state);
-  const result = await coordinator.status();
-  assert.equal(result.openPositions, undefined);
+  storage.values.set("coordinator_state", state);
+  await assert.rejects(() => coordinator.status(), /Coordinator state is invalid|reservation ledger is invalid/);
   assert.equal(getterCalled, false);
 });
