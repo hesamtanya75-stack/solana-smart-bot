@@ -2094,6 +2094,68 @@ export function decodeToken2022TransferCheckedWithFeeInstructionData(dataBase58,
 }
 
 /**
+ * Collect Token-2022 TransferCheckedWithFee observations with the canonical
+ * [source, mint, destination, authority, multisig signers...] account layout.
+ * The encoded fee is only the declared token-unit fee; this does not prove
+ * the runtime charged it, that it was withheld/credited, or that it was later
+ * cleared. It is never a native SOL cost.
+ */
+export function collectObservedToken2022TransferFeeEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Token-2022 transfer-fee evidence inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "token-2022-transfer-checked-with-fee-v1") return;
+    const decoded = item.decoded;
+    const layout = decoded.accountLayout;
+    if (item.programId !== JUPITER_V6_TOKEN_2022_PROGRAM ||
+        !Number.isInteger(item.outerInstructionIndex) ||
+        item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
+        !Array.isArray(item.accountPubkeys) ||
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        item.accountPubkeys.length !== layout.observedAccountCount ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value)) ||
+        layout.minimumAccountCount !== 4 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= 4) ||
+        !isU64DecimalString(decoded.amountRaw, true) ||
+        !isU64DecimalString(decoded.transferFeeRaw, true) ||
+        !Number.isInteger(decoded.decimals) || decoded.decimals < 0 || decoded.decimals > 255 ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("Token-2022 transfer-fee evidence is malformed or bound to an unexpected program");
+    }
+    const enough = layout.minimumSatisfied === true;
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      tokenProgramId: item.programId,
+      instruction: "TransferCheckedWithFee",
+      sourceTokenAccountPubkey: enough ? item.accountPubkeys[0] : null,
+      mintPubkey: enough ? item.accountPubkeys[1] : null,
+      destinationTokenAccountPubkey: enough ? item.accountPubkeys[2] : null,
+      authorityPubkey: enough ? item.accountPubkeys[3] : null,
+      amountRaw: decoded.amountRaw,
+      declaredTransferFeeRaw: decoded.transferFeeRaw,
+      decimals: decoded.decimals,
+      accountLayout: layout,
+      tokenAccountRolesVerified: false,
+      authorityVerified: false,
+      transferFeeChargedVerified: false,
+      withheldFeeCreditedVerified: false,
+      withheldTransferFeeClearanceVerified: false,
+      nativeLamportCost: null,
+      semanticVerification: false
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
+/**
  * Decode Associated Token Program Create and CreateIdempotent observations.
  * An idempotent instruction can succeed without creating or funding a new ATA.
  */
@@ -3459,6 +3521,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     associatedTokenAccountCreationObservationScope: "recognized-associated-token-create-and-idempotent-instructions-only",
     associatedTokenAccountCreationObservationsComplete: false,
+    token2022TransferFeeObservations: collectObservedToken2022TransferFeeEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    token2022TransferFeeObservationScope: "recognized-transfer-checked-with-fee-instructions-only",
+    token2022TransferFeeObservationsComplete: false,
     token2022TransferFeeManagementObservations: collectObservedToken2022TransferFeeManagementEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
