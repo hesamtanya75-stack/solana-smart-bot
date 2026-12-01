@@ -24,8 +24,8 @@ function constantTimeTokenEqual(candidate, expected) {
     const left = candidate.charCodeAt(index) || 0;
     const right = expected.charCodeAt(index) || 0;
     mismatch |= left ^ right;
-    mismatch |= left > 126 || (left !== 0 && left < 33) ? 1 : 0;
-    mismatch |= right > 126 || (right !== 0 && right < 33) ? 1 : 0;
+    mismatch |= index < candidate.length && (left < 33 || left > 126) ? 1 : 0;
+    mismatch |= index < expected.length && (right < 33 || right > 126) ? 1 : 0;
   }
   return mismatch === 0;
 }
