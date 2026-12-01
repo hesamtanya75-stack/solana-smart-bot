@@ -1517,3 +1517,18 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - The exact-head GitHub Actions workflow-runs query returned zero runs. Combined status contains only the separate failed Deno Deploy context. No Node test, Worker build, or Devnet test pass is claimed for this head.
 - This pass is static source inspection and documentation of the remaining trust boundary. No production semantic/CPI approval was added because independent program identity, pool ownership, account-role, and historical-state evidence are not yet available.
 - Keep `semanticInstructionVerification`, `cpiVerification`, `sellRouteAvailable`, and live reservation gates false. Keep the PR Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
+
+### CPI semantic blocker diagnostics — 2026-12-01 (implementation on exact prior head `7304d9df2bbcf4cbafac44be6b39dbf2836b2ee8`)
+
+**Code change**
+- `inspectFinalizedInnerInstructions()` now emits a frozen, sorted `semanticInstructionBlockers` inventory alongside its observation-only CPI trace.
+- The inventory explicitly names the still-unverified deployed program binary identity, invocation account privileges/authorities, transaction-slot account state, pool ownership/vault-mint relationships, complete native/token value flow, Token-2022 extension lifecycle, and independent CPI trace authenticity.
+- Any unrecognized instruction or decoder result whose `semanticVerification` is not explicitly true adds `instruction-semantic-decoder-incomplete`.
+- Any invoked program not in the known non-DEX observation set adds an unclassified-program blocker; direct Jupiter child candidates receive a separate blocker.
+- Regression assertions cover the immutable blocker list and ensure unclassified invoked programs never promote `semanticInstructionVerification`.
+
+**Safety invariant**
+- This is diagnostic evidence only. It does not mark any instruction semantically verified, does not approve a DEX program, and does not set `cpiVerification`, `semanticInstructionVerification`, or live-trading gates to true.
+- No signer/writable, historical account, pool ownership, binary identity, or value-flow proof has been fabricated. The approved CPI registry remains empty.
+- Tests were updated but have not been executed in this environment. No CI result is claimed for the resulting commit.
+- PR #109 remains Open and Draft. No merge, deployment, signing, transaction submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
