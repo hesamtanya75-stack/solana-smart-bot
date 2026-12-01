@@ -3536,6 +3536,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     // outside this decoder's verified evidence scope.
     token2022ExtensionInstructionCoverageComplete: false,
     token2022ExtensionAccountBalancesVerified: false,
+    // Transfer, harvest, and withdrawal instructions are only structural
+    // observations; no withheld-fee amount or extension-state lifecycle is reconciled.
+    token2022WithheldFeeLifecycleVerified: false,
     confidentialTransferSemanticsVerified: false,
     interestBearingUiAmountsVerified: false,
     syncNativeObservations: collectObservedSyncNativeEvidence(
