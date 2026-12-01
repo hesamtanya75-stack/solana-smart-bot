@@ -49,7 +49,7 @@ function reject(reason, manifestAuthentication = null, structuralValidation = nu
  * does not claim validator-event completeness, account-state provenance,
  * ledger verification, or global historical-state verification.
  */
-export function validateAuthenticatedHistoricalTokenAccountStateEvidence(
+function validateAuthenticatedHistoricalTokenAccountStateEvidenceUnchecked(
   evidence,
   manifest,
   trust,
@@ -136,4 +136,80 @@ export function validateAuthenticatedHistoricalTokenAccountStateEvidence(
       "historical-token-account-state-is-not-independently-verified"
     ])
   });
+}
+
+
+function snapshotAuthenticatedInput(value, limits = { nodes: 0 }) {
+  const maxNodes = 30000;
+  const maxDepth = 12;
+  function visit(input, depth) {
+    limits.nodes += 1;
+    if (limits.nodes > maxNodes || depth > maxDepth) throw new Error("authenticated evidence exceeds snapshot limits");
+    if (input === null || typeof input === "string" ||
+        typeof input === "boolean" || typeof input === "number") return input;
+    if (typeof input !== "object") throw new Error("authenticated evidence contains unsupported values");
+    if (Array.isArray(input)) {
+      if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error("authenticated evidence array is not plain");
+      const lengthDescriptor = Object.getOwnPropertyDescriptor(input, "length");
+      const length = lengthDescriptor?.value;
+      if (!lengthDescriptor || !("value" in lengthDescriptor) ||
+          !Number.isSafeInteger(length) || length < 0 || length > 4096) {
+        throw new Error("authenticated evidence array length is invalid");
+      }
+      const keys = Reflect.ownKeys(input);
+      if (keys.length !== length + 1 || !keys.includes("length")) {
+        throw new Error("authenticated evidence array is sparse or decorated");
+      }
+      const copy = [];
+      for (let index = 0; index < length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
+        if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+          throw new Error("authenticated evidence array contains an accessor or hole");
+        }
+        copy.push(visit(descriptor.value, depth + 1));
+      }
+      return copy;
+    }
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error("authenticated evidence record is not plain");
+    }
+    const keys = Reflect.ownKeys(input);
+    if (keys.length > 64 || keys.some(key => typeof key !== "string")) {
+      throw new Error("authenticated evidence record has unsupported keys");
+    }
+    const copy = Object.create(null);
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+        throw new Error("authenticated evidence record contains an accessor or hidden field");
+      }
+      copy[key] = visit(descriptor.value, depth + 1);
+    }
+    return copy;
+  }
+  return visit(value, 0);
+}
+
+/**
+ * Snapshots all four caller inputs from own data descriptors before joining
+ * signed manifest, evidence, and expected transaction bindings. Reflection
+ * trap failures become a stable rejection; no caller get trap is used.
+ */
+export function validateAuthenticatedHistoricalTokenAccountStateEvidence(
+  evidence,
+  manifest,
+  trust,
+  expected = {}
+) {
+  try {
+    return validateAuthenticatedHistoricalTokenAccountStateEvidenceUnchecked(
+      snapshotAuthenticatedInput(evidence),
+      snapshotAuthenticatedInput(manifest),
+      snapshotAuthenticatedInput(trust),
+      snapshotAuthenticatedInput(expected)
+    );
+  } catch {
+    return reject("authenticated-evidence-input-inspection-failed");
+  }
 }
