@@ -5785,10 +5785,11 @@ test("Native Cost Reconciler counts leading Base58 zero bytes when validating 32
     ...fixture.principalEvidence,
     ownerPubkey: zeroPubkey
   };
-  fixture.movements[1] = {
-    ...fixture.movements[1],
-    sourcePubkey: zeroPubkey
-  };
+  fixture.movements = fixture.movements.map(movement => ({
+    ...movement,
+    sourcePubkey: movement.sourcePubkey === BOT_WALLET ? zeroPubkey : movement.sourcePubkey,
+    destinationPubkey: movement.destinationPubkey === BOT_WALLET ? zeroPubkey : movement.destinationPubkey
+  }));
   const result = reconcileNativeCosts(fixture);
   assert.equal(result.nativeCostReconciliationComplete, true);
   assert.equal(result.allInCostsVerified, true);
