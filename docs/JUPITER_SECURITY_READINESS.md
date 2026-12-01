@@ -461,3 +461,10 @@ PR #109 remains Open and Draft.
 - The evidence now exposes `token2022WithheldFeeLifecycleVerified: false` explicitly. No withheld amount is inferred from ordinary token amount deltas, and no lifecycle stage is promoted to verified.
 - Completing this proof requires finalized, slot-consistent Token-2022 account/mint extension-state evidence before and after the transaction, validated account ownership/mint/authority roles, and instruction-to-state reconciliation across every relevant outer and CPI instruction. Until then, Token-2022 extension coverage, account balances, withheld-fee lifecycle, semantic instruction verification, and all-in native costs remain unverified.
 - Regression coverage asserts the lifecycle flag remains false. Runtime tests and build validation still require GitHub Actions on the exact resulting commit.
+
+### V1 priority-fee versus reservation cost-schema boundary — 2026-12-01
+
+- Finalized V1 settlement reads the absolute lamport total from `message.transactionConfig.priorityFee`; it is not a micro-lamports-per-compute-unit price.
+- The current coordinator reservation schema derives `maxPriorityFeeLamports` from `computeUnitPriceMicroLamports × computeUnitLimit` with ceiling division. It cannot faithfully represent a V1 absolute fee by substituting that amount into the per-CU price field.
+- A regression test now verifies that a V1-style absolute fee cannot be smuggled into the legacy reservation schema: the reservation rejects when the declared absolute fee does not reconcile with the derived per-CU amount.
+- Supporting V1 reservations requires a versioned cost schema that carries the fee source and absolute priority-fee amount, and independently validates that representation against the finalized V1 message. Until then, keep V1 all-in cost reservation/confirmation blocked; do not synthesize a per-CU price or loosen the arithmetic check.
