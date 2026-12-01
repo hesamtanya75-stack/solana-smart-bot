@@ -162,6 +162,16 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
     return reject("operator-stream-or-manifest-chain-binding-mismatch");
   }
 
+  for (const root of value.rootedChain) {
+    if (!exactDataRecord(root, ["slot", "blockhash", "parentSlot", "parentBlockhash"]) ||
+        !Number.isSafeInteger(root.slot) || root.slot < 1 ||
+        !Number.isSafeInteger(root.parentSlot) || root.parentSlot < 0 ||
+        !decodeBase58(root.blockhash, 32) ||
+        !decodeBase58(root.parentBlockhash, 32)) {
+      return reject("invalid-manifest-shape");
+    }
+  }
+
   if (!decodeBase58(value.operatorPublicKey, 32) ||
       !decodeBase58(tx.signature, 64) ||
       !decodeBase58(tx.blockhash, 32) ||
@@ -197,12 +207,9 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
   let targetRootSeen = false;
   const seenRootBlockhashes = new Set([trust.rootAnchor.blockhash]);
   for (const root of value.rootedChain) {
-    if (!exactDataRecord(root, ["slot", "blockhash", "parentSlot", "parentBlockhash"]) ||
-        !Number.isSafeInteger(root.slot) || root.slot <= parentSlot ||
-        !Number.isSafeInteger(root.parentSlot) || root.parentSlot !== parentSlot ||
+    if (root.slot <= parentSlot ||
+        root.parentSlot !== parentSlot ||
         root.parentBlockhash !== parentBlockhash ||
-        !decodeBase58(root.blockhash, 32) ||
-        !decodeBase58(root.parentBlockhash, 32) ||
         seenRootBlockhashes.has(root.blockhash)) {
       return reject("rooted-slot-parent-chain-discontinuity");
     }
