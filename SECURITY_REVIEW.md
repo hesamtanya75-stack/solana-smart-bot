@@ -1320,3 +1320,19 @@ The required differential ProgramTest must therefore test more than simple A != 
 5. Keep the no-authority-signature case separate; the source-owner signature check remains present in the reviewed processor path.
 
 Do not assign severity or describe token inflation/overdraw as confirmed until the processor-level test proves the state transition. This source observation applies only to the pinned legacy code path; verify deployed program provenance/version before assessing live exposure.
+
+
+### RecordAccount mismatch — proof-vs-context validation boundary (2026-12-01)
+
+The source comparison now supports a more precise threat model for the legacy 0.2.1 path:
+
+- The Agave proof processor verifies the proof bytes in the proof instruction's record account A and obtains that proof's context internally. It does not export that context to Token-2022 or bind A to the Token-2022 instruction's separate account list.
+- Token-2022's helper reads context bytes from its own next account B. The returned context is then passed to `TransferProofContext::verify_and_extract()`.
+- That constructor does not verify a cryptographic proof. It performs structural cross-context checks: equality/validity source-key agreement, equality commitment matching the commitments embedded in the transfer ciphertexts, and expected range bit lengths.
+- The token processor subsequently checks the source/destination account ElGamal keys and recomputes source ciphertext subtraction. It does not independently prove that the B-derived transfer ciphertexts encode a nonnegative amount bounded by the source's actual plaintext balance; that security property is intended to come from the verified ZK proof context.
+
+This makes the mismatch more than a cosmetic owner-validation concern: a transaction author who can obtain a valid source-authority signature may be able to pair an unrelated valid proof in A with a deliberately constructed B context whose fields satisfy the structural checks, thereby removing the intended cryptographic range/balance assurance. A plausible impact to test is an authority-authorized confidential transfer that debits beyond the source's true balance or credits an amount not justified by the proof in A.
+
+Still unproven: constructing all B context records for the real processor, meeting the source/destination/auditor ciphertext-key and commitment relationships, passing every processor check, and observing a successful state transition with an overdrawn/deceptively credited plaintext amount. No such transaction has been generated or run. This remains a high-priority security hypothesis, not a confirmed vulnerability or assigned severity.
+
+The issue is not currently evidenced as an arbitrary third-party/no-signature theft path: the reviewed processor still calls `Processor::validate_owner()` for the source token account. Keep source-authority signature requirements explicit in any PoC and impact statement. Do not change runtime code or enable trading pending reproducible ProgramTest evidence and deployed-binary applicability review.
