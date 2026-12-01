@@ -35,6 +35,12 @@ function isHash(value) {
   return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
+function validRootAnchor(value) {
+  if (exactDataRecord(value, ["slot", "blockhash"])) return true;
+  return exactDataRecord(value, ["id", "slot", "blockhash"]) &&
+    typeof value.id === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(value.id);
+}
+
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
@@ -108,7 +114,7 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
   if (!exactDataRecord(manifest, ["payload", "signature"]) ||
       !exactDataRecord(manifest.payload, payloadKeys) ||
       !exactDataRecord(trust, trustKeys) ||
-      !exactDataRecord(trust.rootAnchor, ["slot", "blockhash"])) {
+      !validRootAnchor(trust.rootAnchor)) {
     return reject("invalid-manifest-or-trust-envelope");
   }
 
@@ -126,9 +132,9 @@ export function authenticateHistoricalTokenAccountCaptureManifest(manifest, trus
 
   if (value.schema !== MANIFEST_SCHEMA ||
       value.operatorPublicKey !== trust.pinnedOperatorPublicKey ||
-      typeof value.streamId !== "string" || value.streamId.length < 1 ||
-      value.streamId.length > 128 || typeof trust.expectedStreamId !== "string" ||
-      trust.expectedStreamId.length < 1 || trust.expectedStreamId.length > 128 ||
+      typeof value.streamId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value.streamId) ||
+      typeof trust.expectedStreamId !== "string" ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(trust.expectedStreamId) ||
       value.streamId !== trust.expectedStreamId ||
       !Number.isSafeInteger(value.sequenceStart) || value.sequenceStart < 0 ||
       value.sequenceStart !== trust.expectedNextSequence ||
