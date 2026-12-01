@@ -381,7 +381,7 @@ test("returns 405 for unsupported methods on known cursor paths", async () => {
 
 test("fails closed on persisted cursor records with unexpected fields", async () => {
   const { object, storage } = setup();
-  assert.equal((await object.fetch(request("/cursor"))).status, 200);
+  assert.equal((await object.fetch(request("/initialize", { method: "POST" }))).status, 200);
   const persisted = await storage.get("historical_capture_manifest_cursor_v1");
   persisted.untrustedExtra = "must-not-be-ignored";
   await storage.values.set("historical_capture_manifest_cursor_v1", persisted);
@@ -396,7 +396,7 @@ test("fails closed on persisted cursor records with unexpected fields", async ()
 test("refuses commits before cursor sequence or revision counters become unusable", async () => {
   for (const field of ["nextSequence", "revision"]) {
     const { object, storage } = setup();
-    assert.equal((await object.fetch(request("/cursor"))).status, 200);
+    assert.equal((await object.fetch(request("/initialize", { method: "POST" }))).status, 200);
     const persisted = await storage.get("historical_capture_manifest_cursor_v1");
     persisted[field] = Number.MAX_SAFE_INTEGER - 1;
     await storage.values.set("historical_capture_manifest_cursor_v1", persisted);
