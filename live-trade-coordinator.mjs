@@ -623,27 +623,51 @@ export class LiveTradeCoordinator {
 
   async setKillSwitch(body) {
     if (typeof body?.enabled !== "boolean") throw new Error("enabled must be a boolean");
-    return this.withState(state => {
-      if (!isValidKillSwitchAudit(state.killSwitchAudit)) {
-        throw new Error("Coordinator kill-switch audit is invalid; operator review required");
+    return this.ctx.storage.transaction(async txn => {
+      const stored = await txn.get("coordinator_state");
+      const state = stored === undefined ? emptyState() : stored;
+      if (!isPlainDataRecord(state) ||
+          typeof state.killSwitch !== "boolean" ||
+          !Object.hasOwn(state, "reservations") ||
+          !Object.hasOwn(state, "killSwitchAudit")) {
+        throw new Error("Coordinator state is invalid; operator review required");
       }
-      // Never disable the emergency stop while persisted reservation state is corrupt.
-      // Activating the stop remains available even when the ledger needs operator review.
-      if (body.enabled === false) readReservationRecords(state);
+
+      const auditValid = isValidKillSwitchAudit(state.killSwitchAudit);
+      if (body.enabled === false) {
+        if (!auditValid) {
+          throw new Error("Coordinator kill-switch audit is invalid; operator review required");
+        }
+        // Never disable the emergency stop while persisted reservation state is corrupt.
+        readReservationRecords(state);
+      }
+
       const previous = state.killSwitch !== false;
       const timestamp = new Date().toISOString();
       state.killSwitch = body.enabled;
       state.killSwitchUpdatedAt = timestamp;
-      state.killSwitchAudit.push({
-        timestamp,
-        action: body.enabled ? "activated" : "deactivated",
-        previousKillSwitch: previous,
-        killSwitch: body.enabled
-      });
-      if (state.killSwitchAudit.length > MAX_KILL_SWITCH_AUDIT_EVENTS) {
-        state.killSwitchAudit.splice(0, state.killSwitchAudit.length - MAX_KILL_SWITCH_AUDIT_EVENTS);
+
+      // Emergency activation must remain available even when audit history is
+      // corrupt. Preserve the damaged history untouched and report that no
+      // audit event could safely be appended.
+      if (auditValid) {
+        state.killSwitchAudit.push({
+          timestamp,
+          action: body.enabled ? "activated" : "deactivated",
+          previousKillSwitch: previous,
+          killSwitch: body.enabled
+        });
+        if (state.killSwitchAudit.length > MAX_KILL_SWITCH_AUDIT_EVENTS) {
+          state.killSwitchAudit.splice(0, state.killSwitchAudit.length - MAX_KILL_SWITCH_AUDIT_EVENTS);
+        }
       }
-      return { ok: true, killSwitch: state.killSwitch };
+
+      await txn.put("coordinator_state", state);
+      return {
+        ok: true,
+        killSwitch: state.killSwitch,
+        auditRecorded: auditValid
+      };
     });
   }
 
