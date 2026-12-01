@@ -549,3 +549,27 @@ test("MFA challenge completion rejects malformed challenge collections without a
     assert.equal(storage.values.get("auth_guard_state").backupHash, "a".repeat(64));
   }
 });
+
+test("MFA enrollment cannot normalize a corrupted session generation", async () => {
+  const { guard, storage } = makeGuard();
+  await guard.initializeFromLegacy();
+  const secret = "JBSWY3DPEHPK3PXP";
+  await guard.beginTotpSetup(secret, 1000);
+  const state = storage.values.get("auth_guard_state");
+  state.sessionGeneration = "0";
+  storage.values.set("auth_guard_state", state);
+
+  const code = await testTotpCode(secret, 1);
+  await assert.rejects(() => guard.confirmTotpSetup({
+    code,
+    backupHash: "a".repeat(64),
+    failureScope: "totp:bad-generation",
+    now: 30000
+  }), /Invalid authentication session generation/);
+
+  const after = storage.values.get("auth_guard_state");
+  assert.equal(after.totpEnabled, false);
+  assert.equal(after.totpSecret, null);
+  assert.equal(after.pendingTotpSecret, secret);
+  assert.equal(after.sessionGeneration, "0");
+});
