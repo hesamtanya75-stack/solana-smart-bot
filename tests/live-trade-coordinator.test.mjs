@@ -175,7 +175,7 @@ test("full reservation history blocks new evidence requests but preserves ledger
   await storage.put("coordinator_state", {
     killSwitch: false,
     reservations,
-    killSwitchAudit: []
+    killSwitchAudit: [{ timestamp: new Date().toISOString(), action: "deactivated", previousKillSwitch: true, killSwitch: false }]
   });
 
   const result = await post(coordinator, "/reserve", validReservation());
@@ -537,7 +537,7 @@ test("confirmed reservation rejects replay with a different finalized signature"
     outputAmount: "987654"
   });
   assert.equal(replay.status, 409);
-  assert.match(replay.body.error, /cannot be replayed with another signature/);
+  assert.match(replay.body.error, /cannot be replayed with different settlement details/);
   assert.equal(verificationCalls, 1);
   const status = await coordinator.status();
   assert.equal(status.openPositions, 1);
@@ -1464,7 +1464,7 @@ test("rejects accessor-backed reservation ledger records without invoking getter
   const state = {
     killSwitch: false,
     reservations: {},
-    killSwitchAudit: []
+    killSwitchAudit: [{ timestamp: new Date().toISOString(), action: "deactivated", previousKillSwitch: true, killSwitch: false }]
   };
   let getterCalled = false;
   const record = {};
@@ -1507,7 +1507,7 @@ test("empty corrupted audit history cannot be used to disable the kill switch af
   storage.values.set("coordinator_state", {
     killSwitch: false,
     reservations: {},
-    killSwitchAudit: []
+    killSwitchAudit: [{ timestamp: new Date().toISOString(), action: "deactivated", previousKillSwitch: true, killSwitch: false }]
   });
 
   const rejectEmptyHistory = await post(coordinator, "/kill-switch", { enabled: false });
