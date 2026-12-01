@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -215,6 +215,52 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
     accountPubkeys: [funder, ata],
     decoded: { ...create, accountLayout: { observedAccountCount: 6, minimumAccountCount: 6, minimumSatisfied: true } }
   }], []), /malformed or bound to an unexpected program/);
+});
+
+test("SyncNative decoder and collector preserve account observation without WSOL or cost claims", () => {
+  const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const token2022Program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const account = publicKey(111);
+  const encoded = encodeBase58(Uint8Array.from([17]));
+  const decoded = decodeSyncNativeInstructionData(encoded, 1);
+  assert.deepEqual(decoded, {
+    decoder: "spl-token-sync-native-v1",
+    instruction: "SyncNative",
+    accountLayout: { observedAccountCount: 1, minimumAccountCount: 1, minimumSatisfied: true },
+    semanticVerification: false
+  });
+  assert.equal(decodeSyncNativeInstructionData(encodeBase58(Uint8Array.from([17, 0])), 1), null);
+  assert.equal(decodeSyncNativeInstructionData(encodeBase58(Uint8Array.from([16])), 1), null);
+  assert.throws(() => decodeSyncNativeInstructionData(encoded, 257), /account count is invalid/);
+  const rows = collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 7, programId: tokenProgram,
+    accountPubkeys: [account], decoded
+  }], [{
+    index: 3, outerInstructionIndex: 7,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    programId: token2022Program, accountPubkeys: [account], decoded
+  }]);
+  assert.deepEqual(rows.map(row => ({
+    scope: row.scope, tokenProgramKind: row.tokenProgramKind,
+    tokenAccountPubkey: row.tokenAccountPubkey,
+    nativeMintVerified: row.nativeMintVerified,
+    synchronizedLamports: row.synchronizedLamports,
+    wrappedSolAmountVerified: row.wrappedSolAmountVerified
+  })), [
+    { scope: "outer", tokenProgramKind: "spl-token", tokenAccountPubkey: account, nativeMintVerified: false, synchronizedLamports: null, wrappedSolAmountVerified: false },
+    { scope: "cpi", tokenProgramKind: "token-2022", tokenAccountPubkey: account, nativeMintVerified: false, synchronizedLamports: null, wrappedSolAmountVerified: false }
+  ]);
+  assert.ok(Object.isFrozen(rows));
+  assert.ok(rows.every(Object.isFrozen));
+  assert.throws(() => collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 7, programId: tokenProgram,
+    accountPubkeys: [],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 1, minimumAccountCount: 1, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 7, programId: "11111111111111111111111111111111",
+    accountPubkeys: [account], decoded
+  }], []), /unexpected program/);
 });
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
