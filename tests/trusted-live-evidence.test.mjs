@@ -3306,6 +3306,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.deepEqual(proof.nativeAccountCreationFundingComparisons, []);
   assert.equal(proof.nativeAccountCreationFundingComparisonScope,
     "observed-system-create-account-funding-versus-created-account-native-balance-delta-residual-only-not-rent-proof");
+  assert.equal(proof.nativeAccountCreationFundingComparisonsComplete, false);
   assert.equal(proof.nativeCostReconciliationComplete, false);
   assert.equal(proof.allInCostsVerified, false);
   closeAccountCpiFixture = true;
