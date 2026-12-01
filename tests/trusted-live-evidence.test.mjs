@@ -1873,6 +1873,53 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "legacy/v0 fee uses ceil(micro-lamports per CU × requested CU limit / 1,000,000)");
   assert.equal(verifiedLegacyPriorityFeeProof.feeBreakdownVerified, true,
     "RPC total exactly equals derived base fee plus priority fee");
+
+  // Runtime accepts u32 CU/data-size requests and clamps the effective limits.
+  const originalLimitInstruction = computeBudgetInstructionData[0];
+  const originalLoadedLimitInstruction = computeBudgetInstructionData[2];
+  computeBudgetInstructionData[0] = encodeBase58(Buffer.from([2, 0xff, 0xff, 0xff, 0xff]));
+  computeBudgetInstructionData[2] = encodeBase58(Buffer.from([4, 0xff, 0xff, 0xff, 0xff]));
+  feeOverride = 40000;
+  const clampedLegacyBudgetProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(clampedLegacyBudgetProof.computeBudgetConfigurationVerified, true,
+    "u32::MAX limit requests are valid and clamped by the runtime");
+  assert.equal(clampedLegacyBudgetProof.priorityFeeLamports, "35000",
+    "priority fee uses the 1.4M effective CU cap, not the unbounded requested u32");
+  assert.equal(clampedLegacyBudgetProof.priorityFeeVerified, true);
+  assert.equal(clampedLegacyBudgetProof.feeBreakdownVerified, true);
+  computeBudgetInstructionData[0] = originalLimitInstruction;
+  computeBudgetInstructionData[2] = originalLoadedLimitInstruction;
+
+  // Without an explicit CU limit, the default depends on builtin migration
+  // status at the transaction slot; this RPC proof has no trusted feature-set
+  // snapshot, so a nonzero CU price cannot be converted into a fee estimate.
+  const omittedLimitInstruction = computeBudgetInstructionData.shift();
+  feeOverride = 35866;
+  const missingDefaultLimitProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(missingDefaultLimitProof.computeBudgetConfigurationVerified, false);
+  assert.equal(missingDefaultLimitProof.priorityFeeLamports, null);
+  assert.equal(missingDefaultLimitProof.priorityFeeVerified, false,
+    "do not infer the default CU limit from consumed units or program IDs alone");
+  assert.equal(missingDefaultLimitProof.feeBreakdownVerified, false);
+  const omittedPriceInstruction = computeBudgetInstructionData.shift();
+  feeOverride = 5000;
+  const missingLimitZeroPriceProof = await verifyFinalizedJupiterSettlement({
+    signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
+    inputAmount: "10000000", outputAmount: "12345"
+  }, fetchImpl);
+  assert.equal(missingLimitZeroPriceProof.computeBudgetConfigurationVerified, false,
+    "default resource limit remains unresolved without runtime builtin-migration evidence");
+  assert.equal(missingLimitZeroPriceProof.priorityFeeLamports, "0",
+    "the protocol's absent CU-price default is zero independent of the CU limit");
+  assert.equal(missingLimitZeroPriceProof.priorityFeeVerified, true);
+  assert.equal(missingLimitZeroPriceProof.feeBreakdownVerified, true);
+  computeBudgetInstructionData.unshift(omittedPriceInstruction, omittedLimitInstruction);
   feeOverride = null;
   finalizedTransactionVersion = 1;
   includeTopLevelComputeBudget = false;
