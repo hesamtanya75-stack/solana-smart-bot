@@ -1449,3 +1449,30 @@ test("corrupt reservation ledger blocks kill-switch deactivation but still permi
   assert.equal(activate.status, 200);
   assert.equal(activate.body.killSwitch, true);
 });
+
+test("confirmation rejects accessor-backed finalized proof without invoking proof getters", async () => {
+  let getterCalled = false;
+  const { coordinator } = makeCoordinator(undefined, async args => {
+    const proof = finalizedSettlementFixture(args);
+    Object.defineProperty(proof, "verified", {
+      enumerable: true,
+      get() {
+        getterCalled = true;
+        throw new Error("unexpected settlement proof getter");
+      }
+    });
+    return proof;
+  });
+  await post(coordinator, "/kill-switch", { enabled: false });
+  await post(coordinator, "/reserve", validReservation());
+
+  const result = await post(coordinator, "/confirm", {
+    idempotencyKey: "order-key-0001",
+    signature: "4".repeat(64),
+    outputAmount: "987654"
+  });
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /not a plain data record/);
+  assert.equal(getterCalled, false);
+  assert.equal((await coordinator.status()).openPositions, 1);
+});
