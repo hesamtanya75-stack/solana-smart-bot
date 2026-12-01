@@ -27,7 +27,7 @@ jobs:
       - name: Pin patched transitive WebSocket dependency
         run: npm pkg set 'overrides.ws=8.23.0'
       - name: Install isolated Durable Objects test runtime
-        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta
+        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta @noble/curves@1.9.7
       - name: Generate a temporary dependency lockfile for audit
         run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta
       - name: Report and enforce dependency audit for the isolated test runtime
