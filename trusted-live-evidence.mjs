@@ -3719,7 +3719,8 @@ export async function verifyFinalizedJupiterSettlement({
   const accountKeys = message?.accountKeys;
   if (!transaction || !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
       !meta || meta.err !== null || !Array.isArray(signatures) || !signatures.includes(signature) ||
-      !Array.isArray(accountKeys) || !Array.isArray(meta.preBalances) ||
+      !Array.isArray(accountKeys) || !validAddress(message?.recentBlockhash) ||
+      !Array.isArray(meta.preBalances) ||
       !Array.isArray(meta.postBalances) ||
       !Number.isSafeInteger(meta.fee) || meta.fee < 0 ||
        (meta.computeUnitsConsumed != null &&
@@ -4058,7 +4059,11 @@ export async function verifyFinalizedJupiterSettlement({
     verified: false,
     signature,
     slot: transaction.slot,
+    transactionBlockhash: message.recentBlockhash,
+    transactionVersion: transaction.version ?? "legacy",
     feePayer: expectedOwner,
+    transactionAccountCount: keyStrings.length,
+    resolvedAccountKeys: Object.freeze([...keyStrings]),
     transactionFeeLamports: transactionFeeLamports.toString(),
     nativeBalanceDeltas,
     observedNativeTransfers: cpiTrace.nativeTransferObservations,
