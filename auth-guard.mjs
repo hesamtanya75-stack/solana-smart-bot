@@ -237,15 +237,19 @@ export class AuthGuard {
   }
 
   async getProfile() {
-    return this.withState(state => ({
-      initialized: state.initialized === true,
-      sessionGeneration: Number.isSafeInteger(state.sessionGeneration) && state.sessionGeneration >= 0
-        ? state.sessionGeneration : 0,
-      totpEnabled: state.totpEnabled === true,
-      totpSecret: state.totpSecret || null,
-      pendingTotpSecret: state.pendingTotpSecret || null,
-      pendingTotpAt: state.pendingTotpAt ?? null
-    }));
+    return this.withState(state => {
+      if (!Number.isSafeInteger(state.sessionGeneration) || state.sessionGeneration < 0) {
+        throw new Error("Invalid authentication session generation");
+      }
+      return {
+        initialized: state.initialized === true,
+        sessionGeneration: state.sessionGeneration,
+        totpEnabled: state.totpEnabled === true,
+        totpSecret: state.totpSecret || null,
+        pendingTotpSecret: state.pendingTotpSecret || null,
+        pendingTotpAt: state.pendingTotpAt ?? null
+      };
+    });
   }
 
   async verifyLegacyProfile({
