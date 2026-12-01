@@ -691,3 +691,27 @@ test("Worker refuses oversized configured AuthGuard credentials before internal 
     error: "خزمەتگوزاری چوونەژوورەوە ئامادە نییە"
   });
 });
+
+test("Worker rejects otherwise valid sessions when AuthGuard session generation is corrupted", async () => {
+  const { env, guard } = makeEnvironment();
+  const token = "123e4567-e89b-42d3-a456-426614174000";
+  await env.BOT_STATE.put("session:" + token, JSON.stringify({
+    expiresAt: Date.now() + 60_000,
+    authGeneration: 0
+  }));
+  guard.ctx.storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: "0",
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  const response = await get("/api/profile", env, token);
+  assert.equal(response.status, 401);
+});
