@@ -3032,6 +3032,20 @@ export async function verifyFinalizedJupiterSettlement({
     meta, message, keyStrings, { inputAmount, outputAmount }, transaction.version
   );
 
+  // Verify seeded System Program derived addresses against the exact account
+  // metas observed in the finalized transaction. This is address derivation
+  // evidence only; it does not establish signer authority or CPI semantics.
+  const seededNativeAddressVerifications = Object.freeze(await Promise.all(
+    cpiTrace.seededNativeObservations
+      .filter(observation => observation.instruction === "TransferWithSeed")
+      .map(async observation => verifyTransferWithSeedSourceAddress({
+        sourcePubkey: observation.sourcePubkey,
+        basePubkey: observation.basePubkey,
+        seed: observation.seed,
+        sourceOwnerProgramId: observation.sourceOwnerProgramId
+      }))
+  ));
+
   const preOutput = sumOwnedTokenBalance(meta.preTokenBalances, outputMint, expectedOwner, keyStrings.length);
   const postOutput = sumOwnedTokenBalance(meta.postTokenBalances, outputMint, expectedOwner, keyStrings.length);
   if (preOutput.decimals !== undefined && postOutput.decimals !== undefined &&
@@ -3252,6 +3266,11 @@ export async function verifyFinalizedJupiterSettlement({
     nativeBalanceDeltaScope: "all-resolved-transaction-accounts-observation-only",
     nativeBalanceDeltas,
     nativeTransferBalanceComparison,
+    seededNativeAddressVerifications,
+    seededNativeAddressVerificationScope: "transfer-with-seed-source-pubkey-derived-from-base-seed-owner",
+    seededNativeAddressVerificationsComplete: true,
+    seededNativeAddressVerificationAllMatched:
+      seededNativeAddressVerifications.every(result => result.verified),
     tokenCloseDestinationBalanceComparison:
       compareObservedTokenCloseDestinationsToBalanceDeltas(
         cpiTrace.tokenCloseObservations, nativeBalanceDeltas
