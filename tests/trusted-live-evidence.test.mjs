@@ -911,6 +911,24 @@ test("native transfer inventory is observation-only and preserves outer/CPI scop
       accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true }
     }
   }]), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 5, programId: "11111111111111111111111111111111",
+    accountPubkeys: null,
+    decoded: { decoder: "solana-system-transfer-v1", lamports: "1",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 6, programId: "11111111111111111111111111111111",
+    accountPubkeys: [BOT_WALLET, "invalid"],
+    decoded: { decoder: "solana-system-transfer-v1", lamports: "1",
+      accountLayout: { observedAccountCount: 2, minimumAccountCount: 2, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedNativeTransferEvidence([{
+    outerInstructionIndex: 7, programId: "11111111111111111111111111111111",
+    accountPubkeys: [BOT_WALLET, encodeBase58(new Uint8Array(32).fill(61)), encodeBase58(new Uint8Array(32).fill(62))],
+    decoded: { decoder: "solana-system-transfer-v1", lamports: "1",
+      accountLayout: { observedAccountCount: 3, minimumAccountCount: 2, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("v1 transaction rejects duplicate inline account addresses", () => {
