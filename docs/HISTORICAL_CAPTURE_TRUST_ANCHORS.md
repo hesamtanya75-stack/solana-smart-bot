@@ -176,3 +176,10 @@ The test suite has not been executed in this environment. Exact-head CI remains 
 Added two targeted tests: (1) two independently constructed isolate instances sharing the same Durable Object storage and KV namespace concurrently initialize, and both must observe one imported record at revision zero with a completed marker; (2) a one-shot failure writing the `initializing` KV marker must leave no partial Durable Object record, return a fail-closed error, and allow a later retry to import the unchanged legacy snapshot. Together with the existing interrupted-completion-marker and missing-DO-storage tests, these cover the principal migration interruption boundaries in the test harness.
 
 These are deterministic unit tests using a serialized transaction test double, not a proof of Cloudflare KV consistency or production crash semantics. They have not been executed in this environment; exact-head CI remains required. No live KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or merge was touched.
+
+
+## PaperTradingState runtime idempotency regression — 2026-12-02
+
+Extended the Miniflare Durable Object runtime test to issue two concurrent `paper-buy` requests with the same request ID, mint, and price. Both responses must be successful, exactly one must be marked as a replay, and the ledger must contain only one additional trade/charge. A subsequent replay using the same ID but a changed price must return HTTP 409. This exercises the transaction/idempotency behavior in the Miniflare runtime rather than only the in-memory test double.
+
+The test has been added but not executed in this environment; exact-head CI must run it. Miniflare is still not proof of Cloudflare production behavior. No live state, KV, Durable Object, namespace, binding, secret, deployment, signing, submission, Mainnet setting, or merge was touched.
