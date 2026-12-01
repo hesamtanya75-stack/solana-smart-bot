@@ -990,3 +990,40 @@ No new exploitable bypass was identified in the reviewed Compute Budget settleme
 This does not close Compute Budget or economic verification: no authenticated validator build/FeatureSet snapshot is available; the legacy/v0 default CU algorithm is not reproduced by the bot; base-fee amount is not independently established; and native transfers, rent/refunds, tips, and all-in costs are not fully reconciled. Keep `computeBudgetObservationsComplete`, `nativeCostReconciliationComplete`, and `allInCostsVerified` false.
 
 No application-code changes were made. No tests were executed or claimed as passing.
+
+
+## Token-2022 transfer-fee authority and ordered account-meta audit — 2026-12-01
+
+This pass cross-checked the current positional observations against the pinned Token-2022 source revision `efd0c957fefbd79882d77df5fb2dac88c001249c`. This is a source audit only; no instruction was submitted or executed.
+
+### Pinned upstream source
+
+- Instruction contract/builders: https://github.com/solana-program/token-2022/blob/efd0c957fefbd79882d77df5fb2dac88c001249c/program/src/extension/transfer_fee/instruction.rs
+- Processor and state checks: https://github.com/solana-program/token-2022/blob/efd0c957fefbd79882d77df5fb2dac88c001249c/program/src/extension/transfer_fee/processor.rs
+- Shared authority/multisig validation: https://github.com/solana-program/token-2022/blob/efd0c957fefbd79882d77df5fb2dac88c001249c/program/src/processor.rs
+
+### Exact ordered account roles
+
+- `WithdrawWithheldTokensFromMint` (`[26, 2]`): index 0 writable mint with `TransferFeeConfig`; index 1 writable fee receiver with `TransferFeeAmount` and the same mint; index 2 withdraw-withheld authority. For a single authority, index 2 must sign. For a multisig authority, index 2 is the Token-2022 multisig account (not itself a signer) and indices 3 onward are signer accounts. Processor checks the mint's configured `withdraw_withheld_authority`, destination mint equality, and destination not frozen, then moves the mint's withheld accumulator into the destination amount.
+- `WithdrawWithheldTokensFromAccounts` (`[26, 3, N]`): index 0 readonly mint; index 1 writable fee receiver; index 2 withdraw-withheld authority (single signer or multisig account); next `M` accounts are multisig signers when applicable; the final `N` accounts are writable source token accounts. The processor computes the signer prefix as `tail_account_count - N`, validates it against the configured withdraw authority, then treats the last `N` as sources. It checks the destination mint and frozen state. It also explicitly supports a source account aliasing the destination (self-harvest).
+- `HarvestWithheldTokensToMint` (`[26, 4]`): index 0 writable mint; all remaining accounts writable source token accounts. It is permissionless; there is no authority account. Each source is independently checked for Token-2022 ownership, matching mint, and `TransferFeeAmount` extension. Importantly, a malformed or mismatched source is logged and skipped; the processor can return success after skipping individual sources. A successful instruction status therefore does not prove every supplied source was harvested.
+- The transfer-fee instruction interface encodes the `WithdrawWithheldTokensFromAccounts` source count in the third byte after the outer Token-2022 TransferFeeExtension discriminator. Harvest has no encoded source count; its source candidates are the accounts after the mint.
+
+### Comparison with the PR's current decoder/collector
+
+- The collector's use of the last `N` account keys for `WithdrawWithheldTokensFromAccounts` is consistent with the pinned processor's multisig-prefix/source-tail split. The first-key mint and second-key destination candidates for the two withdraw variants, and mint-plus-remainder candidates for harvest, are also consistent with the instruction interface.
+- The implementation deliberately does **not** record the authority at index 2, the signer-tail range, or any signer/writable flags. It does not verify that the index-2 authority equals the mint's finalized `withdraw_withheld_authority`, that a single authority signed, that multisig signer accounts meet the configured threshold, or that the mint/destination/source account data and program owners match the required Token-2022 state.
+- The collector only checks a minimum account count and canonical public-key strings. It does not prove the number or roles of signer-tail accounts. For harvest, it cannot infer successful per-source processing from the overall instruction success because the processor explicitly skips invalid sources.
+- Source/destination aliasing, duplicate source keys, wrong mint, wrong token-program owner, absent extension, frozen destination, missing authority, and multisig signer threshold must remain separate semantic checks. A raw account-key position is not an authority or privilege proof.
+- Current output correctly retains `authorityVerified: false`, `semanticVerification: false`, null withheld amount, and incomplete observation status. Keep those values false.
+
+### Required implementation/test gate
+
+1. If this observation is ever promoted beyond inventory, preserve exact account indices and message signer/writable privileges for every outer/CPI instruction.
+2. Parse the mint's finalized `TransferFeeConfig` and compare its `withdraw_withheld_authority` to index 2; distinguish a direct signer from a Token-2022 multisig account and validate signer membership/threshold from its finalized multisig state.
+3. Validate mint, destination, and each source account owner/program, mint relationship, extension presence, frozen state, and writable/signer privileges against the pinned processor contract.
+4. Model `WithdrawWithheldTokensFromAccounts` as a signer-prefix followed by exactly the final `N` sources; explicitly test self-harvest and duplicate/aliased accounts. Do not infer that every source was processed merely because the instruction succeeded.
+5. For `HarvestWithheldTokensToMint`, reconcile each source's pre/post withheld amount and the mint accumulator at the same finalized slot; account for skipped invalid sources.
+6. Add adversarial fixtures for wrong authority, wrong multisig owner, missing/extra/duplicate signers, insufficient multisig threshold, signer flag false, writable flag false, swapped account positions, wrong mint, wrong Token-2022 owner, absent TransferFeeAmount extension, frozen destination, self-alias, duplicate sources, and partial source skip.
+
+No decoder change was made because the reviewed collector is explicitly observational and a correct verifier needs account privilege and finalized extension-state evidence, not a guessed positional authority. No tests were executed or claimed as passing.
