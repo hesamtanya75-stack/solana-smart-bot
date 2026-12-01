@@ -3055,7 +3055,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeBalanceDeltas[3].deltaLamports, "0");
   assert.deepEqual(proof.tokenCloseDestinationBalanceComparison, []);
   closeAccountCpiFixture = true;
-  innerStackHeights = [2, 3, 3];
+  // Each token-program CPI is a direct child of the Jupiter route invocation.
+  innerStackHeights = [2, 2, 2];
   innerProgramAccountIndexes = [2, 2, 2];
   const closeAccountProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112",
