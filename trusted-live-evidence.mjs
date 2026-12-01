@@ -3917,6 +3917,8 @@ export async function verifyFinalizedJupiterSettlement({
     "native-account-creation-rent-not-verified",
     "associated-token-account-rent-not-verified",
     "token2022-withheld-fee-lifecycle-not-verified",
+    "token-account-state-at-finalized-slot-not-verified",
+    "wsol-principal-source-destination-flow-not-verified",
     "wrapped-sol-funding-and-unwrapping-not-reconciled",
     "semantic-cpi-and-route-value-flow-not-verified",
     "tip-and-other-native-outflows-not-fully-classified"
