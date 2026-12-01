@@ -428,3 +428,4 @@ PR #109 remains Open and Draft.
 - `feeBreakdownVerified` remains false because additional precompile signature-verification fees are not yet fully reconciled. Legacy/v0 priority-fee derivation also remains unresolved.
 - Regression tests cover numeric and decimal-string RPC priority-fee values, missing config, and a total fee below the priority-fee-plus-minimum-base-fee threshold. Tests still require exact-head CI.
 - This is evidence-only accounting. It does not approve all-in costs or change any reservation, signing, submission, deployment, or trading gate.
+- Finalized V1 messages are also rejected if they report address lookup table descriptors or loaded ALT addresses; V1 fixtures now use inline static account keys only.
