@@ -47,7 +47,7 @@ function pruneExpiredFailures(state, now) {
   }
   for (const [key, entry] of Object.entries(state.failures)) {
     if (entry && typeof entry === "object" && !Array.isArray(entry) &&
-        Number.isSafeInteger(entry.resetAt) && entry.resetAt <= now) {
+        Number.isSafeInteger(entry.resetAt) && entry.resetAt >= 0 && entry.resetAt <= now) {
       delete state.failures[key];
       continue;
     }
