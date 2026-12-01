@@ -353,3 +353,28 @@ test("malformed persisted MFA attempt counters fail closed and invalidate the ch
   }), { ok: false, reason: "invalid-state" });
   assert.equal(storage.values.get("auth_guard_state").challenges[id], undefined);
 });
+
+test("AuthGuard rejects oversized supplied and configured internal bearer tokens", async () => {
+  const validToken = "test-only-auth-guard-internal-token";
+  const oversizedToken = "x".repeat(257);
+  const request = token => new Request("https://auth-guard/", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ operation: "is-rate-limited", scope: "login:test" })
+  });
+
+  const suppliedTooLong = new AuthGuard({ storage: new TransactionalStorage() }, {
+    AUTH_GUARD_INTERNAL_TOKEN: validToken
+  });
+  const suppliedResponse = await suppliedTooLong.fetch(request(oversizedToken));
+  assert.equal(suppliedResponse.status, 401);
+
+  const configuredTooLong = new AuthGuard({ storage: new TransactionalStorage() }, {
+    AUTH_GUARD_INTERNAL_TOKEN: oversizedToken
+  });
+  const configuredResponse = await configuredTooLong.fetch(request(oversizedToken));
+  assert.equal(configuredResponse.status, 401);
+});
