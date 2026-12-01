@@ -632,3 +632,26 @@ test("corrupted persisted TOTP replay counters fail closed for profile, counter,
     assert.equal(storage.values.get("auth_guard_state").backupHash, backupHash);
   }
 });
+
+test("negative persisted authentication failure reset timestamps are treated as corrupted", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 500000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {
+      "scope:login:negative-reset": { count: 1, resetAt: -1 }
+    },
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:negative-reset", now), true);
+  const bucket = storage.values.get("auth_guard_state").failures["scope:login:negative-reset"];
+  assert.deepEqual(bucket, { count: 5, resetAt: now + 900000 });
+});
