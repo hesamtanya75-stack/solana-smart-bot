@@ -30,13 +30,28 @@ function validScope(scope) {
 }
 
 function pruneExpiredFailures(state, now) {
-  state.failures ||= {};
+  if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
+      state.failureStateInvalidUntil <= now) {
+    delete state.failureStateInvalidUntil;
+  }
+  if (!state.failures || typeof state.failures !== "object" || Array.isArray(state.failures)) {
+    state.failures = {};
+    state.failureStateInvalidUntil = now + 900000;
+    return;
+  }
   for (const [key, entry] of Object.entries(state.failures)) {
-    if (!Number.isSafeInteger(entry?.resetAt) || entry.resetAt <= now) delete state.failures[key];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+        !Number.isSafeInteger(entry.resetAt) || entry.resetAt <= now ||
+        !Number.isSafeInteger(entry.count) || entry.count < 0 || entry.count > 5) {
+      // A damaged bucket must never become an unthrottled bucket.
+      state.failures[key] = { count: 5, resetAt: now + 900000 };
+    }
   }
 }
 
 function failureCapacityReached(state, key) {
+  if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
+      state.failureStateInvalidUntil > Date.now()) return true;
   return !Object.prototype.hasOwnProperty.call(state.failures, key) &&
     Object.keys(state.failures).length >= MAX_FAILURE_BUCKETS;
 }
@@ -159,7 +174,9 @@ export class AuthGuard {
       pruneExpiredFailures(state, now);
       const key = "scope:" + scope;
       if (failureCapacityReached(state, key)) {
-        const resetAt = Math.min(...Object.values(state.failures).map(entry => entry.resetAt));
+        const resetAt = Number.isSafeInteger(state.failureStateInvalidUntil)
+          ? state.failureStateInvalidUntil
+          : Math.min(...Object.values(state.failures).map(entry => entry.resetAt));
         return { count: 5, limited: true, resetAt };
       }
       const current = state.failures[key];
