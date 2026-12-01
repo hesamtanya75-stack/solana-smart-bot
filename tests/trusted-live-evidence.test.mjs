@@ -1734,24 +1734,24 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
   const observed = collectObservedComputeBudgetEvidence([
     {
       outerInstructionIndex: 0, programId,
-      decoded: { decoder: "solana-compute-budget-v1", computeUnitLimit: 1_200_000 }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000 }
     },
     {
       outerInstructionIndex: 1, programId,
-      decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "25000" }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000" }
     },
     {
       outerInstructionIndex: 2, programId,
-      decoded: { decoder: "solana-compute-budget-v1", loadedAccountsDataSizeLimit: 1_048_576 }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576 }
     },
     {
       outerInstructionIndex: 3, programId,
-      decoded: { decoder: "solana-compute-budget-v1", heapFrameBytes: 65_536 }
+      decoded: { decoder: "solana-compute-budget-v1", instruction: "RequestHeapFrame", heapFrameBytes: 65_536 }
     }
   ], [{
     index: 5, outerInstructionIndex: 0, parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
     programId,
-    decoded: { decoder: "solana-compute-budget-v1", microLamportsPerComputeUnit: "0" }
+    decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
   }], 0);
   assert.deepEqual(observed, [
     { scope: "outer", outerInstructionIndex: 0, programId, computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
