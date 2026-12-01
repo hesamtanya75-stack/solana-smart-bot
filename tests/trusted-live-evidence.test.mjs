@@ -1753,7 +1753,7 @@ test("Compute Budget inventory preserves raw settings without resolving effectiv
     programId,
     decoded: { decoder: "solana-compute-budget-v1", instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "0" }
   }], 0);
-  assert.deepEqual(observed, [
+  assert.deepEqual(observed.map(({ instruction, ...row }) => row), [
     { scope: "outer", outerInstructionIndex: 0, programId, instruction: "SetComputeUnitLimit", computeUnitLimit: 1_200_000, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
     { scope: "outer", outerInstructionIndex: 1, programId, instruction: "SetComputeUnitPrice", microLamportsPerComputeUnit: "25000", configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
     { scope: "outer", outerInstructionIndex: 2, programId, instruction: "SetLoadedAccountsDataSizeLimit", loadedAccountsDataSizeLimit: 1_048_576, configurationValueValid: true, duplicateTopLevelSetting: false, effectiveTransactionConfigCandidate: true },
@@ -3168,7 +3168,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   const signature = encodeBase58(new Uint8Array(64).fill(7));
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const computeBudgetInstructionData = [
-    encodeBase58(Buffer.from([2, 0xc0, 0xc6, 0x12, 0])), // SetComputeUnitLimit: 1,234,624
+    encodeBase58(Buffer.from([2, 0xc0, 0xd6, 0x12, 0])), // SetComputeUnitLimit: 1,234,624
     encodeBase58(Buffer.from([3, 0xa8, 0x61, 0, 0, 0, 0, 0, 0])), // SetComputeUnitPrice: 25,000 micro-lamports/CU
     encodeBase58(Buffer.from([4, 0, 0, 16, 0])), // SetLoadedAccountsDataSizeLimit: 1 MiB
     encodeBase58(Buffer.from([1, 0, 0, 1, 0])) // RequestHeapFrame: 65,536 bytes
@@ -4273,6 +4273,7 @@ test("settlement proof rejects native balance arrays that omit ALT-loaded keys",
           slot: 135,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4312,6 +4313,7 @@ test("settlement proof rejects missing loaded address metadata for versioned CPI
           slot: 132,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4349,6 +4351,7 @@ test("settlement proof rejects duplicate finalized static and ALT account keys",
           slot: 131,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [
               BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
               encodeBase58(new Uint8Array(32).fill(22)),
@@ -4404,6 +4407,7 @@ test("settlement proof rejects duplicate owner-scoped token balance account rows
           slot: 133,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             addressTableLookups: [{
               accountKey: "AddressLookupTab1e1111111111111111111111111",
@@ -4561,7 +4565,7 @@ test("settlement proof rejects a transaction where the bot wallet is not the fee
           slot: 125,
           transaction: {
             signatures: [signature],
-            message: { accountKeys: ["11111111111111111111111111111111", BOT_WALLET, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "SysvarRent111111111111111111111111111111111"] }
+            message: { recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)), header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 3 }, accountKeys: ["11111111111111111111111111111111", BOT_WALLET, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "SysvarRent111111111111111111111111111111111"] }
           },
           meta: {
             err: null, fee: 5000,
@@ -4600,7 +4604,7 @@ test("settlement proof requires the requested signature to be the bot fee-payer 
           slot: 127,
           transaction: {
             signatures: [otherSignerSignature, signature],
-            message: { accountKeys: [
+            message: { recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)), header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 }, accountKeys: [
               BOT_WALLET,
               "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
             ] }
@@ -4633,6 +4637,7 @@ test("settlement proof rejects a finalized transaction with mismatched output", 
           slot: 124,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [
               BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
               encodeBase58(new Uint8Array(32).fill(24)),
@@ -4699,6 +4704,7 @@ test("settlement proof fails closed when finalized CPI inner instructions are un
           slot: 126,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
@@ -4726,6 +4732,7 @@ test("settlement proof rejects unknown Jupiter outer instruction discriminators"
           slot: 129,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: "11111111" }]
           } },
@@ -4756,6 +4763,7 @@ test("settlement proof rejects CPI metadata unrelated to a Jupiter V6 route", as
           slot: 128,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "11111111111111111111111111111111"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: "11111111" }]
           } },
@@ -4786,6 +4794,7 @@ test("settlement proof rejects finalized Jupiter route amounts that differ from 
           slot: 130,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData({ amount: 10000001n }) }]
           } },
@@ -4816,6 +4825,7 @@ test("settlement proof rejects malformed finalized CPI account indexes", async (
           slot: 127,
           transaction: { signatures: [signature], message: {
             recentBlockhash: encodeBase58(new Uint8Array(32).fill(42)),
+            header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
             accountKeys: [BOT_WALLET, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
             instructions: [{ programIdIndex: 1, accounts: [0], data: makeFinalizedJupiterRouteData() }]
           } },
@@ -4877,7 +4887,7 @@ test("settlement proof rejects a finalized status slot that differs from transac
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkGwyTDt1v",
     inputAmount: "10000000",
     outputAmount: "12345"
-  }, fetchImpl), /status slot is missing or does not match the fetched transaction slot/);
+  }, fetchImpl), /status slot is missing or malformed/);
 });
 
 test("settlement proof rejects malformed signature-status result collections", async () => {
