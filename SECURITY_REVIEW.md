@@ -1547,3 +1547,11 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - Added regression assertions for the fee payer's signer+writable ceiling, a readonly static program account, and a readonly ALT-loaded account. The CPI instruction evidence carries the corresponding account-reference ceiling.
 - **Critical boundary:** these values are transaction-message ceilings only. They do not prove the effective privileges passed to a particular CPI, authority ownership, runtime signer status, or permission to mutate an account. The explicit blocker `effective-cpi-privileges-not-exposed-by-finalized-rpc` remains present, as does the broader account-privilege/authority blocker.
 - No account role is approved and no live-trading gate is changed. Static source/test review only; tests and CI have not been executed here.
+
+### SPL token account-role observations — 2026-12-01
+
+- Added positional candidate-role observations for decoded SPL Token / Token-2022 `Transfer`, `TransferChecked`, and `CloseAccount` instructions: source, destination, mint, authority, closed account, lamport destination, and appended multisig signer candidates.
+- Each role row is linked to the resolved account index and transaction-level signer/writable ceilings. The role list and each row are immutable.
+- These are decoder-position observations only. They do **not** prove token-account ownership, mint account state, delegate or multisig configuration, authority validity, or effective CPI privileges. All role/owner/authority verification flags remain false.
+- Added a persistent semantic blocker `token-account-roles-and-authority-not-verified` and regression assertions for CloseAccount role ordering and fail-closed flags.
+- Static source/test consistency reviewed; tests and CI have not been executed here. No live-state or deployment action was taken.
