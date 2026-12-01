@@ -67,7 +67,8 @@ function validCursorRecord(record, anchors) {
     Number.isSafeInteger(record.nextSequence) && record.nextSequence >= 0 &&
     typeof record.previousManifestSha256 === "string" &&
     /^[0-9a-f]{64}$/.test(record.previousManifestSha256) &&
-    Number.isSafeInteger(record.revision) && record.revision >= 0 &&\n    record.revision < Number.MAX_SAFE_INTEGER;
+    Number.isSafeInteger(record.revision) && record.revision >= 0 &&
+    record.revision < Number.MAX_SAFE_INTEGER;
 }
 
 function cursorView(record) {
@@ -106,7 +107,8 @@ export class HistoricalCaptureManifestCursor {
     const initialDigest = this.env.HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256;
     if (typeof initialSequenceText !== "string" ||
         !/^(0|[1-9][0-9]{0,15})$/.test(initialSequenceText) ||
-        !Number.isSafeInteger(Number(initialSequenceText)) ||\n        Number(initialSequenceText) >= Number.MAX_SAFE_INTEGER ||
+        !Number.isSafeInteger(Number(initialSequenceText)) ||
+        Number(initialSequenceText) >= Number.MAX_SAFE_INTEGER ||
         typeof initialDigest !== "string" || !/^[0-9a-f]{64}$/.test(initialDigest)) {
       throw new Error("Historical capture initial cursor anchor is invalid");
     }
