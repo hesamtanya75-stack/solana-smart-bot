@@ -5809,13 +5809,24 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
   assert.throws(() => reconcileNativeCosts(accessorEvidence), /own data fields/);
 });
 
-test("Native Cost Reconciler does not accept inherited coverage attestations", () => {
+test("Native Cost Reconciler does not accept inherited or accessor-backed coverage attestations", () => {
   const inheritedCoverage = Object.create(nativeCostCoverage);
-  const result = reconcileNativeCosts(nativeCostFixture({ coverage: inheritedCoverage }));
-  assert.equal(result.nativeCostReconciliationComplete, false);
-  assert.equal(result.allInCostsVerified, false);
-  assert.equal(result.costs, null);
-  assert.equal(result.blockers.length, 12);
+  const inherited = reconcileNativeCosts(nativeCostFixture({ coverage: inheritedCoverage }));
+  assert.equal(inherited.nativeCostReconciliationComplete, false);
+  assert.equal(inherited.allInCostsVerified, false);
+  assert.equal(inherited.costs, null);
+  assert.equal(inherited.blockers.length, 12);
+
+  const accessorCoverage = { ...nativeCostCoverage };
+  Object.defineProperty(accessorCoverage, "semanticCpiVerified", {
+    configurable: true,
+    get() { throw new Error("untrusted coverage accessor executed"); }
+  });
+  const accessorResult = reconcileNativeCosts(nativeCostFixture({ coverage: accessorCoverage }));
+  assert.equal(accessorResult.nativeCostReconciliationComplete, false);
+  assert.equal(accessorResult.allInCostsVerified, false);
+  assert.equal(accessorResult.costs, null);
+  assert.ok(accessorResult.blockers.includes("missing-semanticCpiVerified"));
 });
 
 
