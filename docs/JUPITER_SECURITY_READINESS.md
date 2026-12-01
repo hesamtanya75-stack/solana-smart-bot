@@ -419,3 +419,12 @@ PR #109 remains Open and Draft.
 - For v1 transactions, Compute Budget program instructions are retained only as no-op observations; they are not treated as configuration. The v1 direct priority-fee lamports value is not yet extracted from finalized RPC evidence, so `computeBudgetConfigurationVerified`, `priorityFeeLamports`, and `priorityFeeVerified` remain unresolved.
 - Regression coverage includes legacy/v0, v1 no-op handling, unknown-version fail-closed behavior, CPI scoping, and duplicate settings. Exact-head CI execution is still required.
 - This change is observation-only and does not alter trading, signing, submission, deployment, or live-state gates.
+
+### Finalized V1 priority-fee extraction — 2026-12-01
+
+- Finalized settlement now reads V1 priority fee only from the RPC-reported `message.transactionConfig.priorityFee` field. The value is an absolute lamport total; it is not multiplied by compute-unit limit and is not rounded.
+- V1 configuration is marked verified only when the RPC config includes the priority-fee field (including explicit `null` for zero), a supported nonzero compute-unit limit, a supported nonzero loaded-account data limit, and a valid optional heap size.
+- The fee amount is marked verified only when the finalized RPC total transaction fee is at least the configured priority fee plus the bot's minimum one-signature base fee. Missing/malformed V1 config remains unverified; an insufficient total fee does not pass the priority-fee check.
+- `feeBreakdownVerified` remains false because additional precompile signature-verification fees are not yet fully reconciled. Legacy/v0 priority-fee derivation also remains unresolved.
+- Regression tests cover numeric and decimal-string RPC priority-fee values, missing config, and a total fee below the priority-fee-plus-minimum-base-fee threshold. Tests still require exact-head CI.
+- This is evidence-only accounting. It does not approve all-in costs or change any reservation, signing, submission, deployment, or trading gate.
