@@ -2301,11 +2301,11 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
 }
 
 /**
- * Produces an observation-only inventory of recognized System Program native
- * outflows, including transfers and nonce withdrawals. It deliberately does not
- * claim completeness: other System instructions,
- * program-specific CPI behavior, account ownership, and transfer authority
- * still require independent semantic verification.
+ * Produces an observation-only inventory of recognized System Program and
+ * Stake Program native SOL movements, including transfers, nonce withdrawals,
+ * stake splits, and stake withdrawals. It deliberately does not claim
+ * completeness: other instructions, program-specific CPI behavior, account
+ * ownership, stake/nonce state, and transfer authority need independent proof.
  */
 export function collectObservedNativeTransferEvidence(outerInstructions, innerInstructions) {
   if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
