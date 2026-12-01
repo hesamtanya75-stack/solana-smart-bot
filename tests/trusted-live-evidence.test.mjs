@@ -3836,6 +3836,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(validCheckedTransferProof.cpiTrace.semanticInstructionVerification, false);
 
   checkedInstructionDecimalsMismatch = true;
+  innerDataOverride = encodeBase58(Uint8Array.from([12, 0x80, 0x96, 0x98, 0, 0, 0, 0, 0, 8]));
   const instructionDecimalsMismatchProof = await verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
