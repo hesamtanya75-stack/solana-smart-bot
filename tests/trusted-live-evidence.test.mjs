@@ -225,6 +225,16 @@ test("Associated Token Create and CreateIdempotent observations do not claim ren
     accountPubkeys: null,
     decoded: create
   }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 6, programId: ataProgram,
+    accountPubkeys: [funder, ata, wallet, mint, system, tokenProgram, publicKey(105)],
+    decoded: { ...create, accountLayout: { observedAccountCount: 7, minimumAccountCount: 6, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedAssociatedTokenAccountCreationEvidence([{
+    outerInstructionIndex: 7, programId: ataProgram,
+    accountPubkeys: [funder, ata, wallet, mint, system, "invalid"],
+    decoded: create
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("Token-2022 withheld-fee withdraw and harvest instructions remain token-only observations", () => {
@@ -346,6 +356,16 @@ test("SyncNative decoder and collector preserve account observation without WSOL
     outerInstructionIndex: 7, programId: "11111111111111111111111111111111",
     accountPubkeys: [account], decoded
   }], []), /unexpected program/);
+  assert.throws(() => collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 10, programId: tokenProgram,
+    accountPubkeys: [account, publicKey(112)],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 2, minimumAccountCount: 1, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedSyncNativeEvidence([{
+    outerInstructionIndex: 11, programId: tokenProgram,
+    accountPubkeys: ["invalid"],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 1, minimumAccountCount: 1, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
 });
 
 test("SPL Token and Token-2022 CloseAccount evidence records refund destination as observation only", () => {
@@ -406,6 +426,16 @@ test("SPL Token and Token-2022 CloseAccount evidence records refund destination 
   assert.throws(() => collectObservedTokenCloseAccountEvidence([{
     outerInstructionIndex: 256, programId: tokenProgram,
     accountPubkeys: [closed, destination, authority], decoded
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 12, programId: tokenProgram,
+    accountPubkeys: [closed, destination, authority, publicKey(94)],
+    decoded: { ...decoded, accountLayout: { observedAccountCount: 4, minimumAccountCount: 3, minimumSatisfied: true } }
+  }], []), /malformed or bound to an unexpected program/);
+  assert.throws(() => collectObservedTokenCloseAccountEvidence([{
+    outerInstructionIndex: 13, programId: tokenProgram,
+    accountPubkeys: [closed, destination, "invalid"],
+    decoded
   }], []), /malformed or bound to an unexpected program/);
 });
 
