@@ -2062,6 +2062,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.verified, true);
   assert.equal(proof.confirmationStatus, "finalized");
   assert.equal(proof.slot, 123);
+  assert.equal(proof.tokenBalanceEvidenceScope, "rpc-ui-token-amount-owner-scoped-base-units-only");
+  assert.equal(proof.token2022WithheldTransferFeesVerified, false);
   signatureStatusSlotOverride = null;
   await assert.rejects(
     verifyFinalizedJupiterSettlement({
