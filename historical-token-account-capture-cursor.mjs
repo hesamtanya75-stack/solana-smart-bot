@@ -1,0 +1,255 @@
+import { loadHistoricalCaptureTrustAnchorsFromWorkerEnv } from "./historical-token-account-capture-trust.mjs";
+import { authenticateHistoricalTokenAccountCaptureManifest } from "./historical-token-account-capture-manifest.mjs";
+
+const CURSOR_SCHEMA = "solana-historical-capture-manifest-cursor/v1";
+const MAX_BODY_BYTES = 1024 * 1024;
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+function constantTimeEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string") return false;
+  const length = Math.max(left.length, right.length);
+  let mismatch = left.length ^ right.length;
+  for (let index = 0; index < length; index++) {
+    mismatch |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
+  }
+  return mismatch === 0;
+}
+
+async function readBoundedJson(request) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("Request body required");
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      const error = new Error("Request body too large");
+      error.status = 413;
+      throw error;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const value = JSON.parse(new TextDecoder().decode(bytes));
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("JSON object required");
+  }
+  return value;
+}
+
+function validCursorRecord(record, anchors) {
+  return !!record &&
+    record.schema === CURSOR_SCHEMA &&
+    record.streamId === anchors.expectedStreamId &&
+    record.operatorKeyId === anchors.operatorKeyId &&
+    record.pinnedOperatorPublicKey === anchors.pinnedOperatorPublicKey &&
+    record.rootAnchorId === anchors.rootAnchor.id &&
+    record.rootAnchorSlot === anchors.rootAnchor.slot &&
+    record.rootAnchorBlockhash === anchors.rootAnchor.blockhash &&
+    Number.isSafeInteger(record.nextSequence) && record.nextSequence >= 0 &&
+    typeof record.previousManifestSha256 === "string" &&
+    /^[0-9a-f]{64}$/.test(record.previousManifestSha256) &&
+    Number.isSafeInteger(record.revision) && record.revision >= 0;
+}
+
+function cursorView(record) {
+  return Object.freeze({
+    schema: CURSOR_SCHEMA,
+    streamId: record.streamId,
+    operatorKeyId: record.operatorKeyId,
+    rootAnchorId: record.rootAnchorId,
+    nextSequence: record.nextSequence,
+    previousManifestSha256: record.previousManifestSha256,
+    revision: record.revision
+  });
+}
+
+/**
+ * Isolated Durable Object for a single stream's accepted-manifest cursor.
+ *
+ * It is intentionally not bound in wrangler.jsonc or called by worker.js yet.
+ * A future integration must address this DO by a stable stream-specific ID
+ * and call it only from trusted server-side code.
+ */
+export class HistoricalCaptureManifestCursor {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  getAnchors() {
+    const anchors = loadHistoricalCaptureTrustAnchorsFromWorkerEnv(this.env);
+    if (!anchors.configured) throw new Error("Historical capture trust anchors are not configured");
+    const internalToken = this.env.HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN;
+    if (typeof internalToken !== "string" || internalToken.length < 32) {
+      throw new Error("Historical capture cursor internal authentication is not configured");
+    }
+    const initialSequenceText = this.env.HISTORICAL_CAPTURE_INITIAL_SEQUENCE;
+    const initialDigest = this.env.HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256;
+    if (typeof initialSequenceText !== "string" ||
+        !/^(0|[1-9][0-9]{0,15})$/.test(initialSequenceText) ||
+        !Number.isSafeInteger(Number(initialSequenceText)) ||
+        typeof initialDigest !== "string" || !/^[0-9a-f]{64}$/.test(initialDigest)) {
+      throw new Error("Historical capture initial cursor anchor is invalid");
+    }
+    return {
+      ...anchors,
+      initialSequence: Number(initialSequenceText),
+      initialPreviousManifestSha256: initialDigest,
+      internalToken
+    };
+  }
+
+  async ensureCursor(anchors) {
+    const existing = await this.ctx.storage.get("historical_capture_manifest_cursor_v1");
+    if (existing) {
+      if (!validCursorRecord(existing, anchors)) {
+        throw new Error("Persisted historical capture cursor does not match trusted configuration");
+      }
+      return existing;
+    }
+
+    return this.ctx.storage.transaction(async txn => {
+      const current = await txn.get("historical_capture_manifest_cursor_v1");
+      if (current) {
+        if (!validCursorRecord(current, anchors)) {
+          throw new Error("Persisted historical capture cursor does not match trusted configuration");
+        }
+        return current;
+      }
+      const initial = {
+        schema: CURSOR_SCHEMA,
+        streamId: anchors.expectedStreamId,
+        operatorKeyId: anchors.operatorKeyId,
+        pinnedOperatorPublicKey: anchors.pinnedOperatorPublicKey,
+        rootAnchorId: anchors.rootAnchor.id,
+        rootAnchorSlot: anchors.rootAnchor.slot,
+        rootAnchorBlockhash: anchors.rootAnchor.blockhash,
+        nextSequence: anchors.initialSequence,
+        previousManifestSha256: anchors.initialPreviousManifestSha256,
+        revision: 0
+      };
+      await txn.put("historical_capture_manifest_cursor_v1", initial);
+      return initial;
+    });
+  }
+
+  async fetch(request) {
+    const method = request.method.toUpperCase();
+    const url = new URL(request.url);
+    if (!["GET", "POST"].includes(method) ||
+        !["/cursor", "/commit"].includes(url.pathname)) {
+      return json({ error: "Not found" }, 404);
+    }
+
+    let anchors;
+    try {
+      anchors = this.getAnchors();
+    } catch {
+      return json({ error: "Historical capture cursor is not configured" }, 503);
+    }
+
+    const authorization = request.headers.get("Authorization") || "";
+    const match = /^Bearer ([^\s]+)$/.exec(authorization);
+    if (!match || !constantTimeEqual(match[1], anchors.internalToken)) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+
+    if (url.pathname === "/cursor" && method === "GET") {
+      try {
+        const record = await this.ensureCursor(anchors);
+        return json({ ok: true, cursor: cursorView(record) });
+      } catch {
+        return json({ error: "Cursor unavailable; fail closed" }, 503);
+      }
+    }
+
+    if (url.pathname !== "/commit" || method !== "POST") {
+      return json({ error: "Method not allowed" }, 405);
+    }
+
+    let body;
+    try {
+      body = await readBoundedJson(request);
+    } catch (error) {
+      return json({ error: error.status === 413 ? "Request body too large" : "Invalid JSON" }, error.status || 400);
+    }
+    if (Object.keys(body).length !== 1 || !Object.prototype.hasOwnProperty.call(body, "manifest")) {
+      return json({ error: "Only a manifest field is accepted" }, 400);
+    }
+
+    try {
+      const snapshot = await this.ensureCursor(anchors);
+      const authentication = authenticateHistoricalTokenAccountCaptureManifest(body.manifest, {
+        pinnedOperatorPublicKey: anchors.pinnedOperatorPublicKey,
+        expectedStreamId: anchors.expectedStreamId,
+        expectedNextSequence: snapshot.nextSequence,
+        expectedPreviousManifestSha256: snapshot.previousManifestSha256,
+        rootAnchor: {
+          slot: anchors.rootAnchor.slot,
+          blockhash: anchors.rootAnchor.blockhash
+        }
+      });
+      if (authentication.manifestAuthenticated !== true ||
+          authentication.rootedSlotContinuityVerified !== true ||
+          authentication.verified !== false ||
+          authentication.sequenceEnd >= Number.MAX_SAFE_INTEGER) {
+        return json({
+          error: "Manifest authentication rejected; cursor unchanged",
+          reason: authentication.reason || "sequence-exhausted-or-unexpected-verifier-result"
+        }, 422);
+      }
+
+      const nextRecord = await this.ctx.storage.transaction(async txn => {
+        const current = await txn.get("historical_capture_manifest_cursor_v1");
+        if (!validCursorRecord(current, anchors) ||
+            current.revision !== snapshot.revision ||
+            current.nextSequence !== snapshot.nextSequence ||
+            current.previousManifestSha256 !== snapshot.previousManifestSha256) {
+          return null;
+        }
+        const next = {
+          ...current,
+          nextSequence: authentication.sequenceEnd + 1,
+          previousManifestSha256: authentication.manifestSha256,
+          revision: current.revision + 1
+        };
+        await txn.put("historical_capture_manifest_cursor_v1", next);
+        return next;
+      });
+
+      if (!nextRecord) {
+        return json({ error: "Cursor changed concurrently; retry from the latest cursor" }, 409);
+      }
+      return json({
+        ok: true,
+        committed: true,
+        manifestAuthenticated: true,
+        rootedSlotContinuityVerified: true,
+        verified: false,
+        manifestSha256: authentication.manifestSha256,
+        cursor: cursorView(nextRecord)
+      });
+    } catch {
+      return json({ error: "Cursor commit failed; state unchanged or outcome unknown" }, 503);
+    }
+  }
+}
