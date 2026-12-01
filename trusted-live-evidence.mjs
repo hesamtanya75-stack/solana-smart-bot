@@ -1915,6 +1915,112 @@ export function collectObservedSyncNativeEvidence(outerInstructions, innerInstru
   return Object.freeze(observations);
 }
 
+/**
+ * Decode Token-2022 transfer-fee management instructions (extension tag 26).
+ * These are token-unit movements/observations, never native-lamport costs.
+ */
+export function decodeToken2022TransferFeeManagementInstructionData(dataBase58, observedAccountCount) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
+    throw new Error("Token-2022 transfer-fee management observed account count is invalid");
+  }
+  const data = decodeBase58(dataBase58);
+  if (data[0] !== 26) return null;
+  if (data[1] === 2 && data.length === 2) {
+    return Object.freeze({
+      decoder: "token-2022-transfer-fee-management-v1",
+      instruction: "WithdrawWithheldTokensFromMint",
+      declaredSourceAccountCount: null,
+      accountLayout: Object.freeze({ observedAccountCount, minimumAccountCount: 3, minimumSatisfied: observedAccountCount >= 3 }),
+      semanticVerification: false
+    });
+  }
+  if (data[1] === 3 && data.length === 3) {
+    const declaredSourceAccountCount = data[2];
+    return Object.freeze({
+      decoder: "token-2022-transfer-fee-management-v1",
+      instruction: "WithdrawWithheldTokensFromAccounts",
+      declaredSourceAccountCount,
+      accountLayout: Object.freeze({
+        observedAccountCount,
+        minimumAccountCount: 3 + declaredSourceAccountCount,
+        minimumSatisfied: observedAccountCount >= 3 + declaredSourceAccountCount
+      }),
+      semanticVerification: false
+    });
+  }
+  if (data[1] === 4 && data.length === 2) {
+    return Object.freeze({
+      decoder: "token-2022-transfer-fee-management-v1",
+      instruction: "HarvestWithheldTokensToMint",
+      declaredSourceAccountCount: observedAccountCount > 0 ? observedAccountCount - 1 : null,
+      accountLayout: Object.freeze({ observedAccountCount, minimumAccountCount: 1, minimumSatisfied: observedAccountCount >= 1 }),
+      semanticVerification: false
+    });
+  }
+  return null;
+}
+
+export function collectObservedToken2022TransferFeeManagementEvidence(outerInstructions, innerInstructions) {
+  if (!Array.isArray(outerInstructions) || !Array.isArray(innerInstructions)) {
+    throw new Error("Token-2022 transfer-fee management inputs must be arrays");
+  }
+  const observations = [];
+  const append = (item, scope) => {
+    if (item?.decoded?.decoder !== "token-2022-transfer-fee-management-v1") return;
+    const layout = item.decoded.accountLayout;
+    if (item.programId !== JUPITER_V6_TOKEN_2022_PROGRAM ||
+        !Number.isInteger(item.outerInstructionIndex) || item.outerInstructionIndex < 0 || item.outerInstructionIndex > 255 ||
+        !Array.isArray(item.accountPubkeys) ||
+        !layout || !Number.isInteger(layout.observedAccountCount) ||
+        layout.observedAccountCount < 0 || layout.observedAccountCount > 256 ||
+        item.accountPubkeys.length !== layout.observedAccountCount ||
+        !Number.isInteger(layout.minimumAccountCount) || layout.minimumAccountCount < 1 ||
+        layout.minimumSatisfied !== (layout.observedAccountCount >= layout.minimumAccountCount) ||
+        (scope === "cpi" && (!Number.isInteger(item.index) || item.index < 0 ||
+          !isCanonicalPublicKey(item.parentProgramId)))) {
+      throw new Error("Token-2022 transfer-fee management evidence is malformed or bound to an unexpected program");
+    }
+    const enough = layout.minimumSatisfied === true;
+    const instruction = item.decoded.instruction;
+    const sourceCount = item.decoded.declaredSourceAccountCount;
+    let mintPubkey = null, destinationTokenAccountPubkey = null, sourceTokenAccountPubkeys = [];
+    if (enough && instruction === "WithdrawWithheldTokensFromMint") {
+      mintPubkey = item.accountPubkeys[0];
+      destinationTokenAccountPubkey = item.accountPubkeys[1];
+    } else if (enough && instruction === "WithdrawWithheldTokensFromAccounts") {
+      mintPubkey = item.accountPubkeys[0];
+      destinationTokenAccountPubkey = item.accountPubkeys[1];
+      sourceTokenAccountPubkeys = item.accountPubkeys.slice(item.accountPubkeys.length - sourceCount);
+    } else if (enough && instruction === "HarvestWithheldTokensToMint") {
+      mintPubkey = item.accountPubkeys[0];
+      sourceTokenAccountPubkeys = item.accountPubkeys.slice(1);
+    }
+    const allKeys = [mintPubkey, destinationTokenAccountPubkey, ...sourceTokenAccountPubkeys].filter(value => value !== null);
+    if (allKeys.some(value => !isCanonicalPublicKey(value))) {
+      throw new Error("Token-2022 transfer-fee management account key is invalid");
+    }
+    observations.push(Object.freeze({
+      scope,
+      outerInstructionIndex: item.outerInstructionIndex,
+      ...(scope === "cpi" ? { invocationIndex: item.index, parentProgramId: item.parentProgramId } : {}),
+      tokenProgramId: item.programId,
+      instruction,
+      mintPubkey,
+      destinationTokenAccountPubkey,
+      sourceTokenAccountPubkeys: Object.freeze(sourceTokenAccountPubkeys),
+      declaredSourceAccountCount: sourceCount,
+      accountLayout: layout,
+      withheldTokenAmountRaw: null,
+      nativeLamportCost: null,
+      authorityVerified: false,
+      semanticVerification: false
+    }));
+  };
+  for (const item of outerInstructions) append(item, "outer");
+  for (const item of innerInstructions) append(item, "cpi");
+  return Object.freeze(observations);
+}
+
 function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkeys, meta, accountKeys, accountIndexes) {
   const data = decodeBase58(dataBase58);
   const readU64 = offset => {
@@ -1935,6 +2041,12 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
       dataBase58, accountPubkeys.length
     );
     if (transferFeeEvidence) return transferFeeEvidence;
+  }
+  if (programId === JUPITER_V6_TOKEN_2022_PROGRAM) {
+    const transferFeeManagementEvidence = decodeToken2022TransferFeeManagementInstructionData(
+      dataBase58, accountPubkeys.length
+    );
+    if (transferFeeManagementEvidence) return transferFeeManagementEvidence;
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM)) {
     const syncNativeEvidence = decodeSyncNativeInstructionData(dataBase58, accountPubkeys.length);
@@ -2531,6 +2643,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     ),
     associatedTokenAccountCreationObservationScope: "recognized-associated-token-create-and-idempotent-instructions-only",
     associatedTokenAccountCreationObservationsComplete: false,
+    token2022TransferFeeManagementObservations: collectObservedToken2022TransferFeeManagementEvidence(
+      outerInstructionEvidence, instructionEvidence
+    ),
+    token2022TransferFeeManagementObservationScope: "recognized-token-2022-transfer-fee-withdraw-and-harvest-instructions-only",
+    token2022TransferFeeManagementObservationsComplete: false,
     syncNativeObservations: collectObservedSyncNativeEvidence(
       outerInstructionEvidence, instructionEvidence
     ),
