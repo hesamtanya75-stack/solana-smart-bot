@@ -715,3 +715,23 @@ test("Worker rejects otherwise valid sessions when AuthGuard session generation 
   const response = await get("/api/profile", env, token);
   assert.equal(response.status, 401);
 });
+
+test("Worker does not issue password-only sessions when persisted MFA flags are malformed", async () => {
+  const { env, guard } = makeEnvironment();
+  guard.ctx.storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {},
+    totpEnabled: "false",
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  const response = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(response.status, 503);
+  assert.equal([...env.BOT_STATE.values.keys()].some(key => key.startsWith("session:")), false);
+});
