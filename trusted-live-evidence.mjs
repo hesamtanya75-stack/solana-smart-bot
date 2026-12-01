@@ -2599,6 +2599,14 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
   if (ataObservations.length > 512 || systemCreateCalls.length > 512) {
     throw new Error("Associated Token account observations exceed the bounded limit");
   }
+  const ataObservationCounts = new Map();
+  for (const ata of ataObservations) {
+    if (ata && isCanonicalPublicKey(ata.associatedTokenAccountPubkey) &&
+        Number.isInteger(ata.outerInstructionIndex)) {
+      const key = `${ata.outerInstructionIndex}:${ata.associatedTokenAccountPubkey}`;
+      ataObservationCounts.set(key, (ataObservationCounts.get(key) ?? 0) + 1);
+    }
+  }
   return Object.freeze(ataObservations.map(ata => {
     if (!ata || typeof ata !== "object" ||
         !["outer", "cpi"].includes(ata.scope) ||
@@ -2612,6 +2620,10 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
            !isCanonicalPublicKey(ata.parentProgramId)))) {
       throw new Error("Associated Token account observation is malformed");
     }
+    const ataCorrelationKey = ata.associatedTokenAccountPubkey === null
+      ? null : `${ata.outerInstructionIndex}:${ata.associatedTokenAccountPubkey}`;
+    const matchingAtaObservationCount = ataCorrelationKey === null
+      ? 0 : ataObservationCounts.get(ataCorrelationKey) ?? 0;
     const matchingSystemCreates = ata.associatedTokenAccountPubkey === null ? [] :
       systemCreateCalls.filter(row =>
         row.outerInstructionIndex === ata.outerInstructionIndex &&
@@ -2619,26 +2631,29 @@ export function compareObservedAssociatedTokenAccountCreationToBalanceDeltas(
       );
     const balance = ata.associatedTokenAccountPubkey === null
       ? null : balances.get(ata.associatedTokenAccountPubkey) ?? null;
+    const uniqueCreationCorrelation = matchingAtaObservationCount === 1 &&
+      matchingSystemCreates.length === 1;
     return Object.freeze({
       scope: ata.scope,
       outerInstructionIndex: ata.outerInstructionIndex,
       ...(ata.scope === "cpi" ? { invocationIndex: ata.invocationIndex } : {}),
       instruction: ata.instruction,
       associatedTokenAccountPubkey: ata.associatedTokenAccountPubkey,
-      creationOutcome: ata.instruction === "CreateIdempotent"
-        ? (matchingSystemCreates.length > 0
-          ? "matching-system-create-account-cpi-observed"
-          : "idempotent-outcome-unresolved")
-        : (matchingSystemCreates.length > 0
-          ? "matching-system-create-account-cpi-observed"
-          : "create-without-matching-system-create-account-cpi"),
+      creationOutcome: uniqueCreationCorrelation
+        ? "unique-matching-system-create-account-cpi-observed"
+        : (matchingAtaObservationCount > 1 || matchingSystemCreates.length > 1
+          ? "multiple-matching-create-observations-ambiguous"
+          : (ata.instruction === "CreateIdempotent"
+            ? "idempotent-outcome-unresolved"
+            : "create-without-matching-system-create-account-cpi")),
+      matchingAtaObservationCount,
       matchingSystemCreateAccountCpiCount: matchingSystemCreates.length,
       matchingSystemCreateAccountLamports: matchingSystemCreates.length === 1
         ? matchingSystemCreates[0].lamports : null,
       associatedTokenAccountBalanceDeltaLamports: balance?.deltaLamports ?? null,
       associatedTokenAccountBalanceDeltaObserved: balance !== null,
       associatedTokenAccountBalanceDeltaMatchesSingleCreateFunding:
-        balance !== null && matchingSystemCreates.length === 1 &&
+        balance !== null && uniqueCreationCorrelation &&
         balance.preBalanceLamports === "0" &&
         balance.postBalanceLamports === matchingSystemCreates[0].lamports &&
         BigInt(balance.deltaLamports) === BigInt(matchingSystemCreates[0].lamports),
