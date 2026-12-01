@@ -3466,17 +3466,46 @@ function collectObservedTokenInstructionAccountRoles(decoded, accountPubkeys, pr
     roles = ["closed-token-account", "lamport-destination", "close-authority", ...accountPubkeys.slice(3).map(() => "multisig-signer-candidate")];
   }
   if (!roles || roles.length !== accountPubkeys.length) return Object.freeze([]);
-  return Object.freeze(roles.map((candidateRole, position) => Object.freeze({
-    accountIndex: privilegeEvidence[position].accountIndex,
-    pubkey: accountPubkeys[position],
-    candidateRole,
-    transactionSignerCeiling: privilegeEvidence[position].transactionSignerCeiling,
-    transactionWritableCeiling: privilegeEvidence[position].transactionWritableCeiling,
-    roleVerified: false,
-    accountOwnerVerified: false,
-    authorityVerified: false,
-    effectiveCpiPrivilegeVerified: false
-  })));
+  return Object.freeze(roles.map((candidateRole, position) => {
+    const accountIndex = privilegeEvidence[position].accountIndex;
+    const tokenBalance = decoded.tokenAccountBalanceEvidence?.find(row =>
+      row.accountIndex === accountIndex
+    ) ?? null;
+    const pre = tokenBalance?.preTokenBalances?.length === 1
+      ? tokenBalance.preTokenBalances[0] : null;
+    const post = tokenBalance?.postTokenBalances?.length === 1
+      ? tokenBalance.postTokenBalances[0] : null;
+    const stableOwnerObservation = Boolean(pre && post &&
+      isCanonicalPublicKey(pre.owner) && pre.owner === post.owner);
+    const stableMintObservation = Boolean(pre && post &&
+      isCanonicalPublicKey(pre.mint) && pre.mint === post.mint);
+    return Object.freeze({
+      accountIndex,
+      pubkey: accountPubkeys[position],
+      candidateRole,
+      transactionSignerCeiling: privilegeEvidence[position].transactionSignerCeiling,
+      transactionWritableCeiling: privilegeEvidence[position].transactionWritableCeiling,
+      tokenBalanceMetadataObservation: tokenBalance ? Object.freeze({
+        preRecordState: tokenBalance.preTokenBalanceRecordState,
+        postRecordState: tokenBalance.postTokenBalanceRecordState,
+        preOwner: pre?.owner ?? null,
+        postOwner: post?.owner ?? null,
+        ownerStableAcrossSnapshotsObserved: stableOwnerObservation,
+        preMint: pre?.mint ?? null,
+        postMint: post?.mint ?? null,
+        mintStableAcrossSnapshotsObserved: stableMintObservation,
+        tokenProgramId: pre?.programId === post?.programId ? pre?.programId ?? null : null,
+        preAmountRaw: pre?.amount ?? null,
+        postAmountRaw: post?.amount ?? null,
+        balanceDeltaRaw: tokenBalance.balanceDeltaRaw,
+        metadataComplete: tokenBalance.balanceDeltaAvailable === true
+      }) : null,
+      roleVerified: false,
+      accountOwnerVerified: false,
+      authorityVerified: false,
+      effectiveCpiPrivilegeVerified: false
+    });
+  }));
 }
 
 function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedSettlement, transactionVersion) {
