@@ -3877,14 +3877,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   duplicateCheckedDestinationPre = false;
 
   wrongCheckedDestinationProgram = true;
-  const wrongProgramProof = await verifyFinalizedJupiterSettlement({
+  await assert.rejects(() => verifyFinalizedJupiterSettlement({
     signature, inputMint: "So11111111111111111111111111111111111111112", outputMint,
     inputAmount: "10000000", outputAmount: "12345"
-  }, fetchImpl);
-  const wrongProgramDestination = wrongProgramProof.cpiTrace.innerInstructions[0].decoded.tokenAccountBalanceEvidence[1];
-  assert.equal(wrongProgramDestination.mintMatchesInstruction, true);
-  assert.equal(wrongProgramDestination.balanceDeltaRaw, null);
-  assert.equal(wrongProgramDestination.balanceDeltaAvailable, false);
+  }, fetchImpl), /unsupported or missing token program ID/);
   wrongCheckedDestinationProgram = false;
 
   checkedDestinationDecimalsMismatch = true;
