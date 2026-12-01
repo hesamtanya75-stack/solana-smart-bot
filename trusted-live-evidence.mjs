@@ -1645,7 +1645,7 @@ export function decodeComputeBudgetInstructionData(dataBase58) {
  * inventory only. Account roles and rent semantics remain unverified.
  */
 export function decodeSystemCreateAccountInstructionData(dataBase58, observedAccountCount) {
-  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0) {
+  if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("System CreateAccount observed account count is invalid");
   }
   const data = decodeBase58(dataBase58);
