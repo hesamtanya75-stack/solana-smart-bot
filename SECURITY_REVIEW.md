@@ -1555,3 +1555,11 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - These are decoder-position observations only. They do **not** prove token-account ownership, mint account state, delegate or multisig configuration, authority validity, or effective CPI privileges. All role/owner/authority verification flags remain false.
 - Added a persistent semantic blocker `token-account-roles-and-authority-not-verified` and regression assertions for CloseAccount role ordering and fail-closed flags.
 - Static source/test consistency reviewed; tests and CI have not been executed here. No live-state or deployment action was taken.
+
+### Token account balance metadata linkage — 2026-12-01
+
+- Candidate token-account roles for decoded `Transfer` and `TransferChecked` are now linked to the exact matching account-index pre/post token-balance rows.
+- The linked observation records pre/post owner and mint, stable-owner/stable-mint observations, token program ID when consistent, raw amounts, balance delta, and metadata completeness.
+- Authority and mint-role rows without a matching token-balance record explicitly expose `null` metadata rather than inheriting another account's data.
+- These fields are RPC token-balance metadata observations, not independent account-data reads. They do not verify account owner program from raw account state, delegate/multisig authority, mint authority, freeze authority, or effective CPI permissions. Verification flags remain false.
+- Regression assertions cover source/destination metadata linkage and ensure authority is not assigned token-account metadata. Tests/CI have not been executed here.
