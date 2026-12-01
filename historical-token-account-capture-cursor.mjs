@@ -15,17 +15,19 @@ function json(data, status = 200) {
   });
 }
 
-function constantTimeTokenEqual(candidate, expected) {
+async function constantTimeTokenEqual(candidate, expected) {
   if (typeof candidate !== "string" || typeof expected !== "string" ||
-      candidate.length === 0 || expected.length === 0 ||
-      candidate.length > 256 || expected.length > 256) return false;
-  let mismatch = candidate.length ^ expected.length;
-  for (let index = 0; index < 256; index++) {
-    const left = candidate.charCodeAt(index) || 0;
-    const right = expected.charCodeAt(index) || 0;
-    mismatch |= left ^ right;
-    mismatch |= index < candidate.length && (left < 33 || left > 126) ? 1 : 0;
-    mismatch |= index < expected.length && (right < 33 || right > 126) ? 1 : 0;
+      candidate.length === 0 || candidate.length > 256) return false;
+  const encoder = new TextEncoder();
+  const [candidateDigest, expectedDigest] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected))
+  ]);
+  const left = new Uint8Array(candidateDigest);
+  const right = new Uint8Array(expectedDigest);
+  let mismatch = 0;
+  for (let index = 0; index < 32; index++) {
+    mismatch |= left[index] ^ right[index];
   }
   return mismatch === 0;
 }
