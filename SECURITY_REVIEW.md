@@ -1556,6 +1556,14 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - Added a persistent semantic blocker `token-account-roles-and-authority-not-verified` and regression assertions for CloseAccount role ordering and fail-closed flags.
 - Static source/test consistency reviewed; tests and CI have not been executed here. No live-state or deployment action was taken.
 
+### Latest finalized token-account raw snapshot observation — 2026-12-01
+
+- Added a bounded read-only helper for 1-64 unique token-account public keys using one finalized `getMultipleAccounts` request with base64 data.
+- For exact 165-byte base SPL layouts, it records the raw mint, token authority, u64 amount, delegate, close authority, and initialized/frozen state. It records the RPC context slot and freezes the returned evidence.
+- The helper is explicitly a latest-finalized snapshot, not historical state at a transaction slot. Every row and the aggregate keep `accountOwnerVerified`, `authorityVerified`, `historicalAtTransactionSlotVerified`, and `verified` false. It is not wired into settlement or native-cost reconciliation.
+- Extended Token-2022 account layouts are rejected as unsupported rather than partially decoding TLV extensions. Missing accounts, malformed encodings, invalid state/options, wrong owners, oversized data, and invalid context fail closed or produce explicit unavailable/unsupported statuses.
+- Regression fixtures cover base-layout decoding, delegate/close-authority extraction, immutable outputs, Token-2022 extension rejection, invalid context, and duplicate input keys. Tests have not yet been executed in this environment.
+
 ### Mint authority snapshot-slot provenance — 2026-12-01
 
 - The mint-risk path reads raw mint bytes with getAccountInfo at finalized commitment. That is a latest finalized observation, not historical account state at the slot of a separate swap transaction.
