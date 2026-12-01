@@ -311,11 +311,13 @@ export class AuthGuard {
         state.failures[key] = active;
         return { ok: false, reason: active.count >= 5 ? "rate-limited" : "invalid" };
       }
+      if (!Number.isSafeInteger(state.sessionGeneration) || state.sessionGeneration < 0) {
+        throw new Error("Invalid authentication session generation");
+      }
       state.totpSecret = state.pendingTotpSecret;
       state.totpEnabled = true;
       // Invalidate every session issued before MFA enrollment completed.
-      state.sessionGeneration = (Number.isSafeInteger(state.sessionGeneration) && state.sessionGeneration >= 0
-        ? state.sessionGeneration : 0) + 1;
+      state.sessionGeneration += 1;
       state.lastTotpCounter = counter;
       state.backupHash = backupHash.toLowerCase();
       state.pendingTotpSecret = null;
