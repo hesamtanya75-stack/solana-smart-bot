@@ -248,3 +248,26 @@ test("rejects non-plain rooted-chain records", () => {
   assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
     "invalid-manifest-shape");
 });
+
+test("rejects accessor-backed rooted records before signature canonicalization", () => {
+  const { manifest, trust } = fixture();
+  let getterCalled = false;
+  Object.defineProperty(manifest.payload.rootedChain[0], "slot", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalled = true;
+      throw new Error("unexpected rooted-record getter execution");
+    }
+  });
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "invalid-manifest-shape");
+  assert.equal(getterCalled, false);
+});
+
+test("rejects rooted-chain arrays with custom properties", () => {
+  const { manifest, trust } = fixture();
+  manifest.payload.rootedChain.metadata = "unexpected";
+  assert.equal(authenticateHistoricalTokenAccountCaptureManifest(manifest, trust).reason,
+    "invalid-manifest-shape");
+});
