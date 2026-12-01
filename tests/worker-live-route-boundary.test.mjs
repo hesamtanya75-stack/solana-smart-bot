@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../worker.js";
+
+function makeEnv({ authenticated = false } = {}) {
+  const values = new Map([
+    ["auth_guard_migration_v1", "complete"],
+    ["admin_profile", JSON.stringify({ email: "", phone: "" })]
+  ]);
+  if (authenticated) {
+    values.set("session:123e4567-e89b-42d3-a456-426614174000", JSON.stringify({
+      expiresAt: Date.now() + 60_000,
+      authGeneration: 7
+    }));
+  }
+  const calls = { coordinatorBindingReads: 0, authGuardCalls: 0 };
+  const env = {
+    BOT_STATE: {
+      async get(key, type) {
+        const value = values.get(key);
+        if (type === "json") return value == null ? null : JSON.parse(value);
+        return value ?? null;
+      },
+      async put(key, value) { values.set(key, value); },
+      async delete(key) { values.delete(key); }
+    },
+    AUTH_GUARD_INTERNAL_TOKEN: "test-auth-guard-internal-token-32chars",
+    AUTH_GUARD: {
+      idFromName(name) { assert.equal(name, "admin"); return name; },
+      get(id) {
+        assert.equal(id, "admin");
+        return {
+          async fetch(request) {
+            calls.authGuardCalls += 1;
+            assert.equal(request.headers.get("Authorization"),
+              "Bearer test-auth-guard-internal-token-32chars");
+            const body = await request.json();
+            assert.deepEqual(body, { operation: "get-profile" });
+            return Response.json({ initialized: true, sessionGeneration: 7 });
+          }
+        };
+      }
+    }
+  };
+  Object.defineProperty(env, "LIVE_TRADE_COORDINATOR", {
+    configurable: true,
+    get() {
+      calls.coordinatorBindingReads += 1;
+      throw new Error("Worker must not access the live coordinator binding");
+    }
+  });
+  return { env, calls };
+}
+
+test("Worker rejects unauthenticated live API paths before routing or coordinator access", async () => {
+  const { env, calls } = makeEnv();
+  const response = await worker.fetch(
+    new Request("https://bot.example/api/live/reserve", { method: "GET" }),
+    env
+  );
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "Unauthorized" });
+  assert.equal(calls.coordinatorBindingReads, 0);
+  assert.equal(calls.authGuardCalls, 0);
+});
+
+test("valid browser session cannot expose an unknown live route or access coordinator binding", async () => {
+  const { env, calls } = makeEnv({ authenticated: true });
+  const response = await worker.fetch(
+    new Request("https://bot.example/api/live/reserve", {
+      method: "GET",
+      headers: { Authorization: "Bearer 123e4567-e89b-42d3-a456-426614174000" }
+    }),
+    env
+  );
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "Not found" });
+  assert.equal(calls.authGuardCalls, 1);
+  assert.equal(calls.coordinatorBindingReads, 0);
+});
+
+test("cross-origin live mutations are rejected before session or coordinator access", async () => {
+  const { env, calls } = makeEnv({ authenticated: true });
+  const response = await worker.fetch(
+    new Request("https://bot.example/api/live/reserve", {
+      method: "POST",
+      headers: {
+        Origin: "https://attacker.example",
+        "Sec-Fetch-Site": "cross-site",
+        Authorization: "Bearer 123e4567-e89b-42d3-a456-426614174000",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ amountLamports: 1 })
+    }),
+    env
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "Cross-origin API request rejected" });
+  assert.equal(calls.authGuardCalls, 0);
+  assert.equal(calls.coordinatorBindingReads, 0);
+});
