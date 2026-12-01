@@ -167,8 +167,15 @@ async function authorized(request, env) {
   if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now() ||
       !Number.isSafeInteger(session.authGeneration)) return false;
   // A generation change (MFA enrollment) invalidates all older sessions.
-  const auth = await ensureAuthGuard(env);
-  return session.authGeneration === auth.sessionGeneration;
+  try {
+    const auth = await ensureAuthGuard(env);
+    return Number.isSafeInteger(auth.sessionGeneration) &&
+      auth.sessionGeneration >= 0 &&
+      session.authGeneration === auth.sessionGeneration;
+  } catch {
+    // Corrupted or unavailable AuthGuard state must never authorize a session.
+    return false;
+  }
 }
 function sameOriginApiRequest(request, url) {
   if (!url.pathname.startsWith("/api/") ||
