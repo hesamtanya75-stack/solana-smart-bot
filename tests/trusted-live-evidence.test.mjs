@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -895,6 +895,56 @@ test("System CreateAccount decoder and inventory expose funding without claiming
   assert.throws(() => collectObservedNativeAccountCreationEvidence([{
     outerInstructionIndex: 4, programId, accountPubkeys: [BOT_WALLET, "not-a-public-key"], decoded
   }], []), /malformed/);
+});
+
+test("native account creation funding is compared with created-account balance movement without claiming rent", () => {
+  const created = publicKey(173);
+  const incomplete = {
+    scope: "cpi", outerInstructionIndex: 4, invocationIndex: 2,
+    parentProgramId: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+    newAccountPubkey: created, lamports: "2039280"
+  };
+  const missingAccount = {
+    scope: "outer", outerInstructionIndex: 5,
+    newAccountPubkey: null, lamports: "1000"
+  };
+  const comparisons = compareObservedNativeAccountCreationFundingToBalanceDeltas(
+    [incomplete, missingAccount],
+    [{ accountIndex: 7, pubkey: created, deltaLamports: "2039000" }]
+  );
+  assert.deepEqual(comparisons, [
+    {
+      scope: "cpi", outerInstructionIndex: 4, invocationIndex: 2,
+      newAccountPubkey: created,
+      observedFundingLamports: "2039280",
+      newAccountBalanceDeltaLamports: "2039000",
+      newAccountBalanceDeltaObserved: true,
+      fundingResidualLamports: "-280",
+      rentDebitVerified: false,
+      rentExemptionVerified: false
+    },
+    {
+      scope: "outer", outerInstructionIndex: 5,
+      newAccountPubkey: null,
+      observedFundingLamports: "1000",
+      newAccountBalanceDeltaLamports: null,
+      newAccountBalanceDeltaObserved: false,
+      fundingResidualLamports: null,
+      rentDebitVerified: false,
+      rentExemptionVerified: false
+    }
+  ]);
+  assert.ok(Object.isFrozen(comparisons));
+  assert.ok(comparisons.every(Object.isFrozen));
+  assert.throws(() => compareObservedNativeAccountCreationFundingToBalanceDeltas(
+    [{ ...incomplete, lamports: "-1" }], []
+  ), /observation is malformed/);
+  assert.throws(() => compareObservedNativeAccountCreationFundingToBalanceDeltas(
+    [incomplete], [
+      { accountIndex: 7, pubkey: created, deltaLamports: "1" },
+      { accountIndex: 7, pubkey: publicKey(174), deltaLamports: "2" }
+    ]
+  ), /inventory is malformed or duplicated/);
 });
 
 test("Compute Budget wire decoder accepts exact supported layouts only", () => {
