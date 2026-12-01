@@ -2511,15 +2511,21 @@ export async function verifyFinalizedJupiterSettlement({
       const heapRows = topLevelComputeBudget.filter(row =>
         row.instruction === "RequestHeapFrame"
       );
+      // Agave accepts the full u32 request and clamps the effective limit.
+      // Keep the requested value for audit, but calculate fees from the runtime
+      // effective limit (at most 1.4M CUs).
       const validLimit = limitRows.length === 1 &&
         Number.isInteger(limitRows[0].computeUnitLimit) &&
-        limitRows[0].computeUnitLimit >= 1 &&
-        limitRows[0].computeUnitLimit <= 1_400_000;
+        limitRows[0].computeUnitLimit >= 0 &&
+        limitRows[0].computeUnitLimit <= 0xffffffff;
+      const effectiveComputeUnitLimit = validLimit
+        ? Math.min(limitRows[0].computeUnitLimit, 1_400_000)
+        : null;
       const validLoadedLimit = loadedRows.length === 0 ||
         (loadedRows.length === 1 &&
           Number.isInteger(loadedRows[0].loadedAccountsDataSizeLimit) &&
           loadedRows[0].loadedAccountsDataSizeLimit >= 1 &&
-          loadedRows[0].loadedAccountsDataSizeLimit <= 64 * 1024 * 1024);
+          loadedRows[0].loadedAccountsDataSizeLimit <= 0xffffffff);
       const validHeap = heapRows.length === 0 ||
         (heapRows.length === 1 &&
           Number.isInteger(heapRows[0].heapFrameBytes) &&
@@ -2540,7 +2546,7 @@ export async function verifyFinalizedJupiterSettlement({
           derivedPriorityFee = 0n;
         } else if (validLimit) {
           const microLamports = microLamportsPerComputeUnit *
-            BigInt(limitRows[0].computeUnitLimit);
+            BigInt(effectiveComputeUnitLimit);
           derivedPriorityFee = (microLamports + 999_999n) / 1_000_000n;
         }
       }
