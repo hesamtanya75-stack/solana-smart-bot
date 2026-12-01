@@ -1980,9 +1980,22 @@ export function collectObservedToken2022TransferFeeManagementEvidence(outerInstr
           !isCanonicalPublicKey(item.parentProgramId)))) {
       throw new Error("Token-2022 transfer-fee management evidence is malformed or bound to an unexpected program");
     }
-    const enough = layout.minimumSatisfied === true;
     const instruction = item.decoded.instruction;
     const sourceCount = item.decoded.declaredSourceAccountCount;
+    const expectedMinimum = instruction === "WithdrawWithheldTokensFromMint" ? 3
+      : instruction === "WithdrawWithheldTokensFromAccounts" &&
+        Number.isInteger(sourceCount) && sourceCount >= 0 && sourceCount <= 255 ? 3 + sourceCount
+      : instruction === "HarvestWithheldTokensToMint" &&
+        Number.isInteger(sourceCount) && sourceCount >= 0 && sourceCount <= 255 ? 1
+      : null;
+    if (expectedMinimum === null || layout.minimumAccountCount !== expectedMinimum ||
+        (instruction === "WithdrawWithheldTokensFromMint" && sourceCount !== null) ||
+        (instruction === "HarvestWithheldTokensToMint" &&
+          sourceCount !== Math.max(0, layout.observedAccountCount - 1)) ||
+        item.accountPubkeys.some(value => !isCanonicalPublicKey(value))) {
+      throw new Error("Token-2022 transfer-fee management instruction layout is inconsistent");
+    }
+    const enough = layout.minimumSatisfied === true;
     let mintPubkey = null, destinationTokenAccountPubkey = null, sourceTokenAccountPubkeys = [];
     if (enough && instruction === "WithdrawWithheldTokensFromMint") {
       mintPubkey = item.accountPubkeys[0];
