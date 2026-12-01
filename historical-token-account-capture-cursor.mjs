@@ -19,17 +19,13 @@ function constantTimeTokenEqual(candidate, expected) {
   if (typeof candidate !== "string" || typeof expected !== "string" ||
       candidate.length === 0 || expected.length === 0 ||
       candidate.length > 256 || expected.length > 256) return false;
-  const encoder = new TextEncoder();
-  const leftBytes = encoder.encode(candidate);
-  const rightBytes = encoder.encode(expected);
-  if (leftBytes.length > 256 || rightBytes.length > 256) return false;
-  const left = new Uint8Array(256);
-  const right = new Uint8Array(256);
-  left.set(leftBytes);
-  right.set(rightBytes);
-  let mismatch = leftBytes.length ^ rightBytes.length;
+  let mismatch = candidate.length ^ expected.length;
   for (let index = 0; index < 256; index++) {
-    mismatch |= left[index] ^ right[index];
+    const left = candidate.charCodeAt(index) || 0;
+    const right = expected.charCodeAt(index) || 0;
+    mismatch |= left ^ right;
+    mismatch |= left > 126 || (left !== 0 && left < 33) ? 1 : 0;
+    mismatch |= right > 126 || (right !== 0 && right < 33) ? 1 : 0;
   }
   return mismatch === 0;
 }
