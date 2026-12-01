@@ -151,6 +151,9 @@ test("System WithdrawNonceAccount is included in native transfer observations wi
       postBalanceLamports: "751000", deltaLamports: "750000" }
   ]);
   assert.deepEqual(comparison.map(row => row.residualLamports), ["0", "0"]);
+  const withCustodian = decodeSystemNonceWithdrawalInstructionData(encoded, 6);
+  assert.equal(withCustodian.accountLayout.minimumSatisfied, true);
+  assert.throws(() => decodeSystemNonceWithdrawalInstructionData(encoded, 7), /account count is invalid/);
   assert.equal(decodeSystemNonceWithdrawalInstructionData(encoded, 4).accountLayout.minimumSatisfied, false);
   const incomplete = collectObservedNativeTransferEvidence([{
     outerInstructionIndex: 2, programId,
