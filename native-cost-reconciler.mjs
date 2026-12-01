@@ -1,0 +1,212 @@
+const MAX_U64 = 18446744073709551615n;
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const PUBKEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const COVERAGE_REQUIREMENTS = Object.freeze([
+  "instructionCoverageComplete",
+  "accountRolesVerified",
+  "accountOwnershipVerified",
+  "wrappedSolLifecycleVerified",
+  "rentLifecycleVerified",
+  "tipClassificationVerified",
+  "otherOutflowsClassified",
+  "baseFeeRateVerified",
+  "computeBudgetVerified",
+  "semanticCpiVerified",
+  "routeValueFlowVerified",
+  "noUnknownInstructions"
+]);
+
+function unsigned(value, name, { allowZero = true, max = MAX_U64 } = {}) {
+  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(value) || value.length > 20) {
+    throw new Error(name + " must be a canonical unsigned decimal string");
+  }
+  const parsed = BigInt(value);
+  if ((!allowZero && parsed === 0n) || parsed > max) {
+    throw new Error(name + " is outside its supported range");
+  }
+  return parsed;
+}
+
+function publicKey(value, name) {
+  if (typeof value !== "string" || !PUBKEY.test(value)) {
+    throw new Error(name + " must be a canonical public key");
+  }
+  return value;
+}
+
+function safeNumber(value, name) {
+  if (value < 0n || value > MAX_SAFE) {
+    throw new Error(name + " exceeds safe integer accounting limits");
+  }
+  return Number(value);
+}
+
+/**
+ * Reconciles a finalized transaction's complete native-lamport movement
+ * inventory. Every movement must be independently decoded, role-bound and
+ * matched to the finalized per-account balance deltas by the caller.
+ *
+ * This function is intentionally fail-closed: an incomplete coverage
+ * attestation returns no usable costs. Structural instruction observations
+ * alone are never sufficient to set these attestations.
+ */
+export function reconcileNativeCosts({
+  amountLamports,
+  feePayer,
+  transactionFeeLamports,
+  baseFeeLamports,
+  priorityFeeLamports,
+  computeUnitPriceMicroLamports,
+  computeUnitLimit,
+  nativeBalanceDeltas,
+  movements,
+  coverage
+}) {
+  const principal = unsigned(String(amountLamports), "amountLamports", { allowZero: false });
+  const payer = publicKey(feePayer, "feePayer");
+  const transactionFee = unsigned(transactionFeeLamports, "transactionFeeLamports");
+  const baseFee = unsigned(baseFeeLamports, "baseFeeLamports");
+  const priorityFee = unsigned(priorityFeeLamports, "priorityFeeLamports");
+  const price = unsigned(computeUnitPriceMicroLamports, "computeUnitPriceMicroLamports");
+  if (!Number.isSafeInteger(computeUnitLimit) || computeUnitLimit < 1 || computeUnitLimit > 1_400_000) {
+    throw new Error("computeUnitLimit is invalid");
+  }
+  const calculatedPriority = (price * BigInt(computeUnitLimit) + 999_999n) / 1_000_000n;
+  if (calculatedPriority !== priorityFee || baseFee + priorityFee !== transactionFee) {
+    throw new Error("Finalized fee breakdown does not reconcile to the transaction fee");
+  }
+  if (!Array.isArray(nativeBalanceDeltas) || nativeBalanceDeltas.length === 0 ||
+      !Array.isArray(movements) || movements.length > 2048) {
+    throw new Error("Native balance or movement inventory is missing or unbounded");
+  }
+
+  const balances = new Map();
+  const indexes = new Set();
+  for (const row of nativeBalanceDeltas) {
+    if (!row || typeof row !== "object" ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        indexes.has(row.accountIndex)) {
+      throw new Error("Native balance inventory has an invalid or duplicate account index");
+    }
+    const pubkey = publicKey(row.pubkey, "native balance pubkey");
+    const delta = typeof row.deltaLamports === "string" &&
+      /^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports)
+      ? BigInt(row.deltaLamports) : null;
+    if (delta === null || balances.has(pubkey)) {
+      throw new Error("Native balance inventory has an invalid delta or duplicate account");
+    }
+    if (row.preBalanceLamports !== undefined || row.postBalanceLamports !== undefined) {
+      if (row.preBalanceLamports === undefined || row.postBalanceLamports === undefined) {
+        throw new Error("Native balance pre/post pair is incomplete");
+      }
+      const pre = unsigned(row.preBalanceLamports, "preBalanceLamports");
+      const post = unsigned(row.postBalanceLamports, "postBalanceLamports");
+      if (post - pre !== delta) throw new Error("Native balance delta does not match its pre/post balances");
+    }
+    balances.set(pubkey, { accountIndex: row.accountIndex, delta });
+    indexes.add(row.accountIndex);
+  }
+  if (!balances.has(payer)) throw new Error("Fee payer is absent from finalized native balances");
+
+  const expected = new Map([...balances.keys()].map(key => [key, 0n]));
+  expected.set(payer, -transactionFee);
+  const evidenceIds = new Set();
+  const rentDeposits = new Map();
+  const rentRefunds = new Map();
+  let principalFlows = 0;
+  let principalFlowLamports = 0n;
+  let tipLamports = 0n;
+  let rentDeposited = 0n;
+  let rentRefunded = 0n;
+  let otherOutflowLamports = 0n;
+
+  const kinds = new Set([
+    "swap-principal", "internal-transfer", "rent-deposit", "rent-refund",
+    "tip", "other-outflow", "unrelated-inflow"
+  ]);
+  for (const movement of movements) {
+    if (!movement || typeof movement !== "object" || !kinds.has(movement.kind) ||
+        movement.verified !== true || typeof movement.evidenceId !== "string" ||
+        movement.evidenceId.length === 0 || evidenceIds.has(movement.evidenceId)) {
+      throw new Error("Native movement is unverified, malformed, or duplicated");
+    }
+    evidenceIds.add(movement.evidenceId);
+    const source = publicKey(movement.sourcePubkey, "movement source");
+    const destination = publicKey(movement.destinationPubkey, "movement destination");
+    if (source === destination || !expected.has(source) || !expected.has(destination)) {
+      throw new Error("Native movement accounts are absent, duplicated, or identical");
+    }
+    const amount = unsigned(movement.amountLamports, "movement amount", { allowZero: false });
+    expected.set(source, expected.get(source) - amount);
+    expected.set(destination, expected.get(destination) + amount);
+
+    if (movement.kind === "swap-principal") {
+      principalFlows++;
+      principalFlowLamports += amount;
+    } else if (movement.kind === "rent-deposit" || movement.kind === "rent-refund") {
+      if (typeof movement.rentId !== "string" || movement.rentId.length === 0) {
+        throw new Error("Rent movement is missing its stable rentId");
+      }
+      if (movement.kind === "rent-deposit") {
+        if (rentDeposits.has(movement.rentId)) throw new Error("Rent deposit id is duplicated");
+        rentDeposits.set(movement.rentId, amount);
+        rentDeposited += amount;
+      } else {
+        rentRefunds.set(movement.rentId, (rentRefunds.get(movement.rentId) ?? 0n) + amount);
+        rentRefunded += amount;
+      }
+    } else if (movement.kind === "tip") {
+      tipLamports += amount;
+    } else if (movement.kind === "other-outflow") {
+      otherOutflowLamports += amount;
+    }
+    // Internal transfers and unrelated inflows reconcile account deltas but
+    // are deliberately not netted against transaction costs.
+  }
+
+  if (principalFlows !== 1 || principalFlowLamports !== principal) {
+    throw new Error("Wrapped-SOL swap principal must reconcile exactly once to the reserved input amount");
+  }
+  for (const [rentId, refund] of rentRefunds) {
+    const deposit = rentDeposits.get(rentId);
+    if (deposit === undefined || refund > deposit) {
+      throw new Error("Rent refund is unmatched or exceeds its verified deposit");
+    }
+  }
+  const netRent = rentDeposited - rentRefunded;
+  for (const [pubkey, balance] of balances) {
+    if (expected.get(pubkey) !== balance.delta) {
+      throw new Error("Native account balance delta does not reconcile for " + pubkey);
+    }
+  }
+
+  const missingCoverage = COVERAGE_REQUIREMENTS.filter(key => coverage?.[key] !== true);
+  if (missingCoverage.length > 0) {
+    return Object.freeze({
+      nativeCostReconciliationComplete: false,
+      allInCostsVerified: false,
+      costs: null,
+      blockers: Object.freeze(missingCoverage.map(key => "missing-" + key))
+    });
+  }
+
+  const totalFee = baseFee + priorityFee + tipLamports + netRent + otherOutflowLamports;
+  const total = principal + totalFee;
+  const costs = Object.freeze({
+    computeUnitPriceMicroLamports: price.toString(),
+    computeUnitLimit,
+    maxPriorityFeeLamports: safeNumber(priorityFee, "priority fee"),
+    baseFeeLamports: safeNumber(baseFee, "base fee"),
+    tipLamports: safeNumber(tipLamports, "tip"),
+    rentLamports: safeNumber(netRent, "net rent"),
+    otherOutflowLamports: safeNumber(otherOutflowLamports, "other outflow"),
+    totalFeeLamports: safeNumber(totalFee, "total fee"),
+    totalLamports: safeNumber(total, "all-in cost")
+  });
+  return Object.freeze({
+    nativeCostReconciliationComplete: true,
+    allInCostsVerified: true,
+    costs,
+    blockers: Object.freeze([])
+  });
+}
