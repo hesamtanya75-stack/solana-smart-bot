@@ -116,6 +116,25 @@ test("native cost reconciliation rejects non-enumerable wrapped SOL principal ev
   );
 });
 
+test("native cost reconciliation validates principal evidence keys from the same descriptor snapshot", () => {
+  const input = validReconciliationInput();
+  const target = { ...input.principalEvidence, hiddenFromSecondOwnKeysCall: "unexpected" };
+  const requiredKeys = Object.keys(input.principalEvidence);
+  let ownKeysCalls = 0;
+  input.principalEvidence = new Proxy(target, {
+    ownKeys(object) {
+      ownKeysCalls++;
+      return ownKeysCalls === 1 ? Reflect.ownKeys(object) : requiredKeys;
+    }
+  });
+
+  assert.throws(
+    () => reconcileNativeCosts(input),
+    /Wrapped-SOL principal evidence must contain only own data fields/
+  );
+  assert.equal(ownKeysCalls, 1);
+});
+
 test("native cost reconciliation fails closed when independent coverage attestations are absent", () => {
   const result = reconcileNativeCosts(validReconciliationInput());
 
