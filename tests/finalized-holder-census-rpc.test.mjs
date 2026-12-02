@@ -131,6 +131,10 @@ test("finalized holder census uses one getProgramAccounts response and exact fin
   assert.equal(snapshot.positiveBalanceOwnerCount, 2);
   assert.equal(snapshot.totalSupplyRaw, "110");
   assert.equal(snapshot.decimals, 0);
+  assert.equal(snapshot.mintAuthority, null);
+  assert.equal(snapshot.freezeAuthority, null);
+  assert.equal(snapshot.mintAuthoritySafe, true);
+  assert.equal(snapshot.freezeAuthoritySafe, true);
   assert.equal(snapshot.topTenOwnerConcentrationPct, 100);
 });
 
