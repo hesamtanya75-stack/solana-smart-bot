@@ -42,6 +42,11 @@ function readU64LE(bytes, offset) {
   return value;
 }
 
+function readU32LE(bytes, offset) {
+  return (bytes[offset] | (bytes[offset + 1] << 8) |
+    (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+}
+
 function validateContextSlot(result, label) {
   const slot = result?.context?.slot;
   if (!Number.isSafeInteger(slot) || slot < 1) {
@@ -85,9 +90,28 @@ export function validateFinalizedHolderCensusSnapshot({
   const mintBytes = decodeCanonicalBase64(mintAccount.data[0], 82, "Mint account data");
   const mintSupply = readU64LE(mintBytes, 36);
   const mintDecimals = mintBytes[44];
-  if (mintBytes[45] !== 1 || mintSupply === 0n) {
-    throw new Error("Mint account is uninitialized or has zero supply");
+  const mintAuthorityOption = readU32LE(mintBytes, 0);
+  const freezeAuthorityOption = readU32LE(mintBytes, 46);
+  if (mintBytes[45] !== 1 || mintSupply === 0n ||
+      mintAuthorityOption > 1 || freezeAuthorityOption > 1) {
+    throw new Error("Mint account is uninitialized, has zero supply, or has invalid authority options");
   }
+  const readAuthority = (option, offset, label) => {
+    const bytes = mintBytes.slice(offset, offset + 32);
+    if (option === 0) {
+      if (bytes.some(byte => byte !== 0)) {
+        throw new Error("Mint account has a non-canonical empty " + label);
+      }
+      return null;
+    }
+    const authority = encodeBase58(bytes);
+    if (!canonicalPublicKey(authority)) {
+      throw new Error("Mint account has an invalid " + label);
+    }
+    return authority;
+  };
+  const mintAuthority = readAuthority(mintAuthorityOption, 4, "mint authority");
+  const freezeAuthority = readAuthority(freezeAuthorityOption, 50, "freeze authority");
 
   const supplyValue = tokenSupplyResult?.value;
   if (!supplyValue || typeof supplyValue !== "object" || Array.isArray(supplyValue) ||
@@ -158,6 +182,10 @@ export function validateFinalizedHolderCensusSnapshot({
     positiveBalanceOwnerCount: ownerBalances.size,
     totalSupplyRaw: supply.toString(),
     decimals: mintDecimals,
+    mintAuthority,
+    freezeAuthority,
+    mintAuthoritySafe: mintAuthority === null,
+    freezeAuthoritySafe: freezeAuthority === null,
     totalAccountBalanceRaw: total.toString(),
     topTenOwnerConcentrationPct: Number(concentrationScaled) / 10_000
   });
