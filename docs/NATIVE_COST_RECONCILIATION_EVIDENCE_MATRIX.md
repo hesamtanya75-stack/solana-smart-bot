@@ -277,6 +277,9 @@ The passing tests validate only the exact source snapshot above. This documentat
   destination accounts, one unambiguous pre/post row per account, stable mint,
   token program, decimals, and owner across snapshots, and exact opposite
   signed deltas matching the decoded transfer amount.
+  A regression also asserts that the reported source/destination public keys
+  are identical to the exact keys exposed by the decoded instruction's source
+  and destination account-role observations.
 - If either token account is reused by another observed transfer in the same
   transaction, the per-instruction attribution is explicitly marked ambiguous
   and `matchesInstructionAmount` is forced false. These comparisons remain
