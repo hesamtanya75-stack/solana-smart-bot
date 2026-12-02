@@ -1701,3 +1701,38 @@ test("confirmation rejects accessor-backed finalized proof without invoking proo
   assert.equal(getterCalled, false);
   assert.equal((await coordinator.status()).openPositions, 1);
 });
+
+
+test("reservation rejects accessor-backed and decorated all-in cost evidence without executing getters", async () => {
+  let getterCalls = 0;
+  const accessorCosts = trustedEvidence().costs;
+  Object.defineProperty(accessorCosts, "maxPriorityFeeLamports", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return 2000;
+    }
+  });
+  const accessorCoordinator = makeCoordinator(async () =>
+    trustedEvidence({ costs: accessorCosts })
+  ).coordinator;
+  await post(accessorCoordinator, "/kill-switch", { enabled: false });
+  const accessorResult = await post(accessorCoordinator, "/reserve", validReservation());
+  assert.equal(accessorResult.status, 409);
+  assert.match(accessorResult.body.error, /only enumerable own data fields/);
+  assert.equal(getterCalls, 0);
+
+  const decoratedCosts = {
+    ...trustedEvidence().costs,
+    source: "unreviewed-provider"
+  };
+  const decoratedCoordinator = makeCoordinator(async () =>
+    trustedEvidence({ costs: decoratedCosts })
+  ).coordinator;
+  await post(decoratedCoordinator, "/kill-switch", { enabled: false });
+  const decoratedResult = await post(decoratedCoordinator, "/reserve", validReservation());
+  assert.equal(decoratedResult.status, 409);
+  assert.match(decoratedResult.body.error, /missing or unexpected fields/);
+  assert.equal((await decoratedCoordinator.status()).openPositions, 0);
+});
