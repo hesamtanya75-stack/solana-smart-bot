@@ -826,7 +826,23 @@ test("Token-2022 TransferCheckedWithFee collection records declared fee without 
   const rows = collectObservedToken2022TransferFeeEvidence([{
     outerInstructionIndex: 14, programId: token2022,
     accountPubkeys: [source, mint, destination, authority, multisig],
-    decoded
+    decoded: {
+      ...decoded,
+      tokenAccountBalanceEvidence: [
+        {
+          accountIndex: 4, pubkey: source, balanceDeltaAvailable: true,
+          mintMatchesInstruction: true, decimalsMatchInstruction: true,
+          preTokenBalances: [{ mint, owner: publicKey(208), programId: token2022, amount: "5000000", decimals: 6 }],
+          postTokenBalances: [{ mint, owner: publicKey(208), programId: token2022, amount: "1500000", decimals: 6 }]
+        },
+        {
+          accountIndex: 5, pubkey: destination, balanceDeltaAvailable: true,
+          mintMatchesInstruction: true, decimalsMatchInstruction: true,
+          preTokenBalances: [{ mint, owner: publicKey(209), programId: token2022, amount: "1000000", decimals: 6 }],
+          postTokenBalances: [{ mint, owner: publicKey(209), programId: token2022, amount: "4492500", decimals: 6 }]
+        }
+      ]
+    }
   }], [{
     index: 6, outerInstructionIndex: 15, parentProgramId: parent,
     programId: token2022, accountPubkeys: [source, mint, destination, authority],
@@ -841,6 +857,10 @@ test("Token-2022 TransferCheckedWithFee collection records declared fee without 
   assert.equal(rows[0].amountRaw, "3500000");
   assert.equal(rows[0].declaredTransferFeeRaw, "7500");
   assert.equal(rows[0].decimals, 6);
+  assert.equal(rows[0].balanceFlowObservation.matchesDeclaredTransferAndFee, true);
+  assert.equal(rows[0].balanceFlowObservation.sourceDeltaRaw, "-3500000");
+  assert.equal(rows[0].balanceFlowObservation.destinationDeltaRaw, "3492500");
+  assert.equal(rows[0].balanceFlowObservation.verified, false);
   assert.equal(rows[1].scope, "cpi");
   assert.equal(rows[1].invocationIndex, 6);
   assert.ok(rows.every(row =>
