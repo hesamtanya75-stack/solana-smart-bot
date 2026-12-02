@@ -31,6 +31,19 @@ function associatedEvidence(overrides = {}) {
   };
 }
 
+test("rejects mint addresses that are not canonical nonzero 32-byte public keys", () => {
+  for (const mintAddress of [
+    "not-a-public-key",
+    "11111111111111111111111111111111",
+    "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+  ]) {
+    assert.throws(
+      () => classifyRaydiumCpmmToken2022MintPolicy(input({ mintAddress })),
+      /canonical nonzero 32-byte mintAddress/
+    );
+  }
+});
+
 test("matches the pinned default Raydium Token-2022 extension allowlist", () => {
   const result = classifyRaydiumCpmmToken2022MintPolicy(input({
     extensionTypes: [1, 10, 18, 19, 25]
