@@ -72,6 +72,7 @@ function validateTokenAccountOptions(bytes, mint) {
   const nativeReserve = readU64LE(bytes, 113);
   if (nativeOption > 1 ||
       (nativeOption === 0 && nativeReserve !== 0n) ||
+      (nativeOption === 1 && nativeReserve === 0n) ||
       (mint === WRAPPED_SOL_MINT ? nativeOption !== 1 : nativeOption !== 0)) {
     throw new Error("Token account has an invalid native-token option for its mint");
   }
@@ -117,6 +118,7 @@ export function validateFinalizedHolderCensusSnapshot({
   if (!mintAccount || typeof mintAccount !== "object" || Array.isArray(mintAccount) ||
       mintAccount.owner !== TOKEN_PROGRAM_ID || mintAccount.executable !== false ||
       !Number.isSafeInteger(mintAccount.lamports) || mintAccount.lamports < 0 ||
+      (mintAccount.space !== undefined && mintAccount.space !== 82) ||
       !Array.isArray(mintAccount.data) || mintAccount.data.length !== 2 ||
       mintAccount.data[1] !== "base64") {
     throw new Error("Mint account envelope is malformed or not owned by the legacy Token program");
