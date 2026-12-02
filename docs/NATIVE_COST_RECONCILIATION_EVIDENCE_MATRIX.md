@@ -168,3 +168,30 @@ Reviewed against branch head `13d359426ef691d0095ebec95127fb895699d944`.
 - CPI/Jupiter: the approved CPI registry remains empty. Observed ProgramData hashes are not independently reviewed release approvals; pool/vault ownership, effective privileges, and complete semantic value-flow verification remain unproven. Sell-route availability and coordinator reservations must remain blocked.
 
 The passing tests validate only the exact source snapshot above. This documentation-only follow-up requires fresh CI for its resulting commit SHA before any exact-head validation claim is carried forward.
+
+
+## Historical SPL token observation composition — 2026-12-02
+
+- Added a bounded classic SPL Token Account decoder for the canonical 165-byte
+  account layout. It validates the account-data SHA-256, token-program owner,
+  initialized/frozen state, COption tags, mint, token authority, amount,
+  delegate, native reserve, delegated amount, and close authority.
+- Added an observation composer that first validates the signed capture
+  manifest against verifier-owned trust inputs and binds the exact transaction,
+  stream, and rooted chain. It then decodes every account pre-state, ordered
+  write, and post-state in the evidence bundle; one unsupported or malformed
+  account state rejects the entire observation result.
+- The output explicitly remains
+  `signed-operator-attestation-with-decoded-token-account-observations`,
+  `verified: false`, and `historicalAccountStateVerified: false`. Decoded
+  token-owner/authority fields are observations only; this does not establish
+  validator event completeness, independent ledger provenance, instruction
+  semantics, or economic account roles.
+- Token-2022 is deliberately rejected by this decoder until its extension
+  layouts and withheld-fee lifecycle receive separate explicit support.
+- This work is not connected to `trusted-live-evidence.mjs` or
+  `native-cost-reconciler.mjs`. Production
+  `accountOwnershipVerified`, `wrappedSolLifecycleVerified`,
+  `rentLifecycleVerified`, `nativeCostReconciliationComplete`, and
+  `allInCostsVerified` remain false. No signing, submission, Mainnet,
+  deployment, Cloudflare, secret, binding, or live-state behavior changes.
