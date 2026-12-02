@@ -6571,6 +6571,25 @@ test("Native Cost Reconciler does not accept inherited or accessor-backed covera
   assert.equal(accessorResult.allInCostsVerified, false);
   assert.equal(accessorResult.costs, null);
   assert.ok(accessorResult.blockers.includes("missing-semanticCpiVerified"));
+
+  const proxyCoverage = nativeCostFixture();
+  let prototypeReads = 0;
+  let ownKeysReads = 0;
+  proxyCoverage.coverage = new Proxy({ ...nativeCostCoverage }, {
+    getPrototypeOf(target) {
+      prototypeReads++;
+      return Reflect.getPrototypeOf(target);
+    },
+    ownKeys(target) {
+      ownKeysReads++;
+      return Reflect.ownKeys(target);
+    }
+  });
+  assert.equal(reconcileNativeCosts(proxyCoverage).allInCostsVerified, true);
+  assert.equal(prototypeReads, 1,
+    "coverage prototype must be checked exactly once");
+  assert.equal(ownKeysReads, 1,
+    "coverage own keys must be captured exactly once");
 });
 
 
