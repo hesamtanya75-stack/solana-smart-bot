@@ -343,3 +343,9 @@ The passing tests validate only the exact source snapshot above. This documentat
   explicitly false pending a transaction-level causal accounting model.
 - CI for the exact branch head must pass before this work is considered
   validated.
+
+
+- Shared-endpoint ambiguity is applied symmetrically to ordinary SPL transfers
+  and Token-2022 fee-transfer observations. If either endpoint is reused by
+  another recognized transfer instruction, neither instruction's transaction-
+  wide balance delta is attributed to that individual transfer.
