@@ -6107,7 +6107,6 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
     row.pubkey === publicKey(168)
       ? { ...row, deltaLamports: "502000" }
       : row
-        : row
   );
   const alternateRefundResult = reconcileNativeCosts(alternateRefundRecipient);
   assert.equal(alternateRefundResult.allInCostsVerified, true);
