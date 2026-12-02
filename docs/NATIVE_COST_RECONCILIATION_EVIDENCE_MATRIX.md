@@ -219,3 +219,25 @@ The passing tests validate only the exact source snapshot above. This documentat
   `rentLifecycleVerified` remains false.
 - The adapter is not wired into the finalized settlement provider or the
   reconciler. No production cost coverage or live-trading gate is promoted.
+
+
+## WSOL lifecycle observation adapter — 2026-12-02
+
+- Added `wsol-lifecycle-observation.mjs` as a pure observation-only adapter.
+  It joins classic SPL Token native-mint account pre/post decoded observations
+  with the exact finalized transaction native-balance inventory, recognized
+  `SyncNative`, token-transfer, native-transfer, and `CloseAccount` rows.
+- The adapter requires a complete account-key/balance inventory with exact
+  positional binding and arithmetic. Historical account snapshots must be
+  decoded classic SPL Token observations with stable mint, token owner, and
+  token program. Token-2022 account layouts are rejected because this decoder
+  does not decode Token-2022 extensions.
+- It reports native-reserve backing residuals, historical-vs-RPC lamport
+  consistency, WSOL amount deltas, related instruction observation counts, and
+  close refund destinations. These are correlation candidates only: the
+  adapter cannot attribute same-transaction lamport movements to one
+  instruction, prove SyncNative execution order from slot snapshots, or prove
+  complete source/destination principal flow.
+- All `wrappedSolLifecycleVerified` flags remain false. The adapter is not
+  connected to the settlement provider or native-cost reconciler, and does not
+  alter live-trading gates or production evidence.
