@@ -2857,14 +2857,22 @@ export function compareObservedSyncNativeToBalanceDeltas(observations, nativeBal
     throw new Error("SyncNative balance comparison inputs must be arrays");
   }
   const nativeRows = new Map();
+  const nativeIndexes = new Set();
   for (const row of nativeBalanceDeltas) {
     if (!row || !isCanonicalPublicKey(row.pubkey) ||
-        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 || row.accountIndex > 255 ||
+        nativeIndexes.has(row.accountIndex) ||
         typeof row.deltaLamports !== "string" ||
         !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        ((row.preBalanceLamports === undefined) !== (row.postBalanceLamports === undefined)) ||
+        (row.preBalanceLamports !== undefined &&
+          (!isU64DecimalString(row.preBalanceLamports, true) ||
+           !isU64DecimalString(row.postBalanceLamports, true) ||
+           (BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports)).toString() !== row.deltaLamports)) ||
         nativeRows.has(row.pubkey)) {
       throw new Error("SyncNative native balance inventory is malformed or duplicated");
     }
+    nativeIndexes.add(row.accountIndex);
     nativeRows.set(row.pubkey, row);
   }
   return Object.freeze(observations.map(row => {
@@ -2884,6 +2892,7 @@ export function compareObservedSyncNativeToBalanceDeltas(observations, nativeBal
     const nativeDelta = native ? BigInt(native.deltaLamports) : null;
     const matches = tokenDelta !== null && nativeDelta !== null &&
       token.accountIndex === row.tokenAccountIndex &&
+      native.accountIndex === row.tokenAccountIndex &&
       token.pubkey === row.tokenAccountPubkey &&
       token.mintMatchesInstruction === true &&
       token.decimalsMatchInstruction === true &&
