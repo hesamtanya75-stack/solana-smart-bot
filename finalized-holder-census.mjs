@@ -134,13 +134,11 @@ function validateContextSlot(context, label) {
  * concentration. It does not enable overall production trust, CPI semantics,
  * or live trading. Token-2022 layouts remain unsupported and fail closed.
  */
-export function validateFinalizedHolderCensusSnapshot({
-  mint,
-  tokenProgramId,
-  programAccountsResult,
-  mintAccountResult,
-  tokenSupplyResult
-}) {
+export function validateFinalizedHolderCensusSnapshot(input) {
+  const request = snapshotRecord(input, "Holder census input", [
+    "mint", "tokenProgramId", "programAccountsResult", "mintAccountResult", "tokenSupplyResult"
+  ]);
+  const { mint, tokenProgramId, programAccountsResult, mintAccountResult, tokenSupplyResult } = request;
   if (!canonicalPublicKey(mint) || tokenProgramId !== TOKEN_PROGRAM_ID) {
     throw new Error("Only a canonical mint owned by the legacy SPL Token program is supported");
   }
