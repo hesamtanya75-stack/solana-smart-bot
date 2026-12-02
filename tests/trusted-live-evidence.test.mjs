@@ -6531,7 +6531,26 @@ test("Native Cost Reconciler binds WSOL principal to the verified source and des
     configurable: true,
     get() { throw new Error("untrusted principal accessor executed"); }
   });
-  assert.throws(() => reconcileNativeCosts(accessorEvidence), /own data fields/);
+  assert.throws(() => reconcileNativeCosts(accessorEvidence), /only enumerable own data fields/);
+
+  const proxyEvidence = nativeCostFixture();
+  let prototypeReads = 0;
+  let ownKeysReads = 0;
+  proxyEvidence.principalEvidence = new Proxy(proxyEvidence.principalEvidence, {
+    getPrototypeOf(target) {
+      prototypeReads++;
+      return Reflect.getPrototypeOf(target);
+    },
+    ownKeys(target) {
+      ownKeysReads++;
+      return Reflect.ownKeys(target);
+    }
+  });
+  assert.equal(reconcileNativeCosts(proxyEvidence).allInCostsVerified, true);
+  assert.equal(prototypeReads, 1,
+    "principal evidence prototype must be checked from one stable reflection pass");
+  assert.equal(ownKeysReads, 1,
+    "principal evidence own keys must be captured exactly once");
 });
 
 test("Native Cost Reconciler does not accept inherited or accessor-backed coverage attestations", () => {
