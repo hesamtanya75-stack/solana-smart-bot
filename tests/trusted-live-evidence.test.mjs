@@ -2213,6 +2213,7 @@ test("legacy instruction evidence resolves program IDs, account roles, and raw d
     validUnsignedTransaction(unknownProgram), BOT_WALLET
   );
   assert.equal(parsed.lookupTableResolution, "not-required");
+  assert.equal(parsed.recentBlockhash, encodeBase58(new Uint8Array(32).fill(0)));
   assert.equal(parsed.resolvedAccountKeys.length, 2);
   assert.equal(parsed.compiledInstructions.length, 1);
   assert.equal(parsed.compiledInstructions[0].programId, encodeBase58(Uint8Array.from(unknownProgram)));
@@ -2247,6 +2248,7 @@ test("combined transaction validation resolves ALT and keeps instruction semanti
     } })
   );
   assert.equal(parsed.messageVersion, 0);
+  assert.equal(parsed.recentBlockhash, encodeBase58(new Uint8Array(32).fill(0)));
   assert.equal(parsed.lookupTableResolution, "finalized-resolved");
   assert.equal(parsed.lookupContextSlot, 100);
   assert.equal(parsed.resolvedWritableAddresses[0], encodeBase58(new Uint8Array(32).fill(7)));
