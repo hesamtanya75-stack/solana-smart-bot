@@ -91,3 +91,26 @@ test("native cost reconciliation fails closed when any required coverage attesta
   assert.equal(result.costs, null);
   assert.deepEqual(result.blockers, ["missing-semanticCpiVerified"]);
 });
+
+
+test("native cost reconciliation does not execute accessor-backed coverage attestations", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  let getterCalls = 0;
+  delete coverage.semanticCpiVerified;
+  Object.defineProperty(coverage, "semanticCpiVerified", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return true;
+    }
+  });
+
+  const result = reconcileNativeCosts(validReconciliationInput(coverage));
+
+  assert.equal(getterCalls, 0);
+  assert.equal(result.nativeCostReconciliationComplete, false);
+  assert.equal(result.allInCostsVerified, false);
+  assert.equal(result.costs, null);
+  assert.deepEqual(result.blockers, ["missing-semanticCpiVerified"]);
+});
