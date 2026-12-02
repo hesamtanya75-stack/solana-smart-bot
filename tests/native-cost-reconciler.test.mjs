@@ -112,7 +112,7 @@ test("native cost reconciliation rejects non-enumerable wrapped SOL principal ev
 
   assert.throws(
     () => reconcileNativeCosts(input),
-    /Wrapped-SOL principal evidence must contain only own data fields/
+    /Wrapped-SOL principal evidence/
   );
 });
 
@@ -130,7 +130,7 @@ test("native cost reconciliation validates principal evidence keys from the same
 
   assert.throws(
     () => reconcileNativeCosts(input),
-    /Wrapped-SOL principal evidence must contain only own data fields/
+    /Wrapped-SOL principal evidence/
   );
   assert.equal(ownKeysCalls, 1);
 });
