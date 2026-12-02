@@ -246,6 +246,10 @@ export function reconcileNativeCosts(input) {
     "destinationTokenAccountPubkey", "ownerPubkey", "amountLamports",
     "verified", "semanticVerification"
   ];
+  if (!principalEvidence || typeof principalEvidence !== "object" ||
+      Array.isArray(principalEvidence)) {
+    throw new Error("Wrapped-SOL principal evidence is missing or malformed");
+  }
   const principalProof = snapshotPlainRecord(
     principalEvidence,
     principalFields,
