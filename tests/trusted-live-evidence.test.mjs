@@ -4130,6 +4130,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     outputAmount: "12345"
   }, fetchImpl);
   assert.deepEqual(nestedUnknownProgramProof.cpiTrace.unclassifiedJupiterChildProgramIds, []);
+  // Program index 3 resolves to the second loaded readonly key in this fixture,
+  // not the wrapped-SOL mint at a different transaction account index.
   assert.deepEqual(nestedUnknownProgramProof.cpiTrace.unclassifiedJupiterInvokedProgramIds,
     [encodeBase58(new Uint8Array(32).fill(20))]);
   assert.ok(nestedUnknownProgramProof.cpiTrace.semanticInstructionBlockers.includes(
