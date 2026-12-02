@@ -337,7 +337,7 @@ export function reconcileNativeCosts(input) {
         const refunded = (rentRefunds.get(movement.rentId) ?? 0n) + amount;
         if (deposit === undefined || source !== deposit.destination ||
             destination !== deposit.source || refunded > deposit.amount) {
-          throw new Error("Rent refund is unmatched, exceeds its verified deposit, or does not originate from the deposited account");
+          throw new Error("Rent refund is unmatched, exceeds its verified deposit, or is not returned to its original funder");
         }
         rentRefunds.set(movement.rentId, refunded);
         rentRefunded += amount;
