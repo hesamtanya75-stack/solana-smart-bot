@@ -4210,6 +4210,17 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeCostEvidence.transactionVersion, finalizedTransactionVersion);
   assert.equal(proof.nativeCostEvidence.transactionFeeLamports, proof.transactionFeeLamports);
   assert.equal(proof.nativeCostEvidence.baseFeeLamports, proof.baseFeeLamports);
+  assert.equal(proof.nativeCostEvidence.baseFeeRateVerified, false);
+  assert.equal(proof.nativeCostEvidence.nativeTransferBalanceComparison,
+    proof.nativeTransferBalanceComparison);
+  assert.equal(proof.nativeCostEvidence.nativeAccountCreationFundingComparisons,
+    proof.nativeAccountCreationFundingComparisons);
+  assert.equal(proof.nativeCostEvidence.associatedTokenAccountCreationComparisons,
+    proof.associatedTokenAccountCreationComparisons);
+  assert.equal(proof.nativeCostEvidence.seededNativeAddressVerifications,
+    proof.seededNativeAddressVerifications);
+  assert.deepEqual(proof.nativeCostEvidence.tokenCloseDestinationBalanceComparison,
+    proof.tokenCloseDestinationBalanceComparison);
   assert.equal(proof.nativeCostEvidence.priorityFeeLamports, proof.priorityFeeLamports);
   assert.equal(proof.nativeCostEvidence.priorityFeeSource, proof.priorityFeeSource);
   assert.equal(proof.nativeCostEvidence.priorityFeeVerified, proof.priorityFeeVerified);
