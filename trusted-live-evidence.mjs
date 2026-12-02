@@ -2878,7 +2878,8 @@ export function compareObservedSyncNativeToBalanceDeltas(observations, nativeBal
     const token = row.tokenAccountBalanceEvidence[0];
     const native = nativeRows.get(row.tokenAccountPubkey) ?? null;
     const tokenDelta = token?.balanceDeltaAvailable === true &&
-      isU64DecimalString(token.balanceDeltaRaw, false)
+      typeof token.balanceDeltaRaw === "string" &&
+      /^(?:0|-?[1-9][0-9]*)$/.test(token.balanceDeltaRaw)
       ? BigInt(token.balanceDeltaRaw) : null;
     const nativeDelta = native ? BigInt(native.deltaLamports) : null;
     const matches = tokenDelta !== null && nativeDelta !== null &&
@@ -4052,6 +4053,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     return Object.freeze({
       outerInstructionIndex: index,
       programId,
+      accountIndexes: Object.freeze([...instruction.accounts]),
       accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
       transactionAccountPrivilegeCeilings: privilegeEvidenceFor(instruction.accounts),
       observedTokenAccountRoles: collectObservedTokenInstructionAccountRoles(
@@ -4179,6 +4181,7 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       programInvocations.push(invocation);
       instructionEvidence.push(Object.freeze({
         ...invocation,
+        accountIndexes: Object.freeze([...instruction.accounts]),
         accountPubkeys: Object.freeze(instruction.accounts.map(accountIndex => accountKeys[accountIndex])),
         transactionAccountPrivilegeCeilings: privilegeEvidenceFor(instruction.accounts),
         observedTokenAccountRoles: collectObservedTokenInstructionAccountRoles(
