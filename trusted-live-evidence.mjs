@@ -5234,5 +5234,22 @@ export async function fetchTrustedLiveEvidence(mint, fetchImpl = fetch, alchemyA
     fetchTrustedSolUsdQuote(fetchImpl),
     fetchTrustedTokenRisk(mint, fetchImpl, alchemyApiKey, jupiterApiKey)
   ]);
-  return Object.freeze({ quote, risk, passed: risk.passed });
+  // Quote/risk collection is not transaction-cost evidence. Until a finalized
+  // transaction has complete instruction, account-role, ownership and semantic
+  // coverage, expose an explicit unavailable contract rather than omitting the
+  // field and inviting callers to mistake absence for a zero-cost estimate.
+  return Object.freeze({
+    quote,
+    risk,
+    passed: risk.passed,
+    costs: null,
+    nativeCostReconciliationComplete: false,
+    allInCostsVerified: false,
+    costEvidenceStatus: "unavailable-finalized-transaction-evidence-required",
+    costEvidenceBlockers: Object.freeze([
+      "no-finalized-transaction-cost-inventory",
+      "native-movement-account-roles-not-independently-verified",
+      "instruction-and-cpi-semantic-coverage-incomplete"
+    ])
+  });
 }
