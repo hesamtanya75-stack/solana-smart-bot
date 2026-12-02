@@ -89,10 +89,15 @@ function associationEvidenceMatches(value, mintAddress) {
     "canonicalBumpMatches", "storedMintMatches", "approved", "mintApprovedForTrading"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.length !== required.length ||
+      keys.some(key => typeof key !== "string" || !required.includes(key))) {
+    throw new Error("SupportMintAssociated evidence has missing or unsupported fields");
+  }
   for (const key of required) {
     const descriptor = descriptors[key];
     if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
-      throw new Error("SupportMintAssociated evidence is missing a required data field");
+      throw new Error("SupportMintAssociated evidence must contain only enumerable own data fields");
     }
   }
   return descriptors.status.value === "raydium-support-mint-associated-structure-consistent-unverified" &&
