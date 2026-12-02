@@ -334,7 +334,7 @@ The passing tests validate only the exact source snapshot above. This documentat
 - The observer compares source delta to `-amount` and destination delta to
   `amount - declaredTransferFee`. A mismatch or incomplete/duplicate balance
   rows remains unavailable/non-matching.
-- This is only a transaction-wide consistency observation. It does not prove
+- Regression tests cover exact source debit, destination net credit after the declared fee, mismatch rejection, and collector propagation. This is only a transaction-wide consistency observation. It does not prove
   the Token-2022 withheld-fee extension field was credited, cleared, or
   harvested; does not prove CPI authority; and cannot attribute a delta
   exclusively to one instruction when endpoints are reused.
