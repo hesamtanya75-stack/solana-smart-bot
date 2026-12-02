@@ -2007,6 +2007,43 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
 }
 
 /**
+ * Counts token-account participation across recognized SPL transfers,
+ * including Token-2022 TransferCheckedWithFee instructions. A transaction-wide
+ * pre/post delta cannot be attributed to one transfer if any recognized
+ * transfer instruction reuses either endpoint, even when that other transfer
+ * has no ordinary token-balance delta decoder.
+ */
+export function collectObservedTokenTransferAccountUseCounts(
+  observedTokenTransferRows,
+  token2022TransferFeeObservations = []
+) {
+  if (!Array.isArray(observedTokenTransferRows) ||
+      !Array.isArray(token2022TransferFeeObservations)) {
+    throw new Error("Observed token-transfer inventories must be arrays");
+  }
+  const counts = Object.create(null);
+  const increment = pubkey => {
+    if (!isCanonicalPublicKey(pubkey)) return;
+    counts[pubkey] = (counts[pubkey] ?? 0) + 1;
+  };
+  for (const row of observedTokenTransferRows) {
+    const evidence = row?.decoded?.tokenAccountBalanceEvidence;
+    if (!Array.isArray(evidence)) continue;
+    const keys = new Set(evidence.map(account => account?.pubkey)
+      .filter(isCanonicalPublicKey));
+    for (const key of keys) increment(key);
+  }
+  for (const row of token2022TransferFeeObservations) {
+    const keys = new Set([
+      row?.sourceTokenAccountPubkey,
+      row?.destinationTokenAccountPubkey
+    ].filter(isCanonicalPublicKey));
+    for (const key of keys) increment(key);
+  }
+  return Object.freeze(counts);
+}
+
+/**
  * Compares a decoded SPL transfer amount with the transaction's per-account
  * pre/post token-balance deltas. This is a consistency observation only:
  * it does not establish token-account authority, CPI authorization, or
@@ -4447,23 +4484,15 @@ export async function verifyFinalizedJupiterSettlement({
     ...cpiTrace.outerInstructions,
     ...cpiTrace.innerInstructions
   ].filter(row => row?.decoded?.tokenAccountBalanceEvidence);
-  const tokenTransferAccountUseCounts = new Map();
-  for (const row of observedTokenTransferRows) {
-    const evidence = row.decoded.tokenAccountBalanceEvidence;
-    if (!Array.isArray(evidence)) continue;
-    for (const account of evidence) {
-      if (!Number.isInteger(account?.accountIndex)) continue;
-      tokenTransferAccountUseCounts.set(
-        account.accountIndex,
-        (tokenTransferAccountUseCounts.get(account.accountIndex) ?? 0) + 1
-      );
-    }
-  }
+  const tokenTransferAccountUseCounts = collectObservedTokenTransferAccountUseCounts(
+    observedTokenTransferRows,
+    cpiTrace.token2022TransferFeeObservations
+  );
   const observedTokenTransfers = Object.freeze(observedTokenTransferRows.map(row => {
     const balanceFlowObservation = compareObservedTokenTransferBalanceFlow(row.decoded);
     const touchesReusedTokenAccount = row.decoded.tokenAccountBalanceEvidence.some(account =>
-      Number.isInteger(account?.accountIndex) &&
-      (tokenTransferAccountUseCounts.get(account.accountIndex) ?? 0) > 1
+      isCanonicalPublicKey(account?.pubkey) &&
+      (tokenTransferAccountUseCounts[account.pubkey] ?? 0) > 1
     );
     const scopedBalanceFlowObservation = touchesReusedTokenAccount
       ? Object.freeze({
