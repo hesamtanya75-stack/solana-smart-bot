@@ -69,6 +69,38 @@ function validReconciliationInput(coverage = {}) {
   };
 }
 
+test("native cost reconciliation handles V1 absolute priority fees without CU-price arithmetic", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const input = validReconciliationInput(coverage);
+  input.transactionFeeLamports = "5017";
+  input.priorityFeeLamports = "17";
+  input.priorityFeeSource = "v1-message-config";
+  input.computeUnitPriceMicroLamports = null;
+  input.nativeBalanceDeltas[0].deltaLamports = "-6017";
+  const result = reconcileNativeCosts(input);
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+  assert.deepEqual(result.costs, {
+    priorityFeeSource: "v1-message-config",
+    computeUnitPriceMicroLamports: null,
+    computeUnitLimit: 1,
+    maxPriorityFeeLamports: 17,
+    baseFeeLamports: 5000,
+    tipLamports: 0,
+    rentLamports: 0,
+    otherOutflowLamports: 0,
+    totalFeeLamports: 5017,
+    totalLamports: 6017
+  });
+});
+
+test("native cost reconciliation rejects V1 priority fees represented as a CU price", () => {
+  const input = validReconciliationInput();
+  input.priorityFeeSource = "v1-message-config";
+  input.computeUnitPriceMicroLamports = "17";
+  assert.throws(() => reconcileNativeCosts(input), /must not be represented as a compute-unit price/);
+});
+
 test("native cost reconciliation rejects non-enumerable wrapped SOL principal evidence fields", () => {
   const input = validReconciliationInput();
   delete input.principalEvidence.verified;
@@ -235,6 +267,7 @@ test("native cost reconciliation counts rent refunds, tips and other outflows wi
   assert.equal(result.nativeCostReconciliationComplete, true);
   assert.equal(result.allInCostsVerified, true);
   assert.deepEqual(result.costs, {
+    priorityFeeSource: "compute-unit-price",
     computeUnitPriceMicroLamports: "1000",
     computeUnitLimit: 500,
     maxPriorityFeeLamports: 1,
