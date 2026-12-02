@@ -302,3 +302,25 @@ The passing tests validate only the exact source snapshot above. This documentat
   against the resulting head before any tests or evidence are marked passed.
 - No CPI program was approved; no production evidence provider, settlement
   gate, signing path, submission path, or live-trading capability was enabled.
+
+
+### Cross-decoder CPI transfer-account reuse hardening — 2026-12-03
+
+- The prior shared-account ambiguity check counted only standard SPL
+  `Transfer` and `TransferChecked` observations that carried ordinary
+  pre/post token-balance rows. A recognized Token-2022
+  `TransferCheckedWithFee` could therefore reuse one of those token accounts
+  without contributing to the reuse count, even though its movement also
+  affects the transaction-wide balance delta.
+- Added `collectObservedTokenTransferAccountUseCounts()` to count distinct
+  source/destination token-account keys across both ordinary SPL transfer
+  observations and Token-2022 transfer-fee observations. Reused endpoints now
+  force the ordinary per-instruction amount comparison into the ambiguous,
+  non-matching state.
+- Added regression coverage where a Token-2022 fee transfer reuses the source
+  endpoint of an ordinary SPL transfer. This is a cross-decoder ambiguity
+  guard only; it does not verify transfer-fee charging, withheld-fee credit,
+  CPI authority, route semantics, or DEX identity.
+- Exact-head CI for the resulting commit is required before this change is
+  considered validated. All route/CPI semantic and all-in native-cost gates
+  remain false.
