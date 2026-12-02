@@ -244,7 +244,8 @@ export function reconcileNativeCosts(input) {
   if (principalKeys.length !== principalFields.length ||
       principalKeys.some(key => typeof key !== "string" || !principalFields.includes(key)) ||
       principalFields.some(key => !Object.hasOwn(principalDescriptors, key) ||
-        !Object.hasOwn(principalDescriptors[key], "value"))) {
+        !Object.hasOwn(principalDescriptors[key], "value") ||
+        principalDescriptors[key].enumerable !== true)) {
     throw new Error("Wrapped-SOL principal evidence must contain only own data fields");
   }
   const principalProof = Object.fromEntries(principalFields.map(key =>
