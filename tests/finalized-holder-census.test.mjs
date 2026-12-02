@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validateFinalizedHolderCensusSnapshot } from "../finalized-holder-census.mjs";
+
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const MINT = "So11111111111111111111111111111111111111112";
+
+function base58Bytes(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const char of value) number = number * 58n + BigInt(alphabet.indexOf(char));
+  const bytes = [];
+  while (number > 0n) { bytes.unshift(Number(number & 255n)); number >>= 8n; }
+  let zeros = 0;
+  while (value[zeros] === "1") zeros++;
+  return Uint8Array.from([...new Array(zeros).fill(0), ...bytes]);
+}
+function base64(bytes) { return Buffer.from(bytes).toString("base64"); }
+function key(seed) {
+  const bytes = new Uint8Array(32);
+  bytes[31] = seed;
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+  let encoded = "";
+  while (number > 0n) { encoded = alphabet[Number(number % 58n)] + encoded; number /= 58n; }
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  return "1".repeat(zeros) + encoded;
+}
+function writeU64(bytes, offset, value) {
+  let current = BigInt(value);
+  for (let i = 0; i < 8; i++) { bytes[offset + i] = Number(current & 255n); current >>= 8n; }
+}
+function fixture(slot = 900) {
+  const authorityA = key(4), authorityB = key(5);
+  const mintBytes = new Uint8Array(82);
+  writeU64(mintBytes, 36, 1000n);
+  mintBytes[44] = 9;
+  mintBytes[45] = 1;
+  const account = (owner, amount) => {
+    const bytes = new Uint8Array(165);
+    bytes.set(base58Bytes(MINT), 0);
+    bytes.set(base58Bytes(owner), 32);
+    writeU64(bytes, 64, amount);
+    bytes[108] = 1;
+    return { owner: TOKEN_PROGRAM_ID, executable: false, lamports: 2039280,
+      space: 165, data: [base64(bytes), "base64"] };
+  };
+  return {
+    mint: MINT,
+    tokenProgramId: TOKEN_PROGRAM_ID,
+    programAccountsResult: { context: { slot }, value: [
+      { pubkey: key(6), account: account(authorityA, 600n) },
+      { pubkey: key(7), account: account(authorityB, 400n) }
+    ] },
+    mintAccountResult: { context: { slot }, value: {
+      owner: TOKEN_PROGRAM_ID, executable: false, lamports: 1461600,
+      data: [base64(mintBytes), "base64"]
+    } },
+    tokenSupplyResult: { context: { slot }, value: { amount: "1000", decimals: 9, uiAmount: 0.000001 } }
+  };
+}
+
+test("finalized holder census parser accepts exact-slot legacy SPL token evidence without enabling production trust", () => {
+  const result = validateFinalizedHolderCensusSnapshot(fixture());
+  assert.equal(result.status, "validated-unintegrated-observation");
+  assert.equal(result.snapshotCoherent, true);
+  assert.equal(result.productionTrustEnabled, false);
+  assert.equal(result.contextSlot, 900);
+  assert.equal(result.tokenAccountCount, 2);
+  assert.equal(result.positiveBalanceOwnerCount, 2);
+  assert.equal(result.totalSupplyRaw, "1000");
+  assert.equal(result.totalAccountBalanceRaw, "1000");
+  assert.equal(result.topTenOwnerConcentrationPct, 100);
+  assert.ok(Object.isFrozen(result));
+});
+
+test("finalized holder census parser fails closed on any exact-slot mismatch", () => {
+  const input = fixture();
+  input.tokenSupplyResult.context.slot = 901;
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(input), /context slots do not match exactly/);
+});
+
+test("finalized holder census parser fails closed on duplicate accounts and supply mismatch", () => {
+  const duplicate = fixture();
+  duplicate.programAccountsResult.value.push(duplicate.programAccountsResult.value[0]);
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(duplicate), /duplicate account address/);
+  const mismatch = fixture();
+  mismatch.tokenSupplyResult.value.amount = "999";
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(mismatch), /supply\/decimals do not reconcile/);
+});
+
+test("finalized holder census parser rejects Token-2022 and unsupported token-account extensions", () => {
+  const token2022 = fixture();
+  token2022.tokenProgramId = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(token2022), /Only a canonical mint owned/);
+  const extended = fixture();
+  extended.programAccountsResult.value[0].account.data[0] = base64(new Uint8Array(166));
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(extended), /unsupported byte length/);
+});

@@ -1,0 +1,194 @@
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const MAX_TOKEN_ACCOUNTS = 4096;
+const U64_MAX = (1n << 64n) - 1n;
+
+function canonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const char of value) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) return false;
+    number = number * 58n + BigInt(digit);
+  }
+  let bytes = 0;
+  for (let current = number; current > 0n; current >>= 8n) bytes++;
+  return (value.match(/^1*/)?.[0].length ?? 0) + bytes === 32;
+}
+
+function decodeCanonicalBase64(value, expectedLength, label) {
+  if (typeof value !== "string" ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error(label + " is not canonical base64");
+  }
+  let decoded;
+  try {
+    const binary = atob(value);
+    decoded = Uint8Array.from(binary, character => character.charCodeAt(0));
+  } catch {
+    throw new Error(label + " could not be decoded");
+  }
+  if (decoded.length !== expectedLength || btoa(String.fromCharCode(...decoded)) !== value) {
+    throw new Error(label + " has an unsupported byte length or non-canonical encoding");
+  }
+  return decoded;
+}
+
+function readU64LE(bytes, offset) {
+  let value = 0n;
+  for (let index = 7; index >= 0; index--) {
+    value = (value << 8n) | BigInt(bytes[offset + index]);
+  }
+  return value;
+}
+
+function validateContextSlot(result, label) {
+  const slot = result?.context?.slot;
+  if (!Number.isSafeInteger(slot) || slot < 1) {
+    throw new Error(label + " is missing a valid RPC context slot");
+  }
+  return slot;
+}
+
+/**
+ * Strict parser for a single finalized legacy SPL Token holder census.
+ * This is intentionally not wired into production risk gates. It only
+ * establishes parser-level coherence when three RPC context slots match.
+ * Token-2022 and extension-bearing layouts are unsupported and fail closed.
+ */
+export function validateFinalizedHolderCensusSnapshot({
+  mint,
+  tokenProgramId,
+  programAccountsResult,
+  mintAccountResult,
+  tokenSupplyResult
+}) {
+  if (!canonicalPublicKey(mint) || tokenProgramId !== TOKEN_PROGRAM_ID) {
+    throw new Error("Only a canonical mint owned by the legacy SPL Token program is supported");
+  }
+
+  const censusSlot = validateContextSlot(programAccountsResult, "getProgramAccounts");
+  const mintSlot = validateContextSlot(mintAccountResult, "getAccountInfo");
+  const supplySlot = validateContextSlot(tokenSupplyResult, "getTokenSupply");
+  if (censusSlot !== mintSlot || censusSlot !== supplySlot) {
+    throw new Error("Holder census, mint account, and token supply context slots do not match exactly");
+  }
+
+  const mintAccount = mintAccountResult?.value;
+  if (!mintAccount || typeof mintAccount !== "object" || Array.isArray(mintAccount) ||
+      mintAccount.owner !== TOKEN_PROGRAM_ID || mintAccount.executable !== false ||
+      !Number.isSafeInteger(mintAccount.lamports) || mintAccount.lamports < 0 ||
+      !Array.isArray(mintAccount.data) || mintAccount.data.length !== 2 ||
+      mintAccount.data[1] !== "base64") {
+    throw new Error("Mint account envelope is malformed or not owned by the legacy Token program");
+  }
+  const mintBytes = decodeCanonicalBase64(mintAccount.data[0], 82, "Mint account data");
+  const mintSupply = readU64LE(mintBytes, 36);
+  const mintDecimals = mintBytes[44];
+  if (mintBytes[45] !== 1 || mintSupply === 0n) {
+    throw new Error("Mint account is uninitialized or has zero supply");
+  }
+
+  const supplyValue = tokenSupplyResult?.value;
+  if (!supplyValue || typeof supplyValue !== "object" || Array.isArray(supplyValue) ||
+      typeof supplyValue.amount !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(supplyValue.amount) ||
+      !Number.isInteger(supplyValue.decimals) || supplyValue.decimals < 0 ||
+      supplyValue.decimals > 255) {
+    throw new Error("getTokenSupply value is malformed");
+  }
+  const supply = BigInt(supplyValue.amount);
+  if (supply <= 0n || supply > U64_MAX || supply !== mintSupply ||
+      supplyValue.decimals !== mintDecimals) {
+    throw new Error("Mint account supply/decimals do not reconcile to getTokenSupply at the shared slot");
+  }
+
+  const rows = programAccountsResult?.value;
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_TOKEN_ACCOUNTS) {
+    throw new Error("getProgramAccounts holder response is empty or exceeds the bounded account limit");
+  }
+  const seen = new Set();
+  const ownerBalances = new Map();
+  let total = 0n;
+  const expectedMint = decodeBase58Bytes(mint);
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row) ||
+        !canonicalPublicKey(row.pubkey) || seen.has(row.pubkey)) {
+      throw new Error("Holder census contains a malformed or duplicate account address");
+    }
+    seen.add(row.pubkey);
+    const account = row.account;
+    if (!account || typeof account !== "object" || Array.isArray(account) ||
+        account.owner !== TOKEN_PROGRAM_ID || account.executable !== false ||
+        !Number.isSafeInteger(account.lamports) || account.lamports < 0 ||
+        (account.space !== undefined && account.space !== 165) ||
+        !Array.isArray(account.data) || account.data.length !== 2 ||
+        account.data[1] !== "base64") {
+      throw new Error("Holder census contains an unsupported token-account envelope");
+    }
+    const bytes = decodeCanonicalBase64(account.data[0], 165, "Token account data");
+    if (bytes[108] !== 1 && bytes[108] !== 2) {
+      throw new Error("Holder census contains an uninitialized or invalid token account");
+    }
+    if (!equalBytes(bytes.slice(0, 32), expectedMint)) {
+      throw new Error("Holder census contains an account for a different mint");
+    }
+    const owner = encodeBase58(bytes.slice(32, 64));
+    if (!canonicalPublicKey(owner)) {
+      throw new Error("Holder census contains an invalid token authority");
+    }
+    const amount = readU64LE(bytes, 64);
+    total += amount;
+    if (amount > 0n) ownerBalances.set(owner, (ownerBalances.get(owner) ?? 0n) + amount);
+  }
+  if (total !== supply || ownerBalances.size === 0) {
+    throw new Error("Holder account amounts do not reconcile exactly to mint supply");
+  }
+  const topTen = [...ownerBalances.values()].sort((a, b) => a > b ? -1 : a < b ? 1 : 0)
+    .slice(0, 10).reduce((sum, amount) => sum + amount, 0n);
+  const concentrationScaled = (topTen * 1_000_000n) / supply;
+  return Object.freeze({
+    status: "validated-unintegrated-observation",
+    snapshotCoherent: true,
+    productionTrustEnabled: false,
+    contextSlot: censusSlot,
+    mint,
+    tokenProgramId: TOKEN_PROGRAM_ID,
+    tokenAccountCount: rows.length,
+    positiveBalanceOwnerCount: ownerBalances.size,
+    totalSupplyRaw: supply.toString(),
+    totalAccountBalanceRaw: total.toString(),
+    topTenOwnerConcentrationPct: Number(concentrationScaled) / 10_000
+  });
+}
+
+function decodeBase58Bytes(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const char of value) number = number * 58n + BigInt(alphabet.indexOf(char));
+  const bytes = [];
+  while (number > 0n) {
+    bytes.unshift(Number(number & 255n));
+    number >>= 8n;
+  }
+  let zeros = 0;
+  while (value[zeros] === "1") zeros++;
+  return Uint8Array.from([...new Array(zeros).fill(0), ...bytes]);
+}
+
+function encodeBase58(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = alphabet[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  return "1".repeat(zeros) + encoded;
+}
+
+function equalBytes(left, right) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
