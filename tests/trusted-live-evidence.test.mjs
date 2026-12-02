@@ -4201,6 +4201,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeCostEvidence.signature, signature);
   assert.equal(proof.nativeCostEvidence.slot, proof.slot);
   assert.equal(proof.nativeCostEvidence.feePayer, BOT_WALLET);
+  assert.equal(proof.nativeCostEvidence.inputMint, proof.inputMint);
+  assert.equal(proof.nativeCostEvidence.inputAmount, proof.inputAmount);
+  assert.equal(proof.nativeCostEvidence.outputMint, proof.outputMint);
+  assert.equal(proof.nativeCostEvidence.outputAmount, proof.outputAmount);
   assert.equal(proof.nativeCostEvidence.transactionBlockhash,
     encodeBase58(new Uint8Array(32).fill(42)));
   assert.equal(proof.nativeCostEvidence.transactionVersion, finalizedTransactionVersion);
