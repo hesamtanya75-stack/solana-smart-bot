@@ -5972,6 +5972,7 @@ function nativeCostFixture(overrides = {}) {
     computeUnitPriceMicroLamports: "1000000",
     computeUnitLimit: 2,
     transactionAccountCount: nativeBalanceDeltas.length,
+    resolvedAccountKeys: nativeBalanceDeltas.map(row => row.pubkey),
     nativeBalanceDeltas,
     movements,
     principalEvidence: {
