@@ -628,3 +628,10 @@ PR #109 remains Open and Draft.
 - The nested-descendant fixture now asserts the actual transaction account-key entry selected by its program index. The resulting unknown program remains an unclassified observation, not a DEX identity or approval.
 - These corrections do not populate the CPI registry, authenticate executable hashes, or enable semantic/CPI verification. `dexProgramIdentityVerified`, `cpiVerification`, and `semanticInstructionVerification` remain false; `sellRouteAvailable` remains false.
 - No signing, submission, Mainnet activation, deployment, or live-state mutation is introduced.
+
+### Token-2022 balance-flow fixture correction — 2026-12-03
+
+- Exact-head CI on the prior branch head exposed one regression failure in the standalone `TransferCheckedWithFee` observation fixture (689/690 Node tests passed). The balance-flow comparator requires the decoded mint identity to be bound to the mint account in the instruction layout; the fixture had supplied token-balance rows but omitted that explicit decoded mint binding.
+- Updated the fixture to bind `mintPubkey` to the instruction's mint account. The CPI fee-transfer fixture continues to use distinct source/destination token accounts so shared-account ambiguity is not hidden.
+- This is test-fixture alignment with the existing evidence contract, not a runtime trust upgrade. The balance-flow result remains observation-only (`verified: false`); token-account roles, authority, actual fee charging, withheld-fee credit/clearance, and semantic CPI remain unverified.
+- The exact-head CI for the resulting commit must be checked separately. The previous run's Devnet read-only job failed only because the same Node test suite had one failure; the funded Devnet lifecycle was skipped.
