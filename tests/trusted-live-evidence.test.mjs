@@ -4227,6 +4227,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeCostEvidence.feeBreakdownVerified, proof.feeBreakdownVerified);
   assert.equal(proof.nativeCostEvidence.computeBudgetConfigurationVerified,
     proof.computeBudgetConfigurationVerified);
+  assert.equal(proof.nativeCostEvidence.computeUnitLimit, null,
+    "legacy transactions without a verified explicit CU limit must not invent one");
+  assert.equal(proof.nativeCostEvidence.computeUnitPriceMicroLamports, null,
+    "legacy transactions without a recognized CU-price setting must not invent one");
   assert.equal(proof.nativeCostEvidence.feePayerNativeBalanceDeltaLamports,
     proof.feePayerNativeBalanceDeltaLamports);
   assert.equal(proof.nativeCostEvidence.feePayerDeltaExcludingTransactionFeeLamports,
