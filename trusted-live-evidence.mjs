@@ -4267,6 +4267,8 @@ export async function verifyFinalizedJupiterSettlement({
   let priorityFeeSource = null;
   let priorityFeeVerified = false;
   let feeBreakdownVerified = false;
+  let computeUnitLimit = null;
+  let computeUnitPriceMicroLamports = null;
   if (transaction.version === 1) {
     const config = message.transactionConfig;
     const priorityFeeValue = config?.priorityFee;
@@ -4294,6 +4296,9 @@ export async function verifyFinalizedJupiterSettlement({
       computeBudgetConfigurationVerified = true;
       priorityFeeLamports = priorityFee.toString();
       priorityFeeSource = "v1-message-config";
+      computeUnitLimit = config.computeUnitLimit;
+      // V1 priorityFee is an absolute lamport total; no CU price exists.
+      computeUnitPriceMicroLamports = null;
       // The bot is the sole transaction signer. The base fee is at least one
       // signature fee; precompile signature verification may increase it.
     }
@@ -4356,6 +4361,11 @@ export async function verifyFinalizedJupiterSettlement({
           isU64DecimalString(priceRows[0].microLamportsPerComputeUnit, true));
       computeBudgetConfigurationVerified =
         validLimit && validLoadedLimit && validHeap && validPrice;
+      if (computeBudgetConfigurationVerified) {
+        computeUnitLimit = effectiveComputeUnitLimit;
+        computeUnitPriceMicroLamports = priceRows.length === 0
+          ? "0" : priceRows[0].microLamportsPerComputeUnit;
+      }
       let derivedPriorityFee = null;
       if (priceRows.length === 0) {
         derivedPriorityFee = 0n;
@@ -4503,6 +4513,8 @@ export async function verifyFinalizedJupiterSettlement({
     priorityFeeVerified,
     feeBreakdownVerified,
     computeBudgetConfigurationVerified,
+    computeUnitLimit,
+    computeUnitPriceMicroLamports,
     nativeTransferBalanceComparison,
     nativeAccountCreationFundingComparisons,
     associatedTokenAccountCreationComparisons,
