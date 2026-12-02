@@ -105,6 +105,8 @@ test("fails closed for unpinned capture signer", () => {
   const result=inspectAuthenticatedHistoricalSplTokenAccountEvidence(makeEvidence(),makeManifest(),trust);
   assert.equal(result.status,"rejected");
   assert.equal(result.operatorAttestationAuthenticated,false);
+  assert.equal(result.rootedSlotContinuityVerified,false);
+  assert.equal(result.structuralValidation,false);
   assert.equal(result.verified,false);
 });
 
