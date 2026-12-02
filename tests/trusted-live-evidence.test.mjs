@@ -6027,13 +6027,25 @@ test("SyncNative observations never infer wrapped-SOL mint or synchronized amoun
 
   const rows = collectObservedSyncNativeEvidence([
     { outerInstructionIndex: 9, programId: splToken,
-      accountPubkeys: [tokenAccount], decoded },
+      accountIndexes: [7], accountPubkeys: [tokenAccount],
+      decoded: { ...decoded, tokenAccountBalanceEvidence: [{
+        accountIndex: 7, pubkey: tokenAccount, balanceDeltaAvailable: true,
+        balanceDeltaRaw: "2500000", mintMatchesInstruction: true,
+        decimalsMatchInstruction: true
+      }] } },
     { outerInstructionIndex: 10, programId: token2022,
-      accountPubkeys: [tokenAccount], decoded }
+      accountIndexes: [7], accountPubkeys: [tokenAccount],
+      decoded: { ...decoded, tokenAccountBalanceEvidence: [{
+        accountIndex: 7, pubkey: tokenAccount, balanceDeltaAvailable: true,
+        balanceDeltaRaw: "2500000", mintMatchesInstruction: true,
+        decimalsMatchInstruction: true
+      }] } }
   ], []);
   assert.deepEqual(rows.map(row => row.tokenProgramKind), ["spl-token", "token-2022"]);
   assert.ok(rows.every(row =>
     row.tokenAccountPubkey === tokenAccount &&
+    row.tokenAccountIndex === 7 &&
+    row.tokenAccountBalanceEvidence[0].balanceDeltaRaw === "2500000" &&
     row.nativeMintVerified === false &&
     row.synchronizedLamports === null &&
     row.wrappedSolAmountVerified === false
