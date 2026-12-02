@@ -238,3 +238,21 @@ test("native cost reconciliation rejects a rent refund routed to an account othe
   assert.throws(() => reconcileNativeCosts(input), /Native movement accounts are absent/);
 });
 
+
+
+test("native cost reconciliation rejects top-level accessor-backed request fields without executing them", () => {
+  const input = validReconciliationInput();
+  let getterCalls = 0;
+  delete input.amountLamports;
+  Object.defineProperty(input, "amountLamports", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return "1000";
+    }
+  });
+
+  assert.throws(() => reconcileNativeCosts(input), /must contain only enumerable own data fields/);
+  assert.equal(getterCalls, 0);
+});
