@@ -180,6 +180,74 @@ test("finalized holder census parser rejects wrong-mint, uninitialized, malforme
   assert.throws(() => validateFinalizedHolderCensusSnapshot(malformedKey), /malformed or duplicate account address/);
 });
 
+test("finalized holder census parser validates token-account COption tags and empty payloads", () => {
+  const invalidDelegateTag = fixture();
+  const invalidDelegateBytes = Buffer.from(invalidDelegateTag.programAccountsResult.value[0].account.data[0], "base64");
+  invalidDelegateBytes.writeUInt32LE(2, 72);
+  invalidDelegateTag.programAccountsResult.value[0].account.data[0] = base64(invalidDelegateBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(invalidDelegateTag),
+    /invalid delegate option/
+  );
+
+  const nonCanonicalDelegateNone = fixture();
+  const delegateBytes = Buffer.from(nonCanonicalDelegateNone.programAccountsResult.value[0].account.data[0], "base64");
+  delegateBytes[76] = 1;
+  nonCanonicalDelegateNone.programAccountsResult.value[0].account.data[0] = base64(delegateBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(nonCanonicalDelegateNone),
+    /non-canonical empty delegate/
+  );
+
+  const invalidCloseAuthority = fixture();
+  const closeBytes = Buffer.from(invalidCloseAuthority.programAccountsResult.value[0].account.data[0], "base64");
+  closeBytes.writeUInt32LE(1, 129);
+  closeBytes[133] = 1;
+  invalidCloseAuthority.programAccountsResult.value[0].account.data[0] = base64(closeBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(invalidCloseAuthority),
+    /invalid close authority/
+  );
+
+  const delegatedWithoutAuthority = fixture();
+  const delegatedBytes = Buffer.from(delegatedWithoutAuthority.programAccountsResult.value[0].account.data[0], "base64");
+  writeU64(delegatedBytes, 121, 1n);
+  delegatedWithoutAuthority.programAccountsResult.value[0].account.data[0] = base64(delegatedBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(delegatedWithoutAuthority),
+    /delegated amount without a delegate/
+  );
+});
+
+test("finalized holder census parser binds native-token option to the wrapped SOL mint", () => {
+  const missingNativeOption = fixture();
+  const bytes = Buffer.from(missingNativeOption.programAccountsResult.value[0].account.data[0], "base64");
+  bytes.writeUInt32LE(1, 109);
+  writeU64(bytes, 113, 2_039_280n);
+  missingNativeOption.programAccountsResult.value[0].account.data[0] = base64(bytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(missingNativeOption),
+    /invalid native-token option for its mint/
+  );
+
+  const unexpectedNativeOption = fixture();
+  unexpectedNativeOption.mint = key(90);
+  const mintBytes = Buffer.from(unexpectedNativeOption.programAccountsResult.value[0].account.data[0], "base64");
+  unexpectedNativeOption.programAccountsResult.value.forEach((row, index) => {
+    const accountBytes = Buffer.from(row.account.data[0], "base64");
+    accountBytes.set(base58Bytes(unexpectedNativeOption.mint), 0);
+    accountBytes.writeUInt32LE(1, 109);
+    writeU64(accountBytes, 113, 2_039_280n);
+    row.account.data[0] = base64(accountBytes);
+  });
+  const mintAccountBytes = Buffer.from(unexpectedNativeOption.mintAccountResult.value.data[0], "base64");
+  unexpectedNativeOption.mintAccountResult.value.data[0] = base64(mintAccountBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(unexpectedNativeOption),
+    /invalid native-token option for its mint/
+  );
+});
+
 test("finalized holder census parser rejects unsupported account space and malformed mint account owner", () => {
   const wrongSpace = fixture();
   wrongSpace.programAccountsResult.value[0].account.space = 166;
