@@ -215,15 +215,12 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
   for (const mint of routeMints) {
     const inputTotal = inputAmountsByMint.get(mint) ?? 0n;
     const outputTotal = outputAmountsByMint.get(mint) ?? 0n;
-    const expected = mint === inputMint ? BigInt(validated.length > 0
-      ? validated.reduce((sum, step) => sum + BigInt(step.swapInfo.inAmount), 0n)
-      : 0n) : null;
     if (mint === inputMint) {
-      if (inputTotal !== expected || outputTotal !== 0n) {
+      if (inputTotal <= 0n || outputTotal !== 0n) {
         throw new Error("Jupiter build routePlan input token flow is inconsistent");
       }
     } else if (mint === outputMint) {
-      if (outputTotal <= 0n) {
+      if (inputTotal !== 0n || outputTotal <= 0n) {
         throw new Error("Jupiter build routePlan output token flow is inconsistent");
       }
     } else if (inputTotal !== outputTotal) {
