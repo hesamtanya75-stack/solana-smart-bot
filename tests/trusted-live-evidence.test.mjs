@@ -5922,7 +5922,7 @@ const nativeCostCoverage = Object.freeze({
 });
 
 function nativeCostFixture(overrides = {}) {
-  const payer = BOT_WALLET;
+  const payer = overrides.feePayer ?? BOT_WALLET;
   const wrappedSolSource = publicKey(163);
   const wrappedSolDestination = publicKey(164);
   const wrappedSolMint = "So11111111111111111111111111111111111111112";
