@@ -2013,6 +2013,36 @@ function collectTokenAccountBalanceEvidence(meta, accountKeys, accountIndexes, t
  * transfer instruction reuses either endpoint, even when that other transfer
  * has no ordinary token-balance delta decoder.
  */
+export function scopeObservedToken2022TransferFeeBalanceFlow(rows, accountUseCounts) {
+  if (!Array.isArray(rows) || !accountUseCounts ||
+      typeof accountUseCounts !== "object" || Array.isArray(accountUseCounts)) {
+    throw new Error("Token-2022 fee transfer scope inputs are invalid");
+  }
+  return Object.freeze(rows.map(row => {
+    const shared = Array.isArray(row?.tokenAccountBalanceEvidence) &&
+      row.tokenAccountBalanceEvidence.some(account =>
+        isCanonicalPublicKey(account?.pubkey) &&
+        (accountUseCounts[account.pubkey] ?? 0) > 1
+      );
+    const observation = row?.balanceFlowObservation;
+    if (!observation || typeof observation !== "object") {
+      throw new Error("Token-2022 fee transfer balance observation is missing");
+    }
+    return Object.freeze({
+      ...row,
+      balanceFlowObservation: shared
+        ? Object.freeze({
+            ...observation,
+            scope: "rpc-pre-post-token-balance-delta-observation-only-ambiguous-shared-account",
+            matchesDeclaredTransferAndFee: false,
+            verified: false,
+            ambiguity: "token-account-is-used-by-multiple-observed-transfer-instructions"
+          })
+        : observation
+    });
+  }));
+}
+
 export function collectObservedTokenTransferAccountUseCounts(
   observedTokenTransferRows,
   token2022TransferFeeObservations = []
@@ -4560,25 +4590,9 @@ export async function verifyFinalizedJupiterSettlement({
     observedTokenTransferRows,
     cpiTrace.token2022TransferFeeObservations
   );
-  const observedToken2022TransferFees = Object.freeze(
-    cpiTrace.token2022TransferFeeObservations.map(row => {
-      const balanceFlowObservation = row.balanceFlowObservation;
-      const touchesReusedTokenAccount = Array.isArray(row.tokenAccountBalanceEvidence) &&
-        row.tokenAccountBalanceEvidence.some(account =>
-          isCanonicalPublicKey(account?.pubkey) &&
-          (tokenTransferAccountUseCounts[account.pubkey] ?? 0) > 1
-        );
-      const scopedBalanceFlowObservation = touchesReusedTokenAccount
-        ? Object.freeze({
-            ...balanceFlowObservation,
-            scope: "rpc-pre-post-token-balance-delta-observation-only-ambiguous-shared-account",
-            matchesDeclaredTransferAndFee: false,
-            verified: false,
-            ambiguity: "token-account-is-used-by-multiple-observed-transfer-instructions"
-          })
-        : balanceFlowObservation;
-      return Object.freeze({ ...row, balanceFlowObservation: scopedBalanceFlowObservation });
-    })
+  const observedToken2022TransferFees = scopeObservedToken2022TransferFeeBalanceFlow(
+    cpiTrace.token2022TransferFeeObservations,
+    tokenTransferAccountUseCounts
   );
   const observedTokenTransfers = Object.freeze(observedTokenTransferRows.map(row => {
     const balanceFlowObservation = compareObservedTokenTransferBalanceFlow(row.decoded);
