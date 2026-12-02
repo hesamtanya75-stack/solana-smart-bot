@@ -99,3 +99,52 @@ test("finalized holder census parser rejects Token-2022 and unsupported token-ac
   extended.programAccountsResult.value[0].account.data[0] = base64(new Uint8Array(166));
   assert.throws(() => validateFinalizedHolderCensusSnapshot(extended), /unsupported byte length/);
 });
+
+
+test("finalized holder census parser rejects malformed mint initialization, decimals, and context envelopes", () => {
+  const uninitialized = fixture();
+  const mintBytes = Buffer.from(uninitialized.mintAccountResult.value.data[0], "base64");
+  mintBytes[45] = 0;
+  uninitialized.mintAccountResult.value.data[0] = base64(mintBytes);
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(uninitialized), /uninitialized or has zero supply/);
+
+  const wrongDecimals = fixture();
+  wrongDecimals.tokenSupplyResult.value.decimals = 8;
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(wrongDecimals), /supply\/decimals do not reconcile/);
+
+  const missingContext = fixture();
+  delete missingContext.programAccountsResult.context;
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(missingContext), /missing a valid RPC context slot/);
+});
+
+test("finalized holder census parser rejects wrong-mint, uninitialized, malformed, and non-token accounts", () => {
+  const wrongMint = fixture();
+  const wrongMintBytes = Buffer.from(wrongMint.programAccountsResult.value[0].account.data[0], "base64");
+  wrongMintBytes.fill(0, 0, 32);
+  wrongMint.programAccountsResult.value[0].account.data[0] = base64(wrongMintBytes);
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(wrongMint), /different mint/);
+
+  const uninitialized = fixture();
+  const uninitializedBytes = Buffer.from(uninitialized.programAccountsResult.value[0].account.data[0], "base64");
+  uninitializedBytes[108] = 0;
+  uninitialized.programAccountsResult.value[0].account.data[0] = base64(uninitializedBytes);
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(uninitialized), /uninitialized or invalid token account/);
+
+  const wrongOwner = fixture();
+  wrongOwner.programAccountsResult.value[0].account.owner = "11111111111111111111111111111111";
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(wrongOwner), /unsupported token-account envelope/);
+
+  const malformedKey = fixture();
+  malformedKey.programAccountsResult.value[0].pubkey = "not-a-key";
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(malformedKey), /malformed or duplicate account address/);
+});
+
+test("finalized holder census parser rejects unsupported account space and malformed mint account owner", () => {
+  const wrongSpace = fixture();
+  wrongSpace.programAccountsResult.value[0].account.space = 166;
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(wrongSpace), /unsupported token-account envelope/);
+
+  const wrongMintOwner = fixture();
+  wrongMintOwner.mintAccountResult.value.owner = "11111111111111111111111111111111";
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(wrongMintOwner), /Mint account envelope is malformed/);
+});
