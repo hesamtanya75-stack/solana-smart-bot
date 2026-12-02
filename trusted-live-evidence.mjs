@@ -4496,11 +4496,20 @@ export async function verifyFinalizedJupiterSettlement({
     resolvedAccountKeys: Object.freeze([...keyStrings]),
     transactionFeeLamports: transactionFeeLamports.toString(),
     baseFeeLamports,
+    // The observed residual is not an independently verified historical rate.
+    baseFeeRateVerified: false,
     priorityFeeLamports,
     priorityFeeSource,
     priorityFeeVerified,
     feeBreakdownVerified,
     computeBudgetConfigurationVerified,
+    nativeTransferBalanceComparison,
+    nativeAccountCreationFundingComparisons,
+    associatedTokenAccountCreationComparisons,
+    seededNativeAddressVerifications,
+    tokenCloseDestinationBalanceComparison: compareObservedTokenCloseDestinationsToBalanceDeltas(
+      cpiTrace.tokenCloseObservations, nativeBalanceDeltas
+    ),
     feePayerNativeBalanceDeltaLamports: feePayerNativeDeltaLamports.toString(),
     feePayerDeltaExcludingTransactionFeeLamports:
       feePayerDeltaExcludingTransactionFeeLamports.toString(),
