@@ -246,3 +246,9 @@ The passing tests validate only the exact source snapshot above. This documentat
   and slot to equal separately supplied expected values; it rejects missing or
   mismatched transaction context. Instruction counts are program-scoped so a
   Token-2022 instruction cannot be counted as a classic SPL Token WSOL event.
+
+- The WSOL adapter binds the historical snapshot envelope to an exact
+  `transactionSignature` and `transactionSlot`, each matched against
+  separately supplied expected values. Instruction observation counts are
+  scoped to the account's classic SPL Token program so Token-2022 rows are not
+  misattributed to a classic SPL WSOL account.
