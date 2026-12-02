@@ -43,6 +43,9 @@ function reject(reason, authentication = null) {
   return Object.freeze({
     schema: "solana-authenticated-historical-spl-token-observation/v1",
     status: "rejected",
+    operatorAttestationAuthenticated: authentication?.operatorAttestationAuthenticated === true,
+    rootedSlotContinuityVerified: authentication?.rootedSlotContinuityVerified === true,
+    structuralValidation: authentication?.structuralValidation === true,
     verified: false,
     historicalAccountStateVerified: false,
     reason,
