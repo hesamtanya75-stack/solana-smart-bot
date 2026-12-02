@@ -4601,23 +4601,29 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   if (rug?.score == null || !Number.isFinite(Number(rug.score))) {
     throw new Error("RugCheck score is unavailable");
   }
-  const mintSafety = parseMintAccount(mintAccount);
-  const rawSupplyAmount = String(supply?.value?.amount ?? "");
-  if (!/^\d+$/.test(rawSupplyAmount) || BigInt(rawSupplyAmount) <= 0n) {
-    throw new Error("Mint supply data is incomplete");
-  }
-
-  // Legacy SPL Token holder concentration comes only from a single finalized
-  // RPC census. Alchemy's paginated API is not required or trusted for this path.
-  const supplyAmount = BigInt(rawSupplyAmount);
+  // Legacy SPL Token authority, supply, and holder concentration are all
+  // derived from the same exact-slot finalized census. The earlier parallel
+  // mint/supply reads are not mixed into that trust decision because RPC calls
+  // can legitimately advance between finalized contexts.
   const finalizedHolderCensus = mintAccount?.value?.owner === TOKEN_PROGRAM_ID
     ? await fetchFinalizedHolderCensusSnapshot(mint, fetchImpl)
     : null;
-  if (finalizedHolderCensus &&
-      (finalizedHolderCensus.totalSupplyRaw !== supplyAmount.toString() ||
-       finalizedHolderCensus.decimals !== supply?.value?.decimals)) {
-    throw new Error("Finalized holder census supply/decimals differ from the independently fetched risk supply");
+  const mintSafety = finalizedHolderCensus
+    ? Object.freeze({
+        contextSlot: finalizedHolderCensus.contextSlot,
+        stateScope: "finalized-mint-authority-and-holder-census-same-context-slot",
+        mintAuthoritySafe: finalizedHolderCensus.mintAuthoritySafe,
+        freezeAuthoritySafe: finalizedHolderCensus.freezeAuthoritySafe,
+        token2022ExtensionsSafe: true
+      })
+    : parseMintAccount(mintAccount);
+  const rawSupplyAmount = String(
+    finalizedHolderCensus?.totalSupplyRaw ?? supply?.value?.amount ?? ""
+  );
+  if (!/^(?:0|[1-9][0-9]*)$/.test(rawSupplyAmount) || BigInt(rawSupplyAmount) <= 0n) {
+    throw new Error("Mint supply data is incomplete");
   }
+  const supplyAmount = BigInt(rawSupplyAmount);
 
   // Unsupported Token-2022 layouts retain Alchemy pages for diagnostics only;
   // they cannot promote the snapshot or concentration safety gate.
