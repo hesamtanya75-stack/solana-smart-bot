@@ -211,6 +211,38 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       allocation.bps !== 10000 || Math.abs(allocation.percent - 100) > 0.000001)) {
     throw new Error("Jupiter build routePlan allocations are inconsistent");
   }
+  // Reject balanced but disconnected swap cycles: conservation by mint alone
+  // can otherwise admit route legs that are not reachable from the quoted input
+  // or do not contribute to the quoted output.
+  const forward = new Map();
+  const reverse = new Map();
+  for (const step of validated) {
+    const { inputMint: from, outputMint: to } = step.swapInfo;
+    if (!forward.has(from)) forward.set(from, new Set());
+    if (!reverse.has(to)) reverse.set(to, new Set());
+    forward.get(from).add(to);
+    reverse.get(to).add(from);
+  }
+  const visit = (graph, start) => {
+    const reached = new Set([start]);
+    const pending = [start];
+    while (pending.length) {
+      for (const next of graph.get(pending.pop()) ?? []) {
+        if (!reached.has(next)) {
+          reached.add(next);
+          pending.push(next);
+        }
+      }
+    }
+    return reached;
+  };
+  const reachableFromInput = visit(forward, inputMint);
+  const canReachOutput = visit(reverse, outputMint);
+  if (validated.some(step =>
+      !reachableFromInput.has(step.swapInfo.inputMint) ||
+      !canReachOutput.has(step.swapInfo.outputMint))) {
+    throw new Error("Jupiter build routePlan contains a disconnected swap leg");
+  }
   const routeMints = new Set([...inputAmountsByMint.keys(), ...outputAmountsByMint.keys()]);
   for (const mint of routeMints) {
     const inputTotal = inputAmountsByMint.get(mint) ?? 0n;
