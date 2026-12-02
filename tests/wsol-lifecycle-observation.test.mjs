@@ -114,3 +114,15 @@ test("does not count Token-2022 instruction observations as classic SPL WSOL lif
   assert.equal(account.syncNativeObservationCount,1);
   assert.equal(account.tokenTransferObservationCount,1);
 });
+
+test("rejects historical WSOL account snapshots not present in the transaction account-key inventory",()=>{
+  const value=fixture();
+  value.historicalTokenAccounts[0].accountPubkey=key(220);
+  assert.equal(buildWsolLifecycleObservation(value).status,"rejected");
+});
+
+test("exposes the exact resolved transaction account index for each WSOL candidate",()=>{
+  const result=buildWsolLifecycleObservation(fixture());
+  assert.equal(result.wsolAccountCandidates[0].transactionAccountIndex,1);
+  assert.equal(result.wsolAccountCandidates[0].transactionAccountKeyBound,true);
+});

@@ -129,7 +129,8 @@ export function buildWsolLifecycleObservation(input) {
 
     const historical = new Map();
     for (const account of value.historicalTokenAccounts) {
-      if (!account || !canonicalPubkey(account.accountPubkey) || historical.has(account.accountPubkey) ||
+      if (!account || !canonicalPubkey(account.accountPubkey) ||
+          !keys.includes(account.accountPubkey) || historical.has(account.accountPubkey) ||
           !account.preState || !account.postState ||
           account.preState.status !== "decoded-observation-not-authenticated" ||
           account.postState.status !== "decoded-observation-not-authenticated" ||
@@ -198,6 +199,7 @@ export function buildWsolLifecycleObservation(input) {
     const wsolCandidates = [];
     for (const [pubkey, account] of historical) {
       if (account.preState.mint !== WSOL_MINT) continue;
+      const transactionAccountIndex = keys.indexOf(pubkey);
       const balance = balances.get(pubkey) ?? null;
       const preReserve = account.preState.isNativeReserveLamports;
       const postReserve = account.postState.isNativeReserveLamports;
