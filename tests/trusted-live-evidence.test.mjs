@@ -6303,10 +6303,11 @@ test("Jupiter Build instructions must exactly match unsigned transaction structu
     ],
     compiledInstructions: [{
       instructionIndex: 0,
+      programIdIndex: 1,
       programId: "11111111111111111111111111111111",
       accounts: [
-        { pubkey: BOT_WALLET, isSigner: true, isWritable: true },
-        { pubkey: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", isSigner: false, isWritable: true }
+        { index: 0, pubkey: BOT_WALLET, isSigner: true, isWritable: true },
+        { index: 2, pubkey: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", isSigner: false, isWritable: true }
       ],
       dataBase64: Buffer.from([1, 2, 3]).toString("base64")
     }],
