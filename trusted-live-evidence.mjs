@@ -2830,6 +2830,8 @@ export function collectObservedSyncNativeEvidence(outerInstructions, innerInstru
       instruction: "SyncNative",
       tokenAccountPubkey: layout.minimumSatisfied && isCanonicalPublicKey(item.accountPubkeys[0])
         ? item.accountPubkeys[0] : null,
+      tokenAccountIndex: Number.isInteger(item.accountIndexes?.[0]) ? item.accountIndexes[0] : null,
+      tokenAccountBalanceEvidence: item.decoded.tokenAccountBalanceEvidence ?? null,
       accountLayout: layout,
       nativeMintVerified: false,
       synchronizedLamports: null,
@@ -2845,6 +2847,60 @@ export function collectObservedSyncNativeEvidence(outerInstructions, innerInstru
  * Decode Token-2022 transfer-fee management instructions (extension tag 26).
  * These are token-unit movements/observations, never native-lamport costs.
  */
+/**
+ * Compare SyncNative token-amount deltas with the same account's lamport delta.
+ * The rent-exempt reserve is not independently established here, so this is
+ * consistency evidence only and never proves WSOL funding or principal flow.
+ */
+export function compareObservedSyncNativeToBalanceDeltas(observations, nativeBalanceDeltas) {
+  if (!Array.isArray(observations) || !Array.isArray(nativeBalanceDeltas)) {
+    throw new Error("SyncNative balance comparison inputs must be arrays");
+  }
+  const nativeRows = new Map();
+  for (const row of nativeBalanceDeltas) {
+    if (!row || !isCanonicalPublicKey(row.pubkey) ||
+        !Number.isInteger(row.accountIndex) || row.accountIndex < 0 ||
+        typeof row.deltaLamports !== "string" ||
+        !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+        nativeRows.has(row.pubkey)) {
+      throw new Error("SyncNative native balance inventory is malformed or duplicated");
+    }
+    nativeRows.set(row.pubkey, row);
+  }
+  return Object.freeze(observations.map(row => {
+    if (!row || !["outer", "cpi"].includes(row.scope) ||
+        !isCanonicalPublicKey(row.tokenAccountPubkey) ||
+        !Number.isInteger(row.tokenAccountIndex) || row.tokenAccountIndex < 0 ||
+        !Array.isArray(row.tokenAccountBalanceEvidence) ||
+        row.tokenAccountBalanceEvidence.length !== 1) {
+      throw new Error("SyncNative observation is malformed or missing account binding");
+    }
+    const token = row.tokenAccountBalanceEvidence[0];
+    const native = nativeRows.get(row.tokenAccountPubkey) ?? null;
+    const tokenDelta = token?.balanceDeltaAvailable === true &&
+      isU64DecimalString(token.balanceDeltaRaw, false)
+      ? BigInt(token.balanceDeltaRaw) : null;
+    const nativeDelta = native ? BigInt(native.deltaLamports) : null;
+    const matches = tokenDelta !== null && nativeDelta !== null &&
+      token.accountIndex === row.tokenAccountIndex &&
+      token.pubkey === row.tokenAccountPubkey &&
+      token.mintMatchesInstruction === true &&
+      token.decimalsMatchInstruction === true &&
+      tokenDelta === nativeDelta;
+    return Object.freeze({
+      scope: "same-account-token-and-lamport-delta-observation-only",
+      tokenAccountPubkey: row.tokenAccountPubkey,
+      tokenAccountIndex: row.tokenAccountIndex,
+      tokenAmountDeltaRaw: tokenDelta?.toString() ?? null,
+      nativeLamportDelta: nativeDelta?.toString() ?? null,
+      tokenAndLamportDeltasMatch: matches,
+      verified: false,
+      rentExemptReserveVerified: false,
+      wsolPrincipalFlowVerified: false
+    });
+  }));
+}
+
 export function decodeToken2022TransferFeeManagementInstructionData(dataBase58, observedAccountCount) {
   if (!Number.isInteger(observedAccountCount) || observedAccountCount < 0 || observedAccountCount > 256) {
     throw new Error("Token-2022 transfer-fee management observed account count is invalid");
