@@ -172,4 +172,10 @@ test("project status describes the finalized holder census without stale slot cl
   assert.ok(workerSource.includes("متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە"));
   assert.ok(workerSource.includes("Token-2022 پشتیوانی ناکرێت"));
   assert.equal(workerSource.includes("Census ـی تەواو بە تەنها snapshot ـی یەک slot پشتڕاست ناکاتەوە"), false);
+  // Dashboard readiness must reflect the real production boundary, not test fixtures.
+  assert.match(workerSource, /key: "liveExecution", label: "ڕێگای Live Execution", status: "not-integrated"/);
+  assert.match(workerSource, /key: "semanticCpi", label: "پشتڕاستکردنەوەی Semantic CPI", status: "blocked"/);
+  assert.match(workerSource, /key: "dexIdentity", label: "ناسنامەی DEX Program", status: "unapproved"/);
+  assert.match(workerSource, /key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete"/);
+  assert.match(workerSource, /key: "signingSubmission", label: "Signing \/ Submission \/ Mainnet", status: "disabled"/);
 });
