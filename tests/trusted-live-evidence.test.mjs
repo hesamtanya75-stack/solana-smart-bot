@@ -2,7 +2,7 @@ import test from "node:test";
 import { reconcileNativeCosts } from "../native-cost-reconciler.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, inspectLatestFinalizedTokenAccountSnapshots, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, compareJupiterBuildInstructionsToTransaction, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, inspectLatestFinalizedTokenAccountSnapshots, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -6274,4 +6274,80 @@ test("Native Cost Reconciler rejects sparse arrays and accessor-backed inventory
     get() { throw new Error("untrusted movement accessor executed"); }
   });
   assert.throws(() => reconcileNativeCosts(movementAccessor), /own data fields/);
+});
+
+
+test("Jupiter Build instructions must exactly match unsigned transaction structure and privileges", () => {
+  const build = validBuildResponse({
+    swapInstruction: {
+      programId: "11111111111111111111111111111111",
+      accounts: [
+        { pubkey: BOT_WALLET, isSigner: true, isWritable: true },
+        { pubkey: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", isSigner: false, isWritable: true }
+      ],
+      data: Buffer.from([1, 2, 3]).toString("base64")
+    }
+  });
+  const transaction = {
+    requiredSignatures: 1,
+    staticAccountKeys: [BOT_WALLET],
+    resolvedAccountKeys: [
+      BOT_WALLET,
+      "11111111111111111111111111111111",
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    ],
+    resolvedAccountMetas: [
+      { index: 0, pubkey: BOT_WALLET, isSigner: true, isWritable: true },
+      { index: 1, pubkey: "11111111111111111111111111111111", isSigner: false, isWritable: false },
+      { index: 2, pubkey: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", isSigner: false, isWritable: true }
+    ],
+    compiledInstructions: [{
+      instructionIndex: 0,
+      programId: "11111111111111111111111111111111",
+      accounts: [
+        { pubkey: BOT_WALLET, isSigner: true, isWritable: true },
+        { pubkey: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", isSigner: false, isWritable: true }
+      ],
+      dataBase64: Buffer.from([1, 2, 3]).toString("base64")
+    }],
+    addressLookups: [],
+    addressLookupCount: 0,
+    resolvedWritableAddresses: [],
+    resolvedReadonlyAddresses: []
+  };
+  const result = compareJupiterBuildInstructionsToTransaction(build, transaction);
+  assert.equal(result.verified, true);
+  assert.equal(result.semanticInstructionVerification, false);
+  assert.equal(result.cpiVerification, false);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    compiledInstructions: transaction.compiledInstructions.map(item => ({
+      ...item, dataBase64: Buffer.from([9, 9, 9]).toString("base64")
+    }))
+  }), /instruction 0 differs/);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    compiledInstructions: transaction.compiledInstructions.map(item => ({
+      ...item, accounts: [...item.accounts].reverse()
+    }))
+  }), /account order or privileges differ/);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    resolvedAccountMetas: transaction.resolvedAccountMetas.map(meta =>
+      meta.pubkey === "11111111111111111111111111111111"
+        ? { ...meta, isWritable: true }
+        : meta)
+  }), /account privileges differ/);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    resolvedAccountKeys: [...transaction.resolvedAccountKeys, "SysvarRent111111111111111111111111111111111"],
+    resolvedAccountMetas: [...transaction.resolvedAccountMetas, {
+      index: 3, pubkey: "SysvarRent111111111111111111111111111111111",
+      isSigner: false, isWritable: false
+    }]
+  }), /account-key inventories differ/);
 });
