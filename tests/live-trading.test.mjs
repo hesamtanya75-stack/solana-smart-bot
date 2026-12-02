@@ -121,7 +121,7 @@ function validUnsignedV1TransactionForBuild() {
     ...new Array(32).fill(0),
     1, 2, ...signer, ...new Array(32).fill(0),
     0x20, 0x4e, 0, 0, 0, 0, 0x40, 0,
-    1, 1, 1, 0, 0,
+    1, 1, 1, 0, 0, 0,
     ...new Array(64).fill(0)
   ]);
   return message.toString("base64");
