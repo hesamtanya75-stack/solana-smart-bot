@@ -122,8 +122,9 @@ test("finalized holder census uses one getProgramAccounts response and exact fin
   assert.deepEqual(calls.slice(1).map(call => call.method).sort(), [
     "getAccountInfo", "getTokenSupply"
   ]);
-  assert.equal(snapshot.status, "validated-unintegrated-observation");
+  assert.equal(snapshot.status, "validated-finalized-rpc-observation");
   assert.equal(snapshot.snapshotCoherent, true);
+  assert.equal(snapshot.holderConcentrationEvidenceUsable, true);
   assert.equal(snapshot.productionTrustEnabled, false);
   assert.equal(snapshot.contextSlot, fixture.slot);
   assert.equal(snapshot.tokenAccountCount, 2);
