@@ -248,6 +248,28 @@ test("finalized holder census parser binds native-token option to the wrapped SO
   );
 });
 
+test("finalized holder census parser rejects zero WSOL rent reserve and mismatched mint account space", () => {
+  const zeroReserve = fixture();
+  zeroReserve.mint = "So11111111111111111111111111111111111111112";
+  for (const row of zeroReserve.programAccountsResult.value) {
+    const bytes = Buffer.from(row.account.data[0], "base64");
+    bytes.set(base58Bytes(zeroReserve.mint), 0);
+    bytes.writeUInt32LE(1, 109);
+    row.account.data[0] = base64(bytes);
+  }
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(zeroReserve),
+    /invalid native-token option for its mint/
+  );
+
+  const wrongMintSpace = fixture();
+  wrongMintSpace.mintAccountResult.value.space = 83;
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(wrongMintSpace),
+    /Mint account envelope is malformed/
+  );
+});
+
 test("finalized holder census parser rejects unsupported account space and malformed mint account owner", () => {
   const wrongSpace = fixture();
   wrongSpace.programAccountsResult.value[0].account.space = 166;
