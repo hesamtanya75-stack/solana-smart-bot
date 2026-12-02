@@ -4543,6 +4543,10 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   // coherent snapshot. Keep this gate closed until slot-pinned census evidence
   // is available from an independently verifiable source.
   const holderCensusSnapshotVerified = false;
+  const holderCensusSnapshotStatus =
+    "unverified-provider-pagination-has-no-shared-finalized-context-slot";
+  const holderCensusSnapshotBlocker =
+    "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot";
   const sellRoute = await fetchTrustedSellRoute(
     mint,
     pair.priceUsd,
@@ -4578,6 +4582,8 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     mintAccountStateScope: mintSafety.stateScope,
     holderCensusComplete: true,
     holderCensusSnapshotVerified,
+    holderCensusSnapshotStatus,
+    holderCensusSnapshotBlocker,
     holderSampleOnly: false,
     top10OwnerConcentrationPct,
     sellRoute,
