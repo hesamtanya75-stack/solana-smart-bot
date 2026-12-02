@@ -5477,7 +5477,8 @@ test("Jupiter V2 /build accepts split multi-hop route plans and reconciles inter
   const intermediateMint = publicKey(777);
   const routePlan = [
     { ...step, percent: 11, bps: 1100, swapInfo: {
-      ...step.swapInfo, inAmount: "110000000", outAmount: "871037494"
+      ...step.swapInfo, outputMint: intermediateMint,
+      inAmount: "110000000", outAmount: "871037494"
     }},
     { ...step, percent: 100, bps: 10000, swapInfo: {
       ...step.swapInfo, inputMint: intermediateMint,
