@@ -247,7 +247,49 @@ test("native cost reconciliation counts rent refunds, tips and other outflows wi
   });
 });
 
-test("native cost reconciliation rejects a rent refund routed to an account other than its original funder", () => {
+test("native cost reconciliation accepts a verified rent refund to a distinct close destination", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const rentAccount = "Vote111111111111111111111111111111111111111";
+  const closeDestination = "Stake11111111111111111111111111111111111111";
+  const input = validReconciliationInput(coverage);
+  input.transactionAccountCount = 5;
+  input.resolvedAccountKeys.push(rentAccount, closeDestination);
+  input.nativeBalanceDeltas = [
+    { accountIndex: 0, pubkey: FEE_PAYER, deltaLamports: "-6200" },
+    { accountIndex: 1, pubkey: SOURCE_TOKEN_ACCOUNT, deltaLamports: "1000" },
+    { accountIndex: 2, pubkey: DESTINATION_TOKEN_ACCOUNT, deltaLamports: "0" },
+    { accountIndex: 3, pubkey: rentAccount, deltaLamports: "150" },
+    { accountIndex: 4, pubkey: closeDestination, deltaLamports: "50" }
+  ];
+  input.movements.push(
+    {
+      evidenceId: "rent-deposit-distinct-destination",
+      kind: "rent-deposit",
+      sourcePubkey: FEE_PAYER,
+      destinationPubkey: rentAccount,
+      amountLamports: "200",
+      rentId: "closed-token-account",
+      verified: true
+    },
+    {
+      evidenceId: "rent-refund-distinct-destination",
+      kind: "rent-refund",
+      sourcePubkey: rentAccount,
+      destinationPubkey: closeDestination,
+      amountLamports: "50",
+      rentId: "closed-token-account",
+      verified: true
+    }
+  );
+
+  const result = reconcileNativeCosts(input);
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+  assert.equal(result.costs.rentLamports, 150);
+  assert.equal(result.costs.totalFeeLamports, 5150);
+});
+
+test("native cost reconciliation rejects a rent refund routed outside the finalized account inventory", () => {
   const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
   const input = validReconciliationInput(coverage);
   const rentAccount = "Vote111111111111111111111111111111111111111";
