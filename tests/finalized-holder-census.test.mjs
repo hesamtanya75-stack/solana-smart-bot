@@ -77,6 +77,46 @@ test("finalized holder census parser accepts exact-slot legacy SPL token evidenc
   assert.ok(Object.isFrozen(result));
 });
 
+test("finalized holder census binds mint and freeze authority decisions to its exact slot", () => {
+  const mintAuthority = fixture();
+  const mintBytes = Buffer.from(mintAuthority.mintAccountResult.value.data[0], "base64");
+  mintBytes.writeUInt32LE(1, 0);
+  mintBytes.set(base58Bytes(key(44)), 4);
+  mintAuthority.mintAccountResult.value.data[0] = base64(mintBytes);
+  const mintAuthorityResult = validateFinalizedHolderCensusSnapshot(mintAuthority);
+  assert.equal(mintAuthorityResult.mintAuthority, key(44));
+  assert.equal(mintAuthorityResult.mintAuthoritySafe, false);
+  assert.equal(mintAuthorityResult.freezeAuthoritySafe, true);
+
+  const freezeAuthority = fixture();
+  const freezeBytes = Buffer.from(freezeAuthority.mintAccountResult.value.data[0], "base64");
+  freezeBytes.writeUInt32LE(1, 46);
+  freezeBytes.set(base58Bytes(key(45)), 50);
+  freezeAuthority.mintAccountResult.value.data[0] = base64(freezeBytes);
+  const freezeAuthorityResult = validateFinalizedHolderCensusSnapshot(freezeAuthority);
+  assert.equal(freezeAuthorityResult.mintAuthoritySafe, true);
+  assert.equal(freezeAuthorityResult.freezeAuthority, key(45));
+  assert.equal(freezeAuthorityResult.freezeAuthoritySafe, false);
+
+  const malformedOption = fixture();
+  const malformedBytes = Buffer.from(malformedOption.mintAccountResult.value.data[0], "base64");
+  malformedBytes.writeUInt32LE(2, 0);
+  malformedOption.mintAccountResult.value.data[0] = base64(malformedBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(malformedOption),
+    /invalid authority options/
+  );
+
+  const nonCanonicalEmpty = fixture();
+  const nonCanonicalBytes = Buffer.from(nonCanonicalEmpty.mintAccountResult.value.data[0], "base64");
+  nonCanonicalBytes[4] = 1;
+  nonCanonicalEmpty.mintAccountResult.value.data[0] = base64(nonCanonicalBytes);
+  assert.throws(
+    () => validateFinalizedHolderCensusSnapshot(nonCanonicalEmpty),
+    /non-canonical empty mint authority/
+  );
+});
+
 test("finalized holder census parser fails closed on any exact-slot mismatch", () => {
   const input = fixture();
   input.tokenSupplyResult.context.slot = 901;
