@@ -209,13 +209,28 @@ export class HistoricalCaptureManifestCursor {
   getAnchors() {
     const anchors = loadHistoricalCaptureTrustAnchorsFromWorkerEnv(this.env);
     if (!anchors.configured) throw new Error("Historical capture trust anchors are not configured");
-    const internalToken = this.env.HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN;
+
+    // Snapshot remaining Worker bindings using own data descriptors only.
+    // Never invoke accessors or accept inherited values at this trust boundary.
+    let descriptors;
+    try {
+      descriptors = Object.getOwnPropertyDescriptors(this.env);
+    } catch {
+      throw new Error("Historical capture cursor environment inspection failed");
+    }
+    const binding = key => {
+      const descriptor = descriptors[key];
+      return descriptor && Object.hasOwn(descriptor, "value") && descriptor.enumerable === true
+        ? descriptor.value
+        : undefined;
+    };
+    const internalToken = binding("HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN");
     if (typeof internalToken !== "string" || internalToken.length < 32 ||
         internalToken.length > 256) {
       throw new Error("Historical capture cursor internal authentication is not configured");
     }
-    const initialSequenceText = this.env.HISTORICAL_CAPTURE_INITIAL_SEQUENCE;
-    const initialDigest = this.env.HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256;
+    const initialSequenceText = binding("HISTORICAL_CAPTURE_INITIAL_SEQUENCE");
+    const initialDigest = binding("HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256");
     if (typeof initialSequenceText !== "string" ||
         !/^(0|[1-9][0-9]{0,15})$/.test(initialSequenceText) ||
         !Number.isSafeInteger(Number(initialSequenceText)) ||
