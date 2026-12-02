@@ -2944,6 +2944,10 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.holderSampleOnly, false);
   assert.equal(risk.holderCensusComplete, true);
   assert.equal(risk.holderCensusSnapshotVerified, false);
+  assert.equal(risk.holderCensusSnapshotStatus,
+    "unverified-provider-pagination-has-no-shared-finalized-context-slot");
+  assert.equal(risk.holderCensusSnapshotBlocker,
+    "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot");
   assert.equal(risk.holderAccountCount, 101);
   assert.equal(risk.holderOwnerCount, 2);
   assert.ok(risk.top10OwnerConcentrationPct > 99);
@@ -3000,6 +3004,10 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.ok(lowConcentrationRisk.top10OwnerConcentrationPct < 50);
   assert.equal(lowConcentrationRisk.holderCensusComplete, true);
   assert.equal(lowConcentrationRisk.holderCensusSnapshotVerified, false);
+  assert.equal(lowConcentrationRisk.holderCensusSnapshotStatus,
+    "unverified-provider-pagination-has-no-shared-finalized-context-slot");
+  assert.equal(lowConcentrationRisk.holderCensusSnapshotBlocker,
+    "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot");
   assert.equal(lowConcentrationRisk.checks.holderConcentrationSafe, false);
   holderRowsOverride = null;
 
