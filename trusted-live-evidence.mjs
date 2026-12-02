@@ -390,6 +390,147 @@ export function validateJupiterBuildResponse(build, expected = {}) {
 }
 
 
+/**
+ * Compares a validated Jupiter Build instruction bundle with an independently
+ * parsed, unsigned serialized transaction. Account privileges are compared at
+ * message scope because Solana message compilation unions privileges across
+ * every instruction; instruction-local Build flags cannot be compared directly
+ * to the compiled message flags. This proves structural parity only, not CPI
+ * semantics, program trust, or execution outcome.
+ */
+export function compareJupiterBuildInstructionsToTransaction(buildResponse, transaction, expected = {}) {
+  const build = validateJupiterBuildResponse(buildResponse, expected);
+  if (!transaction || typeof transaction !== "object" ||
+      !Array.isArray(transaction.staticAccountKeys) ||
+      !Array.isArray(transaction.resolvedAccountKeys) ||
+      !Array.isArray(transaction.resolvedAccountMetas) ||
+      !Array.isArray(transaction.compiledInstructions) ||
+      transaction.requiredSignatures !== 1 ||
+      transaction.staticAccountKeys.length < 1 ||
+      transaction.resolvedAccountKeys.length !== transaction.resolvedAccountMetas.length ||
+      transaction.resolvedAccountKeys.length > 256 ||
+      transaction.staticAccountKeys[0] !== transaction.resolvedAccountKeys[0] ||
+      transaction.resolvedAccountMetas[0]?.isSigner !== true ||
+      transaction.resolvedAccountMetas[0]?.isWritable !== true) {
+    throw new Error("Jupiter transaction evidence is incomplete or has an unsupported signer layout");
+  }
+
+  const expectedSigner = transaction.staticAccountKeys[0];
+  const expectedPrivileges = new Map([[expectedSigner, { isSigner: true, isWritable: true }]]);
+  const expectedKeys = new Set([expectedSigner]);
+  const buildInstructions = [
+    ...build.computeBudgetInstructions,
+    ...build.setupInstructions,
+    build.swapInstruction,
+    ...(build.cleanupInstruction ? [build.cleanupInstruction] : []),
+    ...build.otherInstructions,
+    ...(build.tipInstruction ? [build.tipInstruction] : [])
+  ];
+  const mergePrivilege = (pubkey, isSigner, isWritable) => {
+    expectedKeys.add(pubkey);
+    const previous = expectedPrivileges.get(pubkey) || { isSigner: false, isWritable: false };
+    expectedPrivileges.set(pubkey, {
+      isSigner: previous.isSigner || isSigner,
+      isWritable: previous.isWritable || isWritable
+    });
+  };
+  for (const instruction of buildInstructions) {
+    expectedKeys.add(instruction.programId);
+    mergePrivilege(instruction.programId, false, false);
+    for (const account of instruction.accounts) {
+      if (account.isSigner && account.pubkey !== expectedSigner) {
+        throw new Error("Jupiter Build requests an unsupported additional signer");
+      }
+      mergePrivilege(account.pubkey, account.isSigner, account.isWritable);
+    }
+  }
+  if (expectedKeys.size !== transaction.resolvedAccountKeys.length ||
+      transaction.resolvedAccountKeys.some(key => !expectedKeys.has(key)) ||
+      new Set(transaction.resolvedAccountKeys).size !== transaction.resolvedAccountKeys.length) {
+    throw new Error("Jupiter Build and serialized transaction account-key inventories differ");
+  }
+  for (let i = 0; i < transaction.resolvedAccountMetas.length; i++) {
+    const meta = transaction.resolvedAccountMetas[i];
+    const expectedMeta = expectedPrivileges.get(meta.pubkey);
+    if (!meta || !expectedMeta ||
+        meta.index !== i ||
+        meta.pubkey !== transaction.resolvedAccountKeys[i] ||
+        meta.isSigner !== expectedMeta.isSigner ||
+        meta.isWritable !== expectedMeta.isWritable) {
+      throw new Error("Jupiter Build and serialized transaction account privileges differ");
+    }
+  }
+
+  if (transaction.compiledInstructions.length !== buildInstructions.length) {
+    throw new Error("Jupiter Build and serialized transaction instruction counts differ");
+  }
+  for (let i = 0; i < buildInstructions.length; i++) {
+    const expectedInstruction = buildInstructions[i];
+    const actualInstruction = transaction.compiledInstructions[i];
+    if (!actualInstruction ||
+        actualInstruction.instructionIndex !== i ||
+        actualInstruction.programId !== expectedInstruction.programId ||
+        actualInstruction.dataBase64 !== expectedInstruction.data ||
+        !Array.isArray(actualInstruction.accounts) ||
+        actualInstruction.accounts.length !== expectedInstruction.accounts.length) {
+      throw new Error("Jupiter Build and serialized transaction instruction " + i + " differs");
+    }
+    for (let j = 0; j < expectedInstruction.accounts.length; j++) {
+      const expectedAccount = expectedInstruction.accounts[j];
+      const actualAccount = actualInstruction.accounts[j];
+      if (!actualAccount || actualAccount.pubkey !== expectedAccount.pubkey ||
+          actualAccount.isSigner !== expectedPrivileges.get(expectedAccount.pubkey).isSigner ||
+          actualAccount.isWritable !== expectedPrivileges.get(expectedAccount.pubkey).isWritable) {
+        throw new Error("Jupiter Build and serialized transaction account order or privileges differ at instruction " +
+          i + ", account " + j);
+      }
+    }
+  }
+
+  // The Build response supplies full lookup-table address arrays; the message
+  // supplies selected indexes. Verify every selected address against the
+  // corresponding table/index instead of trusting a provider's table label.
+  const lookupTables = build.addressesByLookupTableAddress;
+  const lookups = transaction.addressLookups || [];
+  if (!Array.isArray(lookups) ||
+      lookups.length !== (transaction.addressLookupCount || 0)) {
+    throw new Error("Jupiter Build and serialized transaction lookup-table descriptors differ");
+  }
+  let writableOffset = 0;
+  let readonlyOffset = 0;
+  for (const lookup of lookups) {
+    const addresses = lookupTables[lookup.accountKey];
+    if (!Array.isArray(addresses)) {
+      throw new Error("Serialized transaction references a lookup table absent from Jupiter Build");
+    }
+    for (const index of lookup.writableIndexes) {
+      if (addresses[index] !== transaction.resolvedWritableAddresses?.[writableOffset++]) {
+        throw new Error("Jupiter Build writable lookup address does not match the serialized transaction");
+      }
+    }
+    for (const index of lookup.readonlyIndexes) {
+      if (addresses[index] !== transaction.resolvedReadonlyAddresses?.[readonlyOffset++]) {
+        throw new Error("Jupiter Build readonly lookup address does not match the serialized transaction");
+      }
+    }
+  }
+  if (writableOffset !== (transaction.resolvedWritableAddresses || []).length ||
+      readonlyOffset !== (transaction.resolvedReadonlyAddresses || []).length) {
+    throw new Error("Jupiter Build and serialized transaction resolved lookup address counts differ");
+  }
+
+  return Object.freeze({
+    verified: true,
+    instructionCount: buildInstructions.length,
+    accountCount: expectedKeys.size,
+    lookupTableCount: lookups.length,
+    verification: "build-to-unsigned-transaction-structural-parity",
+    semanticInstructionVerification: false,
+    cpiVerification: false
+  });
+}
+
+
 const JUPITER_V6_ROUTE_DISCRIMINATORS = Object.freeze({
   route: "e517cb977ae3ad2a",
   sharedAccountsRoute: "c1209b3341d69c81"
