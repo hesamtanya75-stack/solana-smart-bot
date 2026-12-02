@@ -4560,6 +4560,26 @@ export async function verifyFinalizedJupiterSettlement({
     observedTokenTransferRows,
     cpiTrace.token2022TransferFeeObservations
   );
+  const observedToken2022TransferFees = Object.freeze(
+    cpiTrace.token2022TransferFeeObservations.map(row => {
+      const balanceFlowObservation = row.balanceFlowObservation;
+      const touchesReusedTokenAccount = Array.isArray(row.tokenAccountBalanceEvidence) &&
+        row.tokenAccountBalanceEvidence.some(account =>
+          isCanonicalPublicKey(account?.pubkey) &&
+          (tokenTransferAccountUseCounts[account.pubkey] ?? 0) > 1
+        );
+      const scopedBalanceFlowObservation = touchesReusedTokenAccount
+        ? Object.freeze({
+            ...balanceFlowObservation,
+            scope: "rpc-pre-post-token-balance-delta-observation-only-ambiguous-shared-account",
+            matchesDeclaredTransferAndFee: false,
+            verified: false,
+            ambiguity: "token-account-is-used-by-multiple-observed-transfer-instructions"
+          })
+        : balanceFlowObservation;
+      return Object.freeze({ ...row, balanceFlowObservation: scopedBalanceFlowObservation });
+    })
+  );
   const observedTokenTransfers = Object.freeze(observedTokenTransferRows.map(row => {
     const balanceFlowObservation = compareObservedTokenTransferBalanceFlow(row.decoded);
     const touchesReusedTokenAccount = row.decoded.tokenAccountBalanceEvidence.some(account =>
@@ -4633,6 +4653,7 @@ export async function verifyFinalizedJupiterSettlement({
     observedTokenCloses: cpiTrace.tokenCloseObservations,
     observedComputeBudget: cpiTrace.computeBudgetObservations,
     observedTokenTransfers,
+    observedToken2022TransferFees,
     // Transaction metadata contains account keys and balance deltas, not the
     // historical program-owner/data/authority state required to classify every
     // native movement at this transaction slot. Never substitute latest-state RPC.
@@ -4655,6 +4676,7 @@ export async function verifyFinalizedJupiterSettlement({
     outputAmount,
     tokenBalanceEvidenceScope: "rpc-ui-token-amount-owner-scoped-base-units-only",
     token2022WithheldTransferFeesVerified: false,
+    observedToken2022TransferFees,
     owner: expectedOwner,
     messageSignerEvidence,
     // Message signer metadata does not prove CPI token-authority authorization.
