@@ -84,3 +84,30 @@ finalized account balance delta. This correction does not set
 `rentLifecycleVerified` in production or change any live-trading gate.
 
 Reference: https://solana.com/developers/docs/tokens/basics/close-account
+
+
+## Exact-head follow-up — 2026-12-02
+
+Reviewed against PR #109 head `55427cdec342a9da3faf61f29833a6b63f440efc`.
+
+- Exact-head GitHub Actions: Node tests PASS; JavaScript syntax PASS; Worker validation/build PASS; Devnet read-only PASS. Funded Devnet lifecycle is SKIPPED and is not a passing test. The separate Deno Deploy billing failure is not one of these checks.
+- The pure reconciler remains unit-tested but is not connected to finalized settlement. The provider still publishes `principalEvidence: null`, `classifiedMovements: null`, and `coverage: null`; no all-in cost is verified.
+- The Alchemy holder pages reconcile arithmetically to supply but have no common finalized context slot. `holderCensusSnapshotVerified` and holder-concentration safety remain false.
+- The CPI registry remains empty. ProgramData hashes and Jupiter build-envelope fields are observations, not independent program approval or semantic route verification.
+
+### Holder-census investigation boundary
+
+A single `getProgramAccounts` response with `withContext: true`, a mint memcmp filter, and a bounded `dataSlice` is a candidate way to avoid mixing independently paginated holder pages. It is not yet an accepted implementation:
+
+- The response is unpaginated and can exceed provider or Worker response-size limits.
+- The mint account and token supply still need independently validated state at the same exact context slot; `minContextSlot` alone is only a lower bound, not an exact-slot pin.
+- Every token-account layout, token program owner, duplicate account, and aggregate amount must be validated. Token-2022 extensions require explicit support rather than assumptions.
+- Any missing, oversized, malformed, unsupported, or slot-mismatched result must keep the snapshot gate closed. Do not fall back to treating DAS pages as a coherent snapshot.
+
+### Next engineering sequence
+
+1. Prototype the one-response census adapter behind a pure parser and deterministic fixtures. Keep it disabled as a trust source until exact-slot mint/supply validation and response-size handling are proven.
+2. Build Native Cost evidence adapters one instruction family at a time. Each adapter must bind exact account indexes, roles, and finalized balance deltas; unknown instruction families remain blockers.
+3. Keep CPI registry approval separate from schema validation. Require independently reviewed deployed binary identity, version-specific instruction semantics, pool/account ownership, and runtime value-flow proof before any registry entry can authorize a route.
+
+No source trust gate is promoted by this documentation update. No Worker live route, signing, submission, Mainnet trading, deployment, Cloudflare resource, secret, or live-state change is authorized.
