@@ -266,3 +266,36 @@ The passing tests validate only the exact source snapshot above. This documentat
   fields are positional/correlation evidence only; they do not authenticate
   historical account ownership or establish WSOL principal attribution.
 
+
+
+## CPI route value-flow and exact-head CI follow-up — 2026-12-02
+
+- Reviewed the finalized SPL `Transfer` / `TransferChecked` observation path.
+  Source and destination are taken from the instruction's documented account
+  positions, then bound to exact transaction account indexes and the RPC
+  pre/post token-balance rows. The comparison requires distinct source and
+  destination accounts, one unambiguous pre/post row per account, stable mint,
+  token program, decimals, and owner across snapshots, and exact opposite
+  signed deltas matching the decoded transfer amount.
+- If either token account is reused by another observed transfer in the same
+  transaction, the per-instruction attribution is explicitly marked ambiguous
+  and `matchesInstructionAmount` is forced false. These comparisons remain
+  observations, not proof of authority, DEX identity, CPI authorization, or
+  complete route value flow. `routeValueFlowVerified`,
+  `semanticInstructionVerification`, and `cpiVerification` remain false.
+- The exact-head CI failure on `49e0df97a653cd288273ac0a2df6593b2a420f5c`
+  exposed two independent regressions: the WSOL candidate omitted its already
+  resolved transaction account index/key-binding and finalized-balance-row
+  fields; the authenticated historical SPL observation rejection envelope
+  omitted explicit false authentication/continuity/structure flags when the
+  capture signer was unpinned.
+- Fixed the WSOL observation output and strengthened its regression to assert
+  index `1`, exact key binding, finalized native balance row presence, and
+  the exact `2000000` lamport delta. The WSOL adapter remains observational.
+- Fixed the authenticated historical observation rejection envelope to retain
+  explicit false attestation, rooted-continuity, and structural flags; added
+  regression assertions. This does not authenticate an unpinned signer.
+- Changes are committed on this PR branch. Exact-head CI must be checked again
+  against the resulting head before any tests or evidence are marked passed.
+- No CPI program was approved; no production evidence provider, settlement
+  gate, signing path, submission path, or live-trading capability was enabled.
