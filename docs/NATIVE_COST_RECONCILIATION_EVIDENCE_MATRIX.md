@@ -252,3 +252,9 @@ The passing tests validate only the exact source snapshot above. This documentat
   separately supplied expected values. Instruction observation counts are
   scoped to the account's classic SPL Token program so Token-2022 rows are not
   misattributed to a classic SPL WSOL account.
+
+- Each historical WSOL account observation must also resolve to an exact key in
+  the transaction's complete account-key inventory. The adapter publishes that
+  resolved account index and whether the corresponding finalized native
+  balance row is present; an account outside the transaction key set is
+  rejected rather than treated as an inferred WSOL participant.
