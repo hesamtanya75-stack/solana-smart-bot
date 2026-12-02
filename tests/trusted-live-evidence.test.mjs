@@ -5474,7 +5474,7 @@ test("Jupiter /build enforces route split totals, aggregate amounts, and top-lev
 
 test("Jupiter V2 /build accepts split multi-hop route plans and reconciles intermediate token flow", () => {
   const step = validBuildResponse().routePlan[0];
-  const intermediateMint = "So11111111111111111111111111111111111111112";
+  const intermediateMint = publicKey(777);
   const routePlan = [
     { ...step, percent: 11, bps: 1100, swapInfo: {
       ...step.swapInfo, inAmount: "110000000", outAmount: "871037494"
