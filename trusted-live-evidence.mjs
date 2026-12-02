@@ -400,6 +400,7 @@ export function validateJupiterBuildResponse(build, expected = {}) {
  */
 export function compareJupiterBuildInstructionsToTransaction(buildResponse, transaction, expected = {}) {
   const build = validateJupiterBuildResponse(buildResponse, expected);
+  const expectedBlockhash = encodeBase58(Uint8Array.from(build.blockhashWithMetadata.blockhash));
   if (!transaction || typeof transaction !== "object" ||
       !Array.isArray(transaction.staticAccountKeys) ||
       !Array.isArray(transaction.resolvedAccountKeys) ||
@@ -417,6 +418,7 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
       transaction.resolvedAccountKeys.some(key => !isCanonicalPublicKey(key)) ||
       new Set(transaction.resolvedAccountKeys).size !== transaction.resolvedAccountKeys.length ||
       transaction.staticAccountKeys.some(key => !isCanonicalPublicKey(key)) ||
+      transaction.recentBlockhash !== expectedBlockhash ||
       transaction.resolvedAccountMetas[0]?.isSigner !== true ||
       transaction.resolvedAccountMetas[0]?.isWritable !== true) {
     throw new Error("Jupiter transaction evidence is incomplete or has an unsupported signer layout");
@@ -826,7 +828,8 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
   if ((configMask & 0x0c) !== 0x0c) {
     throw new Error("V1 transaction must explicitly set compute and loaded-data limits");
   }
-  cursor += 32; // recent blockhash
+  const recentBlockhash = encodeBase58(bytes.slice(cursor, cursor + 32));
+  cursor += 32;
   const instructionCount = bytes[cursor++];
   const addressCount = bytes[cursor++];
   if (instructionCount < 1 || instructionCount > 64 ||
@@ -951,6 +954,7 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
     readonlyUnsigned,
     staticAccountCount: addressCount,
     staticAccountKeys: Object.freeze(staticAccountKeys),
+    recentBlockhash,
     instructionCount,
     compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount: 0,
@@ -1041,7 +1045,8 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
     staticAccountKeys.push(encodeBase58(keyBytes));
   }
   cursor += keyCount * 32;
-  cursor += 32; // recent blockhash
+  const recentBlockhash = encodeBase58(bytes.slice(cursor, cursor + 32));
+  cursor += 32;
   const instructionHeader = readShortVector(bytes, cursor);
   const instructionCount = instructionHeader.value;
   cursor = instructionHeader.offset;
@@ -1125,6 +1130,7 @@ export function validateUnsignedJupiterTransaction(encoded, expectedSigner) {
     readonlyUnsigned,
     staticAccountCount: keyCount,
     staticAccountKeys: Object.freeze(staticAccountKeys),
+    recentBlockhash,
     instructionCount,
     compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount,
