@@ -6290,7 +6290,11 @@ test("Jupiter Build instructions must exactly match unsigned transaction structu
   });
   const transaction = {
     requiredSignatures: 1,
-    staticAccountKeys: [BOT_WALLET],
+    staticAccountKeys: [
+      BOT_WALLET,
+      "11111111111111111111111111111111",
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    ],
     resolvedAccountKeys: [
       BOT_WALLET,
       "11111111111111111111111111111111",
