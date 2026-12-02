@@ -241,3 +241,8 @@ The passing tests validate only the exact source snapshot above. This documentat
 - All `wrappedSolLifecycleVerified` flags remain false. The adapter is not
   connected to the settlement provider or native-cost reconciler, and does not
   alter live-trading gates or production evidence.
+
+- The adapter also requires the historical observation's transaction signature
+  and slot to equal separately supplied expected values; it rejects missing or
+  mismatched transaction context. Instruction counts are program-scoped so a
+  Token-2022 instruction cannot be counted as a classic SPL Token WSOL event.
