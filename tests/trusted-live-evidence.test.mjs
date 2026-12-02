@@ -5428,6 +5428,15 @@ test("Jupiter V2 /build requires consistent percent and bps route-plan fields", 
     );
   }
 });
+test("Jupiter Swap API V2 bps-only route plans are accepted and normalized", () => {
+  const routePlan = validBuildResponse().routePlan.map(({ percent, ...step }) => step);
+  const parsed = validateJupiterBuildResponse(validBuildResponse({ routePlan }));
+  assert.equal(parsed.routePlan[0].bps, 10000);
+  assert.equal(parsed.routePlan[0].percent, 100);
+  assert.equal(parsed.routeVerification, "build-envelope-only");
+  assert.equal(parsed.semanticInstructionVerification, false);
+});
+
 test("Jupiter /build enforces route split totals, aggregate amounts, and top-level token mints", () => {
   const step = validBuildResponse().routePlan[0];
   const split = [
