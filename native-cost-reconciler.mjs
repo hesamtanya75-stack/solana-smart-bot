@@ -253,7 +253,7 @@ export function reconcileNativeCosts(input) {
     throw new Error("Wrapped-SOL principal evidence is missing or malformed");
   }
   const principalDescriptors = Object.getOwnPropertyDescriptors(principalEvidence);
-  const principalKeys = Reflect.ownKeys(principalEvidence);
+  const principalKeys = Reflect.ownKeys(principalDescriptors);
   if (principalKeys.length !== principalFields.length ||
       principalKeys.some(key => typeof key !== "string" || !principalFields.includes(key)) ||
       principalFields.some(key => !Object.hasOwn(principalDescriptors, key) ||
