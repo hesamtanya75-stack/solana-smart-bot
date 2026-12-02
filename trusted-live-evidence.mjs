@@ -405,11 +405,18 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
       !Array.isArray(transaction.resolvedAccountKeys) ||
       !Array.isArray(transaction.resolvedAccountMetas) ||
       !Array.isArray(transaction.compiledInstructions) ||
+      !Array.isArray(transaction.addressLookups) ||
+      !Array.isArray(transaction.resolvedWritableAddresses) ||
+      !Array.isArray(transaction.resolvedReadonlyAddresses) ||
       transaction.requiredSignatures !== 1 ||
       transaction.staticAccountKeys.length < 1 ||
       transaction.resolvedAccountKeys.length !== transaction.resolvedAccountMetas.length ||
       transaction.resolvedAccountKeys.length > 256 ||
-      transaction.staticAccountKeys[0] !== transaction.resolvedAccountKeys[0] ||
+      transaction.staticAccountKeys.length > transaction.resolvedAccountKeys.length ||
+      transaction.staticAccountKeys.some((key, index) => key !== transaction.resolvedAccountKeys[index]) ||
+      transaction.resolvedAccountKeys.some(key => !isCanonicalPublicKey(key)) ||
+      new Set(transaction.resolvedAccountKeys).size !== transaction.resolvedAccountKeys.length ||
+      transaction.staticAccountKeys.some(key => !isCanonicalPublicKey(key)) ||
       transaction.resolvedAccountMetas[0]?.isSigner !== true ||
       transaction.resolvedAccountMetas[0]?.isWritable !== true) {
     throw new Error("Jupiter transaction evidence is incomplete or has an unsupported signer layout");
@@ -451,8 +458,11 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
   }
   for (let i = 0; i < transaction.resolvedAccountMetas.length; i++) {
     const meta = transaction.resolvedAccountMetas[i];
+    if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
+      throw new Error("Jupiter transaction account metadata is malformed");
+    }
     const expectedMeta = expectedPrivileges.get(meta.pubkey);
-    if (!meta || !expectedMeta ||
+    if (!expectedMeta ||
         meta.index !== i ||
         meta.pubkey !== transaction.resolvedAccountKeys[i] ||
         meta.isSigner !== expectedMeta.isSigner ||
@@ -470,6 +480,7 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
     if (!actualInstruction ||
         actualInstruction.instructionIndex !== i ||
         actualInstruction.programId !== expectedInstruction.programId ||
+        actualInstruction.programIdIndex !== transaction.resolvedAccountKeys.indexOf(expectedInstruction.programId) ||
         actualInstruction.dataBase64 !== expectedInstruction.data ||
         !Array.isArray(actualInstruction.accounts) ||
         actualInstruction.accounts.length !== expectedInstruction.accounts.length) {
@@ -479,6 +490,7 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
       const expectedAccount = expectedInstruction.accounts[j];
       const actualAccount = actualInstruction.accounts[j];
       if (!actualAccount || actualAccount.pubkey !== expectedAccount.pubkey ||
+          actualAccount.index !== transaction.resolvedAccountKeys.indexOf(expectedAccount.pubkey) ||
           actualAccount.isSigner !== expectedPrivileges.get(expectedAccount.pubkey).isSigner ||
           actualAccount.isWritable !== expectedPrivileges.get(expectedAccount.pubkey).isWritable) {
         throw new Error("Jupiter Build and serialized transaction account order or privileges differ at instruction " +
@@ -499,6 +511,16 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
   let writableOffset = 0;
   let readonlyOffset = 0;
   for (const lookup of lookups) {
+    if (!lookup || typeof lookup !== "object" ||
+        !isCanonicalPublicKey(lookup.accountKey) ||
+        !Array.isArray(lookup.writableIndexes) ||
+        !Array.isArray(lookup.readonlyIndexes) ||
+        [...lookup.writableIndexes, ...lookup.readonlyIndexes].some(index =>
+          !Number.isInteger(index) || index < 0 || index > 255) ||
+        new Set([...lookup.writableIndexes, ...lookup.readonlyIndexes]).size !==
+          lookup.writableIndexes.length + lookup.readonlyIndexes.length) {
+      throw new Error("Serialized transaction lookup-table descriptor is malformed");
+    }
     const addresses = lookupTables[lookup.accountKey];
     if (!Array.isArray(addresses)) {
       throw new Error("Serialized transaction references a lookup table absent from Jupiter Build");
