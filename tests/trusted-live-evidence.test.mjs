@@ -6372,6 +6372,19 @@ test("Jupiter Build instructions must exactly match unsigned transaction structu
     addressLookupCount: 1
   }), /lookup-table descriptor is malformed/);
 
+  const lookupTable = "SysvarRent111111111111111111111111111111111";
+  const substitutedLookupAddress = "SysvarC1ock11111111111111111111111111111111";
+  const lookupBuild = {
+    ...build,
+    addressesByLookupTableAddress: { [lookupTable]: [substitutedLookupAddress] }
+  };
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(lookupBuild, {
+    ...transaction,
+    addressLookups: [{ accountKey: lookupTable, writableIndexes: [0], readonlyIndexes: [] }],
+    addressLookupCount: 1,
+    resolvedWritableAddresses: [substitutedLookupAddress]
+  }), /lookup addresses do not match the transaction account-key layout/);
+
   assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
     ...transaction,
     resolvedAccountKeys: [...transaction.resolvedAccountKeys, "SysvarRent111111111111111111111111111111111"],
