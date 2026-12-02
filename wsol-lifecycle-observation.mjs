@@ -95,6 +95,10 @@ export function buildWsolLifecycleObservation(input) {
     ];
     if (!value || typeof value !== "object" || Array.isArray(value) ||
         arrays.some(key => !Array.isArray(value[key])) ||
+        !canonicalBase58Bytes(value.transactionSignature, 64) ||
+        value.expectedTransactionSignature !== value.transactionSignature ||
+        !Number.isSafeInteger(value.transactionSlot) || value.transactionSlot < 1 ||
+        value.expectedTransactionSlot !== value.transactionSlot ||
         !Number.isSafeInteger(value.transactionAccountCount) ||
         value.transactionAccountCount < 1 || value.transactionAccountCount > 256 ||
         value.resolvedAccountKeys.length !== value.transactionAccountCount ||
@@ -213,8 +217,10 @@ export function buildWsolLifecycleObservation(input) {
         (lamportsDelta - amountDelta).toString();
       const syncCount = syncByAccount.get(`${account.preState.ownerProgramId}:${pubkey}`) ?? 0;
       const closeRows = value.tokenCloseObservations.filter(row =>
+        row.tokenProgramId === account.preState.ownerProgramId &&
         row.closedTokenAccountPubkey === pubkey);
       const tokenTransfers = value.tokenTransferObservations.filter(row =>
+        row.programId === account.preState.ownerProgramId &&
         row.accountPubkeys.includes(pubkey));
       const nativeTransfers = value.nativeTransferObservations.filter(row =>
         row.sourcePubkey === pubkey || row.destinationPubkey === pubkey);
@@ -252,6 +258,8 @@ export function buildWsolLifecycleObservation(input) {
       status: "wsol-native-mint-and-balance-observations-correlated",
       verified: false,
       wrappedSolLifecycleVerified: false,
+      transactionSignature: value.transactionSignature,
+      transactionSlot: value.transactionSlot,
       transactionAccountCount: value.transactionAccountCount,
       wsolAccountCandidateCount: wsolCandidates.length,
       wsolAccountCandidates: Object.freeze(wsolCandidates),
