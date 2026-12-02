@@ -382,9 +382,9 @@ export function reconcileNativeCosts(input) {
     }
   }
 
-  const coverageIsPlainObject = coverage !== null && typeof coverage === "object" &&
-    !Array.isArray(coverage) &&
-    (Object.getPrototypeOf(coverage) === Object.prototype || Object.getPrototypeOf(coverage) === null);
+  const coveragePrototype = coverage !== null && typeof coverage === "object" &&
+    !Array.isArray(coverage) ? Object.getPrototypeOf(coverage) : undefined;
+  const coverageIsPlainObject = coveragePrototype === Object.prototype || coveragePrototype === null;
   const coverageDescriptors = coverageIsPlainObject
     ? Object.getOwnPropertyDescriptors(coverage) : null;
   const missingCoverage = COVERAGE_REQUIREMENTS.filter(key => {
