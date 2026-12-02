@@ -188,11 +188,47 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       })
     });
   });
-  if (validated.reduce((sum, step) => sum + step.bps, 0) !== 10000 ||
-      Math.abs(validated.reduce((sum, step) => sum + step.percent, 0) - 100) > 0.000001 ||
-      validated.some(step =>
-        step.swapInfo.inputMint !== inputMint || step.swapInfo.outputMint !== outputMint)) {
-    throw new Error("Jupiter build routePlan totals or token mints are inconsistent");
+  // A routePlan is a list of swap legs, not necessarily parallel
+  // input-to-output swaps: multi-hop paths repeat 100% allocations at each
+  // intermediate mint. Validate allocations per input mint and reconcile
+  // token flow across the route graph instead of summing every leg globally.
+  const allocationByInputMint = new Map();
+  const inputAmountsByMint = new Map();
+  const outputAmountsByMint = new Map();
+  for (const step of validated) {
+    const { inputMint: stepInputMint, outputMint: stepOutputMint,
+      inAmount, outAmount } = step.swapInfo;
+    const allocation = allocationByInputMint.get(stepInputMint) ?? { bps: 0, percent: 0 };
+    allocation.bps += step.bps;
+    allocation.percent += step.percent;
+    allocationByInputMint.set(stepInputMint, allocation);
+    inputAmountsByMint.set(stepInputMint,
+      (inputAmountsByMint.get(stepInputMint) ?? 0n) + BigInt(inAmount));
+    outputAmountsByMint.set(stepOutputMint,
+      (outputAmountsByMint.get(stepOutputMint) ?? 0n) + BigInt(outAmount));
+  }
+  if ([...allocationByInputMint.values()].some(allocation =>
+      allocation.bps !== 10000 || Math.abs(allocation.percent - 100) > 0.000001)) {
+    throw new Error("Jupiter build routePlan allocations are inconsistent");
+  }
+  const routeMints = new Set([...inputAmountsByMint.keys(), ...outputAmountsByMint.keys()]);
+  for (const mint of routeMints) {
+    const inputTotal = inputAmountsByMint.get(mint) ?? 0n;
+    const outputTotal = outputAmountsByMint.get(mint) ?? 0n;
+    const expected = mint === inputMint ? BigInt(validated.length > 0
+      ? validated.reduce((sum, step) => sum + BigInt(step.swapInfo.inAmount), 0n)
+      : 0n) : null;
+    if (mint === inputMint) {
+      if (inputTotal !== expected || outputTotal !== 0n) {
+        throw new Error("Jupiter build routePlan input token flow is inconsistent");
+      }
+    } else if (mint === outputMint) {
+      if (outputTotal <= 0n) {
+        throw new Error("Jupiter build routePlan output token flow is inconsistent");
+      }
+    } else if (inputTotal !== outputTotal) {
+      throw new Error("Jupiter build routePlan intermediate token flow is inconsistent");
+    }
   }
   return Object.freeze(validated);
 }
@@ -268,12 +304,12 @@ export function validateJupiterBuildResponse(build, expected = {}) {
     throw new Error("Jupiter build transaction version does not match the requested version");
   }
   const routePlan = validateBuildRoutePlan(build.routePlan, build.inputMint, build.outputMint);
-  const routeInputTotal = routePlan.reduce(
-    (sum, step) => sum + BigInt(step.swapInfo.inAmount), 0n
-  );
-  const routeOutputTotal = routePlan.reduce(
-    (sum, step) => sum + BigInt(step.swapInfo.outAmount), 0n
-  );
+  const routeInputTotal = routePlan
+    .filter(step => step.swapInfo.inputMint === build.inputMint)
+    .reduce((sum, step) => sum + BigInt(step.swapInfo.inAmount), 0n);
+  const routeOutputTotal = routePlan
+    .filter(step => step.swapInfo.outputMint === build.outputMint)
+    .reduce((sum, step) => sum + BigInt(step.swapInfo.outAmount), 0n);
   if (routeInputTotal !== BigInt(build.inAmount) ||
       routeOutputTotal !== BigInt(build.outAmount)) {
     throw new Error("Jupiter build routePlan amounts do not reconcile to the aggregate quote amounts");
