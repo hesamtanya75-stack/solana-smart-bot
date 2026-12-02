@@ -6290,6 +6290,7 @@ test("Jupiter Build instructions must exactly match unsigned transaction structu
   });
   const transaction = {
     requiredSignatures: 1,
+    recentBlockhash: encodeBase58(new Uint8Array(32).fill(1)),
     staticAccountKeys: [
       BOT_WALLET,
       "11111111111111111111111111111111",
@@ -6324,6 +6325,11 @@ test("Jupiter Build instructions must exactly match unsigned transaction structu
   assert.equal(result.verified, true);
   assert.equal(result.semanticInstructionVerification, false);
   assert.equal(result.cpiVerification, false);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    recentBlockhash: encodeBase58(new Uint8Array(32).fill(2))
+  }), /blockhash does not match/);
 
   assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
     ...transaction,
