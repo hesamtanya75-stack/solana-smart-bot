@@ -24,7 +24,7 @@ function isCanonicalPublicKey(value) {
   for (let i = 0; i < value.length && value[i] === "1"; i++) byteLength++;
   return byteLength === 32;
 }
-import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction } from "./trusted-live-evidence.mjs";
+import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse, compareJupiterBuildInstructionsToTransaction, decodeJupiterV6ExactInInstruction } from "./trusted-live-evidence.mjs";
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 
 async function fetchJupiterJson(fetchImpl, url, options) {
@@ -332,6 +332,46 @@ async function getJupiterBuild({
 }
 
 /**
+ * Binds a pinned Jupiter V2 /build response to an independently serialized
+ * unsigned v1 message. This is structural parity only; it does not authorize
+ * CPI semantics, signing, or submission.
+ */
+async function validateJupiterBuildUnsignedTransaction({
+  build, transaction, fetchImpl = fetch
+} = {}) {
+  if (!build || typeof build !== "object" || Array.isArray(build) ||
+      build.router !== "metis" ||
+      build.transactionVersion !== 1 ||
+      build.taker !== EXPECTED_BOT_WALLET ||
+      build.decodedInstruction?.transferAuthority !== EXPECTED_BOT_WALLET) {
+    throw new Error("Jupiter build is not the pinned unsigned v1 build for the bot wallet");
+  }
+
+  const transactionEvidence = await validateAndResolveUnsignedJupiterTransaction(
+    transaction, EXPECTED_BOT_WALLET, fetchImpl
+  );
+  if (transactionEvidence.messageVersion !== 1) {
+    throw new Error("Jupiter build requires a version 1 unsigned transaction");
+  }
+  const buildParity = compareJupiterBuildInstructionsToTransaction(build, transactionEvidence, {
+    inputMint: build.inputMint,
+    outputMint: build.outputMint,
+    amount: build.inAmount,
+    slippageBps: build.slippageBps,
+    transactionVersion: 1
+  });
+
+  return Object.freeze({
+    transactionEvidence,
+    buildParity,
+    semanticInstructionVerification: false,
+    cpiVerification: false,
+    signingAllowed: false,
+    submissionAllowed: false
+  });
+}
+
+/**
  * Retrieves an unsigned Jupiter V2 order only. It does not decode or approve
  * transaction instructions, sign, or submit a transaction.
  */
@@ -426,5 +466,6 @@ async function executeLiveOrder() {
 
 export {
   SOL_MINT, EXPECTED_BOT_WALLET, readLivePolicy,
-  evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder, executeLiveOrder
+  evaluateLiveTradeEligibility, getJupiterBuild, validateJupiterBuildUnsignedTransaction,
+  getJupiterOrder, executeLiveOrder
 };
