@@ -182,7 +182,8 @@ function reservationSettlementBinding(item) {
     item.quoteFetchedAt, item.solUsd, item.tokenRiskProvider,
     item.tokenRiskMint, item.tokenRiskFetchedAt,
     Object.keys(item.tokenRiskChecks).sort().map(key => [key, item.tokenRiskChecks[key]]),
-    ...costFields.map(field => item.allInCosts[field])
+    ...costFields.map(field => item.allInCosts[field]),
+    item.allInCosts.priorityFeeSource ?? "compute-unit-price"
   ]);
 }
 
@@ -235,19 +236,23 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
     if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error("Trusted all-in transaction cost evidence must contain only enumerable own data fields");
     }
-    if (descriptor.value !== "v1-message-config") {
+    if (descriptor.value !== "v1-message-config" && descriptor.value !== "compute-unit-price") {
       throw new Error("Trusted all-in transaction cost evidence has an invalid priority fee source");
     }
-    // This coordinator schema only accepts the legacy CU-price calculation.
-    // V1 message-config evidence needs its own independently verified schema.
-    throw new Error("Priority fee does not match the verified compute budget");
+  }
+  const feeSource = Object.hasOwn(descriptors, "priorityFeeSource")
+    ? descriptors.priorityFeeSource.value : "compute-unit-price";
+  if (feeSource !== "compute-unit-price" && feeSource !== "v1-message-config") {
+    throw new Error("Trusted all-in transaction cost evidence has an invalid priority fee source");
   }
   const priceText = snapshot.computeUnitPriceMicroLamports;
-  if (typeof priceText !== "string" ||
-      !/^(?:0|[1-9]\d{0,19})$/.test(priceText) ||
-      BigInt(priceText) > 18446744073709551615n ||
-      !Number.isSafeInteger(snapshot.computeUnitLimit) || snapshot.computeUnitLimit < 1 ||
-      snapshot.computeUnitLimit > 1_400_000) {
+  if (!Number.isSafeInteger(snapshot.computeUnitLimit) || snapshot.computeUnitLimit < 1 ||
+      snapshot.computeUnitLimit > 1_400_000 ||
+      (feeSource === "compute-unit-price" &&
+        (typeof priceText !== "string" ||
+         !/^(?:0|[1-9]\d{0,19})$/.test(priceText) ||
+         BigInt(priceText) > 18446744073709551615n)) ||
+      (feeSource === "v1-message-config" && priceText !== null)) {
     throw new Error("Trusted compute budget evidence is invalid");
   }
   for (const field of ["maxPriorityFeeLamports", "baseFeeLamports", "tipLamports", "rentLamports", "otherOutflowLamports"]) {
@@ -255,10 +260,12 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
       throw new Error("Trusted all-in transaction cost evidence is invalid");
     }
   }
-  const calculatedPriority = (BigInt(priceText) * BigInt(snapshot.computeUnitLimit) + 999_999n) / 1_000_000n;
-  if (calculatedPriority > BigInt(Number.MAX_SAFE_INTEGER) ||
-      Number(calculatedPriority) !== snapshot.maxPriorityFeeLamports) {
-    throw new Error("Priority fee does not match the verified compute budget");
+  if (feeSource === "compute-unit-price") {
+    const calculatedPriority = (BigInt(priceText) * BigInt(snapshot.computeUnitLimit) + 999_999n) / 1_000_000n;
+    if (calculatedPriority > BigInt(Number.MAX_SAFE_INTEGER) ||
+        Number(calculatedPriority) !== snapshot.maxPriorityFeeLamports) {
+      throw new Error("Priority fee does not match the verified compute budget");
+    }
   }
   if (snapshot.maxPriorityFeeLamports > configuredPriorityFeeCap) {
     throw new Error("Priority fee exceeds the reviewed maximum");
@@ -270,6 +277,7 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
     throw new Error("All-in transaction cost exceeds safe accounting limits");
   }
   return Object.freeze({
+    priorityFeeSource: feeSource,
     computeUnitPriceMicroLamports: priceText,
     computeUnitLimit: snapshot.computeUnitLimit,
     maxPriorityFeeLamports: snapshot.maxPriorityFeeLamports,
@@ -646,7 +654,9 @@ export class LiveTradeCoordinator {
         proof.allInCostsVerified !== true ||
         !expectedCosts || !isPlainDataRecord(settledCosts) ||
         costFields.some(field => !Object.prototype.hasOwnProperty.call(settledCosts, field) ||
-          settledCosts[field] !== expectedCosts[field])) {
+          settledCosts[field] !== expectedCosts[field]) ||
+        (settledCosts.priorityFeeSource ?? "compute-unit-price") !==
+          (expectedCosts.priorityFeeSource ?? "compute-unit-price")) {
       throw new Error("Finalized settlement lacks matching independently verified all-in cost evidence");
     }
     return this.withState(state => {
