@@ -156,6 +156,7 @@ export function validateFinalizedHolderCensusSnapshot({
     tokenAccountCount: rows.length,
     positiveBalanceOwnerCount: ownerBalances.size,
     totalSupplyRaw: supply.toString(),
+    decimals: mintDecimals,
     totalAccountBalanceRaw: total.toString(),
     topTenOwnerConcentrationPct: Number(concentrationScaled) / 10_000
   });
