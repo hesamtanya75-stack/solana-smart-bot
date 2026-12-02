@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
+  readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild,
+  validateJupiterBuildUnsignedTransaction, getJupiterOrder,
   executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
 
@@ -104,7 +105,76 @@ const goodEligibility = {
   }
 };
 
-test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {
+function validUnsignedV1TransactionForBuild() {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const decode = value => {
+    let n = 0n;
+    for (const ch of value) n = n * 58n + BigInt(alphabet.indexOf(ch));
+    const out = [];
+    while (n > 0n) { out.unshift(Number(n & 255n)); n >>= 8n; }
+    for (let i = 0; i < value.length && value[i] === "1"; i++) out.unshift(0);
+    return out;
+  };
+  const signer = decode(EXPECTED_BOT_WALLET);
+  const message = Buffer.from([
+    0x81, 1, 0, 1, 0x0c, 0, 0, 0,
+    ...new Array(32).fill(0),
+    1, 2, ...signer, ...new Array(32).fill(0),
+    0x20, 0x4e, 0, 0, 0, 0, 0x40, 0,
+    1, 1, 1, 0, 0,
+    ...new Array(64).fill(0)
+  ]);
+  return message.toString("base64");
+}
+
+test("Jupiter Build is bound to the exact unsigned v1 transaction before runtime evidence is returned", async () => {
+  const build = {
+    inputMint: SOL_MINT,
+    outputMint: OUTPUT_MINT,
+    inAmount: "1000000",
+    outAmount: "12345",
+    otherAmountThreshold: "12000",
+    swapMode: "ExactIn",
+    slippageBps: 50,
+    routePlan: validRoutePlan(),
+    transactionVersion: 1,
+    computeUnitPrice: "0",
+    computeBudgetInstructions: [],
+    setupInstructions: [],
+    swapInstruction: {
+      programId: "11111111111111111111111111111111",
+      accounts: [{ pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: true }],
+      data: "AA=="
+    },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    tipInstruction: null,
+    addressesByLookupTableAddress: {},
+    blockhashWithMetadata: { blockhash: new Array(32).fill(0), lastValidBlockHeight: 1 },
+    router: "metis",
+    taker: EXPECTED_BOT_WALLET,
+    decodedInstruction: { transferAuthority: EXPECTED_BOT_WALLET }
+  };
+
+  const result = await validateJupiterBuildUnsignedTransaction({
+    build,
+    transaction: validUnsignedV1TransactionForBuild()
+  });
+  assert.equal(result.transactionEvidence.messageVersion, 1);
+  assert.equal(result.buildParity.verified, true);
+  assert.equal(result.buildParity.verification, "build-to-unsigned-transaction-structural-parity");
+  assert.equal(result.semanticInstructionVerification, false);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+
+  await assert.rejects(() => validateJupiterBuildUnsignedTransaction({
+    build: { ...build, taker: "11111111111111111111111111111111" },
+    transaction: validUnsignedV1TransactionForBuild()
+  }), /pinned unsigned v1 build/);
+});
+
+test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {
   assert.equal(readLivePolicy({ LIVE_TRADING_ENABLED: "TRUE" }).enabled, false);
   assert.equal(readLivePolicy({ ...goodEnv, LIVE_TRADING_KILL_SWITCH: "true" }).enabled, false);
   assert.equal(readLivePolicy({}).enabled, false);
