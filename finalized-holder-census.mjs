@@ -159,8 +159,7 @@ export function validateFinalizedHolderCensusSnapshot({
   if (!mintAccount || typeof mintAccount !== "object" || Array.isArray(mintAccount) ||
       mintAccount.owner !== TOKEN_PROGRAM_ID || mintAccount.executable !== false ||
       !Number.isSafeInteger(mintAccount.lamports) || mintAccount.lamports < 0 ||
-      (mintAccount.space !== undefined && mintAccount.space !== 82) ||
-      false) {
+      (mintAccount.space !== undefined && mintAccount.space !== 82)) {
     throw new Error("Mint account envelope is malformed or not owned by the legacy Token program");
   }
   const mintData = snapshotDenseArray(mintAccount.data, "Mint account data tuple", 2);
@@ -224,8 +223,7 @@ export function validateFinalizedHolderCensusSnapshot({
     if (!account || typeof account !== "object" || Array.isArray(account) ||
         account.owner !== TOKEN_PROGRAM_ID || account.executable !== false ||
         !Number.isSafeInteger(account.lamports) || account.lamports < 0 ||
-        (account.space !== undefined && account.space !== 165) ||
-        false) {
+        (account.space !== undefined && account.space !== 165)) {
       throw new Error("Holder census contains an unsupported token-account envelope");
     }
     const accountData = snapshotDenseArray(account.data, "Token account data tuple", 2);
