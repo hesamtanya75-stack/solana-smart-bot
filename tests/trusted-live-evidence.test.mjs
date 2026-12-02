@@ -4117,6 +4117,22 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     "unclassified-jupiter-descendant-program-identity"
   ));
   assert.equal(unclassifiedProgramProof.cpiTrace.semanticInstructionVerification, false);
+  // An unknown program nested below a known direct Jupiter child must remain
+  // visible as a Jupiter descendant even though it is not a direct child.
+  innerProgramAccountIndexes = [2, 3];
+  const nestedUnknownProgramProof = await verifyFinalizedJupiterSettlement({
+    signature,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint,
+    inputAmount: "10000000",
+    outputAmount: "12345"
+  }, fetchImpl);
+  assert.deepEqual(nestedUnknownProgramProof.cpiTrace.unclassifiedJupiterChildProgramIds, []);
+  assert.deepEqual(nestedUnknownProgramProof.cpiTrace.unclassifiedJupiterInvokedProgramIds,
+    ["So11111111111111111111111111111111111111112"]);
+  assert.ok(nestedUnknownProgramProof.cpiTrace.semanticInstructionBlockers.includes(
+    "unclassified-jupiter-descendant-program-identity"
+  ));
   innerProgramAccountIndexes = [2, 2];
   assert.equal(proof.cpiVerification, false);
   assert.equal(proof.semanticInstructionVerification, false);
