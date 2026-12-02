@@ -252,13 +252,11 @@ test("reservation requires trusted all-in fee evidence and validates priority-fe
   assert.match(invalid.body.error, /Priority fee does not match/);
 });
 
-test("reservation rejects V1 absolute priority-fee evidence in the legacy CU-price cost schema", async () => {
-  // V1 carries an absolute priorityFee lamport total, not a micro-lamports/CU
-  // price. The current reservation schema must not reinterpret that total.
+test("reservation accepts V1 absolute priority-fee evidence without CU-price reinterpretation", async () => {
   const { coordinator } = makeCoordinator(async () => trustedEvidence({
     costs: {
       ...trustedEvidence().costs,
-      computeUnitPriceMicroLamports: "0",
+      computeUnitPriceMicroLamports: null,
       maxPriorityFeeLamports: 2500,
       priorityFeeSource: "v1-message-config"
     }
@@ -267,8 +265,10 @@ test("reservation rejects V1 absolute priority-fee evidence in the legacy CU-pri
   const result = await post(coordinator, "/reserve", validReservation({
     idempotencyKey: "order-key-v1-absolute-fee"
   }));
-  assert.equal(result.status, 409);
-  assert.match(result.body.error, /Priority fee does not match the verified compute budget/);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.reservation.allInCosts.priorityFeeSource, "v1-message-config");
+  assert.equal(result.body.reservation.allInCosts.computeUnitPriceMicroLamports, null);
+  assert.equal(result.body.reservation.allInCosts.maxPriorityFeeLamports, 2500);
 });
 
 test("reservation rejects accessor-backed optional priority-fee source without executing it", async () => {
@@ -333,6 +333,7 @@ test("reservation stores the complete all-in lamport cost breakdown", async () =
   const result = await post(coordinator, "/reserve", validReservation());
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.reservation.allInCosts, {
+    priorityFeeSource: "compute-unit-price",
     computeUnitPriceMicroLamports: "10000",
     computeUnitLimit: 200000,
     maxPriorityFeeLamports: 2000,
