@@ -271,6 +271,26 @@ test("reservation rejects V1 absolute priority-fee evidence in the legacy CU-pri
   assert.match(result.body.error, /Priority fee does not match the verified compute budget/);
 });
 
+test("reservation rejects accessor-backed optional priority-fee source without executing it", async () => {
+  const costs = { ...trustedEvidence().costs };
+  let getterCalls = 0;
+  Object.defineProperty(costs, "priorityFeeSource", {
+    enumerable: true,
+    get() {
+      getterCalls++;
+      return "v1-message-config";
+    }
+  });
+  const { coordinator } = makeCoordinator(async () => trustedEvidence({ costs }));
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const result = await post(coordinator, "/reserve", validReservation({
+    idempotencyKey: "order-key-accessor-priority-source"
+  }));
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /only enumerable own data fields/);
+  assert.equal(getterCalls, 0);
+});
+
 test("reservation fails closed when the reviewed priority-fee ceiling is absent or exceeded", async () => {
   const storage = new MemoryStorage();
   const evidenceProvider = async () => trustedEvidence();
