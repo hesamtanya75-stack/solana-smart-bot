@@ -130,7 +130,7 @@ export function reconcileNativeCosts(input) {
     [],
     [
       "amountLamports", "feePayer", "transactionFeeLamports", "baseFeeLamports",
-      "priorityFeeLamports", "computeUnitPriceMicroLamports", "computeUnitLimit",
+      "priorityFeeLamports", "priorityFeeSource", "computeUnitPriceMicroLamports", "computeUnitLimit",
       "nativeBalanceDeltas", "resolvedAccountKeys", "transactionAccountCount",
       "movements", "principalEvidence", "coverage"
     ],
@@ -142,6 +142,7 @@ export function reconcileNativeCosts(input) {
     transactionFeeLamports,
     baseFeeLamports,
     priorityFeeLamports,
+    priorityFeeSource,
     computeUnitPriceMicroLamports,
     computeUnitLimit,
     nativeBalanceDeltas,
@@ -159,12 +160,24 @@ export function reconcileNativeCosts(input) {
   const transactionFee = unsigned(transactionFeeLamports, "transactionFeeLamports");
   const baseFee = unsigned(baseFeeLamports, "baseFeeLamports");
   const priorityFee = unsigned(priorityFeeLamports, "priorityFeeLamports");
-  const price = unsigned(computeUnitPriceMicroLamports, "computeUnitPriceMicroLamports");
+  const feeSource = priorityFeeSource ?? "compute-unit-price";
+  if (feeSource !== "compute-unit-price" && feeSource !== "v1-message-config") {
+    throw new Error("priorityFeeSource is unsupported");
+  }
   if (!Number.isSafeInteger(computeUnitLimit) || computeUnitLimit < 1 || computeUnitLimit > 1_400_000) {
     throw new Error("computeUnitLimit is invalid");
   }
-  const calculatedPriority = (price * BigInt(computeUnitLimit) + 999_999n) / 1_000_000n;
-  if (calculatedPriority !== priorityFee || baseFee + priorityFee !== transactionFee) {
+  let price = null;
+  if (feeSource === "compute-unit-price") {
+    price = unsigned(computeUnitPriceMicroLamports, "computeUnitPriceMicroLamports");
+    const calculatedPriority = (price * BigInt(computeUnitLimit) + 999_999n) / 1_000_000n;
+    if (calculatedPriority !== priorityFee) {
+      throw new Error("Finalized fee breakdown does not reconcile to the transaction fee");
+    }
+  } else if (!Object.hasOwn(request, "computeUnitPriceMicroLamports") || computeUnitPriceMicroLamports !== null) {
+    throw new Error("V1 absolute priority fee must not be represented as a compute-unit price");
+  }
+  if (baseFee + priorityFee !== transactionFee) {
     throw new Error("Finalized fee breakdown does not reconcile to the transaction fee");
   }
   if (!Number.isInteger(transactionAccountCount) || transactionAccountCount < 1 || transactionAccountCount > 256) {
@@ -399,7 +412,8 @@ export function reconcileNativeCosts(input) {
   const totalFee = baseFee + priorityFee + tipLamports + netRent + otherOutflowLamports;
   const total = principal + totalFee;
   const costs = Object.freeze({
-    computeUnitPriceMicroLamports: price.toString(),
+    priorityFeeSource: feeSource,
+    computeUnitPriceMicroLamports: price === null ? null : price.toString(),
     computeUnitLimit,
     maxPriorityFeeLamports: safeNumber(priorityFee, "priority fee"),
     baseFeeLamports: safeNumber(baseFee, "base fee"),
