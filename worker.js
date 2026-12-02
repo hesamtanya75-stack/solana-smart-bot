@@ -901,7 +901,7 @@ export default {
             { key: "dexIdentity", label: "ناسنامەی DEX Program", status: "unapproved",
               detail: "ناسنامەی باینەری DEX بە hash ـی سەربەخۆی پەسەندکراو نەبەستراوە؛ registry ـی پەسەندکراو نییە." },
             { key: "holderSnapshot", label: "Holder Snapshot", status: "unverified",
-              detail: "Census ـی تەواو بە تەنها snapshot ـی یەک slot پشتڕاست ناکاتەوە." },
+              detail: "Legacy SPL census ـەکە slot ـی finalized ـی census و mint و supply بە یەکسانی داوا دەکات و supply reconcile دەکات؛ بەڵام متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە و Token-2022 پشتیوانی ناکرێت." },
             { key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete",
               detail: "All-in cost ـەکان هێشتا بە تەواوی پشتڕاست نەکراونەتەوە؛ settlement gate داخراوە." },
             { key: "signingSubmission", label: "Signing / Submission / Mainnet", status: "disabled",
