@@ -2,7 +2,7 @@ import test from "node:test";
 import { reconcileNativeCosts } from "../native-cost-reconciler.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, compareJupiterBuildInstructionsToTransaction, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, inspectLatestFinalizedTokenAccountSnapshots, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, collectObservedTokenTransferAccountUseCounts, compareObservedToken2022TransferFeeBalanceFlow, scopeObservedToken2022TransferFeeBalanceFlow, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
+import { fetchTrustedSolUsdQuote, fetchTrustedTokenRisk, fetchTrustedLiveEvidence, validateJupiterBuildResponse, compareJupiterBuildInstructionsToTransaction, decodeJupiterV6ExactInInstruction, validateUnsignedJupiterTransaction, resolveJupiterAddressLookupTables, validateAndResolveUnsignedJupiterTransaction, verifyFinalizedJupiterSettlement, countPrecompileSignatureVerifications, inspectFinalizedBpfProgramBinaryIdentities, inspectLatestFinalizedTokenAccountSnapshots, collectObservedNativeTransferEvidence, compareObservedNativeTransfersToBalanceDeltas, compareObservedNativeAccountCreationFundingToBalanceDeltas, compareObservedAssociatedTokenAccountCreationToBalanceDeltas, collectObservedComputeBudgetEvidence, decodeComputeBudgetInstructionData, collectObservedNativeAccountCreationEvidence, decodeSystemCreateAccountInstructionData, decodeSystemSeededInstructionData, decodeSystemNonceWithdrawalInstructionData, decodeStakeWithdrawalInstructionData, decodeStakeSplitInstructionData, decodeStakeMergeInstructionData, decodeStakeMoveStakeInstructionData, decodeStakeMoveLamportsInstructionData, decodeVoteWithdrawalInstructionData, decodeToken2022TransferCheckedWithFeeInstructionData, collectObservedToken2022TransferFeeEvidence, collectObservedSeededNativeEvidence, collectObservedTokenCloseAccountEvidence, compareObservedTokenCloseDestinationsToBalanceDeltas, collectObservedTopLevelInstructionProgramInventory, collectObservedTokenTransferAccountUseCounts, compareObservedToken2022TransferFeeBalanceFlow, scopeObservedToken2022TransferFeeBalanceFlow, compareObservedSyncNativeToBalanceDeltas, decodeAssociatedTokenAccountCreationInstructionData, collectObservedAssociatedTokenAccountCreationEvidence, decodeSyncNativeInstructionData, collectObservedSyncNativeEvidence, decodeToken2022TransferFeeManagementInstructionData, collectObservedToken2022TransferFeeManagementEvidence, verifyTransferWithSeedSourceAddress, verifyCreateAccountWithSeedAddress } from "../trusted-live-evidence.mjs";
 import { deriveUpgradeableProgramDataAddress } from "../solana-programdata-evidence.mjs";
 
 const BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -1004,6 +1004,41 @@ test("Token-2022 fee transfers count as shared endpoints for transaction-wide SP
     () => collectObservedTokenTransferAccountUseCounts({}, []),
     /inventories must be arrays/
   );
+});
+
+test("SyncNative compares exact WSOL token and native lamport account deltas", () => {
+  const account = publicKey(251);
+  const observation = {
+    scope: "cpi",
+    tokenAccountPubkey: account,
+    tokenAccountIndex: 7,
+    tokenAccountBalanceEvidence: [{
+      accountIndex: 7,
+      pubkey: account,
+      balanceDeltaAvailable: true,
+      balanceDeltaRaw: "2500000",
+      mintMatchesInstruction: true,
+      decimalsMatchInstruction: true
+    }]
+  };
+  const nativeRows = [{
+    accountIndex: 7, pubkey: account,
+    deltaLamports: "2500000"
+  }];
+  const result = compareObservedSyncNativeToBalanceDeltas([observation], nativeRows);
+  assert.equal(result[0].tokenAndLamportDeltasMatch, true);
+  assert.equal(result[0].tokenAmountDeltaRaw, "2500000");
+  assert.equal(result[0].nativeLamportDelta, "2500000");
+  assert.equal(result[0].verified, false);
+  assert.equal(result[0].rentExemptReserveVerified, false);
+  assert.equal(result[0].wsolPrincipalFlowVerified, false);
+  assert.equal(compareObservedSyncNativeToBalanceDeltas([observation], [{
+    ...nativeRows[0], deltaLamports: "2499999"
+  }])[0].tokenAndLamportDeltasMatch, false);
+  assert.equal(compareObservedSyncNativeToBalanceDeltas([observation], [])[0]
+    .tokenAndLamportDeltasMatch, false);
+  assert.throws(() => compareObservedSyncNativeToBalanceDeltas({}, []),
+    /inputs must be arrays/);
 });
 
 test("Associated Token Create and CreateIdempotent observations do not claim rent", () => {
