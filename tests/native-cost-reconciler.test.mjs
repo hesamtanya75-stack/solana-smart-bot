@@ -237,3 +237,32 @@ test("native cost reconciliation rejects a rent refund routed to an account othe
 
   assert.throws(() => reconcileNativeCosts(input), /Native movement accounts are absent/);
 });
+
+
+test("native cost reconciliation rejects a rent refund redirected to another included transaction account", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const input = validReconciliationInput(coverage);
+  const rentAccount = "Vote111111111111111111111111111111111111111";
+  const wrongRefundDestination = "Stake11111111111111111111111111111111111111";
+  input.transactionAccountCount = 5;
+  input.resolvedAccountKeys.push(rentAccount, wrongRefundDestination);
+  input.nativeBalanceDeltas[0].deltaLamports = "-6200";
+  input.nativeBalanceDeltas.push(
+    { accountIndex: 3, pubkey: rentAccount, deltaLamports: "150" },
+    { accountIndex: 4, pubkey: wrongRefundDestination, deltaLamports: "50" }
+  );
+  input.movements.push(
+    {
+      evidenceId: "rent-deposit-redirected", kind: "rent-deposit",
+      sourcePubkey: FEE_PAYER, destinationPubkey: rentAccount,
+      amountLamports: "200", rentId: "ata-redirected", verified: true
+    },
+    {
+      evidenceId: "rent-refund-redirected", kind: "rent-refund",
+      sourcePubkey: rentAccount, destinationPubkey: wrongRefundDestination,
+      amountLamports: "50", rentId: "ata-redirected", verified: true
+    }
+  );
+
+  assert.throws(() => reconcileNativeCosts(input), /Rent refund is unmatched/);
+});
