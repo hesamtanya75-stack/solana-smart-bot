@@ -5714,6 +5714,26 @@ test("Jupiter V2 /build accepts split multi-hop route plans and reconciles inter
   })), /intermediate token flow/);
 });
 
+test("Jupiter /build rejects balanced route-plan legs disconnected from the quoted input/output", () => {
+  const base = validBuildResponse();
+  const step = base.routePlan[0];
+  const mintA = publicKey(901);
+  const mintB = publicKey(902);
+  const disconnectedCycle = [
+    { ...step, swapInfo: {
+      ...step.swapInfo, inputMint: mintA, outputMint: mintB,
+      inAmount: "10", outAmount: "10"
+    }},
+    { ...step, swapInfo: {
+      ...step.swapInfo, inputMint: mintB, outputMint: mintA,
+      inAmount: "10", outAmount: "10"
+    }}
+  ];
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    routePlan: [...base.routePlan, ...disconnectedCycle]
+  })), /disconnected swap leg/);
+});
+
 test("Jupiter /build rejects malformed account metadata and unexpected quote parameters", () => {
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
     swapInstruction: { programId: "11111111111111111111111111111111", accounts: [{
