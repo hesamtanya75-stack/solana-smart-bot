@@ -635,3 +635,11 @@ PR #109 remains Open and Draft.
 - Updated the fixture to bind all four values to the canonical instruction account layout. The separate CPI invocation retains distinct endpoints so transaction-wide deltas are not attributed across shared accounts.
 - This is test-fixture alignment only. Balance-flow evidence remains observation-only (`verified: false`); token-account roles, authority, actual fee charging, withheld-fee credit/clearance, and semantic CPI remain unverified.
 - The follow-up exact-head CI must complete before any pass is claimed. The preceding Devnet read-only job failed because the same Node test suite contained this fixture failure; funded Devnet lifecycle was skipped.
+
+## Raydium Token-2022 mint-address input hardening — 2026-12-03
+
+- The Raydium CP-Swap Token-2022 mint-policy classifier previously checked only the supplied mint address string length. It now requires canonical Base58 decoding to exactly 32 bytes and rejects the all-zero default key.
+- Added negative regressions for malformed Base58, a zero public key, and an overlong Base58 value.
+- This is input-shape hardening for an unverified policy classifier. It does not authenticate mint state, prove Token-2022 extension semantics, approve a mint/pool, populate the CPI registry, or enable a sell route.
+- Exact-head CI must pass for the resulting commit before this change is considered validated.
+- PR remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, Cloudflare resource mutation, or live-state change.
