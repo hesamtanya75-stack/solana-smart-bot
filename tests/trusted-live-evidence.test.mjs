@@ -5924,6 +5924,39 @@ test("production trusted evidence integration never claims semantic trust or all
   assert.equal(Object.hasOwn(evidence, "costs"), false);
 });
 
+test("finalized BPF binary observation rejects sparse, accessor, custom, and hostile program ID arrays", async () => {
+  const programId = publicKey(9);
+  const sparse = new Array(1);
+  const accessor = [];
+  Object.defineProperty(accessor, "0", {
+    enumerable: true,
+    configurable: true,
+    get() { throw new Error("program ID getter must not execute"); }
+  });
+  accessor.length = 1;
+  const customProperty = [programId];
+  customProperty.extra = true;
+  class ProgramIdArray extends Array {}
+  const subclass = new ProgramIdArray(programId);
+  const hostileProxy = new Proxy([programId], {
+    ownKeys() { throw new Error("hostile array reflection"); }
+  });
+  const noRpc = async () => {
+    assert.fail("invalid program ID input must be rejected before RPC");
+  };
+
+  for (const input of [sparse, accessor, customProperty, subclass, hostileProxy]) {
+    await assert.rejects(
+      inspectFinalizedBpfProgramBinaryIdentities(input, noRpc),
+      /requires 1-16 unique canonical program IDs in a plain dense array/
+    );
+  }
+  await assert.rejects(
+    inspectFinalizedBpfProgramBinaryIdentities([programId, programId], noRpc),
+    /requires 1-16 unique canonical program IDs in a plain dense array/
+  );
+});
+
 test("finalized BPF binary observation hashes bytes but never approves binary or CPI identity", async () => {
   const programId = publicKey(9);
   const programDataAddress = (await deriveUpgradeableProgramDataAddress(programId)).address;
