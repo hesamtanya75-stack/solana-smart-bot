@@ -369,3 +369,15 @@ The passing tests validate only the exact source snapshot above. This documentat
 - Regression tests cover matching and mismatching deltas, missing native rows,
   and exact account-index/token-balance binding. WSOL principal-flow and
   wrapped-SOL funding/unwrapping gates remain false.
+
+
+### SyncNative account-index cross-check hardening — 2026-12-03
+
+- The token amount and native lamport observations must now identify the same
+  resolved transaction account index as well as the same public key. A matching
+  pubkey paired with a different account index is rejected as a match.
+- Native balance inventory validation also rejects duplicate account indices
+  and inconsistent pre/post/delta tuples when those balances are supplied.
+- Regression coverage includes a mismatched native account index and duplicate
+  native account index. All SyncNative results remain observation-only;
+  rent reserve and WSOL principal attribution remain unverified.
