@@ -228,6 +228,9 @@ export function buildWsolLifecycleObservation(input) {
         row.sourcePubkey === pubkey || row.destinationPubkey === pubkey);
       wsolCandidates.push(Object.freeze({
         tokenAccountPubkey: pubkey,
+        transactionAccountIndex,
+        transactionAccountKeyBound: transactionAccountIndex >= 0 && keys[transactionAccountIndex] === pubkey,
+        finalizedNativeBalanceRowPresent: balance !== null,
         tokenProgramId: account.preState.ownerProgramId,
         tokenOwnerObserved: account.preState.tokenOwner,
         preLamportsObserved: account.preState.lamports,
