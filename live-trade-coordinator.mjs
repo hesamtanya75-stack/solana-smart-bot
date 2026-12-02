@@ -230,10 +230,16 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
     }
     snapshot[field] = descriptor.value;
   }
-  if (Object.hasOwn(snapshot, "priorityFeeSource")) {
-    if (snapshot.priorityFeeSource !== "v1-message-config") {
+  if (Object.hasOwn(descriptors, "priorityFeeSource")) {
+    const descriptor = descriptors.priorityFeeSource;
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("Trusted all-in transaction cost evidence must contain only enumerable own data fields");
+    }
+    if (descriptor.value !== "v1-message-config") {
       throw new Error("Trusted all-in transaction cost evidence has an invalid priority fee source");
     }
+    // This coordinator schema only accepts the legacy CU-price calculation.
+    // V1 message-config evidence needs its own independently verified schema.
     throw new Error("Priority fee does not match the verified compute budget");
   }
   const priceText = snapshot.computeUnitPriceMicroLamports;
