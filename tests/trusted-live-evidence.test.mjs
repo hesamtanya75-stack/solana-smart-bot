@@ -3498,6 +3498,10 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(versionOneComputeBudgetProof.computeBudgetConfigurationVerified, true);
   assert.equal(versionOneComputeBudgetProof.priorityFeeLamports, "2500");
   assert.equal(versionOneComputeBudgetProof.priorityFeeSource, "v1-message-config");
+  assert.equal(versionOneComputeBudgetProof.nativeCostEvidence.computeUnitLimit, 20000);
+  assert.equal(versionOneComputeBudgetProof.nativeCostEvidence.computeUnitPriceMicroLamports, null,
+    "V1 absolute lamport priority fee must not be converted into a CU price");
+  assert.equal(versionOneComputeBudgetProof.nativeCostEvidence.priorityFeeLamports, "2500");
   assert.equal(versionOneComputeBudgetProof.baseFeeLamports, "5000");
   assert.equal(versionOneComputeBudgetProof.baseFeeSignatureCount, 1);
   assert.equal(versionOneComputeBudgetProof.precompileSignatureCount, 0);
