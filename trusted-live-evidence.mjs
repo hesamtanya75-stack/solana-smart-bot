@@ -1,5 +1,6 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 import { deriveUpgradeableProgramDataAddress } from "./solana-programdata-evidence.mjs";
+import { validateFinalizedHolderCensusSnapshot } from "./finalized-holder-census.mjs";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -1320,6 +1321,46 @@ async function rpc(fetchImpl, method, params) {
     throw new Error(method + " RPC response envelope or result is invalid");
   }
   return payload.result;
+}
+
+/**
+ * Fetches one bounded finalized legacy SPL Token census and pins the mint
+ * account and supply reads to the census slot. minContextSlot is only a lower
+ * bound; the parser therefore still requires exact equality of all 3 slots.
+ * Oversized, unsupported, incomplete, or slot-advanced responses fail closed.
+ */
+export async function fetchFinalizedHolderCensusSnapshot(mint, fetchImpl = fetch) {
+  if (!isCanonicalPublicKey(mint) || mint === SOL_MINT) {
+    throw new Error("Finalized holder census requires a canonical non-SOL mint");
+  }
+  const programAccountsResult = await rpc(fetchImpl, "getProgramAccounts", [
+    TOKEN_PROGRAM_ID,
+    {
+      commitment: "finalized",
+      encoding: "base64",
+      withContext: true,
+      filters: [{ memcmp: { offset: 0, bytes: mint } }]
+    }
+  ]);
+  const censusSlot = programAccountsResult?.context?.slot;
+  if (!Number.isSafeInteger(censusSlot) || censusSlot < 1) {
+    throw new Error("Finalized holder census RPC context slot is unavailable");
+  }
+  const [mintAccountResult, tokenSupplyResult] = await Promise.all([
+    rpc(fetchImpl, "getAccountInfo", [
+      mint, { commitment: "finalized", encoding: "base64", minContextSlot: censusSlot }
+    ]),
+    rpc(fetchImpl, "getTokenSupply", [
+      mint, { commitment: "finalized", minContextSlot: censusSlot }
+    ])
+  ]);
+  return validateFinalizedHolderCensusSnapshot({
+    mint,
+    tokenProgramId: TOKEN_PROGRAM_ID,
+    programAccountsResult,
+    mintAccountResult,
+    tokenSupplyResult
+  });
 }
 
 const KNOWN_NON_DEX_CPI_PROGRAM_IDS = new Set([
@@ -4517,13 +4558,25 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   }
   const mintSafety = parseMintAccount(mintAccount);
   const rawSupplyAmount = String(supply?.value?.amount ?? "");
-  if (!/^\d+$/.test(rawSupplyAmount) || BigInt(rawSupplyAmount) <= 0n || holderAccounts.length === 0) {
+  if (!/^\\d+$/.test(rawSupplyAmount) || BigInt(rawSupplyAmount) <= 0n || holderAccounts.length === 0) {
     throw new Error("Holder account data is incomplete");
   }
 
-  // Alchemy DAS pages every positive-balance token account for this mint.
-  // Aggregate multiple token accounts belonging to the same wallet owner.
+  // Alchemy pages remain completeness/diagnostic evidence only. Legacy SPL
+  // Token concentration is taken from one finalized RPC census whose mint
+  // account and supply reads are pinned to the census slot.
   const supplyAmount = BigInt(rawSupplyAmount);
+  const finalizedHolderCensus = mintAccount?.value?.owner === TOKEN_PROGRAM_ID
+    ? await fetchFinalizedHolderCensusSnapshot(mint, fetchImpl)
+    : null;
+  if (finalizedHolderCensus &&
+      (finalizedHolderCensus.totalSupplyRaw !== supplyAmount.toString() ||
+       finalizedHolderCensus.decimals !== supply?.value?.decimals)) {
+    throw new Error("Finalized holder census supply/decimals differ from the independently fetched risk supply");
+  }
+
+  // Aggregate Alchemy rows only as a diagnostic fallback for unsupported
+  // token programs; they never establish a coherent finalized snapshot.
   const ownerBalances = new Map();
   let totalAccountBalance = 0n;
   for (const account of holderAccounts) {
@@ -4536,17 +4589,19 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   const topTenBalance = [...ownerBalances.values()].sort((a, b) => a > b ? -1 : a < b ? 1 : 0)
     .slice(0, 10).reduce((sum, amount) => sum + amount, 0n);
   const concentrationScaled = (topTenBalance * 1_000_000n) / supplyAmount;
-  const top10OwnerConcentrationPct = Number(concentrationScaled) / 10_000;
-  // Alchemy getTokenAccounts pagination does not return a shared finalized
-  // context slot. A complete set of pages can therefore mix ownership/balance
-  // states from different moments; supply reconciliation alone cannot prove a
-  // coherent snapshot. Keep this gate closed until slot-pinned census evidence
-  // is available from an independently verifiable source.
-  const holderCensusSnapshotVerified = false;
-  const holderCensusSnapshotStatus =
-    "unverified-provider-pagination-has-no-shared-finalized-context-slot";
-  const holderCensusSnapshotBlocker =
-    "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot";
+  const diagnosticTop10ConcentrationPct = Number(concentrationScaled) / 10_000;
+  const top10OwnerConcentrationPct = finalizedHolderCensus
+    ? finalizedHolderCensus.topTenOwnerConcentrationPct
+    : diagnosticTop10ConcentrationPct;
+  const holderCensusSnapshotVerified = finalizedHolderCensus?.snapshotCoherent === true;
+  const holderCensusSnapshotStatus = holderCensusSnapshotVerified
+    ? "finalized-rpc-single-response-exact-context-slot"
+    : "unverified-provider-pagination-has-no-shared-finalized-context-slot";
+  const holderCensusSnapshotBlocker = holderCensusSnapshotVerified
+    ? null
+    : mintAccount?.value?.owner === TOKEN_2022_PROGRAM_ID
+      ? "token-2022-holder-layout-and-extension-semantics-not-supported"
+      : "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot";
   const sellRoute = await fetchTrustedSellRoute(
     mint,
     pair.priceUsd,
@@ -4569,15 +4624,15 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   };
   return Object.freeze({
     mint,
-    provider: "DexScreener + RugCheck + Alchemy DAS + Solana mainnet RPC + Jupiter Swap API V2",
+    provider: "DexScreener + RugCheck + Alchemy DAS diagnostics + finalized Solana RPC + Jupiter Swap API V2",
     fetchedAt,
     priceUsd,
     liquidityUsd,
     volume24hUsd,
     sells24h,
     rugScore: Number(rug.score),
-    holderAccountCount: holderAccounts.length,
-    holderOwnerCount: ownerBalances.size,
+    holderAccountCount: finalizedHolderCensus?.tokenAccountCount ?? holderAccounts.length,
+    holderOwnerCount: finalizedHolderCensus?.positiveBalanceOwnerCount ?? ownerBalances.size,
     mintAccountContextSlot: mintSafety.contextSlot,
     mintAccountStateScope: mintSafety.stateScope,
     holderCensusComplete: true,
