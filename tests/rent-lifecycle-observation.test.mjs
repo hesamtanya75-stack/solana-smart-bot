@@ -86,3 +86,17 @@ test("rejects accessor-backed and hostile proxy inputs without executing getters
   const hostile=new Proxy(fixture(),{ownKeys(){throw new Error("proxy trap");}});
   assert.equal(buildRentLifecycleObservation(hostile).status,"rejected");
 });
+
+test("rejects out-of-range funding and incomplete CPI ancestry",()=>{
+  const tooLarge=fixture();
+  tooLarge.nativeAccountCreationObservations[0].lamports=((1n<<64n)).toString();
+  assert.equal(buildRentLifecycleObservation(tooLarge).status,"rejected");
+
+  const missingParent=fixture();
+  delete missingParent.nativeAccountCreationObservations[0].parentProgramId;
+  assert.equal(buildRentLifecycleObservation(missingParent).status,"rejected");
+
+  const unknownTokenProgram=fixture();
+  unknownTokenProgram.tokenCloseObservations[0].tokenProgramId=key(200);
+  assert.equal(buildRentLifecycleObservation(unknownTokenProgram).status,"rejected");
+});
