@@ -1,3 +1,41 @@
+function snapshotRecord(value, label, required, optional = []) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(label + " must be a plain record");
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) throw new Error(label + " must be a plain record");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const result = Object.create(null);
+  for (const key of [...required, ...optional]) {
+    const descriptor = descriptors[key];
+    if (!descriptor) {
+      if (required.includes(key)) throw new Error(label + " is missing " + key);
+      continue;
+    }
+    if (!("value" in descriptor) || descriptor.enumerable !== true) throw new Error(label + " contains an accessor or non-enumerable " + key);
+    result[key] = descriptor.value;
+  }
+  return result;
+}
+
+function snapshotDenseArray(value, label, exactLength, maximumLength = exactLength) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) throw new Error(label + " must be a plain array");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const length = descriptors.length?.value;
+  if (!Number.isSafeInteger(length) || length < 0 || length > maximumLength ||
+      (exactLength !== null && length !== exactLength)) throw new Error(label + " has an invalid length");
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.length !== length + 1 || keys.some(key => key !== "length" &&
+      (typeof key !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(key) || Number(key) >= length))) {
+    throw new Error(label + " must be dense and undecorated");
+  }
+  const result = new Array(length);
+  for (let index = 0; index < length; index++) {
+    const descriptor = descriptors[String(index)];
+    if (!descriptor || !("value" in descriptor) || descriptor.enumerable !== true) throw new Error(label + " contains a hole or accessor");
+    result[index] = descriptor.value;
+  }
+  return result;
+}
+
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const MAX_TOKEN_ACCOUNTS = 4096;
 const U64_MAX = (1n << 64n) - 1n;
@@ -82,8 +120,8 @@ function validateTokenAccountOptions(bytes, mint) {
   }
 }
 
-function validateContextSlot(result, label) {
-  const slot = result?.context?.slot;
+function validateContextSlot(context, label) {
+  const slot = snapshotRecord(context, label + " context", ["slot"], ["apiVersion"]).slot;
   if (!Number.isSafeInteger(slot) || slot < 1) {
     throw new Error(label + " is missing a valid RPC context slot");
   }
@@ -107,14 +145,17 @@ export function validateFinalizedHolderCensusSnapshot({
     throw new Error("Only a canonical mint owned by the legacy SPL Token program is supported");
   }
 
-  const censusSlot = validateContextSlot(programAccountsResult, "getProgramAccounts");
-  const mintSlot = validateContextSlot(mintAccountResult, "getAccountInfo");
-  const supplySlot = validateContextSlot(tokenSupplyResult, "getTokenSupply");
+  const programResult = snapshotRecord(programAccountsResult, "getProgramAccounts response", ["context", "value"]);
+  const mintResult = snapshotRecord(mintAccountResult, "getAccountInfo response", ["context", "value"]);
+  const supplyResult = snapshotRecord(tokenSupplyResult, "getTokenSupply response", ["context", "value"]);
+  const censusSlot = validateContextSlot(programResult.context, "getProgramAccounts");
+  const mintSlot = validateContextSlot(mintResult.context, "getAccountInfo");
+  const supplySlot = validateContextSlot(supplyResult.context, "getTokenSupply");
   if (censusSlot !== mintSlot || censusSlot !== supplySlot) {
     throw new Error("Holder census, mint account, and token supply context slots do not match exactly");
   }
 
-  const mintAccount = mintAccountResult?.value;
+  const mintAccount = snapshotRecord(mintResult.value, "Mint account", ["owner", "executable", "lamports", "data"], ["space"]);
   if (!mintAccount || typeof mintAccount !== "object" || Array.isArray(mintAccount) ||
       mintAccount.owner !== TOKEN_PROGRAM_ID || mintAccount.executable !== false ||
       !Number.isSafeInteger(mintAccount.lamports) || mintAccount.lamports < 0 ||
@@ -123,7 +164,9 @@ export function validateFinalizedHolderCensusSnapshot({
       mintAccount.data[1] !== "base64") {
     throw new Error("Mint account envelope is malformed or not owned by the legacy Token program");
   }
-  const mintBytes = decodeCanonicalBase64(mintAccount.data[0], 82, "Mint account data");
+  const mintData = snapshotDenseArray(mintAccount.data, "Mint account data tuple", 2);
+  if (mintData[1] !== "base64") throw new Error("Mint account data encoding is unsupported");
+  const mintBytes = decodeCanonicalBase64(mintData[0], 82, "Mint account data");
   const mintSupply = readU64LE(mintBytes, 36);
   const mintDecimals = mintBytes[44];
   const mintAuthorityOption = readU32LE(mintBytes, 0);
@@ -151,7 +194,7 @@ export function validateFinalizedHolderCensusSnapshot({
   const mintAuthority = readAuthority(mintAuthorityOption, 4, "mint authority");
   const freezeAuthority = readAuthority(freezeAuthorityOption, 50, "freeze authority");
 
-  const supplyValue = tokenSupplyResult?.value;
+  const supplyValue = snapshotRecord(supplyResult.value, "getTokenSupply value", ["amount", "decimals"]);
   if (!supplyValue || typeof supplyValue !== "object" || Array.isArray(supplyValue) ||
       typeof supplyValue.amount !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(supplyValue.amount) ||
       !Number.isInteger(supplyValue.decimals) || supplyValue.decimals < 0 ||
@@ -164,21 +207,21 @@ export function validateFinalizedHolderCensusSnapshot({
     throw new Error("Mint account supply/decimals do not reconcile to getTokenSupply at the shared slot");
   }
 
-  const rows = programAccountsResult?.value;
-  if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_TOKEN_ACCOUNTS) {
+  const rows = snapshotDenseArray(programResult.value, "getProgramAccounts rows", null, MAX_TOKEN_ACCOUNTS);
+  if (rows.length < 1 || rows.length > MAX_TOKEN_ACCOUNTS) {
     throw new Error("getProgramAccounts holder response is empty or exceeds the bounded account limit");
   }
   const seen = new Set();
   const ownerBalances = new Map();
   let total = 0n;
   const expectedMint = decodeBase58Bytes(mint);
-  for (const row of rows) {
-    if (!row || typeof row !== "object" || Array.isArray(row) ||
-        !canonicalPublicKey(row.pubkey) || seen.has(row.pubkey)) {
+  for (const rawRow of rows) {
+    const row = snapshotRecord(rawRow, "Holder census row", ["pubkey", "account"]);
+    if (!canonicalPublicKey(row.pubkey) || seen.has(row.pubkey)) {
       throw new Error("Holder census contains a malformed or duplicate account address");
     }
     seen.add(row.pubkey);
-    const account = row.account;
+    const account = snapshotRecord(row.account, "Holder token account", ["owner", "executable", "lamports", "data"], ["space"]);
     if (!account || typeof account !== "object" || Array.isArray(account) ||
         account.owner !== TOKEN_PROGRAM_ID || account.executable !== false ||
         !Number.isSafeInteger(account.lamports) || account.lamports < 0 ||
@@ -187,7 +230,9 @@ export function validateFinalizedHolderCensusSnapshot({
         account.data[1] !== "base64") {
       throw new Error("Holder census contains an unsupported token-account envelope");
     }
-    const bytes = decodeCanonicalBase64(account.data[0], 165, "Token account data");
+    const accountData = snapshotDenseArray(account.data, "Token account data tuple", 2);
+    if (accountData[1] !== "base64") throw new Error("Token account data encoding is unsupported");
+    const bytes = decodeCanonicalBase64(accountData[0], 165, "Token account data");
     if (bytes[108] !== 1 && bytes[108] !== 2) {
       throw new Error("Holder census contains an uninitialized or invalid token account");
     }
