@@ -125,4 +125,9 @@ test("exposes the exact resolved transaction account index for each WSOL candida
   const result=buildWsolLifecycleObservation(fixture());
   assert.equal(result.wsolAccountCandidates[0].transactionAccountIndex,1);
   assert.equal(result.wsolAccountCandidates[0].transactionAccountKeyBound,true);
+  assert.equal(result.wsolAccountCandidates[0].finalizedNativeBalanceRowPresent,true);
+  assert.equal(
+    result.wsolAccountCandidates[0].accountNativeLamportsDelta,
+    result.wsolAccountCandidates[0].postLamportsObserved === "2890880" ? "2000000" : null
+  );
 });
