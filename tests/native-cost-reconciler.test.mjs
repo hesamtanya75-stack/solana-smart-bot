@@ -69,6 +69,21 @@ function validReconciliationInput(coverage = {}) {
   };
 }
 
+test("native cost reconciliation rejects non-enumerable wrapped SOL principal evidence fields", () => {
+  const input = validReconciliationInput();
+  delete input.principalEvidence.verified;
+  Object.defineProperty(input.principalEvidence, "verified", {
+    value: true,
+    enumerable: false,
+    configurable: true
+  });
+
+  assert.throws(
+    () => reconcileNativeCosts(input),
+    /Wrapped-SOL principal evidence must contain only own data fields/
+  );
+});
+
 test("native cost reconciliation fails closed when independent coverage attestations are absent", () => {
   const result = reconcileNativeCosts(validReconciliationInput());
 
