@@ -5472,6 +5472,42 @@ test("Jupiter /build enforces route split totals, aggregate amounts, and top-lev
   }
 });
 
+test("Jupiter V2 /build accepts split multi-hop route plans and reconciles intermediate token flow", () => {
+  const step = validBuildResponse().routePlan[0];
+  const intermediateMint = "So11111111111111111111111111111111111111112";
+  const routePlan = [
+    { ...step, percent: 11, bps: 1100, swapInfo: {
+      ...step.swapInfo, inAmount: "110000000", outAmount: "871037494"
+    }},
+    { ...step, percent: 100, bps: 10000, swapInfo: {
+      ...step.swapInfo, inputMint: intermediateMint,
+      inAmount: "871037494", outAmount: "570375124"
+    }},
+    { ...step, percent: 89, bps: 8900, swapInfo: {
+      ...step.swapInfo, inAmount: "890000000", outAmount: "4614714580"
+    }}
+  ];
+  const parsed = validateJupiterBuildResponse(validBuildResponse({
+    inAmount: "1000000000",
+    outAmount: "5185089704",
+    otherAmountThreshold: "5000000000",
+    routePlan
+  }));
+  assert.equal(parsed.routePlan.length, 3);
+  assert.equal(parsed.routeVerification, "build-envelope-only");
+  assert.equal(parsed.semanticInstructionVerification, false);
+
+  const brokenIntermediateFlow = routePlan.map((entry, index) => index === 1
+    ? { ...entry, swapInfo: { ...entry.swapInfo, inAmount: "871037493" } }
+    : entry);
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    inAmount: "1000000000",
+    outAmount: "5185089704",
+    otherAmountThreshold: "5000000000",
+    routePlan: brokenIntermediateFlow
+  })), /intermediate token flow/);
+});
+
 test("Jupiter /build rejects malformed account metadata and unexpected quote parameters", () => {
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
     swapInstruction: { programId: "11111111111111111111111111111111", accounts: [{
