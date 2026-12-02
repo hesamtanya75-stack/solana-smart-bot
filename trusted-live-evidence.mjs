@@ -265,6 +265,16 @@ export function validateJupiterBuildResponse(build, expected = {}) {
     throw new Error("Jupiter build transaction version does not match the requested version");
   }
   const routePlan = validateBuildRoutePlan(build.routePlan, build.inputMint, build.outputMint);
+  const routeInputTotal = routePlan.reduce(
+    (sum, step) => sum + BigInt(step.swapInfo.inAmount), 0n
+  );
+  const routeOutputTotal = routePlan.reduce(
+    (sum, step) => sum + BigInt(step.swapInfo.outAmount), 0n
+  );
+  if (routeInputTotal !== BigInt(build.inAmount) ||
+      routeOutputTotal !== BigInt(build.outAmount)) {
+    throw new Error("Jupiter build routePlan amounts do not reconcile to the aggregate quote amounts");
+  }
   const validateList = (items, name) => Object.freeze(Array.from(items, (item, index) =>
     validateBuildInstruction(item, name + "[" + index + "]")));
   const computeBudgetInstructions = validateList(build.computeBudgetInstructions, "computeBudget");
