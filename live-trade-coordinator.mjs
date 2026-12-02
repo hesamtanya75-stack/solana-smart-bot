@@ -238,7 +238,7 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
   }
   const priceText = snapshot.computeUnitPriceMicroLamports;
   if (typeof priceText !== "string" ||
-      !/^(?:0|[1-9]\\d{0,19})$/.test(priceText) ||
+      !/^(?:0|[1-9]\d{0,19})$/.test(priceText) ||
       BigInt(priceText) > 18446744073709551615n ||
       !Number.isSafeInteger(snapshot.computeUnitLimit) || snapshot.computeUnitLimit < 1 ||
       snapshot.computeUnitLimit > 1_400_000) {
