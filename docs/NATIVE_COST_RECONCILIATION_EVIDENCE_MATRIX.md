@@ -26,7 +26,7 @@ completeness or historical ledger provenance.
 | `accountRolesVerified` | Message account keys, instruction account indexes, CPI ancestry | Index and ancestry structure do not establish economic roles (payer, source, destination, vault, tip recipient) | Keep false until roles are derived from trusted instruction semantics and bound to exact accounts |
 | `accountOwnershipVerified` | Latest finalized token-account snapshots; authenticated historical token-account evidence composition | Latest snapshots are not transaction-slot history; the authenticated composition remains operator-attested and `verified: false` | Keep false until ownership is independently established at the transaction slot |
 | `wrappedSolLifecycleVerified` | SPL Token transfer, SyncNative, CloseAccount, and native-transfer observations | WSOL mint/account authority, exact source/destination lifecycle, funding, unwrap and close semantics are not verified end-to-end | Keep false; do not infer WSOL principal from a token delta alone |
-| `rentLifecycleVerified` | System create-account and ATA creation observations; account-balance comparisons; token-close destination observations | Current comparisons are residual observations, not rent-exemption or rent-refund proof | Keep false until each deposit/refund is paired to a verified account lifecycle and exact lamport delta |
+| `rentLifecycleVerified` | System create-account and ATA creation observations; account-balance comparisons; token-close destination observations | Current comparisons are residual observations, not rent-exemption or rent-refund proof; a close instruction may send reclaimed lamports to a destination other than the original rent funder | Keep false until each deposit/refund is paired to a verified account lifecycle, the close-selected destination, and exact lamport deltas |
 | `tipClassificationVerified` | Observed System/native transfers and CPI trace | A transfer recipient or amount is not enough to prove that it is a protocol tip | Keep false until recipient identity and instruction context are independently trusted |
 | `otherOutflowsClassified` | Native transfer decoders and finalized per-account lamport deltas | Partial decoder coverage cannot prove that every remaining debit has a known economic category | Keep false until all residual debits are accounted for without double-counting |
 | `baseFeeRateVerified` | Finalized `meta.fee`, message signatures, precompile signature observations | Fee residual arithmetic can be observed, but the applicable base-fee schedule/rate is not independently verified | Keep false; retain observed fee values without claiming rate compliance |
@@ -69,3 +69,18 @@ production deployment. It does not authorize Cloudflare namespace, KV,
 Durable Object, secret, or live-state changes.
 
 PR remains Open and Draft. No merge or deployment is part of this work.
+
+
+## Rent-refund destination correction — 2026-12-02
+
+The pure reconciler now binds a rent refund to the account that was funded and later
+closed, while allowing the close instruction's independently verified destination
+to differ from the original funding account. This matches SPL Token
+`CloseAccount`: the source token account's lamports are transferred to the
+destination selected by the close instruction, which is not required to be the
+original account creator or rent payer. The movement still must be independently
+verified, remain within the paired deposit amount, and reconcile against every
+finalized account balance delta. This correction does not set
+`rentLifecycleVerified` in production or change any live-trading gate.
+
+Reference: https://solana.com/developers/docs/tokens/basics/close-account
