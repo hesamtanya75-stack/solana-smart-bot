@@ -174,7 +174,7 @@ test("Jupiter Build is bound to the exact unsigned v1 transaction before runtime
   }), /pinned unsigned v1 build/);
 });
 
-test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {
+test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {
   assert.equal(readLivePolicy({ LIVE_TRADING_ENABLED: "TRUE" }).enabled, false);
   assert.equal(readLivePolicy({ ...goodEnv, LIVE_TRADING_KILL_SWITCH: "true" }).enabled, false);
   assert.equal(readLivePolicy({}).enabled, false);
