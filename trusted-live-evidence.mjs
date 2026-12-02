@@ -1644,24 +1644,50 @@ const MAX_PROGRAM_BINARY_BYTES = 1024 * 1024;
  * loader programs require separate, loader-specific evidence and fail closed.
  */
 export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fetchImpl = fetch) {
-  if (!Array.isArray(programIds) || programIds.length < 1 || programIds.length > 16 ||
-      new Set(programIds).size !== programIds.length ||
-      programIds.some(programId => !isCanonicalPublicKey(programId))) {
-    throw new Error("Program binary observation requires 1-16 unique canonical program IDs");
+  let requestedProgramIds;
+  try {
+    if (!Array.isArray(programIds) || Object.getPrototypeOf(programIds) !== Array.prototype) {
+      throw new Error("not a plain array");
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(programIds);
+    const length = descriptors.length?.value;
+    const keys = Reflect.ownKeys(descriptors);
+    if (!Number.isSafeInteger(length) || length < 1 || length > 16 ||
+        keys.length !== length + 1 ||
+        keys.some(key => key !== "length" &&
+          (typeof key !== "string" || !/^(?:0|[1-9]\\d*)$/.test(key) ||
+           Number(key) >= length))) {
+      throw new Error("not a dense bounded array");
+    }
+    requestedProgramIds = [];
+    for (let index = 0; index < length; index++) {
+      const descriptor = descriptors[String(index)];
+      if (!descriptor || !Object.hasOwn(descriptor, "value") ||
+          descriptor.enumerable !== true ||
+          !isCanonicalPublicKey(descriptor.value)) {
+        throw new Error("invalid program ID entry");
+      }
+      requestedProgramIds.push(descriptor.value);
+    }
+    if (new Set(requestedProgramIds).size !== requestedProgramIds.length) {
+      throw new Error("duplicate program ID");
+    }
+  } catch {
+    throw new Error("Program binary observation requires 1-16 unique canonical program IDs in a plain dense array");
   }
 
   const programResult = await rpc(fetchImpl, "getMultipleAccounts", [
-    programIds, { commitment: "finalized", encoding: "base64" }
+    requestedProgramIds, { commitment: "finalized", encoding: "base64" }
   ]);
   const programSlot = programResult?.context?.slot;
   const programAccounts = programResult?.value;
   if (!Number.isSafeInteger(programSlot) || programSlot < 1 ||
-      !Array.isArray(programAccounts) || programAccounts.length !== programIds.length) {
+      !Array.isArray(programAccounts) || programAccounts.length !== requestedProgramIds.length) {
     throw new Error("Finalized program-account RPC context or account count is invalid");
   }
 
   const programDataAddresses = [];
-  for (let index = 0; index < programIds.length; index++) {
+  for (let index = 0; index < requestedProgramIds.length; index++) {
     const account = programAccounts[index];
     if (!account || typeof account !== "object" || Array.isArray(account) ||
         account.owner !== UPGRADEABLE_BPF_LOADER_ID || account.executable !== true ||
@@ -1681,10 +1707,10 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
       throw new Error("Upgradeable-BPF program account state is not Program");
     }
     const programDataAddress = encodeBase58(data.slice(4, 36));
-    if (!isCanonicalPublicKey(programDataAddress) || programDataAddress === programIds[index]) {
+    if (!isCanonicalPublicKey(programDataAddress) || programDataAddress === requestedProgramIds[index]) {
       throw new Error("Upgradeable-BPF ProgramData address is invalid");
     }
-    const expectedProgramDataAddress = (await deriveUpgradeableProgramDataAddress(programIds[index])).address;
+    const expectedProgramDataAddress = (await deriveUpgradeableProgramDataAddress(requestedProgramIds[index])).address;
     if (programDataAddress !== expectedProgramDataAddress) {
       throw new Error("Program account does not reference its derived upgradeable-BPF ProgramData PDA");
     }
@@ -1702,7 +1728,7 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
   // Program and ProgramData are fetched separately. Require the same finalized
   // context slot so an upgrade between the two reads cannot mix account versions.
   if (!Number.isSafeInteger(dataSlot) || dataSlot !== programSlot ||
-      !Array.isArray(dataAccounts) || dataAccounts.length !== programIds.length) {
+      !Array.isArray(dataAccounts) || dataAccounts.length !== requestedProgramIds.length) {
     throw new Error("Finalized Program and ProgramData RPC contexts must match exactly");
   }
 
@@ -1760,7 +1786,7 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
     const programDataPayloadSha256 = Array.from(new Uint8Array(digest),
       byte => byte.toString(16).padStart(2, "0")).join("");
     observations.push(Object.freeze({
-      programId: programIds[index],
+      programId: requestedProgramIds[index],
       loaderOwner: UPGRADEABLE_BPF_LOADER_ID,
       programDataAddress: programDataAddresses[index],
       deploymentSlot: deploymentSlot.toString(),
