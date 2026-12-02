@@ -11,6 +11,7 @@ test("LiveTradeCoordinator persists emergency-stop state in Durable Objects stor
       { type: "ESModule", path: "tests/fixtures/live-trade-coordinator-runtime.mjs" },
       { type: "ESModule", path: "live-trade-coordinator.mjs" },
       { type: "ESModule", path: "trusted-live-evidence.mjs" },
+      { type: "ESModule", path: "finalized-holder-census.mjs" },
       { type: "ESModule", path: "solana-programdata-evidence.mjs" },
       { type: "ESModule", path: "raydium-cpmm-pda.mjs" },
       { type: "ESModule", path: "rpc-response.mjs" }
@@ -82,6 +83,7 @@ test("concurrent emergency-stop activations serialize in Durable Object storage 
       { type: "ESModule", path: "tests/fixtures/live-trade-coordinator-runtime.mjs" },
       { type: "ESModule", path: "live-trade-coordinator.mjs" },
       { type: "ESModule", path: "trusted-live-evidence.mjs" },
+      { type: "ESModule", path: "finalized-holder-census.mjs" },
       { type: "ESModule", path: "solana-programdata-evidence.mjs" },
       { type: "ESModule", path: "raydium-cpmm-pda.mjs" },
       { type: "ESModule", path: "node_modules/@noble/curves/esm/ed25519.js" },
@@ -154,6 +156,7 @@ test("concurrent emergency-stop toggles preserve a contiguous persisted audit ch
       { type: "ESModule", path: "tests/fixtures/live-trade-coordinator-runtime.mjs" },
       { type: "ESModule", path: "live-trade-coordinator.mjs" },
       { type: "ESModule", path: "trusted-live-evidence.mjs" },
+      { type: "ESModule", path: "finalized-holder-census.mjs" },
       { type: "ESModule", path: "solana-programdata-evidence.mjs" },
       { type: "ESModule", path: "raydium-cpmm-pda.mjs" },
       { type: "ESModule", path: "node_modules/@noble/curves/esm/ed25519.js" },
