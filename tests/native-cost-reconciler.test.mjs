@@ -258,6 +258,38 @@ test("native cost reconciliation rejects a rent refund routed to an account othe
 
 
 
+test("native cost reconciliation does not count rent paid to a third party as a refund", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const input = validReconciliationInput(coverage);
+  const rentAccount = "Vote111111111111111111111111111111111111111";
+  input.transactionAccountCount = 4;
+  input.resolvedAccountKeys.push(rentAccount);
+  input.nativeBalanceDeltas = [
+    { accountIndex: 0, pubkey: FEE_PAYER, deltaLamports: "-6200" },
+    { accountIndex: 1, pubkey: SOURCE_TOKEN_ACCOUNT, deltaLamports: "1000" },
+    { accountIndex: 2, pubkey: DESTINATION_TOKEN_ACCOUNT, deltaLamports: "50" },
+    { accountIndex: 3, pubkey: rentAccount, deltaLamports: "150" }
+  ];
+  input.movements.push(
+    {
+      evidenceId: "rent-deposit-third-party", kind: "rent-deposit",
+      sourcePubkey: FEE_PAYER, destinationPubkey: rentAccount,
+      amountLamports: "200", rentId: "ata-third-party", verified: true
+    },
+    {
+      evidenceId: "rent-refund-third-party", kind: "rent-refund",
+      sourcePubkey: rentAccount, destinationPubkey: DESTINATION_TOKEN_ACCOUNT,
+      amountLamports: "50", rentId: "ata-third-party", verified: true
+    }
+  );
+
+  assert.throws(
+    () => reconcileNativeCosts(input),
+    /Rent refund is unmatched, exceeds its verified deposit, or is not returned to its original funder/
+  );
+});
+
+
 test("native cost reconciliation rejects top-level accessor-backed request fields without executing them", () => {
   const input = validReconciliationInput();
   let getterCalls = 0;
