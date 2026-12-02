@@ -4204,6 +4204,18 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.nativeCostEvidence.transactionBlockhash,
     encodeBase58(new Uint8Array(32).fill(42)));
   assert.equal(proof.nativeCostEvidence.transactionVersion, finalizedTransactionVersion);
+  assert.equal(proof.nativeCostEvidence.transactionFeeLamports, proof.transactionFeeLamports);
+  assert.equal(proof.nativeCostEvidence.baseFeeLamports, proof.baseFeeLamports);
+  assert.equal(proof.nativeCostEvidence.priorityFeeLamports, proof.priorityFeeLamports);
+  assert.equal(proof.nativeCostEvidence.priorityFeeSource, proof.priorityFeeSource);
+  assert.equal(proof.nativeCostEvidence.priorityFeeVerified, proof.priorityFeeVerified);
+  assert.equal(proof.nativeCostEvidence.feeBreakdownVerified, proof.feeBreakdownVerified);
+  assert.equal(proof.nativeCostEvidence.computeBudgetConfigurationVerified,
+    proof.computeBudgetConfigurationVerified);
+  assert.equal(proof.nativeCostEvidence.feePayerNativeBalanceDeltaLamports,
+    proof.feePayerNativeBalanceDeltaLamports);
+  assert.equal(proof.nativeCostEvidence.feePayerDeltaExcludingTransactionFeeLamports,
+    proof.feePayerDeltaExcludingTransactionFeeLamports);
   assert.equal(proof.nativeCostEvidence.transactionAccountCount, proof.nativeBalanceDeltas.length);
   assert.deepEqual(proof.nativeCostEvidence.resolvedAccountKeys,
     proof.nativeBalanceDeltas.map(row => row.pubkey));
