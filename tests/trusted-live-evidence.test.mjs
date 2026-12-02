@@ -6100,6 +6100,7 @@ test("Native Cost Reconciler accounts for principal, fees, tips, net rent, other
   assert.equal(result.nativeCostReconciliationComplete, true);
   assert.equal(result.allInCostsVerified, true);
   assert.deepEqual(result.costs, {
+    priorityFeeSource: "compute-unit-price",
     computeUnitPriceMicroLamports: "1000000",
     computeUnitLimit: 2,
     maxPriorityFeeLamports: 2,
