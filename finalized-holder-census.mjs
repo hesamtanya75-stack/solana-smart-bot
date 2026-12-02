@@ -47,6 +47,40 @@ function readU32LE(bytes, offset) {
     (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
 }
 
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+
+function validateTokenAccountOptions(bytes, mint) {
+  const readPublicKeyOption = (offset, label) => {
+    const option = readU32LE(bytes, offset);
+    const payload = bytes.slice(offset + 4, offset + 36);
+    if (option > 1) throw new Error("Token account has an invalid " + label + " option");
+    if (option === 0) {
+      if (payload.some(byte => byte !== 0)) {
+        throw new Error("Token account has a non-canonical empty " + label);
+      }
+      return null;
+    }
+    const authority = encodeBase58(payload);
+    if (!canonicalPublicKey(authority)) {
+      throw new Error("Token account has an invalid " + label);
+    }
+    return authority;
+  };
+
+  const delegate = readPublicKeyOption(72, "delegate");
+  const nativeOption = readU32LE(bytes, 109);
+  const nativeReserve = readU64LE(bytes, 113);
+  if (nativeOption > 1 ||
+      (nativeOption === 0 && nativeReserve !== 0n) ||
+      (mint === WRAPPED_SOL_MINT ? nativeOption !== 1 : nativeOption !== 0)) {
+    throw new Error("Token account has an invalid native-token option for its mint");
+  }
+  readPublicKeyOption(129, "close authority");
+  if (delegate === null && readU64LE(bytes, 121) !== 0n) {
+    throw new Error("Token account has delegated amount without a delegate");
+  }
+}
+
 function validateContextSlot(result, label) {
   const slot = result?.context?.slot;
   if (!Number.isSafeInteger(slot) || slot < 1) {
@@ -162,6 +196,7 @@ export function validateFinalizedHolderCensusSnapshot({
     if (!canonicalPublicKey(owner)) {
       throw new Error("Holder census contains an invalid token authority");
     }
+    validateTokenAccountOptions(bytes, mint);
     const amount = readU64LE(bytes, 64);
     total += amount;
     if (amount > 0n) ownerBalances.set(owner, (ownerBalances.get(owner) ?? 0n) + amount);
