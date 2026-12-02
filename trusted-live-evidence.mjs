@@ -2534,7 +2534,7 @@ export function decodeToken2022TransferCheckedWithFeeInstructionData(dataBase58,
  * observation only: it does not prove withheld-fee extension accounting,
  * authority, or exclusive instruction causation.
  */
-function compareObservedToken2022TransferFeeBalanceFlow(decoded) {
+export function compareObservedToken2022TransferFeeBalanceFlow(decoded) {
   const unavailable = Object.freeze({
     scope: "rpc-pre-post-token-balance-delta-observation-only",
     matchesDeclaredTransferAndFee: false,
