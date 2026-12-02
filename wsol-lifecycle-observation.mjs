@@ -16,6 +16,18 @@ function canonicalPubkey(value) {
   return bytes.length === 32;
 }
 
+function canonicalBase58Bytes(value, expectedLength) {
+  if (typeof value !== "string" || value.length < expectedLength ||
+      value.length > Math.ceil(expectedLength * Math.log(256) / Math.log(58)) ||
+      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
+  let number = 0n;
+  for (const char of value) number = number * 58n + BigInt(BASE58.indexOf(char));
+  const bytes = [];
+  while (number > 0n) { bytes.unshift(Number(number & 255n)); number >>= 8n; }
+  for (let i = 0; i < value.length && value[i] === "1"; i++) bytes.unshift(0);
+  return bytes.length === expectedLength;
+}
+
 function snapshot(value, limits = { nodes: 0 }) {
   function visit(input, depth) {
     limits.nodes += 1;
@@ -144,7 +156,8 @@ export function buildWsolLifecycleObservation(input) {
             row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId)))) {
         return reject("malformed-sync-native-observation");
       }
-      syncByAccount.set(row.tokenAccountPubkey, (syncByAccount.get(row.tokenAccountPubkey) ?? 0) + 1);
+      const syncKey = `${row.tokenProgramId}:${row.tokenAccountPubkey}`;
+      syncByAccount.set(syncKey, (syncByAccount.get(syncKey) ?? 0) + 1);
     }
     for (const row of value.tokenTransferObservations) {
       if (!row || !["outer", "inner"].includes(row.scope) ||
@@ -198,7 +211,7 @@ export function buildWsolLifecycleObservation(input) {
       const lamportsDelta = balance === null ? null : BigInt(balance.deltaLamports);
       const nativeMovementResidual = lamportsDelta === null ? null :
         (lamportsDelta - amountDelta).toString();
-      const syncCount = syncByAccount.get(pubkey) ?? 0;
+      const syncCount = syncByAccount.get(`${account.preState.ownerProgramId}:${pubkey}`) ?? 0;
       const closeRows = value.tokenCloseObservations.filter(row =>
         row.closedTokenAccountPubkey === pubkey);
       const tokenTransfers = value.tokenTransferObservations.filter(row =>
