@@ -920,6 +920,11 @@ test("Token-2022 TransferCheckedWithFee balance flow accounts for declared withh
   });
   const evidence = {
     instruction: "TransferCheckedWithFee",
+    mintPubkey: mint,
+    sourceTokenAccountPubkey: source,
+    destinationTokenAccountPubkey: destination,
+    sourceAccountIndex: 4,
+    destinationAccountIndex: 5,
     amountRaw: "1000000",
     transferFeeRaw: "2500",
     decimals: 6,
@@ -936,6 +941,16 @@ test("Token-2022 TransferCheckedWithFee balance flow accounts for declared withh
   assert.equal(result.destinationDeltaRaw, "997500");
   assert.equal(result.declaredTransferFeeRaw, "2500");
   assert.equal(result.verified, false);
+  assert.equal(result.tokenProgramId, tokenProgramId);
+  const wrongSourceKey = { ...evidence,
+    sourceTokenAccountPubkey: publicKey(246) };
+  assert.equal(compareObservedToken2022TransferFeeBalanceFlow(wrongSourceKey).matchesDeclaredTransferAndFee, false);
+  const wrongSourceIndex = { ...evidence, sourceAccountIndex: 7 };
+  assert.equal(compareObservedToken2022TransferFeeBalanceFlow(wrongSourceIndex).matchesDeclaredTransferAndFee, false);
+  const classicProgram = structuredClone(evidence);
+  classicProgram.tokenAccountBalanceEvidence[0].preTokenBalances[0].programId =
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  assert.equal(compareObservedToken2022TransferFeeBalanceFlow(classicProgram).matchesDeclaredTransferAndFee, false);
   evidence.tokenAccountBalanceEvidence[1].postTokenBalances[0].amount = "2997499";
   assert.equal(
     compareObservedToken2022TransferFeeBalanceFlow(evidence).matchesDeclaredTransferAndFee,
