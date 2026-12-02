@@ -50,15 +50,31 @@ function unconfigured(reason) {
  * private key material and does not initialize a stream cursor.
  */
 export function loadHistoricalCaptureTrustAnchorsFromWorkerEnv(env) {
-  if (!env || typeof env !== "object") return unconfigured("worker-environment-unavailable");
+  if (!env || typeof env !== "object" || Array.isArray(env)) {
+    return unconfigured("worker-environment-unavailable");
+  }
 
-  const configVersion = env.HISTORICAL_CAPTURE_TRUST_CONFIG_VERSION;
-  const operatorKeyId = env.HISTORICAL_CAPTURE_OPERATOR_KEY_ID;
-  const operatorPublicKey = env.HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY;
-  const streamId = env.HISTORICAL_CAPTURE_STREAM_ID;
-  const rootAnchorId = env.HISTORICAL_CAPTURE_ROOT_ANCHOR_ID;
-  const rootSlotText = env.HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT;
-  const rootBlockhash = env.HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH;
+  // Treat environment bindings as a trust boundary: read only own data
+  // descriptors, never invoke getters or accept inherited/spoofed values.
+  let descriptors;
+  try {
+    descriptors = Object.getOwnPropertyDescriptors(env);
+  } catch {
+    return unconfigured("worker-environment-inspection-failed");
+  }
+  const binding = key => {
+    const descriptor = descriptors[key];
+    return descriptor && Object.hasOwn(descriptor, "value") && descriptor.enumerable === true
+      ? descriptor.value
+      : undefined;
+  };
+  const configVersion = binding("HISTORICAL_CAPTURE_TRUST_CONFIG_VERSION");
+  const operatorKeyId = binding("HISTORICAL_CAPTURE_OPERATOR_KEY_ID");
+  const operatorPublicKey = binding("HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY");
+  const streamId = binding("HISTORICAL_CAPTURE_STREAM_ID");
+  const rootAnchorId = binding("HISTORICAL_CAPTURE_ROOT_ANCHOR_ID");
+  const rootSlotText = binding("HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT");
+  const rootBlockhash = binding("HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH");
 
   if ([configVersion, operatorKeyId, operatorPublicKey, streamId,
        rootAnchorId, rootSlotText, rootBlockhash].some(value =>
