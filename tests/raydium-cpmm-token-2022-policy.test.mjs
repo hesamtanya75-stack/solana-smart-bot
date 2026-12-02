@@ -171,7 +171,7 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
       extensionTypes: [3],
       supportMintAssociatedEvidence: evidence
     })),
-    /missing a required data field/
+    /enumerable own data fields/
   );
 });
 
