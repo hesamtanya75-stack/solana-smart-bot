@@ -579,3 +579,17 @@ PR #109 remains Open and Draft.
 - Regression assertions cover both the high-concentration and low-concentration fixtures. A low calculated concentration still cannot pass `holderConcentrationSafe` while the census lacks a coherent, independently verifiable snapshot.
 - This is diagnostic transparency only. `holderCensusSnapshotVerified` remains false, holder concentration remains unsafe, and no risk/live-trading gate is relaxed. A future provider must supply verifiable per-page context/slot evidence or an equivalent reproducible census pinned to the same slot as token supply.
 - The new assertions require exact-head CI; no runtime pass is claimed until those workflows complete.
+
+
+### Route-plan graph connectivity hardening — 2026-12-03
+
+- The build-envelope validator now checks directed mint-graph reachability in
+  addition to per-mint amount conservation and per-input-mint allocation totals.
+  Every reported swap leg must be reachable from the quoted input mint and its
+  output must be able to reach the quoted output mint.
+- This rejects balanced but disconnected swap cycles that could otherwise pass
+  aggregate conservation while not contributing to the quoted route.
+- A regression test adds a disconnected two-mint cycle beside a valid quoted
+  route and requires rejection. This remains provider-envelope consistency
+  only; it does not approve AMM identities, decode CPI semantics, or authorize
+  signing/submission.
