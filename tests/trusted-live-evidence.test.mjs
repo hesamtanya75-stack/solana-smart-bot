@@ -845,7 +845,9 @@ test("Token-2022 TransferCheckedWithFee collection records declared fee without 
     }
   }], [{
     index: 6, outerInstructionIndex: 15, parentProgramId: parent,
-    programId: token2022, accountPubkeys: [source, mint, destination, authority],
+    // This is a separate invocation: do not reuse either endpoint from the
+    // outer transfer when asserting an unambiguous transaction-wide delta.
+    programId: token2022, accountPubkeys: [publicKey(210), mint, publicKey(211), authority],
     decoded: { ...decoded, accountLayout: {
       observedAccountCount: 4, minimumAccountCount: 4, minimumSatisfied: true
     } }
@@ -4129,7 +4131,7 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   }, fetchImpl);
   assert.deepEqual(nestedUnknownProgramProof.cpiTrace.unclassifiedJupiterChildProgramIds, []);
   assert.deepEqual(nestedUnknownProgramProof.cpiTrace.unclassifiedJupiterInvokedProgramIds,
-    ["So11111111111111111111111111111111111111112"]);
+    [encodeBase58(new Uint8Array(32).fill(20))]);
   assert.ok(nestedUnknownProgramProof.cpiTrace.semanticInstructionBlockers.includes(
     "unclassified-jupiter-descendant-program-identity"
   ));
