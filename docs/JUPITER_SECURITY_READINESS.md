@@ -569,3 +569,12 @@ PR #109 remains Open and Draft.
 - This is defensive error containment only. Proxy traps may still execute during JavaScript reflection; the wrapper does not authenticate capture manifests, prove Geyser stream completeness, establish rooted-slot lineage, or make the evidence trusted. `verified` remains false and the historical-state blocker remains active.
 - Tests are added but are not claimed to have executed. Exact-head CI must validate the resulting commit.
 - PR #109 remains Open and Draft. No merge, deployment, signing, submission, Mainnet activation, Cloudflare resource mutation, or live-state mutation.
+
+
+### Explicit holder-census snapshot blocker output — 2026-12-02
+
+- The trusted risk evidence now returns `holderCensusSnapshotStatus` and `holderCensusSnapshotBlocker` alongside the existing `holderCensusSnapshotVerified: false` flag.
+- The status states that provider pagination has no shared finalized context slot; the blocker identifies that Alchemy `getTokenAccounts` pages do not share one finalized context slot.
+- Regression assertions cover both the high-concentration and low-concentration fixtures. A low calculated concentration still cannot pass `holderConcentrationSafe` while the census lacks a coherent, independently verifiable snapshot.
+- This is diagnostic transparency only. `holderCensusSnapshotVerified` remains false, holder concentration remains unsafe, and no risk/live-trading gate is relaxed. A future provider must supply verifiable per-page context/slot evidence or an equivalent reproducible census pinned to the same slot as token supply.
+- The new assertions require exact-head CI; no runtime pass is claimed until those workflows complete.
