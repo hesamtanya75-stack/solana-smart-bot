@@ -76,6 +76,10 @@ test("authenticates pinned operator and complete rooted parent chain without cla
   const result = authenticateHistoricalTokenAccountCaptureManifest(manifest, trust);
   assert.equal(result.manifestAuthenticated, true);
   assert.equal(result.rootedSlotContinuityVerified, true);
+  assert.equal(result.eventRangeDigestRecomputed, false);
+  assert.equal(result.providerEventCompletenessVerified, false);
+  assert.equal(result.rootAnchorCanonicalityVerified, false);
+  assert.equal(result.historicalAccountStateVerified, false);
   assert.equal(result.transactionSlot, 101);
   assert.equal(result.rootedSlot, 105);
   assert.equal(result.verified, false);
