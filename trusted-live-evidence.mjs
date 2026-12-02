@@ -504,6 +504,16 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
   // corresponding table/index instead of trusting a provider's table label.
   const lookupTables = build.addressesByLookupTableAddress;
   const lookups = transaction.addressLookups || [];
+  const resolvedLookupKeys = [
+    ...transaction.resolvedWritableAddresses,
+    ...transaction.resolvedReadonlyAddresses
+  ];
+  if (transaction.resolvedAccountKeys.length !==
+        transaction.staticAccountKeys.length + resolvedLookupKeys.length ||
+      resolvedLookupKeys.some((key, index) =>
+        transaction.resolvedAccountKeys[transaction.staticAccountKeys.length + index] !== key)) {
+    throw new Error("Resolved Jupiter lookup addresses do not match the transaction account-key layout");
+  }
   if (!Array.isArray(lookups) ||
       lookups.length !== (transaction.addressLookupCount || 0)) {
     throw new Error("Jupiter Build and serialized transaction lookup-table descriptors differ");
