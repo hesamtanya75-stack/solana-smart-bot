@@ -958,6 +958,7 @@ function validateUnsignedJupiterV1(bytes, expectedSigner) {
     instructionCount,
     compiledInstructions: Object.freeze(compiledInstructions),
     addressLookupCount: 0,
+    addressLookups: Object.freeze([]),
     messageVersion: 1,
     transactionConfig: Object.freeze({
       priorityFeeLamports: priorityFeeLamports.toString(),
