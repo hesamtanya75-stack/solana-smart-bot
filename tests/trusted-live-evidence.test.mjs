@@ -6086,9 +6086,9 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
   };
   assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not originate from the deposited account/);
 
-  // SPL CloseAccount sends the closed account's lamports to the destination
-  // selected by the close instruction; that recipient need not be the account
-  // that originally funded rent. The exact destination delta must still balance.
+  // A close destination may differ at the protocol level, but without
+  // independently verified rent ownership/funder semantics it cannot be
+  // treated as a verified rent refund by this reconciler.
   const alternateRefundRecipient = nativeCostFixture();
   alternateRefundRecipient.movements[4] = {
     ...alternateRefundRecipient.movements[4],
@@ -6101,10 +6101,7 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
         ? { ...row, deltaLamports: "502000" }
         : row
   );
-  const alternateRefundResult = reconcileNativeCosts(alternateRefundRecipient);
-  assert.equal(alternateRefundResult.allInCostsVerified, true);
-  assert.equal(alternateRefundResult.costs.rentLamports, 1539280);
-  assert.equal(alternateRefundResult.costs.totalLamports, 2547280);
+  assert.throws(() => reconcileNativeCosts(alternateRefundRecipient), /Rent refund is unmatched/);
   const mismatchedPrincipal = nativeCostFixture();
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
