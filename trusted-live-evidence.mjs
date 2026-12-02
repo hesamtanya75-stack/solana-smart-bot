@@ -1655,7 +1655,7 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
     if (!Number.isSafeInteger(length) || length < 1 || length > 16 ||
         keys.length !== length + 1 ||
         keys.some(key => key !== "length" &&
-          (typeof key !== "string" || !/^(?:0|[1-9]\\d*)$/.test(key) ||
+          (typeof key !== "string" || !/^(?:0|[1-9]\d*)$/.test(key) ||
            Number(key) >= length))) {
       throw new Error("not a dense bounded array");
     }
