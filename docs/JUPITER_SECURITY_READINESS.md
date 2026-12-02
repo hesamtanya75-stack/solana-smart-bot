@@ -607,3 +607,16 @@ PR #109 remains Open and Draft.
 - Regression coverage includes an unclassified nested descendant under a
   recognized direct child. Program identity remains unverified; no registry
   candidate is implicitly approved and signing/submission remains disabled.
+
+
+### Finalized BPF observation input hardening — 2026-12-03
+
+- The standalone finalized Program/ProgramData binary observer now snapshots
+  program IDs only from a plain, dense array of 1–16 own data properties.
+  Sparse arrays, accessors, custom array properties/prototypes, duplicate IDs,
+  and hostile reflection failures reject before any RPC request.
+- This prevents skipped array holes or caller-controlled iteration/getters from
+  changing which program IDs are actually queried.
+- Regression coverage asserts all malformed input forms fail before RPC.
+  The resulting binary digest remains an observation only: binary identity,
+  DEX identity, CPI verification, and semantic verification remain false.
