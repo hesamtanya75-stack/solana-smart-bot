@@ -3746,6 +3746,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     .find(row => row.decoded.instruction === "TransferChecked")?.balanceFlowObservation;
   assert.equal(checkedBalanceFlowObservation.matchesInstructionAmount, false,
     "reused token accounts make the per-instruction balance attribution ambiguous");
+  assert.equal(checkedBalanceFlowObservation.sourceTokenAccountPubkey, checkedTransferRoles[0].pubkey);
+  assert.equal(checkedBalanceFlowObservation.destinationTokenAccountPubkey, checkedTransferRoles[2].pubkey);
   assert.equal(checkedBalanceFlowObservation.sourceDeltaRaw, "-10000000");
   assert.equal(checkedBalanceFlowObservation.destinationDeltaRaw, "10000000");
   assert.equal(checkedBalanceFlowObservation.verified, false);
