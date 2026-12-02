@@ -6085,13 +6085,27 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
     ...wrongRefundSource.movements[4],
     sourcePubkey: publicKey(167)
   };
-  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not reverse the deposited account pair/);
-  const wrongRefundDestination = nativeCostFixture();
-  wrongRefundDestination.movements[4] = {
-    ...wrongRefundDestination.movements[4],
+  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not originate from the deposited account/);
+
+  // SPL CloseAccount sends the closed account's lamports to the destination
+  // selected by the close instruction; that recipient need not be the account
+  // that originally funded rent. The exact destination delta must still balance.
+  const alternateRefundRecipient = nativeCostFixture();
+  alternateRefundRecipient.movements[4] = {
+    ...alternateRefundRecipient.movements[4],
     destinationPubkey: publicKey(168)
   };
-  assert.throws(() => reconcileNativeCosts(wrongRefundDestination), /does not reverse the deposited account pair/);
+  alternateRefundRecipient.nativeBalanceDeltas = alternateRefundRecipient.nativeBalanceDeltas.map(row =>
+    row.pubkey === BOT_WALLET
+      ? { ...row, deltaLamports: "-3047280" }
+      : row.pubkey === publicKey(168)
+        ? { ...row, deltaLamports: "502000" }
+        : row
+  );
+  const alternateRefundResult = reconcileNativeCosts(alternateRefundRecipient);
+  assert.equal(alternateRefundResult.allInCostsVerified, true);
+  assert.equal(alternateRefundResult.costs.rentLamports, 1539280);
+  assert.equal(alternateRefundResult.costs.totalLamports, 2547280);
   const mismatchedPrincipal = nativeCostFixture();
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
