@@ -5400,7 +5400,7 @@ test("Jupiter /build bounds aggregate instruction bundle resources", () => {
   })), /aggregate resource limits/);
 });
 
-test("Jupiter V2 /build requires consistent percent and bps route-plan fields", () => {
+test("Jupiter V2 /build requires bps and validates optional percent consistency", () => {
   const step = validBuildResponse().routePlan[0];
   const parsed = validateJupiterBuildResponse(validBuildResponse({ routePlan: [step] }));
   assert.equal(parsed.routePlan[0].bps, 10000);
@@ -5408,7 +5408,6 @@ test("Jupiter V2 /build requires consistent percent and bps route-plan fields", 
 
   for (const routePlan of [
     [{ ...step, bps: undefined }],
-    [{ ...step, percent: undefined }],
     [{ ...step, percent: 99 }],
     [{ ...step, percent: 99.99, bps: 9999 }],
     [{ ...step, bps: 0 }],
