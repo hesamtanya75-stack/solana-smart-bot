@@ -175,6 +175,40 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
   );
 });
 
+test("rejects SupportMintAssociated evidence with extra, symbol, or hidden fields", () => {
+  const extra = associatedEvidence({ unexpected: true });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [3],
+      supportMintAssociatedEvidence: extra
+    })),
+    /missing or unsupported fields/
+  );
+
+  const symbolField = associatedEvidence();
+  symbolField[Symbol("unexpected")] = true;
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [3],
+      supportMintAssociatedEvidence: symbolField
+    })),
+    /missing or unsupported fields/
+  );
+
+  const hiddenField = associatedEvidence();
+  Object.defineProperty(hiddenField, "reviewNote", {
+    value: "unreviewed",
+    enumerable: false
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [3],
+      supportMintAssociatedEvidence: hiddenField
+    })),
+    /missing or unsupported fields/
+  );
+});
+
 test("does not skip a present extension when a Proxy get trap lies about array length", () => {
   const extensionTypes = new Proxy([14], {
     get(target, property, receiver) {
