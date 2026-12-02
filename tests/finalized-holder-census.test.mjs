@@ -155,7 +155,7 @@ test("finalized holder census parser rejects malformed mint initialization, deci
 
   const missingContext = fixture();
   delete missingContext.programAccountsResult.context;
-  assert.throws(() => validateFinalizedHolderCensusSnapshot(missingContext), /missing a valid RPC context slot/);
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(missingContext), /missing context/);
 });
 
 test("finalized holder census parser rejects wrong-mint, uninitialized, malformed, and non-token accounts", () => {
