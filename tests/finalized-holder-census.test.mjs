@@ -319,3 +319,27 @@ test("finalized holder census rejects sparse and decorated RPC arrays", () => {
   decorated.mintAccountResult.value.data.extra = "unexpected";
   assert.throws(() => validateFinalizedHolderCensusSnapshot(decorated), /dense and undecorated/);
 });
+
+
+test("finalized holder census snapshots top-level input before reading fields", () => {
+  const input = fixture();
+  let getterCalls = 0;
+  Object.defineProperty(input, "mint", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return key(1);
+    }
+  });
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(input), /accessor/);
+  assert.equal(getterCalls, 0);
+});
+
+test("finalized holder census rejects RPC response proxies whose inspection traps throw", () => {
+  const input = fixture();
+  input.programAccountsResult = new Proxy(input.programAccountsResult, {
+    getPrototypeOf() { throw new Error("hostile RPC proxy"); }
+  });
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(input), /hostile RPC proxy/);
+});
