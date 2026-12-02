@@ -117,6 +117,24 @@ test("native cost reconciliation does not execute accessor-backed coverage attes
 });
 
 
+test("native cost reconciliation rejects non-enumerable coverage attestations", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  delete coverage.semanticCpiVerified;
+  Object.defineProperty(coverage, "semanticCpiVerified", {
+    value: true,
+    enumerable: false,
+    configurable: true
+  });
+
+  const result = reconcileNativeCosts(validReconciliationInput(coverage));
+
+  assert.equal(result.nativeCostReconciliationComplete, false);
+  assert.equal(result.allInCostsVerified, false);
+  assert.equal(result.costs, null);
+  assert.deepEqual(result.blockers, ["missing-semanticCpiVerified"]);
+});
+
+
 test("native cost reconciliation binds each balance row to its finalized transaction account index", () => {
   const input = validReconciliationInput(Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true])));
   input.nativeBalanceDeltas[1] = { ...input.nativeBalanceDeltas[1], pubkey: DESTINATION_TOKEN_ACCOUNT };
