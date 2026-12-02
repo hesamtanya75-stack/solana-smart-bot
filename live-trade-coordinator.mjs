@@ -205,45 +205,65 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
     "maxPriorityFeeLamports", "baseFeeLamports", "tipLamports",
     "rentLamports", "otherOutflowLamports"
   ];
-  if (!costs || typeof costs !== "object" || Array.isArray(costs) ||
-      fields.some(field => !Object.prototype.hasOwnProperty.call(costs, field))) {
+  if (!costs || typeof costs !== "object" || Array.isArray(costs)) {
     throw new Error("Trusted all-in transaction cost evidence is missing; reservation blocked");
   }
-  const priceText = costs.computeUnitPriceMicroLamports;
+  const prototype = Object.getPrototypeOf(costs);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error("Trusted all-in transaction cost evidence must be a plain data record");
+  }
+  // Evidence is consumed at a security boundary. Snapshot own data descriptors
+  // once so getters cannot execute or return different values between checks.
+  const descriptors = Object.getOwnPropertyDescriptors(costs);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.length !== fields.length ||
+      keys.some(key => typeof key !== "string" || !fields.includes(key)) ||
+      fields.some(field => !Object.hasOwn(descriptors, field))) {
+    throw new Error("Trusted all-in transaction cost evidence has missing or unexpected fields");
+  }
+  const snapshot = Object.create(null);
+  for (const field of fields) {
+    const descriptor = descriptors[field];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("Trusted all-in transaction cost evidence must contain only enumerable own data fields");
+    }
+    snapshot[field] = descriptor.value;
+  }
+  const priceText = snapshot.computeUnitPriceMicroLamports;
   if (typeof priceText !== "string" ||
-      !/^(?:0|[1-9]\d{0,19})$/.test(priceText) ||
+      !/^(?:0|[1-9]\\d{0,19})$/.test(priceText) ||
       BigInt(priceText) > 18446744073709551615n ||
-      !Number.isSafeInteger(costs.computeUnitLimit) || costs.computeUnitLimit < 1 ||
-      costs.computeUnitLimit > 1_400_000) {
+      !Number.isSafeInteger(snapshot.computeUnitLimit) || snapshot.computeUnitLimit < 1 ||
+      snapshot.computeUnitLimit > 1_400_000) {
     throw new Error("Trusted compute budget evidence is invalid");
   }
   for (const field of ["maxPriorityFeeLamports", "baseFeeLamports", "tipLamports", "rentLamports", "otherOutflowLamports"]) {
-    if (!Number.isSafeInteger(costs[field]) || costs[field] < 0) {
+    if (!Number.isSafeInteger(snapshot[field]) || snapshot[field] < 0) {
       throw new Error("Trusted all-in transaction cost evidence is invalid");
     }
   }
-  const calculatedPriority = (BigInt(priceText) * BigInt(costs.computeUnitLimit) + 999_999n) / 1_000_000n;
+  const calculatedPriority = (BigInt(priceText) * BigInt(snapshot.computeUnitLimit) + 999_999n) / 1_000_000n;
   if (calculatedPriority > BigInt(Number.MAX_SAFE_INTEGER) ||
-      Number(calculatedPriority) !== costs.maxPriorityFeeLamports) {
+      Number(calculatedPriority) !== snapshot.maxPriorityFeeLamports) {
     throw new Error("Priority fee does not match the verified compute budget");
   }
-  if (costs.maxPriorityFeeLamports > configuredPriorityFeeCap) {
+  if (snapshot.maxPriorityFeeLamports > configuredPriorityFeeCap) {
     throw new Error("Priority fee exceeds the reviewed maximum");
   }
-  const fees = BigInt(costs.maxPriorityFeeLamports) + BigInt(costs.baseFeeLamports) +
-    BigInt(costs.tipLamports) + BigInt(costs.rentLamports) + BigInt(costs.otherOutflowLamports);
+  const fees = BigInt(snapshot.maxPriorityFeeLamports) + BigInt(snapshot.baseFeeLamports) +
+    BigInt(snapshot.tipLamports) + BigInt(snapshot.rentLamports) + BigInt(snapshot.otherOutflowLamports);
   const total = BigInt(amountLamports) + fees;
   if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new Error("All-in transaction cost exceeds safe accounting limits");
   }
   return Object.freeze({
     computeUnitPriceMicroLamports: priceText,
-    computeUnitLimit: costs.computeUnitLimit,
-    maxPriorityFeeLamports: costs.maxPriorityFeeLamports,
-    baseFeeLamports: costs.baseFeeLamports,
-    tipLamports: costs.tipLamports,
-    rentLamports: costs.rentLamports,
-    otherOutflowLamports: costs.otherOutflowLamports,
+    computeUnitLimit: snapshot.computeUnitLimit,
+    maxPriorityFeeLamports: snapshot.maxPriorityFeeLamports,
+    baseFeeLamports: snapshot.baseFeeLamports,
+    tipLamports: snapshot.tipLamports,
+    rentLamports: snapshot.rentLamports,
+    otherOutflowLamports: snapshot.otherOutflowLamports,
     totalFeeLamports: Number(fees),
     totalLamports: Number(total)
   });
