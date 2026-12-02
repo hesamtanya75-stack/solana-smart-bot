@@ -156,8 +156,9 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     const info = step?.swapInfo;
     if (!step || typeof step !== "object" || Array.isArray(step) ||
         !Number.isInteger(step.bps) || step.bps < 1 || step.bps > 10000 ||
-        !Number.isFinite(step.percent) || step.percent <= 0 || step.percent > 100 ||
-        Math.abs(step.percent * 100 - step.bps) > 0.000001 ||
+        (step.percent != null &&
+          (!Number.isFinite(step.percent) || step.percent <= 0 || step.percent > 100 ||
+           Math.abs(step.percent * 100 - step.bps) > 0.000001)) ||
         !info || typeof info !== "object" || Array.isArray(info) ||
         !isCanonicalPublicKey(info.ammKey) ||
         typeof info.label !== "string" || info.label.length === 0 || info.label.length > 128 ||
@@ -170,7 +171,9 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
       throw new Error("Jupiter build routePlan[" + index + "] is malformed");
     }
     return Object.freeze({
-      percent: step.percent,
+      // Swap API V2 reports route allocation in bps; older V1 payloads
+      // may also include percent. Derive the normalized display value when absent.
+      percent: step.percent ?? step.bps / 100,
       bps: step.bps,
       swapInfo: Object.freeze({
         ammKey: info.ammKey,
