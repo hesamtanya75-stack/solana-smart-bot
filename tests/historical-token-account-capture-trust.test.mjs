@@ -94,3 +94,31 @@ test("rejects unsafe integer root slots", () => {
   bindings.HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT = "9007199254740992";
   assert.equal(loadHistoricalCaptureTrustAnchorsFromWorkerEnv(bindings).configured, false);
 });
+
+
+test("does not execute accessor-backed Worker trust bindings", () => {
+  const bindings = env();
+  let getterCalls = 0;
+  delete bindings.HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY;
+  Object.defineProperty(bindings, "HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return env().HISTORICAL_CAPTURE_OPERATOR_PUBLIC_KEY;
+    }
+  });
+  const result = loadHistoricalCaptureTrustAnchorsFromWorkerEnv(bindings);
+  assert.equal(getterCalls, 0);
+  assert.equal(result.configured, false);
+  assert.equal(result.reason, "trusted-anchor-bindings-missing");
+});
+
+test("rejects throwing Proxy reflection traps without escaping", () => {
+  const hostile = new Proxy(env(), {
+    ownKeys() { throw new Error("hostile environment reflection"); }
+  });
+  const result = loadHistoricalCaptureTrustAnchorsFromWorkerEnv(hostile);
+  assert.equal(result.configured, false);
+  assert.equal(result.reason, "worker-environment-inspection-failed");
+});
