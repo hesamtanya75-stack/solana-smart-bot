@@ -4712,6 +4712,10 @@ export async function verifyFinalizedJupiterSettlement({
   // Explicit hand-off boundary for the Native Cost Reconciler. This provider
   // publishes finalized observations but deliberately does not manufacture
   // verified movements, WSOL principal proof, or coverage attestations.
+  const syncNativeBalanceComparisons = compareObservedSyncNativeToBalanceDeltas(
+    cpiTrace.syncNativeObservations,
+    nativeBalanceDeltas
+  );
   const nativeCostEvidence = Object.freeze({
     schema: "solana-native-cost-evidence/v1",
     status: "observation-only-incomplete",
@@ -4756,6 +4760,7 @@ export async function verifyFinalizedJupiterSettlement({
     observedComputeBudget: cpiTrace.computeBudgetObservations,
     observedTokenTransfers,
     observedToken2022TransferFees,
+    syncNativeBalanceComparisons,
     // Transaction metadata contains account keys and balance deltas, not the
     // historical program-owner/data/authority state required to classify every
     // native movement at this transaction slot. Never substitute latest-state RPC.
@@ -4779,6 +4784,7 @@ export async function verifyFinalizedJupiterSettlement({
     tokenBalanceEvidenceScope: "rpc-ui-token-amount-owner-scoped-base-units-only",
     token2022WithheldTransferFeesVerified: false,
     observedToken2022TransferFees,
+    syncNativeBalanceComparisons,
     owner: expectedOwner,
     messageSignerEvidence,
     // Message signer metadata does not prove CPI token-authority authorization.
