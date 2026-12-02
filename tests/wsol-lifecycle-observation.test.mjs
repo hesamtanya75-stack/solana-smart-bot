@@ -85,3 +85,10 @@ test("rejects Token-2022 account bytes masquerading as classic decoded account s
   value.historicalTokenAccounts[0].postState.ownerProgramId=value.historicalTokenAccounts[0].preState.ownerProgramId;
   assert.equal(buildWsolLifecycleObservation(value).status,"rejected");
 });
+
+test("allows a structurally observed full-drain native movement without inventing a lamport amount",()=>{
+  const value=fixture();
+  value.nativeTransferObservations.push({scope:"cpi",outerInstructionIndex:2,invocationIndex:1,parentProgramId:key(120),
+    sourcePubkey:key(180),destinationPubkey:key(200),lamports:null,amountSemantics:"source-account-full-drain"});
+  assert.equal(buildWsolLifecycleObservation(value).status,"wsol-native-mint-and-balance-observations-correlated");
+});

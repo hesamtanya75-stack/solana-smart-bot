@@ -120,7 +120,7 @@ export function buildWsolLifecycleObservation(input) {
           account.preState.verified !== false || account.postState.verified !== false ||
           !canonicalPubkey(account.preState.ownerProgramId) ||
           account.preState.ownerProgramId !== account.postState.ownerProgramId ||
-          !TOKEN_PROGRAMS.has(account.preState.ownerProgramId) ||
+          account.preState.ownerProgramId !== SPL_TOKEN_PROGRAM ||
           !validU64(account.preState.lamports) || !validU64(account.postState.lamports) ||
           !validU64(account.preState.amount) || !validU64(account.postState.amount) ||
           (account.preState.isNativeReserveLamports !== null &&
@@ -160,7 +160,7 @@ export function buildWsolLifecycleObservation(input) {
           !Number.isInteger(row.outerInstructionIndex) || row.outerInstructionIndex < 0 ||
           row.outerInstructionIndex > 255 ||
           !canonicalPubkey(row.sourcePubkey) || !canonicalPubkey(row.destinationPubkey) ||
-          !validU64(row.lamports) ||
+          !(validU64(row.lamports) || (row.lamports === null && row.amountSemantics === "source-account-full-drain")) ||
           (row.scope === "cpi" && (!Number.isSafeInteger(row.invocationIndex) ||
             row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId)))) {
         return reject("malformed-native-transfer-observation");
