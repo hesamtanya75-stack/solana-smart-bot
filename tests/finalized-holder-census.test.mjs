@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { validateFinalizedHolderCensusSnapshot } from "../finalized-holder-census.mjs";
 
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const MINT = "So11111111111111111111111111111111111111112";
+const MINT = key(33);
 
 function base58Bytes(value) {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -201,12 +201,11 @@ test("finalized holder census parser validates token-account COption tags and em
 
   const invalidCloseAuthority = fixture();
   const closeBytes = Buffer.from(invalidCloseAuthority.programAccountsResult.value[0].account.data[0], "base64");
-  closeBytes.writeUInt32LE(1, 129);
-  closeBytes[133] = 1;
+  closeBytes.writeUInt32LE(2, 129);
   invalidCloseAuthority.programAccountsResult.value[0].account.data[0] = base64(closeBytes);
   assert.throws(
     () => validateFinalizedHolderCensusSnapshot(invalidCloseAuthority),
-    /invalid close authority/
+    /invalid close authority option/
   );
 
   const delegatedWithoutAuthority = fixture();
@@ -221,10 +220,12 @@ test("finalized holder census parser validates token-account COption tags and em
 
 test("finalized holder census parser binds native-token option to the wrapped SOL mint", () => {
   const missingNativeOption = fixture();
-  const bytes = Buffer.from(missingNativeOption.programAccountsResult.value[0].account.data[0], "base64");
-  bytes.writeUInt32LE(1, 109);
-  writeU64(bytes, 113, 2_039_280n);
-  missingNativeOption.programAccountsResult.value[0].account.data[0] = base64(bytes);
+  missingNativeOption.mint = "So11111111111111111111111111111111111111112";
+  for (const row of missingNativeOption.programAccountsResult.value) {
+    const bytes = Buffer.from(row.account.data[0], "base64");
+    bytes.set(base58Bytes(missingNativeOption.mint), 0);
+    row.account.data[0] = base64(bytes);
+  }
   assert.throws(
     () => validateFinalizedHolderCensusSnapshot(missingNativeOption),
     /invalid native-token option for its mint/
@@ -232,8 +233,7 @@ test("finalized holder census parser binds native-token option to the wrapped SO
 
   const unexpectedNativeOption = fixture();
   unexpectedNativeOption.mint = key(90);
-  const mintBytes = Buffer.from(unexpectedNativeOption.programAccountsResult.value[0].account.data[0], "base64");
-  unexpectedNativeOption.programAccountsResult.value.forEach((row, index) => {
+  unexpectedNativeOption.programAccountsResult.value.forEach(row => {
     const accountBytes = Buffer.from(row.account.data[0], "base64");
     accountBytes.set(base58Bytes(unexpectedNativeOption.mint), 0);
     accountBytes.writeUInt32LE(1, 109);
