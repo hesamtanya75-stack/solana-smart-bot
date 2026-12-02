@@ -1035,8 +1035,14 @@ test("SyncNative compares exact WSOL token and native lamport account deltas", (
   assert.equal(compareObservedSyncNativeToBalanceDeltas([observation], [{
     ...nativeRows[0], deltaLamports: "2499999"
   }])[0].tokenAndLamportDeltasMatch, false);
+  assert.equal(compareObservedSyncNativeToBalanceDeltas([observation], [{
+    ...nativeRows[0], accountIndex: 8
+  }])[0].tokenAndLamportDeltasMatch, false);
   assert.equal(compareObservedSyncNativeToBalanceDeltas([observation], [])[0]
     .tokenAndLamportDeltasMatch, false);
+  assert.throws(() => compareObservedSyncNativeToBalanceDeltas([observation], [
+    nativeRows[0], { ...nativeRows[0], pubkey: publicKey(252) }
+  ]), /malformed or duplicated/);
   assert.throws(() => compareObservedSyncNativeToBalanceDeltas({}, []),
     /inputs must be arrays/);
 });
