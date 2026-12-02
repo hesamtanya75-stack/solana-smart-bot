@@ -4248,8 +4248,16 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   const unclassifiedInvokedProgramIds = [...programIds]
     .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
     .sort();
+  const jupiterInvokedProgramIds = [...new Set(programInvocations
+    .filter(invocation => invocation.outerInstructionIndex === jupiterOuterIndexes[0])
+    .map(invocation => invocation.programId))]
+    .sort();
+  const unclassifiedJupiterInvokedProgramIds = jupiterInvokedProgramIds
+    .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId));
   const unclassifiedJupiterChildProgramIds = [...new Set(programInvocations
-    .filter(invocation => invocation.parentProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4")
+    .filter(invocation =>
+      invocation.outerInstructionIndex === jupiterOuterIndexes[0] &&
+      invocation.parentProgramId === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4")
     .map(invocation => invocation.programId))]
     .filter(programId => !KNOWN_NON_DEX_CPI_PROGRAM_IDS.has(programId))
     .sort();
@@ -4273,8 +4281,8 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   if (unclassifiedInvokedProgramIds.length > 0) {
     semanticInstructionBlockers.add("unclassified-invoked-program-identity");
   }
-  if (unclassifiedJupiterChildProgramIds.length > 0) {
-    semanticInstructionBlockers.add("unclassified-jupiter-child-program-identity");
+  if (unclassifiedJupiterInvokedProgramIds.length > 0) {
+    semanticInstructionBlockers.add("unclassified-jupiter-descendant-program-identity");
   }
   return Object.freeze({
     observed: true,
@@ -4292,8 +4300,11 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     // core-program exclusion set. They are candidates for independent review,
     // not DEX classifications or trusted/approved identities.
     unclassifiedInvokedProgramIds: Object.freeze(unclassifiedInvokedProgramIds),
-    // A direct child of the Jupiter router is a more useful DEX-review lead
-    // than an arbitrary nested CPI. It remains an untrusted candidate only.
+    // Every CPI descendant in the Jupiter route group is retained for review,
+    // including DEXes nested behind an aggregator or shared-account program.
+    jupiterInvokedProgramIds: Object.freeze(jupiterInvokedProgramIds),
+    unclassifiedJupiterInvokedProgramIds: Object.freeze(unclassifiedJupiterInvokedProgramIds),
+    // Direct children are kept as a narrower diagnostic subset, not approvals.
     unclassifiedJupiterChildProgramIds: Object.freeze(unclassifiedJupiterChildProgramIds),
     nativeTransferObservations: collectObservedNativeTransferEvidence(
       outerInstructionEvidence, instructionEvidence
