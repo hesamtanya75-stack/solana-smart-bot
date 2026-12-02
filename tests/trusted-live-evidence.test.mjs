@@ -5432,10 +5432,10 @@ test("Jupiter /build enforces route split totals, aggregate amounts, and top-lev
   const step = validBuildResponse().routePlan[0];
   const split = [
     { ...step, percent: 33.33, bps: 3333, swapInfo: {
-      ...step.swapInfo, inAmount: "333333", outAmount: "333333"
+      ...step.swapInfo, inAmount: "333333", outAmount: "83333"
     }},
     { ...step, percent: 66.67, bps: 6667, swapInfo: {
-      ...step.swapInfo, inAmount: "666667", outAmount: "666667"
+      ...step.swapInfo, inAmount: "666667", outAmount: "166667"
     }}
   ];
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
