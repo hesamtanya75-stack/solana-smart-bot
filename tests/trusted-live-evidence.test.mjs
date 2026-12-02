@@ -5428,14 +5428,20 @@ test("Jupiter V2 /build requires consistent percent and bps route-plan fields", 
     );
   }
 });
-test("Jupiter /build enforces route split totals and top-level token mints", () => {
+test("Jupiter /build enforces route split totals, aggregate amounts, and top-level token mints", () => {
   const step = validBuildResponse().routePlan[0];
   const split = [
-    { ...step, percent: 33.33, bps: 3333 },
-    { ...step, percent: 66.67, bps: 6667 }
+    { ...step, percent: 33.33, bps: 3333, swapInfo: {
+      ...step.swapInfo, inAmount: "333333", outAmount: "333333"
+    }},
+    { ...step, percent: 66.67, bps: 6667, swapInfo: {
+      ...step.swapInfo, inAmount: "666667", outAmount: "666667"
+    }}
   ];
   assert.equal(validateJupiterBuildResponse(validBuildResponse({ routePlan: split })).routePlan.length, 2);
 
+  const mismatchedInput = [{ ...step, swapInfo: { ...step.swapInfo, inAmount: "999999" } }];
+  const mismatchedOutput = [{ ...step, swapInfo: { ...step.swapInfo, outAmount: "999999" } }];
   for (const routePlan of [
     [{ ...step, percent: 99.99, bps: 9999 }],
     [
@@ -5449,10 +5455,12 @@ test("Jupiter /build enforces route split totals and top-level token mints", () 
     [{ ...step, swapInfo: {
       ...step.swapInfo,
       inputMint: "11111111111111111111111111111111"
-    }}]
+    }}],
+    mismatchedInput,
+    mismatchedOutput
   ]) {
     assert.throws(() => validateJupiterBuildResponse(validBuildResponse({ routePlan })),
-      /routePlan/);
+      /routePlan|aggregate quote amounts/);
   }
 });
 
