@@ -2529,6 +2529,67 @@ export function decodeToken2022TransferCheckedWithFeeInstructionData(dataBase58,
 }
 
 /**
+ * Compares Token-2022 TransferCheckedWithFee amount/fee declarations with
+ * transaction-wide source and destination token deltas. The result is an
+ * observation only: it does not prove withheld-fee extension accounting,
+ * authority, or exclusive instruction causation.
+ */
+function compareObservedToken2022TransferFeeBalanceFlow(decoded) {
+  const unavailable = Object.freeze({
+    scope: "rpc-pre-post-token-balance-delta-observation-only",
+    matchesDeclaredTransferAndFee: false,
+    verified: false
+  });
+  if (!decoded || decoded.instruction !== "TransferCheckedWithFee" ||
+      !isU64DecimalString(decoded.amountRaw, true) ||
+      !isU64DecimalString(decoded.transferFeeRaw, true) ||
+      !Array.isArray(decoded.tokenAccountBalanceEvidence) ||
+      decoded.tokenAccountBalanceEvidence.length !== 2) return unavailable;
+  const [source, destination] = decoded.tokenAccountBalanceEvidence;
+  if (!source || !destination || source.accountIndex === destination.accountIndex ||
+      !isCanonicalPublicKey(source.pubkey) || !isCanonicalPublicKey(destination.pubkey) ||
+      source.pubkey === destination.pubkey ||
+      source.balanceDeltaAvailable !== true || destination.balanceDeltaAvailable !== true ||
+      source.preTokenBalances?.length !== 1 || source.postTokenBalances?.length !== 1 ||
+      destination.preTokenBalances?.length !== 1 || destination.postTokenBalances?.length !== 1) {
+    return unavailable;
+  }
+  const rows = [
+    source.preTokenBalances[0], source.postTokenBalances[0],
+    destination.preTokenBalances[0], destination.postTokenBalances[0]
+  ];
+  if (rows.some(row => !row || !isCanonicalPublicKey(row.mint) ||
+      !isCanonicalPublicKey(row.owner) || !EXPECTED_TOKEN_PROGRAMS.has(row.programId) ||
+      !isU64DecimalString(row.amount, true) || !Number.isInteger(row.decimals) ||
+      row.decimals !== decoded.decimals) ||
+      rows.some(row => row.mint !== rows[0].mint || row.programId !== rows[0].programId) ||
+      rows[0].owner !== rows[1].owner || rows[2].owner !== rows[3].owner ||
+      source.mintMatchesInstruction !== true || destination.mintMatchesInstruction !== true ||
+      source.decimalsMatchInstruction !== true || destination.decimalsMatchInstruction !== true) {
+    return unavailable;
+  }
+  const sourceDelta = BigInt(rows[1].amount) - BigInt(rows[0].amount);
+  const destinationDelta = BigInt(rows[3].amount) - BigInt(rows[2].amount);
+  const amount = BigInt(decoded.amountRaw);
+  const fee = BigInt(decoded.transferFeeRaw);
+  if (fee > amount) return unavailable;
+  return Object.freeze({
+    scope: "rpc-pre-post-token-balance-delta-observation-only",
+    matchesDeclaredTransferAndFee: sourceDelta === -amount &&
+      destinationDelta === amount - fee,
+    verified: false,
+    mint: rows[0].mint,
+    tokenProgramId: rows[0].programId,
+    sourceTokenAccountPubkey: source.pubkey,
+    destinationTokenAccountPubkey: destination.pubkey,
+    amountRaw: amount.toString(),
+    declaredTransferFeeRaw: fee.toString(),
+    sourceDeltaRaw: sourceDelta.toString(),
+    destinationDeltaRaw: destinationDelta.toString()
+  });
+}
+
+/**
  * Collect Token-2022 TransferCheckedWithFee observations with the canonical
  * [source, mint, destination, authority, multisig signers...] account layout.
  * The encoded fee is only the declared token-unit fee; this does not prove
@@ -2576,6 +2637,8 @@ export function collectObservedToken2022TransferFeeEvidence(outerInstructions, i
       declaredTransferFeeRaw: decoded.transferFeeRaw,
       decimals: decoded.decimals,
       accountLayout: layout,
+      tokenAccountBalanceEvidence: decoded.tokenAccountBalanceEvidence ?? null,
+      balanceFlowObservation: compareObservedToken2022TransferFeeBalanceFlow(decoded),
       tokenAccountRolesVerified: false,
       authorityVerified: false,
       transferFeeChargedVerified: false,
@@ -2873,7 +2936,16 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     const transferFeeEvidence = decodeToken2022TransferCheckedWithFeeInstructionData(
       dataBase58, accountPubkeys.length
     );
-    if (transferFeeEvidence) return transferFeeEvidence;
+    if (transferFeeEvidence) {
+      return Object.freeze({
+        ...transferFeeEvidence,
+        tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(
+          meta, accountKeys,
+          [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger),
+          programId, accountPubkeys[1], transferFeeEvidence.decimals
+        )
+      });
+    }
   }
   if (programId === JUPITER_V6_TOKEN_2022_PROGRAM) {
     const transferFeeManagementEvidence = decodeToken2022TransferFeeManagementInstructionData(
