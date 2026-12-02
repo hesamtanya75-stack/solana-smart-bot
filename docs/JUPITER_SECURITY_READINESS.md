@@ -620,3 +620,11 @@ PR #109 remains Open and Draft.
 - Regression coverage asserts all malformed input forms fail before RPC.
   The resulting binary digest remains an observation only: binary identity,
   DEX identity, CPI verification, and semantic verification remain false.
+
+### CPI descendant inventory regression follow-up — 2026-12-03
+
+- The finalized CPI trace inventories every invocation in the Jupiter route group, including nested descendants; direct-child diagnostics remain a narrower subset.
+- Regression fixtures now use distinct token-account endpoints for separate TransferCheckedWithFee invocations, so a transaction-wide pre/post delta is not incorrectly asserted as attributable when the same endpoint is reused.
+- The nested-descendant fixture now asserts the actual transaction account-key entry selected by its program index. The resulting unknown program remains an unclassified observation, not a DEX identity or approval.
+- These corrections do not populate the CPI registry, authenticate executable hashes, or enable semantic/CPI verification. `dexProgramIdentityVerified`, `cpiVerification`, and `semanticInstructionVerification` remain false; `sellRouteAvailable` remains false.
+- No signing, submission, Mainnet activation, deployment, or live-state mutation is introduced.
