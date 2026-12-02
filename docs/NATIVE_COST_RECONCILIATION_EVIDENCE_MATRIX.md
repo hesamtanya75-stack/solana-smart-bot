@@ -138,3 +138,24 @@ Reviewed against branch head `613b4f36382a023a92d8f5be34764a48f25d3030`.
 - `APPROVED_CPI_PROGRAM_REGISTRY` remains empty. Program approval, pool/vault ownership, effective CPI privileges, complete route value-flow semantics, `cpiVerification`, and `semanticInstructionVerification` remain false. Sell-route availability and coordinator reservations remain blocked.
 
 No signing, submission, Mainnet activation, deployment, Cloudflare resource, secret, binding, or live-state change is authorized by this work.
+
+
+## Exact-head follow-up — PR #109 — 2026-12-02
+
+Reviewed against branch head `13d359426ef691d0095ebec95127fb895699d944`.
+
+- The finalized legacy SPL Token holder-census RPC regression suite now explicitly covers a single `getProgramAccounts` census response, exact finalized context-slot equality for the mint and supply reads, and rejection of missing/malformed RPC context. These are deterministic mocked-RPC tests, not proof of an authenticated production provider.
+- Exact-head Node test workflow `46798859608`: PASS, 654 tests passed, 0 failed. The three finalized-holder-census RPC tests passed (subtests 75–77).
+- Exact-head frontend syntax workflow `46798859638`: PASS.
+- Exact-head Cloudflare Worker build-only workflow `46798859686`: PASS; no deployment step was run.
+- Exact-head Devnet validation workflow `46798859675`: read-only job PASS; funded lifecycle job SKIPPED because explicit opt-in was absent.
+- The combined commit status separately reports the Deno Deploy context `deploy/hesamtanya75-stack/solana-smart-bot-17` as failure. This is not one of the four passing GitHub Actions workflows and must not be represented as a passing deployment.
+- The PR remains Open and Draft. No merge, production deployment, Mainnet signing/submission, Cloudflare resource or secret mutation, or live-state migration occurred.
+
+### Remaining trust and integration blockers
+
+- Holder census: the tested adapter is an RPC observation and explicitly retains `productionTrustEnabled: false`. Token-2022 extensions remain unsupported for concentration approval.
+- Native costs: the settlement evidence still lacks independently established historical ownership/authority, WSOL principal/funding classification, complete classified movements, and coverage. The pure reconciler is not yet producing verified all-in costs from the settlement provider; `nativeCostReconciliationComplete` and `allInCostsVerified` remain false.
+- CPI/Jupiter: the approved CPI registry remains empty. Observed ProgramData hashes are not independently reviewed release approvals; pool/vault ownership, effective privileges, and complete semantic value-flow verification remain unproven. Sell-route availability and coordinator reservations must remain blocked.
+
+The passing tests validate only the exact source snapshot above. This documentation-only follow-up requires fresh CI for its resulting commit SHA before any exact-head validation claim is carried forward.
