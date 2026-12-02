@@ -4537,12 +4537,11 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   if (!isCanonicalPublicKey(mint) || mint === SOL_MINT) {
     throw new Error("A valid non-SOL output mint is required for risk inspection");
   }
-  const [dex, rug, mintAccount, supply, holderAccounts] = await Promise.all([
+  const [dex, rug, mintAccount, supply] = await Promise.all([
     fetchJson(fetchImpl, DEX_TOKEN_URL + encodeURIComponent(mint)),
     fetchJson(fetchImpl, RUGCHECK_URL + encodeURIComponent(mint) + "/report"),
     rpc(fetchImpl, "getAccountInfo", [mint, { encoding: "base64", commitment: "finalized" }]),
-    rpc(fetchImpl, "getTokenSupply", [mint, { commitment: "finalized" }]),
-    fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey)
+    rpc(fetchImpl, "getTokenSupply", [mint, { commitment: "finalized" }])
   ]);
   const pair = (dex?.pairs || [])
     .filter(item => item.chainId === "solana" && item.baseToken?.address === mint)
@@ -4558,13 +4557,12 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   }
   const mintSafety = parseMintAccount(mintAccount);
   const rawSupplyAmount = String(supply?.value?.amount ?? "");
-  if (!/^\\d+$/.test(rawSupplyAmount) || BigInt(rawSupplyAmount) <= 0n || holderAccounts.length === 0) {
-    throw new Error("Holder account data is incomplete");
+  if (!/^\d+$/.test(rawSupplyAmount) || BigInt(rawSupplyAmount) <= 0n) {
+    throw new Error("Mint supply data is incomplete");
   }
 
-  // Alchemy pages remain completeness/diagnostic evidence only. Legacy SPL
-  // Token concentration is taken from one finalized RPC census whose mint
-  // account and supply reads are pinned to the census slot.
+  // Legacy SPL Token holder concentration comes only from a single finalized
+  // RPC census. Alchemy's paginated API is not required or trusted for this path.
   const supplyAmount = BigInt(rawSupplyAmount);
   const finalizedHolderCensus = mintAccount?.value?.owner === TOKEN_PROGRAM_ID
     ? await fetchFinalizedHolderCensusSnapshot(mint, fetchImpl)
@@ -4575,16 +4573,23 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     throw new Error("Finalized holder census supply/decimals differ from the independently fetched risk supply");
   }
 
-  // Aggregate Alchemy rows only as a diagnostic fallback for unsupported
-  // token programs; they never establish a coherent finalized snapshot.
+  // Unsupported Token-2022 layouts retain Alchemy pages for diagnostics only;
+  // they cannot promote the snapshot or concentration safety gate.
+  const holderAccounts = finalizedHolderCensus
+    ? []
+    : await fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey);
+  if (!finalizedHolderCensus && holderAccounts.length === 0) {
+    throw new Error("Holder account data is incomplete");
+  }
   const ownerBalances = new Map();
   let totalAccountBalance = 0n;
   for (const account of holderAccounts) {
     ownerBalances.set(account.owner, (ownerBalances.get(account.owner) || 0n) + account.amount);
     totalAccountBalance += account.amount;
   }
-  if (ownerBalances.size === 0 || totalAccountBalance !== supplyAmount) {
-    throw new Error("Complete holder census does not reconcile to on-chain token supply");
+  if (!finalizedHolderCensus &&
+      (ownerBalances.size === 0 || totalAccountBalance !== supplyAmount)) {
+    throw new Error("Complete diagnostic holder pages do not reconcile to on-chain token supply");
   }
   const topTenBalance = [...ownerBalances.values()].sort((a, b) => a > b ? -1 : a < b ? 1 : 0)
     .slice(0, 10).reduce((sum, amount) => sum + amount, 0n);
