@@ -4663,7 +4663,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     mint,
     pair.priceUsd,
     supplyAmount,
-    supply?.value?.decimals,
+    finalizedHolderCensus?.decimals ?? supply?.value?.decimals,
     fetchImpl,
     jupiterApiKey
   );
