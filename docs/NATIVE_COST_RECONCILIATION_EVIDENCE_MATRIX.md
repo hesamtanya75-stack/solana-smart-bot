@@ -349,3 +349,10 @@ The passing tests validate only the exact source snapshot above. This documentat
   and Token-2022 fee-transfer observations. If either endpoint is reused by
   another recognized transfer instruction, neither instruction's transaction-
   wide balance delta is attributed to that individual transfer.
+
+
+- Token-2022 fee-transfer balance observations now additionally bind both
+  endpoint pubkeys and transaction account indices to the decoded instruction
+  roles, require the decoded mint to match every balance row, and require the
+  Token-2022 program ID (not merely any supported token program). Regression
+  cases reject mismatched endpoint keys, indices, and classic SPL program rows.
