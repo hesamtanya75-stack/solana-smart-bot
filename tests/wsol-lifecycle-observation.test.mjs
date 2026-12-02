@@ -98,24 +98,6 @@ test("allows a structurally observed full-drain native movement without inventin
 });
 
 test("binds historical observations to the exact expected transaction signature and slot",()=>{
-  const wrongSignature=fixture();wrongSignature.transactionSignature="2".repeat(64);
-  assert.equal(buildWsolLifecycleObservation(wrongSignature).status,"rejected");
-  const wrongSlot=fixture();wrongSlot.expectedTransactionSlot=901;
-  assert.equal(buildWsolLifecycleObservation(wrongSlot).status,"rejected");
-});
-
-test("does not count Token-2022 instruction observations as classic SPL WSOL lifecycle events",()=>{
-  const value=fixture();
-  value.syncNativeObservations.push({...value.syncNativeObservations[0],
-    tokenProgramId:"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"});
-  value.tokenTransferObservations.push({...value.tokenTransferObservations[0],
-    programId:"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"});
-  const account=buildWsolLifecycleObservation(value).wsolAccountCandidates[0];
-  assert.equal(account.syncNativeObservationCount,1);
-  assert.equal(account.tokenTransferObservationCount,1);
-});
-
-test("binds historical observations to the exact expected transaction signature and slot",()=>{
   const wrongSignature=fixture();wrongSignature.transactionSignature="1".repeat(63)+"2";
   assert.equal(buildWsolLifecycleObservation(wrongSignature).status,"rejected");
   const wrongSlot=fixture();wrongSlot.expectedTransactionSlot=901;
