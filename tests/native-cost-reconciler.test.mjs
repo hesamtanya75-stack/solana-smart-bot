@@ -142,3 +142,98 @@ test("native cost reconciliation returns costs only after exact indexed balance 
   assert.equal(result.costs.totalFeeLamports, 5000);
   assert.equal(result.costs.totalLamports, 6000);
 });
+
+test("native cost reconciliation counts rent refunds, tips and other outflows without netting unrelated inflows", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const rentAccount = "Vote111111111111111111111111111111111111111";
+  const tipRecipient = "Stake11111111111111111111111111111111111111";
+  const otherRecipient = "ComputeBudget111111111111111111111111111111";
+  const unrelatedSender = "AddressLookupTab1e1111111111111111111111111";
+  const input = validReconciliationInput(coverage);
+  input.transactionFeeLamports = "5001";
+  input.baseFeeLamports = "5000";
+  input.priorityFeeLamports = "1";
+  input.computeUnitPriceMicroLamports = "1000";
+  input.computeUnitLimit = 500;
+  input.transactionAccountCount = 7;
+  input.resolvedAccountKeys = [
+    FEE_PAYER, SOURCE_TOKEN_ACCOUNT, DESTINATION_TOKEN_ACCOUNT,
+    rentAccount, tipRecipient, otherRecipient, unrelatedSender
+  ];
+  input.nativeBalanceDeltas = [
+    { accountIndex: 0, pubkey: FEE_PAYER, deltaLamports: "-5686" },
+    { accountIndex: 1, pubkey: SOURCE_TOKEN_ACCOUNT, deltaLamports: "1000" },
+    { accountIndex: 2, pubkey: DESTINATION_TOKEN_ACCOUNT, deltaLamports: "0" },
+    { accountIndex: 3, pubkey: rentAccount, deltaLamports: "150" },
+    { accountIndex: 4, pubkey: tipRecipient, deltaLamports: "25" },
+    { accountIndex: 5, pubkey: otherRecipient, deltaLamports: "10" },
+    { accountIndex: 6, pubkey: unrelatedSender, deltaLamports: "-500" }
+  ];
+  input.movements.push(
+    {
+      evidenceId: "rent-deposit-1", kind: "rent-deposit",
+      sourcePubkey: FEE_PAYER, destinationPubkey: rentAccount,
+      amountLamports: "200", rentId: "ata-1", verified: true
+    },
+    {
+      evidenceId: "rent-refund-1", kind: "rent-refund",
+      sourcePubkey: rentAccount, destinationPubkey: FEE_PAYER,
+      amountLamports: "50", rentId: "ata-1", verified: true
+    },
+    {
+      evidenceId: "tip-1", kind: "tip",
+      sourcePubkey: FEE_PAYER, destinationPubkey: tipRecipient,
+      amountLamports: "25", verified: true
+    },
+    {
+      evidenceId: "other-outflow-1", kind: "other-outflow",
+      sourcePubkey: FEE_PAYER, destinationPubkey: otherRecipient,
+      amountLamports: "10", verified: true
+    },
+    {
+      evidenceId: "unrelated-inflow-1", kind: "unrelated-inflow",
+      sourcePubkey: unrelatedSender, destinationPubkey: FEE_PAYER,
+      amountLamports: "500", verified: true
+    }
+  );
+
+  const result = reconcileNativeCosts(input);
+
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+  assert.deepEqual(result.costs, {
+    computeUnitPriceMicroLamports: "1000",
+    computeUnitLimit: 500,
+    maxPriorityFeeLamports: 1,
+    baseFeeLamports: 5000,
+    tipLamports: 25,
+    rentLamports: 150,
+    otherOutflowLamports: 10,
+    totalFeeLamports: 5186,
+    totalLamports: 6186
+  });
+});
+
+test("native cost reconciliation rejects a rent refund routed to an account other than its original funder", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const input = validReconciliationInput(coverage);
+  const rentAccount = "Vote111111111111111111111111111111111111111";
+  const wrongRefundDestination = "Stake11111111111111111111111111111111111111";
+  input.transactionAccountCount = 4;
+  input.resolvedAccountKeys.push(rentAccount);
+  input.nativeBalanceDeltas.push({
+    accountIndex: 3, pubkey: rentAccount, deltaLamports: "200"
+  });
+  input.movements.push({
+    evidenceId: "rent-deposit-1", kind: "rent-deposit",
+    sourcePubkey: FEE_PAYER, destinationPubkey: rentAccount,
+    amountLamports: "200", rentId: "ata-1", verified: true
+  });
+  input.movements.push({
+    evidenceId: "rent-refund-1", kind: "rent-refund",
+    sourcePubkey: rentAccount, destinationPubkey: wrongRefundDestination,
+    amountLamports: "50", rentId: "ata-1", verified: true
+  });
+
+  assert.throws(() => reconcileNativeCosts(input), /Native movement accounts are absent/);
+});
