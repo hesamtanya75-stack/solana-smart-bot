@@ -828,6 +828,9 @@ test("Token-2022 TransferCheckedWithFee collection records declared fee without 
     accountPubkeys: [source, mint, destination, authority, multisig],
     decoded: {
       ...decoded,
+      // The instruction's mint account is supplied by the account layout;
+      // bind it explicitly for the balance-flow consistency observer.
+      mintPubkey: mint,
       tokenAccountBalanceEvidence: [
         {
           accountIndex: 4, pubkey: source, balanceDeltaAvailable: true,
