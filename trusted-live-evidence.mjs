@@ -418,10 +418,12 @@ export function compareJupiterBuildInstructionsToTransaction(buildResponse, tran
       transaction.resolvedAccountKeys.some(key => !isCanonicalPublicKey(key)) ||
       new Set(transaction.resolvedAccountKeys).size !== transaction.resolvedAccountKeys.length ||
       transaction.staticAccountKeys.some(key => !isCanonicalPublicKey(key)) ||
-      transaction.recentBlockhash !== expectedBlockhash ||
       transaction.resolvedAccountMetas[0]?.isSigner !== true ||
       transaction.resolvedAccountMetas[0]?.isWritable !== true) {
     throw new Error("Jupiter transaction evidence is incomplete or has an unsupported signer layout");
+  }
+  if (transaction.recentBlockhash !== expectedBlockhash) {
+    throw new Error("Jupiter Build blockhash does not match the serialized transaction");
   }
 
   const expectedSigner = transaction.staticAccountKeys[0];
