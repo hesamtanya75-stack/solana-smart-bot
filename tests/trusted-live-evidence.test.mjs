@@ -5931,7 +5931,17 @@ test("production trusted evidence integration never claims semantic trust or all
   assert.equal(evidence.risk.checks.sellRouteAvailable, false);
   assert.equal(evidence.risk.passed, false);
   assert.equal(evidence.passed, false);
-  assert.equal(Object.hasOwn(evidence, "costs"), false);
+  assert.equal(evidence.costs, null);
+  assert.equal(evidence.nativeCostReconciliationComplete, false);
+  assert.equal(evidence.allInCostsVerified, false);
+  assert.equal(evidence.costEvidenceStatus,
+    "unavailable-finalized-transaction-evidence-required");
+  assert.deepEqual(evidence.costEvidenceBlockers, [
+    "no-finalized-transaction-cost-inventory",
+    "native-movement-account-roles-not-independently-verified",
+    "instruction-and-cpi-semantic-coverage-incomplete"
+  ]);
+  assert.ok(Object.isFrozen(evidence.costEvidenceBlockers));
 });
 
 test("finalized BPF binary observation rejects sparse, accessor, custom, and hostile program ID arrays", async () => {
