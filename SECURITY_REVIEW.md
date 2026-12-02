@@ -1579,3 +1579,16 @@ Reviewed the current `trusted-live-evidence.mjs` CPI trace parser, instruction d
 - Authority and mint-role rows without a matching token-balance record explicitly expose `null` metadata rather than inheriting another account's data.
 - These fields are RPC token-balance metadata observations, not independent account-data reads. They do not verify account owner program from raw account state, delegate/multisig authority, mint authority, freeze authority, or effective CPI permissions. Verification flags remain false.
 - Regression assertions cover source/destination metadata linkage and ensure authority is not assigned token-account metadata. Tests/CI have not been executed here.
+
+
+### PR #109 exact-head CI verification — 2026-12-02
+
+- Exact source head reviewed: `fd95a6d6953d4951f4ace962f4a238fc89dd41fc` on `security/jupiter-build-route-probe`.
+- GitHub Actions PR-triggered runs for this exact SHA completed successfully:
+  - Node tests: 635 passed, 0 failed; includes the top-level accessor-backed native-cost input regression.
+  - Frontend JavaScript syntax validation: passed.
+  - Cloudflare Worker build validation: passed; Wrangler target check and build-only step completed without deployment.
+  - Devnet signed-lifecycle validation workflow: passed its read-only job; funded lifecycle remained skipped/not opted in.
+- The combined commit status still reports the separate `deploy/hesamtanya75-stack/solana-smart-bot-17` Deno Deploy integration context as failed. This is not one of the four GitHub Actions validations above and must not be represented as a Node, Worker, or Devnet test failure. The external Deno billing/integration issue remains unresolved.
+- PR #109 remains Open and Draft, unmerged. This exact-head CI result does not clear the substantive live-trading blockers: independent historical RPC/account-state provenance, a slot-coherent holder census, independently reviewed DEX executable identity, semantic CPI/account-role/value-flow verification, complete finalized native all-in cost attribution, and the production evidence-provider/coordinator contract.
+- The approved CPI registry remains empty; `executeLiveOrder()` remains an unconditional throw before signing/submission; reservations must remain blocked. No Mainnet activation, signing, submission, Production deployment, funded Devnet lifecycle, Cloudflare resource/binding/secret change, or live-state mutation was performed.
