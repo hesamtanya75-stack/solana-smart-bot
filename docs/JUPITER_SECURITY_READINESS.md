@@ -631,7 +631,7 @@ PR #109 remains Open and Draft.
 
 ### Token-2022 balance-flow fixture correction — 2026-12-03
 
-- Exact-head CI on the prior branch head exposed one regression failure in the standalone `TransferCheckedWithFee` observation fixture (689/690 Node tests passed). The balance-flow comparator requires the decoded mint identity to be bound to the mint account in the instruction layout; the fixture had supplied token-balance rows but omitted that explicit decoded mint binding.
-- Updated the fixture to bind `mintPubkey` to the instruction's mint account. The CPI fee-transfer fixture continues to use distinct source/destination token accounts so shared-account ambiguity is not hidden.
-- This is test-fixture alignment with the existing evidence contract, not a runtime trust upgrade. The balance-flow result remains observation-only (`verified: false`); token-account roles, authority, actual fee charging, withheld-fee credit/clearance, and semantic CPI remain unverified.
-- The exact-head CI for the resulting commit must be checked separately. The previous run's Devnet read-only job failed only because the same Node test suite had one failure; the funded Devnet lifecycle was skipped.
+- Exact-head CI showed the standalone `TransferCheckedWithFee` observation fixture still lacked fields required by the comparator: explicit decoded mint, source/destination token-account pubkeys, and their account indexes. The result was unavailable (689/690 Node tests passed).
+- Updated the fixture to bind all four values to the canonical instruction account layout. The separate CPI invocation retains distinct endpoints so transaction-wide deltas are not attributed across shared accounts.
+- This is test-fixture alignment only. Balance-flow evidence remains observation-only (`verified: false`); token-account roles, authority, actual fee charging, withheld-fee credit/clearance, and semantic CPI remain unverified.
+- The follow-up exact-head CI must complete before any pass is claimed. The preceding Devnet read-only job failed because the same Node test suite contained this fixture failure; funded Devnet lifecycle was skipped.
