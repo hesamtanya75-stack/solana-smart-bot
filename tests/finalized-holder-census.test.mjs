@@ -64,8 +64,9 @@ function fixture(slot = 900) {
 
 test("finalized holder census parser accepts exact-slot legacy SPL token evidence without enabling production trust", () => {
   const result = validateFinalizedHolderCensusSnapshot(fixture());
-  assert.equal(result.status, "validated-unintegrated-observation");
+  assert.equal(result.status, "validated-finalized-rpc-observation");
   assert.equal(result.snapshotCoherent, true);
+  assert.equal(result.holderConcentrationEvidenceUsable, true);
   assert.equal(result.productionTrustEnabled, false);
   assert.equal(result.contextSlot, 900);
   assert.equal(result.tokenAccountCount, 2);
