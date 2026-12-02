@@ -593,3 +593,17 @@ PR #109 remains Open and Draft.
   route and requires rejection. This remains provider-envelope consistency
   only; it does not approve AMM identities, decode CPI semantics, or authorize
   signing/submission.
+
+
+### Nested Jupiter CPI descendant inventory — 2026-12-03
+
+- The finalized CPI trace now inventories every invoked program in the Jupiter
+  route's inner-instruction group, not only programs called directly by Jupiter.
+  This keeps nested DEX candidates visible when an aggregator/shared-account
+  program sits between Jupiter and the swap program.
+- The unclassified-descendant blocker is raised for any unclassified program
+  anywhere in that route group. The direct-child list remains available as a
+  narrower diagnostic subset.
+- Regression coverage includes an unclassified nested descendant under a
+  recognized direct child. Program identity remains unverified; no registry
+  candidate is implicitly approved and signing/submission remains disabled.
