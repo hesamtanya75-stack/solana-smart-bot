@@ -195,3 +195,27 @@ The passing tests validate only the exact source snapshot above. This documentat
   `rentLifecycleVerified`, `nativeCostReconciliationComplete`, and
   `allInCostsVerified` remain false. No signing, submission, Mainnet,
   deployment, Cloudflare, secret, binding, or live-state behavior changes.
+
+
+## Rent lifecycle observation adapter — 2026-12-02
+
+- Added a pure adapter that joins recognized System `CreateAccount`,
+  Associated Token Account create, and SPL Token/Token-2022 `CloseAccount`
+  observations to the complete ordered finalized native-balance-delta inventory.
+- The adapter requires every transaction account key and balance row to match
+  by exact account index, pubkey, pre/post lamports, and arithmetic. It rejects
+  duplicate keys, missing/reordered rows, malformed CPI ancestry, unsupported
+  token program IDs, and funding values outside u64.
+- It correlates an ATA creation with a nested System `CreateAccount` CPI only
+  when outer instruction index, associated account, and parent program match.
+  It also links a close observation to the created account by exact pubkey and
+  preserves the close-selected refund destination, which may differ from the
+  original funder.
+- Funding residuals and destination balance deltas are observation-only. They
+  are not rent-exemption proof or attribution of one instruction's lamports:
+  other instructions can affect the same account in the same transaction.
+  Every emitted `rentDepositVerified`, `rentExemptionVerified`,
+  `rentDebitVerified`, and `rentRefundVerified` flag remains false;
+  `rentLifecycleVerified` remains false.
+- The adapter is not wired into the finalized settlement provider or the
+  reconciler. No production cost coverage or live-trading gate is promoted.
