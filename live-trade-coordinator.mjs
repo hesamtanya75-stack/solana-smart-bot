@@ -205,6 +205,7 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
     "maxPriorityFeeLamports", "baseFeeLamports", "tipLamports",
     "rentLamports", "otherOutflowLamports"
   ];
+  const optionalFields = ["priorityFeeSource"];
   if (!costs || typeof costs !== "object" || Array.isArray(costs)) {
     throw new Error("Trusted all-in transaction cost evidence is missing; reservation blocked");
   }
@@ -216,8 +217,8 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
   // once so getters cannot execute or return different values between checks.
   const descriptors = Object.getOwnPropertyDescriptors(costs);
   const keys = Reflect.ownKeys(descriptors);
-  if (keys.length !== fields.length ||
-      keys.some(key => typeof key !== "string" || !fields.includes(key)) ||
+  if (keys.length < fields.length || keys.length > fields.length + optionalFields.length ||
+      keys.some(key => typeof key !== "string" || (!fields.includes(key) && !optionalFields.includes(key))) ||
       fields.some(field => !Object.hasOwn(descriptors, field))) {
     throw new Error("Trusted all-in transaction cost evidence has missing or unexpected fields");
   }
@@ -228,6 +229,12 @@ function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeC
       throw new Error("Trusted all-in transaction cost evidence must contain only enumerable own data fields");
     }
     snapshot[field] = descriptor.value;
+  }
+  if (Object.hasOwn(snapshot, "priorityFeeSource")) {
+    if (snapshot.priorityFeeSource !== "v1-message-config") {
+      throw new Error("Trusted all-in transaction cost evidence has an invalid priority fee source");
+    }
+    throw new Error("Priority fee does not match the verified compute budget");
   }
   const priceText = snapshot.computeUnitPriceMicroLamports;
   if (typeof priceText !== "string" ||
