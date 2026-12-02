@@ -48,3 +48,12 @@ The snapshot rejects accessors, hidden/decorated fields, sparse/decorated arrays
 Regression coverage includes spoofing Proxy get traps on the manifest envelope, nested payload, rooted-chain array, and trust object, plus a throwing `ownKeys` trap. The verifier still returns `verified: false`: authenticated operator attestation is not proof of event completeness, canonical ledger history, or historical account-state provenance.
 
 Tests are added but are not claimed to have executed until exact-head CI reports results. No Worker binding, Durable Object, cursor state, Cloudflare resource, or production configuration was changed.
+
+
+## Explicit authenticated-attestation limitations — 2026-12-02
+
+Successful manifest authentication now exposes four separate false-valued diagnostic fields: `eventRangeDigestRecomputed`, `providerEventCompletenessVerified`, `rootAnchorCanonicalityVerified`, and `historicalAccountStateVerified`. These make the existing limitations machine-readable rather than requiring consumers to infer them from prose. The manifest signature, pinned operator match, stream sequence, and supplied parent-hash chain may authenticate successfully while these independent evidence claims remain unverified. The overall `verified` result remains false; no downstream evidence, settlement, reservation, or live-trading gate is promoted.
+
+Regression coverage asserts all four fields remain false for a valid signed manifest. This is diagnostic output only; it does not create an event-log serialization contract, recompute event digests, authenticate provider completeness, prove bootstrap-anchor canonicality, or independently verify historical account state.
+
+No Worker binding, Durable Object, KV, namespace, secret, cursor/live state, deployment, signing, submission, Mainnet setting, or PR merge was changed.
