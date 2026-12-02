@@ -122,21 +122,35 @@ function safeNumber(value, name) {
  * attestation returns no usable costs. Structural instruction observations
  * alone are never sufficient to set these attestations.
  */
-export function reconcileNativeCosts({
-  amountLamports,
-  feePayer,
-  transactionFeeLamports,
-  baseFeeLamports,
-  priorityFeeLamports,
-  computeUnitPriceMicroLamports,
-  computeUnitLimit,
-  nativeBalanceDeltas,
-  resolvedAccountKeys,
-  transactionAccountCount,
-  movements,
-  principalEvidence,
-  coverage
-}) {
+export function reconcileNativeCosts(input) {
+  // Snapshot the top-level request before reading any field. Destructuring the
+  // parameter directly would execute caller-supplied getters before validation.
+  const request = snapshotPlainRecord(
+    input,
+    [
+      "amountLamports", "feePayer", "transactionFeeLamports", "baseFeeLamports",
+      "priorityFeeLamports", "computeUnitPriceMicroLamports", "computeUnitLimit",
+      "nativeBalanceDeltas", "resolvedAccountKeys", "transactionAccountCount",
+      "movements", "principalEvidence", "coverage"
+    ],
+    [],
+    "Native cost reconciliation input"
+  );
+  const {
+    amountLamports,
+    feePayer,
+    transactionFeeLamports,
+    baseFeeLamports,
+    priorityFeeLamports,
+    computeUnitPriceMicroLamports,
+    computeUnitLimit,
+    nativeBalanceDeltas,
+    resolvedAccountKeys,
+    transactionAccountCount,
+    movements,
+    principalEvidence,
+    coverage
+  } = request;
   if (!(typeof amountLamports === "string" || Number.isSafeInteger(amountLamports))) {
     throw new Error("amountLamports must be an exact decimal string or safe integer");
   }
