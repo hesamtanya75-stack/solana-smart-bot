@@ -383,7 +383,8 @@ export function reconcileNativeCosts(input) {
     ? Object.getOwnPropertyDescriptors(coverage) : null;
   const missingCoverage = COVERAGE_REQUIREMENTS.filter(key => {
     const descriptor = coverageDescriptors?.[key];
-    return !descriptor || !Object.hasOwn(descriptor, "value") || descriptor.value !== true;
+    return !descriptor || !Object.hasOwn(descriptor, "value") ||
+      descriptor.enumerable !== true || descriptor.value !== true;
   });
   if (missingCoverage.length > 0) {
     return Object.freeze({
