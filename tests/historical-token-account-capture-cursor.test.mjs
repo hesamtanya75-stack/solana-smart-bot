@@ -141,6 +141,30 @@ async function initializeCursor(object) {
   assert.equal(response.status, 200);
 }
 
+test("does not execute accessor-backed cursor Worker bindings", async () => {
+  const env = makeEnv();
+  let getterCalls = 0;
+  Object.defineProperty(env, "HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN", {
+    enumerable: true,
+    get() { getterCalls++; throw new Error("must not execute"); }
+  });
+  const { object, storage } = setup(env);
+  const response = await object.fetch(request("/initialize", { method: "POST" }));
+  assert.equal(response.status, 503);
+  assert.equal(getterCalls, 0);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
+test("fails closed when cursor Worker environment reflection throws", async () => {
+  const env = new Proxy(makeEnv(), {
+    ownKeys() { throw new Error("reflection denied"); }
+  });
+  const { object, storage } = setup(env);
+  const response = await object.fetch(request("/initialize", { method: "POST" }));
+  assert.equal(response.status, 503);
+  assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
+});
+
 test("cursor reads are side-effect free and initialization is explicit", async () => {
   const { object, storage } = setup();
   const before = await object.fetch(request("/cursor"));
