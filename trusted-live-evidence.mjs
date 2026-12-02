@@ -3003,7 +3003,18 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM)) {
     const syncNativeEvidence = decodeSyncNativeInstructionData(dataBase58, accountPubkeys.length);
-    if (syncNativeEvidence) return syncNativeEvidence;
+    if (syncNativeEvidence) {
+      return Object.freeze({
+        ...syncNativeEvidence,
+        tokenAccountPubkey: accountPubkeys[0] ?? null,
+        tokenAccountIndex: accountIndexes[0] ?? null,
+        tokenAccountBalanceEvidence: Number.isInteger(accountIndexes[0])
+          ? collectTokenAccountBalanceEvidence(
+              meta, accountKeys, [accountIndexes[0]], programId, SOL_MINT, 9
+            )
+          : null
+      });
+    }
   }
   if ((programId === JUPITER_V6_TOKEN_PROGRAM || programId === JUPITER_V6_TOKEN_2022_PROGRAM) &&
       data.length === 1 && data[0] === 9) {
