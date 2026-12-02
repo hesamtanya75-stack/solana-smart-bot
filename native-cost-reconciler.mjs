@@ -127,13 +127,13 @@ export function reconcileNativeCosts(input) {
   // parameter directly would execute caller-supplied getters before validation.
   const request = snapshotPlainRecord(
     input,
+    [],
     [
       "amountLamports", "feePayer", "transactionFeeLamports", "baseFeeLamports",
       "priorityFeeLamports", "computeUnitPriceMicroLamports", "computeUnitLimit",
       "nativeBalanceDeltas", "resolvedAccountKeys", "transactionAccountCount",
       "movements", "principalEvidence", "coverage"
     ],
-    [],
     "Native cost reconciliation input"
   );
   const {
