@@ -4135,6 +4135,8 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(proof.associatedTokenAccountCreationComparisonsComplete, false);
   assert.equal(proof.nativeCostReconciliationComplete, false);
   assert.equal(proof.allInCostsVerified, false);
+  assert.equal(Object.hasOwn(proof, "costs"), false,
+    "observation-only settlement evidence must never expose coordinator-usable all-in costs");
   closeAccountCpiFixture = true;
   // Each token-program CPI is a direct child of the Jupiter route invocation.
   innerStackHeights = [2, 2, 2];
