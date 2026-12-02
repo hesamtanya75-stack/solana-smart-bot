@@ -165,3 +165,11 @@ test("cross-origin live mutations are rejected before session or coordinator acc
   assert.equal(calls.kvWrites, 0);
   assert.equal(calls.kvDeletes, 0);
 });
+
+
+test("project status describes the finalized holder census without stale slot claims", () => {
+  assert.ok(workerSource.includes("census و mint و supply بە یەکسانی داوا دەکات"));
+  assert.ok(workerSource.includes("متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە"));
+  assert.ok(workerSource.includes("Token-2022 پشتیوانی ناکرێت"));
+  assert.equal(workerSource.includes("Census ـی تەواو بە تەنها snapshot ـی یەک slot پشتڕاست ناکاتەوە"), false);
+});
