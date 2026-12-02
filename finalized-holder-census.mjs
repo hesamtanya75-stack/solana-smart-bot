@@ -52,9 +52,9 @@ function validateContextSlot(result, label) {
 
 /**
  * Strict parser for a single finalized legacy SPL Token holder census.
- * This is intentionally not wired into production risk gates. It only
- * establishes parser-level coherence when three RPC context slots match.
- * Token-2022 and extension-bearing layouts are unsupported and fail closed.
+ * The production risk layer may consume this result only for holder
+ * concentration. It does not enable overall production trust, CPI semantics,
+ * or live trading. Token-2022 layouts remain unsupported and fail closed.
  */
 export function validateFinalizedHolderCensusSnapshot({
   mint,
@@ -147,8 +147,9 @@ export function validateFinalizedHolderCensusSnapshot({
     .slice(0, 10).reduce((sum, amount) => sum + amount, 0n);
   const concentrationScaled = (topTen * 1_000_000n) / supply;
   return Object.freeze({
-    status: "validated-unintegrated-observation",
+    status: "validated-finalized-rpc-observation",
     snapshotCoherent: true,
+    holderConcentrationEvidenceUsable: true,
     productionTrustEnabled: false,
     contextSlot: censusSlot,
     mint,
