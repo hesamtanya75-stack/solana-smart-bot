@@ -246,24 +246,12 @@ export function reconcileNativeCosts(input) {
     "destinationTokenAccountPubkey", "ownerPubkey", "amountLamports",
     "verified", "semanticVerification"
   ];
-  if (!principalEvidence || typeof principalEvidence !== "object" ||
-      Array.isArray(principalEvidence) ||
-      (Object.getPrototypeOf(principalEvidence) !== Object.prototype &&
-        Object.getPrototypeOf(principalEvidence) !== null)) {
-    throw new Error("Wrapped-SOL principal evidence is missing or malformed");
-  }
-  const principalDescriptors = Object.getOwnPropertyDescriptors(principalEvidence);
-  const principalKeys = Reflect.ownKeys(principalDescriptors);
-  if (principalKeys.length !== principalFields.length ||
-      principalKeys.some(key => typeof key !== "string" || !principalFields.includes(key)) ||
-      principalFields.some(key => !Object.hasOwn(principalDescriptors, key) ||
-        !Object.hasOwn(principalDescriptors[key], "value") ||
-        principalDescriptors[key].enumerable !== true)) {
-    throw new Error("Wrapped-SOL principal evidence must contain only own data fields");
-  }
-  const principalProof = Object.fromEntries(principalFields.map(key =>
-    [key, principalDescriptors[key].value]
-  ));
+  const principalProof = snapshotPlainRecord(
+    principalEvidence,
+    principalFields,
+    [],
+    "Wrapped-SOL principal evidence"
+  );
   const principalSource = publicKey(
     principalProof.sourceTokenAccountPubkey, "principal source token account"
   );
