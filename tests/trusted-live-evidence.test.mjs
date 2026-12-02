@@ -6342,6 +6342,35 @@ test("Jupiter Build instructions must exactly match unsigned transaction structu
         : meta)
   }), /account privileges differ/);
 
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    compiledInstructions: transaction.compiledInstructions.map(item => ({
+      ...item, programIdIndex: 0
+    }))
+  }), /instruction 0 differs/);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    compiledInstructions: transaction.compiledInstructions.map(item => ({
+      ...item, accounts: item.accounts.map((account, index) =>
+        index === 0 ? { ...account, index: 2 } : account)
+    }))
+  }), /account order or privileges differ/);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    resolvedAccountMetas: transaction.resolvedAccountMetas.map((meta, index) =>
+      index === 1 ? null : meta)
+  }), /account metadata is malformed/);
+
+  assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
+    ...transaction,
+    addressLookups: [{ accountKey: "11111111111111111111111111111111",
+      writableIndexes: [1, 1], readonlyIndexes: [] }],
+    addressLookupCount: 1
+  }), /lookup-table descriptor is malformed/);
+
   assert.throws(() => compareJupiterBuildInstructionsToTransaction(build, {
     ...transaction,
     resolvedAccountKeys: [...transaction.resolvedAccountKeys, "SysvarRent111111111111111111111111111111111"],
