@@ -258,3 +258,11 @@ The passing tests validate only the exact source snapshot above. This documentat
   resolved account index and whether the corresponding finalized native
   balance row is present; an account outside the transaction key set is
   rejected rather than treated as an inferred WSOL participant.
+
+- The WSOL candidate now explicitly emits `transactionAccountIndex`,
+  `transactionAccountKeyBound`, and `finalizedNativeBalanceRowPresent`.
+  Regression coverage checks the exact index, key binding, finalized balance
+  row presence, and the account's exact signed native lamport delta. These
+  fields are positional/correlation evidence only; they do not authenticate
+  historical account ownership or establish WSOL principal attribution.
+
