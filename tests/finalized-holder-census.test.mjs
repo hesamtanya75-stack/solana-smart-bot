@@ -279,3 +279,43 @@ test("finalized holder census parser rejects unsupported account space and malfo
   wrongMintOwner.mintAccountResult.value.owner = "11111111111111111111111111111111";
   assert.throws(() => validateFinalizedHolderCensusSnapshot(wrongMintOwner), /Mint account envelope is malformed/);
 });
+
+
+test("finalized holder census rejects RPC accessors without invoking getters", () => {
+  const contextAccessor = fixture();
+  let invoked = false;
+  Object.defineProperty(contextAccessor.programAccountsResult.context, "slot", {
+    enumerable: true,
+    get() { invoked = true; throw new Error("untrusted getter executed"); }
+  });
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(contextAccessor), /accessor/);
+  assert.equal(invoked, false);
+
+  const rowAccessor = fixture();
+  Object.defineProperty(rowAccessor.programAccountsResult.value[0], "pubkey", {
+    enumerable: true,
+    get() { invoked = true; throw new Error("untrusted getter executed"); }
+  });
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(rowAccessor), /accessor/);
+  assert.equal(invoked, false);
+
+  const tupleAccessor = fixture();
+  Object.defineProperty(tupleAccessor.programAccountsResult.value[0].account.data, "0", {
+    enumerable: true,
+    configurable: true,
+    get() { invoked = true; throw new Error("untrusted getter executed"); }
+  });
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(tupleAccessor), /accessor/);
+  assert.equal(invoked, false);
+});
+
+test("finalized holder census rejects sparse and decorated RPC arrays", () => {
+  const sparse = fixture();
+  sparse.programAccountsResult.value[1] = undefined;
+  delete sparse.programAccountsResult.value[1];
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(sparse), /dense and undecorated/);
+
+  const decorated = fixture();
+  decorated.mintAccountResult.value.data.extra = "unexpected";
+  assert.throws(() => validateFinalizedHolderCensusSnapshot(decorated), /dense and undecorated/);
+});
