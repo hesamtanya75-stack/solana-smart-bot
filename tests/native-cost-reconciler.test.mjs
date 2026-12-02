@@ -31,6 +31,7 @@ function validReconciliationInput(coverage = {}) {
     computeUnitPriceMicroLamports: "0",
     computeUnitLimit: 1,
     transactionAccountCount: 3,
+    resolvedAccountKeys: [FEE_PAYER, SOURCE_TOKEN_ACCOUNT, DESTINATION_TOKEN_ACCOUNT],
     nativeBalanceDeltas: [
       { accountIndex: 0, pubkey: FEE_PAYER, deltaLamports: "-6000" },
       { accountIndex: 1, pubkey: SOURCE_TOKEN_ACCOUNT, deltaLamports: "1000" },
@@ -113,4 +114,31 @@ test("native cost reconciliation does not execute accessor-backed coverage attes
   assert.equal(result.allInCostsVerified, false);
   assert.equal(result.costs, null);
   assert.deepEqual(result.blockers, ["missing-semanticCpiVerified"]);
+});
+
+
+test("native cost reconciliation binds each balance row to its finalized transaction account index", () => {
+  const input = validReconciliationInput(Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true])));
+  input.nativeBalanceDeltas[1] = { ...input.nativeBalanceDeltas[1], pubkey: DESTINATION_TOKEN_ACCOUNT };
+  assert.throws(() => reconcileNativeCosts(input), /does not match the finalized transaction account key/);
+});
+
+test("native cost reconciliation rejects duplicate or incomplete finalized account-key inventories", () => {
+  const duplicate = validReconciliationInput();
+  duplicate.resolvedAccountKeys[2] = SOURCE_TOKEN_ACCOUNT;
+  assert.throws(() => reconcileNativeCosts(duplicate), /duplicated/);
+
+  const incomplete = validReconciliationInput();
+  incomplete.resolvedAccountKeys.pop();
+  assert.throws(() => reconcileNativeCosts(incomplete), /do not cover every finalized transaction account/);
+});
+
+test("native cost reconciliation returns costs only after exact indexed balance and movement reconciliation", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const result = reconcileNativeCosts(validReconciliationInput(coverage));
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+  assert.deepEqual(result.blockers, []);
+  assert.equal(result.costs.totalFeeLamports, 5000);
+  assert.equal(result.costs.totalLamports, 6000);
 });

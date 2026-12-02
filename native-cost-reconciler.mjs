@@ -131,6 +131,7 @@ export function reconcileNativeCosts({
   computeUnitPriceMicroLamports,
   computeUnitLimit,
   nativeBalanceDeltas,
+  resolvedAccountKeys,
   transactionAccountCount,
   movements,
   principalEvidence,
@@ -155,6 +156,14 @@ export function reconcileNativeCosts({
   if (!Number.isInteger(transactionAccountCount) || transactionAccountCount < 1 || transactionAccountCount > 256) {
     throw new Error("transactionAccountCount is invalid");
   }
+  const accountKeys = snapshotDenseArray(resolvedAccountKeys, 256, 1, "Resolved transaction account keys");
+  if (accountKeys.length !== transactionAccountCount) {
+    throw new Error("Resolved transaction account keys do not cover every finalized transaction account");
+  }
+  const uniqueAccountKeys = new Set(accountKeys.map((key, index) => publicKey(key, "resolved transaction account key " + index)));
+  if (uniqueAccountKeys.size !== accountKeys.length || accountKeys[0] !== payer) {
+    throw new Error("Resolved transaction account keys are duplicated or do not place the fee payer first");
+  }
   const balanceRows = snapshotDenseArray(nativeBalanceDeltas, 256, 1, "Native balance inventory");
   if (balanceRows.length !== transactionAccountCount) {
     throw new Error("Native balance inventory does not cover every finalized transaction account");
@@ -176,6 +185,9 @@ export function reconcileNativeCosts({
       throw new Error("Native balance inventory has an invalid or duplicate account index");
     }
     const pubkey = publicKey(row.pubkey, "native balance pubkey");
+    if (accountKeys[row.accountIndex] !== pubkey) {
+      throw new Error("Native balance row does not match the finalized transaction account key at its index");
+    }
     const delta = typeof row.deltaLamports === "string" &&
       /^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports)
       ? BigInt(row.deltaLamports) : null;
