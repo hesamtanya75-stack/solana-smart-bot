@@ -111,3 +111,30 @@ A single `getProgramAccounts` response with `withContext: true`, a mint memcmp f
 3. Keep CPI registry approval separate from schema validation. Require independently reviewed deployed binary identity, version-specific instruction semantics, pool/account ownership, and runtime value-flow proof before any registry entry can authorize a route.
 
 No source trust gate is promoted by this documentation update. No Worker live route, signing, submission, Mainnet trading, deployment, Cloudflare resource, secret, or live-state change is authorized.
+
+## PR #109 source review — 2026-12-02 (supersedes older holder-census notes)
+
+Reviewed against branch head `613b4f36382a023a92d8f5be34764a48f25d3030`.
+
+### Finalized holder census
+
+- Legacy SPL Token holder concentration is now sourced from one `getProgramAccounts` response at `finalized`, with a mint memcmp filter and `withContext`.
+- The parser requires the census, mint-account, and `getTokenSupply` context slots to be exactly equal; it also reconciles mint-account supply/decimals and every returned token-account amount to the same supply.
+- The accepted account layout is deliberately limited to the legacy 165-byte SPL Token account. The single response is bounded to 4,096 accounts and malformed, duplicate, unsupported, incomplete, or over-limit results fail closed.
+- Token-2022 remains diagnostic-only and does not pass holder-concentration safety. The holder result is usable only for concentration evidence; `productionTrustEnabled` remains false.
+- This supersedes the earlier note that all holder pages lacked a shared finalized slot for the legacy SPL Token path. Token-2022 remains unsupported.
+
+### Native Cost Evidence integration status
+
+- `native-cost-reconciler.mjs` remains a pure, independently tested reconciler. The finalized settlement provider exports a frozen `solana-native-cost-evidence/v1` handoff containing transaction identity, resolved account keys, finalized native balance deltas, and recognized instruction observations.
+- The provider deliberately leaves historical account ownership/authority, WSOL principal, classified lamport movements, and coverage attestations null. The pure reconciler is not yet wired to produce verified all-in costs from this provider.
+- `nativeCostReconciliationComplete` and `allInCostsVerified` remain false. The exposed fee observations do not imply that rent, tips, WSOL funding/unwrap, or all other outflows have been classified.
+
+### CPI/Jupiter semantic status
+
+- The Jupiter V2 `/build` path validates a bounded raw-instruction envelope; it is not route approval.
+- Finalized settlement checks the Jupiter V6 exact-in payload and CPI invocation ancestry, including ordered outer-instruction groups and stack-height parent relationships.
+- Upgradeable Program/ProgramData observations verify loader state, PDA binding, deployment slot, and observed binary hash, but do not compare that hash to an independently reviewed release allowlist.
+- `APPROVED_CPI_PROGRAM_REGISTRY` remains empty. Program approval, pool/vault ownership, effective CPI privileges, complete route value-flow semantics, `cpiVerification`, and `semanticInstructionVerification` remain false. Sell-route availability and coordinator reservations remain blocked.
+
+No signing, submission, Mainnet activation, deployment, Cloudflare resource, secret, binding, or live-state change is authorized by this work.
