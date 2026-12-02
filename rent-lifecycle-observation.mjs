@@ -1,6 +1,11 @@
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const TOKEN_PROGRAMS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+]);
+const MAX_U64 = (1n << 64n) - 1n;
 
 function canonicalPubkey(value) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44 ||
@@ -117,7 +122,9 @@ export function buildRentLifecycleObservation(input) {
           row.outerInstructionIndex > 255 || row.instruction !== "CreateAccount" ||
           !canonicalPubkey(row.programId) || row.programId !== SYSTEM_PROGRAM ||
           !canonicalPubkey(row.payerPubkey) || !canonicalPubkey(row.newAccountPubkey) ||
-          !/^(?:0|[1-9][0-9]*)$/.test(row.lamports)) {
+          !/^(?:0|[1-9][0-9]*)$/.test(row.lamports) || BigInt(row.lamports) > MAX_U64 ||
+          (row.scope === "cpi" && (!Number.isSafeInteger(row.invocationIndex) ||
+            row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId)))) {
         return reject("malformed-native-account-creation-observation");
       }
       creationCounts.set(row.newAccountPubkey, (creationCounts.get(row.newAccountPubkey) ?? 0) + 1);
@@ -126,7 +133,9 @@ export function buildRentLifecycleObservation(input) {
       if (!row || !["outer", "cpi"].includes(row.scope) ||
           !Number.isInteger(row.outerInstructionIndex) || row.outerInstructionIndex < 0 ||
           row.outerInstructionIndex > 255 || row.instruction !== "CloseAccount" ||
-          !canonicalPubkey(row.tokenProgramId) ||
+          !TOKEN_PROGRAMS.has(row.tokenProgramId) ||
+          (row.scope === "cpi" && (!Number.isSafeInteger(row.invocationIndex) ||
+            row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId))) ||
           !canonicalPubkey(row.closedTokenAccountPubkey) ||
           !canonicalPubkey(row.lamportDestinationPubkey)) {
         return reject("malformed-token-close-observation");
@@ -137,6 +146,8 @@ export function buildRentLifecycleObservation(input) {
           !Number.isInteger(row.outerInstructionIndex) || row.outerInstructionIndex < 0 ||
           row.outerInstructionIndex > 255 || !["Create", "CreateIdempotent"].includes(row.instruction) ||
           row.programId !== ASSOCIATED_TOKEN_PROGRAM ||
+          (row.scope === "cpi" && (!Number.isSafeInteger(row.invocationIndex) ||
+            row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId))) ||
           !canonicalPubkey(row.associatedTokenAccountPubkey) ||
           !canonicalPubkey(row.funderPubkey) ||
           !canonicalPubkey(row.walletPubkey) ||
