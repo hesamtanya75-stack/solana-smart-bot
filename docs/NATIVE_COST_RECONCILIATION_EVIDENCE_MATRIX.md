@@ -324,3 +324,22 @@ The passing tests validate only the exact source snapshot above. This documentat
 - Exact-head CI for the resulting commit is required before this change is
   considered validated. All route/CPI semantic and all-in native-cost gates
   remain false.
+
+
+### Token-2022 transfer-fee balance-flow observation — 2026-12-03
+
+- Recognized `TransferCheckedWithFee` CPI instructions now carry the resolved
+  source and destination token-account indices into transaction pre/post token
+  balance metadata, bound to the decoded mint and decimals.
+- The observer compares source delta to `-amount` and destination delta to
+  `amount - declaredTransferFee`. A mismatch or incomplete/duplicate balance
+  rows remains unavailable/non-matching.
+- This is only a transaction-wide consistency observation. It does not prove
+  the Token-2022 withheld-fee extension field was credited, cleared, or
+  harvested; does not prove CPI authority; and cannot attribute a delta
+  exclusively to one instruction when endpoints are reused.
+- Cross-decoder endpoint reuse is counted across ordinary SPL transfers and
+  Token-2022 fee transfers. Route semantics and verified value flow remain
+  explicitly false pending a transaction-level causal accounting model.
+- CI for the exact branch head must pass before this work is considered
+  validated.
