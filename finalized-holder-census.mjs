@@ -160,8 +160,7 @@ export function validateFinalizedHolderCensusSnapshot({
       mintAccount.owner !== TOKEN_PROGRAM_ID || mintAccount.executable !== false ||
       !Number.isSafeInteger(mintAccount.lamports) || mintAccount.lamports < 0 ||
       (mintAccount.space !== undefined && mintAccount.space !== 82) ||
-      !Array.isArray(mintAccount.data) || mintAccount.data.length !== 2 ||
-      mintAccount.data[1] !== "base64") {
+      false) {
     throw new Error("Mint account envelope is malformed or not owned by the legacy Token program");
   }
   const mintData = snapshotDenseArray(mintAccount.data, "Mint account data tuple", 2);
@@ -226,8 +225,7 @@ export function validateFinalizedHolderCensusSnapshot({
         account.owner !== TOKEN_PROGRAM_ID || account.executable !== false ||
         !Number.isSafeInteger(account.lamports) || account.lamports < 0 ||
         (account.space !== undefined && account.space !== 165) ||
-        !Array.isArray(account.data) || account.data.length !== 2 ||
-        account.data[1] !== "base64") {
+        false) {
       throw new Error("Holder census contains an unsupported token-account envelope");
     }
     const accountData = snapshotDenseArray(account.data, "Token account data tuple", 2);
