@@ -356,3 +356,16 @@ The passing tests validate only the exact source snapshot above. This documentat
   roles, require the decoded mint to match every balance row, and require the
   Token-2022 program ID (not merely any supported token program). Regression
   cases reject mismatched endpoint keys, indices, and classic SPL program rows.
+
+
+### SyncNative same-account balance observation — 2026-12-03
+
+- SyncNative observations now retain the exact transaction account index and
+  bind the WSOL mint/9-decimal pre/post token-balance rows for that account.
+- A comparison reports whether that token amount delta equals the same account's
+  finalized native lamport delta. This is only a consistency observation; it
+  does not prove the rent-exempt reserve, account ownership, principal source,
+  or that the lamports were exclusively deposited for the swap.
+- Regression tests cover matching and mismatching deltas, missing native rows,
+  and exact account-index/token-balance binding. WSOL principal-flow and
+  wrapped-SOL funding/unwrapping gates remain false.
