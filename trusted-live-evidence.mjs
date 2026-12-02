@@ -2571,12 +2571,24 @@ export function compareObservedToken2022TransferFeeBalanceFlow(decoded) {
     verified: false
   });
   if (!decoded || decoded.instruction !== "TransferCheckedWithFee" ||
+      !isCanonicalPublicKey(decoded.mintPubkey) ||
+      !isCanonicalPublicKey(decoded.sourceTokenAccountPubkey) ||
+      !isCanonicalPublicKey(decoded.destinationTokenAccountPubkey) ||
+      decoded.sourceTokenAccountPubkey === decoded.destinationTokenAccountPubkey ||
+      !Number.isInteger(decoded.sourceAccountIndex) || decoded.sourceAccountIndex < 0 ||
+      !Number.isInteger(decoded.destinationAccountIndex) || decoded.destinationAccountIndex < 0 ||
+      decoded.sourceAccountIndex === decoded.destinationAccountIndex ||
       !isU64DecimalString(decoded.amountRaw, true) ||
       !isU64DecimalString(decoded.transferFeeRaw, true) ||
       !Array.isArray(decoded.tokenAccountBalanceEvidence) ||
       decoded.tokenAccountBalanceEvidence.length !== 2) return unavailable;
   const [source, destination] = decoded.tokenAccountBalanceEvidence;
-  if (!source || !destination || source.accountIndex === destination.accountIndex ||
+  if (!source || !destination ||
+      source.accountIndex !== decoded.sourceAccountIndex ||
+      destination.accountIndex !== decoded.destinationAccountIndex ||
+      source.pubkey !== decoded.sourceTokenAccountPubkey ||
+      destination.pubkey !== decoded.destinationTokenAccountPubkey ||
+      source.accountIndex === destination.accountIndex ||
       !isCanonicalPublicKey(source.pubkey) || !isCanonicalPublicKey(destination.pubkey) ||
       source.pubkey === destination.pubkey ||
       source.balanceDeltaAvailable !== true || destination.balanceDeltaAvailable !== true ||
@@ -2589,11 +2601,12 @@ export function compareObservedToken2022TransferFeeBalanceFlow(decoded) {
     destination.preTokenBalances[0], destination.postTokenBalances[0]
   ];
   if (rows.some(row => !row || !isCanonicalPublicKey(row.mint) ||
-      !isCanonicalPublicKey(row.owner) || !EXPECTED_TOKEN_PROGRAMS.has(row.programId) ||
+      !isCanonicalPublicKey(row.owner) || row.programId !== JUPITER_V6_TOKEN_2022_PROGRAM ||
       !isU64DecimalString(row.amount, true) || !Number.isInteger(row.decimals) ||
       row.decimals !== decoded.decimals) ||
       rows.some(row => row.mint !== rows[0].mint || row.programId !== rows[0].programId) ||
       rows[0].owner !== rows[1].owner || rows[2].owner !== rows[3].owner ||
+      rows.some(row => row.mint !== decoded.mintPubkey) ||
       source.mintMatchesInstruction !== true || destination.mintMatchesInstruction !== true ||
       source.decimalsMatchInstruction !== true || destination.decimalsMatchInstruction !== true) {
     return unavailable;
@@ -2969,6 +2982,11 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     if (transferFeeEvidence) {
       return Object.freeze({
         ...transferFeeEvidence,
+        mintPubkey: accountPubkeys[1],
+        sourceTokenAccountPubkey: accountPubkeys[0],
+        destinationTokenAccountPubkey: accountPubkeys[2],
+        sourceAccountIndex: accountIndexes[0],
+        destinationAccountIndex: accountIndexes[2],
         tokenAccountBalanceEvidence: collectTokenAccountBalanceEvidence(
           meta, accountKeys,
           [accountIndexes[0], accountIndexes[2]].filter(Number.isInteger),
