@@ -4091,6 +4091,9 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
   assert.equal(malformedTransferProof.cpiTrace.innerInstructions[0].decoded.accountLayout, undefined);
   innerDataOverride = undefined;
   assert.deepEqual(proof.cpiTrace.unclassifiedInvokedProgramIds, []);
+  assert.deepEqual(proof.cpiTrace.jupiterInvokedProgramIds,
+    ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"]);
+  assert.deepEqual(proof.cpiTrace.unclassifiedJupiterInvokedProgramIds, []);
   assert.deepEqual(proof.cpiTrace.unclassifiedJupiterChildProgramIds, []);
   innerProgramAccountIndexes = [3, 2];
   const unclassifiedProgramProof = await verifyFinalizedJupiterSettlement({
@@ -4104,12 +4107,14 @@ test("settlement proof requires finalized status and exact owner-scoped balance 
     [encodeBase58(new Uint8Array(32).fill(20))]);
   assert.deepEqual(unclassifiedProgramProof.cpiTrace.unclassifiedJupiterChildProgramIds,
     [encodeBase58(new Uint8Array(32).fill(20))]);
+  assert.deepEqual(unclassifiedProgramProof.cpiTrace.unclassifiedJupiterInvokedProgramIds,
+    [encodeBase58(new Uint8Array(32).fill(20))]);
   assert.equal(unclassifiedProgramProof.cpiTrace.dexProgramIdentityVerified, false);
   assert.ok(unclassifiedProgramProof.cpiTrace.semanticInstructionBlockers.includes(
     "unclassified-invoked-program-identity"
   ));
   assert.ok(unclassifiedProgramProof.cpiTrace.semanticInstructionBlockers.includes(
-    "unclassified-jupiter-child-program-identity"
+    "unclassified-jupiter-descendant-program-identity"
   ));
   assert.equal(unclassifiedProgramProof.cpiTrace.semanticInstructionVerification, false);
   innerProgramAccountIndexes = [2, 2];
