@@ -140,6 +140,15 @@ Reviewed against branch head `613b4f36382a023a92d8f5be34764a48f25d3030`.
 No signing, submission, Mainnet activation, deployment, Cloudflare resource, secret, binding, or live-state change is authorized by this work.
 
 
+## V1 absolute priority-fee schema support — 2026-12-02
+
+- Added an explicit `v1-message-config` fee source to the pure native-cost reconciler and coordinator cost contract.
+- Legacy/v0 fees continue to use `ceil(microLamportsPerCU × requestedCULimit / 1,000,000)`.
+- V1 uses the absolute `priorityFee` lamport total from the signed message config. The V1 schema requires an explicit `null` CU-price field and never multiplies or rounds the absolute fee.
+- The V1 compute-unit limit remains separately bounded and required. Transaction fee equality and the configured priority-fee ceiling remain enforced.
+- This is schema/arithmetic compatibility only. It does not authenticate message config, classify native movements, establish semantic CPI, or set coverage attestations. Production all-in cost and semantic gates remain closed until independent evidence supplies and verifies every required field.
+- Added positive and negative regressions for V1 direct-lamport accounting and coordinator reservation validation. Exact-head CI is required before tests are described as passing.
+
 ## Exact-head follow-up — PR #109 — 2026-12-02
 
 Reviewed against branch head `13d359426ef691d0095ebec95127fb895699d944`.
