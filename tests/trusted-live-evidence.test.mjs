@@ -2937,7 +2937,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.holderCensusSnapshotStatus,
     "unverified-provider-pagination-has-no-shared-finalized-context-slot");
   assert.equal(risk.holderCensusSnapshotBlocker,
-    "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot");
+    "token-2022-holder-layout-and-extension-semantics-not-supported");
   assert.equal(risk.holderAccountCount, 101);
   assert.equal(risk.holderOwnerCount, 2);
   assert.ok(risk.top10OwnerConcentrationPct > 99);
@@ -2997,7 +2997,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(lowConcentrationRisk.holderCensusSnapshotStatus,
     "unverified-provider-pagination-has-no-shared-finalized-context-slot");
   assert.equal(lowConcentrationRisk.holderCensusSnapshotBlocker,
-    "alchemy-getTokenAccounts-pages-do-not-share-a-finalized-context-slot");
+    "token-2022-holder-layout-and-extension-semantics-not-supported");
   assert.equal(lowConcentrationRisk.checks.holderConcentrationSafe, false);
   holderRowsOverride = null;
 
@@ -5594,8 +5594,8 @@ test("production trusted evidence integration never claims semantic trust or all
       return Response.json({
         jsonrpc: "2.0", id: request.id,
         result: { context: { slot: 501 }, value: {
-          owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-          data: [Buffer.alloc(82).toString("base64"), "base64"]
+          owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          data: [Buffer.alloc(171).toString("base64"), "base64"]
         } }
       });
     }
