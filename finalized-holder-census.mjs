@@ -92,9 +92,11 @@ export function validateFinalizedHolderCensusSnapshot({
   const mintDecimals = mintBytes[44];
   const mintAuthorityOption = readU32LE(mintBytes, 0);
   const freezeAuthorityOption = readU32LE(mintBytes, 46);
-  if (mintBytes[45] !== 1 || mintSupply === 0n ||
-      mintAuthorityOption > 1 || freezeAuthorityOption > 1) {
-    throw new Error("Mint account is uninitialized, has zero supply, or has invalid authority options");
+  if (mintBytes[45] !== 1 || mintSupply === 0n) {
+    throw new Error("Mint account is uninitialized or has zero supply");
+  }
+  if (mintAuthorityOption > 1 || freezeAuthorityOption > 1) {
+    throw new Error("Mint account has invalid authority options");
   }
   const readAuthority = (option, offset, label) => {
     const bytes = mintBytes.slice(offset, offset + 32);
