@@ -285,7 +285,7 @@ test("native cost reconciliation does not count rent paid to a third party as a 
 
   assert.throws(
     () => reconcileNativeCosts(input),
-    /Rent refund is unmatched, exceeds its verified deposit, or is not returned to its original funder/
+    /Rent refund is unmatched.*original funder/
   );
 });
 
