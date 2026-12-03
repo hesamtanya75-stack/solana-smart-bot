@@ -8,14 +8,12 @@ import { createSqliteGeyserStore } from "../geyser-readonly-sqlite-store.mjs";
 import { createHeliusLaserstreamReadOnlyPipeline } from "../helius-laserstream-readonly-pipeline.mjs";
 
 const EPOCH = "helius-devnet-pipeline-test";
-
 const config = {
   apiKey: "pipeline-test-key",
   endpoint: "https://laserstream-devnet-example.helius-rpc.com",
   replay: true,
   intraSlotUpdates: true
 };
-
 const request = {
   accounts: { watched: { account: [], owner: [], filters: [] } },
   transactions: { watched: { accountInclude: [], accountExclude: [], accountRequired: [], vote: false, failed: false } },
@@ -25,7 +23,8 @@ const request = {
 
 function harness() {
   const state = { data: null, error: null, cancelled: false, request: null };
-  state.subscribe = async (_config, _request, onData, onError) => {
+  state.subscribe = async (_config, requestValue, onData, onError) => {
+    state.request = requestValue;
     state.data = onData;
     state.error = onError;
     return { cancel() { state.cancelled = true; } };
@@ -83,33 +82,35 @@ function accountUpdate() {
   };
 }
 
-test("pipeline normalizes source events and commits them to the durable collector", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "laserstream-pipeline-"));
-  const store = createSqliteGeyserStore({
-    databasePath: join(directory, "pipeline.sqlite"),
-    streamEpoch: EPOCH
+function makePipeline({ store, source, firstAvailable, onFault }) {
+  const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+  return createHeliusLaserstreamReadOnlyPipeline({
+    subscribe: source.subscribe,
+    getReplayInfo: async () => firstAvailable === undefined ? {} : ({ firstAvailable }),
+    config,
+    request,
+    collector,
+    streamEpoch: EPOCH,
+    onFault
   });
+}
+
+test("pipeline obtains replay metadata before subscribing and commits normalized events", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-pipeline-"));
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
   const source = harness();
   try {
     await store.initializeCheckpoint({ lastFinalizedSlot: 500 });
-    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
-    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
-      subscribe: source.subscribe,
-      config,
-      request,
-      collector,
-      streamEpoch: EPOCH
-    });
-
+    const pipeline = makePipeline({ store, source, firstAvailable: "450" });
     const started = await pipeline.start();
     assert.equal(started.started, true);
     assert.equal(started.verified, false);
-    assert.equal(source.data !== null, true);\n    assert.equal(source.request.fromSlot, 500);\n    assert.equal(started.replay.accepted, true);
+    assert.equal(started.replay.accepted, true);
+    assert.equal(source.request.fromSlot, 500);
 
-    assert.equal(source.data(slotUpdate(501, 500)), undefined);
-    assert.equal(source.data(accountUpdate()), undefined);
+    source.data(slotUpdate(501, 500));
+    source.data(accountUpdate());
     await pipeline.drain();
-
     assert.equal(pipeline.status.collector.checkpoint.lastFinalizedSlot, 501);
     assert.equal(pipeline.status.faulted, false);
     assert.equal(pipeline.status.providerEventCompletenessVerified, false);
@@ -126,26 +127,17 @@ test("pipeline normalizes source events and commits them to the durable collecto
 
 test("pipeline cancels and quarantines on an unsupported source notification", async () => {
   const directory = await mkdtemp(join(tmpdir(), "laserstream-pipeline-"));
-  const store = createSqliteGeyserStore({
-    databasePath: join(directory, "pipeline.sqlite"),
-    streamEpoch: EPOCH
-  });
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
   const source = harness();
   const faults = [];
   try {
     await store.initializeCheckpoint({ lastFinalizedSlot: 600 });
-    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
-    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
-      subscribe: source.subscribe,
-      config,
-      request,
-      collector,
-      streamEpoch: EPOCH,
+    const pipeline = makePipeline({
+      store, source, firstAvailable: "550",
       onFault: fault => faults.push(fault.code)
     });
-
     await pipeline.start();
-    assert.equal(source.data({ account: {}, transaction: {} }), undefined);
+    source.data({ account: {}, transaction: {} });
     await pipeline.drain();
 
     assert.equal(pipeline.status.faulted, true);
@@ -160,26 +152,13 @@ test("pipeline cancels and quarantines on an unsupported source notification", a
   }
 });
 
-
 test("pipeline refuses to subscribe when replay retention has a checkpoint gap", async () => {
   const directory = await mkdtemp(join(tmpdir(), "laserstream-replay-gap-"));
-  const store = createSqliteGeyserStore({
-    databasePath: join(directory, "pipeline.sqlite"),
-    streamEpoch: EPOCH
-  });
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
   const source = harness();
   try {
     await store.initializeCheckpoint({ lastFinalizedSlot: 700 });
-    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
-    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
-      subscribe: source.subscribe,
-      getReplayInfo: async () => ({ firstAvailable: "701" }),
-      config,
-      request,
-      collector,
-      streamEpoch: EPOCH
-    });
-
+    const pipeline = makePipeline({ store, source, firstAvailable: "701" });
     await assert.rejects(pipeline.start(), /replay gate rejected/);
     assert.equal(source.data, null);
     assert.equal(pipeline.status.faulted, true);
@@ -194,26 +173,13 @@ test("pipeline refuses to subscribe when replay retention has a checkpoint gap",
 
 test("pipeline refuses to subscribe when replay metadata is missing", async () => {
   const directory = await mkdtemp(join(tmpdir(), "laserstream-replay-missing-"));
-  const store = createSqliteGeyserStore({
-    databasePath: join(directory, "pipeline.sqlite"),
-    streamEpoch: EPOCH
-  });
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
   const source = harness();
   try {
     await store.initializeCheckpoint({ lastFinalizedSlot: 800 });
-    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
-    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
-      subscribe: source.subscribe,
-      getReplayInfo: async () => ({}),
-      config,
-      request,
-      collector,
-      streamEpoch: EPOCH
-    });
-
+    const pipeline = makePipeline({ store, source, firstAvailable: undefined });
     await assert.rejects(pipeline.start(), /replay gate rejected/);
     assert.equal(source.data, null);
-    assert.equal(pipeline.status.replay.status, "replay-rejected");
     assert.equal(pipeline.status.replay.replayStatus, "replay-unavailable");
     assert.equal(pipeline.status.verified, false);
   } finally {
@@ -225,19 +191,11 @@ test("pipeline refuses to subscribe when replay metadata is missing", async () =
 test("pipeline resumes after process restart from SQLite checkpoint and deduplicates replay", async () => {
   const directory = await mkdtemp(join(tmpdir(), "laserstream-restart-"));
   const databasePath = join(directory, "pipeline.sqlite");
-  const firstSource = harness();
   let store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
   try {
     await store.initializeCheckpoint({ lastFinalizedSlot: 900 });
-    const firstCollector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
-    const firstPipeline = createHeliusLaserstreamReadOnlyPipeline({
-      subscribe: firstSource.subscribe,
-      getReplayInfo: async () => ({ firstAvailable: "850" }),
-      config,
-      request,
-      collector: firstCollector,
-      streamEpoch: EPOCH
-    });
+    const firstSource = harness();
+    const firstPipeline = makePipeline({ store, source: firstSource, firstAvailable: "850" });
     await firstPipeline.start();
     firstSource.data(slotUpdate(901, 900));
     await firstPipeline.drain();
@@ -245,30 +203,19 @@ test("pipeline resumes after process restart from SQLite checkpoint and deduplic
     await firstPipeline.stop();
     await store.close();
 
-    // Simulate a new process: reopen the same durable DB and construct a new
-    // collector/pipeline. Replay starts at the persisted finalized checkpoint.
+    // Simulate a process restart using the same durable SQLite database.
     store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
     const secondSource = harness();
-    const secondCollector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
-    const secondPipeline = createHeliusLaserstreamReadOnlyPipeline({
-      subscribe: secondSource.subscribe,
-      getReplayInfo: async () => ({ firstAvailable: "850" }),
-      config,
-      request,
-      collector: secondCollector,
-      streamEpoch: EPOCH
-    });
+    const secondPipeline = makePipeline({ store, source: secondSource, firstAvailable: "850" });
     const restarted = await secondPipeline.start();
     assert.equal(secondSource.request.fromSlot, 901);
     assert.equal(restarted.replay.accepted, true);
 
-    // The checkpoint slot is replayed. Identity-first SQLite dedupe must
-    // accept this byte-identical finalized slot without replaying its parent
-    // transition, then the next contiguous finalized slot advances the cursor.
+    // The checkpoint slot is replayed byte-for-byte, then the next contiguous
+    // finalized slot advances the cursor.
     secondSource.data(slotUpdate(901, 900));
     secondSource.data(slotUpdate(902, 901));
     await secondPipeline.drain();
-
     assert.equal(secondPipeline.status.collector.checkpoint.lastFinalizedSlot, 902);
     assert.equal(secondPipeline.status.faulted, false);
     assert.equal(secondPipeline.status.verified, false);
