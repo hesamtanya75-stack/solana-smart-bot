@@ -2,13 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compareFinalizedSlotTransactions } from "../geyser-finalized-ledger-compare.mjs";
 
+const HASH_A = "1".repeat(32);
+const HASH_B = "1".repeat(31) + "2";
 const SIG_A = "1".repeat(64);
 const SIG_B = "1".repeat(63) + "2";
 
 function input(overrides = {}) {
   return {
-    expectedGenesisHash: "devnet-genesis",
-    observedGenesisHash: "devnet-genesis",
+    expectedGenesisHash: HASH_A,
+    observedGenesisHash: HASH_A,
     streamSourceId: "helius-laserstream-devnet",
     archiveSourceId: "independent-archive-rpc",
     finalizedSlot: 501,
@@ -20,8 +22,8 @@ function input(overrides = {}) {
     archiveBlock: {
       slot: 501,
       parentSlot: 500,
-      blockhash: "block-hash-501",
-      previousBlockhash: "block-hash-500",
+      blockhash: HASH_A,
+      previousBlockhash: HASH_B,
       transactions: [SIG_A, SIG_B]
     },
     ...overrides
@@ -40,7 +42,7 @@ test("matches an exact ordered finalized-slot transaction list without asserting
 });
 
 test("fails closed when the archive reports a different cluster genesis", () => {
-  const result = compareFinalizedSlotTransactions(input({ observedGenesisHash: "mainnet-genesis" }));
+  const result = compareFinalizedSlotTransactions(input({ observedGenesisHash: HASH_B }));
   assert.equal(result.matched, false);
   assert.deepEqual(result.mismatches, ["cluster-genesis-mismatch"]);
 });
