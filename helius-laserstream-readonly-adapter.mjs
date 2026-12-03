@@ -18,7 +18,8 @@ function hasOwnData(value, key) {
 function validateConfig(config) {
   if (!isRecord(config) ||
       typeof config.apiKey !== "string" || config.apiKey.trim().length === 0 ||
-      typeof config.endpoint !== "string" || config.endpoint.length > 512) {
+      typeof config.endpoint !== "string" || config.endpoint.length > 512 ||
+      config.replay !== true || config.intraSlotUpdates !== true) {
     throw new TypeError("LaserStream credentials and endpoint are required");
   }
   let endpoint;
@@ -33,7 +34,12 @@ function validateConfig(config) {
       !endpoint.hostname.endsWith(".helius-rpc.com")) {
     throw new TypeError("LaserStream endpoint must be HTTPS without embedded credentials or query data");
   }
-  return Object.freeze({ apiKey: config.apiKey, endpoint: endpoint.toString().replace(/\/$/, "") });
+  return Object.freeze({
+    apiKey: config.apiKey,
+    endpoint: endpoint.toString().replace(/\/$/, ""),
+    replay: true,
+    intraSlotUpdates: true
+  });
 }
 
 function validateRequest(request) {
