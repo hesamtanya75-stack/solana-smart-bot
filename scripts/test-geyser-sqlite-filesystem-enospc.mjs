@@ -45,9 +45,9 @@ try {
 
   store = createSqliteGeyserStore({ databasePath, streamEpoch });
   await store.initializeCheckpoint({ lastFinalizedSlot: 500 });
-  await store.close();
-  store = null;
 
+  // Keep the SQLite connection open while the filesystem is exhausted so WAL
+  // and shared-memory files already exist before the ENOSPC condition.
   const fillerBytes = await fillUntilEnospc(fillerPath);
   filler = fillerPath;
   assert.equal(diskFullObserved, true, "filler must receive a real filesystem ENOSPC error");
@@ -55,7 +55,6 @@ try {
   assert.equal(fullFs.bavail, 0, "filesystem must report zero available blocks after filling");
   console.log(JSON.stringify({ phase: "filesystem-filled", fillerBytes, availableBlocks: fullFs.bavail }));
 
-  store = createSqliteGeyserStore({ databasePath, streamEpoch });
   const observation = {
     streamEpoch,
     sourceIdentity: { scheme: "test.slot.v1", key: "slot-501-enospc" },
