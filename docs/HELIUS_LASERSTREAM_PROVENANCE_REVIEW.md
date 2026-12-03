@@ -1,51 +1,62 @@
 # Helius LaserStream 2.0.0 Supply-Chain / Provenance Review
 
 **Review date:** 2026-12-03  
-**Package:** `helius-laserstream@2.0.0`  
-**Reviewed project head:** `94b568ed363dde6d824580e15931645deeeaed4f`  
-**Decision:** **HOLD — do not install or download the SDK.**
+**Package set:** `helius-laserstream@2.0.0` plus six platform packages  
+**Pinned upstream source commit:** `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`  
+**Disposition:** **HOLD — do not install or download the SDK.**
 
 ## Scope and safety
 
-This is a metadata and repository-configuration review only. The package tarball was not downloaded, no SDK was installed, and no runtime code from the SDK was executed. No Mainnet, signing, transaction-submission, production-deployment, Cloudflare resource, secret, or live-state changes were made.
+The provenance review used npm version metadata, npm's public signing-key endpoint, official npm documentation, and upstream GitHub source at the pinned commit. It did not fetch package tarballs or install/execute the SDK. No Mainnet, signing, transaction-submission, production-deployment, Cloudflare resource, secret, or live-state changes were made.
 
-## Evidence currently present in this repository
+The earlier binary-parity workflow did fetch npm tarballs to compare native binary bytes. To honor the stricter no-download gate while provenance remains unresolved, the workflow has now been changed to a metadata-only registry-signature check. It does not download package tarballs.
 
-The existing `scripts/verify-helius-laserstream-binaries.mjs` checks:
+## Verified: npm registry ECDSA signatures
 
-- npm registry metadata package name and version (`2.0.0`);
-- `gitHead` against the pinned upstream release commit;
-- HTTPS registry origin and redirect origin;
-- the tarball SHA-512 SRI against downloaded tarball bytes;
-- SHA-256 equality of six platform native binaries against pinned GitHub Actions artifact-derived hashes;
-- expected absence of native `.node` files in the JavaScript wrapper package.
+All seven npm version metadata records contain SHA-512 SRI metadata and registry ECDSA signatures. Their `gitHead` values all match the pinned upstream source commit.
 
-The corresponding workflow `.github/workflows/helius-laserstream-binary-parity.yml` checks out the PR commit and runs this parity script. Its workflow permissions are read-only (`contents: read`).
+The signatures were independently verified using the public key returned by `https://registry.npmjs.org/-/npm/v1/keys` and npm's documented payload:
 
-This is useful integrity and binary-parity evidence. It is **not, by itself, cryptographic npm provenance verification**.
+```text
+<package-name>@2.0.0:<dist.integrity>
+```
 
-## Gaps — not yet established
+**Result: 14/14 registry signatures verified** (two signatures per package across seven packages).
 
-The existing checker does not inspect or cryptographically verify npm `dist.attestations`, Sigstore bundles, transparency-log entries, or the signer/workflow identity. It also does not independently validate that the npm publication was authorized by the expected upstream repository and workflow.
+npm documents these as registry signatures. They help detect package-content tampering by a registry mirror or proxy, but they do not prove which source and build workflow produced the package. See [About ECDSA registry signatures](https://docs.npmjs.com/about-registry-signatures).
 
-The pinned `gitHead`, npm SHA-512 integrity, and native binary hash comparisons do not prove who published the package or that the build workflow was trusted. A Git commit pointer and matching binary hashes are not substitutes for signed provenance.
+## Provenance: not verified
 
-The public npm package listing identifies version 2.0.0 and the upstream repository, but the evidence collected in this review does not establish a verified provenance badge, source commit, publish workflow, or public transparency-log entry for this exact package version. **This is an evidence gap, not a finding that provenance is absent.**
+The exact-version npm attestation endpoint returned HTTP 404 for all seven packages, both encoded and literal `@` URL forms. The version metadata does not expose a `dist.attestations` field.
 
-## Required gates before SDK installation
+The upstream repository at the pinned source commit resolves to `helius-labs/laserstream-sdk`. Its `.github/workflows/ci.yml` release job calls `python3 scripts/release.py publish-npm`. At that commit, `scripts/release.py` invokes:
 
-1. Obtain the exact npm registry metadata for `helius-laserstream@2.0.0` without fetching the package tarball. Record whether `dist.attestations` and registry signature metadata are present.
-2. If an attestation exists, verify its Sigstore signature and transparency-log inclusion, then validate subject package name, version, and SHA-512 digest against the registry metadata.
-3. Validate the attestation's source repository, immutable source commit, workflow path, workflow identity, and build invocation against the expected upstream release.
-4. Independently inspect the upstream release workflow at the pinned commit, including action references, permissions, runner type, and publish path.
-5. Record the result and explicitly close every mismatch or missing-evidence item before reconsidering installation.
+```text
+npm publish <tarball> --tag <channel> --access public
+```
 
-If the registry exposes no verifiable provenance for this version, keep the SDK blocked unless an independently reviewed, equivalent signed provenance chain is provided.
+The command does not pass `--provenance`. The workflow has `id-token: write` and passes an `NPM_TOKEN`, but those facts alone do not establish npm trusted publishing or a Sigstore provenance statement. The upstream `verify-release` routine checks package visibility and `gitHead`, but does not verify npm Sigstore bundles or transparency-log entries.
+
+This evidence supports the conclusion that **public provenance is not currently verifiable for this exact release**. It does not prove that a private or alternate attestation exists elsewhere; no such evidence has been supplied.
+
+npm's [provenance documentation](https://docs.npmjs.com/generating-provenance-statements) distinguishes provenance attestations from registry signatures. Its [npm audit signatures documentation](https://docs.npmjs.com/cli/v12/commands/npm-audit/) explains that the CLI verifies registry signatures and any available provenance attestations.
+
+## Required gates before reconsidering SDK installation
+
+1. Helius must provide a verifiable provenance attestation for each package in the release, or an equivalent independently verifiable build-to-publish chain.
+2. Verify Sigstore signature and transparency-log inclusion.
+3. Verify the attestation subject package name, version, and SHA-512 digest against npm metadata.
+4. Verify source repository, immutable commit, workflow path, workflow identity, and build invocation against the pinned upstream release.
+5. Independently review any missing or conflicting release evidence and record explicit closure.
+
+If these gates cannot be met, keep the SDK blocked.
 
 ## Current disposition
 
+- **npm registry ECDSA signatures:** VERIFIED (14/14).
+- **npm source/build provenance:** NOT VERIFIED.
 - **SDK install/download:** BLOCKED.
-- **npm provenance:** NOT VERIFIED.
-- **Tarball integrity/native binary parity:** existing CI check is present and passed on the reviewed project head; this does not close the provenance gate.
+- **Metadata-only CI:** verifies registry signatures; does not claim provenance or download tarballs.
+- **Historical binary parity:** previously checked on an earlier project SHA; it is not being rerun while the no-download gate remains active.
 - **Mainnet/signing/submission:** remain disabled.
 - **PR policy:** keep PR open and Draft; do not merge or deploy.
