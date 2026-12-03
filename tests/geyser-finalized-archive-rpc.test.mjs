@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createFinalizedArchiveRpcClient } from "../geyser-finalized-archive-rpc.mjs";
 
 const ENDPOINT = "https://archive.devnet.example/rpc";
@@ -523,4 +524,61 @@ test("normalizes trailing-dot hostnames and rejects trailing-dot Helius aliases"
       allowedHostnames: [new URL(endpoint).hostname]
     }), /not a Helius endpoint/);
   }
+});
+
+
+test("uses the pinned HTTPS transport by default when no fetch test seam is supplied", async () => {
+  let dnsCalls = 0;
+  let requestOptions;
+  let requestBody;
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT,
+    allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-pinned-transport",
+    expectedGenesisHash: GENESIS,
+    resolveHost: async (hostname, options) => {
+      dnsCalls++;
+      assert.equal(hostname, "archive.devnet.example");
+      assert.deepEqual(options, { all: true, verbatim: true });
+      return [{ address: "8.8.8.8", family: 4 }];
+    },
+    httpsRequestImpl: (options, onResponse) => {
+      requestOptions = options;
+      const req = new EventEmitter();
+      req.destroy = error => { if (error) req.emit("error", error); };
+      req.end = body => {
+        requestBody = Buffer.from(body).toString("utf8");
+        const socket = new EventEmitter();
+        req.emit("socket", socket);
+        options.lookup(options.hostname, {}, (error, address, family) => {
+          assert.equal(error, null);
+          assert.equal(address, "8.8.8.8");
+          assert.equal(family, 4);
+          socket.emit("secureConnect");
+          const response = new EventEmitter();
+          response.statusCode = 200;
+          response.destroy = () => {};
+          response.resume = () => {};
+          onResponse(response);
+          queueMicrotask(() => {
+            response.emit("data", Buffer.from(JSON.stringify({
+              jsonrpc: "2.0", id: 1, result: GENESIS
+            })));
+            response.emit("end");
+          });
+        });
+      };
+      return req;
+    }
+  });
+
+  assert.equal(dnsCalls, 0);
+  const result = await client.verifyClusterIdentity();
+  assert.equal(result.matched, true);
+  assert.equal(dnsCalls, 1);
+  assert.equal(JSON.parse(requestBody).method, "getGenesisHash");
+  assert.equal(requestOptions.servername, "archive.devnet.example");
+  assert.equal(requestOptions.rejectUnauthorized, true);
+  assert.equal(typeof requestOptions.checkServerIdentity, "function");
+  assert.equal(requestOptions.agent, false);
 });
