@@ -181,9 +181,20 @@ export function createReadOnlyGeyserCollector({
         quarantine("collector-backpressure-limit-exceeded");
         return Promise.reject(new Error("collector backpressure limit exceeded"));
       }
+      // Snapshot caller-owned data synchronously, before queuing behind prior
+      // writes. Otherwise the caller could mutate an accepted event before this
+      // chain callback runs and change the bytes that become durable.
+      let observation;
+      try {
+        observation = validateObservation(input, streamEpoch);
+      } catch (error) {
+        pending -= 1;
+        quarantine("collector-ingestion-failed");
+        return Promise.reject(error);
+      }
+
       const task = chain.then(async () => {
         // Work accepted before stop() must drain; stop() blocks only new calls.
-        const observation = validateObservation(input, streamEpoch);
         const expectedCheckpoint = checkpoint;
         let nextCheckpoint = expectedCheckpoint;
         if (observation.eventKind === "slot" && observation.finalized) {
