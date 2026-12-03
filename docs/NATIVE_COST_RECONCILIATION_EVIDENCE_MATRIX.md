@@ -386,3 +386,8 @@ The passing tests validate only the exact source snapshot above. This documentat
 ## Signed native-balance delta bounds — 2026-12-03
 
 The native-cost reconciler now bounds each signed per-account lamport delta to at most 21 characters (optional minus sign plus a u64 magnitude) before converting it to `BigInt`, then enforces the u64 magnitude range. This closes an avoidable unbounded-integer parsing path in an otherwise bounded account inventory. Regression tests cover a 10,000-digit negative value and a positive value one above the u64 maximum. The change does not supply any missing semantic coverage attestations and does not promote production cost evidence or live-trading readiness.
+
+
+## Native reconciliation record-string bounds — 2026-12-03
+
+Plain-record snapshots in the native-cost reconciler now reject any individual string field longer than 512 characters before the value is used for accounting. This specifically bounds caller-controlled movement evidence IDs and rent lifecycle IDs, which previously had no local length ceiling. Tests cover oversized movement and rent identifiers. The bound is a parser/resource safeguard only; it does not authenticate the evidence source or satisfy any of the twelve semantic coverage attestations.
