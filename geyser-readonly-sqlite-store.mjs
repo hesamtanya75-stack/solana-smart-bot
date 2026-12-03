@@ -152,7 +152,7 @@ export function createSqliteGeyserStore({
     "SELECT identity_scheme AS identityScheme, identity_key AS identityKey, canonical_json AS canonicalJson FROM geyser_observations WHERE stream_epoch = ? AND event_kind = 'slot' AND slot = ?"
   );
   const selectTransactionObservations = db.prepare(
-    "SELECT identity_key AS identityKey, canonical_json AS canonicalJson FROM geyser_observations WHERE stream_epoch = ? AND event_kind = 'transaction' AND slot = ? AND identity_scheme = ?"
+    "SELECT identity_scheme AS identityScheme, identity_key AS identityKey, canonical_json AS canonicalJson FROM geyser_observations WHERE stream_epoch = ? AND event_kind = 'transaction' AND slot = ?"
   );
 
   function assertOpen() {
@@ -341,12 +341,11 @@ export function createSqliteGeyserStore({
         throw new Error("exactly one persisted finalized slot marker is required");
       }
 
-      const transactionRows = selectTransactionObservations.all(
-        streamEpoch,
-        slot,
-        "helius.laserstream.v2.transaction.v1"
-      );
+      const transactionRows = selectTransactionObservations.all(streamEpoch, slot);
       const transactions = transactionRows.map(row => {
+        if (row.identityScheme !== "helius.laserstream.v2.transaction.v1") {
+          throw new Error("stored slot contains a transaction observation with an unsupported identity scheme");
+        }
         let observation;
         try { observation = JSON.parse(row.canonicalJson); } catch {
           throw new Error("stored transaction observation contains malformed JSON");
