@@ -1,16 +1,57 @@
 import { DatabaseSync, backup as sqliteBackup } from "node:sqlite";
 
-function canonicalJson(value) {
-  if (value === null || typeof value === "string" || typeof value === "boolean" ||
-      (typeof value === "number" && Number.isFinite(value))) return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (!value || typeof value !== "object") throw new TypeError("observation must be JSON-compatible data");
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new TypeError("observation must contain only plain objects");
+function canonicalJson(value, ancestors = new WeakSet(), depth = 0) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return JSON.stringify(value);
   }
-  const keys = Object.keys(value).sort();
-  return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
+    return JSON.stringify(value);
+  }
+  if (depth > 32 || !value || typeof value !== "object" || ancestors.has(value)) {
+    throw new TypeError("observation must contain bounded acyclic JSON-compatible data");
+  }
+
+  const array = Array.isArray(value);
+  if (!array) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError("observation must contain only plain objects and arrays");
+    }
+  }
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > 4096 || keys.some(key => typeof key !== "string")) {
+    throw new TypeError("observation contains unsupported keys");
+  }
+
+  ancestors.add(value);
+  if (array) {
+    const length = Object.getOwnPropertyDescriptor(value, "length")?.value;
+    if (!Number.isSafeInteger(length) || length < 0 || length > 100_000 ||
+        keys.length !== length + 1) {
+      throw new TypeError("observation arrays must be dense and bounded");
+    }
+    const entries = [];
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+        throw new TypeError("observation arrays cannot contain holes or accessors");
+      }
+      entries.push(canonicalJson(descriptor.value, ancestors, depth + 1));
+    }
+    ancestors.delete(value);
+    return `[${entries.join(",")}]`;
+  }
+
+  const entries = [];
+  for (const key of keys.sort()) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new TypeError("observation objects cannot contain accessors or hidden fields");
+    }
+    entries.push(`${JSON.stringify(key)}:${canonicalJson(descriptor.value, ancestors, depth + 1)}`);
+  }
+  ancestors.delete(value);
+  return `{${entries.join(",")}}`;
 }
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -175,12 +216,26 @@ export function createSqliteGeyserStore({
       }
       if (!observation || typeof observation !== "object" ||
           observation.streamEpoch !== streamEpoch ||
-          !observation.sourceIdentity ||
+          !observation.sourceIdentity || typeof observation.sourceIdentity !== "object" ||
           typeof observation.sourceIdentity.scheme !== "string" ||
+          !/^[a-z][a-z0-9._-]{0,63}$/.test(observation.sourceIdentity.scheme) ||
           typeof observation.sourceIdentity.key !== "string" ||
+          observation.sourceIdentity.key.length < 1 || observation.sourceIdentity.key.length > 512 ||
           !["account", "transaction", "slot"].includes(observation.eventKind) ||
-          !Number.isSafeInteger(observation.slot) || observation.slot < 1) {
-        throw new TypeError("observation is missing its validated source identity or slot");
+          !Number.isSafeInteger(observation.slot) || observation.slot < 1 ||
+          !observation.payload || typeof observation.payload !== "object" ||
+          Array.isArray(observation.payload)) {
+        throw new TypeError("observation is missing its validated source identity, slot, or plain payload");
+      }
+      if (observation.eventKind === "slot" &&
+          (typeof observation.finalized !== "boolean" ||
+           (observation.finalized && (!Number.isSafeInteger(observation.parentSlot) ||
+            observation.parentSlot < 0 || observation.parentSlot >= observation.slot)))) {
+        throw new TypeError("slot observation requires explicit finalized and valid parentSlot fields");
+      }
+      if (observation.eventKind !== "slot" &&
+          (Object.hasOwn(observation, "finalized") || Object.hasOwn(observation, "parentSlot"))) {
+        throw new TypeError("only slot observations may carry finalized or parentSlot");
       }
 
       const identity = observation.sourceIdentity;
