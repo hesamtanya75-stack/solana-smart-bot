@@ -56,7 +56,7 @@ No network call, provider credential, SDK install, signing, transaction submissi
 - makes no request at construction time;
 - requires `getGenesisHash` to match the pinned cluster before any block request;
 - requests `getBlock` with `commitment: finalized`, full transaction details, JSON encoding, rewards disabled, and transaction version 0 support;
-- validates JSON-RPC response IDs, HTTP success, bounded response size, block parent, and transaction signature presence;
+- validates JSON-RPC response IDs, HTTP success, and block parent/transaction signature presence; it reads the HTTP body as a byte stream, cancels the reader as soon as the configured response-byte ceiling is crossed, and rejects non-streaming response bodies rather than buffering them without a bound;
 - returns the first transaction signature for each full transaction entry, preserving block order.
 
 The client accepts an injected fetch implementation so unit tests can prove request shape and fail-closed behavior without network access. It does not provide credentials, auto-discover providers, retry across endpoints, or decide whether the selected hostname is truly independent. The exact hostname allowlist is an operator policy input, not an independence attestation.
@@ -180,3 +180,12 @@ Sources:
 - [Chainstack — Throughput guidelines / Solana archive method availability (updated 2026-11-30)](https://docs.chainstack.com/docs/limits)
 
 No Chainstack account, endpoint, credentials, or live RPC request was used. No provider is approved by this finding.
+
+
+### Streaming response-size enforcement — 2026-12-03
+
+The archive RPC client previously called `response.text()` and checked the byte length only after the complete response had been buffered. That limited JSON parsing size but did **not** enforce a memory bound while receiving an oversized response.
+
+The client now requires a readable response body and incrementally counts each `Uint8Array` chunk before decoding it. If the configured byte ceiling is crossed, it cancels the reader and rejects the response immediately. It does not fall back to `response.text()`, because that fallback cannot enforce a pre-buffering bound. Decoded chunks are joined once after the stream completes.
+
+The unit tests now exercise a chunked response that crosses the byte ceiling and assert that the reader is cancelled, plus malformed JSON, unsuccessful HTTP, and non-streaming response rejection. These are fake-stream tests only; they do not constitute a live provider test or prove a provider's archive completeness. The configured maximum remains capped at 20 MiB, and all trust flags remain false.
