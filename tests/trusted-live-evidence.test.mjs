@@ -3151,6 +3151,13 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       }
     );
   }
+  mintAccountDataOverride = ["!".repeat(10000), "base64"];
+  const oversizedMintRisk = await fetchTrustedTokenRisk(
+    mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
+  );
+  assert.equal(oversizedMintRisk.checks.token2022ExtensionsSafe, false,
+    "oversized mint account data must fail closed before base64 decoding");
+  assert.equal(oversizedMintRisk.passed, false);
   mintAccountDataOverride = null;
 
   // Even a low calculated concentration must not pass while the paginated
