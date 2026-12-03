@@ -316,3 +316,8 @@ A final callback-boundary review found that the SDK's `onError` callback read `e
 ## Supply-chain audit fetch boundary — 2026-12-03
 
 The npm parity audit now validates both the metadata/tarball URL and the final response URL after redirects. Only HTTPS requests to the exact `registry.npmjs.org` origin are accepted; credentials and non-default ports are rejected. This prevents registry metadata or a redirect from silently steering the CI audit runner to an unrelated host. Tarball SHA-512 integrity and native binary SHA-256 comparisons remain required.
+
+
+## Immutable request validation hardening — 2026-12-03
+
+A trust-boundary review found that request validation previously read caller properties before cloning them. A Proxy `get` trap could therefore present a valid FINALIZED commitment during validation while the own data descriptor copied into the SDK request contained a different value. Validation now snapshots the request first and validates that exact frozen snapshot. Config fields are read only from own enumerable data descriptors, so getters are not invoked. Sparse arrays are rejected rather than silently preserved as holes. Regression tests cover a deceptive Proxy and sparse request arrays.
