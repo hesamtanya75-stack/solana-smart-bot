@@ -152,3 +152,18 @@ The source `javascript/package.json` at that tag has several supply-chain detail
 - npm provenance/signature attestations, tarball integrity values, native binary checksums, and exact resolved dependency versions have not been verified.
 
 **Decision: do not add or install the SDK yet.** Before any dependency change, verify the npm v2.0.0 tarball's integrity and provenance, reconcile its packed manifest with the signed source tag, verify the publisher identity and all platform binary packages, inspect the complete resolved dependency graph and lifecycle scripts, and run the registry signature audit in an isolated environment. Keep the SDK outside Cloudflare Worker bundles. Until those checks pass, retain the injected mock adapter only; no credentials, network subscription, or native module load is authorized.
+
+
+## Correction after inspecting the upstream release pipeline — 2026-12-03
+
+The earlier concern that the source manifest's `0.0.0` version and platform optional-dependency versions were a published-version mismatch is **not supported**. The `0.0.0` values are intentional release templates:
+- `scripts/release.py render` replaces the JavaScript package version and all six optional native-package versions with the canonical release version before packaging.
+- `prepare_release` constructs six platform packages from the corresponding CI build artifacts, writes the canonical version and `gitHead` into each platform package, and writes the same `gitHead` into the main JS package.
+- The v2.0.0 release commit's GitHub Actions checks show successful JS tests, release policy/version checks, all six platform build jobs, and the `Publish all SDKs` job. The release tag resolves to the same commit `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`.
+
+This materially reduces the source/version mismatch concern. However, the exact scope of the upstream release verification must be stated precisely:
+- The workflow's `verify-release` implementation checks that every npm package's registry metadata `gitHead` equals the release commit, and verifies the Rust crate and Go module release references.
+- The workflow calls `npm publish` with `NODE_AUTH_TOKEN` and does not pass `--provenance`. The workflow has `id-token: write`, but this alone does not prove that npm trusted publishing or a Sigstore provenance attestation was used.
+- The verification script's message says "with provenance", but its npm predicate checks registry `gitHead`, not the presence or cryptographic validity of an npm provenance attestation or npm registry signature.
+
+**Updated assessment:** upstream source commit, release policy, version rendering, six platform build jobs, and publication-to-`gitHead` linkage are supported by the inspected release pipeline. Cryptographic npm provenance/signature verification and per-tarball SRI/native-binary hash comparison remain outstanding. Before adding the SDK, independently retrieve the exact v2.0.0 metadata for the main package and all six platform packages, verify registry signatures/attestations with `npm audit signatures` (or the equivalent supported verifier), compare each published `gitHead` to the release commit, and verify the tarball integrity fields. Do not infer provenance merely from the successful upstream publish job.
