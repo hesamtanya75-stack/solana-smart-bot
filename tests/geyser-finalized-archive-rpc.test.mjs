@@ -105,6 +105,8 @@ test("fetches only finalized full transaction block data and returns first signa
   }]);
   assert.equal(fake.calls[1].options.method, "POST");
   assert.equal(fake.calls[1].options.redirect, "error");
+  assert.ok(fake.calls[1].options.signal instanceof AbortSignal);
+  assert.equal(fake.calls[1].options.signal.aborted, false);
 });
 
 test("rejects HTTP, embedded credentials, Helius endpoints, and hosts outside the allowlist", () => {
@@ -274,4 +276,28 @@ test("rejects a malformed archive retention floor", async () => {
   });
   await client.verifyClusterIdentity();
   await assert.rejects(client.getFinalizedBlock(500), /non-negative safe integer/);
+});
+
+
+test("bounds archive RPC request timeouts and rejects unsafe timeout values", async () => {
+  const base = {
+    endpoint: ENDPOINT,
+    allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS,
+    fetchImpl: async (_url, options) => {
+      assert.ok(options.signal instanceof AbortSignal);
+      return response({ jsonrpc: "2.0", id: 1, result: GENESIS });
+    }
+  };
+  for (const requestTimeoutMs of [0, 99, 120_001, 1.5, Number.NaN]) {
+    assert.throws(() => createFinalizedArchiveRpcClient({
+      ...base, requestTimeoutMs
+    }), /requestTimeoutMs/);
+  }
+  const client = createFinalizedArchiveRpcClient({
+    ...base, requestTimeoutMs: 100
+  });
+  const result = await client.verifyClusterIdentity();
+  assert.equal(result.matched, true);
 });
