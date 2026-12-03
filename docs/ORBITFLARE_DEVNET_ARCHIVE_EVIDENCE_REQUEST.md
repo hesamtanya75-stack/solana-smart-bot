@@ -62,3 +62,18 @@ Reviewed OrbitFlare's current public help-center material. It narrows the questi
 - OrbitFlare's historical-data guide explicitly says ordinary account RPC methods return current account state, not historical account state. Historical account-state claims therefore remain out of scope; they would require a separately validated reconstruction process.
 
 **Updated disposition:** public documentation makes OrbitFlare a more plausible archive candidate, but it is still **NOT APPROVED**. Written confirmation for the exact Devnet hostname, finalized full-block retention behavior, missing/skipped-slot semantics, a credential-safe authentication method, and operator/data-lineage independence from Helius are still required. No endpoint was contacted, no account or key was created, and no hostname was added to the allowlist.
+
+
+## Authentication documentation re-check — 2026-12-04
+
+A further first-party documentation check found that OrbitFlare's Solana RPC error-code guide documents both query-string authentication and an `x-api-key` HTTP header for RPC requests. This is a documented non-URL authentication option at the general Solana RPC service level; it removes the earlier assumption that query-string authentication is the only published method. It has **not** been tested against `https://devnet.rpc.orbitflare.com`, and no API key was requested, created, stored, or sent.
+
+The Free Plan guide also lists both “Archive data since genesis” and a “Devnet endpoint” as included features, while the historical-data guide lists `getBlock` and `getFirstAvailableBlock` as archive methods. These separate statements strengthen the candidate case but still do not explicitly bind archive-backed finalized full-block history to the exact Devnet hostname, state a Devnet retention floor or missing-slot policy, or establish independent operator/ingestion lineage relative to Helius.
+
+**Disposition remains NOT APPROVED.** Before any endpoint request, obtain written confirmation for the exact Devnet hostname and target slot range, confirm that `x-api-key` is accepted on that hostname (or another credential-safe method), and review operator/data-lineage evidence. Keep the hostname out of the allowlist and all independence/completeness flags false. No endpoint was contacted.
+
+First-party sources reviewed:
+- https://orbitflare.com/help/solana-rpc/solana-rpc-error-codes
+- https://orbitflare.com/help/getting-started/free-solana-rpc-plan
+- https://orbitflare.com/help/getting-started/orbitflare-endpoints-region-codes
+- https://api.orbitflare.com/help/solana-rpc/solana-historical-data-archive
