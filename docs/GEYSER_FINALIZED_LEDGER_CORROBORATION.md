@@ -326,3 +326,10 @@ Sources reviewed (first-party OrbitFlare):
 - https://api.orbitflare.com/help/solana-rpc/solana-historical-data-archive
 
 No account was created, no API key was requested or used, no endpoint was contacted, no DNS allowlist was changed, and no provider was approved. All source-independence, provider-completeness, historical-account-state, and overall verification flags remain false. This research does not authorize SDK installation, provider connection, deployment, signing, submission, Mainnet, or live-state changes.
+
+
+## Full-block comparison requires an unfiltered transaction stream — 2026-12-04
+
+The comparator compares a stream list against the archive's **entire** ordered block transaction list. Therefore its stream input is eligible only when the exact LaserStream transaction subscription is configured to include every transaction, including vote and failed transactions. Optional Yellowstone `vote: false` and `failed: false` selectors exclude those categories; account/signature filters can also narrow delivery. Such a filtered stream is not a valid full-block comparison input, even if the subset it delivered matches some archive entries. For full-block comparison, leave vote/failed selectors unset and avoid narrowing transaction filters; record and review the exact effective subscription request.
+
+The pipeline's test request fixture was corrected to omit the `vote: false` and `failed: false` exclusions. This only makes the fixture represent an unfiltered request shape. No live provider subscription has been made, and no provider-completeness claim is made. The adapter still accepts caller-supplied filters and the archive comparator is not wired into the live pipeline; production use remains blocked until exact provider filter semantics and delivery completeness are independently established.
