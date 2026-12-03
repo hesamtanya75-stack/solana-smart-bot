@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
-    "@noble/curves": "1.9.7"
+    "@noble/curves": "1.9.7",
+    "ipaddr.js": "2.5.0"
   }
 }
