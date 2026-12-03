@@ -56,7 +56,7 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
     throw new TypeError("subscription request must contain only plain objects and arrays");
   }
   ancestors.add(value);
-  const copy = isArray ? [] : Object.create(null);
+  const copy = isArray ? [] : {};
   for (const key of Reflect.ownKeys(value)) {
     if (isArray && key === "length") continue;
     if (typeof key !== "string") {
@@ -66,7 +66,12 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
       throw new TypeError("subscription request cannot contain accessors or hidden properties");
     }
-    copy[key] = cloneFrozenData(descriptor.value, ancestors);
+    Object.defineProperty(copy, key, {
+      value: cloneFrozenData(descriptor.value, ancestors),
+      enumerable: true,
+      configurable: false,
+      writable: false
+    });
   }
   ancestors.delete(value);
   return Object.freeze(copy);
