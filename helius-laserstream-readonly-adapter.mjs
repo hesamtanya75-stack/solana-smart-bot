@@ -30,7 +30,7 @@ function validateConfig(config) {
   }
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
       endpoint.search || endpoint.hash ||
-      !endpoint.hostname.startsWith("laserstream-") ||
+      !endpoint.hostname.startsWith("laserstream-devnet-") ||
       !endpoint.hostname.endsWith(".helius-rpc.com")) {
     throw new TypeError("LaserStream endpoint must be HTTPS without embedded credentials or query data");
   }
