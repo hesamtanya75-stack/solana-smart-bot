@@ -1,0 +1,91 @@
+# Helius LaserStream read-only adapter plan
+
+**Status:** provider selected for the next implementation phase; no endpoint has been authenticated, no API key has been provisioned, and no provider stream has been opened. This document is a design gate, not provider evidence.
+
+## Decision
+
+Use **Helius LaserStream** as the first candidate provider for a read-only Solana Geyser/Yellowstone collector. Keep a second provider (Triton or another independently reviewed Yellowstone source) as a future corroboration option, not an automatic failover trust root.
+
+The adapter must run in a dedicated Node.js process/service. Do not import a native gRPC/N-API client into the Cloudflare Worker runtime. The current repository targets Node.js >=20 for its test/runtime scripts; any future stream process must be isolated from Worker request handling and trading execution.
+
+## What this phase does and does not do
+
+This phase prepares a deterministic, testable provider boundary. It does not:
+- authenticate a Helius account, endpoint, validator build, plugin build, protobuf revision, or cluster;
+- install or start a network stream;
+- add an API key, secret, Worker binding, Durable Object, KV namespace, or Cloudflare resource;
+- persist live provider events or advance historical capture cursors;
+- enable settlement, signing, transaction submission, Mainnet, or live trading.
+
+A Helius API key and an endpoint selected from the Helius dashboard will be required before a real Devnet connection test. Credentials must be injected at runtime from a secret manager/environment, never committed, logged, or placed in test fixtures.
+
+## SDK and protocol investigation
+
+The Helius JavaScript SDK is published as `helius-laserstream`. The upstream JavaScript README documents:
+- `subscribe(config, request, onData, onError)`;
+- simultaneous account, transaction, and slot subscriptions in one request;
+- `stream.cancel()` for cancellation;
+- replay enabled by default, with a configuration switch that must remain enabled;
+- a Node.js runtime and API key requirement.
+
+The exact SDK version, package integrity, exported types, transitive native dependencies, and lockfile must be pinned and reviewed before adding it to `package.json`. Do not assume the provider's hosted validator/plugin build or protobuf revision matches the public SDK source.
+
+### Replay is not a completeness guarantee
+
+The public SDK documentation describes automatic slot tracking and replay, but the SDK repository also documents a finite replay window (currently described as up to 3,000 slots in its README). A separate Helius integration guide describes a different replay horizon. Therefore:
+- query the endpoint's replay information before requesting a historical `fromSlot`;
+- treat a requested slot older than the endpoint's advertised lower bound as an unrecoverable gap;
+- persist a separately verified durable checkpoint before any future resume;
+- expect replay duplicates and make ingestion idempotent;
+- detect stalled streams with an independent slot-progress watchdog;
+- never mark provider delivery complete merely because the SDK reconnected or replayed.
+
+The replay window is a service/plan capability that must be measured and recorded for the actual endpoint at connection time. It must not be hard-coded as a universal 24-hour guarantee.
+
+## Required first Devnet subscription
+
+The initial real-provider test, after credentials are separately configured, must use a Devnet endpoint and request all of:
+1. account notifications;
+2. transaction notifications;
+3. slot notifications needed to observe stream progress/replay.
+
+The request must use an explicitly selected commitment level. Capture the exact subscription request, endpoint hostname, SDK package/version, connection time, endpoint replay lower bound, reported cluster identity, and raw notification shapes in a redacted test report. Never record the API key.
+
+The collector must reject startup if any required subscription cannot be established. An account-only stream is insufficient for the existing transaction-boundary correlation contract. Do not silently downgrade to account-only, transaction-only, or another provider.
+
+## Trust and normalization boundary
+
+Initially preserve raw SDK notifications as untrusted observations. Do not flatten account and transaction oneofs into a synthetic event. Before normalization, pin and review:
+- the actual Helius endpoint identity and Devnet genesis hash;
+- the hosted validator and Geyser plugin build identifiers, where exposed;
+- the exact Yellowstone protobuf/schema revision and SDK mapping;
+- account callback transaction reference/signature behavior;
+- transaction notification signature, slot, and source block index;
+- account write-version and startup/snapshot semantics;
+- subscription negotiation and filter semantics.
+
+The existing `geyser-v3-exact-signature-correlation.mjs` helper is fixture-only. A future V3 adapter may join an account update to exactly one transaction notification by exact signature and slot and take the transaction index only from the transaction notification. A future V4 path must independently verify the account-side transaction index against the transaction notification. Neither path may infer an index from callback order, local sequence, timestamps, or signature-list position.
+
+Unknown schema variants, absent fields, ambiguous joins, bank/slot conflicts, reconnect gaps, buffer overflow, stalled slot progress, and retention gaps must keep the affected range unusable. Keep all provider-completeness, historical-state, and trading trust flags false.
+
+## Implementation milestones
+
+1. **Protocol pin and mock boundary:** pin SDK version and schema; add a pure adapter boundary with fake transport tests. No network or credentials in CI.
+2. **Read-only Devnet smoke test:** manually run with a user-provisioned Helius key and dashboard-selected Devnet endpoint; record only redacted metadata and raw-shape fingerprints.
+3. **Continuity and replay tests:** force disconnect/restart, verify replay lower bound, duplicate delivery handling, slot-progress watchdog, truncation and gap quarantine.
+4. **Independent corroboration:** compare retained observations against an independently trusted finalized/archive source before any historical state can be marked trusted.
+5. **Separate review:** only after all prior gates pass, propose integration with historical evidence consumers. This does not authorize trading, signing, submission, deployment, or Mainnet.
+
+## Official references reviewed
+
+- Helius LaserStream SDK JavaScript README: https://github.com/helius-tech-labs/laserstream-sdk/blob/main/javascript/README.md
+- Helius LaserStream SDK repository and replay notes: https://github.com/helius-labs/laserstream-sdk
+- Helius LaserStream introduction and Yellowstone compatibility: https://www.helius.dev/blog/introducing-laserstream
+- Existing repository contract: `docs/GEYSER_EVENT_LOG_ADAPTER_CONTRACT.md`
+- Existing repository source compatibility audit: `docs/GEYSER_V4_PROVIDER_COMPATIBILITY.md`
+
+These public references are discovery material, not proof of the exact hosted provider deployment. Any future adapter must pin immutable source revisions and independently observe the actual endpoint behavior.
+
+## Safety boundary
+
+Documentation-only. No SDK dependency, provider connection, API key, endpoint secret, Worker route, event store, Cloudflare resource, Durable Object, KV, deployment, transaction composition, signing, submission, or live-state mutation is included. Keep this PR Open and Draft; do not merge or deploy.
