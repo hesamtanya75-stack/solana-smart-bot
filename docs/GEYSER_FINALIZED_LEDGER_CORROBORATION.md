@@ -84,3 +84,48 @@ Before each `getBlock`, the archive client now calls `getFirstAvailableBlock` an
 - Alchemy publishes a Solana Devnet RPC endpoint and separately documents archival block/transaction history. The reviewed public material does not yet establish that its Devnet endpoint provides the required full historical retention for our target slots. Treat Alchemy as an **unverified candidate only**, not as an approved independent source. See [Alchemy Solana Devnet endpoint](https://www.alchemy.com/rpc/solana-devnet), [Solana archival data overview](https://www.alchemy.com/overviews/solana-archival-data), and [Solana API FAQ](https://www.alchemy.com/docs/solana-api-faq).
 
 No provider account, API key, endpoint, or historical Devnet slot has been tested in this work. No claim of source independence or archival completeness is made. Before selecting a source, confirm the Devnet-specific retention floor and fetch a known historical finalized block with full transactions, then review operator ownership and data lineage against the Helius stream path.
+
+
+## Devnet archive-provider due diligence — 2026-12-03
+
+### Decision
+
+**No independent provider is currently approved for Devnet finalized-block corroboration.** Public documentation reviewed on this date does not identify a managed provider whose Devnet endpoint offers the required archival `getBlock` history. Do not add a provider hostname to production policy or claim source independence based on vendor name or a distinct URL alone.
+
+### Provider findings
+
+| Provider / source | Published Devnet history capability | Disposition |
+|---|---|---|
+| QuickNode | Its Solana network matrix marks Devnet `Archive: No` and documents a rolling pruning window of approximately 6,578,505 slots. | **Not an archive source.** Could only be evaluated as a recent-history RPC endpoint, not as archival corroboration. |
+| Blockdaemon | Its historical-data matrix describes Solana Devnet RPC as a rolling local-ledger window with no historical storage. | **Not an archive source.** |
+| Triton One / Superbank | Triton's current historical-data docs state that Superbank's managed historical methods are routed on mainnet endpoints; Devnet and testnet endpoints are not served by Superbank. Old Faithful is documented as a public Solana ledger archive, but the reviewed docs do not establish Devnet coverage. | **Not approved for Devnet.** Do not infer Devnet support from mainnet archive claims. |
+| Alchemy | Alchemy publishes a Devnet RPC endpoint and general Solana archival-block documentation, but the reviewed block-history examples use the Mainnet endpoint and do not establish Devnet archival retention. Its separate Account Archive is for historical account-state methods, not a substitute for full-block `getBlock` corroboration. | **Unverified candidate only.** Require written Devnet-specific method/retention confirmation and a real endpoint test before allowlisting. |
+| Official Solana Devnet RPC | Useful as a cluster/reference endpoint, but no archival-retention guarantee has been established for the historical range required here. | **Reference only, not independent archive evidence.** |
+
+Sources:
+- [Solana RPC provider selection guidance](https://solana.com/developers/docs/rpc/providers)
+- [QuickNode Solana network and pruning matrix](https://www.quicknode.com/docs/solana)
+- [Blockdaemon historical-data matrix](https://docs.blockdaemon.com/docs/historical-data)
+- [Triton historical-data and Superbank deployment scope](https://docs.triton.one/solana/historical-data.md)
+- [Alchemy Solana Devnet endpoint](https://www.alchemy.com/rpc/solana-devnet)
+- [Alchemy Solana archival block-data overview](https://www.alchemy.com/overviews/solana-archival-data)
+- [Alchemy Solana Account Archive scope and API](https://www.alchemy.com/docs/solana/account-archive)
+
+### Why no live historical-block test was run
+
+The current work has no approved, Devnet-archive-capable endpoint or provider credential. No API key was guessed, extracted from repository secrets, or requested from a connected account. A public Devnet RPC response would not establish archive capability or independence, and a recent block fetched from a pruned endpoint would not satisfy the historical corroboration requirement.
+
+Accordingly, no live archive RPC request was made, no raw provider response was fabricated, and no provider was added to the hostname allowlist. The fake-fetch unit tests remain protocol tests only; they are not represented as provider validation.
+
+### Required acceptance gate for a future candidate
+
+Before testing or approving a provider, obtain its Devnet HTTPS RPC endpoint through an operator-controlled secret store and verify, using read-only requests only:
+
+1. `getGenesisHash` equals the pinned Devnet genesis hash `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
+2. `getFirstAvailableBlock` is at or below an explicitly selected, independently known historical finalized slot.
+3. `getBlock(slot, { commitment: "finalized", transactionDetails: "full", maxSupportedTransactionVersion: 0 })` returns a non-null complete block with parent slot and ordered transaction signatures.
+4. The same known slot is fetched from the Devnet reference endpoint for comparison, while documenting that this reference is not the archive source and may have a different retention boundary.
+5. The provider documents operator ownership, upstream ingestion, replication, and any relationship to Helius; distinct hostnames alone do not satisfy independence.
+6. Raw request/response evidence, timestamps, provider plan/retention terms, and any error or missing-slot behavior are preserved in a redacted immutable artifact.
+
+Until every gate is satisfied, keep `sourceIndependenceVerified`, `providerEventCompletenessVerified`, `historicalAccountStateVerified`, and `verified` false. No provider endpoint is selected by this research.
