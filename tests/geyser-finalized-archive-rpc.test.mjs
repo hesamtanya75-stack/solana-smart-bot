@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createFinalizedArchiveRpcClient } from "../geyser-finalized-archive-rpc.mjs";
+
+const ENDPOINT = "https://archive.devnet.example/rpc";
+const GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const SIG_A = "1".repeat(64);
+const SIG_B = "1".repeat(63) + "2";
+
+function response(payload, ok = true) {
+  return { ok, text: async () => JSON.stringify(payload) };
+}
+
+function fakeFetch(handler) {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push({ url, options, body });
+    return handler(body, calls.length);
+  };
+  return { fetchImpl, calls };
+}
+
+test("does not make a network request during construction and requires cluster pinning before block reads", async () => {
+  const fake = fakeFetch(body => response({ jsonrpc: "2.0", id: body.id, result: GENESIS }));
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  });
+  assert.equal(fake.calls.length, 0);
+  assert.equal(client.status.verified, false);
+  await assert.rejects(client.getFinalizedBlock(500), /identity must be verified/);
+  assert.equal(fake.calls.length, 0);
+  const identity = await client.verifyClusterIdentity();
+  assert.equal(identity.matched, true);
+  assert.equal(identity.verified, false);
+  assert.equal(fake.calls[0].body.method, "getGenesisHash");
+});
+
+test("fetches only finalized full transaction block data and returns first signature per transaction", async () => {
+  const fake = fakeFetch(body => {
+    if (body.method === "getGenesisHash") {
+      return response({ jsonrpc: "2.0", id: body.id, result: GENESIS });
+    }
+    return response({ jsonrpc: "2.0", id: body.id, result: {
+      parentSlot: 499,
+      blockhash: "block-hash-500",
+      previousBlockhash: "block-hash-499",
+      transactions: [
+        { transaction: { signatures: [SIG_A] } },
+        { transaction: { signatures: [SIG_B] } }
+      ]
+    } });
+  });
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  });
+  await client.verifyClusterIdentity();
+  const block = await client.getFinalizedBlock(500);
+  assert.deepEqual(block.transactions, [SIG_A, SIG_B]);
+  assert.equal(block.parentSlot, 499);
+  assert.equal(block.commitment, "finalized");
+  assert.equal(block.verified, false);
+  const request = fake.calls[1].body;
+  assert.equal(request.method, "getBlock");
+  assert.deepEqual(request.params, [500, {
+    commitment: "finalized",
+    encoding: "json",
+    transactionDetails: "full",
+    rewards: false,
+    maxSupportedTransactionVersion: 0
+  }]);
+  assert.equal(fake.calls[1].options.method, "POST");
+  assert.equal(fake.calls[1].options.redirect, "error");
+});
+
+test("rejects HTTP, embedded credentials, Helius endpoints, and hosts outside the allowlist", () => {
+  const base = {
+    allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS,
+    fetchImpl: async () => response({})
+  };
+  assert.throws(() => createFinalizedArchiveRpcClient({ ...base, endpoint: "http://archive.devnet.example" }), /HTTPS/);
+  assert.throws(() => createFinalizedArchiveRpcClient({ ...base, endpoint: "https://user:pass@archive.devnet.example/rpc" }), /credential-free/);
+  assert.throws(() => createFinalizedArchiveRpcClient({
+    ...base, endpoint: "https://laserstream-devnet-ewr.helius-rpc.com"
+  }), /not a Helius endpoint/);
+  assert.throws(() => createFinalizedArchiveRpcClient({
+    ...base, endpoint: "https://other.example/rpc"
+  }), /not in the explicit allowlist/);
+});
+
+test("rejects an archive genesis hash that differs from the pinned cluster", async () => {
+  const fake = fakeFetch(body => response({ jsonrpc: "2.0", id: body.id, result: "wrong-genesis" }));
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  });
+  await assert.rejects(client.verifyClusterIdentity(), /does not match/);
+  assert.equal(client.status.genesisMatchesExpected, false);
+});
+
+test("rejects mismatched JSON-RPC ids, RPC errors, and malformed JSON", async () => {
+  const mismatch = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
+    fetchImpl: async () => response({ jsonrpc: "2.0", id: 99, result: GENESIS })
+  });
+  await assert.rejects(mismatch.verifyClusterIdentity(), /invalid JSON-RPC envelope/);
+
+  const rpcError = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
+    fetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      return response({ jsonrpc: "2.0", id: body.id, error: { code: -32000, message: "unavailable" } });
+    }
+  });
+  await assert.rejects(rpcError.verifyClusterIdentity(), /archive RPC error -32000/);
+
+  const malformed = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
+    fetchImpl: async () => ({ ok: true, text: async () => "not-json" })
+  });
+  await assert.rejects(malformed.verifyClusterIdentity(), /malformed JSON/);
+});
+
+test("rejects oversized and unsuccessful HTTP responses", async () => {
+  const oversized = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, maxResponseBytes: 1024,
+    fetchImpl: async () => ({ ok: true, text: async () => "x".repeat(1025) })
+  });
+  await assert.rejects(oversized.verifyClusterIdentity(), /size limit/);
+
+  const failed = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
+    fetchImpl: async () => ({ ok: false, text: async () => "{}" })
+  });
+  await assert.rejects(failed.verifyClusterIdentity(), /HTTP request failed/);
+});
+
+test("rejects unavailable, malformed, or inconsistent finalized blocks", async () => {
+  const create = result => {
+    const fake = fakeFetch(body => response({
+      jsonrpc: "2.0", id: body.id,
+      result: body.method === "getGenesisHash" ? GENESIS : result
+    }));
+    return createFinalizedArchiveRpcClient({
+      endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+      sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+    });
+  };
+  const unavailable = create(null);
+  await unavailable.verifyClusterIdentity();
+  await assert.rejects(unavailable.getFinalizedBlock(500), /unavailable/);
+
+  const missingSignature = create({
+    parentSlot: 499, blockhash: "block-hash-500",
+    previousBlockhash: "block-hash-499", transactions: [{ transaction: { signatures: [] } }]
+  });
+  await missingSignature.verifyClusterIdentity();
+  await assert.rejects(missingSignature.getFinalizedBlock(500), /no signature list/);
+
+  const badParent = create({
+    parentSlot: 500, blockhash: "block-hash-500",
+    previousBlockhash: "block-hash-499", transactions: []
+  });
+  await badParent.verifyClusterIdentity();
+  await assert.rejects(badParent.getFinalizedBlock(500), /parent slot/);
+});
+
+test("rejects invalid slots and malformed endpoint allowlists", () => {
+  const fake = fakeFetch(body => response({ jsonrpc: "2.0", id: body.id, result: GENESIS }));
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  });
+  assert.throws(() => createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: [], sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  }), /allowlist/);
+  assert.throws(() => client.getFinalizedBlock(-1), /slot/);
+});
