@@ -1547,7 +1547,7 @@ test("fails closed on malformed kill-switch audit history instead of silently re
   state.killSwitchAudit = new Array(1);
   storage.values.set("coordinator_state", state);
 
-  const activation = await coordinator.setKillSwitch({ enabled: true });
+  const activation = await coordinator.setKillSwitch({ enabled: true, reason: "emergency integrity recovery" });
   assert.deepEqual(activation, { ok: true, killSwitch: true, auditRecorded: false });
   await assert.rejects(
     () => coordinator.killSwitchAudit(),
