@@ -2,7 +2,10 @@ import { createLaserstreamReadOnlyAdapter } from "./helius-laserstream-readonly-
 import { normalizeHeliusLaserstreamV2Update } from "./helius-laserstream-event-normalizer.mjs";
 import { prepareHeliusLaserstreamReconnect } from "./helius-laserstream-reconnect-policy.mjs";
 
-function cloneFrozenPlainData(value, ancestors = new WeakSet()) {
+function cloneFrozenPlainData(value, ancestors = new WeakSet(), depth = 0) {
+  if (depth > 32) {
+    throw new TypeError("pipeline config and request nesting exceeds the supported depth");
+  }
   if (value === null || value === undefined ||
       typeof value === "string" || typeof value === "boolean" ||
       (typeof value === "number" && Number.isFinite(value))) {
@@ -31,9 +34,13 @@ function cloneFrozenPlainData(value, ancestors = new WeakSet()) {
       }
     }
   }
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > 4_096) {
+    throw new TypeError("pipeline config and request object has too many keys");
+  }
   ancestors.add(value);
   const copy = isArray ? [] : {};
-  for (const key of Reflect.ownKeys(value)) {
+  for (const key of keys) {
     if (isArray && key === "length") continue;
     if (typeof key !== "string") {
       throw new TypeError("pipeline config and request cannot contain symbol keys");
@@ -43,7 +50,7 @@ function cloneFrozenPlainData(value, ancestors = new WeakSet()) {
       throw new TypeError("pipeline config and request cannot contain accessors or hidden properties");
     }
     Object.defineProperty(copy, key, {
-      value: cloneFrozenPlainData(descriptor.value, ancestors),
+      value: cloneFrozenPlainData(descriptor.value, ancestors, depth + 1),
       enumerable: true,
       configurable: false,
       writable: false
