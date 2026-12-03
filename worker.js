@@ -416,6 +416,7 @@ function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
   let mintAuthority = null, freezeAuthority = null, extensions = [];
+  let mintSupplyAmount, mintDecimals;
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
     let decoded;
@@ -428,8 +429,8 @@ function mintDetails(account) {
     const base = parseSplMintBase(decoded);
     mintAuthority = base.mintAuthority;
     freezeAuthority = base.freezeAuthority;
-    var mintSupplyAmount = base.supplyAmount;
-    var mintDecimals = base.decimals;
+    mintSupplyAmount = base.supplyAmount;
+    mintDecimals = base.decimals;
     if (value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
       extensions = parseToken2022MintExtensions(decoded);
     } else if (value.owner === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") {
