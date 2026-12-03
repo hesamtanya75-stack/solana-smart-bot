@@ -10,7 +10,7 @@ const config = {
 };
 const request = {
   accounts: { watched: { account: [], owner: [], filters: [] } },
-  transactions: { watched: { accountInclude: [], accountExclude: [], accountRequired: [], vote: false, failed: false } },
+  transactions: { watched: { accountInclude: [], accountExclude: [], accountRequired: [] } },
   slots: { progress: {} },
   commitment: 2
 };
@@ -146,6 +146,40 @@ test("requires account, transaction, and slot streams plus explicit commitment",
       onEvent: async () => {}
     }));
   }
+});
+
+test("rejects transaction selectors that narrow full-slot corroboration coverage", () => {
+  const narrowedFilters = [
+    { vote: false },
+    { vote: true },
+    { failed: false },
+    { failed: true },
+    { signature: "5".repeat(88) },
+    { accountInclude: ["11111111111111111111111111111111"] },
+    { accountExclude: ["11111111111111111111111111111111"] },
+    { accountRequired: ["11111111111111111111111111111111"] },
+    { unexpectedSelector: true }
+  ];
+  for (const filter of narrowedFilters) {
+    assert.throws(() => createLaserstreamReadOnlyAdapter({
+      subscribe: async () => ({ cancel() {} }),
+      config,
+      request: { ...request, transactions: { watched: filter } },
+      onEvent: async () => {}
+    }), /full-slot|unknown transaction selector/);
+  }
+
+  assert.doesNotThrow(() => createLaserstreamReadOnlyAdapter({
+    subscribe: async () => ({ cancel() {} }),
+    config,
+    request: {
+      ...request,
+      transactions: {
+        watched: { accountInclude: [], accountExclude: [], accountRequired: [] }
+      }
+    },
+    onEvent: async () => {}
+  }));
 });
 
 test("delivers account, transaction, and slot notifications in callback order", async () => {
