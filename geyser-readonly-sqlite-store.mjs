@@ -85,6 +85,13 @@ export function createSqliteGeyserStore({
     "UPDATE geyser_checkpoints SET last_finalized_slot = ? WHERE stream_epoch = ? AND last_finalized_slot = ?"
   );
 
+  const selectSlotObservations = db.prepare(
+    "SELECT identity_scheme AS identityScheme, identity_key AS identityKey, canonical_json AS canonicalJson FROM geyser_observations WHERE stream_epoch = ? AND event_kind = 'slot' AND slot = ?"
+  );
+  const selectTransactionObservations = db.prepare(
+    "SELECT identity_key AS identityKey, canonical_json AS canonicalJson FROM geyser_observations WHERE stream_epoch = ? AND event_kind = 'transaction' AND slot = ? AND identity_scheme = ?"
+  );
+
   function assertOpen() {
     if (closed) throw new Error("SQLite Geyser store is closed");
   }
@@ -215,6 +222,97 @@ export function createSqliteGeyserStore({
             ? Object.freeze({ streamEpoch, lastFinalizedSlot: nextCheckpoint.lastFinalizedSlot })
             : current
         });
+      });
+    },
+
+    /**
+     * Read the persisted LaserStream v2 transaction observations for one slot.
+     * Requires exactly one finalized slot marker and a contiguous transaction
+     * index sequence. This is evidence extraction only: a stream can still be
+     * incomplete, and the result never attests provider completeness or trust.
+     */
+    async loadFinalizedSlotTransactions(slot) {
+      assertOpen();
+      if (!Number.isSafeInteger(slot) || slot < 1) {
+        throw new TypeError("slot must be a positive safe integer");
+      }
+
+      const slotRows = selectSlotObservations.all(streamEpoch, slot);
+      const finalizedMarkers = [];
+      for (const row of slotRows) {
+        let observation;
+        try { observation = JSON.parse(row.canonicalJson); } catch {
+          throw new Error("stored slot observation contains malformed JSON");
+        }
+        if (observation?.finalized !== true) continue;
+        if (row.identityScheme !== "helius.laserstream.v2.slot-status.v1" ||
+            observation.eventKind !== "slot" ||
+            observation.streamEpoch !== streamEpoch ||
+            observation.slot !== slot ||
+            !observation.sourceIdentity ||
+            observation.sourceIdentity.scheme !== row.identityScheme ||
+            observation.sourceIdentity.key !== row.identityKey ||
+            !Number.isSafeInteger(observation.parentSlot) ||
+            observation.parentSlot < 0 || observation.parentSlot >= slot) {
+          throw new Error("stored finalized slot observation has an invalid identity or parent");
+        }
+        finalizedMarkers.push(observation);
+      }
+      if (finalizedMarkers.length !== 1) {
+        throw new Error("exactly one persisted finalized slot marker is required");
+      }
+
+      const transactionRows = selectTransactionObservations.all(
+        streamEpoch,
+        slot,
+        "helius.laserstream.v2.transaction.v1"
+      );
+      const transactions = transactionRows.map(row => {
+        let observation;
+        try { observation = JSON.parse(row.canonicalJson); } catch {
+          throw new Error("stored transaction observation contains malformed JSON");
+        }
+        if (!observation || observation.eventKind !== "transaction" ||
+            observation.streamEpoch !== streamEpoch || observation.slot !== slot ||
+            !observation.sourceIdentity ||
+            observation.sourceIdentity.scheme !== "helius.laserstream.v2.transaction.v1" ||
+            observation.sourceIdentity.key !== row.identityKey) {
+          throw new Error("stored transaction observation identity does not match its row");
+        }
+        let identityParts;
+        try { identityParts = JSON.parse(row.identityKey); } catch {
+          throw new Error("stored transaction identity is malformed");
+        }
+        if (!Array.isArray(identityParts) || identityParts.length !== 4 ||
+            typeof identityParts[0] !== "string" ||
+            identityParts[1] !== String(slot) ||
+            typeof identityParts[2] !== "string" ||
+            !/^(0|[1-9][0-9]*)$/.test(identityParts[2]) ||
+            !(identityParts[3] === null || typeof identityParts[3] === "string")) {
+          throw new Error("stored transaction identity fields are invalid");
+        }
+        const index = Number(identityParts[2]);
+        if (!Number.isSafeInteger(index)) {
+          throw new Error("stored transaction index exceeds the safe integer range");
+        }
+        return Object.freeze({ signature: identityParts[0], slot, index });
+      }).sort((left, right) => left.index - right.index);
+
+      for (let index = 0; index < transactions.length; index++) {
+        if (transactions[index].index !== index) {
+          throw new Error("stored transaction indices are not contiguous from zero");
+        }
+      }
+
+      const parentSlot = finalizedMarkers[0].parentSlot;
+      return Object.freeze({
+        slot,
+        parentSlot,
+        transactions: Object.freeze(transactions),
+        transactionCount: transactions.length,
+        providerEventCompletenessVerified: false,
+        historicalAccountStateVerified: false,
+        verified: false
       });
     },
 
