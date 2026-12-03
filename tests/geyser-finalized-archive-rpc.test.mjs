@@ -418,3 +418,49 @@ test("rejects a malformed expected genesis hash before any network request", () 
   }), /base58|32 bytes/);
   assert.equal(fake.calls.length, 0);
 });
+
+
+test("aborts a stalled archive RPC response-body read when the request timeout expires", async () => {
+  let observedSignal;
+  let cancelled = false;
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT,
+    allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS,
+    requestTimeoutMs: 100,
+    fetchImpl: async (_url, options) => {
+      observedSignal = options.signal;
+      return {
+        ok: true,
+        body: {
+          getReader() {
+            return {
+              read() {
+                return new Promise((_resolve, reject) => {
+                  options.signal.addEventListener("abort", () => {
+                    reject(options.signal.reason);
+                  }, { once: true });
+                });
+              },
+              async cancel() { cancelled = true; },
+              releaseLock() {}
+            };
+          }
+        }
+      };
+    }
+  });
+  const outcome = client.verifyClusterIdentity().then(
+    () => null,
+    error => error
+  );
+  // Keep the event loop alive for AbortSignal.timeout in Node.
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const error = await outcome;
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /timed out|timeout|aborted due to timeout/i);
+  assert.ok(observedSignal instanceof AbortSignal);
+  assert.equal(observedSignal.aborted, true);
+  assert.equal(cancelled, true);
+});
