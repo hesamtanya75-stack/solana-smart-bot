@@ -320,3 +320,37 @@ test("snapshots and freezes the subscription request before the SDK receives it"
   assert.equal(Object.isFrozen(harness.request.accounts), true);
   assert.equal(Object.isFrozen(harness.request.accounts.watched), true);
 });
+
+
+test("preserves replay duplicates for a downstream idempotency layer", async () => {
+  const harness = fakeSubscribeHarness();
+  const events = [];
+  const duplicate = { account: { slot: "40", writeVersion: "7", pubkey: "same-account" } };
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => { events.push(event); }
+  });
+  await adapter.start();
+  await harness.data(duplicate);
+  await harness.data(duplicate);
+  await adapter.drain();
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[0], events[1]);
+  assert.equal(adapter.status.providerEventCompletenessVerified, false);
+});
+
+test("does not mistake callback order for monotonic slot ordering", async () => {
+  const harness = fakeSubscribeHarness();
+  const observedSlots = [];
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => { observedSlots.push(event.payload.slot); }
+  });
+  await adapter.start();
+  await harness.data({ slot: { slot: "42", parent: "41" } });
+  await harness.data({ slot: { slot: "41", parent: "40" } });
+  await adapter.drain();
+  assert.deepEqual(observedSlots, ["42", "41"]);
+  assert.equal(adapter.status.verified, false);
+  assert.equal(adapter.status.providerEventCompletenessVerified, false);
+});
