@@ -127,10 +127,18 @@ function cleanState(value) {
                   Number.isSafeInteger(snapshot.uniqueOwners) && snapshot.uniqueOwners >= 0 &&
                   snapshot.uniqueOwners <= snapshot.tokenAccounts &&
                   typeof snapshot.totalSupplyAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.totalSupplyAmount) &&
-                  snapshot.totalSupplyAmount === snapshot.accountedAmount) {
-                return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
-                  tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
-                  totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount, complete: true };
+                  BigInt(snapshot.totalSupplyAmount) > 0n && snapshot.totalSupplyAmount === snapshot.accountedAmount &&
+                  Number.isInteger(snapshot.largestHolderBps) && snapshot.largestHolderBps >= 0 && snapshot.largestHolderBps <= 10000 &&
+                  Number.isInteger(snapshot.topTenHolderBps) && snapshot.topTenHolderBps >= snapshot.largestHolderBps &&
+                  snapshot.topTenHolderBps <= 10000 &&
+                  typeof snapshot.largestOver30Percent === "boolean" &&
+                  typeof snapshot.topTenOver50Percent === "boolean") {
+                  return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+                    tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
+                    totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount,
+                    largestHolderBps: snapshot.largestHolderBps, topTenHolderBps: snapshot.topTenHolderBps,
+                    largestOver30Percent: snapshot.largestOver30Percent, topTenOver50Percent: snapshot.topTenOver50Percent,
+                    complete: true };
               }
               return null;
             })()
@@ -537,7 +545,7 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (details.extensions.length > 0) reasons.push("Token-2022 mint extensions are not approved by the trading safety policy");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
-  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct, holderSnapshot: { source: "getProgramAccounts", commitment: "finalized", slot: snapshotSlot, tokenAccounts: holderConcentration.tokenAccounts, uniqueOwners: holderConcentration.uniqueOwners, totalSupplyAmount: holderConcentration.totalSupplyAmount, accountedAmount: holderConcentration.accountedAmount, complete: holderConcentration.complete } };
+  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct, holderSnapshot: { source: "getProgramAccounts", commitment: "finalized", slot: snapshotSlot, tokenAccounts: holderConcentration.tokenAccounts, uniqueOwners: holderConcentration.uniqueOwners, totalSupplyAmount: holderConcentration.totalSupplyAmount, accountedAmount: holderConcentration.accountedAmount, largestHolderBps: holderConcentration.largestHolderBps, topTenHolderBps: holderConcentration.topTenHolderBps, largestOver30Percent: holderConcentration.largestOver30Percent, topTenOver50Percent: holderConcentration.topTenOver50Percent, complete: holderConcentration.complete } };
 }
 async function refreshTrades(state, env) {
   const open = state.trades.filter(t => !t.sold);
@@ -622,7 +630,7 @@ async function autoBuy(state, env, diagnostics = null) {
       // threshold rejects the mint; incomplete evidence never reaches here.
       state.scannedMints.push(mint);
       if (!result.ok) {
-        report.push({ mint, status: "rejected", reasons: result.reasons });
+        report.push({ mint, status: "rejected", reasons: result.reasons, holderSnapshot: result.holderSnapshot || null });
         continue;
       }
       state.balance = Number((state.balance - 5).toFixed(2));
@@ -632,7 +640,7 @@ async function autoBuy(state, env, diagnostics = null) {
         mode: "paper", riskChecks: "passed"
       });
       bought++;
-      report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"] });
+      report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"], holderSnapshot: result.holderSnapshot || null });
     } catch (error) {
       const message = String(error?.message || "داتای پشکنین بەردەست نییە");
       const failureClass = classifyInspectionFailure(error);
@@ -952,7 +960,7 @@ export default {
             { key: "dexIdentity", label: "ناسنامەی DEX Program", status: "unapproved",
               detail: "ناسنامەی باینەری DEX بە hash ـی سەربەخۆی پەسەندکراو نەبەستراوە؛ registry ـی پەسەندکراو نییە." },
             { key: "holderSnapshot", label: "Holder Snapshot", status: "unverified",
-              detail: "Legacy SPL census ـەکە slot ـی finalized ـی census و mint و supply بە یەکسانی داوا دەکات و supply reconcile دەکات؛ بەڵام متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە و Token-2022 پشتیوانی ناکرێت." },
+              detail: "Full SPL / Token-2022 account enumeration لە finalized slot و supply reconciliation بەکاردێت؛ بەڵام census پشت بە RPC provider دەبەستێت و censorship-free proof نییە. Token-2022 mint extensions تا پشکنینی policy داخراون." },
             { key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete",
               detail: "All-in cost ـەکان هێشتا بە تەواوی پشتڕاست نەکراونەتەوە؛ settlement gate داخراوە." },
             { key: "signingSubmission", label: "Signing / Submission / Mainnet", status: "disabled",
