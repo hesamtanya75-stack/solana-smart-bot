@@ -102,7 +102,7 @@ test("fetches only finalized full transaction block data and returns first signa
     encoding: "json",
     transactionDetails: "full",
     rewards: false,
-    maxSupportedTransactionVersion: 0
+    maxSupportedTransactionVersion: 1
   }]);
   assert.equal(fake.calls[1].options.method, "POST");
   assert.equal(fake.calls[1].options.redirect, "error");
