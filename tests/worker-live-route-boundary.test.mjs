@@ -171,6 +171,10 @@ test("cross-origin live mutations are rejected before session or coordinator acc
 });
 
 
+test("manual paper-buy route requires complete holder evidence as well as passing risk checks", () => {
+  assert.match(workerSource, /if \(inspected\.complete !== true \|\| !inspected\.ok\) return json\(\{ error: "Server safety checks blocked this paper buy"/);
+});
+
 test("project status describes provider-bound finalized holder census evidence and extension policy", () => {
   assert.ok(workerSource.includes("/pulls/121"), "dashboard must read the active holder-census PR");
   assert.match(workerSource, /number: 121,/);
