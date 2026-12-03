@@ -33,8 +33,26 @@ function run(command, args) {
   return result.stdout;
 }
 
+function assertNpmRegistryUrl(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("npm registry returned an invalid URL");
+  }
+  if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org" ||
+      url.username || url.password || url.port) {
+    throw new Error("npm metadata and tarballs must use the HTTPS npm registry origin");
+  }
+  return url;
+}
+
 async function getBytes(url, headers = {}) {
+  assertNpmRegistryUrl(url);
   const response = await fetch(url, { headers, redirect: "follow" });
+  // A registry response must not redirect the audit runner to an arbitrary
+  // host, even when the initial metadata URL was trusted.
+  assertNpmRegistryUrl(response.url);
   if (!response.ok) throw new Error(`GET ${url} failed: HTTP ${response.status}`);
   return Buffer.from(await response.arrayBuffer());
 }
