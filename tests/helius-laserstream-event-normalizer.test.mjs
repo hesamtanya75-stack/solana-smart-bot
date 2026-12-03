@@ -51,7 +51,7 @@ test("normalizes SDK v2 account updates using pubkey, slot, writeVersion and ban
   ]);
   assert.equal(result.payload.account.lamports, "9007199254740993");
   assert.equal(result.payload.account.data, Buffer.from([1, 2, 3]).toString("base64"));
-  assert.equal(result.payload.txnSignature, signature.toString("base64") === "" ? "" : result.payload.txnSignature);
+  assert.match(result.payload.txnSignature, /^[1-9A-HJ-NP-Za-km-z]{80,90}$/);
   assert.equal(result.payload.account.pubkey, undefined);
   assert.equal(result.payload.account.owner, undefined);
   assert.equal(result.payload.isStartup, false);
