@@ -125,7 +125,8 @@ export function createHeliusLaserstreamReadOnlyPipeline({
     throw new TypeError("onFault must be a function");
   }
 
-  // Snapshot caller-controlled transport settings before any asynchronous boundary.\n  // Replay-info RPC latency must not permit subscription filters or credentials to change.\n  const safeConfig = cloneFrozenPlainData(config);\n  const safeBaseRequest = cloneFrozenPlainData(request);\n\n  let adapter = null;\n  let started = false;
+  // Snapshot caller-controlled transport settings before any asynchronous boundary.
+  // Replay-info RPC latency must not permit subscription filters or credentials to change.\n  const safeConfig = cloneFrozenPlainData(config);\n  const safeBaseRequest = cloneFrozenPlainData(request);\n\n  let adapter = null;\n  let started = false;
   let stopped = false;
   let faulted = false;
   let firstFault = null;
