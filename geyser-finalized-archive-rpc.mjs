@@ -1,4 +1,6 @@
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const MAX_REQUEST_TIMEOUT_MS = 120_000;
 const MAX_SLOT = Number.MAX_SAFE_INTEGER;
 
 function boundedText(value, label, max = 256) {
@@ -101,7 +103,8 @@ export function createFinalizedArchiveRpcClient({
   sourceId,
   expectedGenesisHash,
   fetchImpl = globalThis.fetch,
-  maxResponseBytes = MAX_RESPONSE_BYTES
+  maxResponseBytes = MAX_RESPONSE_BYTES,
+  requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
 }) {
   const safeEndpoint = validateEndpoint(endpoint, allowedHostnames);
   const safeSourceId = boundedText(sourceId, "sourceId");
@@ -110,6 +113,10 @@ export function createFinalizedArchiveRpcClient({
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1024 ||
       maxResponseBytes > MAX_RESPONSE_BYTES) {
     throw new RangeError("maxResponseBytes is outside the supported range");
+  }
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 100 ||
+      requestTimeoutMs > MAX_REQUEST_TIMEOUT_MS) {
+    throw new RangeError("requestTimeoutMs is outside the supported range");
   }
 
   let requestId = 0;
@@ -124,6 +131,7 @@ export function createFinalizedArchiveRpcClient({
         "content-type": "application/json",
         accept: "application/json"
       }),
+      signal: AbortSignal.timeout(requestTimeoutMs),
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
     });
     if (!response || response.ok !== true) {
