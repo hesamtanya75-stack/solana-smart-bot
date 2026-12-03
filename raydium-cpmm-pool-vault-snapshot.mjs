@@ -68,19 +68,6 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     throw new Error("Caller-declared vault and mint addresses must match the decoded PoolState keys");
   }
 
-  const pda = await deriveRaydiumCpmmPdaEvidence({
-    cluster: values.cluster,
-    poolStateAddress: values.poolStateAddress,
-    ammConfig: pool.ammConfig,
-    token0Mint: pool.token0Mint,
-    token1Mint: pool.token1Mint,
-    token0Vault: pool.token0Vault,
-    token1Vault: pool.token1Vault,
-    lpMint: pool.lpMint,
-    observation: pool.observation,
-    authBump: pool.authBump
-  });
-
   const token0Account = normalizeSolanaAccountInfo({
     cluster: values.cluster,
     requestedCommitment: values.requestedCommitment,
@@ -117,6 +104,19 @@ export async function verifyRaydiumCpmmPoolVaultSnapshot(input) {
     cluster: values.cluster,
     requestedCommitment: values.requestedCommitment,
     response: values.observationResponse
+  });
+
+  const pda = await deriveRaydiumCpmmPdaEvidence({
+    cluster: values.cluster,
+    poolStateAddress: values.poolStateAddress,
+    ammConfig: pool.ammConfig,
+    token0Mint: pool.token0Mint,
+    token1Mint: pool.token1Mint,
+    token0Vault: pool.token0Vault,
+    token1Vault: pool.token1Vault,
+    lpMint: pool.lpMint,
+    observation: pool.observation,
+    authBump: pool.authBump
   });
 
   const slots = [poolAccount.contextSlot, token0Account.contextSlot, token1Account.contextSlot, token0MintAccount.contextSlot, token1MintAccount.contextSlot, lpMintAccount.contextSlot, observationAccount.contextSlot];
