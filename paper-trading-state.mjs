@@ -67,10 +67,18 @@ function cleanState(value) {
               Number.isSafeInteger(snapshot.uniqueOwners) && snapshot.uniqueOwners >= 0 &&
               snapshot.uniqueOwners <= snapshot.tokenAccounts &&
               typeof snapshot.totalSupplyAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.totalSupplyAmount) &&
-              snapshot.totalSupplyAmount === snapshot.accountedAmount) {
-            return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
-              tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
-              totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount, complete: true };
+              BigInt(snapshot.totalSupplyAmount) > 0n && snapshot.totalSupplyAmount === snapshot.accountedAmount &&
+              Number.isInteger(snapshot.largestHolderBps) && snapshot.largestHolderBps >= 0 && snapshot.largestHolderBps <= 10000 &&
+              Number.isInteger(snapshot.topTenHolderBps) && snapshot.topTenHolderBps >= snapshot.largestHolderBps &&
+              snapshot.topTenHolderBps <= 10000 &&
+              typeof snapshot.largestOver30Percent === "boolean" &&
+              typeof snapshot.topTenOver50Percent === "boolean") {
+              return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+                tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
+                totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount,
+                largestHolderBps: snapshot.largestHolderBps, topTenHolderBps: snapshot.topTenHolderBps,
+                largestOver30Percent: snapshot.largestOver30Percent, topTenOver50Percent: snapshot.topTenOver50Percent,
+                complete: true };
           }
           return null;
         })()
