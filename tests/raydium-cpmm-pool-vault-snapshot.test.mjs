@@ -278,6 +278,18 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     /mandatory Raydium vault, LP mint, or observation PDAs/
   );
 
+  const raceInput = {
+    ...request,
+    token0VaultResponse: rpcResponse(700, TOKEN, tokenAccount(token0Bytes, 123, false))
+  };
+  const pendingSnapshot = verifyRaydiumCpmmPoolVaultSnapshot(raceInput);
+  // Mutate the caller-owned RPC envelope while async PDA derivation is pending.
+  raceInput.token0VaultResponse.result.value.data[0] =
+    tokenAccount(token0Bytes, 999, false);
+  const raceResult = await pendingSnapshot;
+  assert.equal(raceResult.token0VaultAmountAtomic, "123",
+    "all caller-supplied RPC envelopes must be snapshotted before the first await");
+
   const result = await verifyRaydiumCpmmPoolVaultSnapshot(request);
 
   assert.equal(result.status, "raydium-cpmm-pool-vault-snapshot-consistent-unverified");
