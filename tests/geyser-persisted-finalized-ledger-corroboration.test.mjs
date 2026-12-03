@@ -141,6 +141,38 @@ test("corroborates the persisted SQLite transaction list without promoting trust
   }
 });
 
+test("does not silently omit transaction rows with an unsupported source identity scheme", async () => {
+  const { directory, store } = await setupStore();
+  const checkpoint = await store.loadCheckpoint();
+  const archive = archiveClientFor(120, 119, []);
+  try {
+    await store.commitObservation({
+      observation: {
+        streamEpoch: EPOCH,
+        sourceIdentity: { scheme: "other.transaction.v1", key: "unexpected-transaction-120" },
+        eventKind: "transaction",
+        slot: 120,
+        payload: { transaction: { index: "2" } }
+      },
+      expectedCheckpoint: checkpoint,
+      nextCheckpoint: checkpoint,
+      expectedParentSlot: null
+    });
+
+    await assert.rejects(corroboratePersistedFinalizedSlot({
+      store,
+      archiveClient: archive.client,
+      expectedGenesisHash: GENESIS,
+      streamSourceId: "helius-laserstream-devnet",
+      finalizedSlot: 120
+    }), /unsupported identity scheme/);
+    assert.deepEqual(archive.calls, []);
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("does not contact archive when the persisted finalized marker is missing", async () => {
   const { directory, store } = await setupStore({ seedMarker: false });
   const archive = archiveClientFor(120, 119, []);
