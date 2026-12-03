@@ -121,3 +121,56 @@ No provider credentials, Worker bindings, Cloudflare resources, secrets, Durable
 The result may report `eventRangeDigestRecomputed: true` only when the supplied bytes match the manifest digest. It always retains `providerEventCompletenessVerified: false`, `historicalAccountStateVerified: false`, and `verified: false`. This helper does not fetch or retain provider events, authenticate provider delivery, establish the canonical root, or advance the manifest cursor. It is not connected to a Worker route or any settlement/cost/trading gate.
 
 Regression coverage was added in `tests/historical-token-account-event-range.test.mjs` for canonical key ordering, digest recomputation, gaps/duplicates/reordering, provider/cluster/epoch/event-kind mismatches, target transaction binding, payload tampering, hostile accessors, and oversized string payload rejection. The exact-head workflow result is pending; no passing test count is claimed until GitHub Actions reports against the resulting SHA.
+
+
+## Source-interface binding for transaction-boundary account writes
+
+The normalized envelope must preserve the distinction between the Geyser account notification and the transaction notification. Do not flatten them into one assumed-complete event.
+
+### Source fields and permitted normalization
+
+For the Solana Geyser interface revision reviewed for this contract:
+
+- The account callback is `update_account(account, slot, is_startup)`. Preserve the callback slot and startup marker as source context. Startup snapshot notifications are not transaction-caused writes and MUST NOT be assigned a transaction signature or transaction index.
+- The V3 account payload exposes the account pubkey, lamports, owner program ID, executable flag, rent epoch, raw data, a monotonically increasing `write_version`, and an optional sanitized transaction reference. Preserve the raw account bytes and the exact write version; do not replace either with decoded or caller-reconstructed values.
+- The transaction callback's V2 payload exposes the first signature, sanitized transaction, status metadata, and transaction index within the block. Preserve that source index; do not infer it from callback arrival order, a local sequence, or a signature-list position reconstructed later.
+- A transaction-bound account update may be correlated to the transaction notification only when the account update's optional transaction reference and the transaction notification agree on the canonical signature and exact slot, and the transaction notification supplies the block transaction index. If the account update has no transaction reference, the notification is startup/unattributed, or the join is ambiguous, classify it as unbound; never guess.
+- Preserve the distinction between transaction slot and rooted/finalized slot. A rooted notification later in time is not the transaction's execution slot and cannot be substituted for it.
+
+### Required normalized account-update payload
+
+For a supported V3 transaction-caused account update, the typed `account.update` payload MUST retain exactly the source-derived fields needed to reconstruct the account record:
+
+- canonical account pubkey;
+- canonical owner program ID;
+- non-negative lamports;
+- executable boolean;
+- non-negative rent epoch;
+- canonical base64 of the complete raw account data;
+- source write version;
+- source startup marker (which must be false for a transaction-caused write).
+
+The event envelope's transaction signature, slot, and transaction index are a separate correlation tuple. The normalized payload must not silently copy these from the manifest. Unknown source variants or absent source fields remain unsupported observations.
+
+### Transaction-boundary reconstruction rules
+
+1. Require one authenticated source transaction notification for the exact target signature, slot, and transaction index, plus every account-update event required by the pinned source contract for that transaction.
+2. Require each candidate account write to carry a source transaction reference that joins to that exact notification. A matching signature string alone is insufficient if the slot or source transaction index is absent or ambiguous.
+3. Group by account pubkey and retain every write version. Reject duplicate write versions with different bytes, non-monotonic ordering, conflicting transaction joins, and any gap or reconnect interval that intersects the target slot.
+4. To derive pre-state and post-state at the target transaction boundary, retain the last independently sourced write before the target transaction and the complete ordered target-transaction write set. A post-transaction write without a trustworthy prior state is not enough; a later latest-state RPC read is not a substitute.
+5. The Geyser account notification's optional transaction reference and write version provide correlation/order evidence, not proof of complete upstream delivery. The transaction callback's index does not prove that all account writes were delivered. Require independent source completeness and canonical finalized-ledger corroboration before any result can be accepted as historical account state.
+6. If the pinned Geyser interface revision does not provide the required account-update transaction reference or transaction index correlation, the adapter must report the target account history as unavailable. It must not synthesize a join from arrival order.
+
+### Regression cases required before implementation
+
+- startup snapshot update with no transaction reference is never attributed to a transaction;
+- V3 account update with no transaction reference remains unbound;
+- transaction reference with matching signature but wrong slot is rejected;
+- transaction notification with wrong/missing block index is rejected;
+- duplicate or conflicting write versions are rejected;
+- multiple writes to one account in one transaction preserve source write-version order;
+- a missing prior account write leaves pre-state unavailable;
+- reconnect, startup resnapshot, stream epoch change, or gap at the target slot invalidates the target range;
+- valid local digest with an independently detected missing source event remains unverified.
+
+This section is a source-mapping contract only. No Geyser adapter, provider connection, historical state service, event-store binding, Worker route, Durable Object, cursor integration, settlement integration, or trading gate is implemented by documenting it.
