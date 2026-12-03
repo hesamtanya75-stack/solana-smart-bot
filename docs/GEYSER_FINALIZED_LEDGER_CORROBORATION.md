@@ -237,3 +237,17 @@ Sources:
 - [Solana — getFirstAvailableBlock](https://solana.com/developers/docs/rpc/http/getfirstavailableblock)
 
 No provider account, credential, API key, endpoint secret, or live RPC request was used. No provider was added to the hostname allowlist, and no archive provider is approved by this review.
+
+
+### Alchemy Devnet archive claim re-check — 2026-12-03
+
+A fresh review of Alchemy's current public Solana pages confirms a Devnet RPC product, but still does not close the Devnet archive gate:
+
+- Alchemy's [Solana Devnet endpoint page](https://www.alchemy.com/rpc/solana-devnet) publishes a Devnet RPC URL and advertises private endpoints with "archive data and more". The page does not explicitly state that the Devnet endpoint's archive service supports historical finalized `getBlock` for arbitrary Devnet slots, nor does it publish a Devnet retention floor or gap policy.
+- Alchemy's [Solana archival-data overview](https://www.alchemy.com/overviews/solana-archival-data) documents full block and transaction history and illustrates `getBlock` against the **Mainnet** hostname. That is not sufficient evidence to transfer the capability to Devnet.
+- Alchemy's [Solana API FAQ](https://www.alchemy.com/docs/solana-api-faq) describes archival transaction and block history generally, but the reviewed FAQ does not provide a Devnet-specific historical retention commitment.
+- Alchemy's separate [Solana Account Archive documentation](https://www.alchemy.com/docs/solana/account-archive) concerns historical account-state methods, with coverage described as beginning in July 2025. It is a distinct product and must not be confused with full-block archival `getBlock` evidence for this comparator.
+
+**Updated disposition: Alchemy remains an unverified Devnet candidate, not an approved archive source.** Before any endpoint is allowlisted, obtain written confirmation for the exact Devnet plan and hostname covering historical finalized `getBlock`, `getFirstAvailableBlock`, full transaction details/versioned transactions, target-slot retention, missing-slot behavior, and operator/data-lineage independence from Helius. Then test a known historical finalized Devnet slot using an operator-provisioned credential and read-only calls only.
+
+No Alchemy account, API key, endpoint secret, or live RPC request was used. No provider was approved, and all trust/completeness flags remain false.
