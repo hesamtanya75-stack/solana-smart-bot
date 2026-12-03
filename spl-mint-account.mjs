@@ -24,3 +24,14 @@ export function parseSplMintBase(bytes) {
     decimals
   };
 }
+
+export function assertMintSupplyMatches(mintBase, tokenSupply) {
+  if (!mintBase || !tokenSupply ||
+      typeof mintBase.supplyAmount !== "string" ||
+      typeof tokenSupply.amount !== "string" ||
+      mintBase.supplyAmount !== tokenSupply.amount ||
+      mintBase.decimals !== tokenSupply.decimals) {
+    throw new Error("Mint account and token supply disagree");
+  }
+  return true;
+}
