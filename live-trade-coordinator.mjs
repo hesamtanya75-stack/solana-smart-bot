@@ -108,7 +108,9 @@ function isValidKillSwitchAudit(value, currentKillSwitch) {
     const event = descriptor?.value;
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
         !isPlainDataRecord(event) ||
-        ![4, 5].includes(Reflect.ownKeys(event).length) ||
+        Reflect.ownKeys(event).length !== (Object.hasOwn(event, "reason") ? 5 : 4) ||
+        Reflect.ownKeys(event).some(key =>
+          !["timestamp", "action", "previousKillSwitch", "killSwitch", "reason"].includes(key)) ||
         !Object.hasOwn(event, "timestamp") ||
         !Object.hasOwn(event, "action") ||
         !Object.hasOwn(event, "previousKillSwitch") ||
