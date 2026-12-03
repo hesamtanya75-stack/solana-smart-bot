@@ -71,3 +71,16 @@ The archive client is not yet wired into the LaserStream pipeline or comparator.
 The orchestration returns comparison evidence and always leaves source independence, provider completeness, historical account state, and overall verification false. It refuses to fetch a block when the archive genesis hash does not match the pinned cluster. Its unit tests use a fake archive client; the orchestration has not been run against a live provider or connected to the LaserStream pipeline.
 
 This remains a per-slot transaction-list check. It does not establish account-write completeness, historical account state, or canonical chain history across a range. A production evidence workflow still needs a vetted independent archive operator, immutable raw evidence capture, sampling/range policy, and explicit handling for skipped slots, retention gaps, and inconsistent responses.
+
+
+## Archive retention preflight
+
+Before each `getBlock`, the archive client now calls `getFirstAvailableBlock` and rejects a requested slot below the reported retention floor. The floor is returned with the block evidence. This is only a necessary preflight: a provider can report a low floor while an individual block is still unavailable or incomplete, so the actual full-block request must also succeed and its complete transaction list must match.
+
+## Provider research snapshot — 2026-12-03
+
+- Solana's provider-selection guidance says to verify the required cluster, history depth, method coverage, and known historical blocks against the exact endpoint; `getFirstAvailableBlock` alone does not guarantee that every old block is retrievable. See [Solana RPC provider guidance](https://solana.com/developers/docs/rpc/providers) and [getBlock](https://solana.com/developers/docs/rpc/http/getblock).
+- QuickNode's published network matrix says its Devnet endpoint is pruned and does not provide archive history. It is therefore **not selected** as the Devnet archive corroborator. See [QuickNode Solana RPC docs](https://www.quicknode.com/docs/solana).
+- Alchemy publishes a Solana Devnet RPC endpoint and separately documents archival block/transaction history. The reviewed public material does not yet establish that its Devnet endpoint provides the required full historical retention for our target slots. Treat Alchemy as an **unverified candidate only**, not as an approved independent source. See [Alchemy Solana Devnet endpoint](https://www.alchemy.com/rpc/solana-devnet), [Solana archival data overview](https://www.alchemy.com/overviews/solana-archival-data), and [Solana API FAQ](https://www.alchemy.com/docs/solana-api-faq).
+
+No provider account, API key, endpoint, or historical Devnet slot has been tested in this work. No claim of source independence or archival completeness is made. Before selecting a source, confirm the Devnet-specific retention floor and fetch a known historical finalized block with full transactions, then review operator ownership and data lineage against the Helius stream path.
