@@ -21,13 +21,20 @@ function fakeStore(initial = makeCheckpoint()) {
   return {
     rows,
     async loadCheckpoint() { return { ...checkpoint }; },
-    async commitObservation({ observation, expectedCheckpoint, nextCheckpoint }) {
-      assert.deepEqual(checkpoint, expectedCheckpoint);
+    async commitObservation({ observation, expectedCheckpoint, nextCheckpoint, expectedParentSlot }) {
       const key = observation.sourceIdentity.scheme + ":" + observation.sourceIdentity.key;
       const bytes = JSON.stringify(observation);
+      // Durable uniqueness is checked before parent continuity so a replayed
+      // finalized slot is idempotent even after the checkpoint has advanced.
       if (rows.has(key)) {
         if (rows.get(key) !== bytes) throw new Error("source identity collision with different bytes");
         return { inserted: false, checkpoint: { ...checkpoint } };
+      }
+      assert.deepEqual(checkpoint, expectedCheckpoint);
+      if (expectedParentSlot !== null &&
+          (expectedParentSlot !== checkpoint.lastFinalizedSlot ||
+           observation.slot <= checkpoint.lastFinalizedSlot)) {
+        throw new Error("finalized parent continuity mismatch");
       }
       rows.set(key, bytes);
       checkpoint = { ...nextCheckpoint };
@@ -90,6 +97,25 @@ test("advances finalized checkpoint only with exact parent continuity", async ()
   }));
   assert.equal(result.checkpoint.lastFinalizedSlot, 101);
   assert.deepEqual(store.rows.size, 1);
+});
+
+
+test("replayed finalized slot is idempotent after its checkpoint has advanced", async () => {
+  const store = fakeStore(makeCheckpoint(100));
+  const collector = createReadOnlyGeyserCollector({ store, streamEpoch: "epoch-a" });
+  await collector.start();
+  const finalizedSlot = event({
+    eventKind: "slot",
+    sourceIdentity: { scheme: "yellowstone.slot.parent", key: "slot:101:parent:100" },
+    slot: 101,
+    parentSlot: 100,
+    finalized: true,
+    payload: { status: "finalized" }
+  });
+  assert.equal((await collector.ingest(finalizedSlot)).inserted, true);
+  assert.equal((await collector.ingest(finalizedSlot)).duplicate, true);
+  assert.equal(collector.status.checkpoint.lastFinalizedSlot, 101);
+  assert.equal(store.rows.size, 1);
 });
 
 test("quarantines a finalized parent gap without persisting or advancing checkpoint", async () => {
@@ -159,8 +185,16 @@ test("stop drains accepted work and rejects subsequent ingestion", async () => {
   const store = fakeStore();
   const collector = createReadOnlyGeyserCollector({ store, streamEpoch: "epoch-a" });
   await collector.start();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const original = store.commitObservation.bind(store);
+  store.commitObservation = async args => {
+    await gate;
+    return original(args);
+  };
   const accepted = collector.ingest(event());
   const stopping = collector.stop();
+  release();
   await Promise.all([accepted, stopping]);
   await assert.rejects(collector.ingest(event({ sourceIdentity: { scheme: "yellowstone.account.write-version", key: "later" } })));
   assert.equal(collector.status.stopped, true);
