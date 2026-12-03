@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseToken2022MintExtensions } from "../token-2022-extensions.mjs";
+
+function mintWithExtensions(records, size = 180) {
+  const bytes = new Uint8Array(size);
+  bytes[165] = 1; // Token-2022 AccountType::Mint
+  let offset = 166;
+  for (const [type, value] of records) {
+    bytes[offset] = type & 255;
+    bytes[offset + 1] = type >>> 8;
+    bytes[offset + 2] = value.length & 255;
+    bytes[offset + 3] = value.length >>> 8;
+    bytes.set(value, offset + 4);
+    offset += 4 + value.length;
+  }
+  return bytes;
+}
+
+test("accepts a base Token-2022 mint without extensions", () => {
+  assert.deepEqual(parseToken2022MintExtensions(new Uint8Array(82)), []);
+});
+
+test("parses valid mint TLV records and ignores zero padding", () => {
+  const bytes = mintWithExtensions([[6, Uint8Array.of(1)], [14, Uint8Array.of(1, 2)]]);
+  assert.deepEqual(parseToken2022MintExtensions(bytes), [6, 14]);
+});
+
+test("rejects truncated headers, truncated values, invalid account type and padding", () => {
+  assert.throws(() => parseToken2022MintExtensions(new Uint8Array(120)), /header is truncated/);
+  const shortValue = mintWithExtensions([[6, Uint8Array.of(1, 2, 3)]], 170);
+  assert.throws(() => parseToken2022MintExtensions(shortValue), /value is truncated/);
+  const wrongAccountType = mintWithExtensions([]);
+  wrongAccountType[165] = 2;
+  assert.throws(() => parseToken2022MintExtensions(wrongAccountType), /not Mint/);
+  const badPadding = mintWithExtensions([]);
+  badPadding[90] = 1;
+  assert.throws(() => parseToken2022MintExtensions(badPadding), /padding is malformed/);
+});
+
+test("rejects unknown and account-only extension IDs rather than silently accepting them", () => {
+  assert.throws(() => parseToken2022MintExtensions(mintWithExtensions([[29, Uint8Array.of(1)]])), /Unknown or invalid/);
+  assert.throws(() => parseToken2022MintExtensions(mintWithExtensions([[2, Uint8Array.of(1)]])), /Unknown or invalid/);
+});
