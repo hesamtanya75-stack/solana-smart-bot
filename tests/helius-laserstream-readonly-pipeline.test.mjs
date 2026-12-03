@@ -97,6 +97,32 @@ function makePipeline({ store, source, firstAvailable, onFault, ...watchdogOptio
   });
 }
 
+test("pipeline rejects excessively deep config before starting collector or replay RPC", () => {
+  const source = harness();
+  let collectorStarted = false;
+  let replayRequested = false;
+  const collector = {
+    async start() { collectorStarted = true; },
+    async ingest() {},
+    async drain() {},
+    async stop() {},
+    get status() { return { checkpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 1 } }; }
+  };
+  let nested = {};
+  for (let index = 0; index < 40; index++) nested = { child: nested };
+  assert.throws(() => createHeliusLaserstreamReadOnlyPipeline({
+    subscribe: source.subscribe,
+    getReplayInfo: async () => { replayRequested = true; return { firstAvailable: "0" }; },
+    config: { ...config, nested },
+    request,
+    collector,
+    streamEpoch: EPOCH
+  }), /nesting exceeds the supported depth/);
+  assert.equal(collectorStarted, false);
+  assert.equal(replayRequested, false);
+  assert.equal(source.data, null);
+});
+
 test("pipeline obtains replay metadata before subscribing and commits normalized events", async () => {
   const directory = await mkdtemp(join(tmpdir(), "laserstream-pipeline-"));
   const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
