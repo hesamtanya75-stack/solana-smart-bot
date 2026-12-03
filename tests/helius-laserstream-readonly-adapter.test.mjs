@@ -109,6 +109,29 @@ test("bounds subscription request nesting and own-key counts before subscribe", 
   assert.equal(subscribeCalls, 0);
 });
 
+test("bounds aggregate subscription request nodes and bytes before subscribe", () => {
+  let subscribeCalls = 0;
+  const subscribe = async () => {
+    subscribeCalls += 1;
+    return { cancel() {} };
+  };
+
+  const oversizedTree = Array(50_001).fill({ value: "x" });
+  assert.throws(() => createLaserstreamReadOnlyAdapter({
+    subscribe, config,
+    request: { ...request, extra: oversizedTree },
+    onEvent: async () => {}
+  }), /aggregate node limit/);
+
+  assert.throws(() => createLaserstreamReadOnlyAdapter({
+    subscribe, config,
+    request: { ...request, extra: "x".repeat(16 * 1024 * 1024 + 1) },
+    onEvent: async () => {}
+  }), /aggregate byte limit/);
+
+  assert.equal(subscribeCalls, 0);
+});
+
 test("requires account, transaction, and slot streams plus explicit commitment", () => {
   for (const invalidRequest of [
     { ...request, transactions: undefined },
