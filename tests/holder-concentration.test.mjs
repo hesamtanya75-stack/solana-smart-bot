@@ -125,6 +125,19 @@ test("allows only the canonical SPL Token and Token-2022 program IDs", () => {
   assert.equal(token2022.status, "bounded-sample");
 });
 
+test("accepts zero-balance sampled token accounts without inventing concentration", () => {
+  const result = assess(
+    [largest("ta-zero", "0")],
+    [tokenAccount("ta-zero", "wallet-zero", "0")],
+    "100"
+  );
+  assert.equal(result.largestHolderBps, 0);
+  assert.equal(result.topTenHolderBps, 0);
+  assert.equal(result.largestOver30Percent, false);
+  assert.equal(result.topTenOver50Percent, false);
+  assert.equal(result.complete, false);
+});
+
 test("rejects sampled balances exceeding total supply", () => {
   assert.throws(() => assess(
     [largest("ta-1", "101")],
