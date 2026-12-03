@@ -4,6 +4,7 @@ const DEFAULT_STATE = {
   autoEnabled: false,
   paused: false,
   scannedMints: [],
+  verifiedScannedMints: [],
   deferredMints: [],
   lastRunAt: null,
   lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
@@ -34,6 +35,7 @@ function cleanState(value) {
     autoEnabled: s.autoEnabled === true,
     paused: s.paused === true,
     scannedMints: Array.isArray(s.scannedMints) ? s.scannedMints.filter(x => typeof x === "string" && x.length <= 64).slice(-1000) : [],
+    verifiedScannedMints: Array.isArray(s.verifiedScannedMints) ? s.verifiedScannedMints.filter(x => typeof x === "string" && x.length <= 64).slice(-1000) : [],
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000).flatMap(x =>
       x && typeof x === "object" && !Array.isArray(x) && typeof x.mint === "string" &&
       x.mint.length <= 64 && Number.isFinite(Number(x.retryAt))
