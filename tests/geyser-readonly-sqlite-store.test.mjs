@@ -351,3 +351,32 @@ test("SQLite finalized-slot reader rejects a transaction payload whose signature
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("SQLite durable store rejects in-memory databases before opening them", () => {
+  assert.throws(
+    () => createSqliteGeyserStore({ databasePath: ":memory:", streamEpoch: EPOCH }),
+    /file-backed database|:memory:/
+  );
+});
+
+test("SQLite durable store exposes only verified WAL and FULL synchronous settings", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-durability-config-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  try {
+    assert.deepEqual(store.durability, {
+      journalMode: "wal",
+      synchronous: 2
+    });
+    assert.equal(Object.isFrozen(store.durability), true);
+    await store.initializeCheckpoint({ lastFinalizedSlot: 10 });
+    assert.deepEqual(await store.loadCheckpoint(), {
+      streamEpoch: EPOCH,
+      lastFinalizedSlot: 10
+    });
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
