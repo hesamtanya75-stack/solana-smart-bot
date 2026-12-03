@@ -771,7 +771,7 @@ test("kill-switch changes require a bounded printable operator reason", async ()
   const missing = await send({ enabled: false });
   assert.equal(missing.status, 400);
   assert.match(missing.body.error, /operator reason/i);
-  for (const reason of ["", "   ", "line\\nbreak", "x".repeat(201)]) {
+  for (const reason of ["", "   ", "line\nbreak", "x".repeat(201)]) {
     const rejected = await send({ enabled: false, reason });
     assert.equal(rejected.status, 400, JSON.stringify(reason));
   }
