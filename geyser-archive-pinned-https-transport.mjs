@@ -96,10 +96,15 @@ export function createPinnedArchiveHttpsTransport({
     }
     const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
     const requestStartedAt = Date.now();
+    // DNS resolution is part of the request's total deadline, not an
+    // additional timeout that may extend beyond requestTimeoutMs.
+    const dnsBudgetMs = Math.min(dnsTimeoutMs, requestTimeoutMs);
     const answers = await timeoutPromise(
       resolver(hostname, { all: true, verbatim: true }),
-      dnsTimeoutMs,
-      "archive RPC DNS lookup timed out"
+      dnsBudgetMs,
+      dnsBudgetMs < dnsTimeoutMs
+        ? "archive RPC total request timed out during DNS lookup"
+        : "archive RPC DNS lookup timed out"
     );
     const validated = validateAnswers(answers, addressValidatorForTests);
     // A fixed, validated address is used for this one connection. A later RPC
