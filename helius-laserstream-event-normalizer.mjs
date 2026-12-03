@@ -42,7 +42,13 @@ function assertAllowedFields(value, allowed, label) {
 
 function decimalU64(value, label, { optional = false } = {}) {
   if ((value === undefined || value === null) && optional) return undefined;
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
+  if (typeof value !== "string") {
+    throw new TypeError(label + " must be a canonical decimal uint64 string");
+  }
+  // uint64 has at most 20 decimal digits. Reject oversized input before
+  // regex scanning or BigInt parsing to bound provider-controlled work.
+  if (value.length > 20) throw new RangeError(label + " exceeds uint64");
+  if (!/^(0|[1-9][0-9]*)$/.test(value)) {
     throw new TypeError(label + " must be a canonical decimal uint64 string");
   }
   const parsed = BigInt(value);
@@ -55,7 +61,13 @@ function decimalU64(value, label, { optional = false } = {}) {
 
 function decimalU64Text(value, label, { optional = false } = {}) {
   if ((value === undefined || value === null) && optional) return undefined;
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
+  if (typeof value !== "string") {
+    throw new TypeError(label + " must be a canonical decimal uint64 string");
+  }
+  // Preserve the full uint64 range (including lamports/rentEpoch strings)
+  // while rejecting oversized provider input before regex/BigInt work.
+  if (value.length > 20) throw new RangeError(label + " exceeds uint64");
+  if (!/^(0|[1-9][0-9]*)$/.test(value)) {
     throw new TypeError(label + " must be a canonical decimal uint64 string");
   }
   const parsed = BigInt(value);
