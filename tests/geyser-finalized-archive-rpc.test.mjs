@@ -184,5 +184,5 @@ test("rejects invalid slots and malformed endpoint allowlists", () => {
     endpoint: ENDPOINT, allowedHostnames: [], sourceId: "archive-provider-a",
     expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
   }), /allowlist/);
-  assert.throws(() => client.getFinalizedBlock(-1), /slot/);
+  await assert.rejects(client.getFinalizedBlock(-1), /slot/);
 });
