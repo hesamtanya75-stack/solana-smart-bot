@@ -478,3 +478,33 @@ test("fails closed when one notification exceeds aggregate node or byte budgets"
     assert.equal(adapter.status.verified, false);
   }
 });
+
+
+test("fails closed when individually valid strings and byte arrays exceed the aggregate byte budget", async () => {
+  const harness = fakeSubscribeHarness();
+  let delivered = 0;
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async () => { delivered += 1; }
+  });
+  await adapter.start();
+
+  const combinedPayload = {
+    account: {
+      payload: [
+        "x".repeat(8 * 1024 * 1024),
+        new Uint8Array(8 * 1024 * 1024)
+      ]
+    }
+  };
+  assert.doesNotThrow(() => {
+    assert.equal(harness.data(combinedPayload), undefined);
+  });
+  await adapter.drain();
+
+  assert.equal(delivered, 0);
+  assert.equal(adapter.status.faulted, true);
+  assert.equal(adapter.status.firstFault, "malformed-notification-envelope");
+  assert.equal(adapter.status.providerEventCompletenessVerified, false);
+  assert.equal(adapter.status.verified, false);
+});
