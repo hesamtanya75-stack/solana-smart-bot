@@ -29,10 +29,13 @@ function amount(value, label) {
 }
 
 /**
- * Validate a complete getProgramAccounts(jsonParsed, withContext) response.
- * This pure verifier is not wired into the worker until the RPC request,
- * response-size, and exact finalized-slot orchestration is independently
- * validated. A provider error or response-size limit must remain fail-closed.
+ * Validate a provider-enumerated getProgramAccounts(jsonParsed, withContext) response.
+ * The Worker wires this verifier to a bounded response reader and requires the
+ * mint, supply, and census to share one exact finalized slot. Reconciliation
+ * detects many incomplete responses, but does not cryptographically prove that
+ * an RPC provider did not censor or fabricate accounts; provider enumeration
+ * remains an explicit trust boundary and must not be described as proof of
+ * beneficial ownership or censorship-free completeness.
  */
 export function buildHolderCensusRpcParams(mint, tokenProgramId, minContextSlot) {
   if (!isSolanaPublicKey(mint) || !TOKEN_PROGRAMS.has(tokenProgramId) ||
@@ -78,7 +81,7 @@ export function assessCompleteHolderCensus({
     const address = record?.pubkey;
     const account = record?.account;
     const parsedData = account?.data;
-    const expectedParser = tokenProgramId === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" ? "spl-token" : "spl-token-2022";
+    const expectedParser = tokenProgramId === "TokenkegQfeZyiNwAJbNbGKPFXCwuBvf9Ss623VQ5DA" ? "spl-token" : "spl-token-2022";
     const info = parsedData?.parsed?.info;
     if (!isSolanaPublicKey(address) || seen.has(address) ||
         account?.owner !== tokenProgramId ||
