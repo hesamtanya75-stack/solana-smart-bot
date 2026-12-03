@@ -68,14 +68,21 @@ function cleanState(value) {
               snapshot.uniqueOwners <= snapshot.tokenAccounts &&
               typeof snapshot.totalSupplyAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.totalSupplyAmount) &&
               BigInt(snapshot.totalSupplyAmount) > 0n && snapshot.totalSupplyAmount === snapshot.accountedAmount &&
+              typeof snapshot.largestHolderAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.largestHolderAmount) &&
+              typeof snapshot.topTenHolderAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.topTenHolderAmount) &&
+              BigInt(snapshot.largestHolderAmount) <= BigInt(snapshot.topTenHolderAmount) &&
+              BigInt(snapshot.topTenHolderAmount) <= BigInt(snapshot.totalSupplyAmount) &&
               Number.isInteger(snapshot.largestHolderBps) && snapshot.largestHolderBps >= 0 && snapshot.largestHolderBps <= 10000 &&
               Number.isInteger(snapshot.topTenHolderBps) && snapshot.topTenHolderBps >= snapshot.largestHolderBps &&
               snapshot.topTenHolderBps <= 10000 &&
-              snapshot.largestOver30Percent === (snapshot.largestHolderBps > 3000) &&
-              snapshot.topTenOver50Percent === (snapshot.topTenHolderBps > 5000)) {
+              snapshot.largestHolderBps === Number((BigInt(snapshot.largestHolderAmount) * 10000n) / BigInt(snapshot.totalSupplyAmount)) &&
+              snapshot.topTenHolderBps === Number((BigInt(snapshot.topTenHolderAmount) * 10000n) / BigInt(snapshot.totalSupplyAmount)) &&
+              snapshot.largestOver30Percent === (BigInt(snapshot.largestHolderAmount) * 100n > BigInt(snapshot.totalSupplyAmount) * 30n) &&
+              snapshot.topTenOver50Percent === (BigInt(snapshot.topTenHolderAmount) * 100n > BigInt(snapshot.totalSupplyAmount) * 50n)) {
               return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
                 tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
                 totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount,
+                largestHolderAmount: snapshot.largestHolderAmount, topTenHolderAmount: snapshot.topTenHolderAmount,
                 largestHolderBps: snapshot.largestHolderBps, topTenHolderBps: snapshot.topTenHolderBps,
                 largestOver30Percent: snapshot.largestOver30Percent, topTenOver50Percent: snapshot.topTenOver50Percent,
                 complete: true };
