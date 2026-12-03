@@ -148,7 +148,7 @@ test("rejects unpinned provider, cluster, epoch, and event kind", () => {
 
 test("rejects a range without the exact target transaction signature, slot, and index", () => {
   const events = makeEvents();
-  events[1].transactionIndex = 5;
+  for (const event of events) event.transactionIndex = 5;
   const manifest = makeManifest();
   manifest.eventRangeDigest = createHash("sha256").update(canonicalJson(events)).digest("hex");
   const result = recomputeHistoricalCaptureEventRange(events, manifest, makeTrust());
