@@ -7,8 +7,35 @@ const GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const SIG_A = "1".repeat(64);
 const SIG_B = "1".repeat(63) + "2";
 
+function readableBody(chunks, onCancel = () => {}) {
+  let index = 0;
+  return {
+    getReader() {
+      return {
+        async read() {
+          if (index >= chunks.length) return { done: true, value: undefined };
+          return { done: false, value: chunks[index++] };
+        },
+        async cancel(reason) { onCancel(reason); },
+        releaseLock() {}
+      };
+    }
+  };
+}
+
 function response(payload, ok = true) {
-  return { ok, text: async () => JSON.stringify(payload) };
+  return {
+    ok,
+    body: readableBody([new TextEncoder().encode(JSON.stringify(payload))])
+  };
+}
+
+function rawResponse(raw, chunks) {
+  const encoder = new TextEncoder();
+  return {
+    ok: true,
+    body: readableBody(chunks ?? [encoder.encode(raw)])
+  };
 }
 
 function fakeFetch(handler) {
@@ -128,25 +155,55 @@ test("rejects mismatched JSON-RPC ids, RPC errors, and malformed JSON", async ()
   const malformed = createFinalizedArchiveRpcClient({
     endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
     sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
-    fetchImpl: async () => ({ ok: true, text: async () => "not-json" })
+    fetchImpl: async () => rawResponse("not-json")
   });
   await assert.rejects(malformed.verifyClusterIdentity(), /malformed JSON/);
 });
 
-test("rejects oversized and unsuccessful HTTP responses", async () => {
+test("rejects oversized streaming responses and cancels the reader before buffering the full body", async () => {
+  let cancelled = false;
+  const encoder = new TextEncoder();
   const oversized = createFinalizedArchiveRpcClient({
     endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
     sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, maxResponseBytes: 1024,
-    fetchImpl: async () => ({ ok: true, text: async () => "x".repeat(1025) })
+    fetchImpl: async () => rawResponse("", [
+      encoder.encode("x".repeat(600)),
+      encoder.encode("y".repeat(425)),
+      encoder.encode("z".repeat(100))
+    ].map((chunk, index) => chunk),)
   });
-  await assert.rejects(oversized.verifyClusterIdentity(), /size limit/);
+  // Replace the injected response body with a reader that records cancellation
+  // after the second chunk crosses the configured byte ceiling.
+  const cancelAware = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, maxResponseBytes: 1024,
+    fetchImpl: async () => ({
+      ok: true,
+      body: readableBody([
+        encoder.encode("x".repeat(600)),
+        encoder.encode("y".repeat(425)),
+        encoder.encode("z".repeat(100))
+      ], () => { cancelled = true; })
+    })
+  });
+  await assert.rejects(cancelAware.verifyClusterIdentity(), /size limit/);
+  assert.equal(cancelled, true);
 
   const failed = createFinalizedArchiveRpcClient({
     endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
     sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
-    fetchImpl: async () => ({ ok: false, text: async () => "{}" })
+    fetchImpl: async () => ({ ok: false, body: readableBody([]) })
   });
   await assert.rejects(failed.verifyClusterIdentity(), /HTTP request failed/);
+});
+
+test("rejects responses without a readable streaming body", async () => {
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
+    fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify({}) })
+  });
+  await assert.rejects(client.verifyClusterIdentity(), /HTTP request failed/);
 });
 
 test("rejects unavailable, malformed, or inconsistent finalized blocks", async () => {
