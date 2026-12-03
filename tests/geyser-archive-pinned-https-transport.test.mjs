@@ -253,3 +253,27 @@ test("bounds the socket connect and TLS handshake phase", async () => {
   assert.ok(error instanceof Error);
   assert.match(error.message, /connect or TLS handshake timed out/);
 });
+
+
+test("closes non-success HTTP responses without draining an unbounded body", async () => {
+  let responseDestroyed = false;
+  let requestDestroyed = false;
+  const transport = createPinnedArchiveHttpsTransport({
+    resolver: async () => [{ address: "8.8.8.8", family: 4 }],
+    requestImpl: (_options, onResponse) => {
+      const req = new EventEmitter();
+      req.destroy = () => { requestDestroyed = true; };
+      req.end = () => {
+        const response = new EventEmitter();
+        response.statusCode = 503;
+        response.destroy = () => { responseDestroyed = true; };
+        response.resume = () => { throw new Error("must not drain an unbounded error body"); };
+        onResponse(response);
+      };
+      return req;
+    }
+  });
+  await assert.rejects(transport(ENDPOINT, "{}"), /HTTP request failed/);
+  assert.equal(responseDestroyed, true);
+  assert.equal(requestDestroyed, true);
+});
