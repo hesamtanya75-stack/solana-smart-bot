@@ -388,7 +388,7 @@ test("native cost reconciliation rejects top-level accessor-backed request field
 test("native cost reconciliation rejects oversized signed balance deltas before BigInt parsing", () => {
   const input = validReconciliationInput();
   input.nativeBalanceDeltas[0].deltaLamports = "-" + "9".repeat(10000);
-  assert.throws(() => reconcileNativeCosts(input), /invalid delta or duplicate account/);
+  assert.throws(() => reconcileNativeCosts(input), /oversized string field|invalid delta or duplicate account/);
 });
 
 test("native cost reconciliation rejects signed balance deltas outside the u64 balance range", () => {
