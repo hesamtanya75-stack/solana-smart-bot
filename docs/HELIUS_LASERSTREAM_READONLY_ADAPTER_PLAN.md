@@ -293,3 +293,16 @@ For commit `1c769415863020f820d3c44914ca3f80733e2dbc`, all three PR workflows co
 - `funded-devnet-lifecycle`: skipped because explicit opt-in was not supplied.
 
 PR #114 remains Open and Draft. No merge, production deployment, Mainnet enablement, signing, or transaction submission was performed.
+
+
+## Exact-head validation follow-up — 2026-12-03
+
+For repository commit `7e3c137b6c3e9bd6d4050c759d187eb18f2c04e7`, the dedicated `Helius LaserStream npm binary parity` GitHub Actions workflow completed successfully. Its script downloaded all seven exact npm v2.0.0 tarballs, verified each package's SHA-512 SRI and upstream `gitHead`, and compared the six extracted native `.node` files byte-for-byte (SHA-256) against the corresponding pinned GitHub Actions artifacts. All six native comparisons passed. This closes the previously open direct npm-tarball-to-build-artifact binary correspondence gate for the exact package versions and artifacts recorded in the script.
+
+This does not create npm build provenance. The seven npm attestation endpoints previously returned HTTP 404, so Sigstore/SLSA provenance remains absent/unverified and is a residual supply-chain risk. Registry ECDSA signatures authenticate the registry integrity tuple, not the upstream build process. Keep the SDK uninstalled until this residual risk is explicitly reviewed and accepted; no dependency onboarding is implied by the parity check.
+
+## Adapter boundary: replay duplicates and slot order
+
+The adapter serializes delivery in callback arrival order and applies bounded backpressure, but it is not a replay deduplication engine or a slot-continuity validator. It intentionally preserves duplicate notifications for a downstream idempotency layer and does not reorder or certify slot monotonicity. Callback order must never be treated as slot order. A future collector/normalizer must define a stable event identity using the provider's verified fields, make replay ingestion idempotent, validate slot/parent continuity and finalized progression, and quarantine gaps, regressions, ambiguous identities, and retention-window failures. Until that layer is implemented and tested, provider completeness and historical account-state trust remain false.
+
+New regression tests explicitly verify that duplicate callbacks are preserved (not silently deduplicated) and that out-of-order slot notifications are passed through without being marked trusted. These tests document the adapter's deliberately narrow transport contract; they do not claim replay completeness, duplicate suppression, or slot-order correctness.
