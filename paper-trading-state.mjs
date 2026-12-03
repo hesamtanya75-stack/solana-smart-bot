@@ -51,25 +51,29 @@ function cleanState(value) {
         mint: typeof x.mint === "string" ? x.mint.slice(0, 64) : "",
         status: typeof x.status === "string" ? x.status.slice(0, 40) : "",
         reasons: Array.isArray(x.reasons) ? x.reasons.filter(v => typeof v === "string").slice(0, 10).map(v => v.slice(0, 300)) : [],
-        holderSnapshot: x.holderSnapshot && typeof x.holderSnapshot === "object" &&
-          x.holderSnapshot.source === "getTokenLargestAccounts" &&
-          x.holderSnapshot.commitment === "finalized" &&
-          Number.isSafeInteger(x.holderSnapshot.slot) && x.holderSnapshot.slot >= 0 &&
-          Number.isInteger(x.holderSnapshot.sampleTokenAccounts) &&
-          x.holderSnapshot.sampleTokenAccounts >= 0 && x.holderSnapshot.sampleTokenAccounts <= 20 &&
-          Number.isInteger(x.holderSnapshot.sampledUniqueOwners) &&
-          x.holderSnapshot.sampledUniqueOwners >= 0 &&
-          x.holderSnapshot.sampledUniqueOwners <= x.holderSnapshot.sampleTokenAccounts &&
-          x.holderSnapshot.complete === false
-            ? {
-                source: "getTokenLargestAccounts",
-                commitment: "finalized",
-                slot: x.holderSnapshot.slot,
-                sampleTokenAccounts: x.holderSnapshot.sampleTokenAccounts,
-                sampledUniqueOwners: x.holderSnapshot.sampledUniqueOwners,
-                complete: false
-              }
-            : null
+        holderSnapshot: (() => {
+          const snapshot = x.holderSnapshot;
+          if (!snapshot || typeof snapshot !== "object" || snapshot.commitment !== "finalized" ||
+              !Number.isSafeInteger(snapshot.slot) || snapshot.slot < 1) return null;
+          if (snapshot.source === "getTokenLargestAccounts" && snapshot.complete === false &&
+              Number.isInteger(snapshot.sampleTokenAccounts) && snapshot.sampleTokenAccounts >= 0 &&
+              snapshot.sampleTokenAccounts <= 20 && Number.isInteger(snapshot.sampledUniqueOwners) &&
+              snapshot.sampledUniqueOwners >= 0 && snapshot.sampledUniqueOwners <= snapshot.sampleTokenAccounts) {
+            return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+              sampleTokenAccounts: snapshot.sampleTokenAccounts, sampledUniqueOwners: snapshot.sampledUniqueOwners, complete: false };
+          }
+          if (snapshot.source === "getProgramAccounts" && snapshot.complete === true &&
+              Number.isSafeInteger(snapshot.tokenAccounts) && snapshot.tokenAccounts >= 0 &&
+              Number.isSafeInteger(snapshot.uniqueOwners) && snapshot.uniqueOwners >= 0 &&
+              snapshot.uniqueOwners <= snapshot.tokenAccounts &&
+              typeof snapshot.totalSupplyAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.totalSupplyAmount) &&
+              snapshot.totalSupplyAmount === snapshot.accountedAmount) {
+            return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+              tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
+              totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount, complete: true };
+          }
+          return null;
+        })()
       }] : []) : [],
     updatedAt: typeof s.updatedAt === "string" ? s.updatedAt.slice(0, 64) : null
   };
