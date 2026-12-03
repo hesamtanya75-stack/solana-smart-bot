@@ -322,3 +322,22 @@ test("bounds archive RPC request timeouts and rejects unsafe timeout values", as
   const result = await client.verifyClusterIdentity();
   assert.equal(result.matched, true);
 });
+test("aborts a stalled archive RPC fetch when the configured request timeout expires", async () => {
+  let observedSignal;
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT,
+    allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS,
+    requestTimeoutMs: 100,
+    fetchImpl: async (_url, options) => {
+      observedSignal = options.signal;
+      return await new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+      });
+    }
+  });
+  await assert.rejects(client.verifyClusterIdentity(), /timed out|TimeoutError/);
+  assert.ok(observedSignal instanceof AbortSignal);
+  assert.equal(observedSignal.aborted, true);
+});
