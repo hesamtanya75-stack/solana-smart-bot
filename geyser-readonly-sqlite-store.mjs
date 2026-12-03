@@ -13,6 +13,28 @@ function canonicalJson(value) {
   return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
 }
 
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function base58FromCanonicalBase64(value) {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error("stored transaction payload is missing its signature bytes");
+  }
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.length !== 64 || bytes.toString("base64") !== value) {
+    throw new Error("stored transaction signature is not canonical 64-byte base64");
+  }
+  let leadingZeroes = 0;
+  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
+  let number = BigInt(`0x${bytes.toString("hex")}`);
+  let encoded = "";
+  while (number > 0n) {
+    const remainder = Number(number % 58n);
+    encoded = BASE58_ALPHABET[remainder] + encoded;
+    number /= 58n;
+  }
+  return "1".repeat(leadingZeroes) + encoded;
+}
+
 function validCheckpoint(value, streamEpoch) {
   return value && typeof value === "object" &&
     value.streamEpoch === streamEpoch &&
@@ -294,6 +316,16 @@ export function createSqliteGeyserStore({
         const index = Number(identityParts[2]);
         if (!Number.isSafeInteger(index)) {
           throw new Error("stored transaction index exceeds the safe integer range");
+        }
+        const payload = observation.payload;
+        const transaction = payload && typeof payload === "object" ? payload.transaction : null;
+        if (!transaction || typeof transaction !== "object" ||
+            transaction.index !== identityParts[2] ||
+            base58FromCanonicalBase64(transaction.signature) !== identityParts[0] ||
+            (identityParts[3] === null
+              ? payload.bankId !== undefined && payload.bankId !== null
+              : payload.bankId !== identityParts[3])) {
+          throw new Error("stored transaction payload does not match its signature, index, or bank identity");
         }
         return Object.freeze({ signature: identityParts[0], slot, index });
       }).sort((left, right) => left.index - right.index);
