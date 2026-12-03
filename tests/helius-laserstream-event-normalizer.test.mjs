@@ -197,6 +197,30 @@ test("rejects unknown envelope fields, invalid uint64 values, startup slot claim
   );
 });
 
+test("bounds decimal uint64 input before BigInt while preserving the full uint64 range", () => {
+  const maxU64 = "18446744073709551615";
+  const valid = accountUpdate();
+  valid.account.account.lamports = maxU64;
+  valid.account.account.rentEpoch = maxU64;
+  const normalized = normalizeHeliusLaserstreamV2Update(valid, { streamEpoch: EPOCH });
+  assert.equal(normalized.payload.account.lamports, maxU64);
+  assert.equal(normalized.payload.account.rentEpoch, maxU64);
+
+  const oversizedLamports = accountUpdate();
+  oversizedLamports.account.account.lamports = "9".repeat(100_000);
+  assert.throws(
+    () => normalizeHeliusLaserstreamV2Update(oversizedLamports, { streamEpoch: EPOCH }),
+    /exceeds uint64/
+  );
+
+  const oversizedSlot = accountUpdate();
+  oversizedSlot.account.slot = "9".repeat(100_000);
+  assert.throws(
+    () => normalizeHeliusLaserstreamV2Update(oversizedSlot, { streamEpoch: EPOCH }),
+    /exceeds uint64/
+  );
+});
+
 test("converts source bytes to stable base58 identity and base64 payload without mutating input", () => {
   const update = accountUpdate();
   const before = Buffer.from(update.account.account.pubkey);
