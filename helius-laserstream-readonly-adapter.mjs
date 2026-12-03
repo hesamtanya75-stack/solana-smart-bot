@@ -75,6 +75,19 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
   if (!isArray && !isRecord(value)) {
     throw new TypeError("subscription request must contain only plain objects and arrays");
   }
+  if (isArray) {
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
+    const length = lengthDescriptor?.value;
+    if (!lengthDescriptor || !Number.isSafeInteger(length) || length < 0 || length > 100_000) {
+      throw new TypeError("subscription request array length is invalid");
+    }
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+        throw new TypeError("subscription request arrays must be dense plain data");
+      }
+    }
+  }
   ancestors.add(value);
   const copy = isArray ? [] : {};
   for (const key of Reflect.ownKeys(value)) {
