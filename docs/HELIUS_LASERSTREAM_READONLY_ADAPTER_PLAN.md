@@ -407,3 +407,10 @@ This detects a stalled finalized-slot feed; it does not prove provider completen
 Any subscription intended to compare its per-slot transaction list with Solana `getBlock(..., transactionDetails: "full")` must be configured to receive **every transaction in the slot**, including vote and failed transactions. Yellowstone transaction-filter fields such as `vote: false` or `failed: false` are exclusions, not neutral defaults; setting them can silently produce a subset that can never be expected to equal the archive's full block list. Leave those optional selectors unset when full-slot coverage is required, and do not apply account/signature include/exclude filters that narrow the transaction set. Preserve the exact request in the evidence record and independently review its effective filter semantics against the pinned SDK/protobuf version.
 
 This is a necessary subscription configuration condition, not proof of provider delivery completeness. Replay lower bounds and a progressing finalized-slot watchdog do not prove that no individual transaction notification was omitted. Any filtered or ambiguous subscription must not be fed into full-block equality comparison.
+
+
+## Runtime enforcement of full-slot transaction coverage — 2026-12-04
+
+The mockable read-only adapter now validates every transaction filter before any subscription call. It rejects defined vote or failed selectors, non-empty signature/account include/exclude/required selectors, malformed filter objects, and unknown selector keys that could narrow or make coverage ambiguous. Empty account-selector arrays are accepted; optional selectors must remain unset.
+
+This is local request-shape enforcement against the pinned adapter contract. It does not prove that the provider delivers every transaction, authenticate the remote endpoint, or raise any completeness/trust flag. Full-block corroboration remains unavailable until provider delivery is independently verified.
