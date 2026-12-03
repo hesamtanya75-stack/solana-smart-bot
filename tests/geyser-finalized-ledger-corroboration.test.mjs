@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { corroborateFinalizedSlot } from "../geyser-finalized-ledger-corroboration.mjs";
 
 const GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const BLOCK_HASH = "1".repeat(32);
+const PARENT_HASH = "1".repeat(31) + "2";
 const SIG_A = "1".repeat(64);
 const SIG_B = "1".repeat(63) + "2";
 
@@ -16,7 +18,7 @@ function makeClient({ sourceId = "archive-provider-a", matched = true, block } =
         calls.push("identity");
         return {
           expectedGenesisHash: GENESIS,
-          observedGenesisHash: matched ? GENESIS : "wrong-genesis",
+          observedGenesisHash: matched ? GENESIS : "1".repeat(31) + "2",
           matched
         };
       },
@@ -25,8 +27,8 @@ function makeClient({ sourceId = "archive-provider-a", matched = true, block } =
         return block || {
           slot: 501,
           parentSlot: 500,
-          blockhash: "block-hash-501",
-          previousBlockhash: "block-hash-500",
+          blockhash: BLOCK_HASH,
+          previousBlockhash: PARENT_HASH,
           transactions: [SIG_A, SIG_B],
           sourceId,
           commitment: "finalized"
@@ -73,8 +75,8 @@ test("rejects a block whose source identity differs from the configured archive 
     block: {
       slot: 501,
       parentSlot: 500,
-      blockhash: "block-hash-501",
-      previousBlockhash: "block-hash-500",
+      blockhash: BLOCK_HASH,
+      previousBlockhash: PARENT_HASH,
       transactions: [SIG_A, SIG_B],
       sourceId: "different-archive-source",
       commitment: "finalized"
@@ -89,8 +91,8 @@ test("rejects archive evidence without an explicit finalized commitment", async 
     block: {
       slot: 501,
       parentSlot: 500,
-      blockhash: "block-hash-501",
-      previousBlockhash: "block-hash-500",
+      blockhash: BLOCK_HASH,
+      previousBlockhash: PARENT_HASH,
       transactions: [SIG_A, SIG_B],
       sourceId: "archive-provider-a",
       commitment: "confirmed"
@@ -112,8 +114,8 @@ test("returns transaction mismatch evidence without promoting trust", async () =
     block: {
       slot: 501,
       parentSlot: 500,
-      blockhash: "block-hash-501",
-      previousBlockhash: "block-hash-500",
+      blockhash: BLOCK_HASH,
+      previousBlockhash: PARENT_HASH,
       transactions: [SIG_B, SIG_A],
       sourceId: "archive-provider-a",
       commitment: "finalized"
