@@ -1,0 +1,198 @@
+const REQUIRED_STREAMS = Object.freeze(["accounts", "transactions", "slots"]);
+const DEFAULT_MAX_PENDING = 1024;
+
+function isRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function hasOwnData(value, key) {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return Boolean(descriptor && "value" in descriptor && descriptor.enumerable);
+}
+
+function validateConfig(config) {
+  if (!isRecord(config) ||
+      typeof config.apiKey !== "string" || config.apiKey.trim().length === 0 ||
+      typeof config.endpoint !== "string" || config.endpoint.length > 512) {
+    throw new TypeError("LaserStream credentials and endpoint are required");
+  }
+  let endpoint;
+  try {
+    endpoint = new URL(config.endpoint);
+  } catch {
+    throw new TypeError("LaserStream endpoint must be a valid HTTPS URL");
+  }
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
+      endpoint.search || endpoint.hash) {
+    throw new TypeError("LaserStream endpoint must be HTTPS without embedded credentials or query data");
+  }
+  return Object.freeze({ apiKey: config.apiKey, endpoint: endpoint.toString().replace(/\/$/, "") });
+}
+
+function validateRequest(request) {
+  if (!isRecord(request)) throw new TypeError("subscription request must be a plain object");
+  for (const stream of REQUIRED_STREAMS) {
+    if (!hasOwnData(request, stream) || !isRecord(request[stream]) ||
+        Object.keys(request[stream]).length === 0) {
+      throw new TypeError("account, transaction, and slot subscriptions are all required");
+    }
+  }
+  if (!hasOwnData(request, "commitment") || request.commitment === null ||
+      request.commitment === undefined) {
+    throw new TypeError("an explicit commitment level is required");
+  }
+  return request;
+}
+
+function classifyUpdate(update) {
+  if (!isRecord(update)) return null;
+  const kinds = ["account", "transaction", "slot"].filter(key => hasOwnData(update, key));
+  if (kinds.length !== 1) return null;
+  const payload = update[kinds[0]];
+  if (!isRecord(payload)) return null;
+  return kinds[0];
+}
+
+/**
+ * Dependency-injected, read-only boundary around the Helius LaserStream SDK.
+ * This module deliberately does not import the SDK, read process.env, persist
+ * events, or make any network connection on import.
+ */
+export function createLaserstreamReadOnlyAdapter({
+  subscribe,
+  config,
+  request,
+  onEvent,
+  onFault,
+  maxPending = DEFAULT_MAX_PENDING
+}) {
+  if (typeof subscribe !== "function" || typeof onEvent !== "function") {
+    throw new TypeError("subscribe and onEvent callbacks are required");
+  }
+  if (onFault !== undefined && typeof onFault !== "function") {
+    throw new TypeError("onFault must be a function");
+  }
+  if (!Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 100_000) {
+    throw new RangeError("maxPending is outside the supported range");
+  }
+
+  const safeConfig = validateConfig(config);
+  const safeRequest = validateRequest(request);
+  let stream = null;
+  let started = false;
+  let stopped = false;
+  let faulted = false;
+  let pending = 0;
+  let deliveryChain = Promise.resolve();
+  let firstFault = null;
+
+  function markFault(code) {
+    if (faulted) return;
+    faulted = true;
+    firstFault = code;
+    try {
+      const result = onFault?.(Object.freeze({
+        code,
+        providerEventCompletenessVerified: false,
+        historicalAccountStateVerified: false,
+        verified: false
+      }));
+      if (result && typeof result.then === "function") {
+        result.catch(() => {});
+      }
+    } catch {
+      // Fault reporting must never restore trust or hide the original fault.
+    }
+  }
+
+  return Object.freeze({
+    get status() {
+      return Object.freeze({
+        started,
+        stopped,
+        faulted,
+        firstFault,
+        pending,
+        providerEventCompletenessVerified: false,
+        historicalAccountStateVerified: false,
+        verified: false
+      });
+    },
+
+    async start() {
+      if (started || stopped) throw new Error("adapter can only be started once");
+      started = true;
+      try {
+        stream = await subscribe(
+          safeConfig,
+          safeRequest,
+          async update => {
+            if (stopped || faulted) return;
+            const eventKind = classifyUpdate(update);
+            if (!eventKind) {
+              markFault("unsupported-or-ambiguous-notification");
+              throw new Error("unsupported-or-ambiguous LaserStream notification");
+            }
+            pending += 1;
+            if (pending > maxPending) {
+              pending -= 1;
+              markFault("consumer-backpressure-limit-exceeded");
+              throw new Error("LaserStream consumer backpressure limit exceeded");
+            }
+            const deliver = async () => {
+              if (faulted || stopped) return;
+              await onEvent(Object.freeze({
+                provider: "helius-laserstream",
+                eventKind,
+                raw: update,
+                trust: Object.freeze({
+                  providerEventCompletenessVerified: false,
+                  historicalAccountStateVerified: false,
+                  verified: false
+                })
+              }));
+            };
+            deliveryChain = deliveryChain.then(deliver).catch(error => {
+              markFault("event-consumer-failed");
+              throw error;
+            }).finally(() => {
+              pending -= 1;
+            });
+            return deliveryChain;
+          },
+          async error => {
+            markFault("provider-stream-error");
+            if (error && typeof error.code === "string" && error.code.length <= 64) {
+              firstFault = firstFault || "provider-stream-error:" + error.code;
+            }
+          }
+        );
+        if (!stream || typeof stream.cancel !== "function") {
+          markFault("stream-handle-invalid");
+          throw new Error("LaserStream did not return a cancellable stream handle");
+        }
+        return this.status;
+      } catch (error) {
+        markFault("stream-start-failed");
+        throw error;
+      }
+    },
+
+    async drain() {
+      await deliveryChain;
+      return this.status;
+    },
+
+    async stop() {
+      if (stopped) return this.status;
+      stopped = true;
+      if (stream && typeof stream.cancel === "function") {
+        stream.cancel();
+      }
+      await deliveryChain;
+      return this.status;
+    }
+  });
+}
