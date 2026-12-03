@@ -84,35 +84,28 @@ A passing VM drill validates recovery only within the tested guest + hypervisor 
 This runbook does not authorize a live provider connection, SDK installation, Cloudflare resource changes, state migration, deployment, signing, transaction submission, Mainnet activity, or PR merge. The Helius SDK remains blocked pending a separate provenance-risk decision. The PR must remain Open and Draft.
 
 
-## CI recovery evidence — 2026-12-04
+## Latest exact-head CI evidence — 2026-12-04
 
-The following automated checks passed on repository commit `ad36cb58cdef35663b14d647b53faf41fae2f527` (PR #114):
+Repository: `hesamtanya75-stack/solana-smart-bot`
+PR: [#114](https://github.com/hesamtanya75-stack/solana-smart-bot/pull/114)
+Branch: `security/helius-laserstream-readonly-adapter-prep`
+Exact tested commit: `27907234f8a3cbeee368ac4ec8c514e78d6fb75a`
 
-- The full Node test job completed **878 tests passed, 0 failed, 0 skipped**.
-- The SQLite process-termination test before COMMIT recovered without either the in-flight observation or checkpoint advance.
-- The SQLite process-termination test immediately after COMMIT recovered with the observation and matching checkpoint advance.
-- The disposable ext4 ENOSPC test ran (not skipped), observed the filesystem reach exhaustion, verified that the failed event/checkpoint transaction was rolled back, and reopened the database successfully after space was returned.
-- The online backup/restore, committed-WAL restore, schema-contract, integrity, and foreign-key checks passed as part of the same suite.
+All four required `pull_request` workflows completed successfully on this exact commit:
 
-This is useful evidence for process-crash and filesystem-full behavior in the tested CI environment. It is **not** the isolated-VM abrupt-power-off drill described above: no hypervisor power cut, guest reboot recovery, or physical storage power-loss test has been performed. Preserve that distinction in all readiness reporting.
+- Node tests: **885 passed, 0 failed, 0 skipped** (run 47220279436).
+- Cloudflare Worker build validation: **success** (run 47220279470; build only, no deployment).
+- Helius LaserStream npm registry signature verification: **success** (run 47220279452). This verifies registry signatures/metadata, not build provenance.
+- Devnet signed lifecycle validation: **success** (run 47220279491). The read-only Devnet job passed; the funded lifecycle job was skipped because explicit opt-in was absent. No signing or transaction submission occurred.
 
-CI references:
-- Test job: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47214838377/job/144641500441
-- Devnet read-only job (also ran the same 878-test suite): https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47214838413/job/144641500711
+The automated Node suite covers process termination, SQLite WAL recovery, backup/restore, and filesystem-full/ENOSPC behavior. These results are CI evidence only and do **not** satisfy the isolated-VM A/B/C abrupt hypervisor power-off drill in this document.
 
+## Isolated-VM drill status — NOT RUN
 
-## Revalidated automated SQLite evidence — 2026-12-04
+No disposable VM, dedicated virtual disk, external hypervisor phase-marker receipt, abrupt hypervisor power-off, or guest reboot/recovery evidence has been produced. The available execution host previously lacked QEMU/KVM/VirtualBox/libvirt tooling and `/dev/kvm`; therefore no VM drill was attempted on that host.
 
-Commit under test: `cf18509461254af6718c45e7ed0b0974ee96d3b0` (PR #114; branch `security/helius-laserstream-readonly-adapter-prep`). The GitHub Actions Node test job completed successfully with **878 passed, 0 failed, 0 skipped**. The job log explicitly records these SQLite cases as passing:
+The A/B/C drill remains an external prerequisite. It must run on a separately provisioned virtualization host with synthetic data, networking disabled, a dedicated disposable virtual disk, and an external controller that independently records the pre-COMMIT and post-COMMIT phase markers and issues the abrupt hypervisor power-off.
 
-- `SQLite crash recovery rolls back an interrupted uncommitted event-plus-checkpoint transaction` (test 174).
-- `SQLite process termination immediately after COMMIT preserves event and checkpoint together` (test 176).
-- `SQLite max_page_count disk-full simulation rolls back observation and checkpoint` (test 177).
-- `SQLite restore includes committed WAL pages that are not checkpointed into the main database file` (test 180).
-- `SQLite rolls back event and checkpoint on a disposable ext4 ENOSPC and recovers after space returns` (test 181); the log records the ext4 phase and available-block counts, so this case was not skipped.
-- SQLite online backup, integrity verification, store reopen, source-identity uniqueness, and checkpoint atomicity cases also passed (including tests 172, 173, 183–189).
+Do not describe process termination, CI tests, ENOSPC tests, or a clean guest reboot as an equivalent power-cut result. A passing VM drill validates only the tested guest/hypervisor/host-storage configuration; it is not physical storage power-loss proof or production/trading readiness.
 
-These are verified automated process-crash, WAL, backup/restore, and filesystem-full results for the stated commit. They do **not** establish an abrupt hypervisor VM power-off result. The isolated disposable-VM drill in sections A/B/C remains **NOT RUN**: no external hypervisor power-cut marker, guest boot/recovery evidence, or VM storage configuration evidence exists. No physical power-loss claim is made.
-
-Evidence source: Node tests workflow run 47215359298, job 144643329977:
-https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47215359298/job/144643329977
+No live or production data, credentials, wallets, provider connection, SDK package, Cloudflare/Deno resource, deployment, Mainnet, signing, transaction submission, or live-state mutation is authorized or used by this runbook. PR #114 remains Open and Draft; do not merge.
