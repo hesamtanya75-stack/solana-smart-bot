@@ -181,3 +181,48 @@ Results:
 - Registry signatures authenticate the registry's package-name/version/integrity tuple; they do **not** prove the build workflow/source origin. The signed GitHub source tag and registry `gitHead` linkage provide separate source evidence, but do not replace missing Sigstore/SLSA provenance attestations.
 
 **Updated supply-chain conclusion:** registry ECDSA signatures and all seven registry integrity metadata values are verified; npm provenance attestations are absent. This is a documented residual supply-chain risk, not a registry-signature failure. The SDK remains uninstalled pending a deliberate acceptance decision and additional native binary/package review. No dependency was added and no package tarball was executed.
+
+
+## Static inspection of upstream v2.0.0 native build artifacts — 2026-12-03
+
+The six GitHub Actions artifacts from the upstream signed release commit `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a` were downloaded as ZIP files and inspected without loading or executing any native module. All six corresponding build checks and the upstream `Publish all SDKs` check completed successfully on that exact source commit.
+
+The six SDK native binaries were present and their static file formats/architectures matched their artifact target names:
+
+| Target | Binary size (bytes) | Static format |
+|---|---:|---|
+| x86_64-apple-darwin | 9,016,208 | Mach-O 64-bit x86_64 |
+| aarch64-apple-darwin | 7,802,624 | Mach-O 64-bit arm64 |
+| x86_64-unknown-linux-gnu | 8,716,800 | ELF64 x86-64 |
+| aarch64-unknown-linux-gnu | 8,394,872 | ELF64 AArch64 |
+| x86_64-unknown-linux-musl | 8,413,968 | ELF64 x86-64 |
+| aarch64-unknown-linux-musl | 8,524,176 | ELF64 AArch64 |
+
+SHA-256 of the native files extracted from the upstream GitHub Actions artifacts:
+
+- x86_64-apple-darwin: `d6f4136db576e07d0d345bd5bb6c48bb65cc41b2e9e05cb012d3a96282495cb5`
+- aarch64-apple-darwin: `a83a3226248de6681184bd0eb2528aa236ef9038d503023c82d2b8a9fb0ad516`
+- x86_64-unknown-linux-gnu: `1b3028c93cab10ca8a8d3d9ca20de53c2d3baf5e6260d5276cfc26ddafa30bf6`
+- aarch64-unknown-linux-gnu: `65a97340ae59302969addc3fc631eb5848ae1eb99c51efc57104156f9eafca43`
+- x86_64-unknown-linux-musl: `23e6c13117da40dd6bdd5569283ba092289893ea6a94870cd4ef0f3f73e5e99d`
+- aarch64-unknown-linux-musl: `158fb1eaad7834713c3b855489ca4769812dc27fb93d6876aca3f4b613a8b36c`
+
+The GNU Linux binaries declare `libc.so.6`, `libm.so.6`, and `libgcc_s.so.1` (x86_64 also declares `ld-linux-x86-64.so.2`); the highest observed GNU libc symbol version is GLIBC_2.34. The musl binaries declare their architecture-specific musl libc and `libgcc_s.so.1`, with no glibc runtime dependency observed. This is static ELF inspection only; no binary was loaded, executed, or tested on its target operating system.
+
+The registry metadata for each platform package reports exactly two packed files and an unpacked size that equals the corresponding native binary size plus a small package manifest. The upstream release script also explicitly copies only the exact target SDK `.node` file into each platform package. This is consistent with the unrelated native helper files being excluded from the published SDK package, but it is not a byte-for-byte comparison of the published tarball against the CI artifact.
+
+### Build-pipeline dependency script note
+
+The upstream JavaScript lockfile marks three packages with install scripts:
+- `protobufjs@7.5.3` is a runtime dependency; its inspected `postinstall` script only checks a dependent's version scheme and may print a compatibility warning.
+- `bufferutil@4.0.9` and `utf-8-validate@5.0.10` are optional development-only packages pulled through the SDK test dependency tree. Their inspected install scripts invoke `node-gyp-build`.
+- The Linux GNU/musl matrix build commands run `npm install` without `--ignore-scripts`; the other matrix install step uses `--ignore-scripts`. The downloaded Linux build artifacts consequently contain additional `bufferutil` and `utf-8-validate` prebuilt native files alongside the SDK binary.
+- The upstream release packager selects only the exact `laserstream-napi.<target>.node` file and constructs the two-file platform package, so those extra helper binaries are not selected for publication by the reviewed script.
+
+This is a documented build-isolation consideration, not evidence that the extra helper binaries are malicious or included in the published SDK packages. For our own dependency onboarding, keep scripts disabled during metadata/integrity review and allow only a deliberately reviewed install/build step in an isolated environment.
+
+### Remaining binary gate
+
+The six artifacts now have verified architecture/format, measured size, and recorded artifact SHA-256 values. The remaining unclosed step is to retrieve each exact npm platform tarball and compare its extracted native binary byte-for-byte against the corresponding GitHub artifact. Registry SHA-512 integrity and ECDSA signatures authenticate each published tarball's registry integrity tuple, but they do not themselves establish that its embedded native binary equals the corresponding CI artifact. Do not mark this gate complete until that direct comparison is available.
+
+No SDK or native binary was added to this repository. No package tarball was executed. No API key, provider connection, Cloudflare resource, deployment, signing, transaction submission, or Mainnet action was performed.
