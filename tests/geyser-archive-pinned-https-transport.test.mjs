@@ -91,6 +91,7 @@ test("pins the actual socket lookup to a validated address and retains TLS hostn
   assert.equal(capture.options.hostname, "archive.example");
   assert.equal(capture.options.servername, "archive.example");
   assert.equal(capture.options.rejectUnauthorized, true);
+  assert.equal(capture.options.checkServerIdentity instanceof Function, true);
   assert.equal(capture.options.agent, false);
   assert.equal(capture.options.method, "POST");
   assert.equal(capture.options.lookup instanceof Function, true);
@@ -228,4 +229,27 @@ test("construction performs no DNS resolution or HTTPS request", () => {
   });
   assert.equal(dnsCalls, 0);
   assert.equal(requestCalls, 0);
+});
+
+
+test("bounds the socket connect and TLS handshake phase", async () => {
+  const transport = createPinnedArchiveHttpsTransport({
+    connectTimeoutMs: 100,
+    resolver: async () => [{ address: "8.8.8.8", family: 4 }],
+    requestImpl: () => {
+      const req = new EventEmitter();
+      req.destroy = error => { if (error) req.emit("error", error); };
+      req.end = () => {
+        // Socket exists, but deliberately never completes the TLS handshake.
+        req.emit("socket", new EventEmitter());
+      };
+      return req;
+    }
+  });
+  const outcome = transport(ENDPOINT, "{}", { requestTimeoutMs: 1000 })
+    .then(() => null, error => error);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const error = await outcome;
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /connect or TLS handshake timed out/);
 });
