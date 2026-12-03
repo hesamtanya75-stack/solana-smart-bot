@@ -108,11 +108,15 @@ function isValidKillSwitchAudit(value, currentKillSwitch) {
     const event = descriptor?.value;
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
         !isPlainDataRecord(event) ||
-        Reflect.ownKeys(event).length !== 4 ||
+        ![4, 5].includes(Reflect.ownKeys(event).length) ||
         !Object.hasOwn(event, "timestamp") ||
         !Object.hasOwn(event, "action") ||
         !Object.hasOwn(event, "previousKillSwitch") ||
         !Object.hasOwn(event, "killSwitch") ||
+        (Object.hasOwn(event, "reason") &&
+          (typeof event.reason !== "string" || event.reason.length < 1 ||
+           event.reason.length > 200 || event.reason.trim() !== event.reason ||
+           /[\\u0000-\\u001f\\u007f]/.test(event.reason))) ||
         typeof event.timestamp !== "string" ||
         !Number.isFinite(Date.parse(event.timestamp)) ||
         !["activated", "deactivated"].includes(event.action) ||
@@ -688,6 +692,11 @@ export class LiveTradeCoordinator {
 
   async setKillSwitch(body) {
     if (typeof body?.enabled !== "boolean") throw new Error("enabled must be a boolean");
+    if (typeof body.reason !== "string" || body.reason.length < 1 ||
+        body.reason.length > 200 || body.reason.trim() !== body.reason ||
+        /[\\u0000-\\u001f\\u007f]/.test(body.reason)) {
+      throw new Error("A concise operator reason (1-200 characters) is required");
+    }
     return this.ctx.storage.transaction(async txn => {
       const stored = await txn.get("coordinator_state");
       const state = stored === undefined ? emptyState() : stored;
@@ -724,7 +733,8 @@ export class LiveTradeCoordinator {
           timestamp,
           action: body.enabled ? "activated" : "deactivated",
           previousKillSwitch: previous,
-          killSwitch: body.enabled
+          killSwitch: body.enabled,
+          reason: body.reason
         });
         if (state.killSwitchAudit.length > MAX_KILL_SWITCH_AUDIT_EVENTS) {
           state.killSwitchAudit.splice(0, state.killSwitchAudit.length - MAX_KILL_SWITCH_AUDIT_EVENTS);
@@ -750,7 +760,8 @@ export class LiveTradeCoordinator {
         timestamp: event.timestamp,
         action: event.action,
         previousKillSwitch: event.previousKillSwitch,
-        killSwitch: event.killSwitch
+        killSwitch: event.killSwitch,
+        ...(Object.hasOwn(event, "reason") ? { reason: event.reason } : {})
       })) };
     });
   }
