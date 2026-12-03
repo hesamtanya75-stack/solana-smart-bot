@@ -205,3 +205,33 @@ test("converts source bytes to stable base58 identity and base64 payload without
   assert.equal(typeof result.payload.account.data, "string");
   assert.equal(result.payload.txnSignature.length > 0, true);
 });
+
+test("treats absent optional protobuf byte and uint64 fields as absent, not invented values", () => {
+  const update = accountUpdate();
+  update.account.bankId = null;
+  update.account.account.txnSignature = null;
+  const result = normalizeHeliusLaserstreamV2Update(update, { streamEpoch: EPOCH });
+  assert.deepEqual(JSON.parse(result.sourceIdentity.key), [
+    result.payload.pubkey, "120", "77", null
+  ]);
+  assert.equal(result.payload.txnSignature, undefined);
+});
+
+test("rejects unknown nested account fields and accessor-backed source values", () => {
+  const update = accountUpdate();
+  update.account.account.futureField = "unknown";
+  assert.throws(
+    () => normalizeHeliusLaserstreamV2Update(update, { streamEpoch: EPOCH }),
+    /unknown source field/
+  );
+
+  const hostile = accountUpdate();
+  Object.defineProperty(hostile.account.account, "writeVersion", {
+    enumerable: true,
+    get() { throw new Error("must not invoke getter"); }
+  });
+  assert.throws(
+    () => normalizeHeliusLaserstreamV2Update(hostile, { streamEpoch: EPOCH }),
+    /accessor/
+  );
+});
