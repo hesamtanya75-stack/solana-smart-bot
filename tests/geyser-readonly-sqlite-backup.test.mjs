@@ -332,3 +332,50 @@ test("SQLite backup verification rejects unexpected triggers on collector tables
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("SQLite restore includes committed WAL pages that are not checkpointed into the main database file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-restore-wal-"));
+  const databasePath = join(directory, "source.sqlite");
+  const backupPath = join(directory, "backup.sqlite");
+  const restoredPath = join(directory, "restored.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  let walWriter;
+  let restored;
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 12 });
+    await createSqliteGeyserBackup({ store, backupPath, streamEpoch: EPOCH });
+
+    // Leave a committed transaction in the source WAL without checkpointing
+    // it into the main database file. A plain copyFile() would omit this data.
+    walWriter = new DatabaseSync(backupPath);
+    walWriter.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;");
+    walWriter.exec("BEGIN IMMEDIATE");
+    walWriter.prepare(
+      "INSERT INTO geyser_observations (stream_epoch, identity_scheme, identity_key, canonical_json, event_kind, slot) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run(EPOCH, "provider.slot.v1", "slot-13", JSON.stringify(slotObservation(13, 12)), "slot", 13);
+    walWriter.prepare(
+      "UPDATE geyser_checkpoints SET last_finalized_slot = 13 WHERE stream_epoch = ?"
+    ).run(EPOCH);
+    walWriter.exec("COMMIT");
+
+    const restoredReport = await restoreSqliteGeyserDatabase({
+      backupPath, databasePath: restoredPath, streamEpoch: EPOCH
+    });
+    assert.equal(restoredReport.observationCount, 1);
+    assert.equal(restoredReport.checkpoint.lastFinalizedSlot, 13);
+    assert.deepEqual(restoredReport.sourceCheckpoint, {
+      streamEpoch: EPOCH, lastFinalizedSlot: 13
+    });
+
+    restored = createSqliteGeyserStore({ databasePath: restoredPath, streamEpoch: EPOCH });
+    assert.deepEqual(await restored.loadCheckpoint(), {
+      streamEpoch: EPOCH, lastFinalizedSlot: 13
+    });
+  } finally {
+    if (restored) await restored.close();
+    if (walWriter) walWriter.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
