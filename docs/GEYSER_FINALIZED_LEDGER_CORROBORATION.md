@@ -189,3 +189,20 @@ The archive RPC client previously called `response.text()` and checked the byte 
 The client now requires a readable response body and incrementally counts each `Uint8Array` chunk before decoding it. If the configured byte ceiling is crossed, it cancels the reader and rejects the response immediately. It does not fall back to `response.text()`, because that fallback cannot enforce a pre-buffering bound. Decoded chunks are joined once after the stream completes.
 
 The unit tests now exercise a chunked response that crosses the byte ceiling and assert that the reader is cancelled, plus malformed JSON, unsuccessful HTTP, and non-streaming response rejection. These are fake-stream tests only; they do not constitute a live provider test or prove a provider's archive completeness. The configured maximum remains capped at 20 MiB, and all trust flags remain false.
+
+
+### OnFinality Devnet capability clarification — 2026-12-03
+
+A review of OnFinality's current chain-specific pages separates its Devnet RPC offering from its archive claim:
+
+- The dedicated [Solana Devnet RPC page](https://www.onfinality.io/en/networks/solana-devnet) publishes the endpoint `https://solana-devnet.api.onfinality.io/public`, identifies the network as Solana Devnet, and lists API capabilities as **Full**. It documents ordinary Devnet connection and cluster checks, but does not state that Devnet has archive retention or that historical `getBlock` requests are served from an archive.
+- The separate [Solana RPC page](https://www.onfinality.io/en/networks/solana) explicitly labels its network reference as **Solana Mainnet** and marks Archive Access as supported there. The same page lists Devnet as supported, but that does not extend the Mainnet archive claim to Devnet.
+- Therefore, OnFinality is a valid **Devnet standard-RPC test candidate**, but it is **not an approved Devnet archive corroboration source** on the reviewed public evidence.
+
+Before reconsidering it for archive use, obtain written confirmation that the exact Devnet product/plan supports historical finalized `getBlock` for the selected slot range, `getFirstAvailableBlock` semantics, retention guarantees and gap behavior. Then test a known historical Devnet slot using an operator-provisioned endpoint and preserve redacted request/response evidence. Do not infer archive capability from the word "Full", the presence of `getBlock` in the standard method list, or Mainnet archive support.
+
+No OnFinality account, API key, authenticated endpoint, or live RPC request was used. No endpoint was added to the hostname allowlist, and no provider was approved by this finding.
+
+Sources:
+- [OnFinality — Solana Devnet RPC endpoint and API](https://www.onfinality.io/en/networks/solana-devnet)
+- [OnFinality — Solana RPC endpoint and API for Mainnet](https://www.onfinality.io/en/networks/sol)
