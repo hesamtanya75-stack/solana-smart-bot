@@ -63,6 +63,15 @@ test("normalizes SDK v2 account updates using pubkey, slot, writeVersion and ban
   assert.equal(Object.isFrozen(result), true);
 });
 
+test("rejects account data larger than Solana's 10 MiB runtime limit before copying it", () => {
+  const update = accountUpdate();
+  update.account.account.data = Buffer.alloc(10 * 1024 * 1024 + 1);
+  assert.throws(
+    () => normalizeHeliusLaserstreamV2Update(update, { streamEpoch: EPOCH }),
+    /exceeds the Solana account data limit/
+  );
+});
+
 test("normalizes SDK v2 transaction identity from exact signature, slot, index and bankId", () => {
   const result = normalizeHeliusLaserstreamV2Update({
     filters: ["watched-transactions"],
