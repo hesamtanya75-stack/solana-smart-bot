@@ -225,3 +225,34 @@ test("pipeline resumes after process restart from SQLite checkpoint and deduplic
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("pipeline rejects accessor-backed replay metadata without invoking its getter", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-replay-accessor-"));
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
+  const source = harness();
+  let getterCalled = false;
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 850 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
+      subscribe: source.subscribe,
+      getReplayInfo: async () => Object.defineProperty({}, "firstAvailable", {
+        enumerable: true,
+        get() { getterCalled = true; return "800"; }
+      }),
+      config,
+      request,
+      collector,
+      streamEpoch: EPOCH
+    });
+
+    await assert.rejects(pipeline.start(), /replay gate rejected/);
+    assert.equal(getterCalled, false);
+    assert.equal(source.data, null);
+    assert.equal(pipeline.status.replay.replayStatus, "replay-unavailable");
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
