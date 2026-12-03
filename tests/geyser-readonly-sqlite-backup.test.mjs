@@ -262,3 +262,74 @@ test("SQLite max_page_count disk-full simulation rolls back observation and chec
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("SQLite backup verification rejects a schema missing source-identity uniqueness", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-schema-contract-"));
+  const databasePath = join(directory, "source.sqlite");
+  const backupPath = join(directory, "backup.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 12 });
+    await createSqliteGeyserBackup({ store, backupPath, streamEpoch: EPOCH });
+
+    const tampered = new DatabaseSync(backupPath);
+    try {
+      tampered.exec(`
+        PRAGMA foreign_keys = OFF;
+        ALTER TABLE geyser_observations RENAME TO geyser_observations_original;
+        CREATE TABLE geyser_observations (
+          stream_epoch TEXT NOT NULL,
+          identity_scheme TEXT NOT NULL,
+          identity_key TEXT NOT NULL,
+          canonical_json TEXT NOT NULL,
+          event_kind TEXT NOT NULL CHECK (event_kind IN ('account', 'transaction', 'slot')),
+          slot INTEGER NOT NULL CHECK (slot >= 1)
+        );
+        DROP TABLE geyser_observations_original;
+      `);
+    } finally {
+      tampered.close();
+    }
+
+    assert.throws(
+      () => verifySqliteGeyserDatabase(backupPath, { streamEpoch: EPOCH }),
+      /source-identity uniqueness/
+    );
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("SQLite backup verification rejects unexpected triggers on collector tables", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-schema-trigger-"));
+  const databasePath = join(directory, "source.sqlite");
+  const backupPath = join(directory, "backup.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 12 });
+    await createSqliteGeyserBackup({ store, backupPath, streamEpoch: EPOCH });
+
+    const tampered = new DatabaseSync(backupPath);
+    try {
+      tampered.exec(`
+        CREATE TRIGGER unexpected_checkpoint_trigger
+        AFTER UPDATE ON geyser_checkpoints
+        BEGIN
+          SELECT 1;
+        END;
+      `);
+    } finally {
+      tampered.close();
+    }
+
+    assert.throws(
+      () => verifySqliteGeyserDatabase(backupPath, { streamEpoch: EPOCH }),
+      /unexpected triggers/
+    );
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
