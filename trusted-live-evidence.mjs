@@ -1733,7 +1733,7 @@ export async function inspectFinalizedBpfProgramBinaryIdentities(programIds, fet
   }
 
   const observations = [];
-  for (let index = 0; index < programIds.length; index++) {
+  for (let index = 0; index < requestedProgramIds.length; index++) {
     const account = dataAccounts[index];
     if (!account || typeof account !== "object" || Array.isArray(account) ||
         account.owner !== UPGRADEABLE_BPF_LOADER_ID || account.executable !== false ||
