@@ -214,32 +214,34 @@ export function createSqliteGeyserStore({
           !validCheckpoint(nextCheckpoint, streamEpoch)) {
         throw new TypeError("expected and next checkpoints must match the pinned stream epoch");
       }
-      if (!observation || typeof observation !== "object" ||
-          observation.streamEpoch !== streamEpoch ||
-          !observation.sourceIdentity || typeof observation.sourceIdentity !== "object" ||
-          typeof observation.sourceIdentity.scheme !== "string" ||
-          !/^[a-z][a-z0-9._-]{0,63}$/.test(observation.sourceIdentity.scheme) ||
-          typeof observation.sourceIdentity.key !== "string" ||
-          observation.sourceIdentity.key.length < 1 || observation.sourceIdentity.key.length > 512 ||
-          !["account", "transaction", "slot"].includes(observation.eventKind) ||
-          !Number.isSafeInteger(observation.slot) || observation.slot < 1 ||
-          !observation.payload || typeof observation.payload !== "object" ||
-          Array.isArray(observation.payload)) {
+      // Canonicalize before reading any caller-controlled property. Parsing the
+      // validated canonical JSON gives this store an owned, getter-free snapshot.
+      const bytes = canonicalJson(observation);
+      const safeObservation = JSON.parse(bytes);
+      if (safeObservation.streamEpoch !== streamEpoch ||
+          !safeObservation.sourceIdentity ||
+          typeof safeObservation.sourceIdentity.scheme !== "string" ||
+          !/^[a-z][a-z0-9._-]{0,63}$/.test(safeObservation.sourceIdentity.scheme) ||
+          typeof safeObservation.sourceIdentity.key !== "string" ||
+          safeObservation.sourceIdentity.key.length < 1 || safeObservation.sourceIdentity.key.length > 512 ||
+          !["account", "transaction", "slot"].includes(safeObservation.eventKind) ||
+          !Number.isSafeInteger(safeObservation.slot) || safeObservation.slot < 1 ||
+          !safeObservation.payload || typeof safeObservation.payload !== "object" ||
+          Array.isArray(safeObservation.payload)) {
         throw new TypeError("observation is missing its validated source identity, slot, or plain payload");
       }
-      if (observation.eventKind === "slot" &&
-          (typeof observation.finalized !== "boolean" ||
-           (observation.finalized && (!Number.isSafeInteger(observation.parentSlot) ||
-            observation.parentSlot < 0 || observation.parentSlot >= observation.slot)))) {
+      if (safeObservation.eventKind === "slot" &&
+          (typeof safeObservation.finalized !== "boolean" ||
+           (safeObservation.finalized && (!Number.isSafeInteger(safeObservation.parentSlot) ||
+            safeObservation.parentSlot < 0 || safeObservation.parentSlot >= safeObservation.slot)))) {
         throw new TypeError("slot observation requires explicit finalized and valid parentSlot fields");
       }
-      if (observation.eventKind !== "slot" &&
-          (Object.hasOwn(observation, "finalized") || Object.hasOwn(observation, "parentSlot"))) {
+      if (safeObservation.eventKind !== "slot" &&
+          (Object.hasOwn(safeObservation, "finalized") || Object.hasOwn(safeObservation, "parentSlot"))) {
         throw new TypeError("only slot observations may carry finalized or parentSlot");
       }
 
-      const identity = observation.sourceIdentity;
-      const bytes = canonicalJson(observation);
+      const identity = safeObservation.sourceIdentity;
       return immediateTransaction(() => {
         const previous = selectObservation.get(streamEpoch, identity.scheme, identity.key);
         const current = readCheckpoint();
@@ -259,13 +261,13 @@ export function createSqliteGeyserStore({
           throw new Error("durable checkpoint compare-and-swap conflict");
         }
 
-        const advances = observation.eventKind === "slot" && observation.finalized === true;
+        const advances = safeObservation.eventKind === "slot" && safeObservation.finalized === true;
         if (advances) {
           if (!Number.isSafeInteger(expectedParentSlot) ||
               expectedParentSlot !== current.lastFinalizedSlot ||
-              observation.parentSlot !== expectedParentSlot ||
-              observation.slot <= current.lastFinalizedSlot ||
-              nextCheckpoint.lastFinalizedSlot !== observation.slot) {
+              safeObservation.parentSlot !== expectedParentSlot ||
+              safeObservation.slot <= current.lastFinalizedSlot ||
+              nextCheckpoint.lastFinalizedSlot !== safeObservation.slot) {
             throw new Error("finalized slot parent continuity or checkpoint transition failed");
           }
         } else if (expectedParentSlot !== null ||
@@ -278,8 +280,8 @@ export function createSqliteGeyserStore({
           identity.scheme,
           identity.key,
           bytes,
-          observation.eventKind,
-          observation.slot
+          safeObservation.eventKind,
+          safeObservation.slot
         );
 
         if (advances) {
