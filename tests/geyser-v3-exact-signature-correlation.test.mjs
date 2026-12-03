@@ -135,6 +135,6 @@ test("rejects hostile accessors without invoking getters", () => {
   });
   const result = correlateGeyserV3AccountUpdates([event], [transactionUpdate()]);
   assert.equal(result.correlated, false);
-  assert.equal(result.reason, "event-input-inspection-failed");
+  assert.match(result.reason, /^event-input-inspection-failed:/);
   assert.equal(invoked, false);
 });
