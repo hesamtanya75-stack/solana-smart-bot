@@ -47,10 +47,15 @@ function validateEndpoint(endpoint, allowedHostnames) {
     throw new TypeError("archive RPC endpoint must be a valid HTTPS URL");
   }
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+  const isIpLiteral = hostname.startsWith("[") || /^\d+(?:\.\d+){3}$/.test(hostname);
+  const isLocalName = hostname === "localhost" || hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") || hostname.endsWith(".internal") ||
+    hostname.endsWith(".home.arpa") || hostname.endsWith(".test") ||
+    hostname.endsWith(".invalid") || !hostname.includes(".");
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
-      hostname.length === 0 || url.port && url.port !== "443" ||
+      hostname.length === 0 || url.port && url.port !== "443" || isIpLiteral || isLocalName ||
       hostname === "helius-rpc.com" || hostname.endsWith(".helius-rpc.com")) {
-    throw new TypeError("archive RPC endpoint must be HTTPS, credential-free, and not a Helius endpoint");
+    throw new TypeError("archive RPC endpoint must be HTTPS, credential-free, publicly named, and not a Helius endpoint");
   }
   if (!Array.isArray(allowedHostnames) || allowedHostnames.length === 0 ||
       !allowedHostnames.every(host => typeof host === "string" && host.length > 0 && host.trim() === host)) {
