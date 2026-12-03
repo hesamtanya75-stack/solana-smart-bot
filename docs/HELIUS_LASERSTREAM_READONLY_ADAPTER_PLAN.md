@@ -121,3 +121,16 @@ The SDK v2.0.0 release is the current published npm version at this review. Its 
 ## Devnet-only endpoint guard
 
 The mock adapter now rejects all non-Devnet LaserStream hostnames. Its endpoint allowlist requires a hostname beginning with `laserstream-devnet-` and ending with `.helius-rpc.com`. Mainnet endpoints are rejected by unit test. This is an additional guard for the current phase; it does not activate a provider connection or authorize Mainnet access.
+
+
+## SDK v2.0.0 JavaScript wrapper compatibility review
+
+The pinned v2.0.0 source was inspected at its immutable release tag:
+- `javascript/client.d.ts` confirms `LaserstreamConfig.replay`, `intraSlotUpdates`, `subscribeReplayInfo()`, and the `subscribe` callback contract.
+- `javascript/client.js` confirms that the public `subscribe` wrapper decodes each notification and calls `onData(decodedUpdate)` without awaiting its returned promise. It also calls `onError(error)` without awaiting it.
+- `javascript/proto-decoder.js` constructs a plain object containing the full known notification-field set; inactive oneof properties are explicitly set to `undefined`, while `filters` and `createdAt` are metadata. It also includes `blockFooter` and `entryUpdateParent` fields.
+- `javascript/index.js` loads a platform-specific native N-API binary, so importing the SDK has platform/native-loading implications and must stay isolated from Cloudflare Worker code.
+
+The adapter classifier was corrected to identify the single non-null/non-undefined active oneof, tolerate the SDK's inactive undefined fields and known metadata, and reject unknown or multiple active variants. Its SDK-facing callback now returns synchronously and never leaks a rejected promise, because the SDK wrapper does not await the callback. Event-consumer work is serialized internally; failures latch the adapter into an untrusted state.
+
+This source review found why a generic “one own property” classifier was incorrect for the real SDK object shape. A dedicated regression test now uses the exact decoded envelope pattern. This is source-level compatibility review only; the native package has not been installed or loaded in this repository.
