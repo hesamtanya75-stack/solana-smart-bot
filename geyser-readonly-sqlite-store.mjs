@@ -107,30 +107,54 @@ export function createSqliteGeyserStore({
     throw new RangeError("maxPageCount must be null or a supported SQLite page limit");
   }
 
+  if (databasePath === ":memory:") {
+    throw new TypeError("durable SQLite store requires a file-backed database; :memory: is not supported");
+  }
+
   const db = new DatabaseSync(databasePath);
   let closed = false;
-  db.exec(`
-    PRAGMA foreign_keys = ON;
-    PRAGMA busy_timeout = ${busyTimeoutMs};
-    PRAGMA journal_mode = WAL;
-    PRAGMA synchronous = FULL;
-    PRAGMA wal_autocheckpoint = 1000;
-    CREATE TABLE IF NOT EXISTS geyser_checkpoints (
-      stream_epoch TEXT PRIMARY KEY,
-      last_finalized_slot INTEGER NOT NULL CHECK (last_finalized_slot >= 0)
-    );
-    CREATE TABLE IF NOT EXISTS geyser_observations (
-      stream_epoch TEXT NOT NULL,
-      identity_scheme TEXT NOT NULL,
-      identity_key TEXT NOT NULL,
-      canonical_json TEXT NOT NULL,
-      event_kind TEXT NOT NULL CHECK (event_kind IN ('account', 'transaction', 'slot')),
-      slot INTEGER NOT NULL CHECK (slot >= 1),
-      PRIMARY KEY (stream_epoch, identity_scheme, identity_key),
-      FOREIGN KEY (stream_epoch) REFERENCES geyser_checkpoints(stream_epoch)
-    );
-  `);
-  if (maxPageCount !== null) db.exec(`PRAGMA max_page_count = ${maxPageCount};`);
+  let durabilitySettings;
+  try {
+    db.exec(`
+      PRAGMA foreign_keys = ON;
+      PRAGMA busy_timeout = ${busyTimeoutMs};
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = FULL;
+      PRAGMA wal_autocheckpoint = 1000;
+      CREATE TABLE IF NOT EXISTS geyser_checkpoints (
+        stream_epoch TEXT PRIMARY KEY,
+        last_finalized_slot INTEGER NOT NULL CHECK (last_finalized_slot >= 0)
+      );
+      CREATE TABLE IF NOT EXISTS geyser_observations (
+        stream_epoch TEXT NOT NULL,
+        identity_scheme TEXT NOT NULL,
+        identity_key TEXT NOT NULL,
+        canonical_json TEXT NOT NULL,
+        event_kind TEXT NOT NULL CHECK (event_kind IN ('account', 'transaction', 'slot')),
+        slot INTEGER NOT NULL CHECK (slot >= 1),
+        PRIMARY KEY (stream_epoch, identity_scheme, identity_key),
+        FOREIGN KEY (stream_epoch) REFERENCES geyser_checkpoints(stream_epoch)
+      );
+    `);
+
+    const journalModeRow = db.prepare("PRAGMA journal_mode").get();
+    const journalMode = String(Object.values(journalModeRow ?? {})[0] ?? "").toLowerCase();
+    const synchronousRow = db.prepare("PRAGMA synchronous").get();
+    const synchronous = Number(Object.values(synchronousRow ?? {})[0]);
+    if (journalMode !== "wal") {
+      throw new Error(`SQLite durable store requires WAL journal mode; effective mode is ${journalMode || "unknown"}`);
+    }
+    if (synchronous !== 2) {
+      throw new Error(`SQLite durable store requires FULL synchronous mode (2); effective mode is ${Number.isFinite(synchronous) ? synchronous : "unknown"}`);
+    }
+    durabilitySettings = Object.freeze({ journalMode, synchronous });
+
+    if (maxPageCount !== null) db.exec(`PRAGMA max_page_count = ${maxPageCount};`);
+  } catch (error) {
+    try { db.close(); } catch {}
+    closed = true;
+    throw error;
+  }
 
   const selectCheckpoint = db.prepare(
     "SELECT stream_epoch AS streamEpoch, last_finalized_slot AS lastFinalizedSlot FROM geyser_checkpoints WHERE stream_epoch = ?"
@@ -181,6 +205,7 @@ export function createSqliteGeyserStore({
   }
 
   return Object.freeze({
+    durability: durabilitySettings,
     async loadCheckpoint() {
       assertOpen();
       return readCheckpoint();
