@@ -201,10 +201,19 @@ export function createLaserstreamReadOnlyAdapter({
           safeRequest,
           update => {
             if (stopped || faulted) return;
-            const eventKind = classifyUpdate(update);
+            let eventKind;
+            try {
+              eventKind = classifyUpdate(update);
+            } catch {
+              // A hostile/malformed object must not throw through the SDK's
+              // native callback boundary. Treat inspection failure as a
+              // terminal trust-boundary fault.
+              markFault("malformed-notification-envelope");
+              return undefined;
+            }
             if (!eventKind) {
               markFault("unsupported-or-ambiguous-notification");
-              return;
+              return undefined;
             }
             pending += 1;
             if (pending > maxPending) {
