@@ -602,7 +602,15 @@ async function autoBuy(state, env, diagnostics = null) {
   }) : [];
   let checked = 0, bought = 0, skippedExisting = 0;
   const report = [];
-  const scanned = new Set(state.scannedMints);
+  // Legacy scannedMints may include entries recorded by older code after an
+  // incomplete holder sample. Trust a scanned marker only when the retained
+  // report carries a complete finalized getProgramAccounts census; otherwise
+  // re-inspect it without rewriting or migrating persisted state.
+  const verifiedScans = new Set(state.lastScanReport
+    .filter(item => item?.holderSnapshot?.source === "getProgramAccounts" &&
+      item.holderSnapshot.complete === true)
+    .map(item => item.mint));
+  const scanned = new Set(state.scannedMints.filter(mint => verifiedScans.has(mint)));
   const traded = new Set(state.trades.map(t => t.mint));
   for (const token of tokens) {
     if (checked >= 10 || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) break;
@@ -635,7 +643,7 @@ async function autoBuy(state, env, diagnostics = null) {
       }
       // Complete inspections may be recorded as scanned even when a risk
       // threshold rejects the mint; incomplete evidence never reaches here.
-      state.scannedMints.push(mint);
+      if (!state.scannedMints.includes(mint)) state.scannedMints.push(mint);
       if (!result.ok) {
         report.push({ mint, status: "rejected", reasons: result.reasons, holderSnapshot: result.holderSnapshot || null });
         continue;
