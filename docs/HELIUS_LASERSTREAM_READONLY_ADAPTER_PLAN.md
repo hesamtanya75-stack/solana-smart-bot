@@ -343,3 +343,15 @@ The immutable SDK source used for this review:
 - https://github.com/helius-labs/laserstream-sdk/blob/v2.0.0/javascript/client.d.ts
 
 Until an endpoint-specific Devnet smoke test and independent finalized-ledger corroboration are completed, provider completeness, historical account state, and trading trust remain false. The SDK remains uninstalled; no credentials or live provider calls were made.
+
+
+## Replay retention gate implemented — 2026-12-03
+
+Added `helius-laserstream-replay-policy.mjs` and unit tests. The pure policy compares the durable finalized checkpoint with the exact `firstAvailable` decimal string returned by LaserStream v2.0.0 `subscribeReplayInfo()`:
+
+- If the provider lower bound is at or before the checkpoint, it returns `fromSlot = checkpoint.lastFinalizedSlot` so the checkpoint slot itself is replayed and source-identity deduplication can handle duplicates.
+- If the provider lower bound is later than the checkpoint, it returns a retention-gap rejection with the exact missing slot interval. It never clamps the request forward.
+- If `firstAvailable` is absent, malformed, or outside the safe supported slot range, it rejects rather than assuming replay is available.
+- Every outcome keeps provider completeness, historical account state, and `verified` false.
+
+This policy does not make the RPC call and is not yet wired to a live SDK client. A future process must call `subscribeReplayInfo()` against the selected authenticated Devnet endpoint immediately before subscribing, pass the returned lower bound into this policy, and quarantine any rejected result. The helper's passing unit tests prove only the local decision logic, not endpoint replay availability or completeness.
