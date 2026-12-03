@@ -49,3 +49,16 @@ Approval requires explicit review of the written answers, infrastructure/data-li
 - Do not install or download the Helius SDK while its separate provenance gate remains open.
 - Keep provider-completeness, source-independence, historical-account-state, and overall verification flags false.
 - No Mainnet, signing, transaction submission, Production deployment, Cloudflare resource/secret changes, live-state migration, or PR merge is authorized by this document.
+
+
+## Public documentation review — 2026-12-04
+
+Reviewed OrbitFlare's current public help-center material. It narrows the questions but does not close the evidence gate:
+
+- The [endpoint guide](https://api.orbitflare.com/help/getting-started/orbitflare-endpoints-region-codes) identifies `https://devnet.rpc.orbitflare.com` as the Devnet RPC endpoint and says it is available on every plan. It does not explicitly state that this exact Devnet host is backed by the archive tier.
+- The [historical-data guide](https://api.orbitflare.com/help/solana-rpc/solana-historical-data-archive) says Solana historical blocks and transactions go back to genesis on every plan and lists `getBlock` and `getFirstAvailableBlock`. It does not explicitly bind that retention guarantee to the Devnet endpoint or provide Devnet-specific retention measurements.
+- The [historical-data product page](https://orbitflare.com/products/historical-data) similarly advertises full Solana history since genesis, but does not establish Devnet-specific archive coverage or independent data lineage.
+- The endpoint setup guide shows an `api_key` query parameter for RPC authentication. The current pinned archive client intentionally rejects endpoint query strings so credentials cannot be embedded in or leaked through the endpoint URL. Do not weaken that restriction or place a license key in source, CI logs, or this repository. Before any endpoint test, ask OrbitFlare for a supported non-URL credential mechanism (for example, a documented authorization header) and confirm that it works on the exact Devnet archive host.
+- OrbitFlare's historical-data guide explicitly says ordinary account RPC methods return current account state, not historical account state. Historical account-state claims therefore remain out of scope; they would require a separately validated reconstruction process.
+
+**Updated disposition:** public documentation makes OrbitFlare a more plausible archive candidate, but it is still **NOT APPROVED**. Written confirmation for the exact Devnet hostname, finalized full-block retention behavior, missing/skipped-slot semantics, a credential-safe authentication method, and operator/data-lineage independence from Helius are still required. No endpoint was contacted, no account or key was created, and no hostname was added to the allowlist.
