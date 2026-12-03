@@ -145,6 +145,29 @@ test("records the complete finalized ProgramData payload hash without approving 
   assert.equal(result.semanticInstructionVerification, false);
 });
 
+test("uses the snapshotted program ID list if the caller mutates its array during RPC", async () => {
+  const programId = key(19);
+  const programDataAddress = deriveProgramDataAddress(programId);
+  const programIds = [programId];
+  const baseFetch = mockRpc(
+    [programAccount(programDataAddress)],
+    [programDataAccount(Buffer.from([3, 1, 4]))],
+    { requestedIds: [programId], programDataIds: [programDataAddress] }
+  );
+  let calls = 0;
+  const fetchImpl = async (url, request) => {
+    const response = await baseFetch(url, request);
+    calls++;
+    if (calls === 1) programIds.length = 0;
+    return response;
+  };
+
+  const result = await inspectFinalizedBpfProgramBinaryIdentities(programIds, fetchImpl);
+  assert.equal(result.programCount, 1);
+  assert.equal(result.observations.length, 1);
+  assert.equal(result.observations[0].programId, programId);
+});
+
 test("supports immutable ProgramData authority option", async () => {
   const programId = key(4);
   const programDataAddress = deriveProgramDataAddress(programId);
