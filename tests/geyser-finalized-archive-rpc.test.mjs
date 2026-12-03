@@ -42,6 +42,9 @@ test("fetches only finalized full transaction block data and returns first signa
     if (body.method === "getGenesisHash") {
       return response({ jsonrpc: "2.0", id: body.id, result: GENESIS });
     }
+    if (body.method === "getFirstAvailableBlock") {
+      return response({ jsonrpc: "2.0", id: body.id, result: 1 });
+    }
     return response({ jsonrpc: "2.0", id: body.id, result: {
       parentSlot: 499,
       blockhash: "block-hash-500",
@@ -60,9 +63,11 @@ test("fetches only finalized full transaction block data and returns first signa
   const block = await client.getFinalizedBlock(500);
   assert.deepEqual(block.transactions, [SIG_A, SIG_B]);
   assert.equal(block.parentSlot, 499);
+  assert.equal(block.firstAvailableBlock, 1);
   assert.equal(block.commitment, "finalized");
   assert.equal(block.verified, false);
-  const request = fake.calls[1].body;
+  assert.equal(fake.calls[1].body.method, "getFirstAvailableBlock");
+  const request = fake.calls[2].body;
   assert.equal(request.method, "getBlock");
   assert.deepEqual(request.params, [500, {
     commitment: "finalized",
@@ -148,7 +153,8 @@ test("rejects unavailable, malformed, or inconsistent finalized blocks", async (
   const create = result => {
     const fake = fakeFetch(body => response({
       jsonrpc: "2.0", id: body.id,
-      result: body.method === "getGenesisHash" ? GENESIS : result
+      result: body.method === "getGenesisHash" ? GENESIS :
+        body.method === "getFirstAvailableBlock" ? 1 : result
     }));
     return createFinalizedArchiveRpcClient({
       endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
