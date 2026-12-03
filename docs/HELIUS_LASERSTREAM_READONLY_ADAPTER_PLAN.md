@@ -355,3 +355,12 @@ Added `helius-laserstream-replay-policy.mjs` and unit tests. The pure policy com
 - Every outcome keeps provider completeness, historical account state, and `verified` false.
 
 This policy does not make the RPC call and is not yet wired to a live SDK client. A future process must call `subscribeReplayInfo()` against the selected authenticated Devnet endpoint immediately before subscribing, pass the returned lower bound into this policy, and quarantine any rejected result. The helper's passing unit tests prove only the local decision logic, not endpoint replay availability or completeness.
+
+
+## Read-only pipeline composition — 2026-12-03
+
+Added `helius-laserstream-readonly-pipeline.mjs` to compose the dependency-injected SDK adapter boundary, pinned v2.0.0 event normalizer, and durable collector. The pipeline loads the durable checkpoint before starting the injected subscription; each accepted raw notification is normalized and committed through the collector. A transport, normalization, or collector fault latches the adapter and stops/drains the collector. The pipeline exposes combined status but keeps all verification flags false.
+
+The new pipeline tests use only a fake `subscribe` function and a temporary local SQLite database. They exercise finalized-slot ingestion, source-derived account identity, durable checkpoint advancement, orderly stop/cancel, and fail-closed cancellation on an unsupported notification.
+
+This is the first local end-to-end composition of the three modules, not a real provider integration. The SDK remains uninstalled and injected; there is no live LaserStream connection, no `subscribeReplayInfo()` call, and no credential or Cloudflare resource use.
