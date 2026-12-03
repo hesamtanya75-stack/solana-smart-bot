@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, backup as sqliteBackup } from "node:sqlite";
 
 function canonicalJson(value) {
   if (value === null || typeof value === "string" || typeof value === "boolean" ||
@@ -209,6 +209,26 @@ export function createSqliteGeyserStore({
             : current
         });
       });
+    },
+
+    async backupTo(targetPath) {
+      assertOpen();
+      if (typeof targetPath !== "string" || targetPath.length === 0) {
+        throw new TypeError("backup target path is required");
+      }
+      const { resolve } = await import("node:path");
+      const { lstat } = await import("node:fs/promises");
+      const target = resolve(targetPath);
+      if (target === resolve(databasePath)) {
+        throw new Error("backup target must differ from the live database path");
+      }
+      try {
+        await lstat(target);
+        throw new Error("backup target already exists; refusing to overwrite it");
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+      return sqliteBackup(db, target);
     },
 
     async close() {
