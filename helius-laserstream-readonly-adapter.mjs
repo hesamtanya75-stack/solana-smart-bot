@@ -1,7 +1,7 @@
 const REQUIRED_STREAMS = Object.freeze(["accounts", "transactions", "slots"]);
 const DEFAULT_MAX_PENDING = 1024;
 const FINALIZED_COMMITMENT = 2;
-const KNOWN_UPDATE_VARIANTS = Object.freeze(["account", "transaction", "slot", "transactionStatus", "block", "ping", "pong", "blockMeta", "entry", "dataBytes", "accountDataSlice"]);
+const KNOWN_UPDATE_VARIANTS = Object.freeze(["account", "transaction", "slot", "transactionStatus", "block", "ping", "pong", "blockMeta", "entry", "blockFooter", "entryUpdateParent", "dataBytes", "accountDataSlice"]);
 const KNOWN_UPDATE_METADATA = Object.freeze(["filters", "createdAt"]);
 
 function isRecord(value) {
@@ -63,7 +63,9 @@ function classifyUpdate(update) {
       (!KNOWN_UPDATE_VARIANTS.includes(key) && !KNOWN_UPDATE_METADATA.includes(key)))) {
     return null;
   }
-  const kinds = KNOWN_UPDATE_VARIANTS.filter(key => hasOwnData(update, key));
+  const kinds = KNOWN_UPDATE_VARIANTS.filter(key =>
+    hasOwnData(update, key) && update[key] !== undefined && update[key] !== null
+  );
   if (kinds.length !== 1 || !["account", "transaction", "slot"].includes(kinds[0])) return null;
   const payload = update[kinds[0]];
   if (!isRecord(payload)) return null;
@@ -143,18 +145,18 @@ export function createLaserstreamReadOnlyAdapter({
         stream = await subscribe(
           safeConfig,
           safeRequest,
-          async update => {
+          update => {
             if (stopped || faulted) return;
             const eventKind = classifyUpdate(update);
             if (!eventKind) {
               markFault("unsupported-or-ambiguous-notification");
-              throw new Error("unsupported-or-ambiguous LaserStream notification");
+              return;
             }
             pending += 1;
             if (pending > maxPending) {
               pending -= 1;
               markFault("consumer-backpressure-limit-exceeded");
-              throw new Error("LaserStream consumer backpressure limit exceeded");
+              return;
             }
             const deliver = async () => {
               if (faulted) return;
@@ -169,13 +171,14 @@ export function createLaserstreamReadOnlyAdapter({
                 })
               }));
             };
-            deliveryChain = deliveryChain.then(deliver).catch(error => {
+            deliveryChain = deliveryChain.then(deliver).catch(() => {
               markFault("event-consumer-failed");
-              throw error;
             }).finally(() => {
               pending -= 1;
             });
-            return deliveryChain;
+            // The SDK's JavaScript callback wrapper does not await onData's
+            // returned promise. Never leak a rejected promise to its N-API callback.
+            return undefined;
           },
           async error => {
             const code = error && typeof error.code === "string" &&
