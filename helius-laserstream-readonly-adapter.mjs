@@ -2,6 +2,8 @@ const REQUIRED_STREAMS = Object.freeze(["accounts", "transactions", "slots"]);
 const DEFAULT_MAX_PENDING = 1024;
 const MAX_NOTIFICATION_NODES = 100_000;
 const MAX_NOTIFICATION_BYTES = 16 * 1024 * 1024;
+const MAX_REQUEST_NODES = 100_000;
+const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const FINALIZED_COMMITMENT = 2;
 const KNOWN_UPDATE_VARIANTS = Object.freeze(["account", "transaction", "slot", "transactionStatus", "block", "ping", "pong", "blockMeta", "entry", "blockFooter", "entryUpdateParent", "dataBytes", "accountDataSlice"]);
 const KNOWN_UPDATE_METADATA = Object.freeze(["filters", "createdAt"]);
@@ -64,9 +66,19 @@ function validateConfig(config) {
   });
 }
 
-function cloneFrozenData(value, ancestors = new WeakSet(), depth = 0) {
-  if (value === null || value === undefined ||
-      typeof value === "string" || typeof value === "boolean" ||
+function cloneFrozenData(value, ancestors = new WeakSet(), depth = 0, budget = { nodes: 0, bytes: 0 }) {
+  budget.nodes += 1;
+  if (budget.nodes > MAX_REQUEST_NODES) {
+    throw new TypeError("subscription request exceeds the aggregate node limit");
+  }
+  if (typeof value === "string") {
+    budget.bytes += Buffer.byteLength(value, "utf8");
+    if (budget.bytes > MAX_REQUEST_BYTES) {
+      throw new TypeError("subscription request exceeds the aggregate byte limit");
+    }
+    return value;
+  }
+  if (value === null || value === undefined || typeof value === "boolean" ||
       (typeof value === "number" && Number.isFinite(value))) {
     return value;
   }
@@ -104,12 +116,16 @@ function cloneFrozenData(value, ancestors = new WeakSet(), depth = 0) {
     if (typeof key !== "string") {
       throw new TypeError("subscription request cannot contain symbol keys");
     }
+    budget.bytes += Buffer.byteLength(key, "utf8");
+    if (budget.bytes > MAX_REQUEST_BYTES) {
+      throw new TypeError("subscription request exceeds the aggregate byte limit");
+    }
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
       throw new TypeError("subscription request cannot contain accessors or hidden properties");
     }
     Object.defineProperty(copy, key, {
-      value: cloneFrozenData(descriptor.value, ancestors, depth + 1),
+      value: cloneFrozenData(descriptor.value, ancestors, depth + 1, budget),
       enumerable: true,
       configurable: false,
       writable: false
