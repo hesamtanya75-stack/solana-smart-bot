@@ -16,7 +16,7 @@ const executableWorkerSource = workerSource
   .replace(/^export \{[^}]+\} from ["'][^"']+["'];?\s*$/gm, "")
   .replace(/^import \{ parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ assessBoundedHolderConcentration \} from ["'][^"']+["'];?\s*$/m, "")
-  .replace(/^import \{ parseToken2022MintExtensions \} from ["\'][^"\']+["\'];?\s*$/m, "");
+  .replace(/^import \{ parseToken2022MintExtensions \} from ["\'][^"\']+["\'];?\s*$/m, "")
   .replace(/^import \{ parseSplMintBase \} from ["\'][^"\']+["\'];?\s*$/m, "");
 const workerContext = vm.createContext({
   crypto: webcrypto,
