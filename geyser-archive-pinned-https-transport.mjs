@@ -35,7 +35,7 @@ export function isPublicUnicastAddress(address, family) {
   }
 }
 
-function validateAnswers(answers, addressValidator = isPublicUnicastAddress) {
+function validateAnswers(answers, addressValidatorForTests = isPublicUnicastAddress) {
   if (!Array.isArray(answers) || answers.length === 0 || answers.length > 64) {
     throw new Error("archive RPC DNS returned no usable addresses");
   }
@@ -43,7 +43,7 @@ function validateAnswers(answers, addressValidator = isPublicUnicastAddress) {
     if (!answer || typeof answer !== "object" ||
         typeof answer.address !== "string" ||
         (answer.family !== 4 && answer.family !== 6) ||
-        !addressValidator(answer.address, answer.family)) {
+        !addressValidatorForTests(answer.address, answer.family)) {
       throw new Error("archive RPC DNS answer set contains a non-public or malformed address");
     }
     return Object.freeze({
@@ -65,13 +65,13 @@ function validateAnswers(answers, addressValidator = isPublicUnicastAddress) {
 export function createPinnedArchiveHttpsTransport({
   resolver = systemLookup,
   requestImpl = systemHttpsRequest,
-  addressValidator = isPublicUnicastAddress,
+  addressValidatorForTests = isPublicUnicastAddress,
   dnsTimeoutMs = DEFAULT_DNS_TIMEOUT_MS,
   connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS,
   maxResponseBytes = 20 * 1024 * 1024
 } = {}) {
   if (typeof resolver !== "function" || typeof requestImpl !== "function" ||
-      typeof addressValidator !== "function") {
+      typeof addressValidatorForTests !== "function") {
     throw new TypeError("archive resolver and HTTPS request implementation are required");
   }
   for (const [name, value] of [["dnsTimeoutMs", dnsTimeoutMs], ["connectTimeoutMs", connectTimeoutMs]]) {
@@ -101,7 +101,7 @@ export function createPinnedArchiveHttpsTransport({
       dnsTimeoutMs,
       "archive RPC DNS lookup timed out"
     );
-    const validated = validateAnswers(answers, addressValidator);
+    const validated = validateAnswers(answers, addressValidatorForTests);
     // A fixed, validated address is used for this one connection. A later RPC
     // call performs a new resolution and repeats the full validation.
     const pinned = validated[0];
