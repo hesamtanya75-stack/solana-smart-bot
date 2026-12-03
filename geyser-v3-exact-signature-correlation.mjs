@@ -93,6 +93,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
     ], ["bankIdentity"]));
 
     const transactionByKey = new Map();
+    const transactionIndexByBlock = new Map();
     for (const transaction of transactions) {
       if (!validBase58(transaction.signature, 64) ||
           !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
@@ -104,6 +105,19 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
       }
       const key = transaction.signature + ":" + transaction.slot;
       if (transactionByKey.has(key)) return reject("duplicate-transaction-signature-and-slot");
+      const bankKey = Object.hasOwn(transaction, "bankIdentity")
+        ? transaction.bankIdentity
+        : "bank-identity-unavailable";
+      const blockKey = transaction.slot + ":" + bankKey;
+      let indexes = transactionIndexByBlock.get(blockKey);
+      if (!indexes) {
+        indexes = new Set();
+        transactionIndexByBlock.set(blockKey, indexes);
+      }
+      if (indexes.has(transaction.transactionIndex)) {
+        return reject("duplicate-transaction-index-within-slot");
+      }
+      indexes.add(transaction.transactionIndex);
       transactionByKey.set(key, transaction);
     }
 
