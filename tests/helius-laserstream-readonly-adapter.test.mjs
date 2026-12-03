@@ -366,6 +366,27 @@ test("stop waits for a pending subscription handshake and cancels its stream", a
 });
 
 
+test("does not latch a provider fault when a pending subscription rejects after stop", async () => {
+  let rejectSubscription;
+  const subscription = new Promise((_resolve, reject) => { rejectSubscription = reject; });
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: () => subscription,
+    config,
+    request,
+    onEvent: async () => {}
+  });
+
+  const starting = adapter.start();
+  const stopping = adapter.stop();
+  rejectSubscription(new Error("subscription cancelled during shutdown"));
+
+  await assert.rejects(starting, /subscription cancelled during shutdown/);
+  const status = await stopping;
+  assert.equal(status.stopped, true);
+  assert.equal(status.faulted, false);
+  assert.equal(status.firstFault, null);
+});
+
 test("cancels the stream when a fault arrives before subscribe returns its handle", async () => {
   let cancelled = false;
   const adapter = createLaserstreamReadOnlyAdapter({
