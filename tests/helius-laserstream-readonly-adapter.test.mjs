@@ -286,3 +286,20 @@ test("stop waits for a pending subscription handshake and cancels its stream", a
   assert.equal(status.stopped, true);
   assert.equal(adapter.status.stopped, true);
 });
+
+
+test("cancels the stream when a fault arrives before subscribe returns its handle", async () => {
+  let cancelled = false;
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: async (_config, _request, onData) => {
+      onData({ account: {}, transaction: {} });
+      return { cancel() { cancelled = true; } };
+    },
+    config,
+    request,
+    onEvent: async () => {}
+  });
+  const status = await adapter.start();
+  assert.equal(status.faulted, true);
+  assert.equal(cancelled, true);
+});
