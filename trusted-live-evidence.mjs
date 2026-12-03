@@ -5061,7 +5061,20 @@ function parseMintAccount(account) {
   if (!Array.isArray(raw) || raw.length !== 2 || typeof raw[0] !== "string" || raw[1] !== "base64") {
     throw new Error("Mint account encoding is unsupported");
   }
-  const bytes = Uint8Array.from(atob(raw[0]), char => char.charCodeAt(0));
+  // Only the exact 82-byte base mint layout is currently accepted. Bound the
+  // encoded RPC payload before base64 decoding; oversized Token-2022 extension
+  // layouts remain explicitly unsafe rather than being decoded without limit.
+  const maxBaseMintBase64Length = 4 * Math.ceil(82 / 3);
+  if (raw[0].length > maxBaseMintBase64Length) {
+    return {
+      contextSlot,
+      stateScope: "latest-finalized-mint-account-observation-not-transaction-slot-history",
+      mintAuthoritySafe: false,
+      freezeAuthoritySafe: false,
+      token2022ExtensionsSafe: false
+    };
+  }
+  const bytes = Uint8Array.from(atob(raw[0]), character => character.charCodeAt(0));
   if (bytes.length < 82) throw new Error("Mint account data is truncated");
   const u32 = offset => (bytes[offset] | (bytes[offset + 1] << 8) |
     (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
