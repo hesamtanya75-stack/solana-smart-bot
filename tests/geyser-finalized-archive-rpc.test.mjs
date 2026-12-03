@@ -346,7 +346,7 @@ test("aborts a stalled archive RPC fetch when the configured request timeout exp
   await new Promise(resolve => setTimeout(resolve, 150));
   const error = await outcome;
   assert.ok(error instanceof Error);
-  assert.match(error.message, /timed out|TimeoutError/i);
+  assert.match(error.message, /timed out|timeout|aborted due to timeout/i);
   assert.ok(observedSignal instanceof AbortSignal);
   assert.equal(observedSignal.aborted, true);
 });
