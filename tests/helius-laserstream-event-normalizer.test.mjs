@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createReadOnlyGeyserCollector } from "../geyser-readonly-collector.mjs";
+import { createSqliteGeyserStore } from "../geyser-readonly-sqlite-store.mjs";
 import { normalizeHeliusLaserstreamV2Update } from "../helius-laserstream-event-normalizer.mjs";
 
 const EPOCH = "helius-devnet-session-fixture-1";
@@ -234,4 +239,48 @@ test("rejects unknown nested account fields and accessor-backed source values", 
     () => normalizeHeliusLaserstreamV2Update(hostile, { streamEpoch: EPOCH }),
     /accessor/
   );
+});
+
+test("normalized provider identities flow through durable collector replay without synthetic IDs", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-normalizer-"));
+  const databasePath = join(directory, "events.sqlite");
+  let store;
+  try {
+    store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+    await store.initializeCheckpoint({ lastFinalizedSlot: 119 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+
+    const finalizedSlot = normalizeHeliusLaserstreamV2Update({
+      slot: { slot: "120", parent: "119", status: 2, bankId: "44" },
+      account: undefined,
+      transaction: undefined,
+      transactionStatus: undefined,
+      block: undefined,
+      blockMeta: undefined,
+      entry: undefined,
+      ping: undefined,
+      pong: undefined,
+      blockFooter: undefined,
+      entryUpdateParent: undefined,
+      filters: [],
+      createdAt: null
+    }, { streamEpoch: EPOCH });
+    const slotResult = await collector.ingest(finalizedSlot);
+    assert.equal(slotResult.inserted, true);
+    assert.equal(slotResult.checkpoint.lastFinalizedSlot, 120);
+
+    const accountEvent = normalizeHeliusLaserstreamV2Update(accountUpdate(), { streamEpoch: EPOCH });
+    const accountResult = await collector.ingest(accountEvent);
+    assert.equal(accountResult.inserted, true);
+    assert.equal(accountResult.sourceIdentity.scheme, "helius.laserstream.v2.account-write.v1");
+
+    const replay = await collector.ingest(accountEvent);
+    assert.equal(replay.duplicate, true);
+    assert.deepEqual(replay.sourceIdentity, accountResult.sourceIdentity);
+    assert.equal(replay.checkpoint.lastFinalizedSlot, 120);
+  } finally {
+    if (store) await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
