@@ -10,6 +10,51 @@ const REQUIRED_COLUMNS = Object.freeze({
   ]
 });
 
+function assertSchemaContract(db) {
+  const primaryKey = table => db.prepare("PRAGMA table_info(" + table + ")").all()
+    .filter(column => Number(column.pk) > 0)
+    .sort((a, b) => Number(a.pk) - Number(b.pk))
+    .map(column => column.name);
+
+  const checkpointPrimaryKey = primaryKey("geyser_checkpoints");
+  if (checkpointPrimaryKey.length !== 1 || checkpointPrimaryKey[0] !== "stream_epoch") {
+    throw new Error("SQLite checkpoint table has an incompatible primary key");
+  }
+
+  const observationPrimaryKey = primaryKey("geyser_observations");
+  const expectedObservationKey = ["stream_epoch", "identity_scheme", "identity_key"];
+  if (observationPrimaryKey.length !== expectedObservationKey.length ||
+      observationPrimaryKey.some((column, index) => column !== expectedObservationKey[index])) {
+    throw new Error("SQLite observations table is missing its source-identity uniqueness constraint");
+  }
+
+  const foreignKeys = db.prepare("PRAGMA foreign_key_list(geyser_observations)").all();
+  if (foreignKeys.length !== 1 ||
+      foreignKeys[0].table !== "geyser_checkpoints" ||
+      foreignKeys[0].from !== "stream_epoch" ||
+      foreignKeys[0].to !== "stream_epoch") {
+    throw new Error("SQLite observations table has an incompatible checkpoint foreign key");
+  }
+
+  const definitions = new Map(db.prepare(
+    "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN ('geyser_checkpoints', 'geyser_observations')"
+  ).all().map(row => [row.name, String(row.sql || "").replace(/\\s+/g, " ").toLowerCase()]));
+  const checkpointSql = definitions.get("geyser_checkpoints") || "";
+  const observationsSql = definitions.get("geyser_observations") || "";
+  if (!checkpointSql.includes("check (last_finalized_slot >= 0)") ||
+      !observationsSql.includes("check (event_kind in ('account', 'transaction', 'slot'))") ||
+      !observationsSql.includes("check (slot >= 1)")) {
+    throw new Error("SQLite tables are missing required range or event-kind constraints");
+  }
+
+  const triggers = db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('geyser_checkpoints', 'geyser_observations')"
+  ).all();
+  if (triggers.length !== 0) {
+    throw new Error("SQLite collector tables contain unexpected triggers");
+  }
+}
+
 function inspectOpenDatabase(db, streamEpoch) {
   const integrityRows = db.prepare("PRAGMA integrity_check").all();
   const integrity = integrityRows.map(row => row.integrity_check);
@@ -31,6 +76,8 @@ function inspectOpenDatabase(db, streamEpoch) {
       throw new Error("SQLite table " + table + " has an incompatible schema");
     }
   }
+
+  assertSchemaContract(db);
 
   const checkpoints = db.prepare(
     "SELECT stream_epoch AS streamEpoch, last_finalized_slot AS lastFinalizedSlot FROM geyser_checkpoints"
