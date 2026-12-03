@@ -235,7 +235,7 @@ export function createFinalizedArchiveRpcClient({
       encoding: "json",
       transactionDetails: "full",
       rewards: false,
-      maxSupportedTransactionVersion: 0
+      maxSupportedTransactionVersion: 1
     }]);
     if (block === null) throw new Error("finalized archive block is unavailable for the requested slot");
     if (!block || typeof block !== "object" || Array.isArray(block) ||
