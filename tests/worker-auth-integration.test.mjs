@@ -980,3 +980,50 @@ test("Worker does not issue password-only sessions when persisted MFA flags are 
   assert.equal(response.status, 503);
   assert.equal([...env.BOT_STATE.values.keys()].some(key => key.startsWith("session:")), false);
 });
+
+
+test("persists a reconciled full holder census snapshot through PaperTradingState sanitization", async () => {
+  const storage = new TransactionalStorage();
+  storage.values.set("paper_state_v1", {
+    state: {
+      balance: 100, trades: [], autoEnabled: false, paused: false,
+      scannedMints: [], deferredMints: [], lastRunAt: null,
+      lastMessage: "test", lastScanReport: [], updatedAt: null
+    },
+    revision: 0,
+    migrationOpen: false,
+    migrationMarkerPending: false,
+    recentOperations: []
+  });
+  const durableObject = new PaperTradingState(
+    { storage },
+    { BOT_STATE: { async get() { return "complete"; }, async put() {} } }
+  );
+  const holderSnapshot = {
+    source: "getProgramAccounts",
+    commitment: "finalized",
+    slot: 123456,
+    tokenAccounts: 42,
+    uniqueOwners: 37,
+    totalSupplyAmount: "1000000",
+    accountedAmount: "1000000",
+    complete: true
+  };
+  const update = await durableObject.fetch(new Request("https://paper-state.internal/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      operation: "compare-and-set",
+      expectedRevision: 0,
+      state: {
+        balance: 100, trades: [], autoEnabled: false, paused: false,
+        scannedMints: [], deferredMints: [], lastRunAt: null, lastMessage: "test",
+        lastScanReport: [{ mint: "mint-1", status: "verified", reasons: [], holderSnapshot }],
+        updatedAt: null
+      }
+    })
+  }));
+  assert.equal(update.status, 200);
+  const saved = await update.json();
+  assert.deepEqual(saved.state.lastScanReport[0].holderSnapshot, holderSnapshot);
+});
