@@ -41,7 +41,14 @@ test("rejects truncated headers, truncated values, invalid account type and padd
   assert.throws(() => parseToken2022MintExtensions(badPadding), /padding is malformed/);
 });
 
-test("rejects unknown and account-only extension IDs rather than silently accepting them", () => {
-  assert.throws(() => parseToken2022MintExtensions(mintWithExtensions([[29, Uint8Array.of(1)]])), /Unknown or invalid/);
-  assert.throws(() => parseToken2022MintExtensions(mintWithExtensions([[2, Uint8Array.of(1)]])), /Unknown or invalid/);
+test("surfaces unknown and account-only extension IDs for fail-closed policy handling", () => {
+  assert.deepEqual(parseToken2022MintExtensions(mintWithExtensions([[29, Uint8Array.of(1)]])), [29]);
+  assert.deepEqual(parseToken2022MintExtensions(mintWithExtensions([[2, Uint8Array.of(1)]])), [2]);
+});
+
+test("rejects duplicate extension IDs", () => {
+  assert.throws(
+    () => parseToken2022MintExtensions(mintWithExtensions([[6, Uint8Array.of(1)], [6, Uint8Array.of(2)]])),
+    /duplicate/
+  );
 });
