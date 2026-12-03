@@ -107,7 +107,12 @@ export function createHeliusLaserstreamReadOnlyPipeline({
   streamEpoch,
   reconnectAttempt = 1,
   maxReconnectAttempts = 3,
-  onFault
+  onFault,
+  slotProgressTimeoutMs = 60_000,
+  slotProgressCheckIntervalMs = 1_000,
+  now = () => Date.now(),
+  setIntervalFn = setInterval,
+  clearIntervalFn = clearInterval
 }) {
   if (typeof getReplayInfo !== "function") {
     throw new TypeError("pipeline requires an injected replay-info provider");
@@ -124,6 +129,14 @@ export function createHeliusLaserstreamReadOnlyPipeline({
   if (onFault !== undefined && typeof onFault !== "function") {
     throw new TypeError("onFault must be a function");
   }
+  if (!Number.isSafeInteger(slotProgressTimeoutMs) || slotProgressTimeoutMs < 1_000 ||
+      slotProgressTimeoutMs > 24 * 60 * 60 * 1_000 ||
+      !Number.isSafeInteger(slotProgressCheckIntervalMs) || slotProgressCheckIntervalMs < 100 ||
+      slotProgressCheckIntervalMs > slotProgressTimeoutMs ||
+      typeof now !== "function" || typeof setIntervalFn !== "function" ||
+      typeof clearIntervalFn !== "function") {
+    throw new RangeError("slot-progress watchdog settings are invalid");
+  }
 
   // Snapshot caller-controlled transport settings before any asynchronous boundary.
   // Replay-info RPC latency must not permit subscription filters or credentials to change.
@@ -136,6 +149,17 @@ export function createHeliusLaserstreamReadOnlyPipeline({
   let faulted = false;
   let firstFault = null;
   let replayDecision = null;
+  let watchdogTimer = null;
+  let lastProgressAt = null;
+  let lastProgressSlot = null;
+  let watchdogTimedOut = false;
+
+  function clearWatchdog() {
+    if (watchdogTimer !== null) {
+      clearIntervalFn(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
 
   function latchFault(code) {
     if (!faulted) {
@@ -145,6 +169,7 @@ export function createHeliusLaserstreamReadOnlyPipeline({
   }
 
   function handleAdapterFault(fault) {
+    clearWatchdog();
     latchFault(fault.code);
     // A transport/normalization/collector failure closes ingestion. Drain
     // any observations already accepted by the collector before returning.
@@ -160,6 +185,24 @@ export function createHeliusLaserstreamReadOnlyPipeline({
     return stopping;
   }
 
+  async function handleSlotProgressTimeout() {
+    if (faulted || stopped || !started || watchdogTimedOut) return;
+    watchdogTimedOut = true;
+    latchFault("slot-progress-timeout");
+    clearWatchdog();
+    const fault = Object.freeze({
+      code: "slot-progress-timeout",
+      lastFinalizedSlot: lastProgressSlot,
+      timeoutMs: slotProgressTimeoutMs,
+      providerEventCompletenessVerified: false,
+      historicalAccountStateVerified: false,
+      verified: false
+    });
+    const stoppingAdapter = adapter ? adapter.stop() : Promise.resolve();
+    const reporting = handleAdapterFault(fault);
+    await Promise.allSettled([stoppingAdapter, reporting]);
+  }
+
   return Object.freeze({
     get status() {
       return Object.freeze({
@@ -169,6 +212,13 @@ export function createHeliusLaserstreamReadOnlyPipeline({
         firstFault,
         replay: replayDecision,
         adapter: adapter?.status ?? null,
+        slotProgressWatchdog: Object.freeze({
+          enabled: true,
+          timedOut: watchdogTimedOut,
+          timeoutMs: slotProgressTimeoutMs,
+          lastFinalizedSlot: lastProgressSlot,
+          ageMs: lastProgressAt === null ? null : Math.max(0, now() - lastProgressAt)
+        }),
         collector: collector.status,
         providerEventCompletenessVerified: false,
         historicalAccountStateVerified: false,
@@ -211,12 +261,30 @@ export function createHeliusLaserstreamReadOnlyPipeline({
           request: safeRequest,
           onEvent: async event => {
             const observation = normalizeHeliusLaserstreamV2Update(event.raw, { streamEpoch });
-            await collector.ingest(observation);
+            const committed = await collector.ingest(observation);
+            // Only a newly committed, advancing finalized slot refreshes the
+            // watchdog. Account/transaction traffic and replay duplicates do not.
+            if (observation.eventKind === "slot" && observation.finalized &&
+                committed.checkpoint.lastFinalizedSlot > (lastProgressSlot ?? -1)) {
+              lastProgressSlot = committed.checkpoint.lastFinalizedSlot;
+              lastProgressAt = now();
+            }
           },
           onFault: handleAdapterFault
         });
         await adapter.start();
         started = true;
+        lastProgressSlot = collector.status.checkpoint.lastFinalizedSlot;
+        lastProgressAt ??= now();
+        watchdogTimer = setIntervalFn(() => {
+          if (lastProgressAt !== null && now() - lastProgressAt >= slotProgressTimeoutMs) {
+            return handleSlotProgressTimeout();
+          }
+          return undefined;
+        }, slotProgressCheckIntervalMs);
+        // This is a process-local safety timer, not a reason to keep an
+        // otherwise idle CLI/test process alive.
+        watchdogTimer?.unref?.();
         return this.status;
       } catch (error) {
         latchFault(firstFault ?? "pipeline-start-failed");
@@ -233,6 +301,7 @@ export function createHeliusLaserstreamReadOnlyPipeline({
 
     async stop() {
       stopped = true;
+      clearWatchdog();
       if (adapter) await adapter.stop();
       await collector.stop();
       return this.status;

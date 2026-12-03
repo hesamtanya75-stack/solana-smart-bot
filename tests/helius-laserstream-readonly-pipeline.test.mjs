@@ -83,7 +83,7 @@ function accountUpdate() {
   };
 }
 
-function makePipeline({ store, source, firstAvailable, onFault }) {
+function makePipeline({ store, source, firstAvailable, onFault, ...watchdogOptions }) {
   const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
   return createHeliusLaserstreamReadOnlyPipeline({
     subscribe: source.subscribe,
@@ -92,7 +92,8 @@ function makePipeline({ store, source, firstAvailable, onFault }) {
     request,
     collector,
     streamEpoch: EPOCH,
-    onFault
+    onFault,
+    ...watchdogOptions
   });
 }
 
@@ -300,6 +301,89 @@ test("pipeline snapshots nested request filters and credentials before replay RP
     assert.deepEqual(source.request.accounts.watched.account, []);
     assert.equal(source.request.transactions.watched.vote, false);
     await pipeline.stop();
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("slot-progress watchdog faults and cancels a stream with no advancing finalized slots", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-slot-watchdog-"));
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
+  const source = harness();
+  const faults = [];
+  let nowMs = 0;
+  let tick;
+  let timerCleared = false;
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 1_000 });
+    const pipeline = makePipeline({
+      store, source, firstAvailable: "950",
+      onFault: fault => faults.push(fault.code),
+      slotProgressTimeoutMs: 1_000,
+      slotProgressCheckIntervalMs: 100,
+      now: () => nowMs,
+      setIntervalFn: callback => {
+        tick = callback;
+        return { unref() {} };
+      },
+      clearIntervalFn: () => { timerCleared = true; }
+    });
+    await pipeline.start();
+    assert.equal(pipeline.status.slotProgressWatchdog.lastFinalizedSlot, 1_000);
+    nowMs = 1_000;
+    await tick();
+
+    assert.equal(pipeline.status.faulted, true);
+    assert.equal(pipeline.status.firstFault, "slot-progress-timeout");
+    assert.equal(pipeline.status.slotProgressWatchdog.timedOut, true);
+    assert.equal(pipeline.status.collector.stopped, true);
+    assert.equal(source.cancelled, true);
+    assert.deepEqual(faults, ["slot-progress-timeout"]);
+    assert.equal(timerCleared, true);
+    assert.equal(pipeline.status.verified, false);
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("slot-progress watchdog refreshes only for newly committed advancing finalized slots", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-slot-watchdog-advance-"));
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
+  const source = harness();
+  let nowMs = 0;
+  let tick;
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 1_100 });
+    const pipeline = makePipeline({
+      store, source, firstAvailable: "1_050",
+      slotProgressTimeoutMs: 1_000,
+      slotProgressCheckIntervalMs: 100,
+      now: () => nowMs,
+      setIntervalFn: callback => { tick = callback; return { unref() {} }; },
+      clearIntervalFn: () => {}
+    });
+    await pipeline.start();
+
+    nowMs = 900;
+    source.data(slotUpdate(1_101, 1_100));
+    await pipeline.drain();
+    assert.equal(pipeline.status.slotProgressWatchdog.lastFinalizedSlot, 1_101);
+    assert.equal(pipeline.status.slotProgressWatchdog.ageMs, 0);
+
+    // A byte-identical replay duplicate must not refresh the progress clock.
+    nowMs = 1_500;
+    source.data(slotUpdate(1_101, 1_100));
+    await pipeline.drain();
+    assert.equal(pipeline.status.slotProgressWatchdog.ageMs, 600);
+
+    nowMs = 1_900;
+    await tick();
+    assert.equal(pipeline.status.faulted, true);
+    assert.equal(pipeline.status.firstFault, "slot-progress-timeout");
+    assert.equal(source.cancelled, true);
   } finally {
     await store.close();
     await rm(directory, { recursive: true, force: true });

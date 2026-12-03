@@ -393,3 +393,10 @@ The replay-info function remains injected. No SDK client is created by this repo
 
 
 The replay gate also snapshots the subscription request using own enumerable data descriptors and reads `firstAvailable` only from an own data descriptor. Accessor-backed replay metadata is treated as unavailable; request getters are not invoked while adding the pinned `fromSlot`. This preserves the adapter's existing no-getter trust-boundary guarantee across the pipeline composition.
+
+
+## Finalized slot-progress watchdog — 2026-12-03
+
+The read-only pipeline now has a process-local finalized-slot progress watchdog. Its default timeout is 60 seconds, checked every second. It is armed only after the subscription handshake succeeds and uses the durable finalized checkpoint as its initial progress baseline. Only a newly committed finalized slot that advances the durable checkpoint refreshes the watchdog; account/transaction notifications, duplicate replayed slots, and non-advancing slot observations do not. If the timeout expires, the pipeline latches `slot-progress-timeout`, cancels the stream, stops collector ingestion, reports the fault, and keeps every trust flag false. The timeout, check interval, clock, and timer functions are injectable for deterministic tests.
+
+This detects a stalled finalized-slot feed; it does not prove provider completeness, detect every missing intermediate event when later slots continue, establish historical account state, or replace independent archive corroboration. A production service must monitor the watchdog fault and quarantine affected ranges. No SDK was installed, no provider stream was opened, and no signing, submission, Mainnet, deployment, or Cloudflare resource change is part of this implementation.
