@@ -3,6 +3,28 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_REQUEST_TIMEOUT_MS = 120_000;
 const MAX_SLOT = Number.MAX_SAFE_INTEGER;
 
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function validateSignature(value, label) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 88) {
+    throw new TypeError(label + " must be a bounded base58 signature");
+  }
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) throw new TypeError(label + " contains a non-base58 character");
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let byteLength = 0;
+  while (decoded > 0n) { byteLength++; decoded >>= 8n; }
+  let leadingZeroes = 0;
+  while (leadingZeroes < value.length && value[leadingZeroes] === "1") leadingZeroes++;
+  if (leadingZeroes + byteLength !== 64) {
+    throw new TypeError(label + " must decode to exactly 64 bytes");
+  }
+  return value;
+}
+
 function boundedText(value, label, max = 256) {
   if (typeof value !== "string" || value.length < 1 || value.length > max ||
       value.trim() !== value) {
@@ -219,7 +241,10 @@ export function createFinalizedArchiveRpcClient({
             entry.transaction.signatures.length < 1) {
           throw new Error("archive block transaction " + index + " has no signature list");
         }
-        return entry.transaction.signatures[0];
+        return validateSignature(
+          entry.transaction.signatures[0],
+          "archive block transaction " + index + " signature"
+        );
       });
       return Object.freeze({
         slot,
