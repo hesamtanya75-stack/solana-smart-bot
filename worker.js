@@ -910,7 +910,7 @@ export default {
       if (url.pathname === "/api/project-status" && request.method === "GET") {
         try {
           const headers = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-          const prResponse = await fetch("https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/pulls/109", {
+          const prResponse = await fetch("https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/pulls/121", {
             headers, signal: AbortSignal.timeout(8000)
           });
           if (!prResponse.ok) throw new Error("GitHub PR status unavailable (" + prResponse.status + ")");
@@ -976,11 +976,11 @@ export default {
           return json({
             repository: "hesamtanya75-stack/solana-smart-bot",
             pullRequest: {
-              number: 109,
+              number: 121,
               state: pr.state === "open" ? "open" : String(pr.state || "unknown"),
               draft: pr.draft === true,
               merged: pr.merged === true,
-              url: "https://github.com/hesamtanya75-stack/solana-smart-bot/pull/109"
+              url: "https://github.com/hesamtanya75-stack/solana-smart-bot/pull/121"
             },
             head: { branch: String(pr.head.ref || "").slice(0, 120), sha: headSha },
             workflows,
