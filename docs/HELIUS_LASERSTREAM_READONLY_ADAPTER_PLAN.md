@@ -376,3 +376,17 @@ Added `helius-laserstream-reconnect-policy.mjs` and deterministic tests. The pol
 A permitted reconnect always resumes from the durable checkpoint slot so source-identity deduplication can handle replay duplicates. Missing/malformed replay metadata, a retention gap, epoch change, invalid retry limit, or exhausted attempts are rejected. The policy does not sleep, open a stream, advance a checkpoint, or mark provider completeness/historical state verified. The caller remains responsible for obtaining authenticated replay metadata immediately before reconnect and for quarantining every rejection.
 
 Tests cover covered replay, retention gap, absent/malformed lower bounds, epoch mismatch, retry exhaustion, false trust flags, and checkpoint immutability. This is a local decision policy only; it is not yet wired to a live SDK or provider.
+
+
+## Replay-gated startup and SQLite restart recovery — 2026-12-03
+
+The pipeline now requires an injected `getReplayInfo()` boundary and calls it after loading the durable SQLite checkpoint but before constructing/starting the stream adapter. The returned `{ firstAvailable }` value is evaluated by the bounded reconnect policy. If replay metadata is missing/malformed, the retention window has advanced past the checkpoint, or the epoch/retry gate rejects, the collector is stopped and the SDK subscribe callback is never invoked.
+
+When accepted, the pipeline creates a fresh immutable subscription request with numeric `fromSlot` equal to the durable finalized checkpoint. The adapter now validates that optional `fromSlot` is a non-negative safe integer. This matches the LaserStream v2 JavaScript SubscribeRequest contract; the checkpoint is never silently clamped forward.
+
+Integration tests now cover:
+- replay metadata is fetched before subscribe and `fromSlot` is pinned to the durable checkpoint;
+- retention gaps and missing replay metadata prevent subscription and stop the collector;
+- process restart by closing/reopening the same SQLite database, replaying the checkpoint slot, deduplicating its byte-identical source identity, and advancing only on the next contiguous finalized slot.
+
+The replay-info function remains injected. No SDK client is created by this repository code, no provider credentials are read, and no real endpoint is queried. The stream epoch is a caller-pinned local epoch identifier, not an authenticated provider-side epoch. The SDK's replay lower bound does not prove there are no missing slots above that lower bound, so completeness and historical-state trust remain false.
