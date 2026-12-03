@@ -3,8 +3,16 @@ import assert from "node:assert/strict";
 import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "../holder-census.mjs";
 
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const MINT = "11111111111111111111111111111111";
+const OTHER_MINT = "11111111111111111111111111111113";
+const TA1 = "11111111111111111111111111111112";
+const TA2 = "11111111111111111111111111111114";
+const TA3 = "11111111111111111111111111111115";
+const WALLET_A = "11111111111111111111111111111116";
+const WALLET_B = "11111111111111111111111111111117";
 
-function record(pubkey, owner, raw, mint = "mint-1", decimals = 2, state = "initialized", tokenProgram = TOKEN_PROGRAM) {
+function record(pubkey, owner, raw, mint = MINT, decimals = 2, state = "initialized", tokenProgram = TOKEN_PROGRAM) {
   return {
     pubkey,
     account: {
@@ -26,7 +34,7 @@ function record(pubkey, owner, raw, mint = "mint-1", decimals = 2, state = "init
 }
 function census(value, supply = "10000") {
   return assessCompleteHolderCensus({
-    mint: "mint-1",
+    mint: MINT,
     tokenProgramId: TOKEN_PROGRAM,
     response: { context: { slot: 123456 }, value },
     supplyAmount: supply,
@@ -36,9 +44,9 @@ function census(value, supply = "10000") {
 
 test("validates a complete account census and aggregates multiple accounts by owner", () => {
   const result = census([
-    record("ta-1", "wallet-a", "1800"),
-    record("ta-2", "wallet-a", "1200"),
-    record("ta-3", "wallet-b", "7000")
+    record(TA1, WALLET_A, "1800"),
+    record(TA2, WALLET_A, "1200"),
+    record(TA3, WALLET_B, "7000")
   ]);
   assert.equal(result.complete, true);
   assert.equal(result.status, "complete-rpc-census");
@@ -55,8 +63,8 @@ test("validates a complete account census and aggregates multiple accounts by ow
 
 test("accepts frozen and zero-balance accounts without dropping ownership", () => {
   const result = census([
-    record("ta-frozen", "wallet-a", "10000", "mint-1", 2, "frozen"),
-    record("ta-zero", "wallet-b", "0")
+    record(TA1, WALLET_A, "10000", MINT, 2, "frozen"),
+    record(TA2, WALLET_B, "0")
   ]);
   assert.equal(result.complete, true);
   assert.equal(result.tokenAccounts, 2);
@@ -64,69 +72,75 @@ test("accepts frozen and zero-balance accounts without dropping ownership", () =
 });
 
 test("rejects incomplete census when balances do not reconcile to mint supply", () => {
-  assert.throws(() => census([record("ta-1", "wallet-a", "9999")]), /do not reconcile/);
+  assert.throws(() => census([record(TA1, WALLET_A, "9999")]), /do not reconcile/);
 });
 
 test("rejects malformed, duplicate, wrong-mint, wrong-program, and wrong-decimal records", () => {
-  const good = record("ta-1", "wallet-a", "10000");
+  const good = record(TA1, WALLET_A, "10000");
   assert.throws(() => census([good, good]), /inconsistent token-account metadata/);
-  assert.throws(() => census([record("ta-1", "wallet-a", "10000", "other-mint")]), /inconsistent token-account metadata/);
-  const wrongProgram = record("ta-1", "wallet-a", "10000");
+  assert.throws(() => census([record(TA1, WALLET_A, "10000", OTHER_MINT)]), /inconsistent token-account metadata/);
+  const wrongProgram = record(TA1, WALLET_A, "10000");
   wrongProgram.account.owner = "unknown-program";
   assert.throws(() => census([wrongProgram]), /inconsistent token-account metadata/);
-  assert.throws(() => census([record("ta-1", "wallet-a", "10000", "mint-1", 9)]), /inconsistent token-account metadata/);
-  assert.throws(() => census([record("ta-1", "wallet-a", "1e4")], "10000"), /Invalid token-account raw amount/);
+  assert.throws(() => census([record(TA1, WALLET_A, "10000", MINT, 9)]), /inconsistent token-account metadata/);
+  assert.throws(() => census([record(TA1, WALLET_A, "1e4")], "10000"), /Invalid token-account raw amount/);
 });
 
 test("rejects invalid context, absent arrays, and unsupported token programs", () => {
   assert.throws(() => assessCompleteHolderCensus({
-    mint: "mint-1", tokenProgramId: TOKEN_PROGRAM,
+    mint: MINT, tokenProgramId: TOKEN_PROGRAM,
     response: { context: { slot: 0 }, value: [] },
     supplyAmount: "1", supplyDecimals: 0
   }), /context or account list/);
   assert.throws(() => assessCompleteHolderCensus({
-    mint: "mint-1", tokenProgramId: TOKEN_PROGRAM,
+    mint: MINT, tokenProgramId: TOKEN_PROGRAM,
     response: { context: { slot: 1 } },
     supplyAmount: "1", supplyDecimals: 0
   }), /context or account list/);
   assert.throws(() => assessCompleteHolderCensus({
-    mint: "mint-1", tokenProgramId: "bad",
+    mint: MINT, tokenProgramId: "bad",
     response: { context: { slot: 1 }, value: [] },
     supplyAmount: "1", supplyDecimals: 0
   }), /approved token program/);
 });
 
 test("builds finalized withContext mint-filtered census RPC request with minimum snapshot slot", () => {
-  assert.deepEqual(buildHolderCensusRpcParams("mint-1", TOKEN_PROGRAM, 123), [
+  assert.deepEqual(buildHolderCensusRpcParams(MINT, TOKEN_PROGRAM, 123), [
     TOKEN_PROGRAM,
     {
       commitment: "finalized",
       encoding: "jsonParsed",
       withContext: true,
       minContextSlot: 123,
-      filters: [{ memcmp: { offset: 0, bytes: "mint-1" } }]
+      filters: [{ memcmp: { offset: 0, bytes: MINT } }]
     }
   ]);
-  assert.throws(() => buildHolderCensusRpcParams("mint-1", TOKEN_PROGRAM, 0), /Invalid holder census RPC request/);
-  assert.throws(() => buildHolderCensusRpcParams("mint-1", "unknown", 123), /Invalid holder census RPC request/);
+  assert.throws(() => buildHolderCensusRpcParams("mint-1", TOKEN_PROGRAM, 123), /Invalid holder census RPC request/);
+  assert.throws(() => buildHolderCensusRpcParams(MINT, TOKEN_PROGRAM, 0), /Invalid holder census RPC request/);
+  assert.throws(() => buildHolderCensusRpcParams(MINT, "unknown", 123), /Invalid holder census RPC request/);
+});
+
+test("rejects malformed account and owner public keys even when supply reconciles", () => {
+  assert.throws(() => census([record("not-a-pubkey", WALLET_A, "10000")]), /inconsistent token-account metadata/);
+  assert.throws(() => census([record(TA1, "wallet-a", "10000")]), /inconsistent token-account metadata/);
+  assert.throws(() => census([record("z".repeat(44), WALLET_A, "10000")]), /inconsistent token-account metadata/);
 });
 
 test("validates Token-2022 parsed account program identity", () => {
-  const token2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
   const result = assessCompleteHolderCensus({
-    mint: "mint-1",
-    tokenProgramId: token2022,
+    mint: MINT,
+    tokenProgramId: TOKEN_2022_PROGRAM,
     response: { context: { slot: 987 }, value: [
-      record("ta-1", "wallet-a", "10000", "mint-1", 2, "initialized", token2022)
+      record(TA1, WALLET_A, "10000", MINT, 2, "initialized", TOKEN_2022_PROGRAM)
     ] },
     supplyAmount: "10000",
     supplyDecimals: 2
   });
   assert.equal(result.complete, true);
-  const invalid = record("ta-1", "wallet-a", "10000", "mint-1", 2, "initialized", token2022);
+  const invalid = record(TA1, WALLET_A, "10000", MINT, 2, "initialized", TOKEN_2022_PROGRAM);
   invalid.account.data.program = "spl-token";
   assert.throws(() => assessCompleteHolderCensus({
-    mint: "mint-1", tokenProgramId: token2022,
+    mint: MINT, tokenProgramId: TOKEN_2022_PROGRAM,
     response: { context: { slot: 987 }, value: [invalid] },
     supplyAmount: "10000", supplyDecimals: 2
   }), /inconsistent token-account metadata/);
