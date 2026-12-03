@@ -85,6 +85,7 @@ test("delivers account, transaction, and slot notifications in callback order", 
     harness.data({ transaction: { slot: "10" } }),
     harness.data({ slot: { slot: "11", parent: "10" } })
   ]);
+  await adapter.drain();
   assert.deepEqual(events.map(event => event.eventKind), ["account", "transaction", "slot"]);
   assert.ok(events.every(event => event.trust.verified === false));
   assert.equal(adapter.status.providerEventCompletenessVerified, false);
