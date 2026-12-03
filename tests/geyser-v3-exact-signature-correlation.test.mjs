@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { correlateGeyserV3AccountUpdates } from "../geyser-v3-exact-signature-correlation.mjs";
 
 const signature = "1".repeat(64);
-const otherSignature = "2".repeat(64);
+const otherSignature = "1".repeat(63) + "2";
 const account = "1".repeat(32);
 
 function accountUpdate(overrides = {}) {
