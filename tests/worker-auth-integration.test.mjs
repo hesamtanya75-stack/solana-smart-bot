@@ -811,13 +811,18 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     assert.equal(incompleteState.deferredMints.length, 1);
     assert.equal(incompleteState.deferredMints[0].failureClass, "evidence-unavailable");
 
-    const originalWorkerNow = workerContext.Date.now;
+    const originalWorkerDate = workerContext.Date;
+    let simulatedWorkerNow = Date.now();
+    workerContext.Date = class extends Date {
+      static now() { return simulatedWorkerNow; }
+    };
     try {
       const retryAt = incompleteState.deferredMints[0].retryAt;
-      workerContext.Date.now = () => retryAt + 1;
+      simulatedWorkerNow = retryAt + 1;
       await runIncompleteCycle();
     } finally {
-      workerContext.Date.now = originalWorkerNow;
+      if (originalWorkerDate === undefined) delete workerContext.Date;
+      else workerContext.Date = originalWorkerDate;
     }
     incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
       method: "POST",
