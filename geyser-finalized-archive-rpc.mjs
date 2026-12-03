@@ -40,6 +40,38 @@ function safeSlot(slot) {
   return slot;
 }
 
+async function readBoundedResponseText(response, maxResponseBytes) {
+  const reader = response.body?.getReader?.();
+  if (!reader || typeof reader.read !== "function") {
+    throw new Error("archive RPC response must provide a readable streaming body");
+  }
+
+  const decoder = new TextDecoder();
+  let receivedBytes = 0;
+  let raw = "";
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      if (!(part.value instanceof Uint8Array)) {
+        throw new Error("archive RPC response stream returned an invalid byte chunk");
+      }
+      receivedBytes += part.value.byteLength;
+      if (receivedBytes > maxResponseBytes) {
+        throw new Error("archive RPC response exceeds the configured size limit");
+      }
+      raw += decoder.decode(part.value, { stream: true });
+    }
+    raw += decoder.decode();
+    return raw;
+  } catch (error) {
+    try { await reader.cancel(error); } catch {}
+    throw error;
+  } finally {
+    try { reader.releaseLock?.(); } catch {}
+  }
+}
+
 function readJsonRpcResult(parsed, expectedId) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
       parsed.jsonrpc !== "2.0" || parsed.id !== expectedId) {
@@ -94,13 +126,10 @@ export function createFinalizedArchiveRpcClient({
       }),
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
     });
-    if (!response || response.ok !== true || typeof response.text !== "function") {
+    if (!response || response.ok !== true || !response.body || typeof response.body.getReader !== "function") {
       throw new Error("archive RPC HTTP request failed");
     }
-    const raw = await response.text();
-    if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > maxResponseBytes) {
-      throw new Error("archive RPC response exceeds the configured size limit");
-    }
+    const raw = await readBoundedResponseText(response, maxResponseBytes);
     let parsed;
     try { parsed = JSON.parse(raw); } catch {
       throw new Error("archive RPC returned malformed JSON");
