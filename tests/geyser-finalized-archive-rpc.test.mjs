@@ -127,6 +127,18 @@ test("rejects HTTP, embedded credentials, Helius endpoints, and hosts outside th
   assert.throws(() => createFinalizedArchiveRpcClient({
     ...base, endpoint: "https://other.example/rpc"
   }), /not in the explicit allowlist/);
+  for (const endpoint of [
+    "https://127.0.0.1/rpc",
+    "https://localhost/rpc",
+    "https://node.local/rpc",
+    "https://service.internal/rpc",
+    "https://router.home.arpa/rpc",
+    "https://testbox.test/rpc"
+  ]) {
+    assert.throws(() => createFinalizedArchiveRpcClient({
+      ...base, endpoint, allowedHostnames: [new URL(endpoint).hostname]
+    }), /publicly named/);
+  }
 });
 
 test("rejects an archive genesis hash that differs from the pinned cluster", async () => {
