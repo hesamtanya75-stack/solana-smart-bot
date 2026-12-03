@@ -126,7 +126,11 @@ export function createHeliusLaserstreamReadOnlyPipeline({
   }
 
   // Snapshot caller-controlled transport settings before any asynchronous boundary.
-  // Replay-info RPC latency must not permit subscription filters or credentials to change.\n  const safeConfig = cloneFrozenPlainData(config);\n  const safeBaseRequest = cloneFrozenPlainData(request);\n\n  let adapter = null;\n  let started = false;
+  // Replay-info RPC latency must not permit subscription filters or credentials to change.
+  const safeConfig = cloneFrozenPlainData(config);
+  const safeBaseRequest = cloneFrozenPlainData(request);
+
+  let adapter = null;\n  let started = false;
   let stopped = false;
   let faulted = false;
   let firstFault = null;
