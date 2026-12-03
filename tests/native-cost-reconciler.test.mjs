@@ -396,3 +396,21 @@ test("native cost reconciliation rejects signed balance deltas outside the u64 b
   input.nativeBalanceDeltas[0].deltaLamports = "18446744073709551616";
   assert.throws(() => reconcileNativeCosts(input), /invalid delta or duplicate account/);
 });
+
+
+test("native cost reconciliation rejects oversized movement evidence identifiers", () => {
+  const input = validReconciliationInput();
+  input.movements[0].evidenceId = "e".repeat(513);
+  assert.throws(() => reconcileNativeCosts(input), /oversized string field/);
+});
+
+test("native cost reconciliation rejects oversized rent identifiers", () => {
+  const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
+  const input = validReconciliationInput(coverage);
+  input.movements.push({
+    evidenceId: "rent-deposit", kind: "rent-deposit", sourcePubkey: FEE_PAYER,
+    destinationPubkey: "Vote111111111111111111111111111111111111111",
+    amountLamports: "1", verified: true, rentId: "r".repeat(513)
+  });
+  assert.throws(() => reconcileNativeCosts(input), /oversized string field/);
+});
