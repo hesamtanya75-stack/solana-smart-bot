@@ -170,7 +170,7 @@ test("re-resolves each request and rejects a rebinding answer before a second co
     }
   });
   // The resolver must be consulted again even when the previous request failed.
-  await assert.rejects(transport(ENDPOINT, "{}"), /request timed out|connect or TLS handshake timed out/);
+  await assert.rejects(transport(ENDPOINT, "{}", { requestTimeoutMs: 100 }), /total request timed out/);
   await assert.rejects(transport(ENDPOINT, "{}"), /non-public or malformed/);
   assert.equal(lookups, 2);
   assert.equal(requests, 1);
