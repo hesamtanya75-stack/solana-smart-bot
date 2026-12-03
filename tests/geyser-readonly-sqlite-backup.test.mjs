@@ -225,3 +225,40 @@ test("SQLite process termination immediately after COMMIT preserves event and ch
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("SQLite max_page_count disk-full simulation rolls back observation and checkpoint", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-disk-full-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({
+    databasePath,
+    streamEpoch: EPOCH,
+    maxPageCount: 6
+  });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 100 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+
+    await assert.rejects(
+      collector.ingest({
+        streamEpoch: EPOCH,
+        sourceIdentity: { scheme: "provider.slot.v1", key: "slot-101-large" },
+        eventKind: "slot",
+        slot: 101,
+        finalized: true,
+        parentSlot: 100,
+        payload: { status: "finalized", data: "x".repeat(100_000) }
+      }),
+      /database or disk is full/
+    );
+
+    const report = verifySqliteGeyserDatabase(databasePath, { streamEpoch: EPOCH });
+    assert.equal(report.ok, true);
+    assert.equal(report.observationCount, 0);
+    assert.equal(report.checkpoint.lastFinalizedSlot, 100);
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
