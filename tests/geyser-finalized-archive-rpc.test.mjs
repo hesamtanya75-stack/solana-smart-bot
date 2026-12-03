@@ -464,3 +464,27 @@ test("aborts a stalled archive RPC response-body read when the request timeout e
   assert.equal(observedSignal.aborted, true);
   assert.equal(cancelled, true);
 });
+
+
+test("normalizes trailing-dot hostnames and rejects trailing-dot Helius aliases", () => {
+  const base = {
+    sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS,
+    fetchImpl: async () => response({})
+  };
+  assert.doesNotThrow(() => createFinalizedArchiveRpcClient({
+    ...base,
+    endpoint: "https://archive.devnet.example./rpc",
+    allowedHostnames: ["archive.devnet.example."]
+  }));
+  for (const endpoint of [
+    "https://helius-rpc.com./rpc",
+    "https://laserstream-devnet-ewr.helius-rpc.com./rpc"
+  ]) {
+    assert.throws(() => createFinalizedArchiveRpcClient({
+      ...base,
+      endpoint,
+      allowedHostnames: [new URL(endpoint).hostname]
+    }), /not a Helius endpoint/);
+  }
+});
