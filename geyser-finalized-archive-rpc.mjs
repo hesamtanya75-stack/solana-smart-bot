@@ -46,7 +46,7 @@ function validateEndpoint(endpoint, allowedHostnames) {
   try { url = new URL(endpoint); } catch {
     throw new TypeError("archive RPC endpoint must be a valid HTTPS URL");
   }
-  const hostname = url.hostname.toLowerCase().replace(/\\.$/, "");
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
       hostname.length === 0 || url.port && url.port !== "443" ||
       hostname === "helius-rpc.com" || hostname.endsWith(".helius-rpc.com")) {
@@ -56,7 +56,7 @@ function validateEndpoint(endpoint, allowedHostnames) {
       !allowedHostnames.every(host => typeof host === "string" && host.length > 0 && host.trim() === host)) {
     throw new TypeError("an explicit archive RPC hostname allowlist is required");
   }
-  const allowed = allowedHostnames.map(host => host.toLowerCase().replace(/\\.$/, ""));
+  const allowed = allowedHostnames.map(host => host.toLowerCase().replace(/\.$/, ""));
   if (!allowed.includes(hostname)) {
     throw new Error("archive RPC hostname is not in the explicit allowlist");
   }
