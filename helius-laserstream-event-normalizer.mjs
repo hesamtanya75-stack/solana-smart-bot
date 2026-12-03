@@ -150,6 +150,20 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
     throw new TypeError("a pinned streamEpoch is required");
   }
   if (!isRecord(update)) throw new TypeError("LaserStream update must be a plain decoded object");
+  const allowedEnvelopeKeys = new Set([
+    "filters", "createdAt", "account", "transaction", "slot",
+    "transactionStatus", "block", "ping", "pong", "blockMeta",
+    "entry", "blockFooter", "entryUpdateParent"
+  ]);
+  for (const key of Reflect.ownKeys(update)) {
+    if (typeof key !== "string" || !allowedEnvelopeKeys.has(key)) {
+      throw new TypeError("LaserStream envelope contains an unknown field");
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(update, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new TypeError("LaserStream envelope contains an accessor or hidden field");
+    }
+  }
 
   const variants = ["account", "transaction", "slot"];
   const active = variants.filter(key => {
