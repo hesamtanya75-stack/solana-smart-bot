@@ -50,8 +50,8 @@ test("supports multiple account writes in increasing write-version order", () =>
 
 test("rejects missing exact signature or slot matches", () => {
   const cases = [
-    [accountUpdate(), [transactionUpdate({ signature: otherSignature })]],
-    [accountUpdate(), [transactionUpdate({ slot: 102 })]]
+    [[accountUpdate()], [transactionUpdate({ signature: otherSignature })]],
+    [[accountUpdate()], [transactionUpdate({ slot: 102 })]]
   ];
   for (const [accounts, transactions] of cases) {
     const result = correlateGeyserV3AccountUpdates(accounts, transactions);
@@ -135,6 +135,6 @@ test("rejects hostile accessors without invoking getters", () => {
   });
   const result = correlateGeyserV3AccountUpdates([event], [transactionUpdate()]);
   assert.equal(result.correlated, false);
-  assert.match(result.reason, /^event-input-inspection-failed:/);
+  assert.equal(result.reason, "event-input-inspection-failed");
   assert.equal(invoked, false);
 });
