@@ -99,3 +99,20 @@ This is useful evidence for process-crash and filesystem-full behavior in the te
 CI references:
 - Test job: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47214838377/job/144641500441
 - Devnet read-only job (also ran the same 878-test suite): https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47214838413/job/144641500711
+
+
+## Revalidated automated SQLite evidence — 2026-12-04
+
+Commit under test: `cf18509461254af6718c45e7ed0b0974ee96d3b0` (PR #114; branch `security/helius-laserstream-readonly-adapter-prep`). The GitHub Actions Node test job completed successfully with **878 passed, 0 failed, 0 skipped**. The job log explicitly records these SQLite cases as passing:
+
+- `SQLite crash recovery rolls back an interrupted uncommitted event-plus-checkpoint transaction` (test 174).
+- `SQLite process termination immediately after COMMIT preserves event and checkpoint together` (test 176).
+- `SQLite max_page_count disk-full simulation rolls back observation and checkpoint` (test 177).
+- `SQLite restore includes committed WAL pages that are not checkpointed into the main database file` (test 180).
+- `SQLite rolls back event and checkpoint on a disposable ext4 ENOSPC and recovers after space returns` (test 181); the log records the ext4 phase and available-block counts, so this case was not skipped.
+- SQLite online backup, integrity verification, store reopen, source-identity uniqueness, and checkpoint atomicity cases also passed (including tests 172, 173, 183–189).
+
+These are verified automated process-crash, WAL, backup/restore, and filesystem-full results for the stated commit. They do **not** establish an abrupt hypervisor VM power-off result. The isolated disposable-VM drill in sections A/B/C remains **NOT RUN**: no external hypervisor power-cut marker, guest boot/recovery evidence, or VM storage configuration evidence exists. No physical power-loss claim is made.
+
+Evidence source: Node tests workflow run 47215359298, job 144643329977:
+https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47215359298/job/144643329977
