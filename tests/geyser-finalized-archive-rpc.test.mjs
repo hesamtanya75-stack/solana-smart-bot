@@ -192,3 +192,35 @@ test("rejects invalid slots and malformed endpoint allowlists", async () => {
   }), /allowlist/);
   await assert.rejects(client.getFinalizedBlock(-1), /slot/);
 });
+
+
+test("refuses a finalized block below the archive retention floor without calling getBlock", async () => {
+  const fake = fakeFetch(body => response({
+    jsonrpc: "2.0",
+    id: body.id,
+    result: body.method === "getGenesisHash" ? GENESIS : 501
+  }));
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  });
+  await client.verifyClusterIdentity();
+  await assert.rejects(client.getFinalizedBlock(500), /below the archive's first available block/);
+  assert.deepEqual(fake.calls.map(call => call.body.method), [
+    "getGenesisHash", "getFirstAvailableBlock"
+  ]);
+});
+
+test("rejects a malformed archive retention floor", async () => {
+  const fake = fakeFetch(body => response({
+    jsonrpc: "2.0",
+    id: body.id,
+    result: body.method === "getGenesisHash" ? GENESIS : -1
+  }));
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+  });
+  await client.verifyClusterIdentity();
+  await assert.rejects(client.getFinalizedBlock(500), /non-negative safe integer/);
+});
