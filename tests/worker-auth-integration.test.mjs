@@ -795,7 +795,19 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     workerContext.inspectMint = async () => {
       evidenceCalls++;
       if (evidenceCalls === 1) {
-        return { ok: false, complete: false, reasons: ["Holder census incomplete"] };
+        return {
+        ok: false,
+        complete: false,
+        reasons: ["Holder census incomplete"],
+        holderSnapshot: {
+          source: "getTokenLargestAccounts",
+          commitment: "finalized",
+          slot: 987654321,
+          sampleTokenAccounts: 20,
+          sampledUniqueOwners: 17,
+          complete: false
+        }
+      };
       }
       return { ok: true, complete: true, price: 1, reasons: [] };
     };
@@ -817,6 +829,14 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     assert.equal(incompleteState.scannedMints.includes(mints[0]), false);
     assert.equal(incompleteState.deferredMints.length, 1);
     assert.equal(incompleteState.deferredMints[0].failureClass, "evidence-unavailable");
+    assert.deepEqual(incompleteState.lastScanReport[0].holderSnapshot, {
+      source: "getTokenLargestAccounts",
+      commitment: "finalized",
+      slot: 987654321,
+      sampleTokenAccounts: 20,
+      sampledUniqueOwners: 17,
+      complete: false
+    });
 
     const originalWorkerDate = workerContext.Date;
     let simulatedWorkerNow = Date.now();
