@@ -42,7 +42,8 @@ test("requires HTTPS endpoint and rejects embedded credentials/query data", () =
   for (const endpoint of [
     "http://laserstream.example",
     "https://user:pass@laserstream.example",
-    "https://laserstream.example?api-key=secret"
+    "https://laserstream.example?api-key=secret",
+    "https://attacker.example/collect"
   ]) {
     assert.throws(() => createLaserstreamReadOnlyAdapter({
       subscribe: async () => ({ cancel() {} }), config: { ...config, endpoint },
@@ -169,4 +170,28 @@ test("does not expose credentials in public status or faults", async () => {
   const serialized = JSON.stringify({ status: adapter.status });
   assert.equal(serialized.includes(config.apiKey), false);
   assert.equal(serialized.includes("secret transport error"), false);
+});
+
+
+test("stop drains accepted queued events before returning", async () => {
+  const harness = fakeSubscribeHarness();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const seen = [];
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => {
+      seen.push(event.eventKind);
+      if (seen.length === 1) await gate;
+    }
+  });
+  await adapter.start();
+  const first = harness.data({ slot: { slot: "20" } });
+  await new Promise(resolve => setImmediate(resolve));
+  const second = harness.data({ account: { slot: "20" } });
+  const stopping = adapter.stop();
+  release();
+  await Promise.all([first, second, stopping]);
+  assert.deepEqual(seen, ["slot", "account"]);
+  assert.equal(harness.cancelled, true);
 });
