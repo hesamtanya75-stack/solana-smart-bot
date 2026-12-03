@@ -223,6 +223,6 @@ test("requires replay and intra-slot updates for transaction-boundary account hi
       config: { ...config, ...overrides },
       request,
       onEvent: async () => {}
-    }), /credentials and endpoint/);
+    }), /replay, and intra-slot updates are required/);
   }
 });
