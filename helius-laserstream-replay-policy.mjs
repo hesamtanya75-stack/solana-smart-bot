@@ -44,6 +44,13 @@ export function assessLaserstreamReplayStart({ checkpoint, firstAvailable }) {
     return rejected("invalid-provider-bound", "firstAvailable-is-not-a-canonical-decimal-string");
   }
 
+  // The supported slot range is at most 16 decimal digits. Bound input size
+  // before BigInt parsing so an untrusted provider string cannot trigger
+  // avoidable large-integer work.
+  if (firstAvailable.length > String(Number.MAX_SAFE_INTEGER).length) {
+    return rejected("invalid-provider-bound", "firstAvailable-exceeds-supported-slot-range");
+  }
+
   const lowerBound = BigInt(firstAvailable);
   if (lowerBound > MAX_U64 || lowerBound > MAX_SAFE) {
     return rejected("invalid-provider-bound", "firstAvailable-exceeds-supported-slot-range");
