@@ -38,7 +38,7 @@ function assertSchemaContract(db) {
 
   const definitions = new Map(db.prepare(
     "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN ('geyser_checkpoints', 'geyser_observations')"
-  ).all().map(row => [row.name, String(row.sql || "").replace(/\\s+/g, " ").toLowerCase()]));
+  ).all().map(row => [row.name, String(row.sql || "").replace(/\s+/g, " ").toLowerCase()]));
   const checkpointSql = definitions.get("geyser_checkpoints") || "";
   const observationsSql = definitions.get("geyser_observations") || "";
   if (!checkpointSql.includes("check (last_finalized_slot >= 0)") ||
