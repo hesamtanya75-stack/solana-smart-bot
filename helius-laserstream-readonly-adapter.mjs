@@ -30,8 +30,12 @@ function validateConfig(config) {
   }
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
       endpoint.search || endpoint.hash ||
+      endpoint.pathname !== "/" || endpoint.port !== "" ||
       !endpoint.hostname.startsWith("laserstream-devnet-") ||
-      !endpoint.hostname.endsWith(".helius-rpc.com")) {
+      !endpoint.hostname.endsWith(".helius-rpc.com") ||
+      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(
+        endpoint.hostname.slice("laserstream-devnet-".length, -".helius-rpc.com".length)
+      )) {
     throw new TypeError("LaserStream endpoint must be HTTPS without embedded credentials or query data");
   }
   return Object.freeze({
