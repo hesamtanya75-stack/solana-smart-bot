@@ -98,12 +98,21 @@ export function createLaserstreamReadOnlyAdapter({
   const safeConfig = validateConfig(config);
   const safeRequest = validateRequest(request);
   let stream = null;
+  let subscriptionPromise = null;
+  let cancelIssued = false;
   let started = false;
   let stopped = false;
   let faulted = false;
   let pending = 0;
   let deliveryChain = Promise.resolve();
   let firstFault = null;
+
+  function cancelActiveStream() {
+    if (stream && typeof stream.cancel === "function" && !cancelIssued) {
+      cancelIssued = true;
+      stream.cancel();
+    }
+  }
 
   function markFault(code) {
     if (faulted) return;
@@ -142,7 +151,7 @@ export function createLaserstreamReadOnlyAdapter({
       if (started || stopped) throw new Error("adapter can only be started once");
       started = true;
       try {
-        stream = await subscribe(
+        subscriptionPromise = Promise.resolve(subscribe(
           safeConfig,
           safeRequest,
           update => {
@@ -187,11 +196,15 @@ export function createLaserstreamReadOnlyAdapter({
               : "provider-stream-error";
             markFault(code);
           }
-        );
+        ));
+        stream = await subscriptionPromise;
         if (!stream || typeof stream.cancel !== "function") {
           markFault("stream-handle-invalid");
           throw new Error("LaserStream did not return a cancellable stream handle");
         }
+        // stop() may have been called while subscribe() was still pending.
+        // In that case, cancel the newly-created stream before start() resolves.
+        if (stopped) cancelActiveStream();
         return this.status;
       } catch (error) {
         markFault("stream-start-failed");
@@ -205,10 +218,18 @@ export function createLaserstreamReadOnlyAdapter({
     },
 
     async stop() {
-      if (stopped) return this.status;
       stopped = true;
-      if (stream && typeof stream.cancel === "function") {
-        stream.cancel();
+      // A stop request can race with the asynchronous subscribe() handshake.
+      // Wait for that handshake and cancel its handle before reporting stopped.
+      if (stream) {
+        cancelActiveStream();
+      } else if (subscriptionPromise) {
+        try {
+          stream = await subscriptionPromise;
+          cancelActiveStream();
+        } catch {
+          // start() reports subscription failures to its caller.
+        }
       }
       await deliveryChain;
       return this.status;
