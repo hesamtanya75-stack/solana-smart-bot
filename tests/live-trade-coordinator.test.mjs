@@ -91,8 +91,11 @@ function validReservation(overrides = {}) {
 async function post(coordinator, path, body, operatorToken = "test-only-operator-token-32-characters") {
   const headers = { "Content-Type": "application/json", Authorization: "Bearer test-only-internal-token-32-characters" };
   if (operatorToken) headers["X-Operator-Token"] = operatorToken;
+  const requestBody = path === "/kill-switch" && body && !Object.hasOwn(body, "reason")
+    ? { ...body, reason: "automated test operator action" }
+    : body;
   const response = await coordinator.fetch(new Request("https://coordinator" + path, {
-    method: "POST", headers, body: JSON.stringify(body)
+    method: "POST", headers, body: JSON.stringify(requestBody)
   }));
   return { status: response.status, body: await response.json() };
 }
@@ -751,6 +754,35 @@ test("emergency stop blocks new reservations immediately", async () => {
   assert.equal(result.status, 409);
 });
 
+test("kill-switch changes require a bounded printable operator reason", async () => {
+  const { coordinator } = makeCoordinator();
+  const headers = {
+    Authorization: "Bearer test-only-internal-token-32-characters",
+    "X-Operator-Token": "test-only-operator-token-32-characters",
+    "Content-Type": "application/json"
+  };
+  const send = async body => {
+    const response = await coordinator.fetch(new Request("https://coordinator/kill-switch", {
+      method: "POST", headers, body: JSON.stringify(body)
+    }));
+    return { status: response.status, body: await response.json() };
+  };
+
+  const missing = await send({ enabled: false });
+  assert.equal(missing.status, 400);
+  assert.match(missing.body.error, /operator reason/i);
+  for (const reason of ["", "   ", "line\\nbreak", "x".repeat(201)]) {
+    const rejected = await send({ enabled: false, reason });
+    assert.equal(rejected.status, 400, JSON.stringify(reason));
+  }
+  assert.equal((await coordinator.status()).killSwitch, true);
+
+  const accepted = await send({ enabled: false, reason: "Reviewed emergency recovery" });
+  assert.equal(accepted.status, 200);
+  const audit = await coordinator.killSwitchAudit();
+  assert.equal(audit.events[0].reason, "Reviewed emergency recovery");
+});
+
 test("kill switch requires a separate operator credential and records an audit trail", async () => {
   const { coordinator } = makeCoordinator();
 
@@ -782,6 +814,8 @@ test("kill switch requires a separate operator credential and records an audit t
   assert.equal(audit.status, 200);
   const body = await audit.json();
   assert.deepEqual(body.events.map(event => event.action), ["deactivated", "activated"]);
+  assert.equal(body.events[0].reason, "automated test operator action");
+  assert.equal(body.events[1].reason, "automated test operator action");
   assert.equal(body.events[1].previousKillSwitch, false);
   assert.equal(body.events[1].killSwitch, true);
 });
