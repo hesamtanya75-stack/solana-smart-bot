@@ -81,7 +81,7 @@ export function assessCompleteHolderCensus({
     const address = record?.pubkey;
     const account = record?.account;
     const parsedData = account?.data;
-    const expectedParser = tokenProgramId === "TokenkegQfeZyiNwAJbNbGKPFXCwuBvf9Ss623VQ5DA" ? "spl-token" : "spl-token-2022";
+    const expectedParser = tokenProgramId === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" ? "spl-token" : "spl-token-2022";
     const info = parsedData?.parsed?.info;
     if (!isSolanaPublicKey(address) || seen.has(address) ||
         account?.owner !== tokenProgramId ||
