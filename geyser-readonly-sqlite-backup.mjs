@@ -161,8 +161,8 @@ export async function createSqliteGeyserBackup({ store, backupPath, streamEpoch 
 }
 
 /**
- * Restore only into a new path. Validate before copying and publish via an
- * atomic hard-link so a crash cannot expose a partially copied database.
+ * Restore a WAL-aware SQLite snapshot into a new path, validate it, then
+ * publish via an atomic hard-link so a crash cannot expose a partial database.
  */
 export async function restoreSqliteGeyserDatabase({ backupPath, databasePath, streamEpoch }) {
   if (typeof backupPath !== "string" || backupPath.length === 0 ||
