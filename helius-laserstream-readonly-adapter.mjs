@@ -110,6 +110,60 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
   return Object.freeze(copy);
 }
 
+function snapshotNotification(value, ancestors = new WeakSet(), depth = 0) {
+  if (value === null || value === undefined ||
+      typeof value === "string" || typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))) {
+    return value;
+  }
+  // Protobuf byte fields are Uint8Array/Buffer values. Copy them synchronously
+  // at the SDK callback boundary so later SDK buffer reuse cannot alter queued
+  // notifications. The copied bytes are intentionally not frozen; consumers
+  // receive an owned snapshot rather than provider-owned memory.
+  if (value instanceof Uint8Array) return Uint8Array.from(value);
+  if (typeof value !== "object" || depth > 32 || ancestors.has(value)) {
+    throw new TypeError("notification must contain bounded acyclic plain data");
+  }
+  const isArray = Array.isArray(value);
+  if (!isArray && !isRecord(value)) {
+    throw new TypeError("notification must contain only plain objects, arrays, and byte arrays");
+  }
+  if (isArray) {
+    const length = Object.getOwnPropertyDescriptor(value, "length")?.value;
+    if (!Number.isSafeInteger(length) || length < 0 || length > 100_000) {
+      throw new TypeError("notification array length is invalid");
+    }
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+        throw new TypeError("notification arrays must be dense plain data");
+      }
+    }
+  }
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > 4096) throw new TypeError("notification has too many fields");
+  ancestors.add(value);
+  const copy = isArray ? [] : {};
+  for (const key of keys) {
+    if (isArray && key === "length") continue;
+    if (typeof key !== "string") {
+      throw new TypeError("notification cannot contain symbol keys");
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new TypeError("notification cannot contain accessors or hidden properties");
+    }
+    Object.defineProperty(copy, key, {
+      value: snapshotNotification(descriptor.value, ancestors, depth + 1),
+      enumerable: true,
+      configurable: false,
+      writable: false
+    });
+  }
+  ancestors.delete(value);
+  return Object.freeze(copy);
+}
+
 function validateRequest(request) {
   // Snapshot first, then validate the exact immutable object passed to the SDK.
   // This prevents Proxy get-traps from presenting one value during validation
@@ -243,8 +297,12 @@ export function createLaserstreamReadOnlyAdapter({
           update => {
             if (stopped || faulted) return;
             let eventKind;
+            let safeUpdate;
             try {
-              eventKind = classifyUpdate(update);
+              // Snapshot protobuf objects and byte fields synchronously before
+              // queueing delivery; the SDK may reuse/mutate callback buffers.
+              safeUpdate = snapshotNotification(update);
+              eventKind = classifyUpdate(safeUpdate);
             } catch {
               // A hostile/malformed object must not throw through the SDK's
               // native callback boundary. Treat inspection failure as a
@@ -267,7 +325,7 @@ export function createLaserstreamReadOnlyAdapter({
               await onEvent(Object.freeze({
                 provider: "helius-laserstream",
                 eventKind,
-                raw: update,
+                raw: safeUpdate,
                 trust: Object.freeze({
                   providerEventCompletenessVerified: false,
                   historicalAccountStateVerified: false,
