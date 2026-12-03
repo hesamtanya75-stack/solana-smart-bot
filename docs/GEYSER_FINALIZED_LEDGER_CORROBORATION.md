@@ -163,3 +163,20 @@ Sources:
 - [GetBlock 2025 Solana Archive announcement](https://getblock.io/blog/solana-archive-nodes-at-getblock/)
 
 **Updated disposition: GetBlock is not a currently documented Devnet archive option.** It may only be reconsidered if GetBlock support confirms in writing that a custom Solana Devnet Archive node is available, despite the public catalogue showing Full mode only. Do not request or configure an endpoint on the assumption that its standard Devnet RPC has historical retention.
+
+
+### Chainstack Devnet archive claim — documentation conflict resolved
+
+A provider-specific review found a material conflict between Chainstack's October 13, 2026 marketing article and its current technical documentation:
+
+- The marketing article says Chainstack serves Solana archive nodes on Mainnet and Devnet and gives a full-ledger `getBlock` example.
+- The technical [Solana archive nodes documentation](https://docs.chainstack.com/docs/solana-archive-nodes-the-backbone-of-solanas-data-availability-and-developer-tooling) explains Solana archive access and lists supported methods, but the current [Solana method limits and archive availability page](https://docs.chainstack.com/docs/limits), last modified November 30, 2026, explicitly states: **there are no Solana archive nodes for Devnet**. The same page says its Solana archive-method availability applies only to Mainnet.
+
+**Decision: Chainstack is not approved for Devnet archive corroboration.** The more specific, current technical availability statement overrides the broad marketing wording for this integration decision. A future written support confirmation would need to identify a custom Devnet archive deployment and its actual retention/endpoint contract; absent that, do not provision or allowlist a Chainstack Devnet endpoint as an archive source.
+
+Sources:
+- [Chainstack — What is an archive node? (2026-10-13)](https://chainstack.com/what-is-an-archive-node/)
+- [Chainstack — Solana archive nodes: data availability & tooling](https://docs.chainstack.com/docs/solana-archive-nodes-the-backbone-of-solanas-data-availability-and-developer-tooling)
+- [Chainstack — Throughput guidelines / Solana archive method availability (updated 2026-11-30)](https://docs.chainstack.com/docs/limits)
+
+No Chainstack account, endpoint, credentials, or live RPC request was used. No provider is approved by this finding.
