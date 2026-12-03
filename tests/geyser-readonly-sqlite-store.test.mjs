@@ -21,6 +21,55 @@ function slotObservation(slot, parentSlot, key = `slot-${slot}`) {
   };
 }
 
+test("SQLite store rejects accessor, sparse, and cyclic payloads without invoking getters or writing", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-store-boundary-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  let getterCalled = false;
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 50 });
+
+    const accessor = slotObservation(51, 50, "slot-accessor");
+    Object.defineProperty(accessor.payload, "hostile", {
+      enumerable: true,
+      get() { getterCalled = true; return "must-not-run"; }
+    });
+    await assert.rejects(store.commitObservation({
+      observation: accessor,
+      expectedCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 50 },
+      nextCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 51 },
+      expectedParentSlot: 50
+    }), /accessors|plain payload/);
+    assert.equal(getterCalled, false);
+
+    const sparse = slotObservation(51, 50, "slot-sparse");
+    sparse.payload.items = new Array(1);
+    await assert.rejects(store.commitObservation({
+      observation: sparse,
+      expectedCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 50 },
+      nextCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 51 },
+      expectedParentSlot: 50
+    }), /dense|bounded/);
+
+    const cyclic = slotObservation(51, 50, "slot-cyclic");
+    cyclic.payload.self = cyclic.payload;
+    await assert.rejects(store.commitObservation({
+      observation: cyclic,
+      expectedCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 50 },
+      nextCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 51 },
+      expectedParentSlot: 50
+    }), /acyclic/);
+
+    assert.deepEqual(await store.loadCheckpoint(), {
+      streamEpoch: EPOCH,
+      lastFinalizedSlot: 50
+    });
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("SQLite Geyser store atomically persists observations and checkpoint across reopen", async () => {
   const directory = await mkdtemp(join(tmpdir(), "geyser-readonly-"));
   const databasePath = join(directory, "collector.sqlite");
