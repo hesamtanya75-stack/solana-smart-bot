@@ -3152,6 +3152,8 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     );
   }
   mintAccountDataOverride = ["!".repeat(10000), "base64"];
+  // Restore the valid Jupiter response before this independent mint-payload case.
+  jupiterResponseOverride = null;
   const oversizedMintRisk = await fetchTrustedTokenRisk(
     mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
   );
