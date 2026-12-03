@@ -11,7 +11,7 @@ const eventSchema = "solana-historical-capture-event/v1";
 function canonicalJson(value) {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
   if (value && typeof value === "object") {
-    return "{" + Object.keys(value).sort().map(key =>
+    return "{" + Object.keys(value).sort((left, right) => Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"))).map(key =>
       JSON.stringify(key) + ":" + canonicalJson(value[key])
     ).join(",") + "}";
   }
@@ -165,4 +165,13 @@ test("rejects hostile accessors without invoking them", () => {
   const result = recomputeHistoricalCaptureEventRange(events, makeManifest(), makeTrust());
   assert.equal(result.eventRangeDigestRecomputed, false);
   assert.equal(invoked, false);
+});
+
+
+test("rejects oversized event string payloads before digest allocation", () => {
+  const events = makeEvents();
+  events[0].payload.oversized = "x".repeat(4 * 1024 * 1024 + 1);
+  const result = recomputeHistoricalCaptureEventRange(events, makeManifest(), makeTrust());
+  assert.equal(result.eventRangeDigestRecomputed, false);
+  assert.equal(result.reason, "event-range-input-inspection-failed");
 });
