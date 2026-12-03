@@ -263,3 +263,26 @@ test("classifies the SDK decoded envelope with undefined oneof fields", async ()
   assert.equal(events.length, 1);
   assert.equal(events[0].eventKind, "account");
 });
+
+
+test("stop waits for a pending subscription handshake and cancels its stream", async () => {
+  let resolveSubscription;
+  let cancelled = false;
+  const subscription = new Promise(resolve => { resolveSubscription = resolve; });
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: () => subscription,
+    config,
+    request,
+    onEvent: async () => {}
+  });
+
+  const starting = adapter.start();
+  const stopping = adapter.stop();
+  resolveSubscription({ cancel() { cancelled = true; } });
+
+  const status = await stopping;
+  await starting;
+  assert.equal(cancelled, true);
+  assert.equal(status.stopped, true);
+  assert.equal(adapter.status.stopped, true);
+});
