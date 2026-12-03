@@ -46,6 +46,8 @@ export function createSqliteGeyserStore({
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = ${busyTimeoutMs};
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = FULL;
+    PRAGMA wal_autocheckpoint = 1000;
     CREATE TABLE IF NOT EXISTS geyser_checkpoints (
       stream_epoch TEXT PRIMARY KEY,
       last_finalized_slot INTEGER NOT NULL CHECK (last_finalized_slot >= 0)
