@@ -64,14 +64,17 @@ function validateConfig(config) {
   });
 }
 
-function cloneFrozenData(value, ancestors = new WeakSet()) {
+function cloneFrozenData(value, ancestors = new WeakSet(), depth = 0) {
   if (value === null || value === undefined ||
       typeof value === "string" || typeof value === "boolean" ||
       (typeof value === "number" && Number.isFinite(value))) {
     return value;
   }
+  if (depth > 32) {
+    throw new TypeError("subscription request nesting exceeds the supported depth");
+  }
   if (typeof value !== "object" || ancestors.has(value)) {
-    throw new TypeError("subscription request must contain acyclic plain data only");
+    throw new TypeError("subscription request must contain bounded acyclic plain data only");
   }
   const isArray = Array.isArray(value);
   if (!isArray && !isRecord(value)) {
@@ -90,9 +93,13 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
       }
     }
   }
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > 4096) {
+    throw new TypeError("subscription request object has too many keys");
+  }
   ancestors.add(value);
   const copy = isArray ? [] : {};
-  for (const key of Reflect.ownKeys(value)) {
+  for (const key of keys) {
     if (isArray && key === "length") continue;
     if (typeof key !== "string") {
       throw new TypeError("subscription request cannot contain symbol keys");
@@ -102,7 +109,7 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
       throw new TypeError("subscription request cannot contain accessors or hidden properties");
     }
     Object.defineProperty(copy, key, {
-      value: cloneFrozenData(descriptor.value, ancestors),
+      value: cloneFrozenData(descriptor.value, ancestors, depth + 1),
       enumerable: true,
       configurable: false,
       writable: false
