@@ -167,6 +167,71 @@ export function createFinalizedArchiveRpcClient({
     return readJsonRpcResult(parsed, id);
   }
 
+  async function getFirstAvailableBlock() {
+    if (observedGenesisHash !== safeGenesisHash) {
+      throw new Error("archive cluster identity must be verified before checking retention");
+    }
+    const firstAvailableBlock = safeSlot(
+      await rpc("getFirstAvailableBlock", []),
+    );
+    return Object.freeze({
+      firstAvailableBlock,
+      sourceId: safeSourceId,
+      independentSourceVerified: false,
+      verified: false
+    });
+  }
+
+  async function getFinalizedBlock(slot) {
+    safeSlot(slot);
+    if (observedGenesisHash !== safeGenesisHash) {
+      throw new Error("archive cluster identity must be verified before fetching a block");
+    }
+    const retention = await getFirstAvailableBlock();
+    if (slot < retention.firstAvailableBlock) {
+      throw new Error("requested finalized slot is below the archive's first available block");
+    }
+    const block = await rpc("getBlock", [slot, {
+      commitment: "finalized",
+      encoding: "json",
+      transactionDetails: "full",
+      rewards: false,
+      maxSupportedTransactionVersion: 0
+    }]);
+    if (block === null) throw new Error("finalized archive block is unavailable for the requested slot");
+    if (!block || typeof block !== "object" || Array.isArray(block) ||
+        block.parentSlot === undefined || block.blockhash === undefined ||
+        block.previousBlockhash === undefined || !Array.isArray(block.transactions) ||
+        block.transactions.length > 100_000) {
+      throw new Error("archive RPC returned an incomplete finalized block");
+    }
+    const parentSlot = safeSlot(block.parentSlot);
+    if (parentSlot >= slot) throw new Error("archive block parent slot is not lower than its slot");
+    const transactions = block.transactions.map((entry, index) => {
+      if (!entry || typeof entry !== "object" || !entry.transaction ||
+          !Array.isArray(entry.transaction.signatures) ||
+          entry.transaction.signatures.length < 1) {
+        throw new Error("archive block transaction " + index + " has no signature list");
+      }
+      return validateSignature(
+        entry.transaction.signatures[0],
+        "archive block transaction " + index + " signature"
+      );
+    });
+    return Object.freeze({
+      slot,
+      parentSlot,
+      firstAvailableBlock: retention.firstAvailableBlock,
+      blockhash: boundedText(block.blockhash, "archive blockhash"),
+      previousBlockhash: boundedText(block.previousBlockhash, "archive previous blockhash"),
+      transactions: Object.freeze(transactions),
+      sourceId: safeSourceId,
+      commitment: "finalized",
+      independentSourceVerified: false,
+      verified: false
+    });
+  }
+
   return Object.freeze({
     get status() {
       return Object.freeze({
@@ -195,69 +260,7 @@ export function createFinalizedArchiveRpcClient({
       });
     },
 
-    async getFirstAvailableBlock() {
-      if (observedGenesisHash !== safeGenesisHash) {
-        throw new Error("archive cluster identity must be verified before checking retention");
-      }
-      const firstAvailableBlock = safeSlot(
-        await rpc("getFirstAvailableBlock", []),
-      );
-      return Object.freeze({
-        firstAvailableBlock,
-        sourceId: safeSourceId,
-        independentSourceVerified: false,
-        verified: false
-      });
-    },
-
-    async getFinalizedBlock(slot) {
-      safeSlot(slot);
-      if (observedGenesisHash !== safeGenesisHash) {
-        throw new Error("archive cluster identity must be verified before fetching a block");
-      }
-      const retention = await this.getFirstAvailableBlock();
-      if (slot < retention.firstAvailableBlock) {
-        throw new Error("requested finalized slot is below the archive's first available block");
-      }
-      const block = await rpc("getBlock", [slot, {
-        commitment: "finalized",
-        encoding: "json",
-        transactionDetails: "full",
-        rewards: false,
-        maxSupportedTransactionVersion: 0
-      }]);
-      if (block === null) throw new Error("finalized archive block is unavailable for the requested slot");
-      if (!block || typeof block !== "object" || Array.isArray(block) ||
-          block.parentSlot === undefined || block.blockhash === undefined ||
-          block.previousBlockhash === undefined || !Array.isArray(block.transactions) ||
-          block.transactions.length > 100_000) {
-        throw new Error("archive RPC returned an incomplete finalized block");
-      }
-      const parentSlot = safeSlot(block.parentSlot);
-      if (parentSlot >= slot) throw new Error("archive block parent slot is not lower than its slot");
-      const transactions = block.transactions.map((entry, index) => {
-        if (!entry || typeof entry !== "object" || !entry.transaction ||
-            !Array.isArray(entry.transaction.signatures) ||
-            entry.transaction.signatures.length < 1) {
-          throw new Error("archive block transaction " + index + " has no signature list");
-        }
-        return validateSignature(
-          entry.transaction.signatures[0],
-          "archive block transaction " + index + " signature"
-        );
-      });
-      return Object.freeze({
-        slot,
-        parentSlot,
-        firstAvailableBlock: retention.firstAvailableBlock,
-        blockhash: boundedText(block.blockhash, "archive blockhash"),
-        previousBlockhash: boundedText(block.previousBlockhash, "archive previous blockhash"),
-        transactions: Object.freeze(transactions),
-        sourceId: safeSourceId,
-        commitment: "finalized",
-        independentSourceVerified: false,
-        verified: false
-      });
-    }
+    getFirstAvailableBlock,
+    getFinalizedBlock
   });
 }
