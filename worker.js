@@ -1,6 +1,7 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
 import { assessBoundedHolderConcentration } from "./holder-concentration.mjs";
 import { parseToken2022MintExtensions } from "./token-2022-extensions.mjs";
+import { parseSplMintBase } from "./spl-mint-account.mjs";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_STATE = {
   balance: 100,
@@ -424,12 +425,11 @@ function mintDetails(account) {
     } catch {
       throw new Error("Mint account base64 data is malformed");
     }
-    if (decoded.length < 82) throw new Error("Mint base account data is truncated");
-    const u32 = i => (decoded[i] | (decoded[i+1] << 8) | (decoded[i+2] << 16) | (decoded[i+3] << 24)) >>> 0;
-    const mintOption = u32(0), freezeOption = u32(46);
-    if (mintOption > 1 || freezeOption > 1) throw new Error("Mint authority option encoding is invalid");
-    mintAuthority = mintOption === 1;
-    freezeAuthority = freezeOption === 1;
+    const base = parseSplMintBase(decoded);
+    mintAuthority = base.mintAuthority;
+    freezeAuthority = base.freezeAuthority;
+    var mintSupplyAmount = base.supplyAmount;
+    var mintDecimals = base.decimals;
     if (value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
       extensions = parseToken2022MintExtensions(decoded);
     } else if (value.owner === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") {
@@ -442,7 +442,7 @@ function mintDetails(account) {
     // mint authorities or Token-2022 extension set, so it is not acceptable.
     throw new Error("Mint account binary evidence unavailable");
   }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
+  return { mintAuthority, freezeAuthority, extensions, owner: value.owner, supplyAmount: mintSupplyAmount, decimals: mintDecimals };
 }
 async function inspectMint(mint, env, diagnostics = null) {
   // Check for a real Solana market first. New-token profile entries can exist
@@ -465,6 +465,9 @@ async function inspectMint(mint, env, diagnostics = null) {
   ]);
   const [account, largest, supply] = rpcResults;
   const details = mintDetails(account);
+  if (details.supplyAmount !== supply?.value?.amount || details.decimals !== supply?.value?.decimals) {
+    throw new Error("Holder data unavailable: mint account and token supply disagree");
+  }
   const largestAccounts = (largest?.value || []).slice(0, 20);
   if (!largestAccounts.length || typeof supply?.value?.amount !== "string") {
     throw new Error("Holder data unavailable");
