@@ -28,7 +28,8 @@ function validCheckpoint(value, streamEpoch) {
 export function createSqliteGeyserStore({
   databasePath,
   streamEpoch,
-  busyTimeoutMs = 5000
+  busyTimeoutMs = 5000,
+  maxPageCount = null
 }) {
   if (typeof databasePath !== "string" || databasePath.length === 0) {
     throw new TypeError("databasePath is required");
@@ -38,6 +39,9 @@ export function createSqliteGeyserStore({
   }
   if (!Number.isSafeInteger(busyTimeoutMs) || busyTimeoutMs < 0 || busyTimeoutMs > 60_000) {
     throw new RangeError("busyTimeoutMs is outside the supported range");
+  }
+  if (maxPageCount !== null && (!Number.isSafeInteger(maxPageCount) || maxPageCount < 5 || maxPageCount > 4_294_967_294)) {
+    throw new RangeError("maxPageCount must be null or a supported SQLite page limit");
   }
 
   const db = new DatabaseSync(databasePath);
@@ -63,6 +67,7 @@ export function createSqliteGeyserStore({
       FOREIGN KEY (stream_epoch) REFERENCES geyser_checkpoints(stream_epoch)
     );
   `);
+  if (maxPageCount !== null) db.exec(`PRAGMA max_page_count = ${maxPageCount};`);
 
   const selectCheckpoint = db.prepare(
     "SELECT stream_epoch AS streamEpoch, last_finalized_slot AS lastFinalizedSlot FROM geyser_checkpoints WHERE stream_epoch = ?"
