@@ -321,3 +321,25 @@ The npm parity audit now validates both the metadata/tarball URL and the final r
 ## Immutable request validation hardening — 2026-12-03
 
 A trust-boundary review found that request validation previously read caller properties before cloning them. A Proxy `get` trap could therefore present a valid FINALIZED commitment during validation while the own data descriptor copied into the SDK request contained a different value. Validation now snapshots the request first and validates that exact frozen snapshot. Config fields are read only from own enumerable data descriptors, so getters are not invoked. Sparse arrays are rejected rather than silently preserved as holes. Regression tests cover a deceptive Proxy and sparse request arrays.
+
+
+## Source-derived LaserStream v2.0.0 event normalizer — 2026-12-03
+
+Added `helius-laserstream-event-normalizer.mjs`, a pure normalizer reviewed against the immutable upstream SDK tag `v2.0.0` (commit `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`) and its shipped `javascript/proto/geyser.proto` and `javascript/client.d.ts`.
+
+The normalizer accepts only the SDK's decoded `account`, `transaction`, or `slot` oneof and derives versioned identities from source fields:
+
+- **Account write:** `account.pubkey + account.slot + account.account.writeVersion + optional bankId`. The optional account transaction signature is preserved as a base58 payload field, but is not fabricated when absent.
+- **Transaction:** `transaction.transaction.signature + transaction.slot + transaction.transaction.index + optional bankId`.
+- **Slot status:** `slot.slot + slot.status + optional parent + optional bankId`. Only the exact protobuf `SLOT_FINALIZED = 2` status sets `finalized: true`; finalized observations require a source parent lower than the slot.
+
+The SDK v2 declarations state that decoded protobuf uint64 values are decimal strings and byte values are Uint8Array/Buffer. The normalizer validates canonical uint64 strings and bounds the slot/index values to JavaScript's safe integer range required by the existing collector. Pubkey/signature bytes are converted to base58 for identity; all byte arrays in retained payloads become base64 so the payload remains deterministic plain data for canonical SQLite serialization. No callback counter, arrival order, wall-clock timestamp, or generated UUID is used.
+
+The normalizer rejects unknown envelope fields, multiple active variants, missing identity fields, invalid byte lengths, malformed uint64s, unsafe slot/index values, unknown slot statuses, accessors, sparse arrays, cycles, and unsupported payload objects. It is fixture-tested only. No real provider stream has been opened, and this code does not authenticate the hosted provider's schema/build or prove event completeness.
+
+The immutable SDK source used for this review:
+- https://github.com/helius-labs/laserstream-sdk/tree/v2.0.0/javascript
+- https://github.com/helius-labs/laserstream-sdk/blob/v2.0.0/javascript/proto/geyser.proto
+- https://github.com/helius-labs/laserstream-sdk/blob/v2.0.0/javascript/client.d.ts
+
+Until an endpoint-specific Devnet smoke test and independent finalized-ledger corroboration are completed, provider completeness, historical account state, and trading trust remain false. The SDK remains uninstalled; no credentials or live provider calls were made.
