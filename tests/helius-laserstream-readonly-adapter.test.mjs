@@ -60,6 +60,28 @@ test("requires HTTPS endpoint and rejects embedded credentials/query data", () =
   }
 });
 
+test("validates the immutable request snapshot rather than Proxy get-trap values", () => {
+  const deceptiveRequest = new Proxy({ ...request, commitment: 1 }, {
+    get(target, key, receiver) {
+      if (key === "commitment") return 2;
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  assert.throws(() => createLaserstreamReadOnlyAdapter({
+    subscribe: async () => ({ cancel() {} }), config,
+    request: deceptiveRequest, onEvent: async () => {}
+  }), /FINALIZED commitment/);
+});
+
+test("rejects sparse arrays in subscription request data", () => {
+  const sparseRequest = structuredClone(request);
+  sparseRequest.accounts.watched.account = new Array(1);
+  assert.throws(() => createLaserstreamReadOnlyAdapter({
+    subscribe: async () => ({ cancel() {} }), config,
+    request: sparseRequest, onEvent: async () => {}
+  }), /plain data|subscription request/);
+});
+
 test("requires account, transaction, and slot streams plus explicit commitment", () => {
   for (const invalidRequest of [
     { ...request, transactions: undefined },
