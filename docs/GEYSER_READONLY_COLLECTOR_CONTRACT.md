@@ -13,7 +13,7 @@ Every observation must include:
 - an event kind (`account`, `transaction`, or `slot`);
 - a plain-data payload.
 
-The collector copies and freezes the observation, rejects accessors, sparse arrays, cycles, unsupported object types, wrong epochs, and missing identities. It preserves the supplied source identity unchanged. It does not treat a local counter, callback order, timestamp, or generated UUID as source identity.
+The collector copies and freezes the observation, rejects accessors, sparse arrays, cycles, unsupported object types, wrong epochs, and missing identities. It preserves the supplied source identity unchanged. Calls accepted before `stop()` are drained; `stop()` rejects only subsequent calls. It does not treat a local counter, callback order, timestamp, or generated UUID as source identity.
 
 ## Durable store contract
 
@@ -22,12 +22,15 @@ The injected store must implement:
 - `commitObservation({ observation, expectedCheckpoint, nextCheckpoint })`.
 
 The second operation MUST be one atomic durable transaction that:
-1. compares the stored checkpoint with `expectedCheckpoint`;
-2. enforces a unique constraint on the complete provider-derived source identity;
-3. returns `inserted: false` only for an identical previously stored observation;
-4. rejects reuse of an identity with different canonical bytes;
-5. appends the observation and writes `nextCheckpoint` atomically;
-6. changes neither the event log nor checkpoint if any step fails.
+1. checks the complete provider-derived source identity first;
+2. returns `inserted: false` for an identical previously stored observation, without reapplying its old checkpoint transition;
+3. rejects reuse of an identity with different canonical bytes;
+4. for a new observation, compares the stored checkpoint with `expectedCheckpoint`;
+5. for a new finalized slot, requires `expectedParentSlot === checkpoint.lastFinalizedSlot` and a strictly increasing slot;
+6. appends the observation and writes `nextCheckpoint` atomically;
+7. changes neither the event log nor checkpoint if any step fails.
+
+Identity-first ordering is required so a replayed finalized-slot notification remains idempotent after the durable checkpoint has advanced. The collector serializes local writes, but the store must enforce uniqueness and compare-and-swap transactionally across processes.
 
 The included fake store is a test double only. No SQLite, Postgres, Durable Object, filesystem, or Cloudflare storage backend is included. The core cannot claim durability unless a production store implements and independently tests this transaction contract.
 
