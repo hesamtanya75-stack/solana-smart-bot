@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSqliteGeyserStore } from "../geyser-readonly-sqlite-store.mjs";
 import { createReadOnlyGeyserCollector } from "../geyser-readonly-collector.mjs";
+import { normalizeHeliusLaserstreamV2Update } from "../helius-laserstream-event-normalizer.mjs";
 
 const EPOCH = "helius-devnet-session-a";
 
@@ -120,6 +121,133 @@ test("SQLite Geyser store keeps non-finalized observations from advancing the ch
       streamEpoch: EPOCH,
       lastFinalizedSlot: 90
     });
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+function finalizedSlotUpdate(slot, parent) {
+  return normalizeHeliusLaserstreamV2Update({
+    filters: [],
+    createdAt: null,
+    slot: { slot: String(slot), parent: String(parent), status: 2, bankId: "44" },
+    account: undefined,
+    transaction: undefined,
+    transactionStatus: undefined,
+    block: undefined,
+    blockMeta: undefined,
+    entry: undefined,
+    ping: undefined,
+    pong: undefined,
+    blockFooter: undefined,
+    entryUpdateParent: undefined
+  }, { streamEpoch: EPOCH });
+}
+
+function transactionUpdate(slot, index, byteValue) {
+  return normalizeHeliusLaserstreamV2Update({
+    filters: ["watched-transactions"],
+    createdAt: null,
+    transaction: {
+      slot: String(slot),
+      bankId: "44",
+      transaction: {
+        signature: Buffer.alloc(64, byteValue),
+        isVote: false,
+        index: String(index),
+        transaction: { message: { accountKeys: [] } },
+        meta: { fee: "5000", err: null }
+      }
+    },
+    account: undefined,
+    slot: undefined,
+    transactionStatus: undefined,
+    block: undefined,
+    blockMeta: undefined,
+    entry: undefined,
+    ping: undefined,
+    pong: undefined,
+    blockFooter: undefined,
+    entryUpdateParent: undefined
+  }, { streamEpoch: EPOCH });
+}
+
+test("SQLite finalized-slot reader returns only contiguous transactions with matching persisted identities", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-finalized-slot-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 119 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+    await collector.ingest(finalizedSlotUpdate(120, 119));
+    const first = transactionUpdate(120, 0, 3);
+    const second = transactionUpdate(120, 1, 4);
+    await collector.ingest(first);
+    await collector.ingest(second);
+
+    const result = await store.loadFinalizedSlotTransactions(120);
+    assert.equal(result.slot, 120);
+    assert.equal(result.parentSlot, 119);
+    assert.equal(result.transactionCount, 2);
+    assert.deepEqual(result.transactions.map(item => item.index), [0, 1]);
+    assert.deepEqual(result.transactions.map(item => item.signature), [
+      JSON.parse(first.sourceIdentity.key)[0],
+      JSON.parse(second.sourceIdentity.key)[0]
+    ]);
+    assert.equal(result.providerEventCompletenessVerified, false);
+    assert.equal(result.historicalAccountStateVerified, false);
+    assert.equal(result.verified, false);
+    assert.equal(Object.isFrozen(result), true);
+    assert.equal(Object.isFrozen(result.transactions), true);
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("SQLite finalized-slot reader fails closed on missing markers, index gaps, and payload identity mismatch", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-finalized-slot-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 129 });
+    await assert.rejects(store.loadFinalizedSlotTransactions(130), /exactly one.*finalized slot marker/);
+
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+    await collector.ingest(finalizedSlotUpdate(130, 129));
+    await collector.ingest(transactionUpdate(130, 0, 5));
+    await collector.ingest(transactionUpdate(130, 2, 6));
+    await assert.rejects(store.loadFinalizedSlotTransactions(130), /contiguous/);
+
+    await store.close();
+  } finally {
+    try { await store.close(); } catch {}
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("SQLite finalized-slot reader rejects a transaction payload whose signature differs from its source identity", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-finalized-slot-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 139 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+    await collector.ingest(finalizedSlotUpdate(140, 139));
+    const tampered = transactionUpdate(140, 0, 7);
+    tampered.payload.transaction.signature = Buffer.alloc(64, 8).toString("base64");
+    await store.commitObservation({
+      observation: tampered,
+      expectedCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 140 },
+      nextCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 140 },
+      expectedParentSlot: null
+    });
+    await assert.rejects(store.loadFinalizedSlotTransactions(140), /payload does not match its signature/);
   } finally {
     await store.close();
     await rm(directory, { recursive: true, force: true });
