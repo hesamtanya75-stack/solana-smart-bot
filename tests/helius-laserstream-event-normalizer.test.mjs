@@ -72,6 +72,14 @@ test("rejects account data larger than Solana's 10 MiB runtime limit before copy
   );
 });
 
+test("accepts account data exactly at Solana's 10 MiB runtime limit", () => {
+  const update = accountUpdate();
+  update.account.account.data = Buffer.alloc(10 * 1024 * 1024, 0x5a);
+  const result = normalizeHeliusLaserstreamV2Update(update, { streamEpoch: EPOCH });
+  assert.equal(typeof result.payload.account.data, "string");
+  assert.equal(result.payload.account.data.length, Math.ceil((10 * 1024 * 1024) / 3) * 4);
+});
+
 test("normalizes SDK v2 transaction identity from exact signature, slot, index and bankId", () => {
   const result = normalizeHeliusLaserstreamV2Update({
     filters: ["watched-transactions"],
