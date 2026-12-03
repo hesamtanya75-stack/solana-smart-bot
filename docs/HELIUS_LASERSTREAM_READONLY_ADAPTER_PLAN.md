@@ -116,3 +116,8 @@ The JavaScript SDK release notes state that intra-slot updates are **off by defa
 Accordingly, the mock adapter now requires both `replay: true` and `intraSlotUpdates: true` in its injected SDK config and passes both settings through. This is mandatory for the intended transaction-boundary history use case; a stream that silently uses the default last-write-only behavior is not acceptable. It still does not prove complete delivery: the real provider adapter must query `subscribeReplayInfo`, record the actual replay lower bound, handle `OUT_OF_RANGE` as an unrecoverable range gap, and independently corroborate the captured write set.
 
 The SDK v2.0.0 release is the current published npm version at this review. Its release notes say the JavaScript runtime API is unchanged while the native addon moves to laserstream-core 14.0.0 / Agave 4.4 and TypeScript declarations become stricter. This is evidence for a candidate pin only; the package has not yet been added to this repository or installed in CI. Review its package integrity, native binary matrix, transitive dependencies, and install scripts before adding it.
+
+
+## Devnet-only endpoint guard
+
+The mock adapter now rejects all non-Devnet LaserStream hostnames. Its endpoint allowlist requires a hostname beginning with `laserstream-devnet-` and ending with `.helius-rpc.com`. Mainnet endpoints are rejected by unit test. This is an additional guard for the current phase; it does not activate a provider connection or authorize Mainnet access.
