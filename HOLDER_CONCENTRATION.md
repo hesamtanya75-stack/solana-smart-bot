@@ -9,7 +9,7 @@ The worker now requires a complete RPC token-account census before holder-concen
 3. Require the census response context slot to equal the mint/supply slot exactly.
 4. Validate every returned record's unique account address, account program owner, parsed program/type, mint, token-account authority, initialized/frozen state, decimals, and canonical raw integer amount.
 5. Aggregate every token account by its parsed token-account authority and require the sum of all returned raw balances to equal mint supply exactly.
-6. Calculate the largest authority balance and top-ten authority balances with `BigInt`; threshold comparisons are strict greater-than 30% and 50%, respectively.
+6. Calculate and retain the exact raw largest-authority and top-ten balances with `BigInt`; threshold comparisons are strict greater-than 30% and 50%, respectively. Basis-point display values are floored, so Worker and PaperTradingState sanitizers recompute threshold flags from exact raw amounts rather than rounded BPS.
 
 The authority is the token-account authority, not proof of a natural person or beneficial owner. Program, exchange, escrow, multisig, liquidity-pool, vesting, and burn-related authorities are not classified or excluded.
 
