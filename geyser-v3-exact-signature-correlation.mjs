@@ -170,8 +170,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
         "no-finalized-ledger-or-historical-account-state-corroboration"
       ])
     });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown-inspection-error";
-    return reject("event-input-inspection-failed:" + reason);
+  } catch {
+    return reject("event-input-inspection-failed");
   }
 }
