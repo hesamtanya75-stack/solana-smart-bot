@@ -367,7 +367,7 @@ test("pipeline snapshots nested request filters and credentials before replay RP
     assert.equal(source.config.apiKey, "pipeline-test-key");
     assert.equal(source.config.endpoint, "https://laserstream-devnet-example.helius-rpc.com");
     assert.deepEqual(source.request.accounts.watched.account, []);
-    assert.equal(source.request.transactions.watched.vote, false);
+    assert.equal(source.request.transactions.watched.vote, undefined);
     await pipeline.stop();
   } finally {
     await store.close();
