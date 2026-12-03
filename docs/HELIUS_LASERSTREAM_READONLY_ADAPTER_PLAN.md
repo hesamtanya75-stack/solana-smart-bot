@@ -226,3 +226,24 @@ This is a documented build-isolation consideration, not evidence that the extra 
 The six artifacts now have verified architecture/format, measured size, and recorded artifact SHA-256 values. The remaining unclosed step is to retrieve each exact npm platform tarball and compare its extracted native binary byte-for-byte against the corresponding GitHub artifact. Registry SHA-512 integrity and ECDSA signatures authenticate each published tarball's registry integrity tuple, but they do not themselves establish that its embedded native binary equals the corresponding CI artifact. Do not mark this gate complete until that direct comparison is available.
 
 No SDK or native binary was added to this repository. No package tarball was executed. No API key, provider connection, Cloudflare resource, deployment, signing, transaction submission, or Mainnet action was performed.
+
+
+## Follow-up: latest PR CI and npm provenance endpoint checks — 2026-12-03
+
+For repository commit `7b742ea7ec2ff4ac1a56f4e33d8858ca225ba8f6`, all three PR workflows completed successfully:
+- `test`: success
+- `validate-new-worker`: success (Worker build only; no deploy)
+- `devnet-read-only`: success, including Devnet cluster identity and read-only RPC validation. The funded Devnet lifecycle remained skipped because no explicit opt-in was supplied.
+
+The npm registry provenance-attestation endpoint was queried for each of the seven exact packages at version `2.0.0`:
+- `helius-laserstream`
+- `helius-laserstream-darwin-arm64`
+- `helius-laserstream-darwin-x64`
+- `helius-laserstream-linux-arm64-gnu`
+- `helius-laserstream-linux-arm64-musl`
+- `helius-laserstream-linux-x64-gnu`
+- `helius-laserstream-linux-x64-musl`
+
+All seven `https://registry.npmjs.org/-/npm/v1/attestations/{package}@2.0.0` requests returned HTTP 404 / page_not_found. Therefore no npm provenance attestation was available to verify for these exact package versions at the time of this inspection. This does not negate the separate registry ECDSA signature and SHA-512 integrity checks; it means source-build provenance remains unverified. npm documentation distinguishes registry signatures from provenance attestations and documents `npm audit signatures` as the verification path for both when attestations exist.
+
+The direct byte-for-byte comparison of each published platform tarball's native binary against its corresponding GitHub Actions artifact is also still outstanding. Do not install or integrate the SDK until both provenance and binary correspondence are resolved or explicitly accepted as residual risks.
