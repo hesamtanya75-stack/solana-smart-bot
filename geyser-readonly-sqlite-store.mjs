@@ -360,6 +360,30 @@ export function createSqliteGeyserStore({
             observation.parentSlot < 0 || observation.parentSlot >= slot) {
           throw new Error("stored finalized slot observation has an invalid identity or parent");
         }
+
+        // Bind the persisted source identity and payload to the exact
+        // slot-status fields. The finalized convenience flag alone is not
+        // sufficient if stored bytes are corrupted independently of the key.
+        let markerIdentity;
+        try { markerIdentity = JSON.parse(row.identityKey); } catch {
+          throw new Error("stored finalized slot identity is malformed");
+        }
+        const markerPayload = observation.payload;
+        if (!Array.isArray(markerIdentity) || markerIdentity.length !== 4 ||
+            markerIdentity[0] !== String(slot) ||
+            markerIdentity[1] !== 2 ||
+            markerIdentity[2] !== String(observation.parentSlot) ||
+            !(markerIdentity[3] === null ||
+              (typeof markerIdentity[3] === "string" && /^(0|[1-9][0-9]*)$/.test(markerIdentity[3]))) ||
+            !markerPayload || typeof markerPayload !== "object" ||
+            markerPayload.slot !== String(slot) ||
+            markerPayload.parent !== String(observation.parentSlot) ||
+            markerPayload.status !== 2 ||
+            (markerIdentity[3] === null
+              ? markerPayload.bankId !== undefined && markerPayload.bankId !== null
+              : markerPayload.bankId !== markerIdentity[3])) {
+          throw new Error("stored finalized slot identity does not match its finalized payload");
+        }
         finalizedMarkers.push(observation);
       }
       if (finalizedMarkers.length !== 1) {
