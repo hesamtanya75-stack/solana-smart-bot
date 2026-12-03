@@ -117,6 +117,9 @@ test("rejects HTTP, embedded credentials, Helius endpoints, and hosts outside th
   assert.throws(() => createFinalizedArchiveRpcClient({ ...base, endpoint: "http://archive.devnet.example" }), /HTTPS/);
   assert.throws(() => createFinalizedArchiveRpcClient({ ...base, endpoint: "https://user:pass@archive.devnet.example/rpc" }), /credential-free/);
   assert.throws(() => createFinalizedArchiveRpcClient({
+    ...base, endpoint: "https://archive.devnet.example/rpc?api-key=secret"
+  }), /credential-free/);
+  assert.throws(() => createFinalizedArchiveRpcClient({
     ...base, endpoint: "https://laserstream-devnet-ewr.helius-rpc.com"
   }), /not a Helius endpoint/);
   assert.throws(() => createFinalizedArchiveRpcClient({
