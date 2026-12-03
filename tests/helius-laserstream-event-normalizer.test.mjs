@@ -93,12 +93,10 @@ test("normalizes SDK v2 transaction identity from exact signature, slot, index a
   assert.equal(result.eventKind, "transaction");
   assert.equal(result.slot, 121);
   assert.equal(result.sourceIdentity.scheme, "helius.laserstream.v2.transaction.v1");
-  assert.deepEqual(JSON.parse(result.sourceIdentity.key), [
-    JSON.parse(result.sourceIdentity.key)[0],
-    "121",
-    "9",
-    "45"
-  ]);
+  const identityParts = JSON.parse(result.sourceIdentity.key);
+  assert.match(identityParts[0], /^[1-9A-HJ-NP-Za-km-z]{80,90}$/);
+  assert.notEqual(identityParts[0], signature.toString("base64"));
+  assert.deepEqual(identityParts.slice(1), ["121", "9", "45"]);
   assert.equal(result.payload.transaction.index, "9");
   assert.equal(result.payload.transaction.transaction.message.accountKeys[0], pubkey.toString("base64"));
 });
