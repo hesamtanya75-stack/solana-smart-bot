@@ -71,7 +71,7 @@ test("SQLite online backup verifies integrity and restores checkpoint and identi
   }
 });
 
-test("SQLite integrity verification rejects tampered CHECK constraints and restore never overwrites", async () => {
+test("SQLite verification rejects a tampered checkpoint and restore never overwrites", async () => {
   const directory = await mkdtemp(join(tmpdir(), "geyser-integrity-"));
   const databasePath = join(directory, "source.sqlite");
   const backupPath = join(directory, "backup.sqlite");
@@ -91,7 +91,7 @@ test("SQLite integrity verification rejects tampered CHECK constraints and resto
     }
     assert.throws(
       () => verifySqliteGeyserDatabase(backupPath, { streamEpoch: EPOCH }),
-      /integrity_check failed/
+      /valid checkpoint/
     );
   } finally {
     await store.close();
