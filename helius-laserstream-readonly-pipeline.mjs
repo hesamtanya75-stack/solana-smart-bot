@@ -130,7 +130,8 @@ export function createHeliusLaserstreamReadOnlyPipeline({
   const safeConfig = cloneFrozenPlainData(config);
   const safeBaseRequest = cloneFrozenPlainData(request);
 
-  let adapter = null;\n  let started = false;
+  let adapter = null;
+  let started = false;
   let stopped = false;
   let faulted = false;
   let firstFault = null;
