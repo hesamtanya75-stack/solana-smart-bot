@@ -135,3 +135,89 @@ test("SQLite crash recovery rolls back an interrupted uncommitted event-plus-che
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("SQLite write failure after observation insert rolls back event and checkpoint atomically", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-write-failure-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+  let faultDb;
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 100 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+
+    faultDb = new DatabaseSync(databasePath);
+    faultDb.exec(`
+      CREATE TRIGGER inject_checkpoint_write_failure
+      BEFORE UPDATE ON geyser_checkpoints
+      BEGIN
+        SELECT RAISE(ABORT, 'injected storage full');
+      END;
+    `);
+
+    await assert.rejects(
+      collector.ingest(slotObservation(101, 100)),
+      /injected storage full/
+    );
+    const afterFailure = verifySqliteGeyserDatabase(databasePath, { streamEpoch: EPOCH });
+    assert.equal(afterFailure.observationCount, 0);
+    assert.equal(afterFailure.checkpoint.lastFinalizedSlot, 100);
+
+    faultDb.exec("DROP TRIGGER inject_checkpoint_write_failure");
+    const recovered = await collector.ingest(slotObservation(101, 100));
+    assert.equal(recovered.inserted, true);
+    assert.equal(recovered.checkpoint.lastFinalizedSlot, 101);
+  } finally {
+    if (faultDb) faultDb.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("SQLite process termination immediately after COMMIT preserves event and checkpoint together", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-committed-crash-"));
+  const databasePath = join(directory, "collector.sqlite");
+  let store;
+  try {
+    const script = `
+      (async () => {
+        const { createSqliteGeyserStore } = await import("./geyser-readonly-sqlite-store.mjs");
+        const epoch = ${JSON.stringify(EPOCH)};
+        const store = createSqliteGeyserStore({ databasePath: process.argv[1], streamEpoch: epoch });
+        await store.initializeCheckpoint({ lastFinalizedSlot: 100 });
+        await store.commitObservation({
+          observation: {
+            streamEpoch: epoch,
+            sourceIdentity: { scheme: "provider.slot.v1", key: "slot-101-committed" },
+            eventKind: "slot",
+            slot: 101,
+            finalized: true,
+            parentSlot: 100,
+            payload: { status: "finalized", slot: 101 }
+          },
+          expectedCheckpoint: { streamEpoch: epoch, lastFinalizedSlot: 100 },
+          nextCheckpoint: { streamEpoch: epoch, lastFinalizedSlot: 101 },
+          expectedParentSlot: 100
+        });
+        process.exit(72);
+      })().catch(error => { console.error(error); process.exit(1); });
+    `;
+    const child = spawnSync(process.execPath, ["--experimental-sqlite", "-e", script, databasePath], {
+      encoding: "utf8"
+    });
+    assert.equal(child.status, 72, child.stderr);
+
+    store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+    assert.deepEqual(await store.loadCheckpoint(), {
+      streamEpoch: EPOCH, lastFinalizedSlot: 101
+    });
+    const report = verifySqliteGeyserDatabase(databasePath, { streamEpoch: EPOCH });
+    assert.equal(report.ok, true);
+    assert.equal(report.observationCount, 1);
+    assert.equal(report.checkpoint.lastFinalizedSlot, 101);
+  } finally {
+    if (store) await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
