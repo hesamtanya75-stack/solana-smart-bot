@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 
 function canonicalJson(value) {
   if (value === null || typeof value === "string" || typeof value === "boolean" ||
@@ -22,9 +22,8 @@ function validCheckpoint(value, streamEpoch) {
 
 /**
  * SQLite-backed implementation of the read-only Geyser collector store contract.
- *
- * The caller must explicitly initialize a new database with a trusted starting
- * checkpoint. This module never chooses a slot or fabricates an anchor.
+ * Requires Node.js 22.5+ (node:sqlite). The caller must explicitly initialize a
+ * new database with a trusted starting checkpoint; this module never invents one.
  */
 export function createSqliteGeyserStore({
   databasePath,
@@ -41,11 +40,12 @@ export function createSqliteGeyserStore({
     throw new RangeError("busyTimeoutMs is outside the supported range");
   }
 
-  const db = new Database(databasePath);
-  db.pragma("foreign_keys = ON");
-  db.pragma(`busy_timeout = ${busyTimeoutMs}`);
-  db.pragma("journal_mode = WAL");
+  const db = new DatabaseSync(databasePath);
+  let closed = false;
   db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = ${busyTimeoutMs};
+    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS geyser_checkpoints (
       stream_epoch TEXT PRIMARY KEY,
       last_finalized_slot INTEGER NOT NULL CHECK (last_finalized_slot >= 0)
@@ -78,6 +78,10 @@ export function createSqliteGeyserStore({
     "UPDATE geyser_checkpoints SET last_finalized_slot = ? WHERE stream_epoch = ? AND last_finalized_slot = ?"
   );
 
+  function assertOpen() {
+    if (closed) throw new Error("SQLite Geyser store is closed");
+  }
+
   function readCheckpoint() {
     const row = selectCheckpoint.get(streamEpoch);
     return row ? Object.freeze({
@@ -86,117 +90,132 @@ export function createSqliteGeyserStore({
     }) : null;
   }
 
-  const initialize = db.transaction(({ lastFinalizedSlot }) => {
-    if (!Number.isSafeInteger(lastFinalizedSlot) || lastFinalizedSlot < 0) {
-      throw new TypeError("initial checkpoint slot must be a non-negative safe integer");
+  function immediateTransaction(callback) {
+    assertOpen();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = callback();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      try { db.exec("ROLLBACK"); } catch {}
+      throw error;
     }
-    const current = readCheckpoint();
-    if (current) {
-      if (current.lastFinalizedSlot !== lastFinalizedSlot) {
-        throw new Error("checkpoint already initialized with a different anchor");
-      }
-      return current;
-    }
-    insertCheckpoint.run(streamEpoch, lastFinalizedSlot);
-    return readCheckpoint();
-  });
-
-  const commit = db.transaction(({
-    observation,
-    expectedCheckpoint,
-    nextCheckpoint,
-    expectedParentSlot
-  }) => {
-    if (!validCheckpoint(expectedCheckpoint, streamEpoch) ||
-        !validCheckpoint(nextCheckpoint, streamEpoch)) {
-      throw new TypeError("expected and next checkpoints must match the pinned stream epoch");
-    }
-    if (!observation || typeof observation !== "object" ||
-        observation.streamEpoch !== streamEpoch ||
-        !observation.sourceIdentity ||
-        typeof observation.sourceIdentity.scheme !== "string" ||
-        typeof observation.sourceIdentity.key !== "string" ||
-        !["account", "transaction", "slot"].includes(observation.eventKind) ||
-        !Number.isSafeInteger(observation.slot) || observation.slot < 1) {
-      throw new TypeError("observation is missing its validated source identity or slot");
-    }
-
-    const identity = observation.sourceIdentity;
-    const bytes = canonicalJson(observation);
-    const previous = selectObservation.get(streamEpoch, identity.scheme, identity.key);
-    const current = readCheckpoint();
-
-    // Identity-first replay handling: a prior finalized slot may be replayed
-    // after the durable cursor has moved beyond its original parent.
-    if (previous) {
-      if (previous.canonicalJson !== bytes) {
-        throw new Error("source identity collision: previously stored bytes differ");
-      }
-      if (!current) throw new Error("durable checkpoint is missing");
-      return Object.freeze({ inserted: false, checkpoint: current });
-    }
-
-    if (!current ||
-        current.lastFinalizedSlot !== expectedCheckpoint.lastFinalizedSlot) {
-      throw new Error("durable checkpoint compare-and-swap conflict");
-    }
-
-    const advances = observation.eventKind === "slot" && observation.finalized === true;
-    if (advances) {
-      if (!Number.isSafeInteger(expectedParentSlot) ||
-          expectedParentSlot !== current.lastFinalizedSlot ||
-          observation.parentSlot !== expectedParentSlot ||
-          observation.slot <= current.lastFinalizedSlot ||
-          nextCheckpoint.lastFinalizedSlot !== observation.slot) {
-        throw new Error("finalized slot parent continuity or checkpoint transition failed");
-      }
-    } else if (expectedParentSlot !== null ||
-               nextCheckpoint.lastFinalizedSlot !== current.lastFinalizedSlot) {
-      throw new Error("non-finalized observation cannot advance the checkpoint");
-    }
-
-    insertObservation.run(
-      streamEpoch,
-      identity.scheme,
-      identity.key,
-      bytes,
-      observation.eventKind,
-      observation.slot
-    );
-
-    if (advances) {
-      const changed = updateCheckpoint.run(
-        nextCheckpoint.lastFinalizedSlot,
-        streamEpoch,
-        current.lastFinalizedSlot
-      );
-      if (changed.changes !== 1) throw new Error("durable checkpoint compare-and-swap failed");
-    }
-
-    return Object.freeze({
-      inserted: true,
-      checkpoint: advances
-        ? Object.freeze({ streamEpoch, lastFinalizedSlot: nextCheckpoint.lastFinalizedSlot })
-        : current
-    });
-  });
+  }
 
   return Object.freeze({
     async loadCheckpoint() {
+      assertOpen();
       return readCheckpoint();
     },
 
     async initializeCheckpoint({ streamEpoch: requestedEpoch = streamEpoch, lastFinalizedSlot }) {
       if (requestedEpoch !== streamEpoch) throw new Error("checkpoint epoch does not match store epoch");
-      return initialize.immediate({ lastFinalizedSlot });
+      if (!Number.isSafeInteger(lastFinalizedSlot) || lastFinalizedSlot < 0) {
+        throw new TypeError("initial checkpoint slot must be a non-negative safe integer");
+      }
+      return immediateTransaction(() => {
+        const current = readCheckpoint();
+        if (current) {
+          if (current.lastFinalizedSlot !== lastFinalizedSlot) {
+            throw new Error("checkpoint already initialized with a different anchor");
+          }
+          return current;
+        }
+        insertCheckpoint.run(streamEpoch, lastFinalizedSlot);
+        return readCheckpoint();
+      });
     },
 
-    async commitObservation(input) {
-      return commit.immediate(input);
+    async commitObservation({
+      observation,
+      expectedCheckpoint,
+      nextCheckpoint,
+      expectedParentSlot
+    }) {
+      if (!validCheckpoint(expectedCheckpoint, streamEpoch) ||
+          !validCheckpoint(nextCheckpoint, streamEpoch)) {
+        throw new TypeError("expected and next checkpoints must match the pinned stream epoch");
+      }
+      if (!observation || typeof observation !== "object" ||
+          observation.streamEpoch !== streamEpoch ||
+          !observation.sourceIdentity ||
+          typeof observation.sourceIdentity.scheme !== "string" ||
+          typeof observation.sourceIdentity.key !== "string" ||
+          !["account", "transaction", "slot"].includes(observation.eventKind) ||
+          !Number.isSafeInteger(observation.slot) || observation.slot < 1) {
+        throw new TypeError("observation is missing its validated source identity or slot");
+      }
+
+      const identity = observation.sourceIdentity;
+      const bytes = canonicalJson(observation);
+      return immediateTransaction(() => {
+        const previous = selectObservation.get(streamEpoch, identity.scheme, identity.key);
+        const current = readCheckpoint();
+
+        // Identity-first replay handling: an old finalized slot can be replayed
+        // after the durable cursor has moved beyond its original parent.
+        if (previous) {
+          if (previous.canonicalJson !== bytes) {
+            throw new Error("source identity collision: previously stored bytes differ");
+          }
+          if (!current) throw new Error("durable checkpoint is missing");
+          return Object.freeze({ inserted: false, checkpoint: current });
+        }
+
+        if (!current ||
+            current.lastFinalizedSlot !== expectedCheckpoint.lastFinalizedSlot) {
+          throw new Error("durable checkpoint compare-and-swap conflict");
+        }
+
+        const advances = observation.eventKind === "slot" && observation.finalized === true;
+        if (advances) {
+          if (!Number.isSafeInteger(expectedParentSlot) ||
+              expectedParentSlot !== current.lastFinalizedSlot ||
+              observation.parentSlot !== expectedParentSlot ||
+              observation.slot <= current.lastFinalizedSlot ||
+              nextCheckpoint.lastFinalizedSlot !== observation.slot) {
+            throw new Error("finalized slot parent continuity or checkpoint transition failed");
+          }
+        } else if (expectedParentSlot !== null ||
+                   nextCheckpoint.lastFinalizedSlot !== current.lastFinalizedSlot) {
+          throw new Error("non-finalized observation cannot advance the checkpoint");
+        }
+
+        insertObservation.run(
+          streamEpoch,
+          identity.scheme,
+          identity.key,
+          bytes,
+          observation.eventKind,
+          observation.slot
+        );
+
+        if (advances) {
+          const changed = updateCheckpoint.run(
+            nextCheckpoint.lastFinalizedSlot,
+            streamEpoch,
+            current.lastFinalizedSlot
+          );
+          if (Number(changed.changes) !== 1) {
+            throw new Error("durable checkpoint compare-and-swap failed");
+          }
+        }
+
+        return Object.freeze({
+          inserted: true,
+          checkpoint: advances
+            ? Object.freeze({ streamEpoch, lastFinalizedSlot: nextCheckpoint.lastFinalizedSlot })
+            : current
+        });
+      });
     },
 
     async close() {
-      if (db.open) db.close();
+      if (!closed) {
+        db.close();
+        closed = true;
+      }
     }
   });
 }
