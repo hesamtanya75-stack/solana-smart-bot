@@ -108,8 +108,14 @@ function readJsonRpcResult(parsed, expectedId) {
     throw new Error("archive RPC returned an invalid JSON-RPC envelope");
   }
   if (parsed.error !== undefined && parsed.error !== null) {
-    const code = Number.isSafeInteger(parsed.error.code) ? parsed.error.code : "unknown";
-    throw new Error("archive RPC error " + code);
+    const rpcError = parsed.error;
+    if (!rpcError || typeof rpcError !== "object" || Array.isArray(rpcError) ||
+        !Number.isSafeInteger(rpcError.code) ||
+        typeof rpcError.message !== "string" || rpcError.message.length === 0 ||
+        rpcError.message.length > 1024) {
+      throw new Error("archive RPC returned a malformed JSON-RPC error object");
+    }
+    throw new Error("archive RPC error " + rpcError.code);
   }
   if (!Object.hasOwn(parsed, "result")) {
     throw new Error("archive RPC response is missing result");
