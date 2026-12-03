@@ -22,8 +22,9 @@ const request = {
 };
 
 function harness() {
-  const state = { data: null, error: null, cancelled: false, request: null };
-  state.subscribe = async (_config, requestValue, onData, onError) => {
+  const state = { data: null, error: null, cancelled: false, request: null, config: null };
+  state.subscribe = async (configValue, requestValue, onData, onError) => {
+    state.config = configValue;
     state.request = requestValue;
     state.data = onData;
     state.error = onError;
@@ -251,6 +252,54 @@ test("pipeline rejects accessor-backed replay metadata without invoking its gett
     assert.equal(getterCalled, false);
     assert.equal(source.data, null);
     assert.equal(pipeline.status.replay.replayStatus, "replay-unavailable");
+  } finally {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("pipeline snapshots nested request filters and credentials before replay RPC awaits", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-pipeline-snapshot-"));
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
+  const source = harness();
+  const mutableConfig = { ...config };
+  const mutableRequest = structuredClone(request);
+  let releaseReplay;
+  let replayRequested = false;
+  const replayInfo = new Promise(resolve => { releaseReplay = resolve; });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 950 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
+      subscribe: source.subscribe,
+      getReplayInfo: () => {
+        replayRequested = true;
+        return replayInfo;
+      },
+      config: mutableConfig,
+      request: mutableRequest,
+      collector,
+      streamEpoch: EPOCH
+    });
+
+    const starting = pipeline.start();
+    while (!replayRequested) await new Promise(resolve => setImmediate(resolve));
+
+    // Mutations during the awaited replay-info RPC must not alter what is sent.
+    mutableConfig.apiKey = "mutated-key";
+    mutableConfig.endpoint = "https://laserstream-mainnet-ewr.helius-rpc.com";
+    mutableRequest.accounts.watched.account.push("mutated-account-filter");
+    mutableRequest.transactions.watched.vote = true;
+
+    releaseReplay({ firstAvailable: "900" });
+    await starting;
+
+    assert.equal(source.config.apiKey, "pipeline-test-key");
+    assert.equal(source.config.endpoint, "https://laserstream-devnet-example.helius-rpc.com");
+    assert.deepEqual(source.request.accounts.watched.account, []);
+    assert.equal(source.request.transactions.watched.vote, false);
+    await pipeline.stop();
   } finally {
     await store.close();
     await rm(directory, { recursive: true, force: true });

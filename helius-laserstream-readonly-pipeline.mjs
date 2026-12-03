@@ -2,6 +2,57 @@ import { createLaserstreamReadOnlyAdapter } from "./helius-laserstream-readonly-
 import { normalizeHeliusLaserstreamV2Update } from "./helius-laserstream-event-normalizer.mjs";
 import { prepareHeliusLaserstreamReconnect } from "./helius-laserstream-reconnect-policy.mjs";
 
+function cloneFrozenPlainData(value, ancestors = new WeakSet()) {
+  if (value === null || value === undefined ||
+      typeof value === "string" || typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))) {
+    return value;
+  }
+  if (typeof value !== "object" || ancestors.has(value)) {
+    throw new TypeError("pipeline config and request must contain acyclic plain data only");
+  }
+  const isArray = Array.isArray(value);
+  if (!isArray) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError("pipeline config and request must contain only plain objects and arrays");
+    }
+  }
+  if (isArray) {
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
+    const length = lengthDescriptor?.value;
+    if (!lengthDescriptor || !Number.isSafeInteger(length) || length < 0 || length > 100_000) {
+      throw new TypeError("pipeline request array length is invalid");
+    }
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+        throw new TypeError("pipeline request arrays must be dense plain data");
+      }
+    }
+  }
+  ancestors.add(value);
+  const copy = isArray ? [] : {};
+  for (const key of Reflect.ownKeys(value)) {
+    if (isArray && key === "length") continue;
+    if (typeof key !== "string") {
+      throw new TypeError("pipeline config and request cannot contain symbol keys");
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new TypeError("pipeline config and request cannot contain accessors or hidden properties");
+    }
+    Object.defineProperty(copy, key, {
+      value: cloneFrozenPlainData(descriptor.value, ancestors),
+      enumerable: true,
+      configurable: false,
+      writable: false
+    });
+  }
+  ancestors.delete(value);
+  return Object.freeze(copy);
+}
+
 function snapshotRequestWithReplaySlot(request, fromSlot) {
   if (!request || typeof request !== "object" || Array.isArray(request)) {
     throw new TypeError("subscription request must be a plain data object");
@@ -74,8 +125,7 @@ export function createHeliusLaserstreamReadOnlyPipeline({
     throw new TypeError("onFault must be a function");
   }
 
-  let adapter = null;
-  let started = false;
+  // Snapshot caller-controlled transport settings before any asynchronous boundary.\n  // Replay-info RPC latency must not permit subscription filters or credentials to change.\n  const safeConfig = cloneFrozenPlainData(config);\n  const safeBaseRequest = cloneFrozenPlainData(request);\n\n  let adapter = null;\n  let started = false;
   let stopped = false;
   let faulted = false;
   let firstFault = null;
@@ -148,10 +198,10 @@ export function createHeliusLaserstreamReadOnlyPipeline({
         // LaserStream v2.0.0 SubscribeRequest.fromSlot is a number. The
         // decision policy bounds it to a safe integer and never clamps over
         // an unavailable interval.
-        const safeRequest = snapshotRequestWithReplaySlot(request, replayDecision.fromSlot);
+        const safeRequest = snapshotRequestWithReplaySlot(safeBaseRequest, replayDecision.fromSlot);
         adapter = createLaserstreamReadOnlyAdapter({
           subscribe,
-          config,
+          config: safeConfig,
           request: safeRequest,
           onEvent: async event => {
             const observation = normalizeHeliusLaserstreamV2Update(event.raw, { streamEpoch });
