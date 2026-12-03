@@ -1,46 +1,30 @@
 # Holder Concentration Evidence
 
-## Metric definition
+## Production evidence path
 
-The current implementation computes a **bounded lower-bound sample**, not a complete holder census.
+The worker now requires a complete RPC token-account census before holder-concentration evidence can pass. It does not use the former top-20 sample as a production approval signal.
 
-- Source: Solana RPC `getTokenLargestAccounts`, which returns at most 20 largest token accounts for a mint.
-- Identity: each returned token account is resolved at the same finalized RPC slot; its parsed `info.owner` is used as the controlling owner address for aggregation.
-- Per-owner sample balance: exact sum of the raw integer balances of the sampled token accounts whose parsed `info.owner` values match.
-- Largest sampled owner: the greatest per-owner sum among owners represented in the sample.
-- Top-ten sampled owners: sum of the ten greatest per-owner sums among owners represented in the sample.
-- Denominator: the mint's raw total supply, reconciled against the mint account's binary supply and decimals.
-- Arithmetic: raw quantities, sums, and threshold comparisons use `BigInt`; basis-point values are truncated for display only.
+1. Read the mint account and `getTokenSupply` at `finalized`; require their context slots to match and reconcile binary mint supply/decimals with the RPC supply response.
+2. Call `getProgramAccounts` on the mint's actual SPL Token or Token-2022 program with `encoding: "jsonParsed"`, `withContext: true`, `commitment: "finalized"`, `minContextSlot` equal to the mint/supply slot, and a mint memcmp filter at token-account byte offset 0.
+3. Require the census response context slot to equal the mint/supply slot exactly.
+4. Validate every returned record's unique account address, account program owner, parsed program/type, mint, token-account authority, initialized/frozen state, decimals, and canonical raw integer amount.
+5. Aggregate every token account by its parsed token-account authority and require the sum of all returned raw balances to equal mint supply exactly.
+6. Calculate the largest authority balance and top-ten authority balances with `BigInt`; threshold comparisons are strict greater-than 30% and 50%, respectively.
 
-## Threshold semantics
+The authority is the token-account authority, not proof of a natural person or beneficial owner. Program, exchange, escrow, multisig, liquidity-pool, vesting, and burn-related authorities are not classified or excluded.
 
-The risk flags use strict greater-than comparisons:
+## Fail-closed behavior and limitations
 
-- `largestOver30Percent`: largest sampled owner's balance is greater than 30% of total mint supply.
-- `topTenOver50Percent`: the sum for the ten largest sampled owners is greater than 50% of total mint supply.
+Any RPC/provider error, malformed response, duplicate account, parser/program mismatch, mint mismatch, decimals mismatch, invalid raw amount, supply overflow/underflow, or slot mismatch rejects the evidence and defers the candidate. The provider response is read through the shared 2 MiB bounded JSON reader; an oversized response fails closed. The RPC method has no standard pagination, so a provider that cannot return the entire account set within that limit cannot pass the gate.
 
-These flags can identify a concentration risk within the sample. A negative result does **not** prove that the true largest wallet or true top-ten wallets are below the thresholds.
+A supply sum that reconciles is a strong consistency check, but it is not cryptographic proof that an RPC provider returned every account or is censorship-free. The system trusts the RPC provider's `getProgramAccounts` enumeration and reported context. This limitation is documented rather than represented as independently proven completeness.
 
-## Coverage and exclusions
+Token-2022 mint extensions remain blocked by the existing policy until each extension is explicitly reviewed. Token-account extensions or program-specific behavior that causes parsed account visibility or supply reconciliation to differ will fail closed. No extension is silently accepted.
 
-The sample is incomplete by construction. It may omit token accounts and owners outside the RPC's top-20 token-account result. One owner may control multiple token accounts, including accounts not returned in that sample. Therefore aggregation of returned accounts cannot establish complete wallet-level ranking.
+## Historical bounded-sample helper
 
-No owner categories are excluded. Program-controlled, exchange, escrow, burn, liquidity-pool, vesting, and other addresses remain included if they appear as parsed token-account owners. The implementation does not classify these addresses as human wallets and does not infer beneficial ownership.
+`holder-concentration.mjs` retains the prior top-20 helper and its unit tests for comparison/regression coverage. `worker.js` no longer uses that helper as the production holder-evidence path. A top-20 sample is inherently incomplete and must never be described as a complete census.
 
-## Fail-closed policy
+## State and execution boundaries
 
-The assessment always returns `status: "bounded-sample"` and `complete: false`. Candidate inspection adds a blocking reason for incomplete holder evidence, and automatic approval defers the candidate rather than marking it permanently scanned. A bounded sample must never be relabelled as verified concentration.
-
-Malformed or misaligned account responses, duplicate token-account addresses, mint/program mismatches, decimals mismatches, inconsistent raw amounts, supply overflow, and inconsistent finalized context slots are rejected. The mint's binary supply and decimals must also match `getTokenSupply`.
-
-## Snapshot and source limitations
-
-The current worker requests finalized mint account, largest-account, and supply data and requires their context slots to match. It then resolves sampled token accounts using `getMultipleAccounts` with `minContextSlot` and requires the returned context slot to equal the same slot.
-
-This validates snapshot alignment reported by the RPC; it does not independently attest that the RPC provider is honest, complete, or censorship-free. The current worker does not enumerate all token accounts for the mint. No signing, transaction submission, or live trading is part of this evidence path.
-
-## What is still required for verification
-
-The `holder-census.mjs` verifier is now wired into `worker.js`. The worker calls `getProgramAccounts` against the mint's actual token program, with `jsonParsed`, `finalized`, `withContext: true`, `minContextSlot` set to the mint/supply snapshot, and a memcmp filter for the mint at byte offset 0. It requires the census response context slot to equal the mint-account and `getTokenSupply` slots exactly. The verifier validates every returned parsed token account, parser/program identity, mint, owner, state, decimals, duplicate address, and raw integer amount; it aggregates all account balances by token-account owner and requires the exact sum to reconcile to mint supply. Any RPC/provider error, response over the shared 2 MiB bound, parser fallback, slot mismatch, or supply mismatch throws and leaves the candidate deferred. The snapshot is persisted in the scan report only after strict sanitization.
-
-The RPC method has no standard pagination. Therefore a provider that cannot return the entire result within the response limit fails closed. Supply reconciliation detects omitted nonzero balances in the returned set, but does not cryptographically prove provider completeness or beneficial ownership; the owner field is the token-account authority, which may be a program or multisig. Token-2022 features that prevent full parsed account visibility or make spendable balances fail reconciliation remain unsupported and are blocked rather than silently accepted. These limitations are explicit in the code and tests.
+The validated census summary is retained in the scan report through strict sanitization in both the Worker and `PaperTradingState`. This is evidence metadata only. It does not authorize signing, transaction submission, Mainnet activation, or live trading. The PR remains Draft; no Production deployment is part of this work.
