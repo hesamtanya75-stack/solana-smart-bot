@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -235,6 +236,48 @@ function transactionUpdate(slot, index, byteValue) {
     entryUpdateParent: undefined
   }, { streamEpoch: EPOCH });
 }
+
+test("SQLite finalized-slot reader rejects a persisted marker whose payload is not finalized", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-finalized-slot-marker-"));
+  const databasePath = join(directory, "collector.sqlite");
+  let store;
+  let raw;
+  try {
+    store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+    await store.initializeCheckpoint({ lastFinalizedSlot: 119 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+    await collector.ingest(finalizedSlotUpdate(120, 119));
+    await store.close();
+    store = null;
+
+    // Simulate persisted-byte corruption while leaving the convenience
+    // finalized flag and source identity key untouched.
+    raw = new DatabaseSync(databasePath);
+    const identityKey = JSON.stringify(["120", 2, "119", "44"]);
+    const row = raw.prepare(
+      "SELECT canonical_json AS canonicalJson FROM geyser_observations WHERE stream_epoch = ? AND identity_scheme = ? AND identity_key = ?"
+    ).get(EPOCH, "helius.laserstream.v2.slot-status.v1", identityKey);
+    assert.ok(row);
+    const observation = JSON.parse(row.canonicalJson);
+    observation.payload.status = 1;
+    raw.prepare(
+      "UPDATE geyser_observations SET canonical_json = ? WHERE stream_epoch = ? AND identity_scheme = ? AND identity_key = ?"
+    ).run(JSON.stringify(observation), EPOCH, "helius.laserstream.v2.slot-status.v1", identityKey);
+    raw.close();
+    raw = null;
+
+    store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+    await assert.rejects(
+      store.loadFinalizedSlotTransactions(120),
+      /identity does not match its finalized payload/
+    );
+  } finally {
+    if (raw) raw.close();
+    if (store) await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("SQLite finalized-slot reader returns only contiguous transactions with matching persisted identities", async () => {
   const directory = await mkdtemp(join(tmpdir(), "geyser-finalized-slot-"));
