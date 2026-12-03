@@ -20,7 +20,7 @@ function validateConfig(config) {
       typeof config.apiKey !== "string" || config.apiKey.trim().length === 0 ||
       typeof config.endpoint !== "string" || config.endpoint.length > 512 ||
       config.replay !== true || config.intraSlotUpdates !== true) {
-    throw new TypeError("LaserStream credentials and endpoint are required");
+    throw new TypeError("LaserStream API key, endpoint, replay, and intra-slot updates are required");
   }
   let endpoint;
   try {
