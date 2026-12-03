@@ -4,7 +4,9 @@ import { createLaserstreamReadOnlyAdapter } from "../helius-laserstream-readonly
 
 const config = {
   apiKey: "test-key-never-logged",
-  endpoint: "https://laserstream-devnet-example.helius-rpc.com"
+  endpoint: "https://laserstream-devnet-example.helius-rpc.com",
+  replay: true,
+  intraSlotUpdates: true
 };
 const request = {
   accounts: { watched: { account: [], owner: [], filters: [] } },
@@ -36,6 +38,8 @@ test("does not connect or read environment on import; starts only on explicit ca
   assert.equal(status.verified, false);
   assert.equal(harness.config.apiKey, config.apiKey);
   assert.equal(harness.config.endpoint, config.endpoint);
+  assert.equal(harness.config.replay, true);
+  assert.equal(harness.config.intraSlotUpdates, true);
 });
 
 test("requires HTTPS endpoint and rejects embedded credentials/query data", () => {
@@ -209,4 +213,16 @@ test("rejects unsupported oneof variants even when a supported field is also pre
     /unsupported/
   );
   assert.equal(adapter.status.faulted, true);
+});
+
+
+test("requires replay and intra-slot updates for transaction-boundary account history", () => {
+  for (const overrides of [{ replay: false }, { intraSlotUpdates: false }]) {
+    assert.throws(() => createLaserstreamReadOnlyAdapter({
+      subscribe: async () => ({ cancel() {} }),
+      config: { ...config, ...overrides },
+      request,
+      onEvent: async () => {}
+    }), /credentials and endpoint/);
+  }
 });
