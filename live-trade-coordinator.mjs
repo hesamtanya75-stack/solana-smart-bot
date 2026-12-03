@@ -116,7 +116,7 @@ function isValidKillSwitchAudit(value, currentKillSwitch) {
         (Object.hasOwn(event, "reason") &&
           (typeof event.reason !== "string" || event.reason.length < 1 ||
            event.reason.length > 200 || event.reason.trim() !== event.reason ||
-           /[\\u0000-\\u001f\\u007f]/.test(event.reason))) ||
+           /[\u0000-\u001f\u007f]/.test(event.reason))) ||
         typeof event.timestamp !== "string" ||
         !Number.isFinite(Date.parse(event.timestamp)) ||
         !["activated", "deactivated"].includes(event.action) ||
@@ -694,7 +694,7 @@ export class LiveTradeCoordinator {
     if (typeof body?.enabled !== "boolean") throw new Error("enabled must be a boolean");
     if (typeof body.reason !== "string" || body.reason.length < 1 ||
         body.reason.length > 200 || body.reason.trim() !== body.reason ||
-        /[\\u0000-\\u001f\\u007f]/.test(body.reason)) {
+        /[\u0000-\u001f\u007f]/.test(body.reason)) {
       throw new Error("A concise operator reason (1-200 characters) is required");
     }
     return this.ctx.storage.transaction(async txn => {
