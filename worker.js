@@ -503,7 +503,7 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
-  return { ok: reasons.length === 0, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct };
+  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct };
 }
 async function refreshTrades(state, env) {
   const open = state.trades.filter(t => !t.sold);
@@ -565,8 +565,26 @@ async function autoBuy(state, env, diagnostics = null) {
     checked++;
     try {
       const result = await inspectMint(mint, env, diagnostics);
-      // Only mark a mint as scanned after a complete inspection.
-      // Temporary RPC/API failures remain eligible for a later retry.
+      // A resolved inspection can still contain incomplete evidence. Keep it
+      // retryable; only complete inspections may become permanently scanned.
+      if (result.complete !== true) {
+        const attempts = Math.min(100, Math.max(1, Number(deferred?.attempts) || 0) + 1);
+        const retryDelay = Math.min(60 * 60 * 1000, 5 * 60 * 1000 * (2 ** Math.min(attempts - 1, 4)));
+        state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
+        state.deferredMints.push({
+          mint, retryAt: Date.now() + retryDelay,
+          failureClass: "evidence-unavailable", attempts
+        });
+        report.push({
+          mint, status: "deferred",
+          reasons: Array.isArray(result.reasons) && result.reasons.length
+            ? result.reasons
+            : ["Inspection evidence incomplete; retry required"]
+        });
+        continue;
+      }
+      // Complete inspections may be recorded as scanned even when a risk
+      // threshold rejects the mint; incomplete evidence never reaches here.
       state.scannedMints.push(mint);
       if (!result.ok) {
         report.push({ mint, status: "rejected", reasons: result.reasons });
