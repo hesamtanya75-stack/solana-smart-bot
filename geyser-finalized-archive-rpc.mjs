@@ -126,7 +126,7 @@ export function createFinalizedArchiveRpcClient({
       }),
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
     });
-    if (!response || response.ok !== true || !response.body || typeof response.body.getReader !== "function") {
+    if (!response || response.ok !== true) {
       throw new Error("archive RPC HTTP request failed");
     }
     const raw = await readBoundedResponseText(response, maxResponseBytes);
