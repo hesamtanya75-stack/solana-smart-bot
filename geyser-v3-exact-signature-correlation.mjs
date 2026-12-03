@@ -106,8 +106,8 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
       const key = transaction.signature + ":" + transaction.slot;
       if (transactionByKey.has(key)) return reject("duplicate-transaction-signature-and-slot");
       const bankKey = Object.hasOwn(transaction, "bankIdentity")
-        ? transaction.bankIdentity
-        : "bank-identity-unavailable";
+        ? "present:" + transaction.bankIdentity
+        : "absent";
       const blockKey = transaction.slot + ":" + bankKey;
       let indexes = transactionIndexByBlock.get(blockKey);
       if (!indexes) {
