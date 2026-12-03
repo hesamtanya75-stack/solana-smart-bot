@@ -1,4 +1,7 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
+import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "./holder-census.mjs";
+import { parseToken2022MintExtensions } from "./token-2022-extensions.mjs";
+import { parseSplMintBase, assertMintSupplyMatches } from "./spl-mint-account.mjs";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_STATE = {
   balance: 100,
@@ -6,13 +9,13 @@ const DEFAULT_STATE = {
   autoEnabled: false,
   paused: false,
   scannedMints: [],
+  verifiedScannedMints: [],
   deferredMints: [],
   lastRunAt: null,
   lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
   lastScanReport: [],
   updatedAt: null
 };
-const RISKY_EXTENSIONS = new Set([6, 9, 12, 14, 26]);
 const RPCS = [
   "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
@@ -91,6 +94,7 @@ function cleanState(value) {
     autoEnabled: s.autoEnabled === true,
     paused: s.paused === true,
     scannedMints: Array.isArray(s.scannedMints) ? s.scannedMints.filter(mint => typeof mint === "string" && mint.length <= 64).slice(-1000) : [],
+    verifiedScannedMints: Array.isArray(s.verifiedScannedMints) ? s.verifiedScannedMints.filter(mint => typeof mint === "string" && mint.length <= 64).slice(-1000) : [],
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000).flatMap(item =>
       item && typeof item === "object" && !Array.isArray(item) &&
       typeof item.mint === "string" && item.mint.length <= 64 && Number.isFinite(Number(item.retryAt))
@@ -105,9 +109,49 @@ function cleanState(value) {
     lastMessage: typeof s.lastMessage === "string" ? s.lastMessage.slice(0, 2000) : DEFAULT_STATE.lastMessage,
     lastScanReport: Array.isArray(s.lastScanReport) ? s.lastScanReport.slice(-20).flatMap(item =>
       item && typeof item === "object" && !Array.isArray(item)
-        ? [{ mint: typeof item.mint === "string" ? item.mint.slice(0, 64) : "",
-             status: typeof item.status === "string" ? item.status.slice(0, 40) : "",
-             reasons: Array.isArray(item.reasons) ? item.reasons.filter(reason => typeof reason === "string").slice(0, 10).map(reason => reason.slice(0, 300)) : [] }]
+        ? [{
+            mint: typeof item.mint === "string" ? item.mint.slice(0, 64) : "",
+            status: typeof item.status === "string" ? item.status.slice(0, 40) : "",
+            reasons: Array.isArray(item.reasons) ? item.reasons.filter(reason => typeof reason === "string").slice(0, 10).map(reason => reason.slice(0, 300)) : [],
+            holderSnapshot: (() => {
+              const snapshot = item.holderSnapshot;
+              if (!snapshot || typeof snapshot !== "object" || snapshot.commitment !== "finalized" ||
+                  !Number.isSafeInteger(snapshot.slot) || snapshot.slot < 1) return null;
+              if (snapshot.source === "getTokenLargestAccounts" && snapshot.complete === false &&
+                  Number.isInteger(snapshot.sampleTokenAccounts) && snapshot.sampleTokenAccounts >= 0 &&
+                  snapshot.sampleTokenAccounts <= 20 && Number.isInteger(snapshot.sampledUniqueOwners) &&
+                  snapshot.sampledUniqueOwners >= 0 && snapshot.sampledUniqueOwners <= snapshot.sampleTokenAccounts) {
+                return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+                  sampleTokenAccounts: snapshot.sampleTokenAccounts, sampledUniqueOwners: snapshot.sampledUniqueOwners, complete: false };
+              }
+              if (snapshot.source === "getProgramAccounts" && snapshot.complete === true &&
+                  Number.isSafeInteger(snapshot.tokenAccounts) && snapshot.tokenAccounts >= 0 &&
+                  Number.isSafeInteger(snapshot.uniqueOwners) && snapshot.uniqueOwners >= 0 &&
+                  snapshot.uniqueOwners <= snapshot.tokenAccounts &&
+                  typeof snapshot.totalSupplyAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.totalSupplyAmount) &&
+                  BigInt(snapshot.totalSupplyAmount) > 0n && snapshot.totalSupplyAmount === snapshot.accountedAmount &&
+                  typeof snapshot.largestHolderAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.largestHolderAmount) &&
+                  typeof snapshot.topTenHolderAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.topTenHolderAmount) &&
+                  BigInt(snapshot.largestHolderAmount) <= BigInt(snapshot.topTenHolderAmount) &&
+                  BigInt(snapshot.topTenHolderAmount) <= BigInt(snapshot.totalSupplyAmount) &&
+                  Number.isInteger(snapshot.largestHolderBps) && snapshot.largestHolderBps >= 0 && snapshot.largestHolderBps <= 10000 &&
+                  Number.isInteger(snapshot.topTenHolderBps) && snapshot.topTenHolderBps >= snapshot.largestHolderBps &&
+                  snapshot.topTenHolderBps <= 10000 &&
+                  snapshot.largestHolderBps === Number((BigInt(snapshot.largestHolderAmount) * 10000n) / BigInt(snapshot.totalSupplyAmount)) &&
+                  snapshot.topTenHolderBps === Number((BigInt(snapshot.topTenHolderAmount) * 10000n) / BigInt(snapshot.totalSupplyAmount)) &&
+                  snapshot.largestOver30Percent === (BigInt(snapshot.largestHolderAmount) * 100n > BigInt(snapshot.totalSupplyAmount) * 30n) &&
+                  snapshot.topTenOver50Percent === (BigInt(snapshot.topTenHolderAmount) * 100n > BigInt(snapshot.totalSupplyAmount) * 50n)) {
+                  return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+                    tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
+                    totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount,
+                    largestHolderAmount: snapshot.largestHolderAmount, topTenHolderAmount: snapshot.topTenHolderAmount,
+                    largestHolderBps: snapshot.largestHolderBps, topTenHolderBps: snapshot.topTenHolderBps,
+                    largestOver30Percent: snapshot.largestOver30Percent, topTenOver50Percent: snapshot.topTenOver50Percent,
+                    complete: true };
+              }
+              return null;
+            })()
+          }]
         : []) : [],
     updatedAt: typeof s.updatedAt === "string" ? s.updatedAt.slice(0, 64) : null
   };
@@ -414,35 +458,34 @@ function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
   let mintAuthority = null, freezeAuthority = null, extensions = [];
-  const parsed = value.data?.parsed?.info;
-  if (parsed) {
-    mintAuthority = !!parsed.mintAuthority;
-    freezeAuthority = !!parsed.freezeAuthority;
-  }
+  let mintSupplyAmount, mintDecimals;
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
-      }
+    let decoded;
+    try {
+      const binary = atob(raw[0]);
+      decoded = Uint8Array.from(binary, character => character.charCodeAt(0));
+    } catch {
+      throw new Error("Mint account base64 data is malformed");
     }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
-      }
+    const base = parseSplMintBase(decoded);
+    mintAuthority = base.mintAuthority;
+    freezeAuthority = base.freezeAuthority;
+    mintSupplyAmount = base.supplyAmount;
+    mintDecimals = base.decimals;
+    if (value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
+      extensions = parseToken2022MintExtensions(decoded);
+    } else if (value.owner === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") {
+      if (decoded.length !== 82) throw new Error("Classic SPL mint account has unexpected extension data");
+    } else {
+      throw new Error("Mint owner is not an approved SPL Token program");
     }
+  } else {
+    // This RPC path requests base64. Parsed or absent data cannot prove the
+    // mint authorities or Token-2022 extension set, so it is not acceptable.
+    throw new Error("Mint account binary evidence unavailable");
   }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
+  return { mintAuthority, freezeAuthority, extensions, owner: value.owner, supplyAmount: mintSupplyAmount, decimals: mintDecimals };
 }
 async function inspectMint(mint, env, diagnostics = null) {
   // Check for a real Solana market first. New-token profile entries can exist
@@ -458,39 +501,44 @@ async function inspectMint(mint, env, diagnostics = null) {
   const [rug, rpcResults] = await Promise.all([
     getJson("https://api.rugcheck.xyz/v1/tokens/" + encodeURIComponent(mint) + "/report"),
     rpcBatch([
-      { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "confirmed" }] },
-      { method: "getTokenLargestAccounts", params: [mint, { commitment: "confirmed" }] },
-      { method: "getTokenSupply", params: [mint, { commitment: "confirmed" }] }
+      { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "finalized" }] },
+      { method: "getTokenSupply", params: [mint, { commitment: "finalized" }] }
     ], env, diagnostics)
   ]);
-  const [account, largest, supply] = rpcResults;
+  const [account, supply] = rpcResults;
   const details = mintDetails(account);
-  const supplyAmount = Number(supply?.value?.amount || 0);
-  const largestAccounts = (largest?.value || []).slice(0, 20);
-  if (!largestAccounts.length || !supplyAmount) throw new Error("Holder data unavailable");
-  // getTokenLargestAccounts returns token accounts, not wallet owners.
-  // Resolve their parsed owner fields and aggregate balances by unique wallet.
-  const accountDetails = await rpc(
-    "getMultipleAccounts",
-    [largestAccounts.map(account => account.address), { encoding: "jsonParsed", commitment: "confirmed" }],
+  try { assertMintSupplyMatches(details, supply?.value); }
+  catch { throw new Error("Holder data unavailable: mint account and token supply disagree"); }
+  if (typeof supply?.value?.amount !== "string") {
+    throw new Error("Holder data unavailable");
+  }
+  // The complete enumeration is one finalized RPC response, pinned no earlier
+  // than the mint/supply snapshot. It is rejected if the provider cannot return
+  // the full response within the shared bounded JSON response limit.
+  const snapshotSlots = [account?.context?.slot, supply?.context?.slot];
+  if (!snapshotSlots.every(slot => Number.isSafeInteger(slot) && slot > 0) ||
+      snapshotSlots.some(slot => slot !== snapshotSlots[0])) {
+    throw new Error("Holder data unavailable: finalized snapshot context mismatch");
+  }
+  const snapshotSlot = snapshotSlots[0];
+  const censusResponse = await rpc(
+    "getProgramAccounts",
+    buildHolderCensusRpcParams(mint, details.owner, snapshotSlot),
     env,
     diagnostics
   );
-  const ownerBalances = new Map();
-  for (let i = 0; i < largestAccounts.length; i++) {
-    const account = accountDetails?.value?.[i];
-    const info = account?.data?.parsed?.info;
-    const owner = info?.owner;
-    const amount = Number(info?.tokenAmount?.amount ?? largestAccounts[i]?.amount ?? 0);
-    if (!owner || !Number.isFinite(amount)) continue;
-    ownerBalances.set(owner, (ownerBalances.get(owner) || 0) + amount);
+  if (censusResponse?.context?.slot !== snapshotSlot) {
+    throw new Error("Holder data unavailable: finalized census snapshot context mismatch");
   }
-  if (!ownerBalances.size) throw new Error("Token account owners unavailable");
-  const ownerPercentages = [...ownerBalances.values()]
-    .map(amount => amount / supplyAmount * 100)
-    .sort((a, b) => b - a);
-  const largestPct = ownerPercentages[0] || 0;
-  const topTenPct = ownerPercentages.slice(0, 10).reduce((a, b) => a + b, 0);
+  const holderConcentration = assessCompleteHolderCensus({
+    mint,
+    tokenProgramId: details.owner,
+    response: censusResponse,
+    supplyAmount: supply.value.amount,
+    supplyDecimals: supply.value.decimals
+  });
+  const largestPct = holderConcentration.largestHolderBps / 100;
+  const topTenPct = holderConcentration.topTenHolderBps / 100;
   const liquidity = Number(market.liquidity?.usd || 0);
   const volume = Number(market.volume?.h24 || 0);
   const sells = Number(market.txns?.h24?.sells || 0);
@@ -499,13 +547,14 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (volume < 1000) reasons.push("24h volume below $1,000");
   if (sells <= 0) reasons.push("No 24h sells");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
-  if (largestPct > 30) reasons.push("Largest holder above 30%");
-  if (topTenPct > 50) reasons.push("Top 10 holders above 50%");
+  if (holderConcentration.largestOver30Percent) reasons.push("Largest owner-controlled balance exceeds 30% of supply");
+  if (holderConcentration.topTenOver50Percent) reasons.push("Top 10 owner-controlled balances exceed 50% of supply");
+  if (!holderConcentration.complete) reasons.push("Holder concentration census incomplete");
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
-  if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
+  if (details.extensions.length > 0) reasons.push("Token-2022 mint extensions are not approved by the trading safety policy");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
-  return { ok: reasons.length === 0, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct };
+  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct, holderSnapshot: { source: "getProgramAccounts", commitment: "finalized", slot: snapshotSlot, tokenAccounts: holderConcentration.tokenAccounts, uniqueOwners: holderConcentration.uniqueOwners, totalSupplyAmount: holderConcentration.totalSupplyAmount, accountedAmount: holderConcentration.accountedAmount, largestHolderAmount: holderConcentration.largestHolderAmount, topTenHolderAmount: holderConcentration.topTenHolderAmount, largestHolderBps: holderConcentration.largestHolderBps, topTenHolderBps: holderConcentration.topTenHolderBps, largestOver30Percent: holderConcentration.largestOver30Percent, topTenOver50Percent: holderConcentration.topTenOver50Percent, complete: holderConcentration.complete } };
 }
 async function refreshTrades(state, env) {
   const open = state.trades.filter(t => !t.sold);
@@ -555,7 +604,10 @@ async function autoBuy(state, env, diagnostics = null) {
   }) : [];
   let checked = 0, bought = 0, skippedExisting = 0;
   const report = [];
-  const scanned = new Set(state.scannedMints);
+  // scannedMints is retained for dashboard compatibility, but legacy entries
+  // may predate complete holder evidence. Only the additive verified list may
+  // suppress a fresh inspection; old state is rechecked without a migration.
+  const scanned = new Set(state.verifiedScannedMints || []);
   const traded = new Set(state.trades.map(t => t.mint));
   for (const token of tokens) {
     if (checked >= 10 || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) break;
@@ -567,11 +619,32 @@ async function autoBuy(state, env, diagnostics = null) {
     checked++;
     try {
       const result = await inspectMint(mint, env, diagnostics);
-      // Only mark a mint as scanned after a complete inspection.
-      // Temporary RPC/API failures remain eligible for a later retry.
-      state.scannedMints.push(mint);
+      // A resolved inspection can still contain incomplete evidence. Keep it
+      // retryable; only complete inspections may become permanently scanned.
+      if (result.complete !== true) {
+        const attempts = Math.min(100, Math.max(1, Number(deferred?.attempts) || 0) + 1);
+        const retryDelay = Math.min(60 * 60 * 1000, 5 * 60 * 1000 * (2 ** Math.min(attempts - 1, 4)));
+        state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
+        state.deferredMints.push({
+          mint, retryAt: Date.now() + retryDelay,
+          failureClass: "evidence-unavailable", attempts
+        });
+        report.push({
+          mint, status: "deferred",
+          reasons: Array.isArray(result.reasons) && result.reasons.length
+            ? result.reasons
+            : ["Inspection evidence incomplete; retry required"],
+          holderSnapshot: result.holderSnapshot || null
+        });
+        continue;
+      }
+      // Complete inspections may be recorded as scanned even when a risk
+      // threshold rejects the mint; incomplete evidence never reaches here.
+      if (!state.scannedMints.includes(mint)) state.scannedMints.push(mint);
+      if (!Array.isArray(state.verifiedScannedMints)) state.verifiedScannedMints = [];
+      if (!state.verifiedScannedMints.includes(mint)) state.verifiedScannedMints.push(mint);
       if (!result.ok) {
-        report.push({ mint, status: "rejected", reasons: result.reasons });
+        report.push({ mint, status: "rejected", reasons: result.reasons, holderSnapshot: result.holderSnapshot || null });
         continue;
       }
       state.balance = Number((state.balance - 5).toFixed(2));
@@ -581,7 +654,7 @@ async function autoBuy(state, env, diagnostics = null) {
         mode: "paper", riskChecks: "passed"
       });
       bought++;
-      report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"] });
+      report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"], holderSnapshot: result.holderSnapshot || null });
     } catch (error) {
       const message = String(error?.message || "داتای پشکنین بەردەست نییە");
       const failureClass = classifyInspectionFailure(error);
@@ -606,6 +679,7 @@ async function autoBuy(state, env, diagnostics = null) {
     }
   }
   state.scannedMints = state.scannedMints.slice(-1000);
+  state.verifiedScannedMints = (state.verifiedScannedMints || []).slice(-1000);
   state.deferredMints = state.deferredMints.slice(-1000);
   state.lastScanReport = report.slice(-20);
   const blocked = report.filter(x => x.status === "rejected" || x.status === "blocked-error").length;
@@ -844,7 +918,7 @@ export default {
       if (url.pathname === "/api/project-status" && request.method === "GET") {
         try {
           const headers = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-          const prResponse = await fetch("https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/pulls/109", {
+          const prResponse = await fetch("https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/pulls/121", {
             headers, signal: AbortSignal.timeout(8000)
           });
           if (!prResponse.ok) throw new Error("GitHub PR status unavailable (" + prResponse.status + ")");
@@ -901,7 +975,7 @@ export default {
             { key: "dexIdentity", label: "ناسنامەی DEX Program", status: "unapproved",
               detail: "ناسنامەی باینەری DEX بە hash ـی سەربەخۆی پەسەندکراو نەبەستراوە؛ registry ـی پەسەندکراو نییە." },
             { key: "holderSnapshot", label: "Holder Snapshot", status: "unverified",
-              detail: "Legacy SPL census ـەکە slot ـی finalized ـی census و mint و supply بە یەکسانی داوا دەکات و supply reconcile دەکات؛ بەڵام متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە و Token-2022 پشتیوانی ناکرێت." },
+              detail: "Full SPL / Token-2022 account enumeration لە finalized slot و supply reconciliation بەکاردێت؛ بەڵام census پشت بە RPC provider دەبەستێت و censorship-free proof نییە. Token-2022 mint extensions تا پشکنینی policy داخراون." },
             { key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete",
               detail: "All-in cost ـەکان هێشتا بە تەواوی پشتڕاست نەکراونەتەوە؛ settlement gate داخراوە." },
             { key: "signingSubmission", label: "Signing / Submission / Mainnet", status: "disabled",
@@ -910,11 +984,11 @@ export default {
           return json({
             repository: "hesamtanya75-stack/solana-smart-bot",
             pullRequest: {
-              number: 109,
+              number: 121,
               state: pr.state === "open" ? "open" : String(pr.state || "unknown"),
               draft: pr.draft === true,
               merged: pr.merged === true,
-              url: "https://github.com/hesamtanya75-stack/solana-smart-bot/pull/109"
+              url: "https://github.com/hesamtanya75-stack/solana-smart-bot/pull/121"
             },
             head: { branch: String(pr.head.ref || "").slice(0, 120), sha: headSha },
             workflows,
@@ -1084,7 +1158,7 @@ export default {
             return json({ error: "Invalid paper-buy request" }, 400);
           }
           const inspected = await inspectMint(mint, env);
-          if (!inspected.ok) return json({ error: "Server safety checks blocked this paper buy", reasons: inspected.reasons }, 409);
+          if (inspected.complete !== true || !inspected.ok) return json({ error: "Server safety checks blocked this paper buy", reasons: inspected.reasons || ["Complete holder evidence is required"] }, 409);
           const result = await paperStateCall(env, {
             operation: "paper-buy", mint, price: inspected.price, requestId: body.requestId
           });

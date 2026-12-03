@@ -6,12 +6,20 @@ import { webcrypto } from "node:crypto";
 import { AuthGuard } from "../auth-guard.mjs";
 import { PaperTradingState } from "../paper-trading-state.mjs";
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "../rpc-response.mjs";
+import { assessBoundedHolderConcentration } from "../holder-concentration.mjs";
+import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "../holder-census.mjs";
+import { parseToken2022MintExtensions } from "../token-2022-extensions.mjs";
+import { parseSplMintBase, assertMintSupplyMatches } from "../spl-mint-account.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const executableWorkerSource = workerSource
   .replace(/^export default \{/m, "const worker = {")
   .replace(/^export \{[^}]+\} from ["'][^"']+["'];?\s*$/gm, "")
-  .replace(/^import \{ parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse \} from ["'][^"']+["'];?\s*$/m, "");
+  .replace(/^import \{ parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse \} from ["'][^"']+["'];?\s*$/m, "")
+  .replace(/^import \{ assessBoundedHolderConcentration \} from ["'][^"']+["'];?\s*$/m, "")
+  .replace(/^import \{ assessCompleteHolderCensus, buildHolderCensusRpcParams \} from ["'][^"']+["'];?\s*$/m, "")
+  .replace(/^import \{ parseToken2022MintExtensions \} from ["\'][^"\']+["\'];?\s*$/m, "")
+  .replace(/^import \{ parseSplMintBase, assertMintSupplyMatches \} from ["\'][^"\']+["\'];?\s*$/m, "");
 const workerContext = vm.createContext({
   crypto: webcrypto,
   Request,
@@ -29,7 +37,13 @@ const workerContext = vm.createContext({
   structuredClone,
   parseRpcResponse,
   parseRpcBatchResponse,
-  readBoundedJsonResponse
+  readBoundedJsonResponse,
+  assessBoundedHolderConcentration,
+  assessCompleteHolderCensus,
+  buildHolderCensusRpcParams,
+  parseToken2022MintExtensions,
+  parseSplMintBase,
+  assertMintSupplyMatches
 });
 vm.runInContext(executableWorkerSource + "\nglobalThis.__worker = worker;", workerContext);
 const worker = workerContext.__worker;
@@ -675,7 +689,7 @@ test("scheduled scan defers transient inspection failures so later tokens are no
   workerContext.inspectMint = async mint => {
     inspected.push(mint);
     if (mints.indexOf(mint) < 10) throw new Error("RPC HTTP 429");
-    return { ok: true, price: 1, reasons: [] };
+    return { ok: true, complete: true, price: 1, reasons: [] };
   };
 
   async function runScheduledCycle() {
@@ -767,6 +781,158 @@ test("scheduled scan defers transient inspection failures so later tokens are no
       workerContext.getDexJson = scanGetDexJson;
       workerContext.inspectMint = scanInspectMint;
     }
+
+    // A resolved negative result with incomplete evidence must be deferred,
+    // not permanently scanned; a later complete result must be re-inspected.
+    const incompleteEnvironment = makeEnvironment();
+    const incompleteEnabled = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
+    }));
+    assert.equal(incompleteEnabled.status, 200);
+    // Legacy state may already contain a scanned marker from the old bounded
+    // holder-sample implementation. Preserve it, but trust only the new
+    // additive verifiedScannedMints list; no persisted state is migrated.
+    const legacyStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    const legacyState = (await legacyStateResponse.json()).state;
+    const seededLegacyState = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "compare-and-set",
+        expectedRevision: 1,
+        state: {
+          ...legacyState,
+          scannedMints: [mints[0]],
+          lastScanReport: [{
+            mint: mints[0], status: "deferred", reasons: ["legacy incomplete holder sample"],
+            holderSnapshot: {
+              source: "getTokenLargestAccounts", commitment: "finalized", slot: 987654320,
+              sampleTokenAccounts: 20, sampledUniqueOwners: 17, complete: false
+            }
+          }]
+        }
+      })
+    }));
+    assert.equal(seededLegacyState.status, 200);
+    workerContext.getDexJson = async url => {
+      assert.ok(url.endsWith("/token-profiles/latest/v1"));
+      return [{ chainId: "solana", tokenAddress: mints[0] }];
+    };
+    let evidenceCalls = 0;
+    workerContext.inspectMint = async () => {
+      evidenceCalls++;
+      if (evidenceCalls === 1) {
+        return {
+        ok: false,
+        complete: false,
+        reasons: ["Holder census incomplete"],
+        holderSnapshot: {
+          source: "getTokenLargestAccounts",
+          commitment: "finalized",
+          slot: 987654321,
+          sampleTokenAccounts: 20,
+          sampledUniqueOwners: 17,
+          complete: false
+        }
+      };
+      }
+      return {
+        ok: false,
+        complete: true,
+        price: 1,
+        reasons: ["Risk threshold rejected"],
+        holderSnapshot: {
+          source: "getProgramAccounts",
+          commitment: "finalized",
+          slot: 987654321,
+          tokenAccounts: 100,
+          uniqueOwners: 100,
+          totalSupplyAmount: "10000",
+          accountedAmount: "10000",
+          largestHolderAmount: "100",
+          topTenHolderAmount: "1000",
+          largestHolderBps: 100,
+          topTenHolderBps: 1000,
+          largestOver30Percent: false,
+          topTenOver50Percent: false,
+          complete: true
+        }
+      };
+    };
+    async function runIncompleteCycle() {
+      let pending;
+      worker.scheduled({}, incompleteEnvironment.env, { waitUntil: promise => { pending = promise; } });
+      assert.ok(pending);
+      await pending;
+    }
+    await runIncompleteCycle();
+    let incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    let incompleteState = (await incompleteStateResponse.json()).state;
+    assert.equal(evidenceCalls, 1);
+    assert.equal(incompleteState.trades.length, 0);
+    assert.equal(incompleteState.scannedMints.includes(mints[0]), true,
+      "legacy scanned marker is preserved but incomplete evidence must not make it trusted");
+    assert.equal(incompleteState.verifiedScannedMints.includes(mints[0]), false);
+    assert.equal(incompleteState.deferredMints.length, 1);
+    assert.equal(incompleteState.deferredMints[0].failureClass, "evidence-unavailable");
+    assert.deepEqual(incompleteState.lastScanReport[0].holderSnapshot, {
+      source: "getTokenLargestAccounts",
+      commitment: "finalized",
+      slot: 987654321,
+      sampleTokenAccounts: 20,
+      sampledUniqueOwners: 17,
+      complete: false
+    });
+
+    const originalWorkerDate = workerContext.Date;
+    let simulatedWorkerNow = Date.now();
+    workerContext.Date = class extends Date {
+      static now() { return simulatedWorkerNow; }
+    };
+    try {
+      const retryAt = incompleteState.deferredMints[0].retryAt;
+      simulatedWorkerNow = retryAt + 1;
+      await runIncompleteCycle();
+    } finally {
+      if (originalWorkerDate === undefined) delete workerContext.Date;
+      else workerContext.Date = originalWorkerDate;
+    }
+    incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    incompleteState = (await incompleteStateResponse.json()).state;
+    assert.equal(evidenceCalls, 2);
+    assert.equal(incompleteState.trades.length, 0,
+      "a complete but risk-rejected token must not create a paper trade");
+    assert.equal(incompleteState.balance, 100);
+    assert.equal(incompleteState.scannedMints.includes(mints[0]), true);
+    assert.equal(incompleteState.verifiedScannedMints.includes(mints[0]), true,
+      "only complete finalized census evidence may create a trusted scan marker");
+    assert.equal(incompleteState.deferredMints.length, 0);
+
+    // Once complete evidence is persisted, later cycles can safely skip the
+    // rejected mint even after lastScanReport is replaced by an empty report.
+    await runIncompleteCycle();
+    assert.equal(evidenceCalls, 2);
+    incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    incompleteState = (await incompleteStateResponse.json()).state;
+    assert.equal(incompleteState.verifiedScannedMints.includes(mints[0]), true);
   } finally {
     workerContext.getDexJson = originalGetDexJson;
     workerContext.inspectMint = originalInspectMint;
@@ -880,4 +1046,63 @@ test("Worker does not issue password-only sessions when persisted MFA flags are 
   const response = await post("/api/login", { password: LOGIN_PASSWORD }, env);
   assert.equal(response.status, 503);
   assert.equal([...env.BOT_STATE.values.keys()].some(key => key.startsWith("session:")), false);
+});
+
+
+test("persists a reconciled full holder census snapshot through PaperTradingState sanitization", async () => {
+  const storage = new TransactionalStorage();
+  storage.values.set("paper_state_v1", {
+    state: {
+      balance: 100, trades: [], autoEnabled: false, paused: false,
+      scannedMints: [], deferredMints: [], lastRunAt: null,
+      lastMessage: "test", lastScanReport: [], updatedAt: null
+    },
+    revision: 0,
+    migrationOpen: false,
+    migrationMarkerPending: false,
+    recentOperations: []
+  });
+  const durableObject = new PaperTradingState(
+    { storage },
+    { BOT_STATE: { async get() { return "complete"; }, async put() {} } }
+  );
+  const holderSnapshot = {
+    source: "getProgramAccounts",
+    commitment: "finalized",
+    slot: 123456,
+    tokenAccounts: 42,
+    uniqueOwners: 37,
+    totalSupplyAmount: "1000000",
+    accountedAmount: "1000000",
+    largestHolderAmount: "300001",
+    topTenHolderAmount: "1000000",
+    largestHolderBps: 3000,
+    topTenHolderBps: 10000,
+    largestOver30Percent: true,
+    topTenOver50Percent: true,
+    complete: true
+  };
+  const invalidHolderSnapshot = { ...holderSnapshot, largestOver30Percent: false };
+  const update = await durableObject.fetch(new Request("https://paper-state.internal/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      operation: "compare-and-set",
+      expectedRevision: 0,
+      state: {
+        balance: 100, trades: [], autoEnabled: false, paused: false,
+        scannedMints: [], deferredMints: [], lastRunAt: null, lastMessage: "test",
+        lastScanReport: [
+          { mint: "mint-1", status: "verified", reasons: [], holderSnapshot },
+          { mint: "mint-2", status: "verified", reasons: [], holderSnapshot: invalidHolderSnapshot }
+        ],
+        updatedAt: null
+      }
+    })
+  }));
+  assert.equal(update.status, 200);
+  const saved = await update.json();
+  assert.deepEqual(saved.state.lastScanReport[0].holderSnapshot, holderSnapshot);
+  assert.equal(saved.state.lastScanReport[1].holderSnapshot, null,
+    "out-of-range holder concentration metrics must be discarded");
 });

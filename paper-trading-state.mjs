@@ -4,6 +4,7 @@ const DEFAULT_STATE = {
   autoEnabled: false,
   paused: false,
   scannedMints: [],
+  verifiedScannedMints: [],
   deferredMints: [],
   lastRunAt: null,
   lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
@@ -34,6 +35,7 @@ function cleanState(value) {
     autoEnabled: s.autoEnabled === true,
     paused: s.paused === true,
     scannedMints: Array.isArray(s.scannedMints) ? s.scannedMints.filter(x => typeof x === "string" && x.length <= 64).slice(-1000) : [],
+    verifiedScannedMints: Array.isArray(s.verifiedScannedMints) ? s.verifiedScannedMints.filter(x => typeof x === "string" && x.length <= 64).slice(-1000) : [],
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000).flatMap(x =>
       x && typeof x === "object" && !Array.isArray(x) && typeof x.mint === "string" &&
       x.mint.length <= 64 && Number.isFinite(Number(x.retryAt))
@@ -50,7 +52,45 @@ function cleanState(value) {
       x && typeof x === "object" && !Array.isArray(x) ? [{
         mint: typeof x.mint === "string" ? x.mint.slice(0, 64) : "",
         status: typeof x.status === "string" ? x.status.slice(0, 40) : "",
-        reasons: Array.isArray(x.reasons) ? x.reasons.filter(v => typeof v === "string").slice(0, 10).map(v => v.slice(0, 300)) : []
+        reasons: Array.isArray(x.reasons) ? x.reasons.filter(v => typeof v === "string").slice(0, 10).map(v => v.slice(0, 300)) : [],
+        holderSnapshot: (() => {
+          const snapshot = x.holderSnapshot;
+          if (!snapshot || typeof snapshot !== "object" || snapshot.commitment !== "finalized" ||
+              !Number.isSafeInteger(snapshot.slot) || snapshot.slot < 1) return null;
+          if (snapshot.source === "getTokenLargestAccounts" && snapshot.complete === false &&
+              Number.isInteger(snapshot.sampleTokenAccounts) && snapshot.sampleTokenAccounts >= 0 &&
+              snapshot.sampleTokenAccounts <= 20 && Number.isInteger(snapshot.sampledUniqueOwners) &&
+              snapshot.sampledUniqueOwners >= 0 && snapshot.sampledUniqueOwners <= snapshot.sampleTokenAccounts) {
+            return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+              sampleTokenAccounts: snapshot.sampleTokenAccounts, sampledUniqueOwners: snapshot.sampledUniqueOwners, complete: false };
+          }
+          if (snapshot.source === "getProgramAccounts" && snapshot.complete === true &&
+              Number.isSafeInteger(snapshot.tokenAccounts) && snapshot.tokenAccounts >= 0 &&
+              Number.isSafeInteger(snapshot.uniqueOwners) && snapshot.uniqueOwners >= 0 &&
+              snapshot.uniqueOwners <= snapshot.tokenAccounts &&
+              typeof snapshot.totalSupplyAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.totalSupplyAmount) &&
+              BigInt(snapshot.totalSupplyAmount) > 0n && snapshot.totalSupplyAmount === snapshot.accountedAmount &&
+              typeof snapshot.largestHolderAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.largestHolderAmount) &&
+              typeof snapshot.topTenHolderAmount === "string" && /^(0|[1-9][0-9]*)$/.test(snapshot.topTenHolderAmount) &&
+              BigInt(snapshot.largestHolderAmount) <= BigInt(snapshot.topTenHolderAmount) &&
+              BigInt(snapshot.topTenHolderAmount) <= BigInt(snapshot.totalSupplyAmount) &&
+              Number.isInteger(snapshot.largestHolderBps) && snapshot.largestHolderBps >= 0 && snapshot.largestHolderBps <= 10000 &&
+              Number.isInteger(snapshot.topTenHolderBps) && snapshot.topTenHolderBps >= snapshot.largestHolderBps &&
+              snapshot.topTenHolderBps <= 10000 &&
+              snapshot.largestHolderBps === Number((BigInt(snapshot.largestHolderAmount) * 10000n) / BigInt(snapshot.totalSupplyAmount)) &&
+              snapshot.topTenHolderBps === Number((BigInt(snapshot.topTenHolderAmount) * 10000n) / BigInt(snapshot.totalSupplyAmount)) &&
+              snapshot.largestOver30Percent === (BigInt(snapshot.largestHolderAmount) * 100n > BigInt(snapshot.totalSupplyAmount) * 30n) &&
+              snapshot.topTenOver50Percent === (BigInt(snapshot.topTenHolderAmount) * 100n > BigInt(snapshot.totalSupplyAmount) * 50n)) {
+              return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
+                tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
+                totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount,
+                largestHolderAmount: snapshot.largestHolderAmount, topTenHolderAmount: snapshot.topTenHolderAmount,
+                largestHolderBps: snapshot.largestHolderBps, topTenHolderBps: snapshot.topTenHolderBps,
+                largestOver30Percent: snapshot.largestOver30Percent, topTenOver50Percent: snapshot.topTenOver50Percent,
+                complete: true };
+          }
+          return null;
+        })()
       }] : []) : [],
     updatedAt: typeof s.updatedAt === "string" ? s.updatedAt.slice(0, 64) : null
   };

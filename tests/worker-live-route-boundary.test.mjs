@@ -5,6 +5,10 @@ import { readFile } from "node:fs/promises";
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const isolatedImports = new Map([
   ["./rpc-response.mjs", new URL("../rpc-response.mjs", import.meta.url).href],
+  ["./holder-concentration.mjs", new URL("../holder-concentration.mjs", import.meta.url).href],
+  ["./holder-census.mjs", new URL("../holder-census.mjs", import.meta.url).href],
+  ["./token-2022-extensions.mjs", new URL("../token-2022-extensions.mjs", import.meta.url).href],
+  ["./spl-mint-account.mjs", new URL("../spl-mint-account.mjs", import.meta.url).href],
   ["./live-trade-coordinator.mjs", new URL("../live-trade-coordinator.mjs", import.meta.url).href],
   ["./auth-guard.mjs", new URL("../auth-guard.mjs", import.meta.url).href],
   ["./paper-trading-state.mjs", new URL("../paper-trading-state.mjs", import.meta.url).href]
@@ -167,10 +171,17 @@ test("cross-origin live mutations are rejected before session or coordinator acc
 });
 
 
-test("project status describes the finalized holder census without stale slot claims", () => {
-  assert.ok(workerSource.includes("census و mint و supply بە یەکسانی داوا دەکات"));
-  assert.ok(workerSource.includes("متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە"));
-  assert.ok(workerSource.includes("Token-2022 پشتیوانی ناکرێت"));
+test("manual paper-buy route requires complete holder evidence as well as passing risk checks", () => {
+  assert.match(workerSource, /if \(inspected\.complete !== true \|\| !inspected\.ok\) return json\(\{ error: "Server safety checks blocked this paper buy"/);
+});
+
+test("project status describes provider-bound finalized holder census evidence and extension policy", () => {
+  assert.ok(workerSource.includes("/pulls/121"), "dashboard must read the active holder-census PR");
+  assert.match(workerSource, /number: 121,/);
+  assert.ok(workerSource.includes("/pull/121"));
+  assert.ok(workerSource.includes("Full SPL / Token-2022 account enumeration لە finalized slot و supply reconciliation بەکاردێت"));
+  assert.ok(workerSource.includes("censorship-free proof نییە"));
+  assert.ok(workerSource.includes("Token-2022 mint extensions تا پشکنینی policy داخراون"));
   assert.equal(workerSource.includes("Census ـی تەواو بە تەنها snapshot ـی یەک slot پشتڕاست ناکاتەوە"), false);
   // Dashboard readiness must reflect the real production boundary, not test fixtures.
   assert.match(workerSource, /key: "liveExecution", label: "ڕێگای Live Execution", status: "not-integrated"/);
