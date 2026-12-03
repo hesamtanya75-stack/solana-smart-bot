@@ -99,6 +99,21 @@ test("rejects reused indexes when either transaction lacks an explicit bank iden
   }
 });
 
+test("rejects reused indexes when neither transaction has a bank identity", () => {
+  const result = correlateGeyserV3AccountUpdates(
+    [
+      accountUpdate(),
+      accountUpdate({ accountPubkey: "1".repeat(31) + "2", transactionSignature: otherSignature, writeVersion: 3 })
+    ],
+    [
+      transactionUpdate(),
+      transactionUpdate({ signature: otherSignature, transactionIndex: 4 })
+    ]
+  );
+  assert.equal(result.correlated, false);
+  assert.equal(result.reason, "duplicate-transaction-index-within-slot");
+});
+
 test("allows the same transaction index in distinct explicitly identified bank forks", () => {
   const result = correlateGeyserV3AccountUpdates(
     [
