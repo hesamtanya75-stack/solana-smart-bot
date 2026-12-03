@@ -17,6 +17,20 @@ function amount(value, label) {
  * response-size, and exact finalized-slot orchestration is independently
  * validated. A provider error or response-size limit must remain fail-closed.
  */
+export function buildHolderCensusRpcParams(mint, tokenProgramId, minContextSlot) {
+  if (typeof mint !== "string" || !mint.trim() || !TOKEN_PROGRAMS.has(tokenProgramId) ||
+      !Number.isSafeInteger(minContextSlot) || minContextSlot <= 0) {
+    throw new Error("Invalid holder census RPC request identity or minimum slot");
+  }
+  return [tokenProgramId, {
+    commitment: "finalized",
+    encoding: "jsonParsed",
+    withContext: true,
+    minContextSlot,
+    filters: [{ memcmp: { offset: 0, bytes: mint } }]
+  }];
+}
+
 export function assessCompleteHolderCensus({
   mint,
   tokenProgramId,
@@ -47,9 +61,13 @@ export function assessCompleteHolderCensus({
   for (const record of response.value) {
     const address = record?.pubkey;
     const account = record?.account;
-    const info = account?.data?.parsed?.info;
+    const parsedData = account?.data;
+    const expectedParser = tokenProgramId === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" ? "spl-token" : "spl-token-2022";
+    const info = parsedData?.parsed?.info;
     if (typeof address !== "string" || !address.trim() || seen.has(address) ||
         account?.owner !== tokenProgramId ||
+        parsedData?.program !== expectedParser ||
+        parsedData?.parsed?.type !== "account" ||
         !info || info.mint !== mint ||
         typeof info.owner !== "string" || !info.owner.trim() ||
         !["initialized", "frozen"].includes(info.state) ||
