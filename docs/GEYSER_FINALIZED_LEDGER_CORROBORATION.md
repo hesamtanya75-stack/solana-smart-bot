@@ -299,3 +299,30 @@ Additional sources:
 - https://orbitflare.com/help/getting-started/free-solana-rpc-plan
 
 No endpoint request, account signup, credential use, hostname allowlisting, or provider connection was performed. No trust or completeness flag changes.
+
+
+### OrbitFlare Devnet/archive evidence re-check — 2026-12-04
+
+A fresh review of OrbitFlare's current first-party Help Center pages narrows the remaining question but does not close the archive approval gate.
+
+**Newly confirmed from first-party documentation:**
+- The “OrbitFlare Free Plan” guide, updated 2026-12-03, lists both “Archive data since genesis” and a “Devnet endpoint” as included plan features. It also says Devnet gRPC is available on the Free plan.
+- The “OrbitFlare Endpoints and Region Codes” guide, updated 2026-12-03, identifies the exact HTTPS Devnet RPC hostname as `devnet.rpc.orbitflare.com` and the Devnet Yellowstone gRPC endpoint separately.
+- The “Solana Historical Data: What the OrbitFlare Archive Returns” guide, updated 2026-12-02, says historical Solana data extends to genesis on every plan, read from full archive nodes, and explicitly lists `getBlock`, `getBlocks`, `getBlocksWithLimit`, `getBlockTime`, and `getFirstAvailableBlock` as archive methods. It also says historical account state is not returned by current-account RPC methods and must be reconstructed from transactions.
+
+**Remaining ambiguity — do not approve yet:** these pages establish that OrbitFlare advertises (a) genesis archive data on every plan and (b) a Devnet HTTPS RPC endpoint on every plan. They still do not explicitly say that `devnet.rpc.orbitflare.com` is backed by the advertised genesis archive, nor do they specify Devnet historical finalized `getBlock` coverage, Devnet retention floor, skipped-slot behavior, or the exact archive ingestion/replication lineage. The endpoint list and archive feature list appear on separate documentation pages; their coexistence is not sufficient proof that the Devnet endpoint serves the archive tier.
+
+**Disposition: OrbitFlare remains a stronger candidate, not an approved independent Devnet archive source.** Keep the hostname out of the allowlist. Before reconsideration, obtain written confirmation from OrbitFlare support/engineering for the exact Devnet HTTPS endpoint and target slot range, covering:
+1. historical finalized `getBlock` with `transactionDetails: "full"`, `encoding: "json"`, and `maxSupportedTransactionVersion: 1`;
+2. `getFirstAvailableBlock` semantics and the actual Devnet archive retention start;
+3. skipped/missing slots, unavailable blocks, and partial-history behavior;
+4. whether Devnet is served from the same genesis archive tier or a separately pruned Devnet node;
+5. archive operator, validator, ingestion, storage, and replication lineage, including any shared upstream dependencies with Helius;
+6. a reproducible read-only known-historical-slot test with redacted raw request/response evidence, after the documentation and lineage gates are met.
+
+Sources reviewed (first-party OrbitFlare):
+- https://orbitflare.com/help/getting-started/free-solana-rpc-plan
+- https://orbitflare.com/help/getting-started/orbitflare-endpoints-region-codes
+- https://api.orbitflare.com/help/solana-rpc/solana-historical-data-archive
+
+No account was created, no API key was requested or used, no endpoint was contacted, no DNS allowlist was changed, and no provider was approved. All source-independence, provider-completeness, historical-account-state, and overall verification flags remain false. This research does not authorize SDK installation, provider connection, deployment, signing, submission, Mainnet, or live-state changes.
