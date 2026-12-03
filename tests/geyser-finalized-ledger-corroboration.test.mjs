@@ -27,7 +27,9 @@ function makeClient({ sourceId = "archive-provider-a", matched = true, block } =
           parentSlot: 500,
           blockhash: "block-hash-501",
           previousBlockhash: "block-hash-500",
-          transactions: [SIG_A, SIG_B]
+          transactions: [SIG_A, SIG_B],
+          sourceId,
+          commitment: "finalized"
         };
       }
     }
@@ -48,7 +50,7 @@ function args(archiveClient) {
   };
 }
 
-test("verifies cluster identity before fetching and comparing the finalized archive block", async () => {
+test("verifies cluster identity and binds finalized block evidence to the configured archive source", async () => {
   const fake = makeClient();
   const result = await corroborateFinalizedSlot(args(fake.client));
   assert.deepEqual(fake.calls, ["identity", "block:501"]);
@@ -66,6 +68,37 @@ test("fails closed and does not fetch a block when archive cluster identity mism
   assert.deepEqual(fake.calls, ["identity"]);
 });
 
+test("rejects a block whose source identity differs from the configured archive client", async () => {
+  const fake = makeClient({
+    block: {
+      slot: 501,
+      parentSlot: 500,
+      blockhash: "block-hash-501",
+      previousBlockhash: "block-hash-500",
+      transactions: [SIG_A, SIG_B],
+      sourceId: "different-archive-source",
+      commitment: "finalized"
+    }
+  });
+  await assert.rejects(corroborateFinalizedSlot(args(fake.client)), /source identity/);
+  assert.deepEqual(fake.calls, ["identity", "block:501"]);
+});
+
+test("rejects archive evidence without an explicit finalized commitment", async () => {
+  const fake = makeClient({
+    block: {
+      slot: 501,
+      parentSlot: 500,
+      blockhash: "block-hash-501",
+      previousBlockhash: "block-hash-500",
+      transactions: [SIG_A, SIG_B],
+      sourceId: "archive-provider-a",
+      commitment: "confirmed"
+    }
+  });
+  await assert.rejects(corroborateFinalizedSlot(args(fake.client)), /not explicitly finalized/);
+});
+
 test("reports matching signatures but refuses same-source corroboration", async () => {
   const fake = makeClient({ sourceId: "helius-laserstream-devnet" });
   const result = await corroborateFinalizedSlot(args(fake.client));
@@ -81,7 +114,9 @@ test("returns transaction mismatch evidence without promoting trust", async () =
       parentSlot: 500,
       blockhash: "block-hash-501",
       previousBlockhash: "block-hash-500",
-      transactions: [SIG_B, SIG_A]
+      transactions: [SIG_B, SIG_A],
+      sourceId: "archive-provider-a",
+      commitment: "finalized"
     }
   });
   const result = await corroborateFinalizedSlot(args(fake.client));

@@ -96,7 +96,9 @@ function archiveClientFor(slot, parentSlot, signatures, { sourceId = "archive-pr
           parentSlot,
           blockhash: "archive-block-hash-" + slot,
           previousBlockhash: "archive-parent-hash-" + parentSlot,
-          transactions: ordered
+          transactions: ordered,
+          sourceId,
+          commitment: "finalized"
         };
       }
     }

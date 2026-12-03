@@ -13,11 +13,12 @@ export async function corroborateFinalizedSlot({
   finalizedParentSlot,
   streamTransactions
 }) {
+  const archiveStatus = archiveClient?.status;
+  const archiveSourceId = archiveStatus?.sourceId;
   if (!archiveClient ||
       typeof archiveClient.verifyClusterIdentity !== "function" ||
       typeof archiveClient.getFinalizedBlock !== "function" ||
-      !archiveClient.status ||
-      typeof archiveClient.status.sourceId !== "string") {
+      !archiveStatus || typeof archiveSourceId !== "string") {
     throw new TypeError("a configured finalized archive RPC client is required");
   }
 
@@ -29,11 +30,22 @@ export async function corroborateFinalizedSlot({
   }
 
   const archiveBlock = await archiveClient.getFinalizedBlock(finalizedSlot);
+  // Bind the fetched evidence to the configured source and require the
+  // requested commitment explicitly. A client status label alone must not
+  // silently attribute a block returned by another source or commitment.
+  if (!archiveBlock || typeof archiveBlock !== "object" || Array.isArray(archiveBlock) ||
+      archiveBlock.sourceId !== archiveSourceId) {
+    throw new Error("archive block source identity does not match the configured archive client");
+  }
+  if (archiveBlock.commitment !== "finalized") {
+    throw new Error("archive block is not explicitly finalized");
+  }
+
   const result = compareFinalizedSlotTransactions({
     expectedGenesisHash,
     observedGenesisHash: identity.observedGenesisHash,
     streamSourceId,
-    archiveSourceId: archiveClient.status.sourceId,
+    archiveSourceId,
     finalizedSlot,
     finalizedParentSlot,
     streamTransactions,
