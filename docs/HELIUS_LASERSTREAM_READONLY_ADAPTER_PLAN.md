@@ -107,3 +107,12 @@ The boundary currently:
 This is a mockable transport boundary, not a complete provider adapter. It does not authenticate an endpoint, inspect negotiated protobuf versions, call `subscribeReplayInfo`, verify replay lower bounds, prove slot continuity, detect provider-side dropped notifications, persist durable checkpoints, or corroborate events against an archive. The SDK's public material describes replay windows differently across its repository documentation and related integration guides; do not encode a fixed replay horizon. A future endpoint-specific smoke test must call the replay-info RPC, record the actual lower bound, and quarantine any requested range outside it.
 
 The test suite is deterministic and uses only an injected fake `subscribe` function. No provider credentials, SDK dependency, network call, or CI secret is required. Passing these tests proves only the local boundary behavior; all provider completeness, historical state, and trading trust flags remain false.
+
+
+## Critical source-delivery setting: intra-slot updates
+
+The JavaScript SDK release notes state that intra-slot updates are **off by default** and must be explicitly enabled with `intraSlotUpdates: true`. When enabled at confirmed/finalized commitment, the stream can deliver every account write in a bank rather than only the final write for that account. The same release notes warn that retention for intra-slot updates is limited and an old `fromSlot` can fail with `OUT_OF_RANGE`.
+
+Accordingly, the mock adapter now requires both `replay: true` and `intraSlotUpdates: true` in its injected SDK config and passes both settings through. This is mandatory for the intended transaction-boundary history use case; a stream that silently uses the default last-write-only behavior is not acceptable. It still does not prove complete delivery: the real provider adapter must query `subscribeReplayInfo`, record the actual replay lower bound, handle `OUT_OF_RANGE` as an unrecoverable range gap, and independently corroborate the captured write set.
+
+The SDK v2.0.0 release is the current published npm version at this review. Its release notes say the JavaScript runtime API is unchanged while the native addon moves to laserstream-core 14.0.0 / Agave 4.4 and TypeScript declarations become stricter. This is evidence for a candidate pin only; the package has not yet been added to this repository or installed in CI. Review its package integrity, native binary matrix, transitive dependencies, and install scripts before adding it.
