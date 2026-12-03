@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, open, rm, statfs } from "node:fs/promises";
-import { join, tmpdir } from "node:path";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { createSqliteGeyserStore } from "../geyser-readonly-sqlite-store.mjs";
 import { verifySqliteGeyserDatabase } from "../geyser-readonly-sqlite-backup.mjs";
 
