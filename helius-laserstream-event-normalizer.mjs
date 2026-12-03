@@ -190,6 +190,7 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
   if (!isRecord(source)) throw new TypeError("LaserStream update payload must be a plain object");
 
   if (kind === "account") {
+    assertAllowedFields(source, ["account", "slot", "isStartup", "bankId"], "account update");
     const slotText = decimalU64Text(ownData(source, "slot"), "account.slot");
     const slot = decimalU64(slotText, "account.slot");
     const startup = ownData(source, "isStartup");
@@ -200,6 +201,7 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
     assertAllowedFields(account, ["pubkey", "lamports", "owner", "executable", "rentEpoch", "data", "writeVersion", "txnSignature"], "account.account");
     const pubkeyBytes = bytes(ownData(account, "pubkey"), "account.pubkey", 32);
     const ownerBytes = bytes(ownData(account, "owner"), "account.owner", 32);
+    bytes(ownData(account, "data"), "account.data");
     decimalU64Text(ownData(account, "lamports"), "account.lamports");
     decimalU64Text(ownData(account, "rentEpoch"), "account.rentEpoch");
     if (typeof ownData(account, "executable") !== "boolean") throw new TypeError("account.executable must be boolean");
@@ -234,12 +236,16 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
   }
 
   if (kind === "transaction") {
+    assertAllowedFields(source, ["transaction", "slot", "bankId"], "transaction update");
     const slotText = decimalU64Text(ownData(source, "slot"), "transaction.slot");
     const slot = decimalU64(slotText, "transaction.slot");
     const info = ownData(source, "transaction");
     if (!isRecord(info)) throw new TypeError("transaction.transaction must be a plain object");
     assertAllowedFields(info, ["signature", "isVote", "transaction", "meta", "index"], "transaction.transaction");
     if (typeof ownData(info, "isVote") !== "boolean") throw new TypeError("transaction.isVote must be boolean");
+    if (!isRecord(ownData(info, "transaction")) || !isRecord(ownData(info, "meta"))) {
+      throw new TypeError("transaction message and metadata must be present as plain objects");
+    }
     const signature = toBase58(bytes(ownData(info, "signature"), "transaction.signature", 64));
     const indexText = decimalU64Text(ownData(info, "index"), "transaction.index");
     const index = decimalU64(indexText, "transaction.index");
