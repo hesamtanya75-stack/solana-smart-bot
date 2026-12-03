@@ -354,3 +354,23 @@ test("does not mistake callback order for monotonic slot ordering", async () => 
   assert.equal(adapter.status.verified, false);
   assert.equal(adapter.status.providerEventCompletenessVerified, false);
 });
+
+test("fails closed on hostile notification proxies without throwing into the SDK callback", async () => {
+  for (const hostile of [
+    new Proxy({}, { getPrototypeOf() { throw new Error("hostile prototype trap"); } }),
+    new Proxy({ account: {} }, { ownKeys() { throw new Error("hostile ownKeys trap"); } })
+  ]) {
+    const harness = fakeSubscribeHarness();
+    const adapter = createLaserstreamReadOnlyAdapter({
+      subscribe: harness.subscribe, config, request, onEvent: async () => {}
+    });
+    await adapter.start();
+    assert.doesNotThrow(() => {
+      assert.equal(harness.data(hostile), undefined);
+    });
+    assert.equal(adapter.status.faulted, true);
+    assert.equal(adapter.status.verified, false);
+    await adapter.drain();
+  }
+});
+
