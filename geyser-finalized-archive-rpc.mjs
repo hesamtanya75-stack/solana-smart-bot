@@ -1,3 +1,5 @@
+import { createPinnedArchiveHttpsTransport } from "./geyser-archive-pinned-https-transport.mjs";
+
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_REQUEST_TIMEOUT_MS = 120_000;
@@ -141,14 +143,18 @@ export function createFinalizedArchiveRpcClient({
   allowedHostnames,
   sourceId,
   expectedGenesisHash,
-  fetchImpl = globalThis.fetch,
+  fetchImpl,
+  resolveHost,
+  httpsRequestImpl,
+  dnsTimeoutMs = 5_000,
+  connectTimeoutMs = 5_000,
   maxResponseBytes = MAX_RESPONSE_BYTES,
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
 }) {
   const safeEndpoint = validateEndpoint(endpoint, allowedHostnames);
   const safeSourceId = boundedText(sourceId, "sourceId");
   const safeGenesisHash = validateBase58Bytes(expectedGenesisHash, "expectedGenesisHash", 32);
-  if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function");
+  if (fetchImpl !== undefined && typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function");
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1024 ||
       maxResponseBytes > MAX_RESPONSE_BYTES) {
     throw new RangeError("maxResponseBytes is outside the supported range");
@@ -158,25 +164,41 @@ export function createFinalizedArchiveRpcClient({
     throw new RangeError("requestTimeoutMs is outside the supported range");
   }
 
+  const pinnedTransport = createPinnedArchiveHttpsTransport({
+    resolver: resolveHost,
+    requestImpl: httpsRequestImpl,
+    dnsTimeoutMs,
+    connectTimeoutMs,
+    maxResponseBytes
+  });
+
   let requestId = 0;
   let observedGenesisHash = null;
 
   async function rpc(method, params) {
     const id = ++requestId;
-    const response = await fetchImpl(safeEndpoint, {
-      method: "POST",
-      redirect: "error",
-      headers: Object.freeze({
-        "content-type": "application/json",
-        accept: "application/json"
-      }),
-      signal: AbortSignal.timeout(requestTimeoutMs),
-      body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
-    });
-    if (!response || response.ok !== true) {
-      throw new Error("archive RPC HTTP request failed");
+    const requestBody = JSON.stringify({ jsonrpc: "2.0", id, method, params });
+    let raw;
+    if (fetchImpl) {
+      // Explicitly injected test transport only. Production defaults to the
+      // pinned Node HTTPS transport below and never falls back to global fetch.
+      const response = await fetchImpl(safeEndpoint, {
+        method: "POST",
+        redirect: "error",
+        headers: Object.freeze({
+          "content-type": "application/json",
+          accept: "application/json"
+        }),
+        signal: AbortSignal.timeout(requestTimeoutMs),
+        body: requestBody
+      });
+      if (!response || response.ok !== true) {
+        throw new Error("archive RPC HTTP request failed");
+      }
+      raw = await readBoundedResponseText(response, maxResponseBytes);
+    } else {
+      raw = await pinnedTransport(safeEndpoint, requestBody, { requestTimeoutMs });
     }
-    const raw = await readBoundedResponseText(response, maxResponseBytes);
     let parsed;
     try { parsed = JSON.parse(raw); } catch {
       throw new Error("archive RPC returned malformed JSON");
