@@ -1,5 +1,7 @@
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const MAX_U64 = (1n << 64n) - 1n;
+// Solana runtime MAX_ACCOUNT_DATA_LEN: 10 MiB.
+const MAX_ACCOUNT_DATA_BYTES = 10 * 1024 * 1024;
 const SLOT_STATUS = Object.freeze({
   PROCESSED: 0,
   CONFIRMED: 1,
@@ -75,10 +77,13 @@ function decimalU64Text(value, label, { optional = false } = {}) {
   return value;
 }
 
-function bytes(value, label, expectedLength) {
+function bytes(value, label, expectedLength, maxByteLength = Number.MAX_SAFE_INTEGER) {
   if (!(value instanceof Uint8Array)) throw new TypeError(label + " must be a Uint8Array/Buffer");
   if (expectedLength !== undefined && value.byteLength !== expectedLength) {
     throw new TypeError(label + " has an invalid byte length");
+  }
+  if (value.byteLength > maxByteLength) {
+    throw new RangeError(label + " exceeds the Solana account data limit");
   }
   return Buffer.from(value);
 }
@@ -213,7 +218,7 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
     assertAllowedFields(account, ["pubkey", "lamports", "owner", "executable", "rentEpoch", "data", "writeVersion", "txnSignature"], "account.account");
     const pubkeyBytes = bytes(ownData(account, "pubkey"), "account.pubkey", 32);
     const ownerBytes = bytes(ownData(account, "owner"), "account.owner", 32);
-    bytes(ownData(account, "data"), "account.data");
+    bytes(ownData(account, "data"), "account.data", undefined, MAX_ACCOUNT_DATA_BYTES);
     decimalU64Text(ownData(account, "lamports"), "account.lamports");
     decimalU64Text(ownData(account, "rentEpoch"), "account.rentEpoch");
     if (typeof ownData(account, "executable") !== "boolean") throw new TypeError("account.executable must be boolean");
