@@ -10,6 +10,8 @@ import { corroboratePersistedFinalizedSlot } from "../geyser-finalized-ledger-co
 
 const EPOCH = "helius-devnet-session-persisted-corroboration";
 const GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const BLOCK_HASH = "1".repeat(32);
+const PARENT_HASH = "1".repeat(31) + "2";
 
 function finalizedSlotUpdate(slot, parent) {
   return normalizeHeliusLaserstreamV2Update({
@@ -94,8 +96,8 @@ function archiveClientFor(slot, parentSlot, signatures, { sourceId = "archive-pr
         return {
           slot,
           parentSlot,
-          blockhash: "archive-block-hash-" + slot,
-          previousBlockhash: "archive-parent-hash-" + parentSlot,
+          blockhash: BLOCK_HASH,
+          previousBlockhash: PARENT_HASH,
           transactions: ordered,
           sourceId,
           commitment: "finalized"
