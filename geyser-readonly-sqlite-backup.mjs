@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
-import { copyFile, link, mkdtemp, open, rm } from "node:fs/promises";
+import { DatabaseSync, backup as sqliteBackup } from "node:sqlite";
+import { link, mkdtemp, open, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 const REQUIRED_COLUMNS = Object.freeze({
@@ -173,17 +173,24 @@ export async function restoreSqliteGeyserDatabase({ backupPath, databasePath, st
   const source = resolve(backupPath);
   const target = resolve(databasePath);
   if (source === target) throw new Error("restore target must differ from backup source");
-  const sourceReport = verifySqliteGeyserDatabase(source, { streamEpoch });
   const parent = dirname(target);
   const tempDir = await mkdtemp(join(parent, ".geyser-restore-"));
   const tempFile = join(tempDir, "restored.sqlite");
   try {
-    await copyFile(source, tempFile);
+    // Use SQLite's online backup API rather than copying only the main file.
+    // A valid WAL-mode source may contain committed pages that are not yet
+    // checkpointed into the main database file.
+    const sourceDb = new DatabaseSync(source, { readOnly: true });
+    try {
+      await sqliteBackup(sourceDb, tempFile);
+    } finally {
+      sourceDb.close();
+    }
     await syncFile(tempFile);
     const copiedReport = verifySqliteGeyserDatabase(tempFile, { streamEpoch });
     await link(tempFile, target);
     await syncDirectory(parent);
-    return Object.freeze({ path: target, ...copiedReport, sourceCheckpoint: sourceReport.checkpoint });
+    return Object.freeze({ path: target, ...copiedReport, sourceCheckpoint: copiedReport.checkpoint });
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
