@@ -1013,6 +1013,7 @@ test("persists a reconciled full holder census snapshot through PaperTradingStat
     topTenOver50Percent: true,
     complete: true
   };
+  const invalidHolderSnapshot = { ...holderSnapshot, largestHolderBps: 10001 };
   const update = await durableObject.fetch(new Request("https://paper-state.internal/", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1022,7 +1023,10 @@ test("persists a reconciled full holder census snapshot through PaperTradingStat
       state: {
         balance: 100, trades: [], autoEnabled: false, paused: false,
         scannedMints: [], deferredMints: [], lastRunAt: null, lastMessage: "test",
-        lastScanReport: [{ mint: "mint-1", status: "verified", reasons: [], holderSnapshot }],
+        lastScanReport: [
+          { mint: "mint-1", status: "verified", reasons: [], holderSnapshot },
+          { mint: "mint-2", status: "verified", reasons: [], holderSnapshot: invalidHolderSnapshot }
+        ],
         updatedAt: null
       }
     })
@@ -1030,4 +1034,6 @@ test("persists a reconciled full holder census snapshot through PaperTradingStat
   assert.equal(update.status, 200);
   const saved = await update.json();
   assert.deepEqual(saved.state.lastScanReport[0].holderSnapshot, holderSnapshot);
+  assert.equal(saved.state.lastScanReport[1].holderSnapshot, null,
+    "out-of-range holder concentration metrics must be discarded");
 });
