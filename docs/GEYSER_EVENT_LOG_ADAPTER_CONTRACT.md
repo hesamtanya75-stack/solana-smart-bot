@@ -129,7 +129,7 @@ The normalized envelope must preserve the distinction between the Geyser account
 
 ### Source fields and permitted normalization
 
-For the Solana Geyser interface revision reviewed for this contract:
+The upstream Solana Geyser interface definitions currently expose the following fields. The exact Agave/Solana source revision and Yellowstone protobuf version MUST be pinned by the adapter before implementation; this contract does not select or authenticate a provider revision:
 
 - The account callback is `update_account(account, slot, is_startup)`. Preserve the callback slot and startup marker as source context. Startup snapshot notifications are not transaction-caused writes and MUST NOT be assigned a transaction signature or transaction index.
 - The V3 account payload exposes the account pubkey, lamports, owner program ID, executable flag, rent epoch, raw data, a monotonically increasing `write_version`, and an optional sanitized transaction reference. Preserve the raw account bytes and the exact write version; do not replace either with decoded or caller-reconstructed values.
@@ -174,3 +174,11 @@ The event envelope's transaction signature, slot, and transaction index are a se
 - valid local digest with an independently detected missing source event remains unverified.
 
 This section is a source-mapping contract only. No Geyser adapter, provider connection, historical state service, event-store binding, Worker route, Durable Object, cursor integration, settlement integration, or trading gate is implemented by documenting it.
+
+
+### Upstream interface references
+
+- Solana Geyser plugin documentation: https://github.com/solana-labs/solana/blob/master/docs/src/validator/geyser.md
+- Geyser plugin interface definitions (including `ReplicaAccountInfoV3` and `ReplicaTransactionInfoV2`): https://github.com/solana-labs/solana/blob/master/geyser-plugin-interface/src/geyser_plugin_interface.rs
+
+These are discovery references on a moving upstream branch, not immutable implementation pins. A production adapter must record the exact reviewed source commit and exact protobuf/package revision in verifier-owned configuration before accepting any event.
