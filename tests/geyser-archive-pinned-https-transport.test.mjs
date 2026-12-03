@@ -225,6 +225,26 @@ test("rejects redirects and response bodies above the configured byte limit", as
   await assert.rejects(oversizedTransport(ENDPOINT, "{}"), /size limit/);
 });
 
+test("includes a stalled DNS lookup inside the total request deadline", async () => {
+  let requestCalls = 0;
+  const transport = createPinnedArchiveHttpsTransport({
+    dnsTimeoutMs: 5_000,
+    resolver: () => new Promise(() => {}),
+    requestImpl: () => {
+      requestCalls++;
+      throw new Error("must not connect after the request deadline");
+    }
+  });
+  const outcome = transport(ENDPOINT, "{}", { requestTimeoutMs: 100 })
+    .then(() => null, error => error);
+  // Keep the event loop alive while the bounded DNS deadline expires.
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const error = await outcome;
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /total request timed out during DNS lookup/);
+  assert.equal(requestCalls, 0);
+});
+
 test("construction performs no DNS resolution or HTTPS request", () => {
   let dnsCalls = 0;
   let requestCalls = 0;
