@@ -171,7 +171,8 @@ export function createPinnedArchiveHttpsTransport({
             return;
           }
           if (statusCode !== 200) {
-            response.resume?.();
+            response.destroy?.();
+            request?.destroy();
             finish(new Error("archive RPC HTTP request failed"));
             return;
           }
