@@ -1,0 +1,172 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLaserstreamReadOnlyAdapter } from "../helius-laserstream-readonly-adapter.mjs";
+
+const config = {
+  apiKey: "test-key-never-logged",
+  endpoint: "https://laserstream-devnet-example.helius-rpc.com"
+};
+const request = {
+  accounts: { watched: { account: [], owner: [], filters: [] } },
+  transactions: { watched: { accountInclude: [], accountExclude: [], accountRequired: [], vote: false, failed: false } },
+  slots: { progress: {} },
+  commitment: 2
+};
+
+function fakeSubscribeHarness() {
+  const harness = { data: null, error: null, cancelled: false, config: null, request: null };
+  harness.subscribe = async (receivedConfig, receivedRequest, onData, onError) => {
+    harness.config = receivedConfig;
+    harness.request = receivedRequest;
+    harness.data = onData;
+    harness.error = onError;
+    return { cancel() { harness.cancelled = true; } };
+  };
+  return harness;
+}
+
+test("does not connect or read environment on import; starts only on explicit call", async () => {
+  const harness = fakeSubscribeHarness();
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request, onEvent: async () => {}
+  });
+  assert.equal(harness.data, null);
+  const status = await adapter.start();
+  assert.equal(status.started, true);
+  assert.equal(status.verified, false);
+  assert.equal(harness.config.apiKey, config.apiKey);
+  assert.equal(harness.config.endpoint, config.endpoint);
+});
+
+test("requires HTTPS endpoint and rejects embedded credentials/query data", () => {
+  for (const endpoint of [
+    "http://laserstream.example",
+    "https://user:pass@laserstream.example",
+    "https://laserstream.example?api-key=secret"
+  ]) {
+    assert.throws(() => createLaserstreamReadOnlyAdapter({
+      subscribe: async () => ({ cancel() {} }), config: { ...config, endpoint },
+      request, onEvent: async () => {}
+    }), /endpoint/);
+  }
+});
+
+test("requires account, transaction, and slot streams plus explicit commitment", () => {
+  for (const invalidRequest of [
+    { ...request, transactions: undefined },
+    { ...request, slots: {} },
+    { accounts: request.accounts, transactions: request.transactions },
+    { ...request, commitment: undefined }
+  ]) {
+    assert.throws(() => createLaserstreamReadOnlyAdapter({
+      subscribe: async () => ({ cancel() {} }), config, request: invalidRequest,
+      onEvent: async () => {}
+    }));
+  }
+});
+
+test("delivers account, transaction, and slot notifications in callback order", async () => {
+  const harness = fakeSubscribeHarness();
+  const events = [];
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => { events.push(event); }
+  });
+  await adapter.start();
+  await Promise.all([
+    harness.data({ account: { slot: "10" } }),
+    harness.data({ transaction: { slot: "10" } }),
+    harness.data({ slot: { slot: "11", parent: "10" } })
+  ]);
+  assert.deepEqual(events.map(event => event.eventKind), ["account", "transaction", "slot"]);
+  assert.ok(events.every(event => event.trust.verified === false));
+  assert.equal(adapter.status.providerEventCompletenessVerified, false);
+});
+
+test("latches provider stream errors and never restores trust", async () => {
+  const harness = fakeSubscribeHarness();
+  const faults = [];
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request, onEvent: async () => {},
+    onFault: fault => faults.push(fault)
+  });
+  await adapter.start();
+  await harness.error(new Error("simulated disconnect"));
+  assert.equal(adapter.status.faulted, true);
+  assert.equal(adapter.status.verified, false);
+  assert.equal(faults.length, 1);
+  await harness.data({ slot: { slot: "12" } });
+  assert.equal(adapter.status.verified, false);
+});
+
+test("rejects ambiguous or unsupported update envelopes and latches fault", async () => {
+  const harness = fakeSubscribeHarness();
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request, onEvent: async () => {}
+  });
+  await adapter.start();
+  await assert.rejects(harness.data({ account: {}, transaction: {} }), /unsupported/);
+  assert.equal(adapter.status.faulted, true);
+  assert.equal(adapter.status.firstFault, "unsupported-or-ambiguous-notification");
+});
+
+test("latches consumer failures and does not deliver subsequent updates", async () => {
+  const harness = fakeSubscribeHarness();
+  let calls = 0;
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async () => { calls += 1; throw new Error("consumer failed"); }
+  });
+  await adapter.start();
+  await assert.rejects(harness.data({ slot: { slot: "1" } }), /consumer failed/);
+  assert.equal(adapter.status.faulted, true);
+  await harness.data({ slot: { slot: "2" } });
+  assert.equal(calls, 1);
+});
+
+test("enforces bounded pending deliveries", async () => {
+  const harness = fakeSubscribeHarness();
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request, maxPending: 1,
+    onEvent: async () => blocked
+  });
+  await adapter.start();
+  const first = harness.data({ slot: { slot: "1" } });
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(harness.data({ slot: { slot: "2" } }), /backpressure/);
+  release();
+  await first;
+  assert.equal(adapter.status.faulted, true);
+  assert.equal(adapter.status.firstFault, "consumer-backpressure-limit-exceeded");
+});
+
+test("stop cancels stream and drains already accepted events", async () => {
+  const harness = fakeSubscribeHarness();
+  const seen = [];
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => { seen.push(event.eventKind); }
+  });
+  await adapter.start();
+  await harness.data({ slot: { slot: "3" } });
+  const status = await adapter.stop();
+  assert.equal(harness.cancelled, true);
+  assert.equal(status.stopped, true);
+  assert.deepEqual(seen, ["slot"]);
+  assert.equal(status.verified, false);
+});
+
+test("does not expose credentials in public status or faults", async () => {
+  const harness = fakeSubscribeHarness();
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request, onEvent: async () => {},
+    onFault: () => {}
+  });
+  await adapter.start();
+  await harness.error(new Error("secret transport error"));
+  const serialized = JSON.stringify({ status: adapter.status });
+  assert.equal(serialized.includes(config.apiKey), false);
+  assert.equal(serialized.includes("secret transport error"), false);
+});
