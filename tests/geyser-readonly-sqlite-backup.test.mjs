@@ -165,7 +165,11 @@ test("SQLite write failure after observation insert rolls back event and checkpo
     assert.equal(afterFailure.checkpoint.lastFinalizedSlot, 100);
 
     faultDb.exec("DROP TRIGGER inject_checkpoint_write_failure");
-    const recovered = await collector.ingest(slotObservation(101, 100));
+    // The collector quarantines itself after a durable-store error. Recovery
+    // requires a fresh collector instance after the operator resolves the fault.
+    const recoveredCollector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await recoveredCollector.start();
+    const recovered = await recoveredCollector.ingest(slotObservation(101, 100));
     assert.equal(recovered.inserted, true);
     assert.equal(recovered.checkpoint.lastFinalizedSlot, 101);
   } finally {
