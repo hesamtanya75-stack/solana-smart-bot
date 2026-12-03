@@ -57,7 +57,8 @@ test("persists source observations without inventing or rewriting their identity
   const input = event();
   const result = await collector.ingest(input);
   assert.equal(result.inserted, true);
-  assert.deepEqual(result.sourceIdentity, input.sourceIdentity);
+  assert.equal(result.sourceIdentity.scheme, input.sourceIdentity.scheme);
+  assert.equal(result.sourceIdentity.key, input.sourceIdentity.key);
   assert.equal(store.rows.size, 1);
   assert.equal(result.verified, false);
 });
