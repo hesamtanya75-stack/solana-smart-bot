@@ -123,6 +123,47 @@ test("pipeline rejects excessively deep config before starting collector or repl
   assert.equal(source.data, null);
 });
 
+test("pipeline bounds aggregate config and request snapshot nodes before starting", () => {
+  const source = harness();
+  const collector = {
+    async start() {},
+    async ingest() {},
+    async drain() {},
+    async stop() {},
+    get status() { return { checkpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 1 } }; }
+  };
+  const oversized = Array(50_001).fill("x");
+  assert.throws(() => createHeliusLaserstreamReadOnlyPipeline({
+    subscribe: source.subscribe,
+    getReplayInfo: async () => ({ firstAvailable: "0" }),
+    config: { ...config, first: oversized, second: oversized },
+    request,
+    collector,
+    streamEpoch: EPOCH
+  }), /aggregate node limit/);
+  assert.equal(source.data, null);
+});
+
+test("pipeline bounds aggregate config and request snapshot bytes before starting", () => {
+  const source = harness();
+  const collector = {
+    async start() {},
+    async ingest() {},
+    async drain() {},
+    async stop() {},
+    get status() { return { checkpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 1 } }; }
+  };
+  assert.throws(() => createHeliusLaserstreamReadOnlyPipeline({
+    subscribe: source.subscribe,
+    getReplayInfo: async () => ({ firstAvailable: "0" }),
+    config: { ...config, oversized: "x".repeat(16 * 1024 * 1024 + 1) },
+    request,
+    collector,
+    streamEpoch: EPOCH
+  }), /aggregate byte limit/);
+  assert.equal(source.data, null);
+});
+
 test("pipeline obtains replay metadata before subscribing and commits normalized events", async () => {
   const directory = await mkdtemp(join(tmpdir(), "laserstream-pipeline-"));
   const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
