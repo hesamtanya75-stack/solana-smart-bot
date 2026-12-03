@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assessCompleteHolderCensus } from "../holder-census.mjs";
+import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "../holder-census.mjs";
 
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
-function record(pubkey, owner, raw, mint = "mint-1", decimals = 2, state = "initialized") {
+function record(pubkey, owner, raw, mint = "mint-1", decimals = 2, state = "initialized", tokenProgram = TOKEN_PROGRAM) {
   return {
     pubkey,
     account: {
-      owner: TOKEN_PROGRAM,
+      owner: tokenProgram,
       data: {
-        program: "spl-token",
+        program: tokenProgram === TOKEN_PROGRAM ? "spl-token" : "spl-token-2022",
         parsed: {
           type: "account",
           info: {
@@ -94,4 +94,40 @@ test("rejects invalid context, absent arrays, and unsupported token programs", (
     response: { context: { slot: 1 }, value: [] },
     supplyAmount: "1", supplyDecimals: 0
   }), /approved token program/);
+});
+
+test("builds finalized withContext mint-filtered census RPC request with minimum snapshot slot", () => {
+  assert.deepEqual(buildHolderCensusRpcParams("mint-1", TOKEN_PROGRAM, 123), [
+    TOKEN_PROGRAM,
+    {
+      commitment: "finalized",
+      encoding: "jsonParsed",
+      withContext: true,
+      minContextSlot: 123,
+      filters: [{ memcmp: { offset: 0, bytes: "mint-1" } }]
+    }
+  ]);
+  assert.throws(() => buildHolderCensusRpcParams("mint-1", TOKEN_PROGRAM, 0), /Invalid holder census RPC request/);
+  assert.throws(() => buildHolderCensusRpcParams("mint-1", "unknown", 123), /Invalid holder census RPC request/);
+});
+
+test("validates Token-2022 parsed account program identity", () => {
+  const token2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const result = assessCompleteHolderCensus({
+    mint: "mint-1",
+    tokenProgramId: token2022,
+    response: { context: { slot: 987 }, value: [
+      record("ta-1", "wallet-a", "10000", "mint-1", 2, "initialized", token2022)
+    ] },
+    supplyAmount: "10000",
+    supplyDecimals: 2
+  });
+  assert.equal(result.complete, true);
+  const invalid = record("ta-1", "wallet-a", "10000", "mint-1", 2, "initialized", token2022);
+  invalid.account.data.program = "spl-token";
+  assert.throws(() => assessCompleteHolderCensus({
+    mint: "mint-1", tokenProgramId: token2022,
+    response: { context: { slot: 987 }, value: [invalid] },
+    supplyAmount: "10000", supplyDecimals: 2
+  }), /inconsistent token-account metadata/);
 });
