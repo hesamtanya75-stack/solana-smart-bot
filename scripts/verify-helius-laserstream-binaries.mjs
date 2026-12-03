@@ -1,4 +1,6 @@
 import { createPublicKey, verify as verifySignature } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const RELEASE_SHA = "379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a";
 const VERSION = "2.0.0";
@@ -26,11 +28,13 @@ function assertRegistryUrl(value) {
   return url;
 }
 
-async function getRegistryJson(url, { allowNotFound = false } = {}) {
+export async function getRegistryJson(url, { allowNotFound = false } = {}) {
   assertRegistryUrl(url);
   const response = await fetch(url, {
     headers: { accept: "application/vnd.npm.install-v1+json" },
-    redirect: "follow"
+    // Never follow registry-controlled redirects: checking response.url after
+    // fetch follows a redirect too late to protect the CI runner.
+    redirect: "error"
   });
   assertRegistryUrl(response.url);
   if (allowNotFound && response.status === 404) return null;
@@ -136,7 +140,9 @@ async function main() {
   }, null, 2));
 }
 
-main().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
