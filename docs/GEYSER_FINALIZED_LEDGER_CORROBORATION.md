@@ -278,3 +278,19 @@ Before reconsidering OrbitFlare, obtain written confirmation from its support/en
 6. a reproducible read-only known-historical-slot test with redacted raw request/response evidence.
 
 No OrbitFlare account, API key, endpoint, or live RPC request was used. No hostname was allowlisted, no provider was approved, and all source-independence, provider-completeness, historical-account-state, and overall verification flags remain false. This research does not authorize SDK installation, provider connection, deployment, signing, submission, Mainnet, or live-state changes.
+
+
+### OrbitFlare documentation follow-up — 2026-12-03
+
+A newer OrbitFlare Help Center article, “Solana Historical Data: What the OrbitFlare Archive Returns” (published four days before this review), makes the provider's general archive claim more concrete: it says historical Solana blocks and transactions extend to genesis on every plan and lists `getBlock`, `getBlocks`, `getFirstAvailableBlock`, and transaction-history methods as archive-backed. It also says historical account state is not provided and must be reconstructed from transactions.
+
+A separate current OrbitFlare help article identifies `devnet.rpc.orbitflare.com` as the Devnet endpoint and says Devnet access is included on every plan. The provider's Free-plan guide separately lists “Archive data since genesis” and “Devnet endpoint” as included features.
+
+This strengthens the case that OrbitFlare has both (a) a Solana archive product and (b) a Devnet RPC endpoint. However, the reviewed public docs still do not explicitly state that the Devnet endpoint is backed by the genesis archive, rather than the archive applying only to Mainnet while Devnet is a separate standard endpoint. The docs also do not state a Devnet-specific retention floor or Devnet historical-slot gap policy. Therefore the disposition remains **candidate only; not approved** until OrbitFlare confirms in writing that historical finalized `getBlock` works on its Devnet endpoint from the required slot range.
+
+Additional sources:
+- https://orbitflare.com/help/solana-rpc/solana-historical-data-archive
+- https://orbitflare.com/help/getting-started/first-rpc-request
+- https://orbitflare.com/help/getting-started/free-solana-rpc-plan
+
+No endpoint request, account signup, credential use, hostname allowlisting, or provider connection was performed. No trust or completeness flag changes.
