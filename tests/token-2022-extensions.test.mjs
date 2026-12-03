@@ -28,7 +28,10 @@ test("parses valid mint TLV records and ignores zero padding", () => {
 
 test("rejects truncated headers, truncated values, invalid account type and padding", () => {
   assert.throws(() => parseToken2022MintExtensions(new Uint8Array(120)), /header is truncated/);
-  const shortValue = mintWithExtensions([[6, Uint8Array.of(1, 2, 3)]], 170);
+  const shortValue = new Uint8Array(170);
+  shortValue[165] = 1;
+  shortValue[166] = 6;
+  shortValue[168] = 3;
   assert.throws(() => parseToken2022MintExtensions(shortValue), /value is truncated/);
   const wrongAccountType = mintWithExtensions([]);
   wrongAccountType[165] = 2;
