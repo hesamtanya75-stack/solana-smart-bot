@@ -29,7 +29,7 @@ function ownData(value, key, { optional = false } = {}) {
 }
 
 function decimalU64(value, label, { optional = false } = {}) {
-  if (value === undefined && optional) return undefined;
+  if ((value === undefined || value === null) && optional) return undefined;
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
     throw new TypeError(label + " must be a canonical decimal uint64 string");
   }
