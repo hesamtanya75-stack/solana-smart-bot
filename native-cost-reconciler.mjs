@@ -215,10 +215,13 @@ export function reconcileNativeCosts(input) {
     if (accountKeys[row.accountIndex] !== pubkey) {
       throw new Error("Native balance row does not match the finalized transaction account key at its index");
     }
-    const delta = typeof row.deltaLamports === "string" &&
-      /^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports)
-      ? BigInt(row.deltaLamports) : null;
-    if (delta === null || balances.has(pubkey)) {
+    const deltaText = row.deltaLamports;
+    if (typeof deltaText !== "string" || deltaText.length > 21 ||
+        !/^(?:0|-?[1-9][0-9]*)$/.test(deltaText)) {
+      throw new Error("Native balance inventory has an invalid delta or duplicate account");
+    }
+    const delta = BigInt(deltaText);
+    if (delta < -MAX_U64 || delta > MAX_U64 || balances.has(pubkey)) {
       throw new Error("Native balance inventory has an invalid delta or duplicate account");
     }
     if (row.preBalanceLamports !== undefined || row.postBalanceLamports !== undefined) {
