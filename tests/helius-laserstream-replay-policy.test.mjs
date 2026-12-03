@@ -40,6 +40,15 @@ test("quarantines missing replay metadata instead of assuming replay is availabl
   }
 });
 
+test("rejects excessively long decimal replay bounds before integer parsing", () => {
+  const result = assessLaserstreamReplayStart({
+    checkpoint,
+    firstAvailable: "9".repeat(100_000)
+  });
+  assert.equal(result.accepted, false);
+  assert.equal(result.status, "invalid-provider-bound");
+});
+
 test("rejects malformed or unsafe provider lower bounds", () => {
   for (const firstAvailable of ["", "01", "-1", "1.5", 500, "9007199254740992", "18446744073709551616"]) {
     const result = assessLaserstreamReplayStart({ checkpoint, firstAvailable });
