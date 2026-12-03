@@ -466,9 +466,10 @@ async function inspectMint(mint, env, diagnostics = null) {
   ]);
   const [account, largest, supply] = rpcResults;
   const details = mintDetails(account);
-  const supplyAmount = Number(supply?.value?.amount || 0);
   const largestAccounts = (largest?.value || []).slice(0, 20);
-  if (!largestAccounts.length || !supplyAmount) throw new Error("Holder data unavailable");
+  if (!largestAccounts.length || typeof supply?.value?.amount !== "string") {
+    throw new Error("Holder data unavailable");
+  }
   // getTokenLargestAccounts returns token accounts, not wallet owners.
   // Resolve their parsed owner fields and aggregate balances by unique wallet.
   const accountDetails = await rpc(
@@ -481,7 +482,9 @@ async function inspectMint(mint, env, diagnostics = null) {
     mint,
     largestAccounts,
     accountInfos: accountDetails?.value,
-    supplyAmount: supply?.value?.amount
+    supplyAmount: supply?.value?.amount,
+    supplyDecimals: supply?.value?.decimals,
+    tokenProgramId: details.owner
   });
   const largestPct = holderConcentration.largestHolderBps / 100;
   const topTenPct = holderConcentration.topTenHolderBps / 100;
