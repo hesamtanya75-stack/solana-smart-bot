@@ -337,7 +337,16 @@ test("aborts a stalled archive RPC fetch when the configured request timeout exp
       });
     }
   });
-  await assert.rejects(client.verifyClusterIdentity(), /timed out|TimeoutError/);
+  const outcome = client.verifyClusterIdentity().then(
+    () => null,
+    error => error
+  );
+  // AbortSignal.timeout uses an unref'ed timer in Node; keep the test event
+  // loop alive long enough for the timeout to fire deterministically.
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const error = await outcome;
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /timed out|TimeoutError/i);
   assert.ok(observedSignal instanceof AbortSignal);
   assert.equal(observedSignal.aborted, true);
 });
