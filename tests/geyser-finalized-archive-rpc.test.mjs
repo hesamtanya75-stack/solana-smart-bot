@@ -74,8 +74,8 @@ test("fetches only finalized full transaction block data and returns first signa
     }
     return response({ jsonrpc: "2.0", id: body.id, result: {
       parentSlot: 499,
-      blockhash: "block-hash-500",
-      previousBlockhash: "block-hash-499",
+      blockhash: "11111111111111111111111111111111",
+      previousBlockhash: "11111111111111111111111111111112",
       transactions: [
         { transaction: { signatures: [SIG_A] } },
         { transaction: { signatures: [SIG_B] } }
@@ -219,15 +219,15 @@ test("rejects unavailable, malformed, or inconsistent finalized blocks", async (
   await assert.rejects(unavailable.getFinalizedBlock(500), /unavailable/);
 
   const missingSignature = create({
-    parentSlot: 499, blockhash: "block-hash-500",
-    previousBlockhash: "block-hash-499", transactions: [{ transaction: { signatures: [] } }]
+    parentSlot: 499, blockhash: "11111111111111111111111111111111",
+    previousBlockhash: "11111111111111111111111111111112", transactions: [{ transaction: { signatures: [] } }]
   });
   await missingSignature.verifyClusterIdentity();
   await assert.rejects(missingSignature.getFinalizedBlock(500), /no signature list/);
 
   const badParent = create({
-    parentSlot: 500, blockhash: "block-hash-500",
-    previousBlockhash: "block-hash-499", transactions: []
+    parentSlot: 500, blockhash: "11111111111111111111111111111111",
+    previousBlockhash: "11111111111111111111111111111112", transactions: []
   });
   await badParent.verifyClusterIdentity();
   await assert.rejects(badParent.getFinalizedBlock(500), /parent slot/);
@@ -240,8 +240,8 @@ test("rejects malformed archive transaction signatures before returning block ev
       result: body.method === "getGenesisHash" ? GENESIS :
         body.method === "getFirstAvailableBlock" ? 1 : {
           parentSlot: 499,
-          blockhash: "block-hash-500",
-          previousBlockhash: "block-hash-499",
+          blockhash: "11111111111111111111111111111111",
+          previousBlockhash: "11111111111111111111111111111112",
           transactions: [{ transaction: { signatures: [signature] } }]
         }
     }));
@@ -361,8 +361,8 @@ test("archive RPC methods remain callable when detached from the client object",
     }
     return response({ jsonrpc: "2.0", id: body.id, result: {
       parentSlot: 499,
-      blockhash: "block-hash-500",
-      previousBlockhash: "block-hash-499",
+      blockhash: "11111111111111111111111111111111",
+      previousBlockhash: "11111111111111111111111111111112",
       transactions: [{ transaction: { signatures: [SIG_A] } }]
     } });
   });
@@ -378,4 +378,40 @@ test("archive RPC methods remain callable when detached from the client object",
   const block = await getFinalizedBlock(500);
   assert.equal(block.slot, 500);
   assert.deepEqual(block.transactions, [SIG_A]);
+});
+
+
+test("rejects malformed archive blockhash and previousBlockhash encodings", async () => {
+  for (const patch of [
+    { blockhash: "not-base58!" },
+    { previousBlockhash: "2" }
+  ]) {
+    const fake = fakeFetch(body => response({
+      jsonrpc: "2.0", id: body.id,
+      result: body.method === "getGenesisHash" ? GENESIS :
+        body.method === "getFirstAvailableBlock" ? 1 : {
+          parentSlot: 499,
+          blockhash: "11111111111111111111111111111111",
+          previousBlockhash: "11111111111111111111111111111112",
+          transactions: [{ transaction: { signatures: [SIG_A] } }],
+          ...patch
+        }
+    }));
+    const client = createFinalizedArchiveRpcClient({
+      endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+      sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+    });
+    await client.verifyClusterIdentity();
+    await assert.rejects(client.getFinalizedBlock(500), /base58|32 bytes/);
+  }
+});
+
+test("rejects a malformed expected genesis hash before any network request", () => {
+  const fake = fakeFetch(() => { throw new Error("network must not be called"); });
+  assert.throws(() => createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a", expectedGenesisHash: "not-a-genesis-hash",
+    fetchImpl: fake.fetchImpl
+  }), /base58|32 bytes/);
+  assert.equal(fake.calls.length, 0);
 });
