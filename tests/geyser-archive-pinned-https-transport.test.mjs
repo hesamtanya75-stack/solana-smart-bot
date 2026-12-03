@@ -379,3 +379,30 @@ test("uses the pinned lookup on a real TLS socket and verifies the original host
     rmSync(fixtureDir, { recursive: true, force: true });
   }
 });
+
+
+test("pins an IPv6 socket lookup to the exact validated global-unicast address", async () => {
+  const capture = {};
+  const expectedAddress = "2606:4700:4700::1111";
+  const transport = createPinnedArchiveHttpsTransport({
+    resolver: async hostname => {
+      assert.equal(hostname, "archive.example");
+      return [
+        { address: expectedAddress, family: 6 },
+        { address: "8.8.8.8", family: 4 }
+      ];
+    },
+    requestImpl: successfulRequestStub(capture)
+  });
+
+  const response = await transport(ENDPOINT, '{"jsonrpc":"2.0"}', {
+    requestTimeoutMs: 1000
+  });
+
+  assert.match(response, /"result":"ok"/);
+  assert.equal(capture.socketAddress, expectedAddress);
+  assert.equal(capture.socketFamily, 6);
+  assert.equal(capture.options.hostname, "archive.example");
+  assert.equal(capture.options.servername, "archive.example");
+  assert.equal(capture.options.rejectUnauthorized, true);
+});
