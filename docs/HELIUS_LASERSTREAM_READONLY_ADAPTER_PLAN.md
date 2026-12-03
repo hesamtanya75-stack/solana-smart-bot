@@ -134,3 +134,21 @@ The pinned v2.0.0 source was inspected at its immutable release tag:
 The adapter classifier was corrected to identify the single non-null/non-undefined active oneof, tolerate the SDK's inactive undefined fields and known metadata, and reject unknown or multiple active variants. Its SDK-facing callback now returns synchronously and never leaks a rejected promise, because the SDK wrapper does not await the callback. Event-consumer work is serialized internally; failures latch the adapter into an untrusted state.
 
 This source review found why a generic “one own property” classifier was incorrect for the real SDK object shape. A dedicated regression test now uses the exact decoded envelope pattern. This is source-level compatibility review only; the native package has not been installed or loaded in this repository.
+
+
+## SDK v2.0.0 supply-chain review — 2026-12-03
+
+The immutable upstream tag was resolved and its commit metadata inspected:
+- Tag `v2.0.0` resolves to commit `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`.
+- GitHub reports the commit signature as verified (`reason: valid`).
+- The commit updates the Rust core/client to laserstream-core 14.0.0 and includes a lockfile change that floors the Rust `h2` dependency at `>=0.4.19,<0.5`. This is above the RustSec advisory's patched version 0.4.16 for RUSTSEC-2026-0258; the advisory concerns unbounded empty HTTP/2 DATA frames and denial of service.
+
+The source `javascript/package.json` at that tag has several supply-chain details that remain unresolved:
+- The checked-in manifest reports `version: 0.0.0`, while the npm registry currently advertises `helius-laserstream@2.0.0`. Its six platform-specific optional dependencies are also declared as `0.0.0` in that source manifest.
+- Runtime dependencies use semver ranges (`laserstream-core-proto-js ^9.0.2`, `long ^5.3.2`, `lz4js ^0.2.0`, `protobufjs ^7.5.3`); the exact npm-published tarball manifest and resolved transitive graph have not yet been independently matched to the source tag.
+- The package loads a platform-specific N-API binary and declares six optional platform packages for macOS/Linux x64/arm64, GNU/musl. The binary packages must be audited independently; source review of the JS wrapper is not a review of the native binary.
+- The package manifest has no consumer `install` or `postinstall` script (the listed `prepublishOnly` is a publishing script), but this does not establish the lifecycle behavior of every resolved transitive package.
+- Public npm search results expose the platform packages under a publisher profile named `hetdagli234`. The relationship between that registry publisher identity, the Helius project maintainers, and the signed upstream source release has not yet been independently established.
+- npm provenance/signature attestations, tarball integrity values, native binary checksums, and exact resolved dependency versions have not been verified.
+
+**Decision: do not add or install the SDK yet.** Before any dependency change, verify the npm v2.0.0 tarball's integrity and provenance, reconcile its packed manifest with the signed source tag, verify the publisher identity and all platform binary packages, inspect the complete resolved dependency graph and lifecycle scripts, and run the registry signature audit in an isolated environment. Keep the SDK outside Cloudflare Worker bundles. Until those checks pass, retain the injected mock adapter only; no credentials, network subscription, or native module load is authorized.
