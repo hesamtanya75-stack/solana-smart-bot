@@ -415,3 +415,46 @@ test("slot-progress watchdog refreshes only for newly committed advancing finali
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("stop during replay-info wait cancels startup before opening a subscription", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "laserstream-stop-during-replay-"));
+  const store = createSqliteGeyserStore({ databasePath: join(directory, "pipeline.sqlite"), streamEpoch: EPOCH });
+  const source = harness();
+  let releaseReplay;
+  let replayRequested = false;
+  const replayInfo = new Promise(resolve => { releaseReplay = resolve; });
+  try {
+    await store.initializeCheckpoint({ lastFinalizedSlot: 1_200 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    const pipeline = createHeliusLaserstreamReadOnlyPipeline({
+      subscribe: source.subscribe,
+      getReplayInfo: () => {
+        replayRequested = true;
+        return replayInfo;
+      },
+      config,
+      request,
+      collector,
+      streamEpoch: EPOCH
+    });
+
+    const starting = pipeline.start();
+    while (!replayRequested) await new Promise(resolve => setImmediate(resolve));
+
+    await pipeline.stop();
+    releaseReplay({ firstAvailable: "1150" });
+    await assert.rejects(starting, /pipeline start cancelled by stop request/);
+
+    assert.equal(source.data, null, "stop must prevent a late replay response from opening a stream");
+    assert.equal(source.cancelled, false, "no subscription handle should have been created");
+    assert.equal(pipeline.status.stopped, true);
+    assert.equal(pipeline.status.started, false);
+    assert.equal(pipeline.status.faulted, false, "caller cancellation is not a pipeline fault");
+    assert.equal(pipeline.status.collector.stopped, true);
+  } finally {
+    releaseReplay?.({ firstAvailable: "1150" });
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
