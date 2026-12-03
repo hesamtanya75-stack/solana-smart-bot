@@ -71,8 +71,8 @@ function cleanState(value) {
               Number.isInteger(snapshot.largestHolderBps) && snapshot.largestHolderBps >= 0 && snapshot.largestHolderBps <= 10000 &&
               Number.isInteger(snapshot.topTenHolderBps) && snapshot.topTenHolderBps >= snapshot.largestHolderBps &&
               snapshot.topTenHolderBps <= 10000 &&
-              typeof snapshot.largestOver30Percent === "boolean" &&
-              typeof snapshot.topTenOver50Percent === "boolean") {
+              snapshot.largestOver30Percent === (snapshot.largestHolderBps > 3000) &&
+              snapshot.topTenOver50Percent === (snapshot.topTenHolderBps > 5000)) {
               return { source: snapshot.source, commitment: "finalized", slot: snapshot.slot,
                 tokenAccounts: snapshot.tokenAccounts, uniqueOwners: snapshot.uniqueOwners,
                 totalSupplyAmount: snapshot.totalSupplyAmount, accountedAmount: snapshot.accountedAmount,
