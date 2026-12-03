@@ -175,6 +175,10 @@ export function createHeliusLaserstreamReadOnlyPipeline({
     }
   }
 
+  function assertNotStopped() {
+    if (stopped) throw new Error("pipeline start cancelled by stop request");
+  }
+
   function handleAdapterFault(fault) {
     clearWatchdog();
     latchFault(fault.code);
@@ -237,12 +241,14 @@ export function createHeliusLaserstreamReadOnlyPipeline({
       if (started || stopped) throw new Error("pipeline can only be started once");
       try {
         await collector.start();
+        assertNotStopped();
         const checkpoint = collector.status.checkpoint;
         if (!checkpoint) throw new Error("durable checkpoint is unavailable");
 
         // Fetch a fresh endpoint retention lower bound immediately before
         // subscription. A missing or malformed response is fail-closed.
         const replayInfo = await getReplayInfo();
+        assertNotStopped();
         const firstAvailable = readReplayLowerBound(replayInfo);
         replayDecision = prepareHeliusLaserstreamReconnect({
           checkpoint,
@@ -280,6 +286,7 @@ export function createHeliusLaserstreamReadOnlyPipeline({
           onFault: handleAdapterFault
         });
         await adapter.start();
+        assertNotStopped();
         started = true;
         lastProgressSlot = collector.status.checkpoint.lastFinalizedSlot;
         lastProgressAt ??= now();
@@ -294,7 +301,10 @@ export function createHeliusLaserstreamReadOnlyPipeline({
         watchdogTimer?.unref?.();
         return this.status;
       } catch (error) {
-        latchFault(firstFault ?? "pipeline-start-failed");
+        // A caller-requested stop during an awaited startup phase is a normal
+        // cancellation, not a provider or trust-boundary fault. The checks
+        // after each await prevent a late replay response from opening a stream.
+        if (!stopped) latchFault(firstFault ?? "pipeline-start-failed");
         await collector.stop();
         throw error;
       }
