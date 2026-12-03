@@ -2,25 +2,39 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { assessBoundedHolderConcentration } from "../holder-concentration.mjs";
 
-function tokenAccount(address, owner, amount, mint = "mint-1") {
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+function tokenAccount(address, owner, amount, mint = "mint-1", decimals = 2) {
   return {
-    address,
-    data: { parsed: { info: { mint, owner, tokenAmount: { amount } } } }
+    owner: TOKEN_PROGRAM,
+    data: { parsed: { info: { mint, owner, tokenAmount: { amount, decimals } } } }
   };
 }
 
-test("aggregates multiple sampled token accounts by wallet owner using exact integers", () => {
-  const result = assessBoundedHolderConcentration({
+function largest(address, amount, decimals = 2) {
+  return { address, amount, decimals };
+}
+
+function assess(largestAccounts, accountInfos, supplyAmount = "10000", supplyDecimals = 2) {
+  return assessBoundedHolderConcentration({
     mint: "mint-1",
-    largestAccounts: [{ address: "ta-1" }, { address: "ta-2" }, { address: "ta-3" }],
-    accountInfos: [
+    largestAccounts,
+    accountInfos,
+    supplyAmount,
+    supplyDecimals,
+    tokenProgramId: TOKEN_PROGRAM
+  });
+}
+
+test("aggregates multiple sampled token accounts by wallet owner using exact integers", () => {
+  const result = assess(
+    [largest("ta-1", "1800"), largest("ta-2", "1200"), largest("ta-3", "900")],
+    [
       tokenAccount("ta-1", "wallet-a", "1800"),
       tokenAccount("ta-2", "wallet-a", "1200"),
       tokenAccount("ta-3", "wallet-b", "900")
-    ],
-    supplyAmount: "10000"
-  });
-
+    ]
+  );
   assert.equal(result.status, "bounded-sample");
   assert.equal(result.complete, false);
   assert.equal(result.sampleTokenAccounts, 3);
@@ -32,47 +46,82 @@ test("aggregates multiple sampled token accounts by wallet owner using exact int
 });
 
 test("uses exact BigInt threshold comparisons beyond Number safe integer range", () => {
-  const result = assessBoundedHolderConcentration({
-    mint: "mint-1",
-    largestAccounts: [{ address: "ta-1" }],
-    accountInfos: [tokenAccount("ta-1", "wallet-a", "270215977642229793704")],
-    supplyAmount: "900719925474099312345"
-  });
-
+  const result = assess(
+    [largest("ta-1", "270215977642229793704")],
+    [tokenAccount("ta-1", "wallet-a", "270215977642229793704")],
+    "900719925474099312345"
+  );
   assert.equal(result.largestOver30Percent, true);
   assert.equal(result.complete, false);
 });
 
 test("rejects incomplete or misaligned owner-account responses", () => {
-  assert.throws(() => assessBoundedHolderConcentration({
-    mint: "mint-1",
-    largestAccounts: [{ address: "ta-1" }, { address: "ta-2" }],
-    accountInfos: [tokenAccount("ta-1", "wallet-a", "10")],
-    supplyAmount: "100"
-  }), /incomplete or malformed/);
+  assert.throws(() => assess(
+    [largest("ta-1", "10"), largest("ta-2", "10")],
+    [tokenAccount("ta-1", "wallet-a", "10")],
+    "100"
+  ), /incomplete or malformed/);
 });
 
 test("rejects mint mismatch and malformed raw amounts", () => {
-  assert.throws(() => assessBoundedHolderConcentration({
-    mint: "mint-1",
-    largestAccounts: [{ address: "ta-1" }],
-    accountInfos: [tokenAccount("ta-1", "wallet-a", "10", "other-mint")],
-    supplyAmount: "100"
-  }), /incomplete or inconsistent/);
+  assert.throws(() => assess(
+    [largest("ta-1", "10")],
+    [tokenAccount("ta-1", "wallet-a", "10", "other-mint")],
+    "100"
+  ), /incomplete or inconsistent/);
 
-  assert.throws(() => assessBoundedHolderConcentration({
-    mint: "mint-1",
-    largestAccounts: [{ address: "ta-1" }],
-    accountInfos: [tokenAccount("ta-1", "wallet-a", "1e3")],
-    supplyAmount: "10000"
-  }), /Invalid token-account raw amount/);
+  assert.throws(() => assess(
+    [largest("ta-1", "1e3")],
+    [tokenAccount("ta-1", "wallet-a", "1e3")],
+    "10000"
+  ), /Invalid token-account raw amount/);
+});
+
+test("rejects mismatched amount, decimals, token program, and duplicate addresses", () => {
+  assert.throws(() => assess(
+    [largest("ta-1", "11")],
+    [tokenAccount("ta-1", "wallet-a", "10")],
+    "100"
+  ), /does not match parsed/);
+
+  assert.throws(() => assess(
+    [largest("ta-1", "10", 3)],
+    [tokenAccount("ta-1", "wallet-a", "10", "mint-1", 3)],
+    "100",
+    2
+  ), /decimals do not match/);
+
+  const wrongProgram = tokenAccount("ta-1", "wallet-a", "10");
+  wrongProgram.owner = "unexpected-program";
+  assert.throws(() => assess(
+    [largest("ta-1", "10")], [wrongProgram], "100"
+  ), /incomplete or inconsistent/);
+
+  assert.throws(() => assess(
+    [largest("ta-1", "10"), largest("ta-1", "10")],
+    [tokenAccount("ta-1", "wallet-a", "10"), tokenAccount("ta-1", "wallet-a", "10")],
+    "100"
+  ), /incomplete or inconsistent/);
 });
 
 test("rejects sampled balances exceeding total supply", () => {
-  assert.throws(() => assessBoundedHolderConcentration({
-    mint: "mint-1",
-    largestAccounts: [{ address: "ta-1" }],
-    accountInfos: [tokenAccount("ta-1", "wallet-a", "101")],
-    supplyAmount: "100"
-  }), /exceeds mint supply/);
+  assert.throws(() => assess(
+    [largest("ta-1", "101")],
+    [tokenAccount("ta-1", "wallet-a", "101")],
+    "100"
+  ), /exceeds mint supply/);
+});
+
+test("uses strict greater-than semantics at exact 30 and 50 percent thresholds", () => {
+  const largestBoundary = assess(
+    [largest("ta-1", "3000")],
+    [tokenAccount("ta-1", "wallet-a", "3000")],
+    "10000"
+  );
+  assert.equal(largestBoundary.largestOver30Percent, false);
+
+  const ten = Array.from({ length: 10 }, (_, i) => largest("ta-" + i, "500"));
+  const infos = Array.from({ length: 10 }, (_, i) => tokenAccount("ta-" + i, "wallet-" + i, "500"));
+  const topTenBoundary = assess(ten, infos, "10000");
+  assert.equal(topTenBoundary.topTenOver50Percent, false);
 });
