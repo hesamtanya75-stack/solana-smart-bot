@@ -391,3 +391,10 @@ The native-cost reconciler now bounds each signed per-account lamport delta to a
 ## Native reconciliation record-string bounds — 2026-12-03
 
 Plain-record snapshots in the native-cost reconciler now reject any individual string field longer than 512 characters before the value is used for accounting. This specifically bounds caller-controlled movement evidence IDs and rent lifecycle IDs, which previously had no local length ceiling. Tests cover oversized movement and rent identifiers. The bound is a parser/resource safeguard only; it does not authenticate the evidence source or satisfy any of the twelve semantic coverage attestations.
+
+
+### Mint-account RPC payload bound — 2026-12-03
+
+- Mint-account RPC data is now size-checked before base64 decoding. The currently supported safe mint layout is exactly the 82-byte base layout; encoded payloads larger than its maximum base64 length are returned as unsupported with mint/freeze/Token-2022 safety flags false.
+- This prevents oversized or malformed provider-controlled account data from being decoded and walked without a bound. Unsupported Token-2022 extension layouts remain fail-closed; this does not add extension semantics or historical transaction-slot identity.
+- Regression coverage supplies a 10,000-character invalid base64 payload and confirms the risk result remains unsafe without attempting to decode it.
