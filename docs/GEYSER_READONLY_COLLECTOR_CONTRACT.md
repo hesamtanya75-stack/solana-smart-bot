@@ -21,7 +21,7 @@ The collector copies and freezes the observation, rejects accessors, sparse arra
 
 A new database has no trusted starting cursor by default. The operator/test harness must explicitly call `initializeCheckpoint({ streamEpoch, lastFinalizedSlot })` using an independently established anchor before starting the collector. The store refuses to silently select a slot or reset an existing checkpoint. Reopening the same database preserves observations and checkpoint.
 
-This is a local Node.js persistence adapter only. It is not wired into the Cloudflare Worker, does not add a Worker binding, and does not modify Cloudflare resources or live state. It is not yet a production multi-host deployment design; filesystem durability, backup/restore, disk-full behavior, operational locking, and crash-recovery drills remain separate release gates.
+This is a local Node.js persistence adapter only. It is not wired into the Cloudflare Worker, does not add a Worker binding, and does not modify Cloudflare resources or live state. It is not yet a production multi-host deployment design. The SQLite online-backup helper creates a consistent snapshot, verifies `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, the expected schema and the single pinned checkpoint, then publishes without overwriting an existing backup. Restore validates the source and copied database, then atomically publishes only to a new destination path. Crash-recovery tests terminate a writer before COMMIT and verify that neither its event nor checkpoint update survives. The backup API requires Node.js 22.16+. These tests do not replace disk-full, filesystem/power-loss, storage-device, or multi-host operational drills.
 
 ## Durable store contract
 
