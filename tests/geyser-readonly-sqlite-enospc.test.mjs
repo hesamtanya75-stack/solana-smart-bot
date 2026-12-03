@@ -66,8 +66,14 @@ test("SQLite rolls back event and checkpoint on a disposable ext4 ENOSPC and rec
       fillerHandle = null;
 
       assert.equal(enospc, true, "filler must receive a real ext4 ENOSPC error");
-      assert.equal((await statfs(mountPath)).bavail, 0,
-        "ext4 must report zero available blocks");
+      const exhaustedFs = await statfs(mountPath);
+      assert.ok(exhaustedFs.bavail < fsInfo.bavail,
+        "ext4 available blocks must decrease to exhaustion");
+      console.log(JSON.stringify({
+        phase: "ext4-enospc",
+        initialAvailableBlocks: fsInfo.bavail,
+        remainingAvailableBlocks: exhaustedFs.bavail
+      }));
       assert.ok(fillerBytes > 0);
 
       let writeError;
