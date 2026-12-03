@@ -247,12 +247,20 @@ export function createLaserstreamReadOnlyAdapter({
             // returned promise. Never leak a rejected promise to its N-API callback.
             return undefined;
           },
-          async error => {
-            const code = error && typeof error.code === "string" &&
-              /^[A-Z0-9_]{1,48}$/.test(error.code)
-              ? "provider-stream-error:" + error.code
-              : "provider-stream-error";
+          error => {
+            let code = "provider-stream-error";
+            try {
+              const providerCode = error?.code;
+              if (typeof providerCode === "string" &&
+                  /^[A-Z0-9_]{1,48}$/.test(providerCode)) {
+                code = "provider-stream-error:" + providerCode;
+              }
+            } catch {
+              // Provider error objects are untrusted; callback inspection must
+              // not throw or return a rejected promise into the SDK boundary.
+            }
             markFault(code);
+            return undefined;
           }
         ));
         stream = await subscriptionPromise;
