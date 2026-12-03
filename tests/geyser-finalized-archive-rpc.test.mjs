@@ -350,3 +350,32 @@ test("aborts a stalled archive RPC fetch when the configured request timeout exp
   assert.ok(observedSignal instanceof AbortSignal);
   assert.equal(observedSignal.aborted, true);
 });
+
+test("archive RPC methods remain callable when detached from the client object", async () => {
+  const fake = fakeFetch(body => {
+    if (body.method === "getGenesisHash") {
+      return response({ jsonrpc: "2.0", id: body.id, result: GENESIS });
+    }
+    if (body.method === "getFirstAvailableBlock") {
+      return response({ jsonrpc: "2.0", id: body.id, result: 1 });
+    }
+    return response({ jsonrpc: "2.0", id: body.id, result: {
+      parentSlot: 499,
+      blockhash: "block-hash-500",
+      previousBlockhash: "block-hash-499",
+      transactions: [{ transaction: { signatures: [SIG_A] } }]
+    } });
+  });
+  const client = createFinalizedArchiveRpcClient({
+    endpoint: ENDPOINT,
+    allowedHostnames: ["archive.devnet.example"],
+    sourceId: "archive-provider-a",
+    expectedGenesisHash: GENESIS,
+    fetchImpl: fake.fetchImpl
+  });
+  await client.verifyClusterIdentity();
+  const { getFinalizedBlock } = client;
+  const block = await getFinalizedBlock(500);
+  assert.equal(block.slot, 500);
+  assert.deepEqual(block.transactions, [SIG_A]);
+});
