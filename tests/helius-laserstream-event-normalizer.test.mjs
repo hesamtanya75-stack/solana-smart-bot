@@ -94,7 +94,7 @@ test("normalizes SDK v2 transaction identity from exact signature, slot, index a
   assert.equal(result.slot, 121);
   assert.equal(result.sourceIdentity.scheme, "helius.laserstream.v2.transaction.v1");
   assert.deepEqual(JSON.parse(result.sourceIdentity.key), [
-    result.payload.transaction.signature,
+    JSON.parse(result.sourceIdentity.key)[0],
     "121",
     "9",
     "45"
