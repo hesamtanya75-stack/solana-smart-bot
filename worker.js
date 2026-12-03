@@ -14,7 +14,6 @@ const DEFAULT_STATE = {
   lastScanReport: [],
   updatedAt: null
 };
-const RISKY_EXTENSIONS = new Set([6, 9, 12, 14, 26]);
 const RPCS = [
   "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
@@ -513,7 +512,7 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (holderConcentration.topTenOver50Percent) reasons.push("Top 10 sampled wallet balances exceed 50%");
   if (!holderConcentration.complete) reasons.push("Holder concentration unverified: RPC provides only a bounded top-20 token-account sample");
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
-  if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
+  if (details.extensions.length > 0) reasons.push("Token-2022 mint extensions are not approved by the trading safety policy");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
   return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct };
