@@ -325,7 +325,7 @@ test("uses the pinned lookup on a real TLS socket and verifies the original host
 
     const transport = createPinnedArchiveHttpsTransport({
       resolver,
-      addressValidator,
+      addressValidatorForTests: addressValidator,
       requestImpl,
       connectTimeoutMs: 2000
     });
@@ -342,7 +342,7 @@ test("uses the pinned lookup on a real TLS socket and verifies the original host
         assert.equal(hostname, "wrong.example");
         return [{ address: "127.0.0.1", family: 4 }];
       },
-      addressValidator,
+      addressValidatorForTests: addressValidator,
       requestImpl,
       connectTimeoutMs: 2000
     });
