@@ -1,5 +1,6 @@
 import { lookup as systemLookup } from "node:dns/promises";
 import { request as systemHttpsRequest } from "node:https";
+import { checkServerIdentity } from "node:tls";
 import ipaddr from "ipaddr.js";
 
 const DEFAULT_DNS_TIMEOUT_MS = 5_000;
@@ -159,7 +160,8 @@ export function createPinnedArchiveHttpsTransport({
           agent: false,
           lookup: lookupPinned,
           servername: hostname,
-          rejectUnauthorized: true
+          rejectUnauthorized: true,
+          checkServerIdentity
         }, response => {
           const statusCode = Number(response.statusCode);
           if (statusCode >= 300 && statusCode < 400) {
