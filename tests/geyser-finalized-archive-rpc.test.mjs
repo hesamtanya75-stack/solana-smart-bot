@@ -233,6 +233,27 @@ test("rejects unavailable, malformed, or inconsistent finalized blocks", async (
   await assert.rejects(badParent.getFinalizedBlock(500), /parent slot/);
 });
 
+test("rejects malformed archive transaction signatures before returning block evidence", async () => {
+  for (const signature of ["not-base58!", "2", "1".repeat(63)]) {
+    const fake = fakeFetch(body => response({
+      jsonrpc: "2.0", id: body.id,
+      result: body.method === "getGenesisHash" ? GENESIS :
+        body.method === "getFirstAvailableBlock" ? 1 : {
+          parentSlot: 499,
+          blockhash: "block-hash-500",
+          previousBlockhash: "block-hash-499",
+          transactions: [{ transaction: { signatures: [signature] } }]
+        }
+    }));
+    const client = createFinalizedArchiveRpcClient({
+      endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+      sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, fetchImpl: fake.fetchImpl
+    });
+    await client.verifyClusterIdentity();
+    await assert.rejects(client.getFinalizedBlock(500), /base58|64 bytes/);
+  }
+});
+
 test("rejects invalid slots and malformed endpoint allowlists", async () => {
   const fake = fakeFetch(body => response({ jsonrpc: "2.0", id: body.id, result: GENESIS }));
   const client = createFinalizedArchiveRpcClient({
