@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { createServer as createHttpsServer, request as httpsRequest } from "node:https";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createPinnedArchiveHttpsTransport,
   isPublicUnicastAddress
@@ -276,4 +281,81 @@ test("closes non-success HTTP responses without draining an unbounded body", asy
   await assert.rejects(transport(ENDPOINT, "{}"), /HTTP request failed/);
   assert.equal(responseDestroyed, true);
   assert.equal(requestDestroyed, true);
+});
+
+
+test("uses the pinned lookup on a real TLS socket and verifies the original hostname", async () => {
+  const fixtureDir = mkdtempSync(join(tmpdir(), "archive-rpc-tls-"));
+  const certPath = join(fixtureDir, "cert.pem");
+  const keyPath = join(fixtureDir, "key.pem");
+  let server;
+  try {
+    execFileSync("openssl", [
+      "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+      "-keyout", keyPath, "-out", certPath, "-days", "2",
+      "-subj", "/CN=archive.example",
+      "-addext", "subjectAltName=DNS:archive.example"
+    ], { stdio: "ignore" });
+    const cert = readFileSync(certPath);
+    const key = readFileSync(keyPath);
+    const serverState = { remoteAddress: null, servername: null, requests: 0 };
+    server = createHttpsServer({ key, cert }, (req, res) => {
+      serverState.requests++;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end('{"jsonrpc":"2.0","id":1,"result":"tls-ok"}');
+    });
+    server.on("secureConnection", socket => {
+      serverState.remoteAddress = socket.remoteAddress;
+      serverState.servername = socket.servername;
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const port = server.address().port;
+
+    const resolver = async hostname => {
+      assert.equal(hostname, "archive.example");
+      return [{ address: "127.0.0.1", family: 4 }];
+    };
+    const addressValidator = (address, family) => address === "127.0.0.1" && family === 4;
+    const requestImpl = (options, onResponse) => httpsRequest({
+      ...options,
+      port,
+      ca: cert
+    }, onResponse);
+
+    const transport = createPinnedArchiveHttpsTransport({
+      resolver,
+      addressValidator,
+      requestImpl,
+      connectTimeoutMs: 2000
+    });
+    const responseText = await transport(ENDPOINT, '{"jsonrpc":"2.0"}', {
+      requestTimeoutMs: 3000
+    });
+    assert.match(responseText, /tls-ok/);
+    assert.equal(serverState.remoteAddress, "127.0.0.1");
+    assert.equal(serverState.servername, "archive.example");
+    assert.equal(serverState.requests, 1);
+
+    const wrongHostnameTransport = createPinnedArchiveHttpsTransport({
+      resolver: async hostname => {
+        assert.equal(hostname, "wrong.example");
+        return [{ address: "127.0.0.1", family: 4 }];
+      },
+      addressValidator,
+      requestImpl,
+      connectTimeoutMs: 2000
+    });
+    await assert.rejects(
+      wrongHostnameTransport("https://wrong.example/rpc", "{}", { requestTimeoutMs: 3000 }),
+      /hostname|altname|certificate/i
+    );
+  } finally {
+    if (server?.listening) {
+      server.closeAllConnections?.();
+      server.close();
+      await once(server, "close");
+    }
+    rmSync(fixtureDir, { recursive: true, force: true });
+  }
 });
