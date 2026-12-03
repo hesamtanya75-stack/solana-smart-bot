@@ -81,6 +81,24 @@ test("rejects two different signatures claiming the same transaction index in on
   assert.equal(result.reason, "duplicate-transaction-index-within-slot");
 });
 
+test("rejects reused indexes when either transaction lacks an explicit bank identity", () => {
+  const transactions = [
+    transactionUpdate(),
+    transactionUpdate({ signature: otherSignature, transactionIndex: 4, bankIdentity: "bank-a" })
+  ];
+  for (const ordered of [transactions, [...transactions].reverse()]) {
+    const result = correlateGeyserV3AccountUpdates(
+      [
+        accountUpdate(),
+        accountUpdate({ accountPubkey: "1".repeat(31) + "2", transactionSignature: otherSignature, writeVersion: 3 })
+      ],
+      ordered
+    );
+    assert.equal(result.correlated, false);
+    assert.equal(result.reason, "duplicate-transaction-index-within-slot");
+  }
+});
+
 test("allows the same transaction index in distinct explicitly identified bank forks", () => {
   const result = correlateGeyserV3AccountUpdates(
     [
