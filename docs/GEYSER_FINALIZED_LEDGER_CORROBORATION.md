@@ -129,3 +129,21 @@ Before testing or approving a provider, obtain its Devnet HTTPS RPC endpoint thr
 6. Raw request/response evidence, timestamps, provider plan/retention terms, and any error or missing-slot behavior are preserved in a redacted immutable artifact.
 
 Until every gate is satisfied, keep `sourceIndependenceVerified`, `providerEventCompletenessVerified`, `historicalAccountStateVerified`, and `verified` false. No provider endpoint is selected by this research.
+
+
+### Additional provider lead: GetBlock — research only
+
+GetBlock's current Solana product page advertises shared Solana endpoints on Mainnet, Devnet, and Testnet. Separately, its April 8, 2025 announcement says its Solana Archive RPC node can retrieve data from genesis, but describes it as a dedicated node deployed on request through its contact process.
+
+These two statements do **not** establish that the archive product is available on Devnet. The product page's general Devnet support may describe standard RPC access only. Therefore:
+
+- GetBlock is added as a **commercial candidate to ask**, not as an approved Devnet archive.
+- Obtain written confirmation that the dedicated Archive RPC product can be provisioned specifically for **Solana Devnet**, and that it supports `getFirstAvailableBlock` plus finalized `getBlock` with full transaction details for the requested historical range.
+- Confirm the archive's Devnet genesis identity, retention start, skipped-slot behavior, versioned-transaction support, rate limits, and whether the endpoint is a dedicated archive rather than a standard pruned node.
+- Review ownership and upstream ledger ingestion against the Helius stream path before treating it as independent.
+
+References:
+- [GetBlock Solana Archive RPC announcement (2025-04-08)](https://getblock.io/blog/solana-archive-nodes-at-getblock/)
+- [GetBlock current Solana RPC product page](https://getblock.io/nodes/sol/)
+
+No GetBlock account, API key, endpoint, or contact request was used. No live request was made. **Current disposition remains: no approved Devnet archive provider.**
