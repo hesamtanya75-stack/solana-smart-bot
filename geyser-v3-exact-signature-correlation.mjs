@@ -93,7 +93,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
     ], ["bankIdentity"]));
 
     const transactionByKey = new Map();
-    const transactionIndexByBlock = new Map();
+    const transactionIndexBySlot = new Map();
     for (const transaction of transactions) {
       if (!validBase58(transaction.signature, 64) ||
           !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
@@ -105,19 +105,23 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
       }
       const key = transaction.signature + ":" + transaction.slot;
       if (transactionByKey.has(key)) return reject("duplicate-transaction-signature-and-slot");
-      const bankKey = Object.hasOwn(transaction, "bankIdentity")
-        ? "present:" + transaction.bankIdentity
-        : "absent";
-      const blockKey = transaction.slot + ":" + bankKey;
-      let indexes = transactionIndexByBlock.get(blockKey);
+      let indexes = transactionIndexBySlot.get(transaction.slot);
       if (!indexes) {
-        indexes = new Set();
-        transactionIndexByBlock.set(blockKey, indexes);
+        indexes = new Map();
+        transactionIndexBySlot.set(transaction.slot, indexes);
       }
-      if (indexes.has(transaction.transactionIndex)) {
-        return reject("duplicate-transaction-index-within-slot");
+      const hasBankIdentity = Object.hasOwn(transaction, "bankIdentity");
+      const bankIdentity = hasBankIdentity ? transaction.bankIdentity : null;
+      const identities = indexes.get(transaction.transactionIndex);
+      if (identities) {
+        // Reused indexes are only distinguishable across explicitly identified forks.
+        if (!hasBankIdentity || identities.has(null) || identities.has(bankIdentity)) {
+          return reject("duplicate-transaction-index-within-slot");
+        }
+        identities.add(bankIdentity);
+      } else {
+        indexes.set(transaction.transactionIndex, new Set([bankIdentity]));
       }
-      indexes.add(transaction.transactionIndex);
       transactionByKey.set(key, transaction);
     }
 
