@@ -60,3 +60,26 @@ If these gates cannot be met, keep the SDK blocked.
 - **Historical binary parity:** previously checked on an earlier project SHA; it is not being rerun while the no-download gate remains active.
 - **Mainnet/signing/submission:** remain disabled.
 - **PR policy:** keep PR open and Draft; do not merge or deploy.
+
+
+## Latest exact-head revalidation — 2026-12-04
+
+PR #114 exact head at this review checkpoint: `eaf1bc1614ae18a66e83e61f4d6539b3540beb19`.
+
+The four required `pull_request` workflows completed successfully on that exact commit:
+- Node test suite: **885 passed, 0 failed, 0 skipped** (run 47221025937).
+- Cloudflare Worker validation: **success** (run 47221025970); Wrangler ran `deploy --dry-run` and exited without deployment.
+- Helius registry-signature verification: **success** (run 47221025892).
+- Devnet signed lifecycle validation: **success** (run 47221025965); read-only preflight passed. Funded lifecycle was skipped because explicit `workflow_dispatch` opt-in was absent.
+
+The exact-head Helius job log confirms, for all seven v2.0.0 package metadata records:
+- two npm registry signatures verified per package (**14 total**);
+- `gitHead` equals pinned upstream commit `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`;
+- SHA-512 SRI metadata is present, but package tarballs were not fetched;
+- provenance attestation is unavailable for every package.
+
+Thus the current exact-head result remains **registry signatures VERIFIED; build provenance NOT VERIFIED**. A signed upstream release tag/commit does not bind each published platform tarball digest to its native build job. The missing artifact-subject-to-build provenance remains a blocking gate.
+
+The Devnet read-only preflight also reports that public RPC rate-limited holder enumeration; holder concentration remains unvalidated. No signing or transaction submission occurred (`transactionsSubmitted: 0`). This is unrelated to the Helius SDK provenance decision.
+
+Keep `sdkInstallationAllowed: false`. Do not download/install tarballs, execute package scripts/native code, connect to a provider, merge PR #114, deploy, enable Mainnet, sign or submit transactions, mutate Cloudflare/Deno resources or secrets, or migrate live state. PR #114 remains Open and Draft.
