@@ -206,3 +206,27 @@ No OnFinality account, API key, authenticated endpoint, or live RPC request was 
 Sources:
 - [OnFinality — Solana Devnet RPC endpoint and API](https://www.onfinality.io/en/networks/solana-devnet)
 - [OnFinality — Solana RPC endpoint and API for Mainnet](https://www.onfinality.io/en/networks/sol)
+
+
+### Additional Devnet RPC capability review — 2026-12-03
+
+The following current provider documentation was reviewed to avoid treating ordinary Devnet RPC method support as archive capability:
+
+| Provider | Public documentation evidence | Disposition for independent Devnet archive corroboration |
+|---|---|---|
+| OnFinality | Its chain-specific Devnet page publishes `https://solana-devnet.api.onfinality.io/public` and lists API capabilities as **Full**, but does not claim Devnet archive access. Its separate Solana page explicitly identifies **Mainnet**, where Archive Access is marked supported. | **Devnet RPC candidate only; archive not established.** Do not transfer the Mainnet archive claim to Devnet. Ask OnFinality for written Devnet historical-retention confirmation before any archive test. |
+| Nodit | Its Solana RPC method reference publishes both Mainnet and Devnet endpoint bases and documents `getFirstAvailableBlock`. The method description says it returns the lowest confirmed block not purged from the ledger. The reviewed page does not advertise a Devnet archive product or a Devnet retention guarantee. | **Devnet RPC candidate only; archive not established.** A method reference and a current lowest-retained-block response do not establish deep historical availability. |
+| QuickNode | Its current Solana API overview explicitly lists Mainnet Archive = Yes, Devnet Archive = No, with Devnet pruning of 6,578,505 slots. | **Not an archive candidate for Devnet** under the published product matrix. |
+| Official Solana Devnet RPC | Solana's own docs show `getFirstAvailableBlock` against the public Devnet endpoint and explicitly warn that the retention-floor methods do not guarantee every historical method or transaction is available. | **Reference endpoint only**, not independent archive evidence. |
+
+For OnFinality or Nodit to advance beyond candidate status, require written confirmation of Devnet historical finalized `getBlock` availability for the target range, full transaction details and version support, actual retention start, skipped/missing-slot behavior, and operator/data-lineage independence from Helius. Then perform the previously specified read-only test with an operator-provisioned endpoint and preserve redacted request/response evidence. Never treat a `getFirstAvailableBlock` result alone as proof of archive completeness.
+
+Sources:
+- [OnFinality — Solana Devnet RPC endpoint and API](https://www.onfinality.io/en/networks/solana-devnet)
+- [OnFinality — Solana Mainnet RPC and Archive Access](https://www.onfinality.io/en/networks/solana)
+- [Nodit — Solana getFirstAvailableBlock method (Mainnet and Devnet endpoints)](https://developer.nodit.io/en/chains/solana/rpc-api/getfirstavailableblock/)
+- [QuickNode — Solana API overview and network archive/pruning matrix](https://www.quicknode.com/docs/solana/api-overview)
+- [Solana — Choosing an RPC provider and checking history](https://solana.com/developers/docs/rpc/providers)
+- [Solana — getFirstAvailableBlock](https://solana.com/developers/docs/rpc/http/getfirstavailableblock)
+
+No provider account, credential, API key, endpoint secret, or live RPC request was used. No provider was added to the hostname allowlist, and no archive provider is approved by this review.
