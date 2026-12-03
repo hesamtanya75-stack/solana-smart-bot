@@ -89,3 +89,21 @@ These public references are discovery material, not proof of the exact hosted pr
 ## Safety boundary
 
 Documentation-only. No SDK dependency, provider connection, API key, endpoint secret, Worker route, event store, Cloudflare resource, Durable Object, KV, deployment, transaction composition, signing, submission, or live-state mutation is included. Keep this PR Open and Draft; do not merge or deploy.
+
+
+## Mock adapter boundary implemented — 2026-12-03
+
+The branch now contains `helius-laserstream-readonly-adapter.mjs` and a dedicated Node test file. The adapter is dependency-injected: it does not import the SDK, read process environment, connect on module import, persist events, or write to a Worker. A caller must explicitly supply the SDK `subscribe` function, HTTPS LaserStream endpoint, API key, subscription request, and event consumer.
+
+The boundary currently:
+- accepts only HTTPS hostnames under `*.helius-rpc.com` beginning with `laserstream-`, with no embedded credentials or query string;
+- requires non-empty account, transaction, and slot subscription filters and the SDK's numeric `FINALIZED` commitment value (`2`);
+- accepts only one supported notification variant per update (`account`, `transaction`, or `slot`); known but unrequested variants and unknown envelope fields are rejected;
+- serializes callback delivery in arrival order and caps pending deliveries;
+- latches stream, malformed-update, consumer, and backpressure faults; it will not resume delivery after a fault;
+- cancels the stream on stop and drains events already accepted before stop;
+- exposes no API key or raw transport error in status/fault metadata.
+
+This is a mockable transport boundary, not a complete provider adapter. It does not authenticate an endpoint, inspect negotiated protobuf versions, call `subscribeReplayInfo`, verify replay lower bounds, prove slot continuity, detect provider-side dropped notifications, persist durable checkpoints, or corroborate events against an archive. The SDK's public material describes replay windows differently across its repository documentation and related integration guides; do not encode a fixed replay horizon. A future endpoint-specific smoke test must call the replay-info RPC, record the actual lower bound, and quarantine any requested range outside it.
+
+The test suite is deterministic and uses only an injected fake `subscribe` function. No provider credentials, SDK dependency, network call, or CI secret is required. Passing these tests proves only the local boundary behavior; all provider completeness, historical state, and trading trust flags remain false.
