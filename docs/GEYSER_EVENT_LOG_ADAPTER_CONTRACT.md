@@ -132,16 +132,17 @@ The normalized envelope must preserve the distinction between the Geyser account
 The upstream Solana Geyser interface definitions currently expose the following fields. The exact Agave/Solana source revision and Yellowstone protobuf version MUST be pinned by the adapter before implementation; this contract does not select or authenticate a provider revision:
 
 - The account callback is `update_account(account, slot, is_startup)`. Preserve the callback slot and startup marker as source context. Startup snapshot notifications are not transaction-caused writes and MUST NOT be assigned a transaction signature or transaction index.
-- The V3 account payload exposes the account pubkey, lamports, owner program ID, executable flag, rent epoch, raw data, a monotonically increasing `write_version`, and an optional sanitized transaction reference. Preserve the raw account bytes and the exact write version; do not replace either with decoded or caller-reconstructed values.
-- The transaction callback's V2 payload exposes the first signature, sanitized transaction, status metadata, and transaction index within the block. Preserve that source index; do not infer it from callback arrival order, a local sequence, or a signature-list position reconstructed later.
-- A transaction-bound account update may be correlated to the transaction notification only when the account update's optional transaction reference and the transaction notification agree on the canonical signature and exact slot, and the transaction notification supplies the block transaction index. If the account update has no transaction reference, the notification is startup/unattributed, or the join is ambiguous, classify it as unbound; never guess.
+- For the pinned Agave Geyser interface 8.0.0, prefer `ReplicaAccountInfoV4`: it carries pubkey, lamports, owner program ID, executable, rent epoch, raw data, `write_version`, optional sanitized `txn`, and optional `txn_index`. Preserve the raw bytes and exact write version. `txn_index` is the causing transaction's block index and is `None` when no transaction caused the update or the validator was not tracking indices.
+- Pair it with `ReplicaTransactionInfoV4` (or a separately reviewed compatible V5 transaction adapter): it carries the transaction signature, message hash, versioned transaction, status metadata, and block transaction `index`. Preserve the source index; do not infer it from callback order, local sequence, or signature-list position.
+- For a transaction-bound account update, require `is_startup === false`, non-null `txn`, non-null `txn_index`, exact callback slot, and a transaction notification whose canonical signature, slot, and `index` all match. Derive the signature from the source transaction reference using the pinned interface's canonical transaction representation; do not substitute a caller-provided manifest signature. If any field is absent, conflicting, or ambiguous, classify the update as unbound.
+- `ReplicaAccountInfoV3` carries `txn` but no `txn_index`; `ReplicaTransactionInfoV2` carries the block index. A V3-only account stream therefore needs a separately reviewed exact transaction-reference join to the transaction callback; it must not guess an index. Prefer V4 where the validator exposes it.
 - Preserve the distinction between transaction slot and rooted/finalized slot. A rooted notification later in time is not the transaction's execution slot and cannot be substituted for it.
 
 ### Subscription and callback-correlation requirements
 
 A Geyser collector MUST explicitly enable both `account_data_notifications_enabled()` and `transaction_notifications_enabled()`. The upstream trait defaults transaction notifications to disabled; an account-only subscription cannot provide the transaction notification and block index required by this contract. The collector must record the negotiated/implemented interface versions and fail closed if either stream is unavailable.
 
-The account-update and transaction callbacks are separate notifications. Do not correlate them by callback arrival order, adjacent local sequence numbers, or wall-clock timestamps. Correlate only from the source transaction reference carried by the account update, its callback slot, and the independently captured transaction notification's signature/slot/index. If any part is absent, conflicting, or ambiguous, mark the account update unbound. The optional V3 `txn` field is a reference to a `SanitizedTransaction`, not itself a block transaction index; the block index comes from `ReplicaTransactionInfoV2.index`.
+The account-update and transaction callbacks are separate notifications. Do not correlate them by callback arrival order, adjacent local sequence numbers, or wall-clock timestamps. Correlate only from the source transaction reference carried by the account update, its callback slot, and the independently captured transaction notification's signature/slot/index. If any part is absent, conflicting, or ambiguous, mark the account update unbound. The V4 `txn` field is a reference to a `SanitizedTransaction`; its paired `txn_index` is the source block index. The corresponding transaction callback must independently agree on `ReplicaTransactionInfoV4.index`.
 
 ### Required normalized account-update payload
 
@@ -188,3 +189,17 @@ This section is a source-mapping contract only. No Geyser adapter, provider conn
 - Geyser plugin interface definitions (including `ReplicaAccountInfoV3` and `ReplicaTransactionInfoV2`): https://github.com/solana-labs/solana/blob/master/geyser-plugin-interface/src/geyser_plugin_interface.rs
 
 These are discovery references on a moving upstream branch, not immutable implementation pins. A production adapter must record the exact reviewed source commit and exact protobuf/package revision in verifier-owned configuration before accepting any event.
+
+
+### Pinned Agave interface source reviewed for this contract
+
+The source-field mapping above was checked against the versioned `agave-geyser-plugin-interface 8.0.0` source, not only the older Solana V3/V2 interface:
+
+- `ReplicaAccountInfoV4` includes `txn` and `txn_index: Option<usize>`; the source comment explicitly states that `txn_index` is the block index of the causing transaction and may be `None` when not tracked or when no transaction caused the update.
+- `ReplicaTransactionInfoV4` includes the transaction signature, message hash, versioned transaction, status metadata, and block `index`.
+- The same versioned source also exposes V5 account/transaction variants. V5 account omits `rent_epoch`; do not silently normalize V5 as if it were V4. Either require V4 for this evidence schema or define and review a separate V5 schema with an explicit field-availability policy.
+- The Geyser trait's transaction-notification opt-in remains explicit. The collector must verify its actual negotiated callback versions at startup and reject unsupported versions rather than silently downgrading.
+
+Versioned source: https://docs.rs/crate/agave-geyser-plugin-interface/8.0.0/source/src/geyser_plugin_interface.rs
+
+The versioned crate source is a schema reference only. It does not prove which Agave binary/provider is running, that the provider enabled V4 notifications, or that its stream is complete. The adapter must pin the actual validator build and interface crate revision in verifier-owned configuration and independently attest provider identity and delivery continuity.
