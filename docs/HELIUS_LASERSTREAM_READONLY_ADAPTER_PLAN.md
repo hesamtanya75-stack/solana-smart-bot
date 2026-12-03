@@ -268,3 +268,28 @@ Each platform package reports exactly two files. Its unpacked size differs from 
 This corroborates package identity, source commit linkage, registry integrity metadata, and the expected two-file package layout. It does **not** substitute for downloading each npm tarball, extracting its native binary, and comparing its SHA-256 byte-for-byte with the corresponding GitHub Actions artifact. That direct binary comparison remains open.
 
 For the latest repository commit `3aa6d7c7bbeff63d9ae97590eb58cd7c6190f06d`, all three PR workflows completed successfully: Node tests, Cloudflare Worker build validation, and Devnet read-only validation. Funded Devnet lifecycle was skipped; no transaction was signed or submitted.
+
+
+## Independent npm registry ECDSA signature verification — 2026-12-03
+
+The npm registry signing-key endpoint `https://registry.npmjs.org/-/npm/v1/keys` was queried read-only. The package metadata signing key ID `SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U` is present in the registry's published key list (ECDSA P-256 / `ecdsa-sha2-nistp256`).
+
+Following npm's documented signature payload format, `${package.name}@${package.version}:${package.dist.integrity}`, the two ECDSA signatures published for each of the seven exact `2.0.0` package versions were independently verified against that registry public key using SHA-256 and P-256 ECDSA verification.
+
+**Result: 14 of 14 registry ECDSA signatures verified successfully.** This confirms that the npm registry metadata's package-name/version/SHA-512-integrity tuples are correctly signed by a key currently published by npm. It is a registry-integrity check; it is not build provenance, a malware assessment, or proof that the npm tarball's native binary is byte-identical to the corresponding GitHub Actions artifact.
+
+The npm documentation specifies both the signed payload format and the public-key endpoint:
+- https://docs.npmjs.com/about-registry-signatures/
+- https://docs.npmjs.com/verifying-registry-signatures/
+
+The previously observed absence of provenance attestations remains a separate unresolved issue. The direct native-binary comparison also remains open because the exact npm tarball could not be retrieved in the current inspection environment; no binary equality claim is made.
+
+## Latest PR validation — 2026-12-03
+
+For commit `1c769415863020f820d3c44914ca3f80733e2dbc`, all three PR workflows completed successfully:
+- `test`: success, including isolated Durable Objects runtime tests and dependency audit enforcement.
+- `validate-new-worker`: success; Worker build only, no deployment.
+- `devnet-read-only`: success; Devnet cluster identity and read-only RPC checks completed.
+- `funded-devnet-lifecycle`: skipped because explicit opt-in was not supplied.
+
+PR #114 remains Open and Draft. No merge, production deployment, Mainnet enablement, signing, or transaction submission was performed.
