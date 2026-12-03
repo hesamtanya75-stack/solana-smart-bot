@@ -459,9 +459,9 @@ async function inspectMint(mint, env, diagnostics = null) {
   const [rug, rpcResults] = await Promise.all([
     getJson("https://api.rugcheck.xyz/v1/tokens/" + encodeURIComponent(mint) + "/report"),
     rpcBatch([
-      { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "confirmed" }] },
-      { method: "getTokenLargestAccounts", params: [mint, { commitment: "confirmed" }] },
-      { method: "getTokenSupply", params: [mint, { commitment: "confirmed" }] }
+      { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "finalized" }] },
+      { method: "getTokenLargestAccounts", params: [mint, { commitment: "finalized" }] },
+      { method: "getTokenSupply", params: [mint, { commitment: "finalized" }] }
     ], env, diagnostics)
   ]);
   const [account, largest, supply] = rpcResults;
@@ -470,14 +470,27 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (!largestAccounts.length || typeof supply?.value?.amount !== "string") {
     throw new Error("Holder data unavailable");
   }
+  // A bounded concentration estimate is useful only when every input belongs
+  // to one finalized bank snapshot. Do not combine evidence from different slots.
+  const snapshotSlots = [account?.context?.slot, largest?.context?.slot, supply?.context?.slot];
+  if (!snapshotSlots.every(slot => Number.isSafeInteger(slot) && slot > 0) ||
+      snapshotSlots.some(slot => slot !== snapshotSlots[0])) {
+    throw new Error("Holder data unavailable: finalized snapshot context mismatch");
+  }
+  const snapshotSlot = snapshotSlots[0];
   // getTokenLargestAccounts returns token accounts, not wallet owners.
-  // Resolve their parsed owner fields and aggregate balances by unique wallet.
+  // Resolve their parsed owner fields at the exact same finalized slot.
   const accountDetails = await rpc(
     "getMultipleAccounts",
-    [largestAccounts.map(account => account.address), { encoding: "jsonParsed", commitment: "confirmed" }],
+    [largestAccounts.map(account => account.address), {
+      encoding: "jsonParsed", commitment: "finalized", minContextSlot: snapshotSlot
+    }],
     env,
     diagnostics
   );
+  if (accountDetails?.context?.slot !== snapshotSlot) {
+    throw new Error("Holder data unavailable: finalized snapshot context mismatch");
+  }
   const holderConcentration = assessBoundedHolderConcentration({
     mint,
     largestAccounts,
