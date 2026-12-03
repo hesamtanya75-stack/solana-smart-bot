@@ -1,0 +1,181 @@
+const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+const MAX_SLOT = Number.MAX_SAFE_INTEGER;
+
+function boundedText(value, label, max = 256) {
+  if (typeof value !== "string" || value.length < 1 || value.length > max ||
+      value.trim() !== value) {
+    throw new TypeError(label + " must be a non-empty bounded string");
+  }
+  return value;
+}
+
+function validateEndpoint(endpoint, allowedHostnames) {
+  if (typeof endpoint !== "string" || endpoint.length > 2048) {
+    throw new TypeError("archive RPC endpoint must be a bounded HTTPS URL");
+  }
+  let url;
+  try { url = new URL(endpoint); } catch {
+    throw new TypeError("archive RPC endpoint must be a valid HTTPS URL");
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.hash ||
+      url.hostname.length === 0 || url.port && url.port !== "443" ||
+      url.hostname.endsWith(".helius-rpc.com") || url.hostname === "helius-rpc.com") {
+    throw new TypeError("archive RPC endpoint must be HTTPS, credential-free, and not a Helius endpoint");
+  }
+  if (!Array.isArray(allowedHostnames) || allowedHostnames.length === 0 ||
+      !allowedHostnames.every(host => typeof host === "string" && host.length > 0)) {
+    throw new TypeError("an explicit archive RPC hostname allowlist is required");
+  }
+  const allowed = allowedHostnames.map(host => host.toLowerCase());
+  if (!allowed.includes(url.hostname.toLowerCase())) {
+    throw new Error("archive RPC hostname is not in the explicit allowlist");
+  }
+  return url.toString();
+}
+
+function safeSlot(slot) {
+  if (!Number.isSafeInteger(slot) || slot < 0 || slot > MAX_SLOT) {
+    throw new TypeError("slot must be a non-negative safe integer");
+  }
+  return slot;
+}
+
+function readJsonRpcResult(parsed, expectedId) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+      parsed.jsonrpc !== "2.0" || parsed.id !== expectedId) {
+    throw new Error("archive RPC returned an invalid JSON-RPC envelope");
+  }
+  if (parsed.error !== undefined && parsed.error !== null) {
+    const code = Number.isSafeInteger(parsed.error.code) ? parsed.error.code : "unknown";
+    throw new Error("archive RPC error " + code);
+  }
+  if (!Object.hasOwn(parsed, "result")) {
+    throw new Error("archive RPC response is missing result");
+  }
+  return parsed.result;
+}
+
+/**
+ * Dependency-injected, read-only Solana JSON-RPC client for finalized block
+ * evidence. No network request occurs until a method is explicitly called.
+ *
+ * Hostname allowlisting is mandatory. The caller must separately establish
+ * that the chosen operator and data lineage are independent of the stream
+ * provider; this module cannot prove that fact.
+ */
+export function createFinalizedArchiveRpcClient({
+  endpoint,
+  allowedHostnames,
+  sourceId,
+  expectedGenesisHash,
+  fetchImpl = globalThis.fetch,
+  maxResponseBytes = MAX_RESPONSE_BYTES
+}) {
+  const safeEndpoint = validateEndpoint(endpoint, allowedHostnames);
+  const safeSourceId = boundedText(sourceId, "sourceId");
+  const safeGenesisHash = boundedText(expectedGenesisHash, "expectedGenesisHash");
+  if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function");
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1024 ||
+      maxResponseBytes > MAX_RESPONSE_BYTES) {
+    throw new RangeError("maxResponseBytes is outside the supported range");
+  }
+
+  let requestId = 0;
+  let observedGenesisHash = null;
+
+  async function rpc(method, params) {
+    const id = ++requestId;
+    const response = await fetchImpl(safeEndpoint, {
+      method: "POST",
+      redirect: "error",
+      headers: Object.freeze({
+        "content-type": "application/json",
+        accept: "application/json"
+      }),
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
+    });
+    if (!response || response.ok !== true || typeof response.text !== "function") {
+      throw new Error("archive RPC HTTP request failed");
+    }
+    const raw = await response.text();
+    if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > maxResponseBytes) {
+      throw new Error("archive RPC response exceeds the configured size limit");
+    }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch {
+      throw new Error("archive RPC returned malformed JSON");
+    }
+    return readJsonRpcResult(parsed, id);
+  }
+
+  return Object.freeze({
+    get status() {
+      return Object.freeze({
+        sourceId: safeSourceId,
+        endpointHost: new URL(safeEndpoint).hostname,
+        genesisChecked: observedGenesisHash !== null,
+        genesisMatchesExpected: observedGenesisHash === safeGenesisHash,
+        independentSourceVerified: false,
+        verified: false
+      });
+    },
+
+    async verifyClusterIdentity() {
+      const result = await rpc("getGenesisHash", []);
+      const observed = boundedText(result, "archive genesis hash");
+      observedGenesisHash = observed;
+      if (observed !== safeGenesisHash) {
+        throw new Error("archive RPC cluster genesis hash does not match the pinned cluster");
+      }
+      return Object.freeze({
+        expectedGenesisHash: safeGenesisHash,
+        observedGenesisHash: observed,
+        matched: true,
+        independentSourceVerified: false,
+        verified: false
+      });
+    },
+
+    async getFinalizedBlock(slot) {
+      safeSlot(slot);
+      if (observedGenesisHash !== safeGenesisHash) {
+        throw new Error("archive cluster identity must be verified before fetching a block");
+      }
+      const block = await rpc("getBlock", [slot, {
+        commitment: "finalized",
+        encoding: "json",
+        transactionDetails: "full",
+        rewards: false,
+        maxSupportedTransactionVersion: 0
+      }]);
+      if (block === null) throw new Error("finalized archive block is unavailable for the requested slot");
+      if (!block || typeof block !== "object" || Array.isArray(block) ||
+          block.parentSlot === undefined || block.blockhash === undefined ||
+          block.previousBlockhash === undefined || !Array.isArray(block.transactions) ||
+          block.transactions.length > 100_000) {
+        throw new Error("archive RPC returned an incomplete finalized block");
+      }
+      const parentSlot = safeSlot(block.parentSlot);
+      if (parentSlot >= slot) throw new Error("archive block parent slot is not lower than its slot");
+      const transactions = block.transactions.map((entry, index) => {
+        if (!entry || typeof entry !== "object" || !entry.transaction ||
+            !Array.isArray(entry.transaction.signatures) ||
+            entry.transaction.signatures.length < 1) {
+          throw new Error("archive block transaction " + index + " has no signature list");
+        }
+        return entry.transaction.signatures[0];
+      });
+      return Object.freeze({
+        slot,
+        parentSlot,
+        blockhash: boundedText(block.blockhash, "archive blockhash"),
+        previousBlockhash: boundedText(block.previousBlockhash, "archive previous blockhash"),
+        transactions: Object.freeze(transactions),
+        sourceId: safeSourceId,
+        commitment: "finalized",
+        independentSourceVerified: false,
+        verified: false
+      });
+    }
+  });
+}
