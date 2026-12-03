@@ -2,7 +2,21 @@ import { createLaserstreamReadOnlyAdapter } from "./helius-laserstream-readonly-
 import { normalizeHeliusLaserstreamV2Update } from "./helius-laserstream-event-normalizer.mjs";
 import { prepareHeliusLaserstreamReconnect } from "./helius-laserstream-reconnect-policy.mjs";
 
-function cloneFrozenPlainData(value, ancestors = new WeakSet(), depth = 0) {
+const MAX_PIPELINE_DATA_NODES = 100_000;
+const MAX_PIPELINE_DATA_BYTES = 16 * 1024 * 1024;
+
+function cloneFrozenPlainData(value, ancestors = new WeakSet(), depth = 0, budget = { nodes: 0, bytes: 0 }) {
+  budget.nodes += 1;
+  if (budget.nodes > MAX_PIPELINE_DATA_NODES) {
+    throw new TypeError("pipeline config and request exceed the aggregate node limit");
+  }
+  if (typeof value === "string") {
+    budget.bytes += Buffer.byteLength(value, "utf8");
+    if (budget.bytes > MAX_PIPELINE_DATA_BYTES) {
+      throw new TypeError("pipeline config and request exceed the aggregate byte limit");
+    }
+    return value;
+  }
   if (depth > 32) {
     throw new TypeError("pipeline config and request nesting exceeds the supported depth");
   }
@@ -45,12 +59,16 @@ function cloneFrozenPlainData(value, ancestors = new WeakSet(), depth = 0) {
     if (typeof key !== "string") {
       throw new TypeError("pipeline config and request cannot contain symbol keys");
     }
+    budget.bytes += Buffer.byteLength(key, "utf8");
+    if (budget.bytes > MAX_PIPELINE_DATA_BYTES) {
+      throw new TypeError("pipeline config and request exceed the aggregate byte limit");
+    }
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
       throw new TypeError("pipeline config and request cannot contain accessors or hidden properties");
     }
     Object.defineProperty(copy, key, {
-      value: cloneFrozenPlainData(descriptor.value, ancestors, depth + 1),
+      value: cloneFrozenPlainData(descriptor.value, ancestors, depth + 1, budget),
       enumerable: true,
       configurable: false,
       writable: false
@@ -147,8 +165,9 @@ export function createHeliusLaserstreamReadOnlyPipeline({
 
   // Snapshot caller-controlled transport settings before any asynchronous boundary.
   // Replay-info RPC latency must not permit subscription filters or credentials to change.
-  const safeConfig = cloneFrozenPlainData(config);
-  const safeBaseRequest = cloneFrozenPlainData(request);
+  const snapshotBudget = { nodes: 0, bytes: 0 };
+  const safeConfig = cloneFrozenPlainData(config, new WeakSet(), 0, snapshotBudget);
+  const safeBaseRequest = cloneFrozenPlainData(request, new WeakSet(), 0, snapshotBudget);
 
   let adapter = null;
   let started = false;
