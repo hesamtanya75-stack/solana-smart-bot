@@ -48,7 +48,7 @@ async function readBoundedResponseText(response, maxResponseBytes) {
 
   const decoder = new TextDecoder();
   let receivedBytes = 0;
-  let raw = "";
+  const textChunks = [];
   try {
     while (true) {
       const part = await reader.read();
@@ -60,10 +60,10 @@ async function readBoundedResponseText(response, maxResponseBytes) {
       if (receivedBytes > maxResponseBytes) {
         throw new Error("archive RPC response exceeds the configured size limit");
       }
-      raw += decoder.decode(part.value, { stream: true });
+      textChunks.push(decoder.decode(part.value, { stream: true }));
     }
-    raw += decoder.decode();
-    return raw;
+    textChunks.push(decoder.decode());
+    return textChunks.join("");
   } catch (error) {
     try { await reader.cancel(error); } catch {}
     throw error;
