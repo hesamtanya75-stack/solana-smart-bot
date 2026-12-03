@@ -61,6 +61,19 @@ test("validates a complete account census and aggregates multiple accounts by ow
   assert.equal(result.topTenOver50Percent, true);
 });
 
+test("preserves exact threshold decisions when floored basis points equal 30 percent", () => {
+  const result = census([
+    record(TA1, WALLET_A, "300001"),
+    record(TA2, WALLET_B, "233333"),
+    record(TA3, OTHER_MINT, "233333"),
+    record(WALLET_A, TA1, "233333")
+  ], "1000000");
+  assert.equal(result.largestHolderAmount, "300001");
+  assert.equal(result.largestHolderBps, 3000);
+  assert.equal(result.largestOver30Percent, true);
+  assert.equal(result.topTenHolderAmount, "1000000");
+});
+
 test("accepts frozen and zero-balance accounts without dropping ownership", () => {
   const result = census([
     record(TA1, WALLET_A, "10000", MINT, 2, "frozen"),
