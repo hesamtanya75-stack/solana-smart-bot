@@ -397,7 +397,9 @@ export function createLaserstreamReadOnlyAdapter({
         if (stopped || faulted) cancelActiveStream();
         return this.status;
       } catch (error) {
-        markFault("stream-start-failed");
+        // A caller-requested stop may race with a pending subscription
+        // handshake. Its rejection must not be mislabeled as a provider fault.
+        if (!stopped) markFault("stream-start-failed");
         throw error;
       }
     },
