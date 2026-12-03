@@ -63,6 +63,33 @@ test("persists source observations without inventing or rewriting their identity
   assert.equal(result.verified, false);
 });
 
+test("snapshots accepted observations synchronously before queued writes", async () => {
+  const store = fakeStore();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const originalCommit = store.commitObservation.bind(store);
+  store.commitObservation = async args => {
+    await gate;
+    return originalCommit(args);
+  };
+  const collector = createReadOnlyGeyserCollector({ store, streamEpoch: "epoch-a" });
+  await collector.start();
+
+  const input = event();
+  const accepted = collector.ingest(input);
+  input.payload.dataBase64 = "mutated-after-ingest";
+  input.sourceIdentity.key = "mutated-identity-after-ingest";
+  release();
+
+  const result = await accepted;
+  assert.equal(result.sourceIdentity.key, "slot:101:pubkey:abc:write:8");
+  assert.equal(store.rows.size, 1);
+  const [stored] = [...store.rows.values()];
+  const persisted = JSON.parse(stored);
+  assert.equal(persisted.payload.dataBase64, "AQID");
+  assert.equal(persisted.sourceIdentity.key, "slot:101:pubkey:abc:write:8");
+});
+
 test("deduplicates replay only through the durable store's source-identity constraint", async () => {
   const store = fakeStore();
   const collector = createReadOnlyGeyserCollector({ store, streamEpoch: "epoch-a" });
