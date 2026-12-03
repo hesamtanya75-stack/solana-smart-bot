@@ -46,3 +46,19 @@ Before integrating this primitive:
 7. Keep account-write completeness and historical account state unverified until a separate account-write/state reconciliation design is implemented.
 
 No network call, provider credential, SDK install, signing, transaction submission, Mainnet activity, deployment, Cloudflare resource change, or live-state mutation is authorized by this contract.
+
+
+## Read-only archive RPC client
+
+`geyser-finalized-archive-rpc.mjs` adds a dependency-injected JSON-RPC client for finalized block evidence. It:
+- requires HTTPS and an explicit exact-hostname allowlist;
+- rejects embedded URL credentials and Helius LaserStream hostnames;
+- makes no request at construction time;
+- requires `getGenesisHash` to match the pinned cluster before any block request;
+- requests `getBlock` with `commitment: finalized`, full transaction details, JSON encoding, rewards disabled, and transaction version 0 support;
+- validates JSON-RPC response IDs, HTTP success, bounded response size, block parent, and transaction signature presence;
+- returns the first transaction signature for each full transaction entry, preserving block order.
+
+The client accepts an injected fetch implementation so unit tests can prove request shape and fail-closed behavior without network access. It does not provide credentials, auto-discover providers, retry across endpoints, or decide whether the selected hostname is truly independent. The exact hostname allowlist is an operator policy input, not an independence attestation.
+
+The archive client is not yet wired into the LaserStream pipeline or comparator. No real archive provider has been selected or queried in this change. The public Solana Devnet endpoint must not be assumed to provide archival retention or independent data lineage without separate verification. No trust flags are raised by this client.
