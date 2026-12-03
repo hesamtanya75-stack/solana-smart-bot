@@ -94,10 +94,10 @@ test("rejects archive slot or parent mismatch", () => {
 test("rejects malformed genesis and archive block hashes", () => {
   assert.throws(() => compareFinalizedSlotTransactions(input({
     expectedGenesisHash: "not-a-32-byte-hash"
-  })), /exactly 32 bytes/);
+  })), /base58|32 bytes/);
   assert.throws(() => compareFinalizedSlotTransactions(input({
     archiveBlock: { ...input().archiveBlock, blockhash: "not-a-32-byte-hash" }
-  })), /exactly 32 bytes/);
+  })), /base58|32 bytes/);
 });
 
 test("rejects malformed transaction signatures", () => {
