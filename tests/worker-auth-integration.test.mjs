@@ -791,6 +791,35 @@ test("scheduled scan defers transient inspection failures so later tokens are no
       body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
     }));
     assert.equal(incompleteEnabled.status, 200);
+    // Legacy state may already contain a scanned marker from the old bounded
+    // holder-sample implementation. Preserve it, but do not trust it without
+    // a retained complete finalized census report.
+    const legacyStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    const legacyState = (await legacyStateResponse.json()).state;
+    const seededLegacyState = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "compare-and-set",
+        expectedRevision: 1,
+        state: {
+          ...legacyState,
+          scannedMints: [mints[0]],
+          lastScanReport: [{
+            mint: mints[0], status: "deferred", reasons: ["legacy incomplete holder sample"],
+            holderSnapshot: {
+              source: "getTokenLargestAccounts", commitment: "finalized", slot: 987654320,
+              sampleTokenAccounts: 20, sampledUniqueOwners: 17, complete: false
+            }
+          }]
+        }
+      })
+    }));
+    assert.equal(seededLegacyState.status, 200);
     workerContext.getDexJson = async url => {
       assert.ok(url.endsWith("/token-profiles/latest/v1"));
       return [{ chainId: "solana", tokenAddress: mints[0] }];
@@ -830,7 +859,8 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     let incompleteState = (await incompleteStateResponse.json()).state;
     assert.equal(evidenceCalls, 1);
     assert.equal(incompleteState.trades.length, 0);
-    assert.equal(incompleteState.scannedMints.includes(mints[0]), false);
+    assert.equal(incompleteState.scannedMints.includes(mints[0]), true,
+      "legacy scanned marker is preserved but incomplete evidence must not make it trusted");
     assert.equal(incompleteState.deferredMints.length, 1);
     assert.equal(incompleteState.deferredMints[0].failureClass, "evidence-unavailable");
     assert.deepEqual(incompleteState.lastScanReport[0].holderSnapshot, {
