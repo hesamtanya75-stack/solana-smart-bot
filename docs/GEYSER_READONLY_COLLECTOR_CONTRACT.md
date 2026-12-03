@@ -1,6 +1,6 @@
 # Read-only Geyser collector core contract
 
-**Status:** initial dependency-injected collector core; not a provider integration, production store, or completeness verifier.
+**Status:** dependency-injected collector core with a local Node.js SQLite store; not a provider integration, production deployment, or completeness verifier.
 
 ## Scope
 
@@ -15,13 +15,22 @@ Every observation must include:
 
 The collector copies and freezes the observation, rejects accessors, sparse arrays, cycles, unsupported object types, wrong epochs, and missing identities. It preserves the supplied source identity unchanged. Calls accepted before `stop()` are drained; `stop()` rejects only subsequent calls. It does not treat a local counter, callback order, timestamp, or generated UUID as source identity.
 
+## SQLite durable store
+
+`geyser-readonly-sqlite-store.mjs` implements the collector store contract for a local Node.js process using the repository's existing `better-sqlite3` dependency. It creates an append-only observation table with a unique key over stream epoch + identity scheme + identity key, and a checkpoint table. Each new observation and any finalized-slot checkpoint advancement commit in one SQLite transaction.
+
+A new database has no trusted starting cursor by default. The operator/test harness must explicitly call `initializeCheckpoint({ streamEpoch, lastFinalizedSlot })` using an independently established anchor before starting the collector. The store refuses to silently select a slot or reset an existing checkpoint. Reopening the same database preserves observations and checkpoint.
+
+This is a local Node.js persistence adapter only. It is not wired into the Cloudflare Worker, does not add a Worker binding, and does not modify Cloudflare resources or live state. It is not yet a production multi-host deployment design; filesystem durability, backup/restore, disk-full behavior, operational locking, and crash-recovery drills remain separate release gates.
+
 ## Durable store contract
 
-The injected store must implement:
+The injected store implements:
 - `loadCheckpoint()`;
-- `commitObservation({ observation, expectedCheckpoint, nextCheckpoint })`.
+- `initializeCheckpoint({ streamEpoch, lastFinalizedSlot })` for explicit one-time bootstrap;
+- `commitObservation({ observation, expectedCheckpoint, nextCheckpoint, expectedParentSlot })`.
 
-The second operation MUST be one atomic durable transaction that:
+The commit operation MUST be one atomic durable transaction that:
 1. checks the complete provider-derived source identity first;
 2. returns `inserted: false` for an identical previously stored observation, without reapplying its old checkpoint transition;
 3. rejects reuse of an identity with different canonical bytes;
@@ -30,9 +39,7 @@ The second operation MUST be one atomic durable transaction that:
 6. appends the observation and writes `nextCheckpoint` atomically;
 7. changes neither the event log nor checkpoint if any step fails.
 
-Identity-first ordering is required so a replayed finalized-slot notification remains idempotent after the durable checkpoint has advanced. The collector serializes local writes, but the store must enforce uniqueness and compare-and-swap transactionally across processes.
-
-The included fake store is a test double only. No SQLite, Postgres, Durable Object, filesystem, or Cloudflare storage backend is included. The core cannot claim durability unless a production store implements and independently tests this transaction contract.
+Identity-first ordering is required so a replayed finalized-slot notification remains idempotent after the durable checkpoint has advanced. The collector serializes local writes, while SQLite enforces uniqueness and compare-and-swap transactionally.
 
 ## Slot / parent continuity
 
@@ -42,17 +49,17 @@ This check is deliberately limited: it does not prove the provider delivered eve
 
 ## Replay and deduplication
 
-Replay idempotency is delegated to the durable store's unique source-identity constraint. The collector never invents an identity. The store must compare bytes for a duplicate key and reject identity collisions. A provider normalizer must define and test identity schemes from actual pinned source fields for each event kind before connecting this core to a real stream.
+Replay idempotency is delegated to the durable store's unique source-identity constraint. The collector never invents an identity. The store canonicalizes the validated observation and compares its bytes for a duplicate key; identity collisions reject. A provider normalizer must define and test identity schemes from actual pinned source fields for each event kind before connecting this core to a real stream.
 
 Do not assume LaserStream exposes a universal event ID. If a source event lacks enough stable fields to derive an unambiguous identity, quarantine it rather than substitute local sequence, callback order, or wall-clock time.
 
 ## Explicit non-claims
 
-The core does not:
+The core and local SQLite store do not:
 - connect to a provider or validate a real provider identity;
 - establish replay lower bounds or completeness;
 - implement reconnect recovery or gap backfill;
-- provide a concrete durable storage backend;
+- prove provider event completeness or historical account state;
 - prove blockhash/parent-chain canonicality;
 - reconstruct transaction-boundary account state;
 - mark provider completeness, historical account state, or trading trust true.
