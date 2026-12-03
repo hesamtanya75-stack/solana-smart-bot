@@ -251,3 +251,30 @@ A fresh review of Alchemy's current public Solana pages confirms a Devnet RPC pr
 **Updated disposition: Alchemy remains an unverified Devnet candidate, not an approved archive source.** Before any endpoint is allowlisted, obtain written confirmation for the exact Devnet plan and hostname covering historical finalized `getBlock`, `getFirstAvailableBlock`, full transaction details/versioned transactions, target-slot retention, missing-slot behavior, and operator/data-lineage independence from Helius. Then test a known historical finalized Devnet slot using an operator-provisioned credential and read-only calls only.
 
 No Alchemy account, API key, endpoint secret, or live RPC request was used. No provider was approved, and all trust/completeness flags remain false.
+
+
+### OrbitFlare Devnet archive lead — 2026-12-03
+
+A new provider lead was identified during the follow-up review of OrbitFlare's current public Solana product pages.
+
+Public documentation currently states:
+- The Solana RPC plans page says every plan includes archival data and a Devnet endpoint; the Free and Developer plans also list Devnet gRPC.
+- The separate Historical Data page describes Solana historical data as covering Genesis to present, advertises block/transaction history, and links a `getBlock` method reference.
+- The RPC plans page describes Devnet endpoint access separately from the historical-data product, but the reviewed public pages do not explicitly state that the advertised archival retention is available on Devnet, nor do they publish a Devnet-specific retention floor, skipped-slot policy, or full historical finalized `getBlock` guarantee.
+
+Sources reviewed:
+- https://orbitflare.com/products/rpc-nodes
+- https://orbitflare.com/products/historical-data
+- https://docs.orbitflare.com/rpc/http/getBlock (the method-reference page was not accessible to this review tool)
+
+**Disposition: OrbitFlare is a promising commercial candidate to ask, not an approved Devnet archive source.** The wording “every plan includes archival data” alongside “a devnet endpoint” is not enough to prove that the archive tier covers Devnet; the historical-data page's Genesis-to-present claim is chain-wide and does not name the cluster. Do not add an OrbitFlare hostname to the allowlist and do not promote source independence from its separate vendor identity.
+
+Before reconsidering OrbitFlare, obtain written confirmation from its support/engineering team for the exact Solana Devnet product and endpoint covering:
+1. historical finalized `getBlock` for the target slot range, with `transactionDetails: "full"` and supported transaction versions;
+2. `getFirstAvailableBlock` semantics and actual Devnet retention start;
+3. skipped/missing-slot and partial-history behavior;
+4. whether archival data is served from independent ledger storage on Devnet or only on Mainnet;
+5. provider/operator ownership, validator and archive ingestion lineage, replication dependencies, and any relationship to Helius;
+6. a reproducible read-only known-historical-slot test with redacted raw request/response evidence.
+
+No OrbitFlare account, API key, endpoint, or live RPC request was used. No hostname was allowlisted, no provider was approved, and all source-independence, provider-completeness, historical-account-state, and overall verification flags remain false. This research does not authorize SDK installation, provider connection, deployment, signing, submission, Mainnet, or live-state changes.
