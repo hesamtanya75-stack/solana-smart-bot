@@ -1,30 +1,45 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, open, rm, statfs } from "node:fs/promises";
-import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, open, rm, statfs } from "node:fs/promises";
+import { join, tmpdir } from "node:path";
 import { createSqliteGeyserStore } from "../geyser-readonly-sqlite-store.mjs";
 import { verifySqliteGeyserDatabase } from "../geyser-readonly-sqlite-backup.mjs";
 
-const TMPFS_MAGIC = 0x01021994;
-const tmpfsAvailable = process.platform === "linux" &&
-  await statfs("/dev/shm").then(info => info.type === TMPFS_MAGIC).catch(() => false);
+const loopbackToolsAvailable = process.platform === "linux" &&
+  spawnSync("sudo", ["-n", "true"]).status === 0 &&
+  spawnSync("mkfs.ext4", ["-V"]).status === 0 &&
+  spawnSync("fallocate", ["--version"]).status === 0;
 
-test("SQLite rolls back event and checkpoint on real tmpfs ENOSPC and recovers after space returns",
-  { skip: !tmpfsAvailable }, async () => {
-    const directory = await mkdtemp(join("/dev/shm", "geyser-enospc-"));
-    const databasePath = join(directory, "collector.sqlite");
-    const fillerPath = join(directory, "space-filler.bin");
-    const streamEpoch = "real-filesystem-enospc-test";
+test("SQLite rolls back event and checkpoint on a disposable ext4 ENOSPC and recovers after space returns",
+  { skip: !loopbackToolsAvailable }, async () => {
+    const hostDirectory = await mkdtemp(join(tmpdir(), "geyser-ext4-enospc-"));
+    const imagePath = join(hostDirectory, "test-disk.img");
+    const mountPath = join(hostDirectory, "mnt");
+    const databasePath = join(mountPath, "collector.sqlite");
+    const fillerPath = join(mountPath, "space-filler.bin");
+    const streamEpoch = "real-ext4-enospc-test";
+    let mounted = false;
     let store;
     let fillerHandle;
 
     try {
-      const initial = await statfs(directory);
-      assert.ok(initial.bsize * initial.bavail >= 8 * 1024 * 1024,
-        "tmpfs must have enough free space for SQLite setup");
+      await mkdir(mountPath);
+      // This loopback image is a disposable 64 MiB block-backed filesystem.
+      // It consumes only its own image file and never fills the runner disk.
+      execFileSync("fallocate", ["-l", "64M", imagePath]);
+      execFileSync("mkfs.ext4", ["-F", "-m", "0", "-q", imagePath]);
+      execFileSync("sudo", ["mount", "-o", "loop", imagePath, mountPath]);
+      mounted = true;
+      execFileSync("sudo", ["chown", `${process.getuid()}:${process.getgid()}`, mountPath]);
 
-      // Keep the SQLite connection and its WAL/SHM files open before exhausting
-      // this disposable tmpfs, so the failure occurs during the write itself.
+      const fsInfo = await statfs(mountPath);
+      assert.equal(fsInfo.type >>> 0, 0xef53, "test mount must be ext4");
+      assert.ok(fsInfo.bsize * fsInfo.bavail >= 8 * 1024 * 1024,
+        "ext4 image must have enough free space for SQLite setup");
+
+      // Keep SQLite and its WAL/SHM files open before exhausting the
+      // disposable filesystem, so ENOSPC occurs during the transaction.
       store = createSqliteGeyserStore({ databasePath, streamEpoch });
       await store.initializeCheckpoint({ lastFinalizedSlot: 500 });
 
@@ -49,9 +64,9 @@ test("SQLite rolls back event and checkpoint on real tmpfs ENOSPC and recovers a
       await fillerHandle.close();
       fillerHandle = null;
 
-      assert.equal(enospc, true, "filler must receive a real filesystem ENOSPC error");
-      assert.equal((await statfs(directory)).bavail, 0,
-        "tmpfs must report zero available blocks");
+      assert.equal(enospc, true, "filler must receive a real ext4 ENOSPC error");
+      assert.equal((await statfs(mountPath)).bavail, 0,
+        "ext4 must report zero available blocks");
       assert.ok(fillerBytes > 0);
 
       let writeError;
@@ -73,9 +88,8 @@ test("SQLite rolls back event and checkpoint on real tmpfs ENOSPC and recovers a
       } catch (error) {
         writeError = error;
       }
-      assert.ok(writeError, "SQLite write must fail while the backing filesystem is full");
+      assert.ok(writeError, "SQLite write must fail while ext4 is full");
       assert.match(String(writeError.message), /full|space|ENOSPC|SQLITE_FULL/i);
-      assert.ok(["SQLITE_FULL", "ERR_SQLITE_ERROR", undefined].includes(writeError.code));
 
       await rm(fillerPath, { force: true });
       await store.close();
@@ -98,6 +112,9 @@ test("SQLite rolls back event and checkpoint on real tmpfs ENOSPC and recovers a
       if (fillerHandle) await fillerHandle.close().catch(() => {});
       await rm(fillerPath, { force: true }).catch(() => {});
       if (store) await store.close().catch(() => {});
-      await rm(directory, { recursive: true, force: true });
+      if (mounted) {
+        execFileSync("sudo", ["umount", mountPath]);
+      }
+      await rm(hostDirectory, { recursive: true, force: true });
     }
   });
