@@ -1,0 +1,89 @@
+const RAW_AMOUNT = /^(0|[1-9][0-9]*)$/;
+const TOKEN_PROGRAMS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+]);
+
+function amount(value, label) {
+  if (typeof value !== "string" || !RAW_AMOUNT.test(value)) {
+    throw new Error("Invalid " + label + " raw amount");
+  }
+  return BigInt(value);
+}
+
+/**
+ * Validate a complete getProgramAccounts(jsonParsed, withContext) response.
+ * This pure verifier is not wired into the worker until the RPC request,
+ * response-size, and exact finalized-slot orchestration is independently
+ * validated. A provider error or response-size limit must remain fail-closed.
+ */
+export function assessCompleteHolderCensus({
+  mint,
+  tokenProgramId,
+  response,
+  supplyAmount,
+  supplyDecimals
+}) {
+  if (typeof mint !== "string" || !mint.trim() ||
+      !TOKEN_PROGRAMS.has(tokenProgramId)) {
+    throw new Error("Mint and approved token program identity are required");
+  }
+  if (!Number.isInteger(supplyDecimals) || supplyDecimals < 0 || supplyDecimals > 255) {
+    throw new Error("Invalid mint supply decimals");
+  }
+  const supply = amount(supplyAmount, "supply");
+  if (supply <= 0n) throw new Error("Token supply must be positive");
+
+  const slot = response?.context?.slot;
+  if (!Number.isSafeInteger(slot) || slot <= 0 ||
+      !Array.isArray(response.value)) {
+    throw new Error("Complete holder census context or account list is invalid");
+  }
+
+  const seen = new Set();
+  const ownerBalances = new Map();
+  let total = 0n;
+
+  for (const record of response.value) {
+    const address = record?.pubkey;
+    const account = record?.account;
+    const info = account?.data?.parsed?.info;
+    if (typeof address !== "string" || !address.trim() || seen.has(address) ||
+        account?.owner !== tokenProgramId ||
+        !info || info.mint !== mint ||
+        typeof info.owner !== "string" || !info.owner.trim() ||
+        !["initialized", "frozen"].includes(info.state) ||
+        !info.tokenAmount || info.tokenAmount.decimals !== supplyDecimals) {
+      throw new Error("Holder census contains incomplete or inconsistent token-account metadata");
+    }
+    seen.add(address);
+    const raw = amount(info.tokenAmount.amount, "token-account");
+    if (raw > supply) throw new Error("Token-account amount exceeds mint supply");
+    total += raw;
+    if (total > supply) throw new Error("Holder census balances exceed mint supply");
+    ownerBalances.set(info.owner, (ownerBalances.get(info.owner) || 0n) + raw);
+  }
+
+  if (total !== supply) {
+    throw new Error("Holder census account balances do not reconcile to mint supply");
+  }
+
+  const sorted = [...ownerBalances.values()].sort((a, b) => a === b ? 0 : a > b ? -1 : 1);
+  const largest = sorted[0] || 0n;
+  const topTen = sorted.slice(0, 10).reduce((sum, value) => sum + value, 0n);
+  return {
+    status: "complete-rpc-census",
+    complete: true,
+    source: "getProgramAccounts",
+    commitment: "finalized",
+    slot,
+    tokenAccounts: seen.size,
+    uniqueOwners: ownerBalances.size,
+    totalSupplyAmount: supply.toString(),
+    accountedAmount: total.toString(),
+    largestHolderBps: Number((largest * 10000n) / supply),
+    topTenHolderBps: Number((topTen * 10000n) / supply),
+    largestOver30Percent: largest * 100n > supply * 30n,
+    topTenOver50Percent: topTen * 100n > supply * 50n
+  };
+}
