@@ -292,6 +292,42 @@ test("SQLite finalized-slot reader fails closed on missing markers, index gaps, 
   }
 });
 
+
+
+test("SQLite backup preserves the committed WAL snapshot and refuses overwrite", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "geyser-backup-"));
+  const databasePath = join(directory, "collector.sqlite");
+  const backupPath = join(directory, "collector-backup.sqlite");
+  let store;
+  let backup;
+  try {
+    store = createSqliteGeyserStore({ databasePath, streamEpoch: EPOCH });
+    await store.initializeCheckpoint({ lastFinalizedSlot: 159 });
+    const collector = createReadOnlyGeyserCollector({ store, streamEpoch: EPOCH });
+    await collector.start();
+    await collector.ingest(finalizedSlotUpdate(160, 159));
+    const transaction = transactionUpdate(160, 0, 9);
+    await collector.ingest(transaction);
+
+    await store.backupTo(backupPath);
+    backup = createSqliteGeyserStore({ databasePath: backupPath, streamEpoch: EPOCH });
+    assert.deepEqual(await backup.loadCheckpoint(), {
+      streamEpoch: EPOCH,
+      lastFinalizedSlot: 160
+    });
+    const restored = await backup.loadFinalizedSlotTransactions(160);
+    assert.equal(restored.transactionCount, 1);
+    assert.equal(restored.transactions[0].signature, JSON.parse(transaction.sourceIdentity.key)[0]);
+
+    await assert.rejects(store.backupTo(backupPath), /already exists/);
+    await assert.rejects(store.backupTo(databasePath), /must differ/);
+  } finally {
+    if (backup) await backup.close();
+    if (store) await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("SQLite finalized-slot reader rejects a transaction payload whose signature differs from its source identity", async () => {
   const directory = await mkdtemp(join(tmpdir(), "geyser-finalized-slot-"));
   const databasePath = join(directory, "collector.sqlite");
