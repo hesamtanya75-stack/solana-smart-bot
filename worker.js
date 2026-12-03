@@ -1,7 +1,7 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
 import { assessBoundedHolderConcentration } from "./holder-concentration.mjs";
 import { parseToken2022MintExtensions } from "./token-2022-extensions.mjs";
-import { parseSplMintBase } from "./spl-mint-account.mjs";
+import { parseSplMintBase, assertMintSupplyMatches } from "./spl-mint-account.mjs";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_STATE = {
   balance: 100,
@@ -466,9 +466,8 @@ async function inspectMint(mint, env, diagnostics = null) {
   ]);
   const [account, largest, supply] = rpcResults;
   const details = mintDetails(account);
-  if (details.supplyAmount !== supply?.value?.amount || details.decimals !== supply?.value?.decimals) {
-    throw new Error("Holder data unavailable: mint account and token supply disagree");
-  }
+  try { assertMintSupplyMatches(details, supply?.value); }
+  catch { throw new Error("Holder data unavailable: mint account and token supply disagree"); }
   const largestAccounts = (largest?.value || []).slice(0, 20);
   if (!largestAccounts.length || typeof supply?.value?.amount !== "string") {
     throw new Error("Holder data unavailable");
@@ -519,7 +518,7 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (details.extensions.length > 0) reasons.push("Token-2022 mint extensions are not approved by the trading safety policy");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
-  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct };
+  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct, holderSnapshot: { source: "getTokenLargestAccounts", commitment: "finalized", slot: snapshotSlot, sampleTokenAccounts: holderConcentration.sampleTokenAccounts, sampledUniqueOwners: holderConcentration.sampledUniqueOwners, complete: holderConcentration.complete } };
 }
 async function refreshTrades(state, env) {
   const open = state.trades.filter(t => !t.sold);
@@ -595,7 +594,8 @@ async function autoBuy(state, env, diagnostics = null) {
           mint, status: "deferred",
           reasons: Array.isArray(result.reasons) && result.reasons.length
             ? result.reasons
-            : ["Inspection evidence incomplete; retry required"]
+            : ["Inspection evidence incomplete; retry required"],
+          holderSnapshot: result.holderSnapshot || null
         });
         continue;
       }
