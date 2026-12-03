@@ -125,6 +125,10 @@ function validateRequest(request) {
   if (!hasOwnData(safeRequest, "commitment") || safeRequest.commitment !== FINALIZED_COMMITMENT) {
     throw new TypeError("LaserStream adapter requires FINALIZED commitment");
   }
+  if (Object.hasOwn(safeRequest, "fromSlot") &&
+      (!Number.isSafeInteger(safeRequest.fromSlot) || safeRequest.fromSlot < 0)) {
+    throw new TypeError("LaserStream fromSlot must be a non-negative safe integer");
+  }
   return safeRequest;
 }
 
