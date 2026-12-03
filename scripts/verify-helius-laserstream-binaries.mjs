@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
+import { createPublicKey, verify as verifySignature } from "node:crypto";
 
 const RELEASE_SHA = "379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a";
 const VERSION = "2.0.0";
@@ -41,7 +41,10 @@ async function getRegistryJson(url, { allowNotFound = false } = {}) {
 function activePublicKey(key, now = Date.now()) {
   if (key.keytype !== "ecdsa-sha2-nistp256" ||
       key.scheme !== "ecdsa-sha2-nistp256") return null;
-  if (key.expires !== null && Date.parse(key.expires) <= now) return null;
+  if (key.expires !== null) {
+    const expiresAt = Date.parse(key.expires);
+    if (!Number.isFinite(expiresAt) || expiresAt <= now) return null;
+  }
   return createPublicKey({
     key: Buffer.from(key.key, "base64"),
     format: "der",
