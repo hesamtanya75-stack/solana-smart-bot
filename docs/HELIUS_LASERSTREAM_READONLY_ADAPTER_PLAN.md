@@ -120,7 +120,7 @@ The SDK v2.0.0 release is the current published npm version at this review. Its 
 
 ## Devnet-only endpoint guard
 
-The mock adapter now rejects all non-Devnet LaserStream hostnames. Its endpoint allowlist requires a hostname beginning with `laserstream-devnet-` and ending with `.helius-rpc.com`. Mainnet endpoints are rejected by unit test. This is an additional guard for the current phase; it does not activate a provider connection or authorize Mainnet access.
+The mock adapter now rejects all non-Devnet LaserStream hostnames. Its endpoint allowlist requires a valid non-empty Devnet endpoint label beneath `.helius-rpc.com`, HTTPS on the default port, and an origin-only URL (no path beyond `/`, credentials, query, or fragment). Mainnet endpoints, alternate ports, custom paths, and empty endpoint labels are rejected by unit test. This is an additional guard for the current phase; it does not activate a provider connection or authorize Mainnet access.
 
 
 ## SDK v2.0.0 JavaScript wrapper compatibility review
