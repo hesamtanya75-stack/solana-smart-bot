@@ -1,5 +1,6 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
 import { assessBoundedHolderConcentration } from "./holder-concentration.mjs";
+import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "./holder-census.mjs";
 import { parseToken2022MintExtensions } from "./token-2022-extensions.mjs";
 import { parseSplMintBase, assertMintSupplyMatches } from "./spl-mint-account.mjs";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -481,46 +482,40 @@ async function inspectMint(mint, env, diagnostics = null) {
     getJson("https://api.rugcheck.xyz/v1/tokens/" + encodeURIComponent(mint) + "/report"),
     rpcBatch([
       { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "finalized" }] },
-      { method: "getTokenLargestAccounts", params: [mint, { commitment: "finalized" }] },
       { method: "getTokenSupply", params: [mint, { commitment: "finalized" }] }
     ], env, diagnostics)
   ]);
-  const [account, largest, supply] = rpcResults;
+  const [account, supply] = rpcResults;
   const details = mintDetails(account);
   try { assertMintSupplyMatches(details, supply?.value); }
   catch { throw new Error("Holder data unavailable: mint account and token supply disagree"); }
-  const largestAccounts = (largest?.value || []).slice(0, 20);
-  if (!largestAccounts.length || typeof supply?.value?.amount !== "string") {
+  if (typeof supply?.value?.amount !== "string") {
     throw new Error("Holder data unavailable");
   }
-  // A bounded concentration estimate is useful only when every input belongs
-  // to one finalized bank snapshot. Do not combine evidence from different slots.
-  const snapshotSlots = [account?.context?.slot, largest?.context?.slot, supply?.context?.slot];
+  // The complete enumeration is one finalized RPC response, pinned no earlier
+  // than the mint/supply snapshot. It is rejected if the provider cannot return
+  // the full response within the shared bounded JSON response limit.
+  const snapshotSlots = [account?.context?.slot, supply?.context?.slot];
   if (!snapshotSlots.every(slot => Number.isSafeInteger(slot) && slot > 0) ||
       snapshotSlots.some(slot => slot !== snapshotSlots[0])) {
     throw new Error("Holder data unavailable: finalized snapshot context mismatch");
   }
   const snapshotSlot = snapshotSlots[0];
-  // getTokenLargestAccounts returns token accounts, not wallet owners.
-  // Resolve their parsed owner fields at the exact same finalized slot.
-  const accountDetails = await rpc(
-    "getMultipleAccounts",
-    [largestAccounts.map(account => account.address), {
-      encoding: "jsonParsed", commitment: "finalized", minContextSlot: snapshotSlot
-    }],
+  const censusResponse = await rpc(
+    "getProgramAccounts",
+    buildHolderCensusRpcParams(mint, details.owner, snapshotSlot),
     env,
     diagnostics
   );
-  if (accountDetails?.context?.slot !== snapshotSlot) {
-    throw new Error("Holder data unavailable: finalized snapshot context mismatch");
+  if (censusResponse?.context?.slot !== snapshotSlot) {
+    throw new Error("Holder data unavailable: finalized census snapshot context mismatch");
   }
-  const holderConcentration = assessBoundedHolderConcentration({
+  const holderConcentration = assessCompleteHolderCensus({
     mint,
-    largestAccounts,
-    accountInfos: accountDetails?.value,
-    supplyAmount: supply?.value?.amount,
-    supplyDecimals: supply?.value?.decimals,
-    tokenProgramId: details.owner
+    tokenProgramId: details.owner,
+    response: censusResponse,
+    supplyAmount: supply.value.amount,
+    supplyDecimals: supply.value.decimals
   });
   const largestPct = holderConcentration.largestHolderBps / 100;
   const topTenPct = holderConcentration.topTenHolderBps / 100;
@@ -532,14 +527,14 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (volume < 1000) reasons.push("24h volume below $1,000");
   if (sells <= 0) reasons.push("No 24h sells");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
-  if (holderConcentration.largestOver30Percent) reasons.push("Largest sampled wallet balance exceeds 30%");
-  if (holderConcentration.topTenOver50Percent) reasons.push("Top 10 sampled wallet balances exceed 50%");
-  if (!holderConcentration.complete) reasons.push("Holder concentration unverified: RPC provides only a bounded top-20 token-account sample");
+  if (holderConcentration.largestOver30Percent) reasons.push("Largest owner-controlled balance exceeds 30% of supply");
+  if (holderConcentration.topTenOver50Percent) reasons.push("Top 10 owner-controlled balances exceed 50% of supply");
+  if (!holderConcentration.complete) reasons.push("Holder concentration census incomplete");
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
   if (details.extensions.length > 0) reasons.push("Token-2022 mint extensions are not approved by the trading safety policy");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
-  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct, holderSnapshot: { source: "getTokenLargestAccounts", commitment: "finalized", slot: snapshotSlot, sampleTokenAccounts: holderConcentration.sampleTokenAccounts, sampledUniqueOwners: holderConcentration.sampledUniqueOwners, complete: holderConcentration.complete } };
+  return { ok: reasons.length === 0, complete: holderConcentration.complete, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct, holderSnapshot: { source: "getProgramAccounts", commitment: "finalized", slot: snapshotSlot, tokenAccounts: holderConcentration.tokenAccounts, uniqueOwners: holderConcentration.uniqueOwners, totalSupplyAmount: holderConcentration.totalSupplyAmount, accountedAmount: holderConcentration.accountedAmount, complete: holderConcentration.complete } };
 }
 async function refreshTrades(state, env) {
   const open = state.trades.filter(t => !t.sold);
