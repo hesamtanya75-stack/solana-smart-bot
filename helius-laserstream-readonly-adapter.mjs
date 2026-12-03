@@ -16,15 +16,31 @@ function hasOwnData(value, key) {
 }
 
 function validateConfig(config) {
-  if (!isRecord(config) ||
-      typeof config.apiKey !== "string" || config.apiKey.trim().length === 0 ||
-      typeof config.endpoint !== "string" || config.endpoint.length > 512 ||
-      config.replay !== true || config.intraSlotUpdates !== true) {
+  if (!isRecord(config)) {
+    throw new TypeError("LaserStream config must be a plain data object");
+  }
+  // Read only own enumerable data descriptors. Never invoke caller getters or
+  // trust Proxy get-traps to validate values different from the snapshot.
+  const descriptors = Object.fromEntries(
+    ["apiKey", "endpoint", "replay", "intraSlotUpdates"].map(key => [
+      key, Object.getOwnPropertyDescriptor(config, key)
+    ])
+  );
+  if (Object.values(descriptors).some(descriptor =>
+        !descriptor || !descriptor.enumerable || !("value" in descriptor)) ||
+      typeof descriptors.apiKey.value !== "string" ||
+      descriptors.apiKey.value.trim().length === 0 ||
+      typeof descriptors.endpoint.value !== "string" ||
+      descriptors.endpoint.value.length > 512 ||
+      descriptors.replay.value !== true ||
+      descriptors.intraSlotUpdates.value !== true) {
     throw new TypeError("LaserStream API key, endpoint, replay, and intra-slot updates are required");
   }
+  const apiKey = descriptors.apiKey.value;
+  const endpointValue = descriptors.endpoint.value;
   let endpoint;
   try {
-    endpoint = new URL(config.endpoint);
+    endpoint = new URL(endpointValue);
   } catch {
     throw new TypeError("LaserStream endpoint must be a valid HTTPS URL");
   }
@@ -39,7 +55,7 @@ function validateConfig(config) {
     throw new TypeError("LaserStream endpoint must be HTTPS without embedded credentials or query data");
   }
   return Object.freeze({
-    apiKey: config.apiKey,
+    apiKey,
     endpoint: endpoint.toString().replace(/\/$/, ""),
     replay: true,
     intraSlotUpdates: true
@@ -82,17 +98,21 @@ function cloneFrozenData(value, ancestors = new WeakSet()) {
 }
 
 function validateRequest(request) {
-  if (!isRecord(request)) throw new TypeError("subscription request must be a plain object");
+  // Snapshot first, then validate the exact immutable object passed to the SDK.
+  // This prevents Proxy get-traps from presenting one value during validation
+  // and a different descriptor value during cloning.
+  const safeRequest = cloneFrozenData(request);
+  if (!isRecord(safeRequest)) throw new TypeError("subscription request must be a plain object");
   for (const stream of REQUIRED_STREAMS) {
-    if (!hasOwnData(request, stream) || !isRecord(request[stream]) ||
-        Object.keys(request[stream]).length === 0) {
+    if (!hasOwnData(safeRequest, stream) || !isRecord(safeRequest[stream]) ||
+        Object.keys(safeRequest[stream]).length === 0) {
       throw new TypeError("account, transaction, and slot subscriptions are all required");
     }
   }
-  if (!hasOwnData(request, "commitment") || request.commitment !== FINALIZED_COMMITMENT) {
+  if (!hasOwnData(safeRequest, "commitment") || safeRequest.commitment !== FINALIZED_COMMITMENT) {
     throw new TypeError("LaserStream adapter requires FINALIZED commitment");
   }
-  return cloneFrozenData(request);
+  return safeRequest;
 }
 
 function classifyUpdate(update) {
