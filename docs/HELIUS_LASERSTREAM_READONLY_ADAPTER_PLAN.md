@@ -390,3 +390,6 @@ Integration tests now cover:
 - process restart by closing/reopening the same SQLite database, replaying the checkpoint slot, deduplicating its byte-identical source identity, and advancing only on the next contiguous finalized slot.
 
 The replay-info function remains injected. No SDK client is created by this repository code, no provider credentials are read, and no real endpoint is queried. The stream epoch is a caller-pinned local epoch identifier, not an authenticated provider-side epoch. The SDK's replay lower bound does not prove there are no missing slots above that lower bound, so completeness and historical-state trust remain false.
+
+
+The replay gate also snapshots the subscription request using own enumerable data descriptors and reads `firstAvailable` only from an own data descriptor. Accessor-backed replay metadata is treated as unavailable; request getters are not invoked while adding the pinned `fromSlot`. This preserves the adapter's existing no-getter trust-boundary guarantee across the pipeline composition.
