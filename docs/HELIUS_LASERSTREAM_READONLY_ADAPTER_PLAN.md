@@ -364,3 +364,15 @@ Added `helius-laserstream-readonly-pipeline.mjs` to compose the dependency-injec
 The new pipeline tests use only a fake `subscribe` function and a temporary local SQLite database. They exercise finalized-slot ingestion, source-derived account identity, durable checkpoint advancement, orderly stop/cancel, and fail-closed cancellation on an unsupported notification.
 
 This is the first local end-to-end composition of the three modules, not a real provider integration. The SDK remains uninstalled and injected; there is no live LaserStream connection, no `subscribeReplayInfo()` call, and no credential or Cloudflare resource use.
+
+
+## Bounded reconnect decision policy — 2026-12-03
+
+Added `helius-laserstream-reconnect-policy.mjs` and deterministic tests. The policy prepares a single reconnect attempt only when:
+- the previous and next stream epochs exactly match the durable checkpoint epoch;
+- the retry attempt is within a caller-configured bound (1–10);
+- the freshly obtained provider `firstAvailable` lower bound still covers the checkpoint.
+
+A permitted reconnect always resumes from the durable checkpoint slot so source-identity deduplication can handle replay duplicates. Missing/malformed replay metadata, a retention gap, epoch change, invalid retry limit, or exhausted attempts are rejected. The policy does not sleep, open a stream, advance a checkpoint, or mark provider completeness/historical state verified. The caller remains responsible for obtaining authenticated replay metadata immediately before reconnect and for quarantining every rejection.
+
+Tests cover covered replay, retention gap, absent/malformed lower bounds, epoch mismatch, retry exhaustion, false trust flags, and checkpoint immutability. This is a local decision policy only; it is not yet wired to a live SDK or provider.
