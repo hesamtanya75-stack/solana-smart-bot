@@ -311,3 +311,8 @@ New regression tests explicitly verify that duplicate callbacks are preserved (n
 ## Provider error callback hardening — 2026-12-03
 
 A final callback-boundary review found that the SDK's `onError` callback read `error.code` without a guard and was declared async. A hostile error object (for example, a proxy or throwing getter) could therefore produce a rejected promise that the SDK wrapper does not await. The callback is now synchronous, safely inspects the optional provider code inside try/catch, falls back to a generic fault code on inspection failure, and always returns undefined. Regression tests cover both proxy traps and throwing getters. This protects the callback boundary only; it does not authenticate provider error content or change any trust flags.
+
+
+## Supply-chain audit fetch boundary — 2026-12-03
+
+The npm parity audit now validates both the metadata/tarball URL and the final response URL after redirects. Only HTTPS requests to the exact `registry.npmjs.org` origin are accepted; credentials and non-default ports are rejected. This prevents registry metadata or a redirect from silently steering the CI audit runner to an unrelated host. Tarball SHA-512 integrity and native binary SHA-256 comparisons remain required.
