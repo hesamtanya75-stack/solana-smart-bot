@@ -25,7 +25,9 @@ function validateConfig(config) {
     throw new TypeError("LaserStream endpoint must be a valid HTTPS URL");
   }
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
-      endpoint.search || endpoint.hash) {
+      endpoint.search || endpoint.hash ||
+      !endpoint.hostname.startsWith("laserstream-") ||
+      !endpoint.hostname.endsWith(".helius-rpc.com")) {
     throw new TypeError("LaserStream endpoint must be HTTPS without embedded credentials or query data");
   }
   return Object.freeze({ apiKey: config.apiKey, endpoint: endpoint.toString().replace(/\/$/, "") });
@@ -142,7 +144,7 @@ export function createLaserstreamReadOnlyAdapter({
               throw new Error("LaserStream consumer backpressure limit exceeded");
             }
             const deliver = async () => {
-              if (faulted || stopped) return;
+              if (faulted) return;
               await onEvent(Object.freeze({
                 provider: "helius-laserstream",
                 eventKind,
