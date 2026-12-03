@@ -15,11 +15,11 @@ function mintBytes({ supply = 1000n, decimals = 6, mintAuthority = 0, freezeAuth
 
 test("parses initialized SPL mint base state and exact supply", () => {
   assert.deepEqual(parseSplMintBase(mintBytes({
-    supply: 900719925474099312345n, decimals: 9, mintAuthority: 1, freezeAuthority: 0
+    supply: 9007199254740993123n, decimals: 9, mintAuthority: 1, freezeAuthority: 0
   })), {
     mintAuthority: true,
     freezeAuthority: false,
-    supplyAmount: "900719925474099312345",
+    supplyAmount: "9007199254740993123",
     decimals: 9
   });
 });
