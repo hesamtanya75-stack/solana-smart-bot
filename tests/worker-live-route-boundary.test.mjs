@@ -171,10 +171,10 @@ test("cross-origin live mutations are rejected before session or coordinator acc
 });
 
 
-test("project status describes the finalized holder census without stale slot claims", () => {
-  assert.ok(workerSource.includes("census و mint و supply بە یەکسانی داوا دەکات"));
-  assert.ok(workerSource.includes("متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە"));
-  assert.ok(workerSource.includes("Token-2022 پشتیوانی ناکرێت"));
+test("project status describes provider-bound finalized holder census evidence and extension policy", () => {
+  assert.ok(workerSource.includes("Full SPL / Token-2022 account enumeration لە finalized slot و supply reconciliation بەکاردێت"));
+  assert.ok(workerSource.includes("censorship-free proof نییە"));
+  assert.ok(workerSource.includes("Token-2022 mint extensions تا پشکنینی policy داخراون"));
   assert.equal(workerSource.includes("Census ـی تەواو بە تەنها snapshot ـی یەک slot پشتڕاست ناکاتەوە"), false);
   // Dashboard readiness must reflect the real production boundary, not test fixtures.
   assert.match(workerSource, /key: "liveExecution", label: "ڕێگای Live Execution", status: "not-integrated"/);
