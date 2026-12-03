@@ -71,7 +71,7 @@ test("rejects duplicate transaction notifications for the same signature and slo
 
 test("rejects two different signatures claiming the same transaction index in one bank slot", () => {
   const result = correlateGeyserV3AccountUpdates(
-    [accountUpdate(), accountUpdate({ accountPubkey: "2".repeat(32), transactionSignature: otherSignature, writeVersion: 3 })],
+    [accountUpdate(), accountUpdate({ accountPubkey: "1".repeat(31) + "2", transactionSignature: otherSignature, writeVersion: 3 })],
     [
       transactionUpdate({ bankIdentity: "bank-a" }),
       transactionUpdate({ signature: otherSignature, transactionIndex: 4, bankIdentity: "bank-a" })
@@ -85,7 +85,7 @@ test("allows the same transaction index in distinct explicitly identified bank f
   const result = correlateGeyserV3AccountUpdates(
     [
       accountUpdate({ bankIdentity: "bank-a" }),
-      accountUpdate({ accountPubkey: "2".repeat(32), transactionSignature: otherSignature, writeVersion: 3, bankIdentity: "bank-b" })
+      accountUpdate({ accountPubkey: "1".repeat(31) + "2", transactionSignature: otherSignature, writeVersion: 3, bankIdentity: "bank-b" })
     ],
     [
       transactionUpdate({ bankIdentity: "bank-a" }),
