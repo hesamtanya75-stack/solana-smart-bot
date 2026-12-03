@@ -28,6 +28,18 @@ function ownData(value, key, { optional = false } = {}) {
   return descriptor.value;
 }
 
+function assertAllowedFields(value, allowed, label) {
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string" || !allowed.includes(key)) {
+      throw new TypeError(label + " contains an unknown source field");
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new TypeError(label + " contains an accessor or hidden field");
+    }
+  }
+}
+
 function decimalU64(value, label, { optional = false } = {}) {
   if ((value === undefined || value === null) && optional) return undefined;
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
@@ -185,8 +197,12 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
 
     const account = ownData(source, "account");
     if (!isRecord(account)) throw new TypeError("account.account must be a plain object");
+    assertAllowedFields(account, ["pubkey", "lamports", "owner", "executable", "rentEpoch", "data", "writeVersion", "txnSignature"], "account.account");
     const pubkeyBytes = bytes(ownData(account, "pubkey"), "account.pubkey", 32);
     const ownerBytes = bytes(ownData(account, "owner"), "account.owner", 32);
+    decimalU64Text(ownData(account, "lamports"), "account.lamports");
+    decimalU64Text(ownData(account, "rentEpoch"), "account.rentEpoch");
+    if (typeof ownData(account, "executable") !== "boolean") throw new TypeError("account.executable must be boolean");
     const writeVersionText = decimalU64Text(ownData(account, "writeVersion"), "account.writeVersion");
     const writeVersion = decimalU64(writeVersionText, "account.writeVersion");
     const bankIdText = decimalU64Text(ownData(source, "bankId", { optional: true }), "account.bankId", { optional: true });
@@ -194,15 +210,14 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
     const transactionSignature = transactionSignatureBytes === undefined || transactionSignatureBytes === null
       ? undefined
       : toBase58(bytes(transactionSignatureBytes, "account.txnSignature", 64));
+    const normalizedAccount = normalizeData(account);
+    delete normalizedAccount.pubkey;
+    delete normalizedAccount.owner;
+    delete normalizedAccount.txnSignature;
     const normalizedPayload = normalizeData({
       isStartup: startup,
       bankId: bankIdText,
-      account: {
-        ...account,
-        pubkey: undefined,
-        owner: undefined,
-        txnSignature: undefined
-      },
+      account: normalizedAccount,
       pubkey: toBase58(pubkeyBytes),
       owner: toBase58(ownerBytes),
       txnSignature: transactionSignature
@@ -223,6 +238,8 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
     const slot = decimalU64(slotText, "transaction.slot");
     const info = ownData(source, "transaction");
     if (!isRecord(info)) throw new TypeError("transaction.transaction must be a plain object");
+    assertAllowedFields(info, ["signature", "isVote", "transaction", "meta", "index"], "transaction.transaction");
+    if (typeof ownData(info, "isVote") !== "boolean") throw new TypeError("transaction.isVote must be boolean");
     const signature = toBase58(bytes(ownData(info, "signature"), "transaction.signature", 64));
     const indexText = decimalU64Text(ownData(info, "index"), "transaction.index");
     const index = decimalU64(indexText, "transaction.index");
@@ -238,6 +255,7 @@ export function normalizeHeliusLaserstreamV2Update(update, { streamEpoch }) {
     ));
   }
 
+  assertAllowedFields(source, ["slot", "parent", "status", "deadError", "bankId"], "slot");
   const slotText = decimalU64Text(ownData(source, "slot"), "slot.slot");
   const slot = decimalU64(slotText, "slot.slot");
   const status = ownData(source, "status");
