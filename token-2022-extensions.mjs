@@ -1,8 +1,3 @@
-const KNOWN_MINT_EXTENSIONS = new Set([
-  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
-]);
-const ACCOUNT_ONLY_EXTENSIONS = new Set([2, 5, 7, 8, 11, 13, 15, 17, 27]);
-
 /**
  * Parse the Token-2022 mint extension TLV area.
  * A mint with extensions has 82 bytes of base state, zero padding through
@@ -25,6 +20,7 @@ export function parseToken2022MintExtensions(bytes) {
   }
 
   const extensions = [];
+  const seen = new Set();
   let offset = 166;
   while (offset < bytes.length) {
     const remaining = bytes.length - offset;
@@ -40,13 +36,14 @@ export function parseToken2022MintExtensions(bytes) {
       }
       break;
     }
-    if (type === 0 || !KNOWN_MINT_EXTENSIONS.has(type) || ACCOUNT_ONLY_EXTENSIONS.has(type)) {
-      throw new Error("Unknown or invalid Token-2022 mint extension type");
+    if (type === 0 || seen.has(type)) {
+      throw new Error("Invalid or duplicate Token-2022 mint extension type");
     }
     if (offset + 4 + length > bytes.length) {
       throw new Error("Token-2022 extension value is truncated");
     }
     extensions.push(type);
+    seen.add(type);
     offset += 4 + length;
   }
   return extensions;
