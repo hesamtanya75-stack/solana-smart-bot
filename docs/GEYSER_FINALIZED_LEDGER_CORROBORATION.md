@@ -135,7 +135,7 @@ Before testing or approving a provider, obtain its Devnet HTTPS RPC endpoint thr
 
 1. `getGenesisHash` equals the pinned Devnet genesis hash `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
 2. `getFirstAvailableBlock` is at or below an explicitly selected, independently known historical finalized slot.
-3. `getBlock(slot, { commitment: "finalized", transactionDetails: "full", maxSupportedTransactionVersion: 0 })` returns a non-null complete block with parent slot and ordered transaction signatures.
+3. `getBlock(slot, { commitment: "finalized", transactionDetails: "full", maxSupportedTransactionVersion: 1 })` returns a non-null complete block with parent slot and ordered transaction signatures.
 4. The same known slot is fetched from the Devnet reference endpoint for comparison, while documenting that this reference is not the archive source and may have a different retention boundary.
 5. The provider documents operator ownership, upstream ingestion, replication, and any relationship to Helius; distinct hostnames alone do not satisfy independence.
 6. Raw request/response evidence, timestamps, provider plan/retention terms, and any error or missing-slot behavior are preserved in a redacted immutable artifact.
