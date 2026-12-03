@@ -1007,6 +1007,10 @@ test("persists a reconciled full holder census snapshot through PaperTradingStat
     uniqueOwners: 37,
     totalSupplyAmount: "1000000",
     accountedAmount: "1000000",
+    largestHolderBps: 4200,
+    topTenHolderBps: 8700,
+    largestOver30Percent: true,
+    topTenOver50Percent: true,
     complete: true
   };
   const update = await durableObject.fetch(new Request("https://paper-state.internal/", {
