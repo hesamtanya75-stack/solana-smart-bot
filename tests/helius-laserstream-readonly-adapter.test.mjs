@@ -303,3 +303,20 @@ test("cancels the stream when a fault arrives before subscribe returns its handl
   assert.equal(status.faulted, true);
   assert.equal(cancelled, true);
 });
+
+
+test("snapshots and freezes the subscription request before the SDK receives it", async () => {
+  const harness = fakeSubscribeHarness();
+  const mutableRequest = structuredClone(request);
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request: mutableRequest, onEvent: async () => {}
+  });
+  mutableRequest.accounts.watched.account.push("mutated-after-construction");
+  mutableRequest.commitment = 1;
+  await adapter.start();
+  assert.deepEqual(harness.request.accounts.watched.account, []);
+  assert.equal(harness.request.commitment, 2);
+  assert.equal(Object.isFrozen(harness.request), true);
+  assert.equal(Object.isFrozen(harness.request.accounts), true);
+  assert.equal(Object.isFrozen(harness.request.accounts.watched), true);
+});
