@@ -42,6 +42,19 @@ test("SQLite store rejects accessor, sparse, and cyclic payloads without invokin
     }), /accessors|plain payload/);
     assert.equal(getterCalled, false);
 
+    const topLevelAccessor = slotObservation(51, 50, "slot-top-level-accessor");
+    Object.defineProperty(topLevelAccessor, "streamEpoch", {
+      enumerable: true,
+      get() { getterCalled = true; return EPOCH; }
+    });
+    await assert.rejects(store.commitObservation({
+      observation: topLevelAccessor,
+      expectedCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 50 },
+      nextCheckpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 51 },
+      expectedParentSlot: 50
+    }), /accessors|hidden fields/);
+    assert.equal(getterCalled, false);
+
     const sparse = slotObservation(51, 50, "slot-sparse");
     sparse.payload.items = new Array(1);
     await assert.rejects(store.commitObservation({
