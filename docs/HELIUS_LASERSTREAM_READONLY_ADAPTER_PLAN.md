@@ -247,3 +247,24 @@ The npm registry provenance-attestation endpoint was queried for each of the sev
 All seven `https://registry.npmjs.org/-/npm/v1/attestations/{package}@2.0.0` requests returned HTTP 404 / page_not_found. Therefore no npm provenance attestation was available to verify for these exact package versions at the time of this inspection. This does not negate the separate registry ECDSA signature and SHA-512 integrity checks; it means source-build provenance remains unverified. npm documentation distinguishes registry signatures from provenance attestations and documents `npm audit signatures` as the verification path for both when attestations exist.
 
 The direct byte-for-byte comparison of each published platform tarball's native binary against its corresponding GitHub Actions artifact is also still outstanding. Do not install or integrate the SDK until both provenance and binary correspondence are resolved or explicitly accepted as residual risks.
+
+
+## npm registry package metadata cross-check — 2026-12-03
+
+Read-only npm registry metadata was retrieved for all seven `2.0.0` packages. All seven report the same upstream source `gitHead`: `379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`, matching the upstream release commit used for the six inspected GitHub Actions native build artifacts. Each package has two registry ECDSA signature entries and a SHA-512 SRI value.
+
+| npm package | Published unpacked size (bytes) | Registry SHA-512 SRI |
+|---|---:|---|
+| `helius-laserstream` | 92,162 | `sha512-wASiI0surQuOhIP3r0fil68UI1QooZCTihVNCvd714S4hfcLsXRHjrkBrV+1SOWYO0uQllsfr//WblA6+mt9kQ==` |
+| `helius-laserstream-darwin-arm64` | 7,803,152 | `sha512-W4JrxTrJ9Qfh/f2BlVJkrX7CbaGRVaBdt0qe6YN0ZFKQxemwoZonORrYUSHEx87VlKzXIfWozzGdMJxxWgpPXg==` |
+| `helius-laserstream-darwin-x64` | 9,016,729 | `sha512-cNVLSRo7AzeOCbyTl5h72m5no5XLej9vPyDgiaXNGeVVs5iLuULKzKtVWA8Xjf1tVegBuMnewIhKx0DtfvEnEg==` |
+| `helius-laserstream-linux-arm64-gnu` | 8,395,410 | `sha512-9SSDXFo6elo6x/a8WzNGu/jurZdqIElAemk4dtm9GRTylHVoRPnchxa4vtDviDw6NqpbvkWBfkGGmslDABlWdQ==` |
+| `helius-laserstream-linux-arm64-musl` | 8,524,717 | `sha512-5Md6KEhztyRxMkWKN0UfGChOcUeClXz0PmNmsPNrx1n52Y3x29s+imSzzEdl17JQrE+XQRplCHqTxwMVMlBWRg==` |
+| `helius-laserstream-linux-x64-gnu` | 8,717,331 | `sha512-tR0IpK0MbNJ6xabzPfO0bTSW1Ec6TmmtVjWtGHHL56ESa3K3DVcxEDaUeqfYgTsic1/ZccQDMhyE3NDUm41oHw==` |
+| `helius-laserstream-linux-x64-musl` | 8,414,502 | `sha512-dXohta3whmJ8ArdBFqf9WN3+/HHtOsZhClgmn+tvi6Kag4KzfoF1eCs0M4eJcb+NW5S/Jv7RVNWd2lsz5UF23w==` |
+
+Each platform package reports exactly two files. Its unpacked size differs from the corresponding GitHub Actions native artifact size only by approximately 521–541 bytes, consistent with a small package manifest. The upstream release script inspected earlier selects exactly one target-specific `.node` file and writes the platform package manifest, which is consistent with these metadata sizes and file counts.
+
+This corroborates package identity, source commit linkage, registry integrity metadata, and the expected two-file package layout. It does **not** substitute for downloading each npm tarball, extracting its native binary, and comparing its SHA-256 byte-for-byte with the corresponding GitHub Actions artifact. That direct binary comparison remains open.
+
+For the latest repository commit `3aa6d7c7bbeff63d9ae97590eb58cd7c6190f06d`, all three PR workflows completed successfully: Node tests, Cloudflare Worker build validation, and Devnet read-only validation. Funded Devnet lifecycle was skipped; no transaction was signed or submitted.
