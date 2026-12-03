@@ -66,19 +66,26 @@ test("accepts only globally routable IPv4 and global-unicast IPv6", () => {
 
 test("pins the actual socket lookup to a validated address and retains TLS hostname verification", async () => {
   const capture = {};
+  let currentDnsAnswer = "8.8.8.8";
   const transport = createPinnedArchiveHttpsTransport({
     resolver: async (hostname, options) => {
       assert.equal(hostname, "archive.example");
       assert.deepEqual(options, { all: true, verbatim: true });
       return [
-        { address: "8.8.8.8", family: 4 },
+        { address: currentDnsAnswer, family: 4 },
         { address: "2606:4700:4700::1111", family: 6 }
       ];
     },
-    requestImpl: successfulRequestStub(capture)
+    // Simulate DNS changing to a private address after validation but before
+    // https.request invokes its socket lookup callback.
+    requestImpl: (options, onResponse) => {
+      currentDnsAnswer = "127.0.0.1";
+      return successfulRequestStub(capture)(options, onResponse);
+    }
   });
   const body = await transport(ENDPOINT, '{"jsonrpc":"2.0"}', { requestTimeoutMs: 1000 });
   assert.match(body, /"result":"ok"/);
+  assert.equal(currentDnsAnswer, "127.0.0.1");
   assert.equal(capture.socketAddress, "8.8.8.8");
   assert.equal(capture.socketFamily, 4);
   assert.equal(capture.options.hostname, "archive.example");
