@@ -89,11 +89,13 @@ function validCheckpoint(checkpoint, streamEpoch) {
  * Store contract:
  * - loadCheckpoint() returns a durable checkpoint or null.
  * - commitObservation({ observation, expectedCheckpoint, nextCheckpoint })
- *   atomically enforces source-identity uniqueness, compares the expected
- *   checkpoint, appends the observation, and advances the checkpoint.
+ *   atomically checks source identity before continuity/CAS, then compares
+ *   the expected checkpoint, validates finalized parent continuity, appends
+ *   the observation, and advances the checkpoint.
  * - It returns { inserted, checkpoint }. Replays with identical identity and
- *   bytes return inserted=false; identity collisions with different bytes
- *   must reject. A failed transaction must change neither events nor cursor.
+ *   bytes return inserted=false without re-applying an old parent transition;
+ *   identity collisions with different bytes must reject. A failed transaction
+ *   must change neither events nor cursor.
  */
 export function createReadOnlyGeyserCollector({
   store,
@@ -180,26 +182,32 @@ export function createReadOnlyGeyserCollector({
         return Promise.reject(new Error("collector backpressure limit exceeded"));
       }
       const task = chain.then(async () => {
-        if (faulted || stopped) throw new Error("collector is quarantined or stopped");
+        // Work accepted before stop() must drain; stop() blocks only new calls.
         const observation = validateObservation(input, streamEpoch);
         const expectedCheckpoint = checkpoint;
         let nextCheckpoint = expectedCheckpoint;
         if (observation.eventKind === "slot" && observation.finalized) {
-          if (observation.slot <= expectedCheckpoint.lastFinalizedSlot ||
-              observation.parentSlot !== expectedCheckpoint.lastFinalizedSlot) {
-            quarantine("finalized-slot-parent-discontinuity");
-            throw new Error("finalized slot does not extend the durable parent checkpoint");
-          }
           nextCheckpoint = Object.freeze({
             streamEpoch,
             lastFinalizedSlot: observation.slot
           });
         }
-        const result = await store.commitObservation({
-          observation,
-          expectedCheckpoint,
-          nextCheckpoint
-        });
+        let result;
+        try {
+          result = await store.commitObservation({
+            observation,
+            expectedCheckpoint,
+            nextCheckpoint,
+            expectedParentSlot: observation.eventKind === "slot" && observation.finalized
+              ? observation.parentSlot
+              : null
+          });
+        } catch (error) {
+          if (observation.eventKind === "slot" && observation.finalized) {
+            quarantine("finalized-slot-parent-discontinuity-or-identity-conflict");
+          }
+          throw error;
+        }
         if (!isPlainRecord(result) || typeof result.inserted !== "boolean" ||
             !validCheckpoint(result.checkpoint, streamEpoch)) {
           quarantine("durable-store-returned-invalid-commit-result");
@@ -211,8 +219,10 @@ export function createReadOnlyGeyserCollector({
           streamEpoch: result.checkpoint.streamEpoch,
           lastFinalizedSlot: result.checkpoint.lastFinalizedSlot
         });
-        if (checkpoint.lastFinalizedSlot < expectedCheckpoint.lastFinalizedSlot ||
-            checkpoint.lastFinalizedSlot > nextCheckpoint.lastFinalizedSlot) {
+        const expectedReturnedSlot = result.inserted
+          ? nextCheckpoint.lastFinalizedSlot
+          : expectedCheckpoint.lastFinalizedSlot;
+        if (checkpoint.lastFinalizedSlot !== expectedReturnedSlot) {
           quarantine("durable-checkpoint-regressed-or-jumped");
           throw new Error("durable checkpoint moved outside the requested transition");
         }
