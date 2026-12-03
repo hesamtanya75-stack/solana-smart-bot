@@ -1,8 +1,25 @@
 const RAW_AMOUNT = /^(0|[1-9][0-9]*)$/;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const BASE58_INDEX = new Map([...BASE58_ALPHABET].map((character, index) => [character, BigInt(index)]));
 const TOKEN_PROGRAMS = new Set([
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 ]);
+
+function isSolanaPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_INDEX.get(character);
+    if (digit === undefined) return false;
+    decoded = decoded * 58n + digit;
+  }
+  let leadingZeroBytes = 0;
+  while (leadingZeroBytes < value.length && value[leadingZeroBytes] === "1") leadingZeroBytes++;
+  const hex = decoded.toString(16);
+  const decodedBytes = decoded === 0n ? 0 : Math.ceil(hex.length / 2);
+  return leadingZeroBytes + decodedBytes === 32;
+}
 
 function amount(value, label) {
   if (typeof value !== "string" || !RAW_AMOUNT.test(value)) {
@@ -18,7 +35,7 @@ function amount(value, label) {
  * validated. A provider error or response-size limit must remain fail-closed.
  */
 export function buildHolderCensusRpcParams(mint, tokenProgramId, minContextSlot) {
-  if (typeof mint !== "string" || !mint.trim() || !TOKEN_PROGRAMS.has(tokenProgramId) ||
+  if (!isSolanaPublicKey(mint) || !TOKEN_PROGRAMS.has(tokenProgramId) ||
       !Number.isSafeInteger(minContextSlot) || minContextSlot <= 0) {
     throw new Error("Invalid holder census RPC request identity or minimum slot");
   }
@@ -38,8 +55,7 @@ export function assessCompleteHolderCensus({
   supplyAmount,
   supplyDecimals
 }) {
-  if (typeof mint !== "string" || !mint.trim() ||
-      !TOKEN_PROGRAMS.has(tokenProgramId)) {
+  if (!isSolanaPublicKey(mint) || !TOKEN_PROGRAMS.has(tokenProgramId)) {
     throw new Error("Mint and approved token program identity are required");
   }
   if (!Number.isInteger(supplyDecimals) || supplyDecimals < 0 || supplyDecimals > 255) {
@@ -64,12 +80,12 @@ export function assessCompleteHolderCensus({
     const parsedData = account?.data;
     const expectedParser = tokenProgramId === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" ? "spl-token" : "spl-token-2022";
     const info = parsedData?.parsed?.info;
-    if (typeof address !== "string" || !address.trim() || seen.has(address) ||
+    if (!isSolanaPublicKey(address) || seen.has(address) ||
         account?.owner !== tokenProgramId ||
         parsedData?.program !== expectedParser ||
         parsedData?.parsed?.type !== "account" ||
         !info || info.mint !== mint ||
-        typeof info.owner !== "string" || !info.owner.trim() ||
+        !isSolanaPublicKey(info.owner) ||
         !["initialized", "frozen"].includes(info.state) ||
         !info.tokenAmount || info.tokenAmount.decimals !== supplyDecimals) {
       throw new Error("Holder census contains incomplete or inconsistent token-account metadata");
