@@ -55,7 +55,7 @@ No network call, provider credential, SDK install, signing, transaction submissi
 - rejects embedded URL credentials and Helius LaserStream hostnames;
 - makes no request at construction time;
 - requires `getGenesisHash` to match the pinned cluster before any block request;
-- requests `getBlock` with `commitment: finalized`, full transaction details, JSON encoding, rewards disabled, and transaction version 0 support;
+- requests `getBlock` with `commitment: finalized`, full transaction details, JSON encoding, rewards disabled, and transaction version 1 support (legacy, v0, and v1 transactions);
 - validates JSON-RPC response IDs, HTTP success, and block parent/transaction signature presence; it reads the HTTP body as a byte stream, cancels the reader as soon as the configured response-byte ceiling is crossed, and rejects non-streaming response bodies rather than buffering them without a bound;
 - returns the first transaction signature for each full transaction entry, preserving block order.
 
@@ -69,6 +69,11 @@ Production requests now use `geyser-archive-pinned-https-transport.mjs`, not glo
 The resolver and HTTPS request implementation remain injectable for deterministic tests; the address-policy override is explicitly named `addressValidatorForTests` and is used only by the loopback TLS integration harness. No DNS or socket operation occurs at construction. The legacy injected `fetchImpl` option is retained only as an explicit test seam. The exact hostname allowlist remains an operator policy input, not an independence attestation. This transport reduces DNS-rebinding exposure but is not a replacement for network egress controls, provider review, or independent data-lineage verification. Automated tests now include a real local HTTPS/TLS socket integration: the transport connects through its pinned lookup callback to a loopback test server, the server observes the expected remote address and original SNI hostname, the self-signed test certificate is trusted only by the test request wrapper, and a mismatched hostname is rejected by certificate hostname verification. The test-only address-policy override is required because production policy correctly rejects loopback addresses. No live archive provider handshake has been run.
 
 The archive client is not yet wired into the LaserStream pipeline or comparator. No real archive provider has been selected or queried in this change. The public Solana Devnet endpoint must not be assumed to provide archival retention or independent data lineage without separate verification. No trust flags are raised by this client.
+
+
+## Transaction-version compatibility update — 2026-12-04
+
+The read-only archive client and its request-shape test now set `maxSupportedTransactionVersion: 1`. Current Solana `getBlock` documentation defines values `0` and `1`; value `1` permits legacy, v0, and v1 transactions, while a block containing a transaction above the requested version fails the entire call. OrbitFlare's current historical-data guide specifically instructs clients to set `1` because its archive may return v1 transactions. This setting broadens decoding compatibility; it does not prove that a particular Devnet endpoint has genesis retention, complete historical coverage, or independent data lineage. The Devnet archive remains unapproved pending endpoint-specific retention tests and operator/data-lineage review. See [Solana getBlock](https://solana.com/developers/docs/rpc/http/getblock) and [OrbitFlare historical-data guide](https://orbitflare.com/help/solana-rpc/solana-historical-data-archive).
 
 
 ## Finalized-slot orchestration
