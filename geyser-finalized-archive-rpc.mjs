@@ -17,7 +17,7 @@ function validateEndpoint(endpoint, allowedHostnames) {
   try { url = new URL(endpoint); } catch {
     throw new TypeError("archive RPC endpoint must be a valid HTTPS URL");
   }
-  if (url.protocol !== "https:" || url.username || url.password || url.hash ||
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
       url.hostname.length === 0 || url.port && url.port !== "443" ||
       url.hostname.endsWith(".helius-rpc.com") || url.hostname === "helius-rpc.com") {
     throw new TypeError("archive RPC endpoint must be HTTPS, credential-free, and not a Helius endpoint");
