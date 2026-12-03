@@ -147,3 +147,19 @@ References:
 - [GetBlock current Solana RPC product page](https://getblock.io/nodes/sol/)
 
 No GetBlock account, API key, endpoint, or contact request was used. No live request was made. **Current disposition remains: no approved Devnet archive provider.**
+
+
+#### GetBlock catalogue clarification — 2026-12-03
+
+A further check of GetBlock's current product catalogue narrows the candidate finding above:
+
+- Its current Solana RPC API catalogue lists Solana mode as **Full** (not Archive), while listing Mainnet and Devnet network access.
+- The current Solana product page's dedicated-node configurator likewise shows a **Full** node type for Solana; it does not expose an Archive choice in the published Solana configuration.
+- GetBlock's generic archive-node FAQ and its 2025 Solana Archive announcement are not sufficient to override this chain-specific catalogue.
+
+Sources:
+- [GetBlock Solana RPC API catalogue](https://getblock.io/rpc-api/)
+- [GetBlock Solana product/configurator](https://getblock.io/nodes/sol/)
+- [GetBlock 2025 Solana Archive announcement](https://getblock.io/blog/solana-archive-nodes-at-getblock/)
+
+**Updated disposition: GetBlock is not a currently documented Devnet archive option.** It may only be reconsidered if GetBlock support confirms in writing that a custom Solana Devnet Archive node is available, despite the public catalogue showing Full mode only. Do not request or configure an endpoint on the assumption that its standard Devnet RPC has historical retention.
