@@ -678,7 +678,7 @@ test("scheduled scan defers transient inspection failures so later tokens are no
   workerContext.inspectMint = async mint => {
     inspected.push(mint);
     if (mints.indexOf(mint) < 10) throw new Error("RPC HTTP 429");
-    return { ok: true, price: 1, reasons: [] };
+    return { ok: true, complete: true, price: 1, reasons: [] };
   };
 
   async function runScheduledCycle() {
@@ -770,6 +770,66 @@ test("scheduled scan defers transient inspection failures so later tokens are no
       workerContext.getDexJson = scanGetDexJson;
       workerContext.inspectMint = scanInspectMint;
     }
+
+    // A resolved negative result with incomplete evidence must be deferred,
+    // not permanently scanned; a later complete result must be re-inspected.
+    const incompleteEnvironment = makeEnvironment();
+    const incompleteEnabled = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "automation", settings: { enabled: true } })
+    }));
+    assert.equal(incompleteEnabled.status, 200);
+    workerContext.getDexJson = async url => {
+      assert.ok(url.endsWith("/token-profiles/latest/v1"));
+      return [{ chainId: "solana", tokenAddress: mints[0] }];
+    };
+    let evidenceCalls = 0;
+    workerContext.inspectMint = async () => {
+      evidenceCalls++;
+      if (evidenceCalls === 1) {
+        return { ok: false, complete: false, reasons: ["Holder census incomplete"] };
+      }
+      return { ok: true, complete: true, price: 1, reasons: [] };
+    };
+    async function runIncompleteCycle() {
+      let pending;
+      worker.scheduled({}, incompleteEnvironment.env, { waitUntil: promise => { pending = promise; } });
+      assert.ok(pending);
+      await pending;
+    }
+    await runIncompleteCycle();
+    let incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    let incompleteState = (await incompleteStateResponse.json()).state;
+    assert.equal(evidenceCalls, 1);
+    assert.equal(incompleteState.trades.length, 0);
+    assert.equal(incompleteState.scannedMints.includes(mints[0]), false);
+    assert.equal(incompleteState.deferredMints.length, 1);
+    assert.equal(incompleteState.deferredMints[0].failureClass, "evidence-unavailable");
+
+    const originalWorkerNow = workerContext.Date.now;
+    try {
+      const retryAt = incompleteState.deferredMints[0].retryAt;
+      workerContext.Date.now = () => retryAt + 1;
+      await runIncompleteCycle();
+    } finally {
+      workerContext.Date.now = originalWorkerNow;
+    }
+    incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    incompleteState = (await incompleteStateResponse.json()).state;
+    assert.equal(evidenceCalls, 2);
+    assert.equal(incompleteState.trades.length, 1);
+    assert.equal(incompleteState.balance, 95);
+    assert.equal(incompleteState.scannedMints.includes(mints[0]), true);
+    assert.equal(incompleteState.deferredMints.length, 0);
   } finally {
     workerContext.getDexJson = originalGetDexJson;
     workerContext.inspectMint = originalInspectMint;
