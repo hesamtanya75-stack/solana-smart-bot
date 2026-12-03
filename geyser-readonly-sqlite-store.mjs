@@ -22,7 +22,7 @@ function validCheckpoint(value, streamEpoch) {
 
 /**
  * SQLite-backed implementation of the read-only Geyser collector store contract.
- * Requires Node.js 22.5+ (node:sqlite). The caller must explicitly initialize a
+ * Requires Node.js 22.16+ (node:sqlite online backup API). The caller must explicitly initialize a
  * new database with a trusted starting checkpoint; this module never invents one.
  */
 export function createSqliteGeyserStore({
