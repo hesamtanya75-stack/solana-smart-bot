@@ -344,7 +344,7 @@ test("does not mistake callback order for monotonic slot ordering", async () => 
   const observedSlots = [];
   const adapter = createLaserstreamReadOnlyAdapter({
     subscribe: harness.subscribe, config, request,
-    onEvent: async event => { observedSlots.push(event.payload.slot); }
+    onEvent: async event => { observedSlots.push(event.raw.slot.slot); }
   });
   await adapter.start();
   await harness.data({ slot: { slot: "42", parent: "41" } });
