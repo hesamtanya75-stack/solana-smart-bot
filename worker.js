@@ -1,5 +1,4 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
-import { assessBoundedHolderConcentration } from "./holder-concentration.mjs";
 import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "./holder-census.mjs";
 import { parseToken2022MintExtensions } from "./token-2022-extensions.mjs";
 import { parseSplMintBase, assertMintSupplyMatches } from "./spl-mint-account.mjs";
