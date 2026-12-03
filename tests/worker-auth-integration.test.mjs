@@ -792,8 +792,8 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     }));
     assert.equal(incompleteEnabled.status, 200);
     // Legacy state may already contain a scanned marker from the old bounded
-    // holder-sample implementation. Preserve it, but do not trust it without
-    // a retained complete finalized census report.
+    // holder-sample implementation. Preserve it, but trust only the new
+    // additive verifiedScannedMints list; no persisted state is migrated.
     const legacyStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -842,7 +842,28 @@ test("scheduled scan defers transient inspection failures so later tokens are no
         }
       };
       }
-      return { ok: true, complete: true, price: 1, reasons: [] };
+      return {
+        ok: false,
+        complete: true,
+        price: 1,
+        reasons: ["Risk threshold rejected"],
+        holderSnapshot: {
+          source: "getProgramAccounts",
+          commitment: "finalized",
+          slot: 987654321,
+          tokenAccounts: 100,
+          uniqueOwners: 100,
+          totalSupplyAmount: "10000",
+          accountedAmount: "10000",
+          largestHolderAmount: "100",
+          topTenHolderAmount: "1000",
+          largestHolderBps: 100,
+          topTenHolderBps: 1000,
+          largestOver30Percent: false,
+          topTenOver50Percent: false,
+          complete: true
+        }
+      };
     };
     async function runIncompleteCycle() {
       let pending;
@@ -861,6 +882,7 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     assert.equal(incompleteState.trades.length, 0);
     assert.equal(incompleteState.scannedMints.includes(mints[0]), true,
       "legacy scanned marker is preserved but incomplete evidence must not make it trusted");
+    assert.equal(incompleteState.verifiedScannedMints.includes(mints[0]), false);
     assert.equal(incompleteState.deferredMints.length, 1);
     assert.equal(incompleteState.deferredMints[0].failureClass, "evidence-unavailable");
     assert.deepEqual(incompleteState.lastScanReport[0].holderSnapshot, {
@@ -892,10 +914,25 @@ test("scheduled scan defers transient inspection failures so later tokens are no
     }));
     incompleteState = (await incompleteStateResponse.json()).state;
     assert.equal(evidenceCalls, 2);
-    assert.equal(incompleteState.trades.length, 1);
-    assert.equal(incompleteState.balance, 95);
+    assert.equal(incompleteState.trades.length, 0,
+      "a complete but risk-rejected token must not create a paper trade");
+    assert.equal(incompleteState.balance, 100);
     assert.equal(incompleteState.scannedMints.includes(mints[0]), true);
+    assert.equal(incompleteState.verifiedScannedMints.includes(mints[0]), true,
+      "only complete finalized census evidence may create a trusted scan marker");
     assert.equal(incompleteState.deferredMints.length, 0);
+
+    // Once complete evidence is persisted, later cycles can safely skip the
+    // rejected mint even after lastScanReport is replaced by an empty report.
+    await runIncompleteCycle();
+    assert.equal(evidenceCalls, 2);
+    incompleteStateResponse = await incompleteEnvironment.paperState.fetch(new Request("https://paper-state.internal/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: "get" })
+    }));
+    incompleteState = (await incompleteStateResponse.json()).state;
+    assert.equal(incompleteState.verifiedScannedMints.includes(mints[0]), true);
   } finally {
     workerContext.getDexJson = originalGetDexJson;
     workerContext.inspectMint = originalInspectMint;
