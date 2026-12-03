@@ -1,5 +1,6 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
 import { assessBoundedHolderConcentration } from "./holder-concentration.mjs";
+import { parseToken2022MintExtensions } from "./token-2022-extensions.mjs";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_STATE = {
   balance: 100,
@@ -415,33 +416,32 @@ function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
   let mintAuthority = null, freezeAuthority = null, extensions = [];
-  const parsed = value.data?.parsed?.info;
-  if (parsed) {
-    mintAuthority = !!parsed.mintAuthority;
-    freezeAuthority = !!parsed.freezeAuthority;
-  }
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
-      }
+    let decoded;
+    try {
+      const binary = atob(raw[0]);
+      decoded = Uint8Array.from(binary, character => character.charCodeAt(0));
+    } catch {
+      throw new Error("Mint account base64 data is malformed");
     }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
-      }
+    if (decoded.length < 82) throw new Error("Mint base account data is truncated");
+    const u32 = i => (decoded[i] | (decoded[i+1] << 8) | (decoded[i+2] << 16) | (decoded[i+3] << 24)) >>> 0;
+    const mintOption = u32(0), freezeOption = u32(46);
+    if (mintOption > 1 || freezeOption > 1) throw new Error("Mint authority option encoding is invalid");
+    mintAuthority = mintOption === 1;
+    freezeAuthority = freezeOption === 1;
+    if (value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
+      extensions = parseToken2022MintExtensions(decoded);
+    } else if (value.owner === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") {
+      if (decoded.length !== 82) throw new Error("Classic SPL mint account has unexpected extension data");
+    } else {
+      throw new Error("Mint owner is not an approved SPL Token program");
     }
+  } else {
+    // This RPC path requests base64. Parsed or absent data cannot prove the
+    // mint authorities or Token-2022 extension set, so it is not acceptable.
+    throw new Error("Mint account binary evidence unavailable");
   }
   return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
 }
