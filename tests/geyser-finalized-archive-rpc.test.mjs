@@ -163,15 +163,6 @@ test("rejects mismatched JSON-RPC ids, RPC errors, and malformed JSON", async ()
 test("rejects oversized streaming responses and cancels the reader before buffering the full body", async () => {
   let cancelled = false;
   const encoder = new TextEncoder();
-  const oversized = createFinalizedArchiveRpcClient({
-    endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
-    sourceId: "archive-provider-a", expectedGenesisHash: GENESIS, maxResponseBytes: 1024,
-    fetchImpl: async () => rawResponse("", [
-      encoder.encode("x".repeat(600)),
-      encoder.encode("y".repeat(425)),
-      encoder.encode("z".repeat(100))
-    ].map((chunk, index) => chunk),)
-  });
   // Replace the injected response body with a reader that records cancellation
   // after the second chunk crosses the configured byte ceiling.
   const cancelAware = createFinalizedArchiveRpcClient({
