@@ -112,7 +112,9 @@ test("rejects ambiguous or unsupported update envelopes and latches fault", asyn
     subscribe: harness.subscribe, config, request, onEvent: async () => {}
   });
   await adapter.start();
-  await assert.rejects(harness.data({ account: {}, transaction: {} }), /unsupported/);
+  const callbackResult = harness.data({ account: {}, transaction: {} });
+  assert.equal(callbackResult, undefined);
+  await adapter.drain();
   assert.equal(adapter.status.faulted, true);
   assert.equal(adapter.status.firstFault, "unsupported-or-ambiguous-notification");
 });
@@ -125,7 +127,9 @@ test("latches consumer failures and does not deliver subsequent updates", async 
     onEvent: async () => { calls += 1; throw new Error("consumer failed"); }
   });
   await adapter.start();
-  await assert.rejects(harness.data({ slot: { slot: "1" } }), /consumer failed/);
+  const callbackResult = harness.data({ slot: { slot: "1" } });
+  assert.equal(callbackResult, undefined);
+  await adapter.drain();
   assert.equal(adapter.status.faulted, true);
   await harness.data({ slot: { slot: "2" } });
   assert.equal(calls, 1);
@@ -142,9 +146,11 @@ test("enforces bounded pending deliveries", async () => {
   await adapter.start();
   const first = harness.data({ slot: { slot: "1" } });
   await new Promise(resolve => setImmediate(resolve));
-  await assert.rejects(harness.data({ slot: { slot: "2" } }), /backpressure/);
+  const second = harness.data({ slot: { slot: "2" } });
+  assert.equal(second, undefined);
+  assert.equal(adapter.status.faulted, true);
   release();
-  await first;
+  await adapter.drain();
   assert.equal(adapter.status.faulted, true);
   assert.equal(adapter.status.firstFault, "consumer-backpressure-limit-exceeded");
 });
@@ -209,10 +215,9 @@ test("rejects unsupported oneof variants even when a supported field is also pre
     subscribe: harness.subscribe, config, request, onEvent: async () => {}
   });
   await adapter.start();
-  await assert.rejects(
-    harness.data({ account: {}, block: {} }),
-    /unsupported/
-  );
+  const callbackResult = harness.data({ account: {}, block: {} });
+  assert.equal(callbackResult, undefined);
+  await adapter.drain();
   assert.equal(adapter.status.faulted, true);
 });
 
@@ -226,4 +231,34 @@ test("requires replay and intra-slot updates for transaction-boundary account hi
       onEvent: async () => {}
     }), /replay, and intra-slot updates are required/);
   }
+});
+
+
+test("classifies the SDK decoded envelope with undefined oneof fields", async () => {
+  const harness = fakeSubscribeHarness();
+  const events = [];
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => { events.push(event); }
+  });
+  await adapter.start();
+  const decoded = {
+    filters: [],
+    account: { slot: "30" },
+    slot: undefined,
+    transaction: undefined,
+    transactionStatus: undefined,
+    block: undefined,
+    blockMeta: undefined,
+    entry: undefined,
+    ping: undefined,
+    pong: undefined,
+    blockFooter: undefined,
+    entryUpdateParent: undefined,
+    createdAt: null
+  };
+  assert.equal(harness.data(decoded), undefined);
+  await adapter.drain();
+  assert.equal(events.length, 1);
+  assert.equal(events[0].eventKind, "account");
 });
