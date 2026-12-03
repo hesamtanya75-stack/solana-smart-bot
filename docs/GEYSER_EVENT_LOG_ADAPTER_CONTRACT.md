@@ -1,6 +1,6 @@
 # Geyser finalized-event log adapter contract
 
-**Status:** design contract only — no provider adapter is implemented or trusted by this document.
+**Status:** no provider adapter is implemented or trusted. An isolated local-record digest recomputation primitive exists; it is not an ingestion adapter or completeness verifier.
 
 ## Purpose and non-goals
 
@@ -112,3 +112,12 @@ Until the producer, durable log, deterministic verifier, independently provision
 - no settlement, reservation, signing, submission, Mainnet, or live-trading gate may consume this design document as evidence.
 
 No provider credentials, Worker bindings, Cloudflare resources, secrets, Durable Objects, KV, deployments, or live state are part of this contract.
+
+
+## Isolated local event-range digest primitive — 2026-12-03
+
+`historical-token-account-event-range.mjs` adds a standalone, bounded verifier for a caller-supplied normalized event array. It snapshots plain data records and dense arrays from own data descriptors, enforces an explicit event schema and verifier-supplied cluster/provider/stream/epoch/event-kind pins, checks contiguous sequence numbers and the target transaction signature/slot/index, canonicalizes object keys deterministically, and recomputes SHA-256 over the ordered records.
+
+The result may report `eventRangeDigestRecomputed: true` only when the supplied bytes match the manifest digest. It always retains `providerEventCompletenessVerified: false`, `historicalAccountStateVerified: false`, and `verified: false`. This helper does not fetch or retain provider events, authenticate provider delivery, establish the canonical root, or advance the manifest cursor. It is not connected to a Worker route or any settlement/cost/trading gate.
+
+Regression coverage was added in `tests/historical-token-account-event-range.test.mjs` for canonical key ordering, digest recomputation, gaps/duplicates/reordering, provider/cluster/epoch/event-kind mismatches, target transaction binding, payload tampering, and hostile accessors. The exact-head workflow result is pending; no passing test count is claimed until GitHub Actions reports against the resulting SHA.
