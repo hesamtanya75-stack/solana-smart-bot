@@ -194,7 +194,7 @@ test("rejects responses without a readable streaming body", async () => {
     sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
     fetchImpl: async () => ({ ok: true, text: async () => JSON.stringify({}) })
   });
-  await assert.rejects(client.verifyClusterIdentity(), /HTTP request failed/);
+  await assert.rejects(client.verifyClusterIdentity(), /readable streaming body/);
 });
 
 test("rejects unavailable, malformed, or inconsistent finalized blocks", async () => {
