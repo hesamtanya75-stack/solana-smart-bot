@@ -1,5 +1,8 @@
 const REQUIRED_STREAMS = Object.freeze(["accounts", "transactions", "slots"]);
 const DEFAULT_MAX_PENDING = 1024;
+const FINALIZED_COMMITMENT = 2;
+const KNOWN_UPDATE_VARIANTS = Object.freeze(["account", "transaction", "slot", "transactionStatus", "block", "ping", "pong", "blockMeta", "entry", "dataBytes", "accountDataSlice"]);
+const KNOWN_UPDATE_METADATA = Object.freeze(["filters", "createdAt"]);
 
 function isRecord(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -41,17 +44,21 @@ function validateRequest(request) {
       throw new TypeError("account, transaction, and slot subscriptions are all required");
     }
   }
-  if (!hasOwnData(request, "commitment") || request.commitment === null ||
-      request.commitment === undefined) {
-    throw new TypeError("an explicit commitment level is required");
+  if (!hasOwnData(request, "commitment") || request.commitment !== FINALIZED_COMMITMENT) {
+    throw new TypeError("LaserStream adapter requires FINALIZED commitment");
   }
   return request;
 }
 
 function classifyUpdate(update) {
   if (!isRecord(update)) return null;
-  const kinds = ["account", "transaction", "slot"].filter(key => hasOwnData(update, key));
-  if (kinds.length !== 1) return null;
+  const keys = Reflect.ownKeys(update);
+  if (keys.some(key => typeof key !== "string" ||
+      (!KNOWN_UPDATE_VARIANTS.includes(key) && !KNOWN_UPDATE_METADATA.includes(key)))) {
+    return null;
+  }
+  const kinds = KNOWN_UPDATE_VARIANTS.filter(key => hasOwnData(update, key));
+  if (kinds.length !== 1 || !["account", "transaction", "slot"].includes(kinds[0])) return null;
   const payload = update[kinds[0]];
   if (!isRecord(payload)) return null;
   return kinds[0];
@@ -165,10 +172,11 @@ export function createLaserstreamReadOnlyAdapter({
             return deliveryChain;
           },
           async error => {
-            markFault("provider-stream-error");
-            if (error && typeof error.code === "string" && error.code.length <= 64) {
-              firstFault = firstFault || "provider-stream-error:" + error.code;
-            }
+            const code = error && typeof error.code === "string" &&
+              /^[A-Z0-9_]{1,48}$/.test(error.code)
+              ? "provider-stream-error:" + error.code
+              : "provider-stream-error";
+            markFault(code);
           }
         );
         if (!stream || typeof stream.cancel !== "function") {
