@@ -61,6 +61,9 @@ function snapshotPlainRecord(value, requiredKeys, optionalKeys, name) {
     if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error(name + " must contain only enumerable own data fields");
     }
+    if (typeof descriptor.value === "string" && descriptor.value.length > 512) {
+      throw new Error(name + " contains an oversized string field");
+    }
     snapshot[key] = descriptor.value;
   }
   return snapshot;
