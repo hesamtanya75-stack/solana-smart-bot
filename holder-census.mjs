@@ -118,6 +118,8 @@ export function assessCompleteHolderCensus({
     uniqueOwners: ownerBalances.size,
     totalSupplyAmount: supply.toString(),
     accountedAmount: total.toString(),
+    largestHolderAmount: largest.toString(),
+    topTenHolderAmount: topTen.toString(),
     largestHolderBps: Number((largest * 10000n) / supply),
     topTenHolderBps: Number((topTen * 10000n) / supply),
     largestOver30Percent: largest * 100n > supply * 30n,
