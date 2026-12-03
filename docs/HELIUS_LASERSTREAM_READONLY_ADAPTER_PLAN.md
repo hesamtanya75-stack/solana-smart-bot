@@ -167,3 +167,17 @@ This materially reduces the source/version mismatch concern. However, the exact 
 - The verification script's message says "with provenance", but its npm predicate checks registry `gitHead`, not the presence or cryptographic validity of an npm provenance attestation or npm registry signature.
 
 **Updated assessment:** upstream source commit, release policy, version rendering, six platform build jobs, and publication-to-`gitHead` linkage are supported by the inspected release pipeline. Cryptographic npm provenance/signature verification and per-tarball SRI/native-binary hash comparison remain outstanding. Before adding the SDK, independently retrieve the exact v2.0.0 metadata for the main package and all six platform packages, verify registry signatures/attestations with `npm audit signatures` (or the equivalent supported verifier), compare each published `gitHead` to the release commit, and verify the tarball integrity fields. Do not infer provenance merely from the successful upstream publish job.
+
+
+## npm registry signature and provenance verification — 2026-12-03
+
+Fetched the exact v2.0.0 metadata for the main package and all six platform packages directly from the public npm registry, along with the registry's published ECDSA public keys.
+
+Results:
+- All seven package versions report `gitHead = 379a6ba6faeb6dfcf5252a74fbeaf66e7d9cb84a`, matching the inspected signed upstream v2.0.0 source tag.
+- Every package publishes a SHA-512 `dist.integrity` value and two ECDSA registry signatures under key ID `SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U`.
+- Independently verified both ECDSA signatures for each of the seven package versions against the npm registry public key and the documented signed message `name@version:dist.integrity`. All 14 signature checks passed.
+- Queried the public npm attestation endpoint for all seven exact package versions. Each returned HTTP 404; no npm provenance attestations were published at those endpoints at the time of verification.
+- Registry signatures authenticate the registry's package-name/version/integrity tuple; they do **not** prove the build workflow/source origin. The signed GitHub source tag and registry `gitHead` linkage provide separate source evidence, but do not replace missing Sigstore/SLSA provenance attestations.
+
+**Updated supply-chain conclusion:** registry ECDSA signatures and all seven registry integrity metadata values are verified; npm provenance attestations are absent. This is a documented residual supply-chain risk, not a registry-signature failure. The SDK remains uninstalled pending a deliberate acceptance decision and additional native binary/package review. No dependency was added and no package tarball was executed.
