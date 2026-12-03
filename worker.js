@@ -9,6 +9,7 @@ const DEFAULT_STATE = {
   autoEnabled: false,
   paused: false,
   scannedMints: [],
+  verifiedScannedMints: [],
   deferredMints: [],
   lastRunAt: null,
   lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
@@ -93,6 +94,7 @@ function cleanState(value) {
     autoEnabled: s.autoEnabled === true,
     paused: s.paused === true,
     scannedMints: Array.isArray(s.scannedMints) ? s.scannedMints.filter(mint => typeof mint === "string" && mint.length <= 64).slice(-1000) : [],
+    verifiedScannedMints: Array.isArray(s.verifiedScannedMints) ? s.verifiedScannedMints.filter(mint => typeof mint === "string" && mint.length <= 64).slice(-1000) : [],
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000).flatMap(item =>
       item && typeof item === "object" && !Array.isArray(item) &&
       typeof item.mint === "string" && item.mint.length <= 64 && Number.isFinite(Number(item.retryAt))
@@ -602,15 +604,10 @@ async function autoBuy(state, env, diagnostics = null) {
   }) : [];
   let checked = 0, bought = 0, skippedExisting = 0;
   const report = [];
-  // Legacy scannedMints may include entries recorded by older code after an
-  // incomplete holder sample. Trust a scanned marker only when the retained
-  // report carries a complete finalized getProgramAccounts census; otherwise
-  // re-inspect it without rewriting or migrating persisted state.
-  const verifiedScans = new Set(state.lastScanReport
-    .filter(item => item?.holderSnapshot?.source === "getProgramAccounts" &&
-      item.holderSnapshot.complete === true)
-    .map(item => item.mint));
-  const scanned = new Set(state.scannedMints.filter(mint => verifiedScans.has(mint)));
+  // scannedMints is retained for dashboard compatibility, but legacy entries
+  // may predate complete holder evidence. Only the additive verified list may
+  // suppress a fresh inspection; old state is rechecked without a migration.
+  const scanned = new Set(state.verifiedScannedMints || []);
   const traded = new Set(state.trades.map(t => t.mint));
   for (const token of tokens) {
     if (checked >= 10 || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) break;
@@ -644,6 +641,8 @@ async function autoBuy(state, env, diagnostics = null) {
       // Complete inspections may be recorded as scanned even when a risk
       // threshold rejects the mint; incomplete evidence never reaches here.
       if (!state.scannedMints.includes(mint)) state.scannedMints.push(mint);
+      if (!Array.isArray(state.verifiedScannedMints)) state.verifiedScannedMints = [];
+      if (!state.verifiedScannedMints.includes(mint)) state.verifiedScannedMints.push(mint);
       if (!result.ok) {
         report.push({ mint, status: "rejected", reasons: result.reasons, holderSnapshot: result.holderSnapshot || null });
         continue;
@@ -680,6 +679,7 @@ async function autoBuy(state, env, diagnostics = null) {
     }
   }
   state.scannedMints = state.scannedMints.slice(-1000);
+  state.verifiedScannedMints = (state.verifiedScannedMints || []).slice(-1000);
   state.deferredMints = state.deferredMints.slice(-1000);
   state.lastScanReport = report.slice(-20);
   const blocked = report.filter(x => x.status === "rejected" || x.status === "blocked-error").length;
