@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const isolatedImports = new Map([
   ["./rpc-response.mjs", new URL("../rpc-response.mjs", import.meta.url).href],
+  ["./holder-concentration.mjs", new URL("../holder-concentration.mjs", import.meta.url).href],
   ["./live-trade-coordinator.mjs", new URL("../live-trade-coordinator.mjs", import.meta.url).href],
   ["./auth-guard.mjs", new URL("../auth-guard.mjs", import.meta.url).href],
   ["./paper-trading-state.mjs", new URL("../paper-trading-state.mjs", import.meta.url).href]
