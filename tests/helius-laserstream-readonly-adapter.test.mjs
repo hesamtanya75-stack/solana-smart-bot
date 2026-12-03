@@ -390,6 +390,34 @@ test("preserves replay duplicates for a downstream idempotency layer", async () 
   assert.equal(adapter.status.providerEventCompletenessVerified, false);
 });
 
+test("snapshots provider-owned notification objects and byte fields before queued delivery", async () => {
+  const harness = fakeSubscribeHarness();
+  const events = [];
+  const update = {
+    account: {
+      slot: "40",
+      account: { data: new Uint8Array([1, 2, 3]) }
+    }
+  };
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request,
+    onEvent: async event => { events.push(event); }
+  });
+  await adapter.start();
+
+  harness.data(update);
+  // Mutate the original provider-owned object before the queued consumer runs.
+  update.account.slot = "41";
+  update.account.account.data[0] = 9;
+
+  await adapter.drain();
+  assert.equal(events.length, 1);
+  assert.equal(events[0].raw.account.slot, "40");
+  assert.deepEqual([...events[0].raw.account.account.data], [1, 2, 3]);
+  assert.equal(Object.isFrozen(events[0].raw), true);
+  assert.equal(Object.isFrozen(events[0].raw.account), true);
+});
+
 test("does not mistake callback order for monotonic slot ordering", async () => {
   const harness = fakeSubscribeHarness();
   const observedSlots = [];
