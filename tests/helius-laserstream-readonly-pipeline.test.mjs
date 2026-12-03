@@ -132,11 +132,12 @@ test("pipeline bounds aggregate config and request snapshot nodes before startin
     async stop() {},
     get status() { return { checkpoint: { streamEpoch: EPOCH, lastFinalizedSlot: 1 } }; }
   };
-  const oversized = Array(50_001).fill("x");
+  const oversized = Array(3_500).fill("x");
+  const oversizedConfig = Object.fromEntries(Array.from({ length: 30 }, (_, index) => ["part" + index, oversized]));
   assert.throws(() => createHeliusLaserstreamReadOnlyPipeline({
     subscribe: source.subscribe,
     getReplayInfo: async () => ({ firstAvailable: "0" }),
-    config: { ...config, first: oversized, second: oversized },
+    config: { ...config, ...oversizedConfig },
     request,
     collector,
     streamEpoch: EPOCH
