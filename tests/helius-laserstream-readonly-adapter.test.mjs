@@ -453,3 +453,28 @@ test("fails closed on hostile notification proxies without throwing into the SDK
   }
 });
 
+
+
+test("fails closed when one notification exceeds aggregate node or byte budgets", async () => {
+  for (const oversized of [
+    { account: { payload: Array(100_000).fill(null) } },
+    { account: { payload: "x".repeat(16 * 1024 * 1024 + 1) } },
+    { account: { payload: new Uint8Array(16 * 1024 * 1024 + 1) } }
+  ]) {
+    const harness = fakeSubscribeHarness();
+    let delivered = 0;
+    const adapter = createLaserstreamReadOnlyAdapter({
+      subscribe: harness.subscribe, config, request,
+      onEvent: async () => { delivered += 1; }
+    });
+    await adapter.start();
+    assert.doesNotThrow(() => {
+      assert.equal(harness.data(oversized), undefined);
+    });
+    await adapter.drain();
+    assert.equal(delivered, 0);
+    assert.equal(adapter.status.faulted, true);
+    assert.equal(adapter.status.firstFault, "malformed-notification-envelope");
+    assert.equal(adapter.status.verified, false);
+  }
+});
