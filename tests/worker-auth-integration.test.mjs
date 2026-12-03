@@ -8,6 +8,7 @@ import { PaperTradingState } from "../paper-trading-state.mjs";
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "../rpc-response.mjs";
 import { assessBoundedHolderConcentration } from "../holder-concentration.mjs";
 import { parseToken2022MintExtensions } from "../token-2022-extensions.mjs";
+import { parseSplMintBase } from "../spl-mint-account.mjs";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const executableWorkerSource = workerSource
@@ -16,6 +17,7 @@ const executableWorkerSource = workerSource
   .replace(/^import \{ parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ assessBoundedHolderConcentration \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ parseToken2022MintExtensions \} from ["\'][^"\']+["\'];?\s*$/m, "");
+  .replace(/^import \{ parseSplMintBase \} from ["\'][^"\']+["\'];?\s*$/m, "");
 const workerContext = vm.createContext({
   crypto: webcrypto,
   Request,
@@ -35,7 +37,8 @@ const workerContext = vm.createContext({
   parseRpcBatchResponse,
   readBoundedJsonResponse,
   assessBoundedHolderConcentration,
-  parseToken2022MintExtensions
+  parseToken2022MintExtensions,
+  parseSplMintBase
 });
 vm.runInContext(executableWorkerSource + "\nglobalThis.__worker = worker;", workerContext);
 const worker = workerContext.__worker;
