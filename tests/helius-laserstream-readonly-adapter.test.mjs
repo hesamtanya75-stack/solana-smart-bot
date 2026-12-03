@@ -175,6 +175,32 @@ test("stop cancels stream and drains already accepted events", async () => {
   assert.equal(status.verified, false);
 });
 
+test("handles hostile provider error objects without throwing or returning a rejected promise", async () => {
+  for (const hostile of [
+    new Proxy({}, { get(_target, key) {
+      if (key === "code") throw new Error("hostile error code trap");
+      return undefined;
+    } }),
+    Object.defineProperty({}, "code", {
+      enumerable: true,
+      get() { throw new Error("hostile error code getter"); }
+    })
+  ]) {
+    const harness = fakeSubscribeHarness();
+    const adapter = createLaserstreamReadOnlyAdapter({
+      subscribe: harness.subscribe, config, request, onEvent: async () => {}
+    });
+    await adapter.start();
+    assert.doesNotThrow(() => {
+      assert.equal(harness.error(hostile), undefined);
+    });
+    assert.equal(adapter.status.faulted, true);
+    assert.equal(adapter.status.firstFault, "provider-stream-error");
+    assert.equal(adapter.status.verified, false);
+    await adapter.drain();
+  }
+});
+
 test("does not expose credentials in public status or faults", async () => {
   const harness = fakeSubscribeHarness();
   const adapter = createLaserstreamReadOnlyAdapter({
