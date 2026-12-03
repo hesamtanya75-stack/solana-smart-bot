@@ -146,6 +146,24 @@ test("rejects unpinned provider, cluster, epoch, and event kind", () => {
   }
 });
 
+test("does not treat an account update as the target transaction notification", () => {
+  const events = makeEvents();
+  events[0].eventKind = "account.update";
+  const manifest = makeManifest(events);
+  const result = recomputeHistoricalCaptureEventRange(events, manifest, makeTrust());
+  assert.equal(result.reason, "target-transaction-not-present-in-event-range");
+  assert.equal(result.targetTransactionObserved, undefined);
+  assert.equal(result.verified, false);
+});
+
+test("rejects duplicate notifications for the exact target transaction", () => {
+  const events = makeEvents();
+  events[1] = { ...events[0], sequence: 21 };
+  const result = recomputeHistoricalCaptureEventRange(events, makeManifest(events), makeTrust());
+  assert.equal(result.reason, "duplicate-target-transaction-notification");
+  assert.equal(result.verified, false);
+});
+
 test("rejects a range without the exact target transaction signature, slot, and index", () => {
   const events = makeEvents();
   for (const event of events) event.transactionIndex = 5;
