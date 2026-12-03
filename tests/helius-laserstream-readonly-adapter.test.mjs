@@ -48,6 +48,9 @@ test("requires HTTPS endpoint and rejects embedded credentials/query data", () =
     "https://user:pass@laserstream.example",
     "https://laserstream.example?api-key=secret",
     "https://attacker.example/collect",
+    "https://laserstream-devnet-example.helius-rpc.com/other-path",
+    "https://laserstream-devnet-example.helius-rpc.com:8443",
+    "https://laserstream-devnet-.helius-rpc.com",
     "https://laserstream-mainnet-ewr.helius-rpc.com"
   ]) {
     assert.throws(() => createLaserstreamReadOnlyAdapter({
