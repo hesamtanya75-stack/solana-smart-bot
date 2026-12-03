@@ -49,3 +49,41 @@ export async function corroborateFinalizedSlot({
     verified: false
   });
 }
+
+/**
+ * Load one finalized slot from the durable SQLite evidence store, then compare
+ * that persisted stream evidence with the explicitly configured archive client.
+ * The store read is completed before any archive RPC call; missing or malformed
+ * local evidence therefore fails closed without contacting the archive.
+ */
+export async function corroboratePersistedFinalizedSlot({
+  store,
+  archiveClient,
+  expectedGenesisHash,
+  streamSourceId,
+  finalizedSlot
+}) {
+  if (!store || typeof store.loadFinalizedSlotTransactions !== "function") {
+    throw new TypeError("a SQLite finalized-slot evidence store is required");
+  }
+
+  const streamEvidence = await store.loadFinalizedSlotTransactions(finalizedSlot);
+  const result = await corroborateFinalizedSlot({
+    archiveClient,
+    expectedGenesisHash,
+    streamSourceId,
+    finalizedSlot: streamEvidence.slot,
+    finalizedParentSlot: streamEvidence.parentSlot,
+    streamTransactions: streamEvidence.transactions
+  });
+
+  return Object.freeze({
+    ...result,
+    streamEvidencePersisted: true,
+    streamEvidenceTransactionCount: streamEvidence.transactionCount,
+    providerEventCompletenessVerified: false,
+    historicalAccountStateVerified: false,
+    sourceIndependenceVerified: false,
+    verified: false
+  });
+}
