@@ -2,7 +2,8 @@
  * Parse the Token-2022 mint extension TLV area.
  * A mint with extensions has 82 bytes of base state, zero padding through
  * byte 164, a Mint account-type byte at 165, then u16 type/u16 length TLVs.
- * Unknown, account-only, truncated, or malformed records fail closed.
+ * Every structurally valid extension ID is returned for a fail-closed policy decision;
+ * malformed TLV records and duplicate IDs fail closed.
  */
 export function parseToken2022MintExtensions(bytes) {
   if (!(bytes instanceof Uint8Array)) {
