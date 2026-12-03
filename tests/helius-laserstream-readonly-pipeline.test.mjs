@@ -16,7 +16,7 @@ const config = {
 };
 const request = {
   accounts: { watched: { account: [], owner: [], filters: [] } },
-  transactions: { watched: { accountInclude: [], accountExclude: [], accountRequired: [], vote: false, failed: false } },
+  transactions: { watched: { accountInclude: [], accountExclude: [], accountRequired: [] } },
   slots: { progress: {} },
   commitment: 2
 };
