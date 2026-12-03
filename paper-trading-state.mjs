@@ -50,7 +50,26 @@ function cleanState(value) {
       x && typeof x === "object" && !Array.isArray(x) ? [{
         mint: typeof x.mint === "string" ? x.mint.slice(0, 64) : "",
         status: typeof x.status === "string" ? x.status.slice(0, 40) : "",
-        reasons: Array.isArray(x.reasons) ? x.reasons.filter(v => typeof v === "string").slice(0, 10).map(v => v.slice(0, 300)) : []
+        reasons: Array.isArray(x.reasons) ? x.reasons.filter(v => typeof v === "string").slice(0, 10).map(v => v.slice(0, 300)) : [],
+        holderSnapshot: x.holderSnapshot && typeof x.holderSnapshot === "object" &&
+          x.holderSnapshot.source === "getTokenLargestAccounts" &&
+          x.holderSnapshot.commitment === "finalized" &&
+          Number.isSafeInteger(x.holderSnapshot.slot) && x.holderSnapshot.slot >= 0 &&
+          Number.isInteger(x.holderSnapshot.sampleTokenAccounts) &&
+          x.holderSnapshot.sampleTokenAccounts >= 0 && x.holderSnapshot.sampleTokenAccounts <= 20 &&
+          Number.isInteger(x.holderSnapshot.sampledUniqueOwners) &&
+          x.holderSnapshot.sampledUniqueOwners >= 0 &&
+          x.holderSnapshot.sampledUniqueOwners <= x.holderSnapshot.sampleTokenAccounts &&
+          x.holderSnapshot.complete === false
+            ? {
+                source: "getTokenLargestAccounts",
+                commitment: "finalized",
+                slot: x.holderSnapshot.slot,
+                sampleTokenAccounts: x.holderSnapshot.sampleTokenAccounts,
+                sampledUniqueOwners: x.holderSnapshot.sampledUniqueOwners,
+                complete: false
+              }
+            : null
       }] : []) : [],
     updatedAt: typeof s.updatedAt === "string" ? s.updatedAt.slice(0, 64) : null
   };
