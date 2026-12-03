@@ -374,7 +374,10 @@ test("archive RPC methods remain callable when detached from the client object",
     fetchImpl: fake.fetchImpl
   });
   await client.verifyClusterIdentity();
-  const { getFinalizedBlock } = client;
+  const { getFirstAvailableBlock, getFinalizedBlock } = client;
+  const retention = await getFirstAvailableBlock();
+  assert.equal(retention.firstAvailableBlock, 1);
+  assert.equal(retention.verified, false);
   const block = await getFinalizedBlock(500);
   assert.equal(block.slot, 500);
   assert.deepEqual(block.transactions, [SIG_A]);
