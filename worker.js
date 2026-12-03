@@ -1150,7 +1150,7 @@ export default {
             return json({ error: "Invalid paper-buy request" }, 400);
           }
           const inspected = await inspectMint(mint, env);
-          if (!inspected.ok) return json({ error: "Server safety checks blocked this paper buy", reasons: inspected.reasons }, 409);
+          if (inspected.complete !== true || !inspected.ok) return json({ error: "Server safety checks blocked this paper buy", reasons: inspected.reasons || ["Complete holder evidence is required"] }, 409);
           const result = await paperStateCall(env, {
             operation: "paper-buy", mint, price: inspected.price, requestId: body.requestId
           });
