@@ -209,6 +209,38 @@ function snapshotNotification(value, ancestors = new WeakSet(), depth = 0, budge
   return Object.freeze(copy);
 }
 
+function validateFullTransactionCoverage(transactions) {
+  // Full-block corroboration is meaningful only when the subscription does not
+  // intentionally omit vote, failed, signature, or account-selected transactions.
+  const allowedSelectors = new Set([
+    "vote", "failed", "signature", "accountInclude", "accountExclude", "accountRequired"
+  ]);
+  for (const [filterName, filter] of Object.entries(transactions)) {
+    if (!isRecord(filter)) {
+      throw new TypeError("transaction filters must be plain objects for full-slot coverage");
+    }
+    for (const key of Object.keys(filter)) {
+      if (!allowedSelectors.has(key)) {
+        throw new TypeError("unknown transaction selector cannot be proven full-slot");
+      }
+      const value = filter[key];
+      if (value === undefined) continue;
+      if (key === "vote" || key === "failed") {
+        throw new TypeError("vote and failed selectors must be unset for full-slot transaction coverage");
+      }
+      if (key === "signature") {
+        if (typeof value !== "string" || value.length !== 0) {
+          throw new TypeError("signature selector narrows full-slot transaction coverage");
+        }
+        continue;
+      }
+      if (!Array.isArray(value) || value.length !== 0) {
+        throw new TypeError("account selectors must be empty for full-slot transaction coverage");
+      }
+    }
+  }
+}
+
 function validateRequest(request) {
   // Snapshot first, then validate the exact immutable object passed to the SDK.
   // This prevents Proxy get-traps from presenting one value during validation
@@ -221,6 +253,7 @@ function validateRequest(request) {
       throw new TypeError("account, transaction, and slot subscriptions are all required");
     }
   }
+  validateFullTransactionCoverage(safeRequest.transactions);
   if (!hasOwnData(safeRequest, "commitment") || safeRequest.commitment !== FINALIZED_COMMITMENT) {
     throw new TypeError("LaserStream adapter requires FINALIZED commitment");
   }
