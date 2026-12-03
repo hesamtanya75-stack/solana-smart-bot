@@ -103,6 +103,7 @@ export function createLaserstreamReadOnlyAdapter({
   let started = false;
   let stopped = false;
   let faulted = false;
+  let cancellationFailed = false;
   let pending = 0;
   let deliveryChain = Promise.resolve();
   let firstFault = null;
@@ -110,7 +111,11 @@ export function createLaserstreamReadOnlyAdapter({
   function cancelActiveStream() {
     if (stream && typeof stream.cancel === "function" && !cancelIssued) {
       cancelIssued = true;
-      stream.cancel();
+      try {
+        stream.cancel();
+      } catch {
+        cancellationFailed = true;
+      }
     }
   }
 
@@ -118,6 +123,10 @@ export function createLaserstreamReadOnlyAdapter({
     if (faulted) return;
     faulted = true;
     firstFault = code;
+    // Stop consuming immediately after any trust-boundary fault. If the
+    // subscription handshake is still pending, start() cancels its handle
+    // as soon as it becomes available.
+    cancelActiveStream();
     try {
       const result = onFault?.(Object.freeze({
         code,
@@ -139,6 +148,7 @@ export function createLaserstreamReadOnlyAdapter({
         started,
         stopped,
         faulted,
+        cancellationFailed,
         firstFault,
         pending,
         providerEventCompletenessVerified: false,
@@ -204,7 +214,7 @@ export function createLaserstreamReadOnlyAdapter({
         }
         // stop() may have been called while subscribe() was still pending.
         // In that case, cancel the newly-created stream before start() resolves.
-        if (stopped) cancelActiveStream();
+        if (stopped || faulted) cancelActiveStream();
         return this.status;
       } catch (error) {
         markFault("stream-start-failed");
