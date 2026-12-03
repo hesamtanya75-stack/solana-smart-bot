@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { assessBoundedHolderConcentration } from "../holder-concentration.mjs";
 
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
-function tokenAccount(address, owner, amount, mint = "mint-1", decimals = 2) {
+function tokenAccount(address, owner, amount, mint = "mint-1", decimals = 2, programId = TOKEN_PROGRAM) {
   return {
-    owner: TOKEN_PROGRAM,
+    owner: programId,
     data: { parsed: { info: { mint, owner, tokenAmount: { amount, decimals } } } }
   };
 }
@@ -15,14 +16,14 @@ function largest(address, amount, decimals = 2) {
   return { address, amount, decimals };
 }
 
-function assess(largestAccounts, accountInfos, supplyAmount = "10000", supplyDecimals = 2) {
+function assess(largestAccounts, accountInfos, supplyAmount = "10000", supplyDecimals = 2, tokenProgramId = TOKEN_PROGRAM) {
   return assessBoundedHolderConcentration({
     mint: "mint-1",
     largestAccounts,
     accountInfos,
     supplyAmount,
     supplyDecimals,
-    tokenProgramId: TOKEN_PROGRAM
+    tokenProgramId
   });
 }
 
@@ -102,6 +103,26 @@ test("rejects mismatched amount, decimals, token program, and duplicate addresse
     [tokenAccount("ta-1", "wallet-a", "10"), tokenAccount("ta-1", "wallet-a", "10")],
     "100"
   ), /incomplete or inconsistent/);
+});
+
+test("allows only the canonical SPL Token and Token-2022 program IDs", () => {
+  assert.throws(() => assess(
+    [largest("ta-1", "10")],
+    [tokenAccount("ta-1", "wallet-a", "10", "mint-1", 2, "unknown-program")],
+    "100",
+    2,
+    "unknown-program"
+  ), /not an approved SPL Token program/);
+
+  const token2022 = assess(
+    [largest("ta-1", "10")],
+    [tokenAccount("ta-1", "wallet-a", "10", "mint-1", 2, TOKEN_2022_PROGRAM)],
+    "100",
+    2,
+    TOKEN_2022_PROGRAM
+  );
+  assert.equal(token2022.complete, false);
+  assert.equal(token2022.status, "bounded-sample");
 });
 
 test("rejects sampled balances exceeding total supply", () => {
