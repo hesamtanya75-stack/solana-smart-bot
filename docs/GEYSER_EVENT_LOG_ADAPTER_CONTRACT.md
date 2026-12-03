@@ -137,6 +137,12 @@ The upstream Solana Geyser interface definitions currently expose the following 
 - A transaction-bound account update may be correlated to the transaction notification only when the account update's optional transaction reference and the transaction notification agree on the canonical signature and exact slot, and the transaction notification supplies the block transaction index. If the account update has no transaction reference, the notification is startup/unattributed, or the join is ambiguous, classify it as unbound; never guess.
 - Preserve the distinction between transaction slot and rooted/finalized slot. A rooted notification later in time is not the transaction's execution slot and cannot be substituted for it.
 
+### Subscription and callback-correlation requirements
+
+A Geyser collector MUST explicitly enable both `account_data_notifications_enabled()` and `transaction_notifications_enabled()`. The upstream trait defaults transaction notifications to disabled; an account-only subscription cannot provide the transaction notification and block index required by this contract. The collector must record the negotiated/implemented interface versions and fail closed if either stream is unavailable.
+
+The account-update and transaction callbacks are separate notifications. Do not correlate them by callback arrival order, adjacent local sequence numbers, or wall-clock timestamps. Correlate only from the source transaction reference carried by the account update, its callback slot, and the independently captured transaction notification's signature/slot/index. If any part is absent, conflicting, or ambiguous, mark the account update unbound. The optional V3 `txn` field is a reference to a `SanitizedTransaction`, not itself a block transaction index; the block index comes from `ReplicaTransactionInfoV2.index`.
+
 ### Required normalized account-update payload
 
 For a supported V3 transaction-caused account update, the typed `account.update` payload MUST retain exactly the source-derived fields needed to reconstruct the account record:
