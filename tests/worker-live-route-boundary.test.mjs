@@ -172,6 +172,9 @@ test("cross-origin live mutations are rejected before session or coordinator acc
 
 
 test("project status describes provider-bound finalized holder census evidence and extension policy", () => {
+  assert.ok(workerSource.includes("/pulls/121"), "dashboard must read the active holder-census PR");
+  assert.match(workerSource, /number: 121,/);
+  assert.ok(workerSource.includes("/pull/121"));
   assert.ok(workerSource.includes("Full SPL / Token-2022 account enumeration لە finalized slot و supply reconciliation بەکاردێت"));
   assert.ok(workerSource.includes("censorship-free proof نییە"));
   assert.ok(workerSource.includes("Token-2022 mint extensions تا پشکنینی policy داخراون"));
