@@ -2,6 +2,41 @@ import { createLaserstreamReadOnlyAdapter } from "./helius-laserstream-readonly-
 import { normalizeHeliusLaserstreamV2Update } from "./helius-laserstream-event-normalizer.mjs";
 import { prepareHeliusLaserstreamReconnect } from "./helius-laserstream-reconnect-policy.mjs";
 
+function snapshotRequestWithReplaySlot(request, fromSlot) {
+  if (!request || typeof request !== "object" || Array.isArray(request)) {
+    throw new TypeError("subscription request must be a plain data object");
+  }
+  const prototype = Object.getPrototypeOf(request);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError("subscription request must be a plain data object");
+  }
+  const output = Object.create(null);
+  for (const key of Reflect.ownKeys(request)) {
+    if (typeof key !== "string") throw new TypeError("subscription request cannot contain symbol keys");
+    const descriptor = Object.getOwnPropertyDescriptor(request, key);
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new TypeError("subscription request cannot contain accessors or hidden properties");
+    }
+    if (key !== "fromSlot") {
+      Object.defineProperty(output, key, {
+        value: descriptor.value, enumerable: true, writable: false, configurable: false
+      });
+    }
+  }
+  Object.defineProperty(output, "fromSlot", {
+    value: fromSlot, enumerable: true, writable: false, configurable: false
+  });
+  return Object.freeze(output);
+}
+
+function readReplayLowerBound(info) {
+  if (!info || typeof info !== "object" || Array.isArray(info)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(info, "firstAvailable");
+  return descriptor && descriptor.enumerable && "value" in descriptor
+    ? descriptor.value
+    : undefined;
+}
+
 /**
  * Compose the injected SDK transport, pinned v2.0.0 normalizer, replay
  * retention gate, and durable read-only collector. Replay metadata is fetched
@@ -95,9 +130,7 @@ export function createHeliusLaserstreamReadOnlyPipeline({
         // Fetch a fresh endpoint retention lower bound immediately before
         // subscription. A missing or malformed response is fail-closed.
         const replayInfo = await getReplayInfo();
-        const firstAvailable = replayInfo && typeof replayInfo === "object"
-          ? replayInfo.firstAvailable
-          : undefined;
+        const firstAvailable = readReplayLowerBound(replayInfo);
         replayDecision = prepareHeliusLaserstreamReconnect({
           checkpoint,
           previousStreamEpoch: streamEpoch,
@@ -115,7 +148,7 @@ export function createHeliusLaserstreamReadOnlyPipeline({
         // LaserStream v2.0.0 SubscribeRequest.fromSlot is a number. The
         // decision policy bounds it to a safe integer and never clamps over
         // an unavailable interval.
-        const safeRequest = { ...request, fromSlot: replayDecision.fromSlot };
+        const safeRequest = snapshotRequestWithReplaySlot(request, replayDecision.fromSlot);
         adapter = createLaserstreamReadOnlyAdapter({
           subscribe,
           config,
