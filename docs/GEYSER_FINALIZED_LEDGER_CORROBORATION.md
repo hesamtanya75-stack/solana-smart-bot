@@ -62,3 +62,12 @@ No network call, provider credential, SDK install, signing, transaction submissi
 The client accepts an injected fetch implementation so unit tests can prove request shape and fail-closed behavior without network access. It does not provide credentials, auto-discover providers, retry across endpoints, or decide whether the selected hostname is truly independent. The exact hostname allowlist is an operator policy input, not an independence attestation.
 
 The archive client is not yet wired into the LaserStream pipeline or comparator. No real archive provider has been selected or queried in this change. The public Solana Devnet endpoint must not be assumed to provide archival retention or independent data lineage without separate verification. No trust flags are raised by this client.
+
+
+## Finalized-slot orchestration
+
+`geyser-finalized-ledger-corroboration.mjs` composes the archive RPC client with the transaction-list comparator for one explicitly supplied finalized slot. It verifies the archive cluster identity first, fetches the finalized block second, then compares the supplied stream transaction signatures and source indices against the archive's ordered signatures.
+
+The orchestration returns comparison evidence and always leaves source independence, provider completeness, historical account state, and overall verification false. It refuses to fetch a block when the archive genesis hash does not match the pinned cluster. Its unit tests use a fake archive client; the orchestration has not been run against a live provider or connected to the LaserStream pipeline.
+
+This remains a per-slot transaction-list check. It does not establish account-write completeness, historical account state, or canonical chain history across a range. A production evidence workflow still needs a vetted independent archive operator, immutable raw evidence capture, sampling/range policy, and explicit handling for skipped slots, retention gaps, and inconsistent responses.
