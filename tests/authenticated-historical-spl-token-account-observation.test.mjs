@@ -118,3 +118,16 @@ test("rejects hostile accessors without invoking getters", () => {
   assert.equal(result.status,"rejected");
   assert.equal(invoked,false);
 });
+
+
+test("rejects aggregate oversized string evidence before decoding", () => {
+  const evidence = makeEvidence();
+  evidence.capture.providerId = "x".repeat(4 * 1024 * 1024 + 1);
+  const result = inspectAuthenticatedHistoricalSplTokenAccountEvidence(
+    evidence, makeManifest(), makeTrust()
+  );
+  assert.equal(result.status, "rejected");
+  assert.equal(result.verified, false);
+  assert.equal(result.historicalAccountStateVerified, false);
+  assert.match(result.reason, /snapshot limit exceeded|string data exceeds size limit/);
+});
