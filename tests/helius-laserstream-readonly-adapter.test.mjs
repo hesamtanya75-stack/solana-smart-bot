@@ -116,7 +116,8 @@ test("bounds aggregate subscription request nodes and bytes before subscribe", (
     return { cancel() {} };
   };
 
-  const oversizedTree = Array(50_001).fill({ value: "x" });
+  const oversizedBranch = Array(4_000).fill({ value: "x" });
+  const oversizedTree = Array(30).fill(oversizedBranch);
   assert.throws(() => createLaserstreamReadOnlyAdapter({
     subscribe, config,
     request: { ...request, extra: oversizedTree },
