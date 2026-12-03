@@ -1,4 +1,8 @@
 const RAW_AMOUNT = /^(0|[1-9][0-9]*)$/;
+const APPROVED_TOKEN_PROGRAMS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+]);
 
 function parseRawAmount(value, label) {
   if (typeof value !== "string" || !RAW_AMOUNT.test(value)) {
@@ -23,6 +27,9 @@ export function assessBoundedHolderConcentration({
   if (typeof mint !== "string" || !mint.trim() ||
       typeof tokenProgramId !== "string" || !tokenProgramId.trim()) {
     throw new Error("Mint and token program identity are required");
+  }
+  if (!APPROVED_TOKEN_PROGRAMS.has(tokenProgramId)) {
+    throw new Error("Mint owner program is not an approved SPL Token program");
   }
   if (!Array.isArray(largestAccounts) || largestAccounts.length === 0 ||
       largestAccounts.length > 20 || !Array.isArray(accountInfos) ||
