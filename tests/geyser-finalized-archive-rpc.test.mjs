@@ -233,6 +233,30 @@ test("rejects unavailable, malformed, or inconsistent finalized blocks", async (
   await assert.rejects(badParent.getFinalizedBlock(500), /parent slot/);
 });
 
+test("rejects malformed JSON-RPC error objects instead of accepting an unknown error shape", async () => {
+  const malformedErrors = [
+    "server error",
+    [],
+    {},
+    { code: -32000 },
+    { message: "unavailable" },
+    { code: 1.5, message: "unavailable" },
+    { code: -32000, message: "" },
+    { code: -32000, message: "x".repeat(1025) }
+  ];
+  for (const error of malformedErrors) {
+    const client = createFinalizedArchiveRpcClient({
+      endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
+      sourceId: "archive-provider-a", expectedGenesisHash: GENESIS,
+      fetchImpl: async (_url, options) => {
+        const body = JSON.parse(options.body);
+        return response({ jsonrpc: "2.0", id: body.id, error });
+      }
+    });
+    await assert.rejects(client.verifyClusterIdentity(), /malformed JSON-RPC error object/);
+  }
+});
+
 test("rejects malformed archive transaction signatures before returning block evidence", async () => {
   for (const signature of ["not-base58!", "2", "1".repeat(63)]) {
     const fake = fakeFetch(body => response({
