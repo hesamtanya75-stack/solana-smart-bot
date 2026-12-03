@@ -174,7 +174,7 @@ test("rejects unavailable, malformed, or inconsistent finalized blocks", async (
   await assert.rejects(badParent.getFinalizedBlock(500), /parent slot/);
 });
 
-test("rejects invalid slots and malformed endpoint allowlists", () => {
+test("rejects invalid slots and malformed endpoint allowlists", async () => {
   const fake = fakeFetch(body => response({ jsonrpc: "2.0", id: body.id, result: GENESIS }));
   const client = createFinalizedArchiveRpcClient({
     endpoint: ENDPOINT, allowedHostnames: ["archive.devnet.example"],
