@@ -57,7 +57,8 @@ test("requires account, transaction, and slot streams plus explicit commitment",
     { ...request, transactions: undefined },
     { ...request, slots: {} },
     { accounts: request.accounts, transactions: request.transactions },
-    { ...request, commitment: undefined }
+    { ...request, commitment: undefined },
+    { ...request, commitment: 1 }
   ]) {
     assert.throws(() => createLaserstreamReadOnlyAdapter({
       subscribe: async () => ({ cancel() {} }), config, request: invalidRequest,
@@ -194,4 +195,18 @@ test("stop drains accepted queued events before returning", async () => {
   await Promise.all([first, second, stopping]);
   assert.deepEqual(seen, ["slot", "account"]);
   assert.equal(harness.cancelled, true);
+});
+
+
+test("rejects unsupported oneof variants even when a supported field is also present", async () => {
+  const harness = fakeSubscribeHarness();
+  const adapter = createLaserstreamReadOnlyAdapter({
+    subscribe: harness.subscribe, config, request, onEvent: async () => {}
+  });
+  await adapter.start();
+  await assert.rejects(
+    harness.data({ account: {}, block: {} }),
+    /unsupported/
+  );
+  assert.equal(adapter.status.faulted, true);
 });
