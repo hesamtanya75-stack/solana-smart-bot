@@ -4,6 +4,7 @@ const EVENT_SCHEMA = "solana-historical-capture-event/v1";
 const RESULT_SCHEMA = "solana-historical-capture-event-range/v1";
 const MAX_EVENTS = 4096;
 const MAX_NODES = 100000;
+const MAX_TOTAL_STRING_BYTES = 4 * 1024 * 1024;
 const MAX_DEPTH = 16;
 const REQUIRED_EVENT_KEYS = [
   "schema", "clusterGenesisHash", "providerId", "streamId", "streamEpoch",
@@ -19,7 +20,12 @@ function snapshotJson(value, budget = { nodes: 0 }) {
     if (budget.nodes > MAX_NODES || depth > MAX_DEPTH) {
       throw new Error("event range exceeds bounded JSON limits");
     }
-    if (input === null || typeof input === "string" || typeof input === "boolean") return input;
+    if (input === null || typeof input === "boolean") return input;
+    if (typeof input === "string") {
+      budget.stringBytes = (budget.stringBytes ?? 0) + Buffer.byteLength(input, "utf8");
+      if (budget.stringBytes > MAX_TOTAL_STRING_BYTES) throw new Error("event range string data exceeds size limit");
+      return input;
+    }
     if (typeof input === "number") {
       if (!Number.isSafeInteger(input)) throw new Error("event range numbers must be safe integers");
       return input;
@@ -69,7 +75,7 @@ function snapshotJson(value, budget = { nodes: 0 }) {
 function canonicalJson(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
-  return "{" + Object.keys(value).sort().map(key =>
+  return "{" + Object.keys(value).sort((left, right) => Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"))).map(key =>
     JSON.stringify(key) + ":" + canonicalJson(value[key])
   ).join(",") + "}";
 }
