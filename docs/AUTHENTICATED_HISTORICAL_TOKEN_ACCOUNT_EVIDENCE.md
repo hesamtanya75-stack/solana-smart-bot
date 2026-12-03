@@ -46,3 +46,8 @@ The bounded snapshot rejects accessors, hidden/decorated fields, sparse/decorate
 Regression tests cover spoofing `get` traps on all four top-level inputs and a throwing `ownKeys` trap. This is input-consistency hardening only. The composite result remains `verified: false`; operator attestation and structural consistency do not prove validator event completeness, canonical rooted ledger history, or historical account-state provenance.
 
 Tests are added but are not claimed to have executed until exact-head CI reports results. No Worker binding, cursor, Durable Object, Cloudflare resource, or production configuration was changed.
+
+
+## Authenticated SPL observation input-size bound — 2026-12-03
+
+The decoded classic-SPL observation wrapper now applies a 4 MiB aggregate UTF-8 string-data ceiling while taking its own descriptor-based snapshot, before manifest authentication and token-account decoding. This complements the existing node, depth, array-length, accessor, and plain-record limits and prevents one or several oversized strings from consuming unbounded memory at this boundary. A regression test exercises an oversized provider identifier and confirms fail-closed rejection. This is input-resource hardening only; the result remains an operator-attested, structurally decoded observation with `verified: false`, not independent historical ledger proof.
