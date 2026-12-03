@@ -4,11 +4,16 @@ import { decodeHistoricalSplTokenAccountState } from "./historical-spl-token-acc
 function snapshot(value, limits = { nodes: 0 }) {
   const maxNodes = 30000;
   const maxDepth = 12;
+  const maxTotalStringBytes = 4 * 1024 * 1024;
   function visit(input, depth) {
     limits.nodes += 1;
     if (limits.nodes > maxNodes || depth > maxDepth) throw new Error("evidence snapshot limit exceeded");
-    if (input === null || typeof input === "string" ||
-        typeof input === "boolean" || typeof input === "number") return input;
+    if (input === null || typeof input === "boolean" || typeof input === "number") return input;
+    if (typeof input === "string") {
+      limits.stringBytes = (limits.stringBytes ?? 0) + Buffer.byteLength(input, "utf8");
+      if (limits.stringBytes > maxTotalStringBytes) throw new Error("evidence string data exceeds size limit");
+      return input;
+    }
     if (typeof input !== "object") throw new Error("evidence contains unsupported values");
     if (Array.isArray(input)) {
       if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error("evidence array is not plain");
