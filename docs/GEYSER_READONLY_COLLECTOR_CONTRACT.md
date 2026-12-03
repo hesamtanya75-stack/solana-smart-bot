@@ -17,7 +17,7 @@ The collector copies and freezes the observation, rejects accessors, sparse arra
 
 ## SQLite durable store
 
-`geyser-readonly-sqlite-store.mjs` implements the collector store contract for a local Node.js process using the repository's existing `better-sqlite3` dependency. It creates an append-only observation table with a unique key over stream epoch + identity scheme + identity key, and a checkpoint table. Each new observation and any finalized-slot checkpoint advancement commit in one SQLite transaction.
+`geyser-readonly-sqlite-store.mjs` implements the collector store contract for a local Node.js process using the built-in `node:sqlite` API (Node.js 22.5+). It creates an append-only observation table with a unique key over stream epoch + identity scheme + identity key, and a checkpoint table. Each new observation and any finalized-slot checkpoint advancement commit in one `BEGIN IMMEDIATE` SQLite transaction.
 
 A new database has no trusted starting cursor by default. The operator/test harness must explicitly call `initializeCheckpoint({ streamEpoch, lastFinalizedSlot })` using an independently established anchor before starting the collector. The store refuses to silently select a slot or reset an existing checkpoint. Reopening the same database preserves observations and checkpoint.
 
