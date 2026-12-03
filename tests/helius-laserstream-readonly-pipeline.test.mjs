@@ -358,7 +358,7 @@ test("slot-progress watchdog refreshes only for newly committed advancing finali
   try {
     await store.initializeCheckpoint({ lastFinalizedSlot: 1_100 });
     const pipeline = makePipeline({
-      store, source, firstAvailable: "1_050",
+      store, source, firstAvailable: "1050",
       slotProgressTimeoutMs: 1_000,
       slotProgressCheckIntervalMs: 100,
       now: () => nowMs,
