@@ -1,4 +1,5 @@
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "./rpc-response.mjs";
+import { assessBoundedHolderConcentration } from "./holder-concentration.mjs";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const DEFAULT_STATE = {
   balance: 100,
@@ -476,21 +477,14 @@ async function inspectMint(mint, env, diagnostics = null) {
     env,
     diagnostics
   );
-  const ownerBalances = new Map();
-  for (let i = 0; i < largestAccounts.length; i++) {
-    const account = accountDetails?.value?.[i];
-    const info = account?.data?.parsed?.info;
-    const owner = info?.owner;
-    const amount = Number(info?.tokenAmount?.amount ?? largestAccounts[i]?.amount ?? 0);
-    if (!owner || !Number.isFinite(amount)) continue;
-    ownerBalances.set(owner, (ownerBalances.get(owner) || 0) + amount);
-  }
-  if (!ownerBalances.size) throw new Error("Token account owners unavailable");
-  const ownerPercentages = [...ownerBalances.values()]
-    .map(amount => amount / supplyAmount * 100)
-    .sort((a, b) => b - a);
-  const largestPct = ownerPercentages[0] || 0;
-  const topTenPct = ownerPercentages.slice(0, 10).reduce((a, b) => a + b, 0);
+  const holderConcentration = assessBoundedHolderConcentration({
+    mint,
+    largestAccounts,
+    accountInfos: accountDetails?.value,
+    supplyAmount: supply?.value?.amount
+  });
+  const largestPct = holderConcentration.largestHolderBps / 100;
+  const topTenPct = holderConcentration.topTenHolderBps / 100;
   const liquidity = Number(market.liquidity?.usd || 0);
   const volume = Number(market.volume?.h24 || 0);
   const sells = Number(market.txns?.h24?.sells || 0);
@@ -499,8 +493,9 @@ async function inspectMint(mint, env, diagnostics = null) {
   if (volume < 1000) reasons.push("24h volume below $1,000");
   if (sells <= 0) reasons.push("No 24h sells");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
-  if (largestPct > 30) reasons.push("Largest holder above 30%");
-  if (topTenPct > 50) reasons.push("Top 10 holders above 50%");
+  if (holderConcentration.largestOver30Percent) reasons.push("Largest sampled wallet balance exceeds 30%");
+  if (holderConcentration.topTenOver50Percent) reasons.push("Top 10 sampled wallet balances exceed 50%");
+  if (!holderConcentration.complete) reasons.push("Holder concentration unverified: RPC provides only a bounded top-20 token-account sample");
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
   if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
   const price = Number(market.priceUsd || 0);
