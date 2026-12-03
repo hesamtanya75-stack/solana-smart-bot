@@ -381,3 +381,8 @@ The passing tests validate only the exact source snapshot above. This documentat
 - Regression coverage includes a mismatched native account index and duplicate
   native account index. All SyncNative results remain observation-only;
   rent reserve and WSOL principal attribution remain unverified.
+
+
+## Signed native-balance delta bounds — 2026-12-03
+
+The native-cost reconciler now bounds each signed per-account lamport delta to at most 21 characters (optional minus sign plus a u64 magnitude) before converting it to `BigInt`, then enforces the u64 magnitude range. This closes an avoidable unbounded-integer parsing path in an otherwise bounded account inventory. Regression tests cover a 10,000-digit negative value and a positive value one above the u64 maximum. The change does not supply any missing semantic coverage attestations and does not promote production cost evidence or live-trading readiness.
