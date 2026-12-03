@@ -82,3 +82,20 @@ A passing VM drill validates recovery only within the tested guest + hypervisor 
 ## Current project gate
 
 This runbook does not authorize a live provider connection, SDK installation, Cloudflare resource changes, state migration, deployment, signing, transaction submission, Mainnet activity, or PR merge. The Helius SDK remains blocked pending a separate provenance-risk decision. The PR must remain Open and Draft.
+
+
+## CI recovery evidence — 2026-12-04
+
+The following automated checks passed on repository commit `ad36cb58cdef35663b14d647b53faf41fae2f527` (PR #114):
+
+- The full Node test job completed **878 tests passed, 0 failed, 0 skipped**.
+- The SQLite process-termination test before COMMIT recovered without either the in-flight observation or checkpoint advance.
+- The SQLite process-termination test immediately after COMMIT recovered with the observation and matching checkpoint advance.
+- The disposable ext4 ENOSPC test ran (not skipped), observed the filesystem reach exhaustion, verified that the failed event/checkpoint transaction was rolled back, and reopened the database successfully after space was returned.
+- The online backup/restore, committed-WAL restore, schema-contract, integrity, and foreign-key checks passed as part of the same suite.
+
+This is useful evidence for process-crash and filesystem-full behavior in the tested CI environment. It is **not** the isolated-VM abrupt-power-off drill described above: no hypervisor power cut, guest reboot recovery, or physical storage power-loss test has been performed. Preserve that distinction in all readiness reporting.
+
+CI references:
+- Test job: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47214838377/job/144641500441
+- Devnet read-only job (also ran the same 878-test suite): https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47214838413/job/144641500711
