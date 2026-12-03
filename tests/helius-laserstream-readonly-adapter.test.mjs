@@ -82,6 +82,33 @@ test("rejects sparse arrays in subscription request data", () => {
   }), /plain data|subscription request/);
 });
 
+test("bounds subscription request nesting and own-key counts before subscribe", () => {
+  let deeplyNested = {};
+  for (let index = 0; index < 40; index++) deeplyNested = { child: deeplyNested };
+  let subscribeCalls = 0;
+  const subscribe = async () => {
+    subscribeCalls += 1;
+    return { cancel() {} };
+  };
+
+  assert.throws(() => createLaserstreamReadOnlyAdapter({
+    subscribe, config,
+    request: { ...request, extra: deeplyNested },
+    onEvent: async () => {}
+  }), /nesting exceeds the supported depth/);
+
+  const tooManyKeys = Object.fromEntries(
+    Array.from({ length: 4097 }, (_, index) => ["field" + index, true])
+  );
+  assert.throws(() => createLaserstreamReadOnlyAdapter({
+    subscribe, config,
+    request: { ...request, extra: tooManyKeys },
+    onEvent: async () => {}
+  }), /too many keys/);
+
+  assert.equal(subscribeCalls, 0);
+});
+
 test("requires account, transaction, and slot streams plus explicit commitment", () => {
   for (const invalidRequest of [
     { ...request, transactions: undefined },
