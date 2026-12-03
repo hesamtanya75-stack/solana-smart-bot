@@ -7,6 +7,7 @@ import { AuthGuard } from "../auth-guard.mjs";
 import { PaperTradingState } from "../paper-trading-state.mjs";
 import { parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse } from "../rpc-response.mjs";
 import { assessBoundedHolderConcentration } from "../holder-concentration.mjs";
+import { assessCompleteHolderCensus, buildHolderCensusRpcParams } from "../holder-census.mjs";
 import { parseToken2022MintExtensions } from "../token-2022-extensions.mjs";
 import { parseSplMintBase, assertMintSupplyMatches } from "../spl-mint-account.mjs";
 
@@ -16,6 +17,7 @@ const executableWorkerSource = workerSource
   .replace(/^export \{[^}]+\} from ["'][^"']+["'];?\s*$/gm, "")
   .replace(/^import \{ parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ assessBoundedHolderConcentration \} from ["'][^"']+["'];?\s*$/m, "")
+  .replace(/^import \{ assessCompleteHolderCensus, buildHolderCensusRpcParams \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ parseToken2022MintExtensions \} from ["\'][^"\']+["\'];?\s*$/m, "")
   .replace(/^import \{ parseSplMintBase, assertMintSupplyMatches \} from ["\'][^"\']+["\'];?\s*$/m, "");
 const workerContext = vm.createContext({
@@ -37,6 +39,8 @@ const workerContext = vm.createContext({
   parseRpcBatchResponse,
   readBoundedJsonResponse,
   assessBoundedHolderConcentration,
+  assessCompleteHolderCensus,
+  buildHolderCensusRpcParams,
   parseToken2022MintExtensions,
   parseSplMintBase,
   assertMintSupplyMatches
