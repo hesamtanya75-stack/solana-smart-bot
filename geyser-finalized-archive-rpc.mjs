@@ -5,9 +5,10 @@ const MAX_SLOT = Number.MAX_SAFE_INTEGER;
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-function validateSignature(value, label) {
-  if (typeof value !== "string" || value.length < 1 || value.length > 88) {
-    throw new TypeError(label + " must be a bounded base58 signature");
+function validateBase58Bytes(value, label, expectedBytes) {
+  const maxEncodedLength = expectedBytes === 64 ? 88 : 44;
+  if (typeof value !== "string" || value.length < 1 || value.length > maxEncodedLength) {
+    throw new TypeError(label + " must be a bounded base58 value");
   }
   let decoded = 0n;
   for (const character of value) {
@@ -19,10 +20,14 @@ function validateSignature(value, label) {
   while (decoded > 0n) { byteLength++; decoded >>= 8n; }
   let leadingZeroes = 0;
   while (leadingZeroes < value.length && value[leadingZeroes] === "1") leadingZeroes++;
-  if (leadingZeroes + byteLength !== 64) {
-    throw new TypeError(label + " must decode to exactly 64 bytes");
+  if (leadingZeroes + byteLength !== expectedBytes) {
+    throw new TypeError(label + " must decode to exactly " + expectedBytes + " bytes");
   }
   return value;
+}
+
+function validateSignature(value, label) {
+  return validateBase58Bytes(value, label, 64);
 }
 
 function boundedText(value, label, max = 256) {
@@ -130,7 +135,7 @@ export function createFinalizedArchiveRpcClient({
 }) {
   const safeEndpoint = validateEndpoint(endpoint, allowedHostnames);
   const safeSourceId = boundedText(sourceId, "sourceId");
-  const safeGenesisHash = boundedText(expectedGenesisHash, "expectedGenesisHash");
+  const safeGenesisHash = validateBase58Bytes(expectedGenesisHash, "expectedGenesisHash", 32);
   if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function");
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1024 ||
       maxResponseBytes > MAX_RESPONSE_BYTES) {
@@ -222,8 +227,8 @@ export function createFinalizedArchiveRpcClient({
       slot,
       parentSlot,
       firstAvailableBlock: retention.firstAvailableBlock,
-      blockhash: boundedText(block.blockhash, "archive blockhash"),
-      previousBlockhash: boundedText(block.previousBlockhash, "archive previous blockhash"),
+      blockhash: validateBase58Bytes(block.blockhash, "archive blockhash", 32),
+      previousBlockhash: validateBase58Bytes(block.previousBlockhash, "archive previous blockhash", 32),
       transactions: Object.freeze(transactions),
       sourceId: safeSourceId,
       commitment: "finalized",
