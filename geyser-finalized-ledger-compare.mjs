@@ -1,6 +1,6 @@
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-function decodeBase58(value, label) {
+function decodeBase58(value, label, expectedBytes = 64) {
   if (typeof value !== "string" || value.length < 1 || value.length > 88) {
     throw new TypeError(label + " must be a bounded base58 string");
   }
@@ -19,7 +19,7 @@ function decodeBase58(value, label) {
   let zeroes = 0;
   while (zeroes < value.length && value[zeroes] === "1") zeroes++;
   const decodedLength = zeroes + bytes.length;
-  if (decodedLength !== 64) throw new TypeError(label + " must decode to exactly 64 bytes");
+  if (decodedLength !== expectedBytes) throw new TypeError(label + " must decode to exactly " + expectedBytes + " bytes");
   return value;
 }
 
@@ -58,8 +58,8 @@ export function compareFinalizedSlotTransactions({
   streamTransactions,
   archiveBlock
 }) {
-  boundedIdentifier(expectedGenesisHash, "expectedGenesisHash");
-  boundedIdentifier(observedGenesisHash, "observedGenesisHash");
+  decodeBase58(expectedGenesisHash, "expectedGenesisHash", 32);
+  decodeBase58(observedGenesisHash, "observedGenesisHash", 32);
   const streamId = boundedIdentifier(streamSourceId, "streamSourceId");
   const archiveId = boundedIdentifier(archiveSourceId, "archiveSourceId");
   const slot = safeSlot(finalizedSlot, "finalizedSlot");
@@ -76,8 +76,8 @@ export function compareFinalizedSlotTransactions({
       safeSlot(archiveBlock.parentSlot, "archiveBlock.parentSlot") !== parent) {
     throw new Error("archive block slot or parent does not match the finalized stream slot");
   }
-  boundedIdentifier(archiveBlock.blockhash, "archiveBlock.blockhash");
-  boundedIdentifier(archiveBlock.previousBlockhash, "archiveBlock.previousBlockhash");
+  decodeBase58(archiveBlock.blockhash, "archiveBlock.blockhash", 32);
+  decodeBase58(archiveBlock.previousBlockhash, "archiveBlock.previousBlockhash", 32);
 
   const mismatches = [];
   if (expectedGenesisHash !== observedGenesisHash) mismatches.push("cluster-genesis-mismatch");
