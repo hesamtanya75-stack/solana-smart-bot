@@ -135,7 +135,7 @@ function validStoredRecord(record, sequence) {
   if (!record || typeof record !== "object" || Array.isArray(record) ||
       (Object.getPrototypeOf(record) !== Object.prototype &&
        Object.getPrototypeOf(record) !== null)) return false;
-  const keys = ["schema", "sequence", "batchId", "canonicalEvent", "event"];
+  const keys = ["schema", "sequence", "batchId", "canonicalEvent", "canonicalInputEvent", "event"];
   const ownKeys = Reflect.ownKeys(record);
   if (ownKeys.length !== keys.length ||
       !ownKeys.every(key => typeof key === "string" && keys.includes(key)) ||
@@ -149,7 +149,13 @@ function validStoredRecord(record, sequence) {
       typeof record.batchId === "string" &&
       /^[A-Za-z0-9_-]{16,128}$/.test(record.batchId) &&
       typeof record.canonicalEvent === "string" &&
-      canonicalJson(snapshotJson(record.event)) === record.canonicalEvent;
+      typeof record.canonicalInputEvent === "string" &&
+      canonicalJson(snapshotJson(record.event)) === record.canonicalEvent &&
+      (() => {
+        const { sequence: storedSequence, ...inputEvent } = record.event;
+        return storedSequence === sequence &&
+          canonicalJson(snapshotJson(inputEvent)) === record.canonicalInputEvent;
+      })();
   } catch {
     return false;
   }
@@ -171,7 +177,8 @@ function validBatchReceipt(receipt, batchId, eventCount) {
     receipt.batchId === batchId &&
     typeof receipt.canonicalInput === "string" &&
     Number.isSafeInteger(receipt.sequenceStart) && receipt.sequenceStart >= 0 &&
-    Number.isSafeInteger(receipt.sequenceEnd) &&
+    Number.isSafeInteger(receipt.sequenceEnd) && receipt.sequenceEnd >= receipt.sequenceStart &&
+    Number.isSafeInteger(eventCount) && eventCount >= 1 && eventCount <= MAX_EVENTS &&
     receipt.sequenceEnd - receipt.sequenceStart + 1 === eventCount;
 }
 
@@ -263,9 +270,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           if (record.batchId !== batchId) {
             return { ok: false, reason: "event-store-replay-record-mismatch" };
           }
-          const { sequence: storedSequence, ...storedInput } = record.event;
-          if (storedSequence !== sequence ||
-              canonicalJson(storedInput) !== canonicalJson(safeInput[i])) {
+          if (record.canonicalInputEvent !== canonicalJson(safeInput[i])) {
             return { ok: false, reason: "event-store-replay-record-mismatch" };
           }
           assignedEvents.push(record.event);
@@ -295,6 +300,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           sequence: sequenceStart + i,
           batchId,
           canonicalEvent: canonicalJson(event),
+          canonicalInputEvent: canonicalJson(safeInput[i]),
           event
         });
       }
@@ -343,9 +349,31 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
       const meta = await txn.get(META_KEY);
       if (!metadataMatches(meta, pins) || meta.initialSequence !== initialSequence || sequenceStart < 0 || sequenceEnd >= meta.nextSequence) return null;
       const records = [];
+      const verifiedBatches = new Set();
       for (let sequence = sequenceStart; sequence <= sequenceEnd; sequence++) {
         const record = await txn.get(eventKey(sequence));
         if (!validStoredRecord(record, sequence)) return null;
+        if (!verifiedBatches.has(record.batchId)) {
+          const receipt = await txn.get(BATCH_RECEIPT_PREFIX + record.batchId);
+          if (!receipt || !validBatchReceipt(
+            receipt, record.batchId, receipt.sequenceEnd - receipt.sequenceStart + 1
+          ) || receipt.sequenceStart < meta.initialSequence ||
+              receipt.sequenceEnd >= meta.nextSequence ||
+              sequence < receipt.sequenceStart || sequence > receipt.sequenceEnd) return null;
+          const canonicalInputEvents = [];
+          for (let batchSequence = receipt.sequenceStart;
+               batchSequence <= receipt.sequenceEnd; batchSequence++) {
+            const batchRecord = await txn.get(eventKey(batchSequence));
+            if (!validStoredRecord(batchRecord, batchSequence) ||
+                batchRecord.batchId !== record.batchId) return null;
+            const { sequence: storedSequence, ...inputEvent } = batchRecord.event;
+            if (storedSequence !== batchSequence ||
+                canonicalJson(snapshotJson(inputEvent)) !== batchRecord.canonicalInputEvent) return null;
+            canonicalInputEvents.push(inputEvent);
+          }
+          if (canonicalJson(canonicalInputEvents) !== receipt.canonicalInput) return null;
+          verifiedBatches.add(record.batchId);
+        }
         records.push(record.event);
       }
       return records;
