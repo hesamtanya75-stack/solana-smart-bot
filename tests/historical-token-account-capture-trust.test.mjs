@@ -26,7 +26,11 @@ function env() {
     HISTORICAL_CAPTURE_STREAM_ID: "geyser-stream-a",
     HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "solana-finalized-bootstrap-2026-12-01",
     HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT: "400000000",
-    HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: encodeBase58(new Uint8Array(32).fill(23))
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: encodeBase58(new Uint8Array(32).fill(23)),
+    HISTORICAL_CAPTURE_CLUSTER_GENESIS_HASH: encodeBase58(new Uint8Array(32).fill(29)),
+    HISTORICAL_CAPTURE_PROVIDER_ID: "geyser-provider-a",
+    HISTORICAL_CAPTURE_STREAM_EPOCH: "epoch-a",
+    HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS: "transaction.notification,account.update"
   };
 }
 
