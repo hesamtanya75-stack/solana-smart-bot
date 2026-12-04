@@ -155,7 +155,10 @@ function setup(env = makeEnv()) {
   const object = {
     fetch: async request => {
       const url = new URL(request.url);
-      if (url.pathname !== "/commit" || request.method !== "POST") return cursor.fetch(request);
+      if (url.pathname !== "/commit" || request.method !== "POST" ||
+          request.headers.get("Authorization") !== `Bearer ${internalToken}`) {
+        return cursor.fetch(request);
+      }
       let body;
       try { body = await request.clone().json(); } catch { return cursor.fetch(request); }
       if (!body || !Array.isArray(body.events) || !body.manifest) return cursor.fetch(request);
@@ -1018,4 +1021,40 @@ test("cursor commit rejects event-store records changed after append", async () 
   const persistedCursor = await storage.get("historical_capture_manifest_cursor_v1");
   assert.equal(persistedCursor.nextSequence, 40);
   assert.equal(persistedCursor.revision, 0);
+});
+
+
+test("concurrent exact event ingestions are idempotent and advance the store once", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const responses = await Promise.all([
+    object.fetch(request("/ingest", { method: "POST", token: eventIngestToken, body: { events } })),
+    object.fetch(request("/ingest", { method: "POST", token: eventIngestToken, body: { events } }))
+  ]);
+  assert.ok(responses.every(response => response.status === 200));
+  const bodies = await Promise.all(responses.map(response => response.json()));
+  assert.equal(bodies.filter(body => body.duplicate === false).length, 1);
+  assert.equal(bodies.filter(body => body.duplicate === true).length, 1);
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.nextSequence, 43);
+  assert.equal(meta.revision, 1);
+});
+
+test("event store refuses reuse after provider or stream trust pins rotate", async () => {
+  const { object, storage, cursor } = setup();
+  const events = makeEvents(makeManifest().payload);
+  assert.equal((await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }))).status, 200);
+  const rotatedEnv = { ...makeEnv(), HISTORICAL_CAPTURE_PROVIDER_ID: "provider-b" };
+  const rotated = new HistoricalCaptureManifestCursor({ storage }, rotatedEnv);
+  const response = await rotated.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-trust-anchor-mismatch");
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.providerId, "provider-a");
+  assert.equal(meta.nextSequence, 43);
+  assert.ok(cursor);
 });
