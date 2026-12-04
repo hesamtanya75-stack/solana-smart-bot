@@ -1504,5 +1504,5 @@ test("Worker keeps live-order sell, sign, execute, and submit routes unavailable
   }
   assert.equal(ledgerCalls, 0, "unavailable execution routes must never reach the ledger");
   assert.equal((await coordinator.snapshot()).initialized, false, "route probes must not mutate paper state");
-  assert.deepEqual(touchedKvKeys, [["get", "session:test-session"]]);
+  assert.deepEqual(touchedKvKeys, Array.from({ length: 4 }, () => [["get", "session:test-session"], ["get", "admin_profile"]]).flat(), "each authenticated route probe may read only the session and auth profile");
 });
