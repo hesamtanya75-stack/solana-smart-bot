@@ -30,7 +30,7 @@ function collectRuntimeModules(directory = repoRoot, modules = {}) {
     const absolutePath = path.join(directory, entry.name);
     const moduleName = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
     modules[moduleName] = {
-      type: "ESModule",
+      type: "esm",
       contents: fs.readFileSync(absolutePath, "utf8")
     };
   }
@@ -38,26 +38,40 @@ function collectRuntimeModules(directory = repoRoot, modules = {}) {
 }
 
 function createRuntime(name, vars = {}, outboundService) {
+  const env = {
+    LIVE_ORDER_LEDGER: {
+      type: "durable-object",
+      worker: name,
+      exportName: "TestableLiveOrderLedgerObject"
+    },
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: {
+      type: "text",
+      value: vars.LIVE_ORDER_EVIDENCE_HMAC_SECRET ?? secret
+    }
+  };
+  if (vars.SOLANA_RPC_URL) {
+    env.SOLANA_RPC_URL = { type: "text", value: vars.SOLANA_RPC_URL };
+  }
   const config = {
     name,
-    main: mainModule,
-    compatibility_date: "2026-08-06",
+    compatibilityDate: "2026-08-06",
     manifest: {
       mainModule,
       modulesRoot: repoRoot,
-      modules: collectRuntimeModules()
+      modules: Object.fromEntries(
+        Object.entries(collectRuntimeModules()).map(([key, value]) => [
+          key,
+          { type: "esm", contents: value.contents }
+        ])
+      )
     },
-    vars,
-    durable_objects: {
-      bindings: [{
-        name: "LIVE_ORDER_LEDGER",
-        class_name: "TestableLiveOrderLedgerObject"
-      }]
-    },
-    migrations: [{
-      tag: "runtime-test-v1",
-      new_sqlite_classes: ["TestableLiveOrderLedgerObject"]
-    }]
+    env,
+    exports: {
+      TestableLiveOrderLedgerObject: {
+        type: "durable-object",
+        storage: "sqlite"
+      }
+    }
   };
   const worker = { config };
   if (outboundService) {
