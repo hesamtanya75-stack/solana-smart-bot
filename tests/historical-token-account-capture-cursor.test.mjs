@@ -178,7 +178,7 @@ function setup(env = makeEnv()) {
       }));
     }
   };
-  return { storage, object };
+  return { storage, object, cursor };
 }
 function rawJsonRequest(path, rawBody) {
   return new Request(`https://cursor.internal${path}`, {
@@ -905,10 +905,10 @@ test("event store rejects sequence gaps without initializing storage metadata", 
 });
 
 test("cursor commit reads only the server event store and rejects caller-supplied event fields", async () => {
-  const { object } = setup();
+  const { object, cursor } = setup();
   await initializeCursor(object);
   const manifest = makeManifest();
-  const direct = await object.fetch(new Request("https://cursor.internal/commit", {
+  const direct = await cursor.fetch(new Request("https://cursor.internal/commit", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${internalToken}`,
