@@ -978,6 +978,33 @@ test("cursor commit reads only the server event store and rejects caller-supplie
 });
 
 
+test("manifest cursor cannot advance when the referenced batch receipt is missing", async () => {
+  const { object, cursor, storage } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const events = makeEvents(manifest.payload);
+  const batchId = eventBatchId(events);
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(ingested.status, 200);
+
+  const before = await storage.get("historical_capture_manifest_cursor_v1");
+  storage.values.delete("historical_capture_event_batch_v1:" + batchId);
+
+  const response = await cursor.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
+  assert.deepEqual(
+    await storage.get("historical_capture_manifest_cursor_v1"),
+    before
+  );
+  const visible = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(visible.cursor.nextSequence, 40);
+  assert.equal(visible.cursor.revision, 0);
+});
+
+
 test("event store rejects persisted metadata with unexpected fields", async () => {
   const { object, cursor, storage } = setup();
   const manifest = makeManifest();
