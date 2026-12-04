@@ -321,6 +321,51 @@ test("failed signature evidence cannot be relabeled confirmed", async () => {
 });
 
 
+test("reconciliation recovers after a transaction abort without losing the uncertain order", async () => {
+  const base = fakeStorage();
+  let failNextCommit = false;
+  const storage = {
+    get: key => base.get(key),
+    transaction: fn => base.transaction(async txn => {
+      const result = await fn(txn);
+      if (failNextCommit) {
+        failNextCommit = false;
+        throw new Error("simulated crash before transaction commit");
+      }
+      return result;
+    })
+  };
+  let rpcCalls = 0;
+  const ledger = new LiveOrderLedger(storage, {
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return {
+        signature,
+        outcome: "confirmed",
+        observedAt: 1_800_000_000_350,
+        slot: 99,
+        transaction: finalizedTransaction(signature)
+      };
+    }
+  });
+  await makeUncertain(ledger);
+  failNextCommit = true;
+
+  await assert.rejects(
+    ledger.reconcile(order.orderId, 4),
+    /simulated crash before transaction commit/
+  );
+  const afterAbort = await ledger.get(order.orderId);
+  assert.equal(afterAbort.record.status, "reconciliation_required");
+  assert.equal(afterAbort.version, 4);
+
+  const recovered = await ledger.reconcile(order.orderId, 4);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.record.status, "confirmed");
+  assert.equal(recovered.version, 5);
+  assert.equal(rpcCalls, 2);
+});
+
 test("concurrent finalized reconciliations commit at most once for one expected version", async () => {
   let arrivals = 0;
   let releaseBoth;
