@@ -166,13 +166,14 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   let holderPages = 0;
   let walletBalanceProbeCalls = 0;
   let supplyAmount = "1001";
+  let tokenPriceUsd = "1";
   let includeTransaction = false;
   let secondPageRows = [{ address: testPublicKey(101), mint, owner: testPublicKey(201), amount: "1" }];
   const mockFetch = async (url, options = {}) => {
     const value = String(url);
     if (value.includes("dexscreener.com")) return Response.json({ pairs: [{
       chainId: "solana", baseToken: { address: mint }, liquidity: { usd: 50000 },
-      volume: { h24: 5000 }, priceUsd: "1", txns: { h24: { sells: 20 } }
+      volume: { h24: 5000 }, priceUsd: tokenPriceUsd, txns: { h24: { sells: 20 } }
     }] });
     if (value.includes("rugcheck.xyz")) return Response.json({ score: 100 });
     if (value.includes("api.jup.ag/swap/v2/order")) {
@@ -239,6 +240,13 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.preBuyExitRoute.routeVerification, "pre-buy-quote-only");
   assert.equal(risk.preBuyExitRoute.outputLamports, "1000000");
   assert.equal(risk.passed, false);
+
+  tokenPriceUsd = "1." + "0".repeat(24) + "1";
+  await assert.rejects(
+    fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+    /precision exceeds the supported 24 decimal places/
+  );
+  tokenPriceUsd = "1";
 
   includeTransaction = true;
   await assert.rejects(
