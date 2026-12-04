@@ -47,6 +47,12 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
   if (!native || !Number.isSafeInteger(native.value) || native.value < 0) {
     return { ok: false, reason: "Finalized native balance response is invalid" };
   }
+  const nativeSlot = positiveSlot(native.context);
+  const classicSlot = positiveSlot(classic?.context);
+  const token2022Slot = positiveSlot(token2022?.context);
+  if (nativeSlot === null || classicSlot === null || token2022Slot === null) {
+    return { ok: false, reason: "Finalized wallet response is missing a valid context slot" };
+  }
 
   const accountSets = [classic, token2022];
   const positions = new Map();
@@ -96,11 +102,13 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     positions: [...positions.values()].sort((a, b) => a.mint.localeCompare(b.mint)),
     tokenAccountCount: accountCount,
     slots: {
-      native: positiveSlot(native.context),
-      classicToken: positiveSlot(classic.context),
-      token2022: positiveSlot(token2022.context)
+      native: nativeSlot,
+      classicToken: classicSlot,
+      token2022: token2022Slot,
+      minimum: Math.min(nativeSlot, classicSlot, token2022Slot),
+      maximum: Math.max(nativeSlot, classicSlot, token2022Slot)
     },
-    consistency: "separate finalized RPC reads; slots reported, not claimed atomic",
+    consistency: "separate finalized RPC reads; context slots required and reported, not claimed atomic",
     observedAt: new Date().toISOString()
   };
 }

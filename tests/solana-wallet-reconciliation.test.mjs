@@ -48,6 +48,43 @@ test("reports finalized native balance and aggregates token accounts exactly", a
   assert.equal(result.positions.length, 2);
   assert.equal(result.execution, "not-authorized");
   assert.equal(result.slots.token2022, 302);
+  assert.equal(result.slots.minimum, 300);
+  assert.equal(result.slots.maximum, 302);
+});
+
+test("fails closed when any finalized wallet response lacks a valid context slot", async () => {
+  for (const missing of ["native", "classic", "token2022"]) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => missing === "native"
+        ? { value: 5 }
+        : { context: { slot: 10 }, value: 5 },
+      getTokenAccountsByOwner: async (_, program) => {
+        const isClassic = program === classicProgram;
+        return {
+          ...(missing === (isClassic ? "classic" : "token2022") ? {} : { context: { slot: 10 } }),
+          value: []
+        };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /context slot/);
+  }
+});
+
+test("rejects malformed and negative wallet context slots", async () => {
+  for (const slot of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "10"]) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 10 }, value: 5 }),
+      getTokenAccountsByOwner: async (_, program) => ({
+        context: { slot: program === classicProgram ? slot : 10 },
+        value: []
+      })
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /context slot/);
+  }
 });
 
 test("fails closed on malformed token account and never returns partial snapshot", async () => {
