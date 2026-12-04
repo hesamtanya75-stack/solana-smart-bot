@@ -240,7 +240,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           revision: 0
         };
       }
-      if (!metadataMatches(meta, pins)) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
+      if (!metadataMatches(meta, pins) || meta.initialSequence !== initialSequence) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
 
       const receiptKey = BATCH_RECEIPT_PREFIX + batchId;
       const priorReceipt = await txn.get(receiptKey);
@@ -320,7 +320,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
   }
 }
 
-export async function readHistoricalCaptureEventBatch(storage, sequenceStart, sequenceEnd, pins) {
+export async function readHistoricalCaptureEventBatch(storage, sequenceStart, sequenceEnd, pins, initialSequence) {
   try {
     if (!Number.isSafeInteger(sequenceStart) || sequenceStart < 0 ||
         !Number.isSafeInteger(sequenceEnd) || sequenceEnd < sequenceStart ||
@@ -329,7 +329,7 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
     }
     const events = await storage.transaction(async txn => {
       const meta = await txn.get(META_KEY);
-      if (!metadataMatches(meta, pins) || sequenceStart < 0 || sequenceEnd >= meta.nextSequence) return null;
+      if (!metadataMatches(meta, pins) || meta.initialSequence !== initialSequence || sequenceStart < 0 || sequenceEnd >= meta.nextSequence) return null;
       const records = [];
       for (let sequence = sequenceStart; sequence <= sequenceEnd; sequence++) {
         const record = await txn.get(eventKey(sequence));
