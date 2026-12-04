@@ -101,8 +101,21 @@ function exactEvent(event, pins, expectedSequence) {
 }
 
 function metadataMatches(meta, pins) {
-  return meta && typeof meta === "object" && !Array.isArray(meta) &&
-    meta.schema === STORE_SCHEMA &&
+  const keys = [
+    "schema", "clusterGenesisHash", "providerId", "streamId",
+    "streamEpoch", "nextSequence", "revision"
+  ];
+  if (!meta || typeof meta !== "object" || Array.isArray(meta) ||
+      (Object.getPrototypeOf(meta) !== Object.prototype &&
+       Object.getPrototypeOf(meta) !== null)) return false;
+  const ownKeys = Reflect.ownKeys(meta);
+  if (ownKeys.length !== keys.length ||
+      !ownKeys.every(key => typeof key === "string" && keys.includes(key)) ||
+      !keys.every(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(meta, key);
+        return descriptor && "value" in descriptor && descriptor.enumerable;
+      })) return false;
+  return meta.schema === STORE_SCHEMA &&
     meta.clusterGenesisHash === pins.clusterGenesisHash &&
     meta.providerId === pins.providerId &&
     meta.streamId === pins.streamId &&
@@ -234,7 +247,18 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
       const records = [];
       for (let sequence = sequenceStart; sequence <= sequenceEnd; sequence++) {
         const record = await txn.get(eventKey(sequence));
-        if (!record || record.schema !== EVENT_SCHEMA || record.sequence !== sequence ||
+        if (!record || typeof record !== "object" || Array.isArray(record) ||
+            (Object.getPrototypeOf(record) !== Object.prototype &&
+             Object.getPrototypeOf(record) !== null)) return null;
+        const recordKeys = ["schema", "sequence", "canonicalEvent", "event"];
+        const ownKeys = Reflect.ownKeys(record);
+        if (ownKeys.length !== recordKeys.length ||
+            !ownKeys.every(key => typeof key === "string" && recordKeys.includes(key)) ||
+            !recordKeys.every(key => {
+              const descriptor = Object.getOwnPropertyDescriptor(record, key);
+              return descriptor && "value" in descriptor && descriptor.enumerable;
+            }) ||
+            record.schema !== EVENT_SCHEMA || record.sequence !== sequence ||
             typeof record.canonicalEvent !== "string" ||
             canonicalJson(snapshotJson(record.event)) !== record.canonicalEvent) return null;
         records.push(record.event);
