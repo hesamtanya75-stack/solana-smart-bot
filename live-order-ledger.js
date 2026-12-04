@@ -4,13 +4,18 @@
  * Caller must supply a stable SHA-256 request fingerprint (hex).
  */
 import { transitionOrder, validateOrderRecord } from "./live-order-lifecycle.js";
+import { verifyFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const copyEntry = entry => entry === undefined ? undefined : {
   ...entry,
-  record: entry.record ? { ...entry.record } : entry.record
+  record: entry.record ? {
+    ...entry.record,
+    settlementBinding: entry.record.settlementBinding ? { ...entry.record.settlementBinding } : undefined,
+    settlementProof: entry.record.settlementProof ? { ...entry.record.settlementProof } : undefined
+  } : entry.record
 };
 
 export class LiveOrderLedger {
@@ -49,7 +54,10 @@ export class LiveOrderLedger {
         }
         return { ok: true, duplicate: true, record: { ...existing.record }, version: existing.version };
       }
-      const entry = { requestHash: normalizedHash, record: { ...record }, version: 1 };
+      const entry = { requestHash: normalizedHash, record: {
+        ...record,
+        settlementBinding: record.settlementBinding ? { ...record.settlementBinding } : undefined
+      }, version: 1 };
       await txn.put(key, entry);
       return { ok: true, duplicate: false, record: { ...entry.record }, version: entry.version };
     });
@@ -106,9 +114,15 @@ export class LiveOrderLedger {
       return { ok: false, reason: "Only a submitted uncertain order can be reconciled" };
     }
 
+    if (!current.record.settlementBinding) {
+      return { ok: false, reason: "Settlement binding is required before an order can be confirmed" };
+    }
+
     let evidence;
     try {
-      evidence = await this.reconcileSignature(current.record.signature);
+      evidence = await this.reconcileSignature(current.record.signature, {
+        settlementBinding: { ...current.record.settlementBinding }
+      });
     } catch {
       return { ok: false, reason: "Server-side signature reconciliation failed" };
     }
@@ -122,6 +136,23 @@ export class LiveOrderLedger {
     }
     if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1) {
       return { ok: false, reason: "Finalized reconciliation must include a valid slot" };
+    }
+
+    let settlementProof;
+    if (evidence.outcome === "confirmed") {
+      if (!evidence.transaction) {
+        return { ok: false, reason: "Confirmed order requires finalized transaction settlement evidence" };
+      }
+      settlementProof = verifyFinalizedSwapSettlement({
+        transaction: evidence.transaction,
+        expected: {
+          ...current.record.settlementBinding,
+          signature: current.record.signature
+        }
+      });
+      if (!settlementProof.ok || settlementProof.slot !== evidence.slot) {
+        return { ok: false, reason: "Finalized settlement proof does not match the order or reconciled slot" };
+      }
     }
 
     return this.storage.transaction(async txn => {
@@ -139,7 +170,8 @@ export class LiveOrderLedger {
       const result = transitionOrder(entry.record, terminal, {
         finalizedAt: evidence.observedAt,
         reconciledAt: evidence.observedAt,
-        reconciliationResult: terminal
+        reconciliationResult: terminal,
+        ...(terminal === "confirmed" ? { settlementProof } : {})
       });
       if (!result.ok) return result;
       const updated = { ...entry, record: result.record, version: entry.version + 1 };
