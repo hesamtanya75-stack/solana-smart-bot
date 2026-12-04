@@ -43,6 +43,8 @@ function trustedEvidence(overrides = {}) {
         marketVolumeSafe: true, rugCheckSafe: true
       }, sellRoute: { semanticInstructionVerification: true, routeVerification: "semantically-verified" }, passed: true },
     passed: true,
+    nativeCostReconciliationComplete: true,
+    allInCostsVerified: true,
     ...overrides
   };
 }
@@ -349,6 +351,48 @@ test("reservation stores the complete all-in lamport cost breakdown", async () =
   });
 });
 
+test("reservation requires both native-cost reconciliation attestations even when a cost breakdown is present", async () => {
+  const cases = [
+    evidence => { evidence.nativeCostReconciliationComplete = false; },
+    evidence => { evidence.allInCostsVerified = false; },
+    evidence => { delete evidence.nativeCostReconciliationComplete; },
+    evidence => { delete evidence.allInCostsVerified; }
+  ];
+  for (let index = 0; index < cases.length; index++) {
+    const evidence = trustedEvidence();
+    cases[index](evidence);
+    const { coordinator } = makeCoordinator(async () => evidence);
+    await post(coordinator, "/kill-switch", { enabled: false });
+    const result = await post(coordinator, "/reserve", validReservation({
+      idempotencyKey: "order-key-cost-attestation-" + String(index).padStart(2, "0")
+    }));
+    assert.equal(result.status, 409);
+    assert.match(result.body.error, /native cost reconciliation attestations are incomplete/i);
+    assert.equal((await coordinator.status()).openPositions, 0);
+  }
+});
+
+test("reservation rejects accessor-backed native-cost attestations without executing them", async () => {
+  const evidence = trustedEvidence();
+  let getterCalls = 0;
+  Object.defineProperty(evidence, "allInCostsVerified", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalls++;
+      return true;
+    }
+  });
+  const { coordinator } = makeCoordinator(async () => evidence);
+  await post(coordinator, "/kill-switch", { enabled: false });
+  const result = await post(coordinator, "/reserve", validReservation({
+    idempotencyKey: "order-key-cost-attestation-getter"
+  }));
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /native cost reconciliation attestations are incomplete/i);
+  assert.equal(getterCalls, 0);
+  assert.equal((await coordinator.status()).openPositions, 0);
+});
 test("coordinator rejects risk evidence that became stale during upstream collection", async () => {
   const originalNow = Date.now;
   let clock = 1_000_000;
