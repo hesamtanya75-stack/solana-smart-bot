@@ -2,10 +2,6 @@ import { LiveOrderLedgerObject } from "../../live-order-ledger-object.js";
 import { LiveOrderLedger } from "../../live-order-ledger.js";
 
 let reconciliationCalls = 0;
-let releaseConcurrentReconciliations;
-const concurrentReconciliations = new Promise(resolve => {
-  releaseConcurrentReconciliations = resolve;
-});
 
 export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
   constructor(ctx, env) {
@@ -20,8 +16,6 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
       this.ledger = new LiveOrderLedger(ctx.storage, {
         reconcileSignature: async signature => {
           reconciliationCalls += 1;
-          if (reconciliationCalls === 2) releaseConcurrentReconciliations();
-          await concurrentReconciliations;
           return {
             signature,
             outcome: "failed",
