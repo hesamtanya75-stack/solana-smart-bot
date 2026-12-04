@@ -51,14 +51,29 @@ export async function reconcileFinalizedSignature({
   if (typeof signature !== "string" || !SIGNATURE_PATTERN.test(signature)) {
     throw new TypeError("A valid Solana transaction signature is required");
   }
-  if (typeof rpcUrl !== "string" || !/^https:\/\//i.test(rpcUrl) ||
-      typeof fetchImpl !== "function" || !Number.isSafeInteger(timeoutMs) ||
-      timeoutMs < 100 || timeoutMs > 30000 || !Number.isSafeInteger(now()) || now() <= 0) {
+  if (typeof rpcUrl !== "string" || typeof fetchImpl !== "function" ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000 ||
+      !Number.isSafeInteger(now()) || now() <= 0) {
     throw new TypeError("Reconciliation configuration is invalid");
   }
+  let endpoint;
+  try { endpoint = new URL(rpcUrl); } catch {
+    throw new TypeError("Reconciliation RPC URL is invalid");
+  }
+  const host = endpoint.hostname.toLowerCase();
+  const labels = host.split(".");
+  const isIpv4Literal = labels.length === 4 && labels.every(label => /^[0-9]+$/.test(label));
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
+      endpoint.hash || endpoint.port || !host.includes(".") || isIpv4Literal ||
+      host.startsWith("[") || host === "localhost" || host.endsWith(".localhost") ||
+      host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
+      host.endsWith(".test") || host.endsWith(".invalid")) {
+    throw new TypeError("Reconciliation RPC URL must be a public HTTPS endpoint");
+  }
+  const safeRpcUrl = endpoint.toString();
   let response;
   try {
-    response = await fetchImpl(rpcUrl, {
+    response = await fetchImpl(safeRpcUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify({
