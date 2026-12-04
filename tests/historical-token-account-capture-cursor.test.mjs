@@ -1145,6 +1145,58 @@ test("event-ingest storage transaction failures are unavailable, not accepted", 
 });
 
 
+test("event batch retry after a transient first-write failure stores once and replays idempotently", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const batchId = eventBatchId(events);
+  const originalTransaction = storage.transaction.bind(storage);
+  let failNextWrite = true;
+  storage.transaction = callback => originalTransaction(txn => callback({
+    get: key => txn.get(key),
+    list: options => txn.list(options),
+    put: async (key, value) => {
+      if (failNextWrite) {
+        failNextWrite = false;
+        throw new Error("simulated transient first-write failure");
+      }
+      return txn.put(key, value);
+    }
+  }));
+
+  const failed = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(failed.status, 503);
+  assert.equal((await failed.json()).reason, "event-store-transaction-failed");
+  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+  assert.equal(await storage.get("historical_capture_event_v1:0000000000000040"), undefined);
+  assert.equal(await storage.get("historical_capture_event_batch_v1:" + batchId), undefined);
+
+  const retried = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(retried.status, 200);
+  const retryBody = await retried.json();
+  assert.equal(retryBody.duplicate, false);
+  assert.equal(retryBody.sequenceStart, 40);
+  assert.equal(retryBody.sequenceEnd, 42);
+
+  const replay = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(replay.status, 200);
+  const replayBody = await replay.json();
+  assert.equal(replayBody.duplicate, true);
+  assert.equal(replayBody.sequenceStart, 40);
+  assert.equal(replayBody.sequenceEnd, 42);
+
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.nextSequence, 43);
+  assert.equal(meta.revision, 1);
+  assert.ok(await storage.get("historical_capture_event_batch_v1:" + batchId));
+});
+
+
 test("event-store receipt write failure rolls back every staged event and metadata write", async () => {
   const { object, storage } = setup();
   const events = makeEvents(makeManifest().payload);
