@@ -980,6 +980,31 @@ test("wallet reconciliation is protected by the existing authenticated session",
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
+test("cross-origin browser requests cannot preflight or submit authenticated API actions", async () => {
+  const { env } = environment();
+  const preflight = await worker.fetch(new Request("https://worker.test/api/state", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://attacker.example",
+      "Access-Control-Request-Method": "PUT",
+      "Access-Control-Request-Headers": "authorization,content-type"
+    }
+  }), env);
+  assert.equal(preflight.status, 401, "preflight must not bypass the authenticated API boundary");
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), null);
+
+  const formPost = await worker.fetch(new Request("https://worker.test/api/wallet/reconcile", {
+    method: "POST",
+    headers: {
+      Origin: "https://attacker.example",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: "owner=11111111111111111111111111111111"
+  }), env);
+  assert.equal(formPost.status, 401, "cross-site simple form posts must not reach the authenticated route");
+  assert.equal(formPost.headers.get("Access-Control-Allow-Origin"), null);
+});
+
 test("wallet reconciliation rate limiter atomically allows ten requests and rejects the eleventh", async () => {
   const { authLimiter, authStorage } = environment();
   const ipHash = createHash("sha256").update("192.0.2.45").digest("hex");
