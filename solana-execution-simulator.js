@@ -151,9 +151,13 @@ export async function simulateUnsignedSolanaTransaction({
     throw new Error("Solana transaction simulation RPC returned invalid JSON");
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      payload.jsonrpc !== "2.0" || payload.id !== "unsigned-transaction-simulation" ||
       payload.error || !payload.result || typeof payload.result !== "object" ||
       Array.isArray(payload.result) || !payload.result.value ||
-      typeof payload.result.value !== "object" || Array.isArray(payload.result.value)) {
+      typeof payload.result.value !== "object" || Array.isArray(payload.result.value) ||
+      !payload.result.context || typeof payload.result.context !== "object" ||
+      Array.isArray(payload.result.context) ||
+      !Number.isSafeInteger(payload.result.context.slot) || payload.result.context.slot < 0) {
     throw new Error("Solana transaction simulation RPC response shape is invalid");
   }
 
@@ -172,10 +176,7 @@ export async function simulateUnsignedSolanaTransaction({
       (!Number.isSafeInteger(value.unitsConsumed) || value.unitsConsumed < 0)) {
     throw new Error("Solana transaction simulation compute units are malformed");
   }
-  const slot = payload.result.context?.slot;
-  if (slot !== undefined && (!Number.isSafeInteger(slot) || slot < 0)) {
-    throw new Error("Solana transaction simulation context is malformed");
-  }
+  const slot = payload.result.context.slot;
 
   const succeeded = value.err === null;
   const logs = Object.freeze((value.logs || []).slice(0, 100).map(line => line.slice(0, 2048)));
