@@ -5,9 +5,13 @@
   "scripts": {
     "dev": "npx --yes wrangler@4 dev --config wrangler.jsonc",
     "test": "node --test",
-    "build:check": "npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc"
+    "build:check": "npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc",
+    "test:live-order-runtime": "node --test tests/live-order-ledger-runtime.test.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
   }
 }
