@@ -210,6 +210,7 @@ test("fails closed when the event range belongs to a different transaction", () 
 
 test("rejects hostile event accessors without invoking getters", () => {
   const events = makeEvents();
+  const manifest = makeManifest(events);
   let getterCalled = false;
   Object.defineProperty(events[0], "payload", {
     enumerable: true,
@@ -219,7 +220,7 @@ test("rejects hostile event accessors without invoking getters", () => {
     }
   });
   const result = validateAuthenticatedHistoricalCompositeEvidence(
-    events, makeEvidence(), makeManifest(events), makeManifestTrust(), makeEventTrust()
+    events, makeEvidence(), manifest, makeManifestTrust(), makeEventTrust()
   );
   assert.equal(result.status, "rejected");
   assert.equal(result.reason, "composite-evidence-input-inspection-failed");
