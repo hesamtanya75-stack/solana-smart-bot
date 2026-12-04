@@ -141,7 +141,14 @@ class MemoryStorage {
           const value = this.values.get(key);
           return value === undefined ? undefined : structuredClone(value);
         },
-        put: async (key, value) => { this.values.set(key, structuredClone(value)); }
+        put: async (key, value) => { this.values.set(key, structuredClone(value)); },
+        list: async ({ prefix = "", limit = Infinity } = {}) => new Map(
+          [...this.values.entries()]
+            .filter(([key]) => key.startsWith(prefix))
+            .sort(([left], [right]) => left.localeCompare(right))
+            .slice(0, limit)
+            .map(([key, value]) => [key, structuredClone(value)])
+        )
       };
       return await callback(txn);
     } finally {
@@ -1205,6 +1212,34 @@ test("event store refuses to overwrite orphaned event rows after metadata loss",
   assert.equal(replay.status, 422);
   assert.equal((await replay.json()).reason, "event-store-metadata-missing");
   assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000040"), original);
+});
+
+
+test("event store detects later orphaned rows when the first row and metadata are missing", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const batchId = eventBatchId(events);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(first.status, 200);
+
+  const originalSecond = await storage.get("historical_capture_event_v1:0000000000000041");
+  const originalThird = await storage.get("historical_capture_event_v1:0000000000000042");
+  storage.values.delete("historical_capture_event_store_meta_v1");
+  storage.values.delete("historical_capture_event_v1:0000000000000040");
+  storage.values.delete("historical_capture_event_batch_v1:" + batchId);
+
+  const attemptedReplacement = await object.fetch(request("/ingest", {
+    method: "POST",
+    token: eventIngestToken,
+    body: { events, batchId: "orphan-recovery-attempt-0001" }
+  }));
+  assert.equal(attemptedReplacement.status, 422);
+  assert.equal((await attemptedReplacement.json()).reason, "event-store-metadata-missing");
+  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+  assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000041"), originalSecond);
+  assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000042"), originalThird);
 });
 
 
