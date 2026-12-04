@@ -164,6 +164,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     mint, owner: testPublicKey(200), amount: "10"
   }));
   let holderPages = 0;
+  let walletBalanceProbeCalls = 0;
   let supplyAmount = "1001";
   let secondPageRows = [{ address: testPublicKey(101), mint, owner: testPublicKey(201), amount: "1" }];
   const mockFetch = async (url, options = {}) => {
@@ -174,15 +175,16 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     }] });
     if (value.includes("rugcheck.xyz")) return Response.json({ score: 100 });
     if (value.includes("api.jup.ag/swap/v2/order")) {
-      const amount = new URL(value).searchParams.get("amount");
+      const url = new URL(value);
+      const amount = url.searchParams.get("amount");
+      assert.equal(url.searchParams.has("taker"), false);
       return Response.json({
-        requestId: "test-sell-order",
-        transaction: validUnsignedTransaction(),
+        requestId: "test-prebuy-exit-quote",
         inputMint: mint,
         outputMint: "So11111111111111111111111111111111111111112",
         inAmount: amount,
         outAmount: "1000000",
-        routePlan: [{ swapInfo: { label: "test-route" } }]
+        router: "test-router"
       });
     }
     const request = JSON.parse(options.body);
@@ -194,11 +196,10 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
         errors: []
       } });
     }
-    if (request.method === "getTokenAccountsByOwner") return Response.json({ result: { value: [{
-      account: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { info: {
-        mint, owner: BOT_WALLET, tokenAmount: { amount: "10" }
-      } } } }
-    }] } });
+    if (request.method === "getTokenAccountsByOwner") {
+      walletBalanceProbeCalls++;
+      throw new Error("pre-buy route must not require candidate-token wallet ownership");
+    }
     if (request.method === "getAccountInfo") return Response.json({ result: {
       value: {
         owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
@@ -218,17 +219,21 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"
   );
   assert.equal(holderPages, 2);
+  assert.equal(walletBalanceProbeCalls, 0);
   assert.equal(risk.holderSampleOnly, false);
   assert.equal(risk.holderAccountCount, 101);
   assert.equal(risk.holderOwnerCount, 2);
   assert.ok(risk.top10OwnerConcentrationPct > 99);
   assert.equal(risk.checks.token2022ExtensionsSafe, false);
   assert.equal(risk.checks.holderConcentrationSafe, false);
+  assert.equal(risk.checks.preBuyExitRouteAvailable, true);
   assert.equal(risk.checks.sellRouteAvailable, false);
-  assert.equal(risk.sellRoute.provider, "Jupiter Swap API V2");
-  assert.equal(risk.sellRoute.requestId, "test-sell-order");
-  assert.equal(risk.sellRoute.semanticInstructionVerification, false);
-  assert.equal(risk.sellRoute.routeVerification, "unsigned-transaction-structure-only");
+  assert.equal(risk.preBuyExitRoute.provider, "Jupiter Swap API V2");
+  assert.equal(risk.preBuyExitRoute.requestId, "test-prebuy-exit-quote");
+  assert.equal(risk.preBuyExitRoute.takerProvided, false);
+  assert.equal(risk.preBuyExitRoute.walletBalanceRequired, false);
+  assert.equal(risk.preBuyExitRoute.semanticInstructionVerification, false);
+  assert.equal(risk.preBuyExitRoute.routeVerification, "pre-buy-quote-only");
   assert.equal(risk.passed, false);
 
   holderPages = 0;
