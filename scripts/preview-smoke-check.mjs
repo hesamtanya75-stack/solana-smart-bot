@@ -70,18 +70,18 @@ const requiredConnectOrigins = [
 ];
 const connectSrc = csp.split(";").map(value => value.trim()).find(value => value.startsWith("connect-src "));
 if (!connectSrc || !connectSrc.startsWith("connect-src 'self' ") ||
-    !requiredConnectOrigins.every(origin => connectSrc.split(/\\s+/).includes(origin)) ||
+    !requiredConnectOrigins.every(origin => connectSrc.split(/\s+/).includes(origin)) ||
     /connect-src[^;]*https:\s*;/.test(csp)) {
   throw new Error("dashboard CSP connect-src is missing a required API origin or is overly broad");
 }
 const dashboardHtml = await dashboardResponse.text();
-const scriptTags = [...dashboardHtml.matchAll(/<script\\b([^>]*)>/gi)].map(match => match[1]);
-const inlineScripts = scriptTags.filter(attributes => !/\\bsrc\\s*=/i.test(attributes));
+const scriptTags = [...dashboardHtml.matchAll(/<script\b([^>]*)>/gi)].map(match => match[1]);
+const inlineScripts = scriptTags.filter(attributes => !/\bsrc\s*=/i.test(attributes));
 if (inlineScripts.length === 0 ||
-    inlineScripts.some(attributes => !new RegExp('\\\\bnonce="' + nonceMatch[1] + '"').test(attributes))) {
+    inlineScripts.some(attributes => !attributes.includes('nonce="' + nonceMatch[1] + '"'))) {
   throw new Error("dashboard inline scripts are missing the response CSP nonce");
 }
-if (/<[a-z][^>]*\\bon[a-z]+\\s*=/i.test(dashboardHtml)) {
+if (/<[a-z][^>]*\bon[a-z]+\s*=/i.test(dashboardHtml)) {
   throw new Error("dashboard contains an inline event-handler attribute blocked by strict CSP");
 }
 for (const [header, expected] of [
