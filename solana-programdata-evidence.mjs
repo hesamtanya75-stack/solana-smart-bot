@@ -185,12 +185,55 @@ async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
   return result;
 }
 
+function snapshotProgramEvidenceRequest(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("ProgramData evidence request must be a plain data object");
+  }
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error("ProgramData evidence request must be a plain data object");
+  }
+  const allowed = [
+    "programId", "expectedProgramDataAddress", "expectedDeploymentSlot",
+    "expectedUpgradeAuthorityPolicy", "expectedUpgradeAuthority",
+    "transactionSlot", "rpcUrl"
+  ];
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => typeof key !== "string" || !allowed.includes(key)) ||
+      !Object.hasOwn(descriptors, "programId")) {
+    throw new Error("ProgramData evidence request has missing or unsupported fields");
+  }
+  const snapshot = Object.create(null);
+  for (const key of keys) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("ProgramData evidence request cannot contain accessors or hidden fields");
+    }
+    snapshot[key] = descriptor.value;
+  }
+  return snapshot;
+}
+
 /**
  * Fetches Program and ProgramData at one finalized RPC context, validates the
  * loader state/PDA/authority/deployment slot, and hashes the deployed bytes.
  * It is read-only evidence: it never approves a DEX or enables CPI verification.
  */
-export async function fetchFinalizedUpgradeableProgramEvidence({
+export async function fetchFinalizedUpgradeableProgramEvidence(input, fetchImpl = fetch) {
+  const request = snapshotProgramEvidenceRequest(input);
+  const {
+    programId,
+    expectedProgramDataAddress,
+    expectedDeploymentSlot,
+    expectedUpgradeAuthorityPolicy,
+    expectedUpgradeAuthority,
+    transactionSlot,
+    rpcUrl = MAINNET_RPC_URL
+  } = request;
+  if (typeof fetchImpl !== "function") {
+    throw new Error("ProgramData evidence requires a trusted RPC fetch function");
+  }
   programId,
   expectedProgramDataAddress,
   expectedDeploymentSlot,
