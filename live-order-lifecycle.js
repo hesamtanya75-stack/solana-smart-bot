@@ -13,6 +13,7 @@ const TRANSITIONS = Object.freeze({
 });
 
 const STATES = new Set(Object.keys(TRANSITIONS));
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 const PUBLIC_KEY_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SIGNATURE_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const ATOMIC_PATTERN = /^[1-9][0-9]{0,39}$/;
@@ -21,9 +22,9 @@ function validSettlementBinding(binding) {
   if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
       Object.keys(binding).sort().join(",") !==
         "inputAmountAtomic,inputMint,minimumOutputAtomic,outputMint,owner" ||
-      !PUBLIC_KEY_PATTERN.test(binding.owner || "") ||
-      !PUBLIC_KEY_PATTERN.test(binding.inputMint || "") ||
-      !PUBLIC_KEY_PATTERN.test(binding.outputMint || "") ||
+      !PUBLIC_KEY_PATTERN.test(binding.owner || "") || !isValidSolanaPublicKey(binding.owner) ||
+      !PUBLIC_KEY_PATTERN.test(binding.inputMint || "") || !isValidSolanaPublicKey(binding.inputMint) ||
+      !PUBLIC_KEY_PATTERN.test(binding.outputMint || "") || !isValidSolanaPublicKey(binding.outputMint) ||
       binding.inputMint === binding.outputMint ||
       !ATOMIC_PATTERN.test(binding.inputAmountAtomic || "") ||
       !ATOMIC_PATTERN.test(binding.minimumOutputAtomic || "")) return false;
@@ -99,7 +100,7 @@ export function validateOrderRecord(record) {
     return { ok: false, reason: "Creation time must be a positive safe integer" };
   }
   if (record.signature !== undefined &&
-      (typeof record.signature !== "string" || record.signature.length < 32 || record.signature.length > 128)) {
+      (typeof record.signature !== "string" || !SIGNATURE_PATTERN.test(record.signature))) {
     return { ok: false, reason: "Transaction signature has invalid shape" };
   }
   if (record.signature !== undefined &&
@@ -109,6 +110,10 @@ export function validateOrderRecord(record) {
   if (["submitted", "confirmed", "failed", "reconciliation_required"].includes(record.status) &&
       typeof record.signature !== "string") {
     return { ok: false, reason: "Submitted or resolved on-chain states require a transaction signature" };
+  }
+  if (["submitted", "confirmed", "failed", "reconciliation_required"].includes(record.status) &&
+      !validSettlementBinding(record.settlementBinding)) {
+    return { ok: false, reason: "Submitted or resolved on-chain states require a valid settlement binding" };
   }
   if ((record.reconciledAt !== undefined || record.reconciliationResult !== undefined) &&
       !["confirmed", "failed"].includes(record.status)) {
@@ -150,8 +155,11 @@ export function transitionOrder(record, nextStatus, metadata = {}) {
     return { ok: false, reason: "Failure reason must be a bounded string" };
   }
   if (metadata.settlementBinding !== undefined &&
-      (nextStatus !== "submitted" || !validSettlementBinding(metadata.settlementBinding))) {
-    return { ok: false, reason: "Settlement binding may only be added with a valid submission" };
+      (nextStatus !== "submitted" || !validSettlementBinding(metadata.settlementBinding) ||
+       (record.settlementBinding !== undefined &&
+        Object.keys(record.settlementBinding).some(key =>
+          record.settlementBinding[key] !== metadata.settlementBinding[key])))) {
+    return { ok: false, reason: "Settlement binding may only be added once and cannot be changed" };
   }
   if (metadata.settlementProof !== undefined &&
       (nextStatus !== "confirmed" || !validSettlementProof(metadata.settlementProof, {
