@@ -76,6 +76,25 @@ test("rejects wrong cluster program IDs, account counts, aliases, and malformed 
   })), /malformed or zero public key/);
 });
 
+test("allows the two token-program roles to share one classic SPL Token program ID", () => {
+  const shared = [...ACCOUNTS];
+  shared[9] = shared[8];
+  const bytes = Uint8Array.of(
+    0x8f,0xbe,0x5a,0xda,0xc4,0x1e,0x33,0xde,
+    7,0,0,0,0,0,0,0,
+    5,0,0,0,0,0,0,0
+  );
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const byte of bytes) n = (n << 8n) | BigInt(byte);
+  let encoded = "";
+  while (n > 0n) { encoded = alphabet[Number(n % 58n)] + encoded; n /= 58n; }
+  const result = decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    accountPubkeys: shared, dataBase58: encoded
+  }));
+  assert.equal(result.accounts[8].pubkey, result.accounts[9].pubkey);
+});
+
 test("rejects wrong instruction discriminators, malformed lengths, and zero input", () => {
   assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
     dataBase58: "1"
