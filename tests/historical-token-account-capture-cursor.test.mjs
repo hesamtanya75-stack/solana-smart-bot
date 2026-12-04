@@ -597,9 +597,7 @@ test("rejects a signed sequence gap without advancing the cursor", async () => {
   const manifest = makeManifest();
   manifest.payload.sequenceStart = 41;
   manifest.payload.sequenceEnd = 43;
-  manifest.signature = encodeBase58(ed25519.sign(
-    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
-  ));
+  signManifest(manifest);
 
   const response = await object.fetch(request("/commit", {
     method: "POST", body: { manifest }
