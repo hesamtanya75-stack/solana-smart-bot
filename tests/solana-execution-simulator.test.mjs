@@ -5,8 +5,12 @@ import { simulateUnsignedSolanaTransaction } from "../solana-execution-simulator
 const rpcUrl = "https://rpc.example.invalid";
 const transactionBase64 = "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
 
-function response(body, status = 200) {
-  return { ok: status >= 200 && status < 300, status, json: async () => body };
+function response(body, status = 200, headers = {}) {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return new Response(text, {
+    status,
+    headers: { "content-type": "application/json", ...headers }
+  });
 }
 function successBody(value = { err: null, logs: ["program log"], unitsConsumed: 123 }) {
   return { jsonrpc: "2.0", id: "unsigned-transaction-simulation", result: {
@@ -97,11 +101,27 @@ test("fails closed on transport, HTTP, JSON-RPC, and JSON failures", async () =>
   }), /HTTP 503/);
   await assert.rejects(simulateUnsignedSolanaTransaction({
     transactionBase64, rpcUrl,
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw Error(); } })
+    fetchImpl: async () => response("{")
   }), /invalid JSON/);
   await assert.rejects(simulateUnsignedSolanaTransaction({
     transactionBase64, rpcUrl, fetchImpl: async () => response({ error: { code: -32000 } })
   }), /response shape is invalid/);
+});
+
+test("bounds RPC response bodies before JSON parsing", async () => {
+  const oversizedStream = response("x".repeat(256 * 1024 + 1));
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl,
+    fetchImpl: async () => oversizedStream
+  }), /response exceeds size limit/);
+
+  const oversizedDeclared = response("{}", 200, {
+    "content-length": String(256 * 1024 + 1)
+  });
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl,
+    fetchImpl: async () => oversizedDeclared
+  }), /response exceeds size limit/);
 });
 
 test("rejects malformed simulation result instead of assuming success", async () => {
