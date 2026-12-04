@@ -74,6 +74,7 @@ test("supports a newly created output token account when pre-balance entry is ab
 test("rejects wrong signature, wrong wallet, invalid slot and on-chain error", () => {
   const invalid = [
     transaction({ transaction: { signatures: ["T".repeat(64)], message: { accountKeys } } }),
+    transaction({ transaction: { signatures: ["T".repeat(64), signature], message: { accountKeys } } }),
     transaction({ transaction: { signatures: [signature], message: { accountKeys: ["Vote111111111111111111111111111111111111111"] } } }),
     transaction({ slot: 0 }),
     transaction({ meta: { ...transaction().meta, err: { InstructionError: [0, "Custom"] } } })
@@ -213,5 +214,22 @@ test("does not fetch transaction details for pending or failed signatures", asyn
     });
     assert.equal(result.outcome, status.confirmationStatus === "finalized" ? "failed" : "pending");
     assert.equal(result.transaction, undefined);
+  }
+});
+
+
+test("validates settlement RPC URL before making the first status request", async () => {
+  for (const rpcUrl of [
+    "http://rpc.example.invalid",
+    "https://user:pass@rpc.example.invalid",
+    "https://rpc.example.invalid/#fragment",
+    "not-a-url"
+  ]) {
+    let called = false;
+    await assert.rejects(reconcileFinalizedSwapSettlement({
+      signature, rpcUrl,
+      fetchImpl: async () => { called = true; throw new Error("must not call"); }
+    }), /RPC URL/);
+    assert.equal(called, false);
   }
 });
