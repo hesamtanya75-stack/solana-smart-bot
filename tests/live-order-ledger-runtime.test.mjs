@@ -15,8 +15,8 @@ const binding = {
 
 function createRuntime(name, bindings = {}, outboundService) {
   const worker = {
-    name,
     config: {
+    name,
     scriptPath: workerPath,
     modules: true,
     modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
