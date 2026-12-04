@@ -53,7 +53,7 @@ export class LiveOrderLedgerObject {
         }
         const result = await this.ledger.reconcile(body.orderId, body.expectedVersion);
         if (!result.ok) {
-          const status = result.conflict ? 409 :
+          const status = result.rateLimited ? 429 : result.conflict ? 409 :
             result.reason === "Server-side signature reconciler is not configured" ? 503 : 400;
           return reply(result, status);
         }
