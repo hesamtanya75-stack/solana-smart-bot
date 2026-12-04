@@ -203,7 +203,30 @@ function usdCentsFromLamports(amountLamports, solUsd) {
   return Math.ceil((amountLamports / LAMPORTS_PER_SOL) * solUsd * 100);
 }
 
-function validateAllInCostEvidence(costs, amountLamports, configuredPriorityFeeCap) {
+function validateAllInCostEvidence(evidence, amountLamports, configuredPriorityFeeCap) {
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) {
+    throw new Error("Trusted native cost reconciliation evidence is missing; reservation blocked");
+  }
+  const evidencePrototype = Object.getPrototypeOf(evidence);
+  if (evidencePrototype !== Object.prototype && evidencePrototype !== null) {
+    throw new Error("Trusted native cost reconciliation evidence must be a plain data record");
+  }
+  // Read the attestation flags and cost payload from one descriptor snapshot.
+  // A costs object alone is not proof that the independent reconciler completed.
+  const evidenceDescriptors = Object.getOwnPropertyDescriptors(evidence);
+  for (const field of ["nativeCostReconciliationComplete", "allInCostsVerified"]) {
+    const descriptor = evidenceDescriptors[field];
+    if (!descriptor || !Object.hasOwn(descriptor, "value") ||
+        descriptor.enumerable !== true || descriptor.value !== true) {
+      throw new Error("Trusted native cost reconciliation attestations are incomplete; reservation blocked");
+    }
+  }
+  const costsDescriptor = evidenceDescriptors.costs;
+  if (!costsDescriptor || !Object.hasOwn(costsDescriptor, "value") ||
+      costsDescriptor.enumerable !== true) {
+    throw new Error("Trusted all-in transaction cost evidence must contain an enumerable own data field");
+  }
+  const costs = costsDescriptor.value;
   if (!Number.isSafeInteger(configuredPriorityFeeCap) || configuredPriorityFeeCap < 0) {
     throw new Error("Reviewed maximum priority fee is not configured; reservation blocked");
   }
@@ -499,7 +522,7 @@ export class LiveTradeCoordinator {
       throw new Error("Reviewed maximum priority fee is not configured; reservation blocked");
     }
     const allInCosts = validateAllInCostEvidence(
-      evidence.costs, amountLamports, Number(priorityFeeCapText)
+      evidence, amountLamports, Number(priorityFeeCapText)
     );
     const amountCents = usdCentsFromLamports(allInCosts.totalLamports, quote.price);
     if (amountCents > MAX_TRADE_USD_CENTS) throw new Error("Per-trade all-in USD limit exceeded");
