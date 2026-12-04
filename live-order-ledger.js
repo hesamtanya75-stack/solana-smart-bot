@@ -9,7 +9,6 @@ import { verifyFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
-const copyEntry = entry => entry === undefined ? undefined : {
 function validStoredEntry(entry) {
   return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
     typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
@@ -17,7 +16,7 @@ function validStoredEntry(entry) {
     validateOrderRecord(entry.record).ok;
 }
 
-
+const copyEntry = entry => entry === undefined ? undefined : {
   ...entry,
   record: entry.record ? {
     ...entry.record,
