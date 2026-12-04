@@ -86,12 +86,13 @@ test("root asset publishing excludes repository internals and diagnostic pages",
 
 test("Preview CI performs read-only runtime and public asset boundary checks", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url), "utf8");
+  const workerTestsWorkflow = await readFile(new URL("../.github/workflows/worker-state-tests.yml", import.meta.url), "utf8");
   const smoke = await readFile(new URL("../scripts/preview-smoke-check.mjs", import.meta.url), "utf8");
   const extractor = await readFile(new URL("../scripts/extract-preview-url.mjs", import.meta.url), "utf8");
   assert.ok(workflow.includes("Verify Preview runtime and public asset boundary (read-only)"));
   assert.ok(workflow.includes("run: node scripts/preview-smoke-check.mjs"));
-  assert.ok(workflow.includes("node --check scripts/preview-smoke-check.mjs"),
-    "CI must parse-check the read-only Preview smoke helper before publishing");
+  assert.ok(workerTestsWorkflow.includes("node --check scripts/preview-smoke-check.mjs"),
+    "Worker state CI must parse-check the read-only Preview smoke helper");
   assert.ok(workflow.includes("scripts/extract-preview-url.mjs"));
   assert.ok(extractor.includes("payload?.deployment?.urls?.[0]"));
   assert.ok(extractor.includes("Captured the exact immutable Wrangler Preview deployment URL."));
