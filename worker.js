@@ -906,7 +906,6 @@ export default {
           claimedSecretHash = await hashText(p.pendingTotpSecret);
           const claim = await authRateLimitRequest(env, "/totp-setup-claim", { secretHash: claimedSecretHash });
           if (!claim.claimed) return json({ error: "ئەم setup ـە پێشتر پشتڕاست کراوەتەوە؛ تکایە دووبارە setup بکە." }, 409);
-          await authRateLimitRequest(env, "/totp-setup-clear", { ipHash });
           const backupCode = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
           p.totpSecret = p.pendingTotpSecret;
           p.totpEnabled = true;
@@ -923,6 +922,9 @@ export default {
             error.status = 503;
             throw error;
           }
+          // Clear failed setup attempts only after the MFA profile commit succeeds.
+          // A limiter cleanup outage must not undo an otherwise durable activation.
+          try { await authRateLimitRequest(env, "/totp-setup-clear", { ipHash }); } catch {}
           return json({ ok: true, backupCode, message: "Google Authenticator چالاک کرا. کۆدی گەڕاندنەوە تەنها یەکجار پیشان دەدرێت." });
         } catch (error) {
           if (claimedSecretHash) {
