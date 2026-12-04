@@ -1243,6 +1243,32 @@ test("event store detects later orphaned rows when the first row and metadata ar
 });
 
 
+test("event store never overwrites an occupied sequence key beyond metadata nextSequence", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events, batchId: eventBatchId(events) }
+  }));
+  assert.equal(first.status, 200);
+
+  const metaBefore = await storage.get("historical_capture_event_store_meta_v1");
+  const occupiedKey = "historical_capture_event_v1:0000000000000043";
+  const sentinel = { damaged: true, preserve: "append-only" };
+  storage.values.set(occupiedKey, sentinel);
+
+  const attemptedAppend = await object.fetch(request("/ingest", {
+    method: "POST",
+    token: eventIngestToken,
+    body: { events, batchId: "occupied-sequence-key-test-0001" }
+  }));
+  assert.equal(attemptedAppend.status, 422);
+  assert.equal((await attemptedAppend.json()).reason, "event-store-sequence-key-already-exists");
+  assert.deepEqual(await storage.get(occupiedKey), sentinel);
+  assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), metaBefore);
+});
+
+
 test("event store byte accounting includes receipt and both canonical event representations", async () => {
   const { object, storage } = setup();
   const events = makeEvents(makeManifest().payload);
