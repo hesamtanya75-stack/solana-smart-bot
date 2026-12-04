@@ -1,0 +1,31 @@
+name: Live Order Execution Simulation Tests
+
+on:
+  push:
+    branches:
+      - execution-simulation-prep
+    paths:
+      - "solana-execution-simulator.js"
+      - "tests/solana-execution-simulator.test.mjs"
+      - ".github/workflows/live-order-execution-simulation-tests.yml"
+  pull_request:
+    paths:
+      - "solana-execution-simulator.js"
+      - "tests/solana-execution-simulator.test.mjs"
+      - ".github/workflows/live-order-execution-simulation-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-transaction-simulation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run read-only execution simulation tests
+        run: node --test tests/solana-execution-simulator.test.mjs
