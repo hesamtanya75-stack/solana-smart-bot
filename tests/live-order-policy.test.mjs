@@ -27,14 +27,24 @@ const order = {
   }
 };
 
-test("valid fresh order policy passes without performing execution", () => {
-  assert.deepEqual(validateLiveOrderPolicy(order, policy, now), { ok: true, errors: [] });
+test("execution policy remains blocked until quote authenticity is cryptographically verified", () => {
+  const result = validateLiveOrderPolicy(order, policy, now);
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.includes("Quote authenticity has no cryptographic verifier at the execution boundary"));
 });
 
-test("a trusted boolean cannot promote provider-unverified quote data", () => {
-  assert.equal(validateLiveOrderPolicy({ ...order, quote: { ...order.quote, evidenceClass: "provider-response-unverified" } }, policy, now).ok, false);
-  assert.equal(validateLiveOrderPolicy({ ...order, quote: { ...order.quote, evidenceClass: undefined } }, policy, now).ok, false);
-  assert.equal(validateLiveOrderPolicy({ ...order, quote: { ...order.quote, trusted: false } }, policy, now).ok, false);
+test("caller-controlled trusted flags and provenance strings cannot authorize a quote", () => {
+  for (const quote of [
+    order.quote,
+    { ...order.quote, trusted: false },
+    { ...order.quote, evidenceClass: "provider-response-unverified" },
+    { ...order.quote, evidenceClass: undefined },
+    { ...order.quote, authenticityVerified: true, attestation: { signature: "forged" } }
+  ]) {
+    const result = validateLiveOrderPolicy({ ...order, quote }, policy, now);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.includes("Quote authenticity has no cryptographic verifier at the execution boundary"));
+  }
 });
 
 test("live mode and emergency pause fail closed", () => {
@@ -47,7 +57,7 @@ test("order and daily spend limits are enforced", () => {
   assert.equal(validateLiveOrderPolicy({ ...order, dailySpendSol: 0.49 }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, openPositions: 4 }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, estimatedFeeSol: 0.01 }, policy, now).ok, false);
-  assert.equal(validateLiveOrderPolicy({ ...order, dailySpendSol: 0.449 }, policy, now).ok, true); // projected spend is exactly the limit
+  assert.ok(!validateLiveOrderPolicy({ ...order, dailySpendSol: 0.449 }, policy, now).ok);
   assert.equal(validateLiveOrderPolicy({ ...order, dailySpendSol: 0.4491 }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, dailySpendSol: Number.MAX_VALUE }, policy, now).ok, false);
 });
@@ -77,7 +87,7 @@ test("missing, stale, future, or mismatched quote and risk evidence fail closed"
 test("idempotency key rejects whitespace and unsafe characters", () => {
   assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "key with spaces 123" }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "key/unsafe-123456" }, policy, now).ok, false);
-  assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "valid-key_123456789" }, policy, now).ok, true);
+  assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "valid-key_123456789" }, policy, now).ok, false);
 });
 
 test("invalid values, clock, and absent idempotency key are rejected", () => {
@@ -91,17 +101,17 @@ test("invalid values, clock, and absent idempotency key are rejected", () => {
 test("quote and risk evidence expire immediately beyond their exact freshness windows", () => {
   const boundaryOrder = {
     ...order,
-    quote: { ...order.quote, checkedAt: now - 15_000 },
-    riskEvidence: { ...order.riskEvidence, checkedAt: now - 30_000 }
+    quote: { ...order.quote, checkedAt: now - 15000 },
+    riskEvidence: { ...order.riskEvidence, checkedAt: now - 30000 }
   };
-  assert.equal(validateLiveOrderPolicy(boundaryOrder, policy, now).ok, true);
+  assert.equal(validateLiveOrderPolicy(boundaryOrder, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({
     ...boundaryOrder,
-    quote: { ...boundaryOrder.quote, checkedAt: now - 15_001 }
+    quote: { ...boundaryOrder.quote, checkedAt: now - 15001 }
   }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({
     ...boundaryOrder,
-    riskEvidence: { ...boundaryOrder.riskEvidence, checkedAt: now - 30_001 }
+    riskEvidence: { ...boundaryOrder.riskEvidence, checkedAt: now - 30001 }
   }, policy, now).ok, false);
 });
 
@@ -147,7 +157,6 @@ test("non-finite quote and risk timestamps are rejected", () => {
     ...order, riskEvidence: { ...order.riskEvidence, checkedAt: Infinity }
   }, policy, now).ok, false);
 });
-
 
 test("malformed policy and invalid minimum output fail closed", () => {
   assert.equal(validateLiveOrderPolicy(order, null, now).ok, false);
