@@ -149,6 +149,17 @@ test("rejects malformed transaction signatures and blockhashes at the helper bou
   }
 });
 
+test("rejects oversized Base58 transaction identities before integer decoding", () => {
+  for (const field of ["signature", "blockhash"]) {
+    const evidence = makeEvidence();
+    evidence.transaction[field] = "1".repeat(100000);
+    const result = correlateHistoricalAccountWriteEvents(makeEvents(), evidence);
+    assert.equal(result.status, "rejected");
+    assert.equal(result.reason, "invalid-target-transaction-binding");
+    assert.equal(result.verified, false);
+  }
+});
+
 test("rejects negative transaction slots and indexes at the helper boundary", () => {
   for (const [field, value] of [["slot", -1], ["transactionIndex", -1]]) {
     const evidence = makeEvidence();
