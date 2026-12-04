@@ -915,6 +915,7 @@ export default {
           if (claimedSecretHash) {
             try { await authRateLimitRequest(env, "/totp-setup-release", { secretHash: claimedSecretHash }); } catch {}
           }
+          if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
           if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی Authenticator بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
           if ([400, 413, 415].includes(error?.status)) {
             return json({ error: "Authenticator confirmation request is invalid or too large" }, error.status);
