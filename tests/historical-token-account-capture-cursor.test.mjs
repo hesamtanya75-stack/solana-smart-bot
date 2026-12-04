@@ -838,8 +838,92 @@ test("concurrent competing manifests cannot both advance the same cursor revisio
     object.fetch(request("/commit", { method: "POST", body: { manifest: second } }))
   ]);
   const statuses = responses.map(response => response.status).sort();
-  assert.deepEqual(statuses, [200, 409]);
+  assert.equal(statuses.filter(status => status === 200).length, 1);
+  assert.ok(statuses.every(status => status === 200 || status === 409 || status === 422));
   const cursor = await (await object.fetch(request("/cursor"))).json();
   assert.equal(cursor.cursor.nextSequence, 43);
   assert.equal(cursor.cursor.revision, 1);
+});
+
+
+test("event ingestion requires its distinct internal credential", async () => {
+  const { object } = setup();
+  const unauthorized = await object.fetch(request("/ingest", {
+    method: "POST", token: internalToken, body: { events: makeEvents(makeManifest().payload) }
+  }));
+  assert.equal(unauthorized.status, 401);
+  const authorized = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: makeEvents(makeManifest().payload) }
+  }));
+  assert.equal(authorized.status, 200);
+  const result = await authorized.json();
+  assert.equal(result.ingested, true);
+  assert.equal(result.providerEventCompletenessVerified, false);
+  assert.equal(result.verified, false);
+});
+
+test("event store accepts exact idempotent ingestion and rejects conflicting replay", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(first.status, 200);
+  const firstResult = await first.json();
+  assert.equal(firstResult.duplicate, false);
+  assert.equal(firstResult.nextSequence, 43);
+
+  const duplicate = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(duplicate.status, 200);
+  assert.equal((await duplicate.json()).duplicate, true);
+
+  const altered = structuredClone(events);
+  altered[1].payload.dataBase64 = "////";
+  const conflict = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: altered }
+  }));
+  assert.equal(conflict.status, 422);
+  assert.equal((await conflict.json()).reason, "event-store-replay-conflict");
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.nextSequence, 43);
+  assert.equal(meta.revision, 1);
+});
+
+test("event store rejects sequence gaps without initializing storage metadata", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload).map(event => ({
+    ...event, sequence: event.sequence + 1
+  }));
+  const response = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-sequence-gap");
+  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+});
+
+test("cursor commit reads only the server event store and rejects caller-supplied event fields", async () => {
+  const { object } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const direct = await object.fetch(new Request("https://cursor.internal/commit", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${internalToken}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ manifest, events: makeEvents(manifest.payload) })
+  }));
+  assert.equal(direct.status, 400);
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: makeEvents(manifest.payload) }
+  }));
+  assert.equal(ingested.status, 200);
+  const committed = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
+  assert.equal(committed.status, 200);
+  const result = await committed.json();
+  assert.equal(result.eventRangeDigestRecomputed, true);
+  assert.equal(result.cursor.nextSequence, 43);
 });
