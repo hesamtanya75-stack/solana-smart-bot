@@ -132,6 +132,28 @@ function eventKey(sequence) {
   return EVENT_KEY_PREFIX + String(sequence).padStart(16, "0");
 }
 
+function validStoredRecord(record, sequence) {
+  if (!record || typeof record !== "object" || Array.isArray(record) ||
+      (Object.getPrototypeOf(record) !== Object.prototype &&
+       Object.getPrototypeOf(record) !== null)) return false;
+  const keys = ["schema", "sequence", "canonicalEvent", "event"];
+  const ownKeys = Reflect.ownKeys(record);
+  if (ownKeys.length !== keys.length ||
+      !ownKeys.every(key => typeof key === "string" && keys.includes(key)) ||
+      !keys.every(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(record, key);
+        return descriptor && "value" in descriptor && descriptor.enumerable;
+      })) return false;
+  try {
+    return record.schema === EVENT_SCHEMA &&
+      record.sequence === sequence &&
+      typeof record.canonicalEvent === "string" &&
+      canonicalJson(snapshotJson(record.event)) === record.canonicalEvent;
+  } catch {
+    return false;
+  }
+}
+
 function validateArguments(events, pins, initialSequence) {
   const safeEvents = snapshotJson(events);
   if (!Array.isArray(safeEvents) || safeEvents.length < 1 || safeEvents.length > MAX_EVENTS ||
@@ -201,7 +223,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
         if (end >= meta.nextSequence) return { ok: false, reason: "event-store-partial-replay" };
         for (let i = 0; i < safeEvents.length; i++) {
           const prior = await txn.get(eventKey(first + i));
-          if (!prior || prior.schema !== EVENT_SCHEMA || prior.canonicalEvent !== serialized[i]) {
+          if (!validStoredRecord(prior, first + i) || prior.canonicalEvent !== serialized[i]) {
             return { ok: false, reason: "event-store-replay-conflict" };
           }
         }
@@ -259,20 +281,7 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
       const records = [];
       for (let sequence = sequenceStart; sequence <= sequenceEnd; sequence++) {
         const record = await txn.get(eventKey(sequence));
-        if (!record || typeof record !== "object" || Array.isArray(record) ||
-            (Object.getPrototypeOf(record) !== Object.prototype &&
-             Object.getPrototypeOf(record) !== null)) return null;
-        const recordKeys = ["schema", "sequence", "canonicalEvent", "event"];
-        const ownKeys = Reflect.ownKeys(record);
-        if (ownKeys.length !== recordKeys.length ||
-            !ownKeys.every(key => typeof key === "string" && recordKeys.includes(key)) ||
-            !recordKeys.every(key => {
-              const descriptor = Object.getOwnPropertyDescriptor(record, key);
-              return descriptor && "value" in descriptor && descriptor.enumerable;
-            }) ||
-            record.schema !== EVENT_SCHEMA || record.sequence !== sequence ||
-            typeof record.canonicalEvent !== "string" ||
-            canonicalJson(snapshotJson(record.event)) !== record.canonicalEvent) return null;
+        if (!validStoredRecord(record, sequence)) return null;
         records.push(record.event);
       }
       return records;
