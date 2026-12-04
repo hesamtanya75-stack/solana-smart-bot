@@ -186,6 +186,9 @@ test("correlates the two direct Raydium TransferChecked CPI children in input-th
   assert.equal(result.observedDirectChildCount, 2);
   assert.equal(result.transferCheckedCpiCount, 2);
   assert.equal(result.sequenceMatched, true);
+  assert.equal(result.grossOutputAtLeastMinimum, true);
+  assert.equal(result.netOutputMinimumVerified, false);
+  assert.equal(result.amountConstraintsMatched, false);
   assert.equal(result.cpiVerification, false);
   assert.equal(result.effectiveCpiPrivilegesVerified, false);
   assert.equal(result.approved, false);
@@ -202,6 +205,8 @@ test("rejects output TransferChecked amounts below Raydium minimum_amount_out", 
     swap, [children[0], belowMinimum]
   );
   assert.equal(result.sequenceMatched, false);
+  assert.equal(result.grossOutputAtLeastMinimum, false);
+  assert.equal(result.netOutputMinimumVerified, false);
   assert.equal(result.amountConstraintsMatched, false);
   assert.equal(result.cpiVerification, false);
   assert.equal(result.approved, false);
