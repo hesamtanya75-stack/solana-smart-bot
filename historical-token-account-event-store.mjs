@@ -131,11 +131,11 @@ function eventKey(sequence) {
   return EVENT_KEY_PREFIX + String(sequence).padStart(16, "0");
 }
 
-function validStoredRecord(record, sequence) {
+function validStoredRecord(record, sequence, expectedBatchId = null) {
   if (!record || typeof record !== "object" || Array.isArray(record) ||
       (Object.getPrototypeOf(record) !== Object.prototype &&
        Object.getPrototypeOf(record) !== null)) return false;
-  const keys = ["schema", "sequence", "canonicalEvent", "event"];
+  const keys = ["schema", "sequence", "batchId", "canonicalEvent", "event"];
   const ownKeys = Reflect.ownKeys(record);
   if (ownKeys.length !== keys.length ||
       !ownKeys.every(key => typeof key === "string" && keys.includes(key)) ||
@@ -146,6 +146,9 @@ function validStoredRecord(record, sequence) {
   try {
     return record.schema === EVENT_SCHEMA &&
       record.sequence === sequence &&
+      typeof record.batchId === "string" &&
+      /^[A-Za-z0-9_-]{16,128}$/.test(record.batchId) &&
+      (expectedBatchId === null || record.batchId === expectedBatchId) &&
       typeof record.canonicalEvent === "string" &&
       canonicalJson(snapshotJson(record.event)) === record.canonicalEvent;
   } catch {
@@ -247,11 +250,22 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
             priorReceipt.canonicalInput !== canonicalInput) {
           return { ok: false, reason: "event-store-batch-id-conflict" };
         }
+        if (priorReceipt.sequenceStart < meta.initialSequence ||
+            priorReceipt.sequenceEnd >= meta.nextSequence) {
+          return { ok: false, reason: "event-store-replay-record-unavailable" };
+        }
         const assignedEvents = [];
         for (let i = 0; i < safeInput.length; i++) {
           const sequence = priorReceipt.sequenceStart + i;
           const record = await txn.get(eventKey(sequence));
-          if (!validStoredRecord(record, sequence)) return { ok: false, reason: "event-store-replay-record-unavailable" };
+          if (!validStoredRecord(record, sequence, batchId)) {
+            return { ok: false, reason: "event-store-replay-record-unavailable" };
+          }
+          const { sequence: storedSequence, ...storedInput } = record.event;
+          if (storedSequence !== sequence ||
+              canonicalJson(storedInput) !== canonicalJson(safeInput[i])) {
+            return { ok: false, reason: "event-store-replay-record-mismatch" };
+          }
           assignedEvents.push(record.event);
         }
         return {
@@ -277,6 +291,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
         await txn.put(eventKey(sequenceStart + i), {
           schema: EVENT_SCHEMA,
           sequence: sequenceStart + i,
+          batchId,
           canonicalEvent: canonicalJson(event),
           event
         });
