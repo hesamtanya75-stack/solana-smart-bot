@@ -154,6 +154,26 @@ function validStoredRecord(record, sequence) {
   }
 }
 
+function validBatchReceipt(receipt, batchId, eventCount) {
+  const keys = ["schema", "batchId", "canonicalInput", "sequenceStart", "sequenceEnd"];
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt) ||
+      (Object.getPrototypeOf(receipt) !== Object.prototype &&
+       Object.getPrototypeOf(receipt) !== null)) return false;
+  const ownKeys = Reflect.ownKeys(receipt);
+  if (ownKeys.length !== keys.length ||
+      !ownKeys.every(key => typeof key === "string" && keys.includes(key)) ||
+      !keys.every(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(receipt, key);
+        return descriptor && "value" in descriptor && descriptor.enumerable;
+      })) return false;
+  return receipt.schema === "solana-historical-capture-batch-receipt/v1" &&
+    receipt.batchId === batchId &&
+    typeof receipt.canonicalInput === "string" &&
+    Number.isSafeInteger(receipt.sequenceStart) && receipt.sequenceStart >= 0 &&
+    Number.isSafeInteger(receipt.sequenceEnd) &&
+    receipt.sequenceEnd - receipt.sequenceStart + 1 === eventCount;
+}
+
 function validateArguments(events, pins, initialSequence) {
   const safeEvents = snapshotJson(events);
   if (!Array.isArray(safeEvents) || safeEvents.length < 1 || safeEvents.length > MAX_EVENTS ||
@@ -245,11 +265,8 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       const receiptKey = BATCH_RECEIPT_PREFIX + batchId;
       const priorReceipt = await txn.get(receiptKey);
       if (priorReceipt !== undefined) {
-        if (!priorReceipt || priorReceipt.schema !== "solana-historical-capture-batch-receipt/v1" ||
-            priorReceipt.batchId !== batchId || priorReceipt.canonicalInput !== canonicalInput ||
-            !Number.isSafeInteger(priorReceipt.sequenceStart) ||
-            !Number.isSafeInteger(priorReceipt.sequenceEnd) ||
-            priorReceipt.sequenceEnd - priorReceipt.sequenceStart + 1 !== safeInput.length) {
+        if (!validBatchReceipt(priorReceipt, batchId, safeInput.length) ||
+            priorReceipt.canonicalInput !== canonicalInput) {
           return { ok: false, reason: "event-store-batch-id-conflict" };
         }
         const assignedEvents = [];
