@@ -73,7 +73,10 @@ Regression coverage now includes distinct ingest credentials, stable batch-ID re
 Validation remains pending until exact-head Node tests and relevant build-only workflows complete. No runtime test pass is claimed by source edits alone.
 
 
-The append-only store is bounded to 100,000 retained events per stream in this isolated implementation. It stops accepting new records at the configured code limit rather than silently pruning evidence; a separately reviewed archival/retention design is required before operating beyond that bound.
+The append-only store is bounded to 1,000,000 retained events per stream in this isolated implementation. It stops accepting new records at the configured code limit rather than silently pruning evidence; a separately reviewed archival/retention design is required before operating beyond that bound.
 
 
 The ingest API now requires a stable 16–128 character batch ID. The receipt, canonical input, assigned sequence range, event records, and updated stream metadata are written in one storage transaction. A retry with the same batch ID and identical canonical input returns the original assigned event records even after later batches have been appended; the same batch ID with different input is rejected. The batch ID is an idempotency key only and is not treated as a provider event identity or source authenticity proof.
+
+
+The ingestion boundary assigns its own contiguous storage sequence; any caller-supplied `sequence` is discarded before retention. A caller must provide a stable opaque `batchId`; the store records a canonical-input receipt in the same atomic transaction as the assigned event rows and metadata. Exact retries with the same batch ID and bytes return the original assigned range, while reusing that ID with different bytes fails closed. This prevents client-selected sequence numbers and makes ingestion retries idempotent, but a new batch ID can still represent duplicate upstream events; provider-native event IDs/offsets and gap/watermark proofs remain part of the unimplemented provider adapter.
