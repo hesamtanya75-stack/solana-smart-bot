@@ -144,6 +144,19 @@ export function observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap, childre
       approved: false
     });
   }
+  const canonicalU64 = value => typeof value === "string" &&
+    /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= 18446744073709551615n;
+  if (!canonicalU64(swap.amountIn) || !canonicalU64(swap.minimumAmountOut)) {
+    return Object.freeze({
+      status: "invalid-swap-amount-bounds",
+      observedDirectChildCount: children.length,
+      transferCheckedCpiCount: 0,
+      sequenceMatched: false,
+      amountConstraintsMatched: false,
+      cpiVerification: false,
+      approved: false
+    });
+  }
   const expected = [
     {
       direction: "input",
@@ -170,12 +183,16 @@ export function observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap, childre
     if (!child || child.programId !== entry.programId ||
         !decoded || decoded.decoder !== "spl-token-transfer-checked-v1" ||
         decoded.instruction !== "TransferChecked" ||
-        !/^(0|[1-9][0-9]*)$/.test(String(decoded.amountRaw)) ||
+        !canonicalU64(String(decoded.amountRaw)) ||
         BigInt(decoded.amountRaw) === 0n ||
         !Number.isInteger(decoded.decimals) || decoded.decimals < 0 || decoded.decimals > 255 ||
         !Array.isArray(child.accountPubkeys) ||
         child.accountPubkeys.length !== entry.accountPubkeys.length) return false;
     if (entry.amountRaw !== null && decoded.amountRaw !== entry.amountRaw) return false;
+    // Raydium's swap_base_input requires net output >= minimum_amount_out.
+    // The gross TransferChecked amount must therefore at least meet that bound;
+    // transfer-fee and actual received amount still require separate evidence.
+    if (index === 1 && BigInt(decoded.amountRaw) < BigInt(swap.minimumAmountOut)) return false;
     return entry.accountPubkeys.every((pubkey, accountIndex) =>
       child.accountPubkeys[accountIndex] === pubkey
     );
@@ -188,6 +205,7 @@ export function observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap, childre
     ).length,
     sequence: Object.freeze(expected.map(entry => entry.direction)),
     sequenceMatched: matched,
+    amountConstraintsMatched: matched,
     cpiVerification: false,
     effectiveCpiPrivilegesVerified: false,
     authorityVerified: false,
