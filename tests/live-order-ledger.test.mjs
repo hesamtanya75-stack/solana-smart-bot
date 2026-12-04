@@ -361,7 +361,7 @@ test("reconciliation recovers after a transaction abort without losing the uncer
     now: () => now,
     reconcileSignature: async signature => {
       rpcCalls += 1;
-      failNextCommit = true;
+      if (rpcCalls === 1) failNextCommit = true;
       return {
         signature,
         outcome: "confirmed",
