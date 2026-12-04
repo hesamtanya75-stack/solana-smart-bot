@@ -200,9 +200,13 @@ function request(path, { method = "GET", token = internalToken, body } = {}) {
   const headers = {};
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const requestBody = body?.manifest && !Object.hasOwn(body, "events")
+  let requestBody = body?.manifest && !Object.hasOwn(body, "events")
     ? { ...body, events: makeEvents(body.manifest.payload) }
     : body;
+  if (path === "/ingest" && requestBody && Array.isArray(requestBody.events) &&
+      !Object.hasOwn(requestBody, "batchId")) {
+    requestBody = { ...requestBody, batchId: "test-batch-id-000001" };
+  }
   return new Request(`https://cursor.internal${path}`, {
     method, headers, body: requestBody === undefined ? undefined : JSON.stringify(requestBody)
   });
@@ -909,17 +913,22 @@ test("event store accepts exact idempotent ingestion and rejects conflicting rep
   assert.equal(meta.revision, 1);
 });
 
-test("event store rejects sequence gaps without initializing storage metadata", async () => {
+test("event store allocates its own contiguous sequences and ignores caller sequence values", async () => {
   const { object, storage } = setup();
   const events = makeEvents(makeManifest().payload).map(event => ({
-    ...event, sequence: event.sequence + 1
+    ...event, sequence: event.sequence + 900
   }));
   const response = await object.fetch(request("/ingest", {
     method: "POST", token: eventIngestToken, body: { events }
   }));
-  assert.equal(response.status, 422);
-  assert.equal((await response.json()).reason, "event-store-sequence-gap");
-  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.sequenceStart, 40);
+  assert.equal(result.sequenceEnd, 42);
+  assert.deepEqual(result.events.map(event => event.sequence), [40, 41, 42]);
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.nextSequence, 43);
+  assert.equal(meta.revision, 1);
 });
 
 test("cursor commit reads only the server event store and rejects caller-supplied event fields", async () => {
