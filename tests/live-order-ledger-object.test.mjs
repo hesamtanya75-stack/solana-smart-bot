@@ -113,3 +113,37 @@ test("Durable Object validates reconciliation payload and fails closed without c
   assert.equal(valid.status, 503);
   assert.match((await valid.json()).reason, /not configured/i);
 });
+
+
+test("Durable Object rejects malformed, oversized, or mismatched reservation Content-Length before parsing", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const payload = JSON.stringify({ binding, attestation: await attested() });
+  const make = headers => new Request("https://do.internal/reserve-evidence", {
+    method: "POST", headers, body: payload
+  });
+
+  const malformed = await object.fetch(make({
+    "Content-Type": "application/json", "Content-Length": "not-a-number"
+  }));
+  assert.equal(malformed.status, 413);
+
+  const oversized = await object.fetch(make({
+    "Content-Type": "application/json", "Content-Length": "8193"
+  }));
+  assert.equal(oversized.status, 413);
+
+  const mismatch = await object.fetch(make({
+    "Content-Type": "application/json", "Content-Length": "1"
+  }));
+  assert.equal(mismatch.status, 400);
+  assert.deepEqual(await mismatch.json(), {
+    error: "Content-Length does not match request body"
+  });
+
+  const wrongType = await object.fetch(make({
+    "Content-Type": "text/plain"
+  }));
+  assert.equal(wrongType.status, 415);
+});
