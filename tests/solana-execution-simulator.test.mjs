@@ -91,7 +91,7 @@ test("rejects recipient, order binding, and program allowlist mismatches", async
 
 test("rejects malformed base64, oversized bytes, and malformed expected bindings", async () => {
   assert.equal((await simulateUnsignedSwap({ ...base, transactionBase64: "not base64!" })).ok, false);
-  assert.equal((await simulateUnsignedSwap({ ...base, maxTransactionBytes: 1 })).ok, false);
+  assert.equal((await simulateUnsignedSwap({ ...base, transactionBase64: "AQI=", maxTransactionBytes: 1 })).ok, false);
   assert.equal((await simulateUnsignedSwap({ ...base, expected: { ...expected, inputAmountAtomic: "1e9" } })).ok, false);
   assert.equal((await simulateUnsignedSwap({ ...base, expected: { ...expected, recipient: "not-a-public-key" } })).ok, false);
 });
