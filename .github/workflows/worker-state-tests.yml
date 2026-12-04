@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "worker.js"
+      - "bounded-request-body.js"
+      - "tests/bounded-request-body.test.mjs"
       - "index.html"
       - "paper-state-coordinator.js"
       - "mfa-rate-limiter.js"
