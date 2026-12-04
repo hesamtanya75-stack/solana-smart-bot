@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { transitionOrder } from "../live-order-lifecycle.js";
@@ -37,7 +38,7 @@ function collectRuntimeModules(directory = repoRoot, modules = {}) {
   return modules;
 }
 
-function createRuntime(name, vars = {}, outboundService) {
+function createRuntime(name, vars = {}, outboundService, resourcePersistencePath) {
   const env = {
     LIVE_ORDER_LEDGER: {
       type: "durable-object",
@@ -88,8 +89,7 @@ function createRuntime(name, vars = {}, outboundService) {
       }
     };
   }
-  // No resourcePersistencePath: Miniflare uses isolated ephemeral local state.
-  return new Miniflare({ workers: [worker] });
+  return new Miniflare({ workers: [worker], ...(resourcePersistencePath ? { resourcePersistencePath } : {}) });
 }
 
 async function createAttestation(requestBinding) {
@@ -263,6 +263,83 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   assert.equal(stored.version, 5);
 });
 
+
+test("Miniflare SQLite Durable Object restores confirmed settlement proof after runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-persistence-"));
+  const runtimeName = "live-order-ledger-persistence-restart";
+  const orderId = "miniflare-persist-settlement-0001";
+  const signature = "S".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const confirmed = {
+    orderId,
+    status: "confirmed",
+    createdAt: 1_800_000_000_000,
+    signature,
+    finalizedAt: 1_800_000_000_100,
+    reconciledAt: 1_800_000_000_100,
+    reconciliationResult: "confirmed",
+    settlementBinding,
+    settlementProof: {
+      ok: true,
+      mode: "finalized-swap-settlement-verification",
+      evidenceClass: "provider-parsed-finalized-transaction-delta",
+      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
+      execution: "not-authorized",
+      signature,
+      owner: settlementBinding.owner,
+      slot: 99,
+      inputMint: settlementBinding.inputMint,
+      inputDebitAtomic: "1000",
+      outputMint: settlementBinding.outputMint,
+      outputCreditAtomic: "2500",
+      feeLamports: 5000
+    }
+  };
+  let first;
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("persistent-settlement-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: { requestHash: "a".repeat(64), record: confirmed, version: 5 }
+    });
+    assert.equal(seeded.status, 200);
+    const beforeRestart = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    assert.equal((await beforeRestart.json()).record.settlementProof.outputCreditAtomic, "2500");
+    await first.dispose();
+    first = undefined;
+
+    const restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    t.after(async () => {
+      await restarted.dispose();
+      fs.rmSync(persistencePath, { recursive: true, force: true });
+    });
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("persistent-settlement-order"));
+    const afterRestart = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    assert.equal(afterRestart.status, 200);
+    const restored = await afterRestart.json();
+    assert.equal(restored.record.status, "confirmed");
+    assert.equal(restored.record.settlementProof.signature, signature);
+    assert.equal(restored.record.settlementProof.slot, 99);
+    assert.equal(restored.record.settlementProof.outputCreditAtomic, "2500");
+    assert.equal(restored.version, 5);
+  } finally {
+    if (first) await first.dispose();
+    if (!t.after) fs.rmSync(persistencePath, { recursive: true, force: true });
+  }
+});
 
 test("Miniflare SQLite Durable Object leaves uncertain orders unchanged on RPC timeout", async t => {
   const mf = createRuntime("live-order-ledger-runtime-rpc-failure", {
