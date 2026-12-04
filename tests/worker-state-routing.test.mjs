@@ -1479,3 +1479,30 @@ test("login and MFA endpoints reject oversized or malformed request envelopes be
     assert.equal(authStorage.values.size, 0, path + " must not consume rate-limit attempts");
   }
 });
+
+
+test("Worker keeps live-order sell, sign, execute, and submit routes unavailable", async () => {
+  const { env, coordinator, touchedKvKeys } = environment();
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { ledgerCalls++; throw new Error("live execution route must not reach ledger"); } })
+  };
+  for (const path of [
+    "/api/live-order/sell",
+    "/api/live-order/sign",
+    "/api/live-order/execute",
+    "/api/live-order/submit"
+  ]) {
+    const response = await worker.fetch(request(path, "POST", {
+      orderId: "route-denial-test-0001",
+      amountAtomic: "1000",
+      signature: "client-controlled"
+    }), env);
+    assert.equal(response.status, 404, path + " must remain unavailable");
+    assert.deepEqual(await response.json(), { error: "Not found" });
+  }
+  assert.equal(ledgerCalls, 0, "unavailable execution routes must never reach the ledger");
+  assert.equal((await coordinator.snapshot()).initialized, false, "route probes must not mutate paper state");
+  assert.deepEqual(touchedKvKeys, [["get", "session:test-session"]]);
+});
