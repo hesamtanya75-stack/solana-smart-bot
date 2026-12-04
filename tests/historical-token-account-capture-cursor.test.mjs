@@ -939,7 +939,7 @@ test("cursor commit reads only the server event store and rejects caller-supplie
 
 
 test("event store rejects persisted metadata with unexpected fields", async () => {
-  const { object, storage } = setup();
+  const { object, cursor, storage } = setup();
   const manifest = makeManifest();
   const ingested = await object.fetch(request("/ingest", {
     method: "POST", token: eventIngestToken, body: { events: makeEvents(manifest.payload) }
@@ -950,7 +950,7 @@ test("event store rejects persisted metadata with unexpected fields", async () =
   storage.values.set("historical_capture_event_store_meta_v1", meta);
 
   await initializeCursor(object);
-  const response = await object.fetch(request("/commit", {
+  const response = await cursor.fetch(request("/commit", {
     method: "POST", body: { manifest }
   }));
   assert.equal(response.status, 422);
