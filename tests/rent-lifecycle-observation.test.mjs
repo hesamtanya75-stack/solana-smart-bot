@@ -59,6 +59,8 @@ test("keeps ambiguous duplicate create/close matches unpaired",()=>{
   const result=buildRentLifecycleObservation(value);
   assert.equal(result.status,"finalized-balance-and-instruction-observations-correlated");
   assert.equal(result.accountCreationCandidates[0].matchingCloseObservationCount,1);
+  assert.equal(result.accountCreationCandidates[0].linkedCloseDestinationPubkey,null);
+  assert.equal(result.accountCreationCandidates[1].linkedCloseDestinationPubkey,null);
   assert.equal(result.closeAccountCandidates[0].matchingCreationObservationCount,2);
 });
 
