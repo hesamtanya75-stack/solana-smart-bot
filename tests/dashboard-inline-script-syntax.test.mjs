@@ -22,6 +22,26 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(
     html,
+    /id="walletOwnerInput"[\s\S]*id="walletCheckButton"[\s\S]*id="walletSnapshot"/,
+    "dashboard must expose the public-address-only read-only wallet panel"
+  );
+  assert.match(
+    html,
+    /serverRequest\("\/api\/wallet\/reconcile",\s*\{\s*method:\s*"POST",\s*body:\s*JSON\.stringify\(\{\s*owner\s*\}\)/,
+    "wallet panel must send only the public owner address to the read-only reconciliation endpoint"
+  );
+  assert.match(
+    html,
+    /wallet\.execution !== "not-authorized"/,
+    "wallet UI must refuse responses that do not explicitly deny execution authorization"
+  );
+  assert.match(
+    html,
+    /content\.textContent = value/,
+    "RPC-derived wallet values must be rendered as text, not interpolated HTML"
+  );
+  assert.match(
+    html,
     /response\.status === 401[\s\S]*?!path\.startsWith\("\/api\/login"\)[\s\S]*?path !== "\/api\/totp\/confirm"/,
     "an incorrect TOTP setup code must not be treated as an expired admin session"
   );
