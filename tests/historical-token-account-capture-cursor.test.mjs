@@ -654,7 +654,7 @@ test("rejects a signed sequence gap without advancing the cursor", async () => {
   }));
   const result = await response.json();
   assert.equal(response.status, 422);
-  assert.equal(result.reason, "event-store-sequence-gap");
+  assert.equal(result.reason, "event-store-range-missing-or-untrusted");
 
   const cursor = await (await object.fetch(request("/cursor"))).json();
   assert.equal(cursor.cursor.nextSequence, 40);
