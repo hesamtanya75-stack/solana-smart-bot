@@ -398,3 +398,27 @@ Plain-record snapshots in the native-cost reconciler now reject any individual s
 - Mint-account RPC data is now size-checked before base64 decoding. The currently supported safe mint layout is exactly the 82-byte base layout; encoded payloads larger than its maximum base64 length are returned as unsupported with mint/freeze/Token-2022 safety flags false.
 - This prevents oversized or malformed provider-controlled account data from being decoded and walked without a bound. Unsupported Token-2022 extension layouts remain fail-closed; this does not add extension semantics or historical transaction-slot identity.
 - Regression coverage supplies a 10,000-character invalid base64 payload and confirms the risk result remains unsafe without attempting to decode it.
+
+
+## Continued native-cost and CPI trust-boundary review — 2026-12-04
+
+Reviewed the pure reconciler, production finalized-evidence provider, CPI registry validator, and finalized Program/ProgramData observation helper at the current PR #109 development head.
+
+### Native-cost handoff
+
+- The pure `reconcileNativeCosts()` routine remains a deterministic accounting primitive: it requires every resolved transaction account and finalized native delta, reconciles base + priority fee, pairs a single WSOL principal flow with a single native funding leg, accounts for rent deposits/refunds, tips, other outflows, internal transfers and unrelated inflows, and requires all coverage attestations before returning usable costs.
+- The production `fetchTrustedLiveEvidence()` provider still explicitly publishes `accountOwnershipEvidence: null`, `accountAuthorityEvidence: null`, `principalEvidence: null`, `classifiedMovements: null`, and `coverage: null` in the `solana-native-cost-evidence/v1` handoff. It does not invoke the pure reconciler to synthesize missing evidence.
+- Therefore production `nativeCostReconciliationComplete` and `allInCostsVerified` remain false. Do not wire in latest-state account reads, UI token balances, provider labels, or inferred rent/tip categories as substitutes for transaction-slot ownership and instruction semantics.
+
+### CPI and deployed-program identity
+
+- `APPROVED_CPI_PROGRAM_REGISTRY` remains an empty frozen list. The registry validator is an evidence-shape/consistency checker only and always returns `approved: false`, `cpiVerification: false`, and `semanticInstructionVerification: false`, including for evidence-complete entries.
+- The finalized Program/ProgramData reader validates loader ownership/state, derived ProgramData PDA, matching finalized RPC context, deployment slot, and upgrade-authority policy, then hashes the observed deployed payload. It explicitly leaves `binaryIdentityVerified: false`, `approved: false`, and `historicalProgramIdentityBound: false`; it is not a reviewed release allowlist or historical binary proof.
+- No independently reviewed DEX binary hash, pool/vault ownership proof, effective CPI privilege proof, or complete route value-flow semantic decoder was established in this pass. No registry entry should be added from observed IDs or Jupiter route labels.
+
+### Validation and disposition
+
+- Current PR #109 head: `c11a77f7e22039547dc539d1c430ce3ff9b8bf7a`.
+- Exact-head GitHub Actions workflow-runs query currently returns zero runs. The only combined commit status is the separate Deno Deploy organization-billing failure; it is not a Node test, Worker build, or Devnet validation result. No runtime test pass is claimed for this head.
+- No new defect was established in the reviewed pure reconciler or CPI evidence-shape validators, so no speculative production integration was added.
+- Keep the production cost and semantic CPI gates closed. PR remains Open and Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare resource/secret/binding change, or live-state mutation.
