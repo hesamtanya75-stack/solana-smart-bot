@@ -1627,16 +1627,16 @@ test("dashboard HTML responses include baseline browser security headers", async
   assert.doesNotMatch(csp, /connect-src[^;]*https:\s*;/, "browser API connections must not allow every HTTPS origin");
   const html = await response.text();
   const nonce = csp.match(/nonce-([a-f0-9]{32})/)[1];
-  const scriptTags = [...html.matchAll(/<script\\b([^>]*)>/gi)].map(match => match[1]);
+  const scriptTags = [...html.matchAll(/<script\b([^>]*)>/gi)].map(match => match[1]);
   assert.equal(scriptTags.length, 3);
-  const inlineScripts = scriptTags.filter(attributes => !/\\bsrc\\s*=/i.test(attributes));
+  const inlineScripts = scriptTags.filter(attributes => !/\bsrc\s*=/i.test(attributes));
   assert.equal(inlineScripts.length, 2);
   for (const attributes of inlineScripts) {
-    assert.match(attributes, new RegExp('\\\\bnonce="' + nonce + '"'));
+    assert.match(attributes, attributes.includes('nonce="' + nonce + '"'));
   }
-  assert.match(html, new RegExp('<script nonce="' + nonce + '">window\\\\.dashboardProbe = true;'));
-  assert.match(html, new RegExp('<script data-probe="second" nonce="' + nonce + '">window\\\\.secondProbe = true;'));
-  assert.match(html, /<script src="\\/dashboard\\.js"><\\/script>/);
+  assert.match(html, html.includes('<script nonce="' + nonce + '">window.dashboardProbe = true;</script>'));
+  assert.match(html, html.includes('<script data-probe="second" nonce="' + nonce + '">window.secondProbe = true;</script>'));
+  assert.match(html, /<script src="\/dashboard\.js"><\/script>/);
   const secondResponse = await worker.fetch(new Request("https://worker.test/"), env);
   const secondCsp = secondResponse.headers.get("Content-Security-Policy") || "";
   const secondNonce = secondCsp.match(/nonce-([a-f0-9]{32})/)[1];
