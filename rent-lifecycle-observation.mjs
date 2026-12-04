@@ -158,14 +158,15 @@ export function buildRentLifecycleObservation(input) {
       }
     }
 
-    const closeCounts = new Map();
-    for (const close of closes) closeCounts.set(close.closedTokenAccountPubkey,
-      (closeCounts.get(close.closedTokenAccountPubkey) ?? 0) + 1);
     const creationCandidates = creations.map(row => {
       const balance = balances.get(row.newAccountPubkey) ?? null;
-      const count = closeCounts.get(row.newAccountPubkey) ?? 0;
-      const linkedClose = count === 1
-        ? closes.find(close => close.closedTokenAccountPubkey === row.newAccountPubkey) : null;
+      // Only a close in a later outer instruction is orderable from this
+      // evidence. Same-instruction CPI ordering is intentionally left unlinked.
+      const laterCloses = closes.filter(close =>
+        close.closedTokenAccountPubkey === row.newAccountPubkey &&
+        close.outerInstructionIndex > row.outerInstructionIndex
+      );
+      const linkedClose = laterCloses.length === 1 ? laterCloses[0] : null;
       return Object.freeze({
         scope: row.scope,
         outerInstructionIndex: row.outerInstructionIndex,
@@ -175,7 +176,7 @@ export function buildRentLifecycleObservation(input) {
         newAccountBalanceDeltaLamports: balance?.deltaLamports ?? null,
         fundingResidualLamports: balance === null ? null :
           (BigInt(balance.deltaLamports) - BigInt(row.lamports)).toString(),
-        matchingCloseObservationCount: count,
+        matchingCloseObservationCount: laterCloses.length,
         linkedCloseDestinationPubkey: linkedClose?.lamportDestinationPubkey ?? null,
         rentDepositVerified: false,
         rentExemptionVerified: false,
@@ -211,7 +212,10 @@ export function buildRentLifecycleObservation(input) {
         refundDestinationPubkey: row.lamportDestinationPubkey,
         closedAccountBalanceDeltaLamports: closed?.deltaLamports ?? null,
         destinationBalanceDeltaLamports: balance?.deltaLamports ?? null,
-        matchingCreationObservationCount: creationCounts.get(row.closedTokenAccountPubkey) ?? 0,
+        matchingCreationObservationCount: creations.filter(create =>
+          create.newAccountPubkey === row.closedTokenAccountPubkey &&
+          create.outerInstructionIndex < row.outerInstructionIndex
+        ).length,
         refundDestinationMayDifferFromFunder: true,
         rentRefundVerified: false
       });
