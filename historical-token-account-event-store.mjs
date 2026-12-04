@@ -253,8 +253,12 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       }
       if (!metadataMatches(meta, pins) || meta.initialSequence !== initialSequence) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
       if (metadataWasMissing) {
-        const orphanedFirstRecord = await txn.get(eventKey(initialSequence));
-        if (orphanedFirstRecord !== undefined) {
+        // Metadata loss must never make the store look empty when any event or
+        // receipt rows remain. Check both namespaces before reusing sequence
+        // keys; otherwise a missing first row could hide later orphaned rows.
+        const orphanedEvents = await txn.list({ prefix: EVENT_KEY_PREFIX, limit: 1 });
+        const orphanedReceipts = await txn.list({ prefix: BATCH_RECEIPT_PREFIX, limit: 1 });
+        if (orphanedEvents.size > 0 || orphanedReceipts.size > 0) {
           return { ok: false, reason: "event-store-metadata-missing" };
         }
       }
