@@ -165,6 +165,12 @@ export class LiveOrderLedger {
     if (evidence.outcome === "pending") {
       return { ok: true, pending: true, version: current.version };
     }
+    if (evidence.outcome === "failed" &&
+        !(typeof evidence.chainError === "string" && evidence.chainError.length > 0) &&
+        !(evidence.chainError && typeof evidence.chainError === "object" &&
+          !Array.isArray(evidence.chainError))) {
+      return { ok: false, reason: "Failed reconciliation must include a valid finalized chain error" };
+    }
     if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1) {
       return { ok: false, reason: "Finalized reconciliation must include a valid slot" };
     }
