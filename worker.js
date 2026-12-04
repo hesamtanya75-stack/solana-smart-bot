@@ -5,6 +5,7 @@ import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
+import { readBoundedRequestText } from "./bounded-request-body.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
@@ -878,9 +879,7 @@ export default {
           return json({ error: "JSON content type required" }, 415);
         }
         try {
-          const raw = await request.text();
-          const actualLength = new TextEncoder().encode(raw).length;
-          if (actualLength > 1024) return json({ error: "Reconciliation request is too large" }, 413);
+          const { text: raw, byteLength: actualLength } = await readBoundedRequestText(request, 1024);
           if (declaredLength !== null && Number(declaredLength) !== actualLength) {
             return json({ error: "Content-Length does not match request body" }, 400);
           }
@@ -903,7 +902,10 @@ export default {
             return json({ error: "Ledger reconciliation returned an invalid response" }, 503);
           }
           return json(result, response.status);
-        } catch {
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Reconciliation request is too large" }, 413);
+          }
           return json({ error: "Live-order reconciliation unavailable; no transaction was submitted" }, 503);
         }
       }
@@ -931,7 +933,7 @@ export default {
         try {
           // Read and validate actual bytes, content type, declared length, JSON,
           // and the strict field allowlist in a separately unit-tested parser.
-          const rawBody = await request.text();
+          const { text: rawBody } = await readBoundedRequestText(request, 2048);
           const body = parseLiveOrderEvidenceRequest({
             rawBody,
             contentType: request.headers.get("Content-Type"),
@@ -968,6 +970,9 @@ export default {
           }
           return json({ ok: true, evidence, reservation: reservation.reservation });
         } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Evidence request is too large" }, 413);
+          }
           if (error?.code === "RISK_REJECTED") {
             return json({ ok: false, error: "Token risk checks rejected this evidence request", reasons: error.reasons || [] }, 422);
           }
