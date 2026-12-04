@@ -73,7 +73,8 @@ function reject(reason) {
 
 /**
  * Joins caller-supplied Yellowstone V3 account observations to transaction
- * notifications by exact signature and slot. The transaction notification
+ * notifications by exact signature and slot, using an explicit bank identity
+ * to distinguish fork observations when supplied. The transaction notification
  * is the sole source of transactionIndex. This is a local correlation check,
  * not a provider ingestion, completeness, or historical-ledger verifier.
  */
@@ -93,6 +94,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
     ], ["bankIdentity"]));
 
     const transactionByKey = new Map();
+    const transactionIndexBySlot = new Map();
     for (const transaction of transactions) {
       if (!validBase58(transaction.signature, 64) ||
           !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
@@ -103,8 +105,34 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
         return reject("transaction-notification-fields-invalid");
       }
       const key = transaction.signature + ":" + transaction.slot;
-      if (transactionByKey.has(key)) return reject("duplicate-transaction-signature-and-slot");
-      transactionByKey.set(key, transaction);
+      const hasBankIdentity = Object.hasOwn(transaction, "bankIdentity");
+      const bankIdentity = hasBankIdentity ? transaction.bankIdentity : null;
+      let transactionsForFork = transactionByKey.get(key);
+      if (!transactionsForFork) {
+        transactionsForFork = new Map();
+        transactionByKey.set(key, transactionsForFork);
+      }
+      if (transactionsForFork.has(bankIdentity) ||
+          (transactionsForFork.size > 0 &&
+            (transactionsForFork.has(null) || bankIdentity === null))) {
+        return reject("duplicate-transaction-signature-slot-or-ambiguous-bank-identity");
+      }
+      let indexes = transactionIndexBySlot.get(transaction.slot);
+      if (!indexes) {
+        indexes = new Map();
+        transactionIndexBySlot.set(transaction.slot, indexes);
+      }
+      const identities = indexes.get(transaction.transactionIndex);
+      if (identities) {
+        // Reused indexes are only distinguishable across explicitly identified forks.
+        if (!hasBankIdentity || identities.has(null) || identities.has(bankIdentity)) {
+          return reject("duplicate-transaction-index-within-slot");
+        }
+        identities.add(bankIdentity);
+      } else {
+        indexes.set(transaction.transactionIndex, new Set([bankIdentity]));
+      }
+      transactionsForFork.set(bankIdentity, transaction);
     }
 
     const lastWriteVersionByAccountSlot = new Map();
@@ -122,23 +150,25 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
         return reject("account-notification-fields-invalid");
       }
 
-      const writeKey = account.accountPubkey + ":" + account.slot;
+      const writeKey = account.accountPubkey + ":" + account.slot + ":" +
+        (Object.hasOwn(account, "bankIdentity") ? account.bankIdentity : "");
       const previousWriteVersion = lastWriteVersionByAccountSlot.get(writeKey);
       if (previousWriteVersion !== undefined && account.writeVersion <= previousWriteVersion) {
         return reject("account-write-version-is-duplicate-or-out-of-order");
       }
       lastWriteVersionByAccountSlot.set(writeKey, account.writeVersion);
 
-      const transaction = transactionByKey.get(account.transactionSignature + ":" + account.slot);
-      if (!transaction) return reject("matching-transaction-notification-missing");
+      const transactionsForSlot = transactionByKey.get(
+        account.transactionSignature + ":" + account.slot
+      );
+      if (!transactionsForSlot) return reject("matching-transaction-notification-missing");
       const accountHasBank = Object.hasOwn(account, "bankIdentity");
-      const transactionHasBank = Object.hasOwn(transaction, "bankIdentity");
-      if (accountHasBank !== transactionHasBank) {
+      const accountBankIdentity = accountHasBank ? account.bankIdentity : null;
+      if (accountHasBank !== !transactionsForSlot.has(null)) {
         return reject("bank-identity-presence-mismatch");
       }
-      if (accountHasBank && account.bankIdentity !== transaction.bankIdentity) {
-        return reject("bank-identity-mismatch");
-      }
+      const transaction = transactionsForSlot.get(accountBankIdentity);
+      if (!transaction) return reject("bank-identity-mismatch");
 
       correlated.push(Object.freeze({
         accountPubkey: account.accountPubkey,
@@ -153,7 +183,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
     return Object.freeze({
       schema: "solana-geyser-v3-exact-signature-correlation/v1",
       status: "correlated-v3-source-observations-not-authenticated",
-      correlationMode: "exact-signature-and-slot",
+      correlationMode: "exact-signature-slot-with-explicit-bank-fork-disambiguation",
       correlated: true,
       accountUpdateCount: accounts.length,
       transactionNotificationCount: transactions.length,
@@ -170,8 +200,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
         "no-finalized-ledger-or-historical-account-state-corroboration"
       ])
     });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown-inspection-error";
-    return reject("event-input-inspection-failed:" + reason);
+  } catch {
+    return reject("event-input-inspection-failed");
   }
 }
