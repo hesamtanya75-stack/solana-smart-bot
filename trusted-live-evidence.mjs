@@ -245,79 +245,59 @@ async function fetchCompleteMintTokenAccounts(mint, fetchImpl, alchemyApiKey) {
   throw new Error("Holder pagination exceeded the 100-page safety limit");
 }
 
-async function fetchTrustedSellRoute(mint, priceUsd, supplyAmount, decimals, fetchImpl, jupiterApiKey) {
+/**
+ * Pre-buy exit-liquidity probe. Deliberately omits taker so Jupiter returns
+ * quote-only evidence and does not require the bot wallet to own the token.
+ * This proves only that a provider quote exists for a small exit amount;
+ * it does not prove wallet spendability or instruction safety.
+ */
+async function fetchTrustedPreBuyExitRoute(mint, priceUsd, supplyAmount, decimals, fetchImpl, jupiterApiKey) {
   if (typeof jupiterApiKey !== "string" || jupiterApiKey.trim().length < 16) {
-    throw new Error("Jupiter API key is required for server-side sell-route verification");
+    throw new Error("Jupiter API key is required for pre-buy exit-route evidence");
   }
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
-    throw new Error("Token decimals are unavailable for sell-route verification");
+    throw new Error("Token decimals are unavailable for pre-buy exit-route evidence");
   }
   const priceText = String(priceUsd);
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(priceText);
-  if (!match) throw new Error("Token USD price format is unsupported for sell-route verification");
+  const match = /^(\\d+)(?:\\.(\\d+))?$/.exec(priceText);
+  if (!match) throw new Error("Token USD price format is unsupported for pre-buy exit-route evidence");
   const priceScale = 24;
   const priceScaled = BigInt(match[1] + (match[2] || "").padEnd(priceScale, "0").slice(0, priceScale));
-  if (priceScaled <= 0n) throw new Error("Token USD price is invalid for sell-route verification");
+  if (priceScaled <= 0n) throw new Error("Token USD price is invalid for pre-buy exit-route evidence");
   const amount = (3n * (10n ** BigInt(decimals)) * (10n ** BigInt(priceScale))) / priceScaled;
   const maxProbeAmount = supplyAmount / 100n;
   if (amount <= 0n || maxProbeAmount <= 0n || amount > maxProbeAmount) {
-    throw new Error("A $3 sell-route probe would exceed 1% of token supply or is below token precision");
-  }
-  const walletAccounts = await rpc(fetchImpl, "getTokenAccountsByOwner", [
-    EXPECTED_BOT_WALLET,
-    { mint },
-    { encoding: "jsonParsed", commitment: "confirmed" }
-  ]);
-  if (!Array.isArray(walletAccounts?.value) || walletAccounts.value.length === 0) {
-    throw new Error("Expected bot wallet has no verified token accounts for this mint");
-  }
-  let walletTokenBalance = 0n;
-  for (const account of walletAccounts.value) {
-    const info = account?.account?.data?.parsed?.info;
-    if (!EXPECTED_TOKEN_PROGRAMS.has(account?.account?.owner) ||
-        info?.mint !== mint || info?.owner !== EXPECTED_BOT_WALLET ||
-        !/^\d+$/.test(String(info?.tokenAmount?.amount ?? ""))) {
-      throw new Error("Bot wallet token account ownership or balance data is invalid");
-    }
-    walletTokenBalance += BigInt(info.tokenAmount.amount);
-  }
-  if (amount > walletTokenBalance) {
-    throw new Error("Expected bot wallet does not own enough tokens for the sell-route probe");
+    throw new Error("A $3 pre-buy exit quote would exceed 1% of token supply or is below token precision");
   }
   const params = new URLSearchParams({
     inputMint: mint,
     outputMint: SOL_MINT,
     amount: amount.toString(),
-    taker: EXPECTED_BOT_WALLET,
     slippageBps: "50"
   });
+  // No taker: this is a quote-only route probe, not a wallet-bound order.
   const order = await fetchJson(fetchImpl, JUPITER_ORDER_URL + "?" + params.toString(), {
     headers: { "x-api-key": jupiterApiKey.trim(), Accept: "application/json" }
   });
   if (!order || typeof order !== "object" ||
       typeof order.requestId !== "string" || !order.requestId ||
-      typeof order.transaction !== "string" ||
       order.inputMint !== mint || order.outputMint !== SOL_MINT ||
       String(order.inAmount) !== amount.toString() ||
-      !/^\d+$/.test(String(order.outAmount || "")) || BigInt(order.outAmount) <= 0n ||
-      !Array.isArray(order.routePlan) || order.routePlan.length === 0 ||
-      order.errorCode != null) {
-    throw new Error("Jupiter did not return a complete sell-order quote response");
+      !/^\\d+$/.test(String(order.outAmount || "")) || BigInt(order.outAmount) <= 0n ||
+      order.errorCode != null ||
+      (Object.prototype.hasOwnProperty.call(order, "transaction") && order.transaction !== null)) {
+    throw new Error("Jupiter did not return a complete quote-only pre-buy exit route");
   }
-  const decodedTransaction = validateUnsignedJupiterTransaction(order.transaction, EXPECTED_BOT_WALLET);
   return Object.freeze({
     provider: "Jupiter Swap API V2",
     requestId: order.requestId,
     inputAmount: amount.toString(),
     outputLamports: String(order.outAmount),
     router: String(order.router || "unknown"),
-    routePlanCount: order.routePlan.length,
-    signatureCount: decodedTransaction.signatureCount,
-    staticAccountCount: decodedTransaction.staticAccountCount,
-    messageVersion: decodedTransaction.messageVersion,
-    walletTokenBalance: walletTokenBalance.toString(),
+    takerProvided: false,
+    walletBalanceRequired: false,
     semanticInstructionVerification: false,
-    routeVerification: "unsigned-transaction-structure-only"
+    routeVerification: "pre-buy-quote-only"
   });
 }
 
@@ -441,7 +421,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     .slice(0, 10).reduce((sum, amount) => sum + amount, 0n);
   const concentrationScaled = (topTenBalance * 1_000_000n) / supplyAmount;
   const top10OwnerConcentrationPct = Number(concentrationScaled) / 10_000;
-  const sellRoute = await fetchTrustedSellRoute(
+  const preBuyExitRoute = await fetchTrustedPreBuyExitRoute(
     mint,
     pair.priceUsd,
     supplyAmount,
@@ -451,12 +431,14 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
   );
 
   const checks = {
+    preBuyExitRouteAvailable: preBuyExitRoute.outputLamports !== "0",
     mintAuthoritySafe: mintSafety.mintAuthoritySafe,
     freezeAuthoritySafe: mintSafety.freezeAuthoritySafe,
     token2022ExtensionsSafe: mintSafety.token2022ExtensionsSafe,
     holderConcentrationSafe: topTenBalance * 2n <= supplyAmount,
     // Structure alone does not verify programs, recipients, or lookup-table addresses.
-    sellRouteAvailable: sellRoute.semanticInstructionVerification === true,
+    // A quote-only pre-buy route is not proof of a wallet-bound executable sell.
+    sellRouteAvailable: false,
     marketLiquiditySafe: liquidityUsd >= 10000,
     marketVolumeSafe: volume24hUsd >= 1000 && sells24h > 0,
     rugCheckSafe: Number(rug.score) <= 2500
@@ -474,7 +456,7 @@ export async function fetchTrustedTokenRisk(mint, fetchImpl = fetch, alchemyApiK
     holderOwnerCount: ownerBalances.size,
     holderSampleOnly: false,
     top10OwnerConcentrationPct,
-    sellRoute,
+    preBuyExitRoute,
     checks,
     passed: Object.values(checks).every(value => value === true)
   });
