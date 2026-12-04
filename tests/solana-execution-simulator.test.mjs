@@ -57,6 +57,18 @@ test("rejects non-canonical, empty, or oversized transaction payloads", async ()
   }
 });
 
+test("rejects non-canonical multi-byte signature counts and excessive signer counts", async () => {
+  const original = Buffer.from(transactionBase64, "base64");
+  const nonCanonical = Buffer.concat([Buffer.from([0x81, 0x00]), original.subarray(1)]).toString("base64");
+  const excessive = Buffer.concat([Buffer.from([20]), original.subarray(1)]).toString("base64");
+  for (const transaction of [nonCanonical, excessive]) {
+    await assert.rejects(simulateUnsignedSolanaTransaction({
+      transactionBase64: transaction, rpcUrl,
+      fetchImpl: async () => response(successBody())
+    }), /wire format is malformed/);
+  }
+});
+
 test("rejects transaction payloads with a non-zero signature slot", async () => {
   const signedTransaction = "AQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
   await assert.rejects(simulateUnsignedSolanaTransaction({
