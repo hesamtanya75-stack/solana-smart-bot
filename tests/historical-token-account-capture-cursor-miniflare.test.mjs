@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -92,7 +92,7 @@ function batchIdFor(events) {
   return createHash("sha256").update(canonicalJson(withoutCallerSequence), "utf8").digest("hex");
 }
 
-function createRuntime(persistPath, manifestSource) {
+function createRuntime(persistPath) {
   return new Miniflare(convertV4MiniflareOptions({
     modules: [
       { type: "ESModule", path: "tests/fixtures/historical-capture-cursor-runtime.mjs" },
@@ -101,15 +101,22 @@ function createRuntime(persistPath, manifestSource) {
       {
         type: "ESModule",
         path: "historical-token-account-capture-manifest.mjs",
-        contents: manifestSource.replace('from "@noble/curves/ed25519"', 'from "./node_modules/@noble/curves/esm/ed25519.js"')
+        // This test exercises Event Store persistence only. Manifest commits
+        // are deliberately outside its scope, so keep that route fail-closed.
+        contents: `export function authenticateHistoricalTokenAccountCaptureManifest() {
+          return {
+            manifestAuthenticated: false,
+            rootedSlotContinuityVerified: false,
+            verified: false,
+            reason: "runtime-persistence-test-only"
+          };
+        }`
       },
-      { type: "ESModule", path: "node_modules/@noble/curves/esm/ed25519.js" },
       { type: "ESModule", path: "historical-token-account-event-range.mjs" },
       { type: "ESModule", path: "historical-token-account-event-store.mjs" }
     ],
     modulesRoot: process.cwd(),
     compatibilityDate: "2026-11-06",
-    compatibilityFlags: ["nodejs_compat"],
     durableObjects: {
       HISTORICAL_CAPTURE_CURSOR: "HistoricalCaptureManifestCursor"
     },
@@ -120,8 +127,6 @@ function createRuntime(persistPath, manifestSource) {
 
 test("HistoricalCaptureManifestCursor recovers Event Store and cursor state after a Miniflare runtime restart", async () => {
   const persistPath = await mkdtemp(join(tmpdir(), "historical-capture-do-"));
-  const manifestSource = await readFile("historical-token-account-capture-manifest.mjs", "utf8");
-  assert.equal(manifestSource.includes('from "@noble/curves/ed25519"'), true);
   const events = makeEvents();
   const batchId = batchIdFor(events);
   const objectName = "historical-capture-restart-runtime";
