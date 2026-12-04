@@ -250,15 +250,32 @@ test("confirmed reconciliation refuses missing, altered, or mismatched settlemen
   }
 });
 
-test("pending reconciliation leaves uncertain order untouched", async () => {
+test("pending reconciliation is throttled per order until the cooldown expires", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
   const ledger = new LiveOrderLedger(fakeStorage(), {
-    reconcileSignature: async signature => ({ signature, outcome: "pending", observedAt: 1_800_000_000_100 })
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
   });
   await makeUncertain(ledger);
-  const pending = await ledger.reconcile(order.orderId, 4);
-  assert.equal(pending.ok, true);
-  assert.equal(pending.pending, true);
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  assert.equal(first.pending, true);
+  const throttled = await ledger.reconcile(order.orderId, 4);
+  assert.equal(throttled.ok, false);
+  assert.equal(throttled.rateLimited, true);
+  assert.ok(throttled.retryAfterMs > 0);
+  assert.equal(rpcCalls, 1);
   assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
+
+  now += 10_001;
+  const retried = await ledger.reconcile(order.orderId, 4);
+  assert.equal(retried.ok, true);
+  assert.equal(retried.pending, true);
+  assert.equal(rpcCalls, 2);
 });
 
 test("mismatched or malformed server evidence cannot finalize an order", async () => {
@@ -339,9 +356,12 @@ test("reconciliation recovers after a transaction abort without losing the uncer
     })
   };
   let rpcCalls = 0;
+  let now = 1_800_000_000_000;
   const ledger = new LiveOrderLedger(storage, {
+    now: () => now,
     reconcileSignature: async signature => {
       rpcCalls += 1;
+      failNextCommit = true;
       return {
         signature,
         outcome: "confirmed",
@@ -352,7 +372,6 @@ test("reconciliation recovers after a transaction abort without losing the uncer
     }
   });
   await makeUncertain(ledger);
-  failNextCommit = true;
 
   await assert.rejects(
     ledger.reconcile(order.orderId, 4),
@@ -362,6 +381,7 @@ test("reconciliation recovers after a transaction abort without losing the uncer
   assert.equal(afterAbort.record.status, "reconciliation_required");
   assert.equal(afterAbort.version, 4);
 
+  now += 10_001;
   const recovered = await ledger.reconcile(order.orderId, 4);
   assert.equal(recovered.ok, true);
   assert.equal(recovered.record.status, "confirmed");
@@ -369,15 +389,12 @@ test("reconciliation recovers after a transaction abort without losing the uncer
   assert.equal(rpcCalls, 2);
 });
 
-test("concurrent finalized reconciliations commit at most once for one expected version", async () => {
+test("concurrent reconciliation requests share one per-order RPC cooldown", async () => {
   let arrivals = 0;
-  let releaseBoth;
-  const bothArrived = new Promise(resolve => { releaseBoth = resolve; });
   const ledger = new LiveOrderLedger(fakeStorage(), {
+    now: () => 1_800_000_000_300,
     reconcileSignature: async signature => {
       arrivals += 1;
-      if (arrivals === 2) releaseBoth();
-      await bothArrived;
       return {
         signature,
         outcome: "confirmed",
@@ -394,9 +411,8 @@ test("concurrent finalized reconciliations commit at most once for one expected 
     ledger.reconcile(order.orderId, 4)
   ]);
 
-  assert.equal(arrivals, 2);
+  assert.equal(arrivals, 1);
   assert.equal(results.filter(result => result.ok).length, 1);
-  assert.equal(results.filter(result => result.conflict).length, 1);
   const stored = await ledger.get(order.orderId);
   assert.equal(stored.record.status, "confirmed");
   assert.equal(stored.version, 5);
