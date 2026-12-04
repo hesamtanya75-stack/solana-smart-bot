@@ -138,7 +138,7 @@ test("caps log count and line length in the returned result", async () => {
   const result = await simulateUnsignedSolanaTransaction({
     transactionBase64, rpcUrl,
     fetchImpl: async () => response(successBody({
-      err: null, logs: Array.from({ length: 100 }, () => "x".repeat(3000))
+      err: null, logs: Array.from({ length: 100 }, () => "x".repeat(2400))
     }))
   });
   assert.equal(result.logs.length, 100);
