@@ -83,6 +83,16 @@ test("fails closed on invalid signature, RPC errors, malformed data and HTTP fai
     signature, rpcUrl, fetchImpl: async () => ok({ error: { message: "private endpoint detail" } })
   }), /response shape/);
   await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => ok({
+      jsonrpc: "2.0", id: "wrong-request", result: { value: [null] }
+    })
+  }), /response shape/);
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => ok({
+      jsonrpc: "1.0", id: "signature-reconcile", result: { value: [null] }
+    })
+  }), /response shape/);
+  await assert.rejects(reconcileFinalizedSignature({
     signature, rpcUrl, fetchImpl: async () => ({ ok: false, status: 503 })
   }), /HTTP 503/);
   await assert.rejects(reconcileFinalizedSignature({
