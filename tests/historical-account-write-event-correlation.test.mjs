@@ -158,3 +158,18 @@ test("rejects negative transaction slots and indexes at the helper boundary", ()
     assert.equal(result.verified, false);
   }
 });
+
+
+test("rejects unsupported event and evidence schemas", () => {
+  const evidence = makeEvidence();
+  evidence.schema = "solana-historical-token-account-state-evidence/v999";
+  const badEvidence = correlateHistoricalAccountWriteEvents(makeEvents(), evidence);
+  assert.equal(badEvidence.status, "rejected");
+  assert.equal(badEvidence.reason, "invalid-event-or-account-evidence-envelope");
+
+  const events = makeEvents();
+  events[0].schema = "solana-historical-capture-event/v999";
+  const badEvent = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(badEvent.status, "rejected");
+  assert.equal(badEvent.reason, "unsupported-event-schema");
+});
