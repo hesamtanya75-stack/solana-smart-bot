@@ -18,6 +18,7 @@ function makeEvidence() {
     sha256: createHash("sha256").update(data).digest("hex")
   };
   return {
+    schema: "solana-historical-token-account-state-evidence/v1",
     transaction: { signature, slot: 101, transactionIndex: 4, blockhash: "2".repeat(32) },
     accounts: [{
       pubkey,
