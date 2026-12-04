@@ -321,6 +321,65 @@ test("health and version routes use a safe local fallback without version metada
 });
 
 
+test("authenticated API JSON bodies are bounded before profile, paper-state, or Durable Object writes", async () => {
+  const { env, touchedKvKeys } = environment();
+  let coordinatorCalls = 0;
+  env.PAPER_STATE_COORDINATOR.get = () => {
+    coordinatorCalls += 1;
+    throw new Error("coordinator must not be reached for oversized requests");
+  };
+  const cases = [
+    ["/api/profile", "PUT", "1025"],
+    ["/api/state/import", "POST", String(1024 * 1024 + 1)],
+    ["/api/state", "PUT", String(1024 * 1024 + 1)],
+    ["/api/automation", "POST", "1025"]
+  ];
+  for (const [path, method, contentLength] of cases) {
+    const response = await worker.fetch(new Request("https://worker.test" + path, {
+      method,
+      headers: {
+        Authorization: "Bearer test-session",
+        "Content-Type": "application/json",
+        "Content-Length": contentLength
+      },
+      body: "{}"
+    }), env);
+    assert.equal(response.status, 413, path + " must reject oversized declared bodies");
+  }
+  assert.equal(coordinatorCalls, 0, "oversized requests must not reach paper-state coordination");
+  assert.ok(!touchedKvKeys.some(([operation]) => operation === "put"),
+    "oversized requests must not write profile or session state");
+});
+
+
+test("profile and automation endpoints reject unexpected JSON fields", async () => {
+  const { env } = environment();
+  let profileWrites = 0;
+  let coordinatorCalls = 0;
+  env.BOT_STATE.put = async () => { profileWrites += 1; };
+  env.PAPER_STATE_COORDINATOR.get = () => {
+    coordinatorCalls += 1;
+    throw new Error("unexpected coordinator access");
+  };
+
+  const profile = await worker.fetch(new Request("https://worker.test/api/profile", {
+    method: "PUT",
+    headers: { Authorization: "Bearer test-session", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "admin@example.com", totpEnabled: false })
+  }), env);
+  const automation = await worker.fetch(new Request("https://worker.test/api/automation", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-session", "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: true, authVersion: 0 })
+  }), env);
+
+  assert.equal(profile.status, 400);
+  assert.equal(automation.status, 400);
+  assert.equal(profileWrites, 0);
+  assert.equal(coordinatorCalls, 0);
+});
+
+
 test("unauthenticated automation and profile API requests are rejected before state access", async () => {
   const { env, coordinator, touchedKvKeys } = environment();
   env.BOT_STATE.get = async key => {
