@@ -302,6 +302,12 @@ test("Miniflare SQLite Durable Object restores confirmed settlement proof after 
     }
   };
   let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
   try {
     first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
     const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
@@ -318,11 +324,7 @@ test("Miniflare SQLite Durable Object restores confirmed settlement proof after 
     await first.dispose();
     first = undefined;
 
-    const restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
-    t.after(async () => {
-      await restarted.dispose();
-      fs.rmSync(persistencePath, { recursive: true, force: true });
-    });
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
     const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
     const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("persistent-settlement-order"));
     const afterRestart = await restoredStub.fetch(
@@ -336,8 +338,10 @@ test("Miniflare SQLite Durable Object restores confirmed settlement proof after 
     assert.equal(restored.record.settlementProof.outputCreditAtomic, "2500");
     assert.equal(restored.version, 5);
   } finally {
-    if (first) await first.dispose();
-    if (!t.after) fs.rmSync(persistencePath, { recursive: true, force: true });
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
   }
 });
 
