@@ -73,7 +73,8 @@ function reject(reason) {
 
 /**
  * Joins caller-supplied Yellowstone V3 account observations to transaction
- * notifications by exact signature and slot. The transaction notification
+ * notifications by exact signature and slot, using an explicit bank identity
+ * to distinguish fork observations when supplied. The transaction notification
  * is the sole source of transactionIndex. This is a local correlation check,
  * not a provider ingestion, completeness, or historical-ledger verifier.
  */
@@ -182,7 +183,7 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
     return Object.freeze({
       schema: "solana-geyser-v3-exact-signature-correlation/v1",
       status: "correlated-v3-source-observations-not-authenticated",
-      correlationMode: "exact-signature-and-slot",
+      correlationMode: "exact-signature-slot-with-explicit-bank-fork-disambiguation",
       correlated: true,
       accountUpdateCount: accounts.length,
       transactionNotificationCount: transactions.length,
