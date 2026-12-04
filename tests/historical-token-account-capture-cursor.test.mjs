@@ -1129,6 +1129,52 @@ test("concurrent exact event ingestions are idempotent and advance the store onc
   assert.equal(meta.revision, 1);
 });
 
+test("concurrent distinct event batches receive disjoint contiguous sequence ranges", async () => {
+  const { object, storage } = setup();
+  const firstEvents = makeEvents(makeManifest().payload);
+  const secondEvents = structuredClone(firstEvents);
+  secondEvents[1].payload.dataBase64 = "////";
+  secondEvents[2].payload.dataBase64 = "AAECAw==";
+  const firstBatchId = eventBatchId(firstEvents);
+  const secondBatchId = eventBatchId(secondEvents);
+  assert.notEqual(firstBatchId, secondBatchId);
+
+  const responses = await Promise.all([
+    object.fetch(request("/ingest", {
+      method: "POST", token: eventIngestToken,
+      body: { events: firstEvents, batchId: firstBatchId }
+    })),
+    object.fetch(request("/ingest", {
+      method: "POST", token: eventIngestToken,
+      body: { events: secondEvents, batchId: secondBatchId }
+    }))
+  ]);
+  assert.ok(responses.every(response => response.status === 200));
+  const results = await Promise.all(responses.map(response => response.json()));
+  const ranges = results.map(result => [result.sequenceStart, result.sequenceEnd])
+    .sort((a, b) => a[0] - b[0]);
+  assert.deepEqual(ranges, [[40, 42], [43, 45]]);
+
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.nextSequence, 46);
+  assert.equal(meta.revision, 2);
+  for (let sequence = 40; sequence <= 45; sequence++) {
+    const key = "historical_capture_event_v1:" + String(sequence).padStart(16, "0");
+    const record = await storage.get(key);
+    assert.ok(record);
+    assert.equal(record.sequence, sequence);
+    assert.ok([firstBatchId, secondBatchId].includes(record.batchId));
+  }
+  const receipts = [
+    await storage.get("historical_capture_event_batch_v1:" + firstBatchId),
+    await storage.get("historical_capture_event_batch_v1:" + secondBatchId)
+  ];
+  assert.ok(receipts.every(Boolean));
+  assert.deepEqual(receipts.map(receipt => [receipt.sequenceStart, receipt.sequenceEnd])
+    .sort((a, b) => a[0] - b[0]), [[40, 42], [43, 45]]);
+});
+
+
 test("event store refuses reuse after provider or stream trust pins rotate", async () => {
   const { object, storage } = setup();
   const events = makeEvents(makeManifest().payload);
