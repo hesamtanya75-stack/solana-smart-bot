@@ -75,8 +75,15 @@ function reject(reason) {
 }
 
 function validU64(value) {
-  return typeof value === "string" && /^(?:0|[1-9][0-9]*)$/.test(value) &&
-    BigInt(value) <= MAX_U64;
+  return typeof value === "string" && value.length <= 20 &&
+    /^(?:0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= MAX_U64;
+}
+
+function validSignedU64Delta(value) {
+  if (typeof value !== "string" || value.length > 21 ||
+      !/^(?:0|-?[1-9][0-9]*)$/.test(value)) return false;
+  const amount = BigInt(value);
+  return amount >= -MAX_U64 && amount <= MAX_U64;
 }
 
 /**
@@ -119,8 +126,7 @@ export function buildWsolLifecycleObservation(input) {
       const row = value.nativeBalanceDeltas[i];
       if (!row || row.accountIndex !== i || row.pubkey !== keys[i] ||
           !validU64(row.preBalanceLamports) || !validU64(row.postBalanceLamports) ||
-          typeof row.deltaLamports !== "string" ||
-          !/^(?:0|-?[1-9][0-9]*)$/.test(row.deltaLamports) ||
+          !validSignedU64Delta(row.deltaLamports) ||
           BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports) !== BigInt(row.deltaLamports)) {
         return reject("native-balance-delta-inventory-not-exactly-bound-to-account-keys");
       }
