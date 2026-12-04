@@ -56,6 +56,7 @@ test("missing or malformed transaction error evidence is rejected, never classif
     { slot: 12, confirmationStatus: "finalized", err: undefined },
     { slot: 12, confirmationStatus: "finalized", err: true },
     { slot: 12, confirmationStatus: "finalized", err: [] },
+    { slot: 12, confirmationStatus: "finalized", err: {} },
     { slot: 12, confirmationStatus: "finalized", err: "" }
   ];
   for (const status of malformedStatuses) {
