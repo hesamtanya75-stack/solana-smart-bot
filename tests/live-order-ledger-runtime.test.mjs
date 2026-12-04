@@ -399,3 +399,110 @@ test("Miniflare SQLite Durable Object leaves uncertain orders unchanged on RPC t
   assert.equal(stored.record.status, "reconciliation_required");
   assert.equal(stored.version, 4);
 });
+
+
+test("Miniflare SQLite Durable Object fails closed on corrupted persisted ledger records", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-corrupted-storage", {
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const orderId = "miniflare-corrupted-storage-0001";
+  const stub = namespace.get(namespace.idFromName("corrupted-persisted-order"));
+  const corruptedEntry = {
+    requestHash: "c".repeat(64),
+    record: {
+      orderId,
+      status: "created",
+      createdAt: Date.now(),
+      untrustedNestedOverride: { status: "confirmed" }
+    },
+    version: 1
+  };
+  const seeded = await send(stub, "/__test/seed", { orderId, entry: corruptedEntry });
+  assert.equal(seeded.status, 200);
+
+  const response = await send(stub, "/reconcile", { orderId, expectedVersion: 1 });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /failed closed/i);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.deepEqual(stored, corruptedEntry);
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  assert.equal((await statsResponse.json()).reconciliationCalls, 0);
+});
+
+test("Miniflare SQLite Durable Object atomically recovers after a settlement transaction abort", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-atomic-recovery", {
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-fail-once"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const orderId = "miniflare-atomic-recovery-0001";
+  const signature = "S".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const stub = namespace.get(namespace.idFromName("atomic-recovery-order"));
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "d".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const payload = { orderId, expectedVersion: 4 };
+  const aborted = await send(stub, "/reconcile", payload);
+  assert.equal(aborted.status, 503);
+  assert.match((await aborted.json()).error, /failed closed/i);
+
+  const afterAbortResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const afterAbort = await afterAbortResponse.json();
+  assert.equal(afterAbort.record.status, "reconciliation_required");
+  assert.equal(afterAbort.record.reconciliationResult, undefined);
+  assert.equal(afterAbort.record.settlementProof, undefined);
+  assert.equal(afterAbort.version, 4);
+
+  const recovered = await send(stub, "/reconcile", payload);
+  assert.equal(recovered.status, 200);
+  const recoveredBody = await recovered.json();
+  assert.equal(recoveredBody.reconciliation.record.status, "failed");
+  assert.equal(recoveredBody.reconciliation.version, 5);
+
+  const finalResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const finalEntry = await finalResponse.json();
+  assert.equal(finalEntry.record.status, "failed");
+  assert.equal(finalEntry.record.reconciliationResult, "failed");
+  assert.equal(finalEntry.version, 5);
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  assert.equal((await statsResponse.json()).reconciliationCalls, 2);
+});
