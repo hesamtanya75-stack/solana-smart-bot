@@ -980,6 +980,71 @@ test("wallet reconciliation is protected by the existing authenticated session",
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
+test("wallet reconciliation rate limiting fails closed before any RPC request", async () => {
+  const { env, coordinator } = environment();
+  let limiterCalls = 0;
+  env.AUTH_RATE_LIMITER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (_url, init) => {
+        limiterCalls += 1;
+        assert.deepEqual(JSON.parse(init.body), {
+          ipHash: createHash("sha256").update("192.0.2.44").digest("hex")
+        });
+        return new Response(JSON.stringify({ allowed: false }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+    })
+  };
+  const originalFetch = globalThis.fetch;
+  let rpcCalls = 0;
+  globalThis.fetch = async () => {
+    rpcCalls += 1;
+    throw new Error("RPC must not be reached after rate limiting");
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/api/wallet/reconcile", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-session",
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "192.0.2.44"
+      },
+      body: JSON.stringify({ owner: "11111111111111111111111111111111" })
+    }), env);
+    assert.equal(response.status, 429);
+    assert.equal(limiterCalls, 1);
+    assert.equal(rpcCalls, 0);
+    assert.equal((await coordinator.snapshot()).initialized, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("wallet reconciliation fails closed when its rate limiter is unavailable", async () => {
+  const { env, coordinator } = environment();
+  delete env.AUTH_RATE_LIMITER;
+  const originalFetch = globalThis.fetch;
+  let rpcCalls = 0;
+  globalThis.fetch = async () => { rpcCalls += 1; throw new Error("RPC must not be reached"); };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/api/wallet/reconcile", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-session",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ owner: "11111111111111111111111111111111" })
+    }), env);
+    assert.equal(response.status, 503);
+    assert.equal(rpcCalls, 0);
+    assert.equal((await coordinator.snapshot()).initialized, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("authenticated wallet reconciliation returns mocked finalized snapshot without paper mutation", async () => {
   const { env, coordinator } = environment();
   env.SOLANA_RPC_URL = "https://rpc.mock.example";
