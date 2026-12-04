@@ -318,3 +318,37 @@ test("failed signature evidence cannot be relabeled confirmed", async () => {
   assert.equal((await ledger.get(order.orderId)).record.status, "failed");
   assert.equal((await ledger.get(order.orderId)).record.settlementProof, undefined);
 });
+
+
+test("concurrent finalized reconciliations commit at most once for one expected version", async () => {
+  let arrivals = 0;
+  let releaseBoth;
+  const bothArrived = new Promise(resolve => { releaseBoth = resolve; });
+  const ledger = new LiveOrderLedger(fakeStorage(), {
+    reconcileSignature: async signature => {
+      arrivals += 1;
+      if (arrivals === 2) releaseBoth();
+      await bothArrived;
+      return {
+        signature,
+        outcome: "confirmed",
+        observedAt: 1_800_000_000_300,
+        slot: 99,
+        transaction: finalizedTransaction(signature)
+      };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const results = await Promise.all([
+    ledger.reconcile(order.orderId, 4),
+    ledger.reconcile(order.orderId, 4)
+  ]);
+
+  assert.equal(arrivals, 2);
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.equal(results.filter(result => result.conflict).length, 1);
+  const stored = await ledger.get(order.orderId);
+  assert.equal(stored.record.status, "confirmed");
+  assert.equal(stored.version, 5);
+});
