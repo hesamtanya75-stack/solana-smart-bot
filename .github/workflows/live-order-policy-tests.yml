@@ -60,6 +60,7 @@ on:
       - "tests/worker-state-routing.test.mjs"
       - "wrangler.jsonc"
       - "tests/live-order-ledger-object.test.mjs"
+      - "tests/live-order-ledger-runtime.test.mjs"
       - "worker.js"
       - "holder-concentration.js"
       - "holder-enumeration.js"
