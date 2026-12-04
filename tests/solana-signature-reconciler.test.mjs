@@ -50,6 +50,31 @@ test("finalized on-chain error is a failed outcome, not a transport error", asyn
   assert.deepEqual(out.chainError, { InstructionError: [0, "Custom"] });
 });
 
+test("missing or malformed transaction error evidence is rejected, never classified as failed", async () => {
+  const malformedStatuses = [
+    { slot: 12, confirmationStatus: "finalized" },
+    { slot: 12, confirmationStatus: "finalized", err: undefined },
+    { slot: 12, confirmationStatus: "finalized", err: true },
+    { slot: 12, confirmationStatus: "finalized", err: [] },
+    { slot: 12, confirmationStatus: "finalized", err: "" }
+  ];
+  for (const status of malformedStatuses) {
+    await assert.rejects(reconcileFinalizedSignature({
+      signature, rpcUrl, fetchImpl: async () => ok(result(status))
+    }), /status is malformed/);
+  }
+});
+
+test("finalized string transaction errors are reported as failed", async () => {
+  const out = await reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => ok(result({
+      slot: 13, confirmations: null, err: "AccountInUse", confirmationStatus: "finalized"
+    }))
+  });
+  assert.equal(out.outcome, "failed");
+  assert.equal(out.chainError, "AccountInUse");
+});
+
 test("fails closed on invalid signature, RPC errors, malformed data and HTTP failure", async () => {
   await assert.rejects(reconcileFinalizedSignature({
     signature: "bad", rpcUrl, fetchImpl: async () => ok(result(null))
