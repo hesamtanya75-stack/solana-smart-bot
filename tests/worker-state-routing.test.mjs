@@ -1506,3 +1506,22 @@ test("Worker keeps live-order sell, sign, execute, and submit routes unavailable
   assert.equal((await coordinator.snapshot()).initialized, false, "route probes must not mutate paper state");
   assert.deepEqual(touchedKvKeys, Array.from({ length: 4 }, () => [["get", "session:test-session"], ["get", "admin_profile"]]).flat(), "each authenticated route probe may read only the session and auth profile");
 });
+
+test("dashboard HTML responses include baseline browser security headers", async () => {
+  const env = {
+    ASSETS: {
+      fetch: async () => new Response("<!doctype html><html><body>dashboard</body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" }
+      })
+    },
+    BUILD_ID: "security-header-test"
+  };
+  const response = await worker.fetch(new Request("https://worker.test/"), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Security-Policy"), "base-uri 'self'; object-src 'none'; frame-ancestors 'none'");
+  assert.equal(response.headers.get("X-Frame-Options"), "DENY");
+  assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
+  assert.equal(response.headers.get("Permissions-Policy"), "camera=(), microphone=(), geolocation=()");
+});
