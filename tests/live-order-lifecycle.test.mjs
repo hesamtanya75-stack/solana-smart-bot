@@ -13,6 +13,7 @@ const settlementProof = signature => ({
   ok: true,
   mode: "finalized-swap-settlement-verification",
   evidenceClass: "provider-parsed-finalized-transaction-delta",
+  attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
   execution: "not-authorized",
   signature,
   owner: settlementBinding.owner,
