@@ -18,8 +18,16 @@ function canonicalPubkey(value) {
   return bytes.length === 32;
 }
 
-function exactIntegerString(value) {
-  return typeof value === "string" && /^(?:0|-?[1-9][0-9]*)$/.test(value);
+function validU64(value) {
+  return typeof value === "string" && value.length <= 20 &&
+    /^(?:0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= MAX_U64;
+}
+
+function validSignedU64Delta(value) {
+  if (typeof value !== "string" || value.length > 21 ||
+      !/^(?:0|-?[1-9][0-9]*)$/.test(value)) return false;
+  const amount = BigInt(value);
+  return amount >= -MAX_U64 && amount <= MAX_U64;
 }
 
 function snapshot(value, limits = { nodes: 0 }) {
@@ -103,11 +111,8 @@ export function buildRentLifecycleObservation(input) {
     for (let i = 0; i < value.nativeBalanceDeltas.length; i++) {
       const row = value.nativeBalanceDeltas[i];
       if (!row || row.accountIndex !== i || row.pubkey !== keys[i] ||
-          !exactIntegerString(row.preBalanceLamports) || BigInt(row.preBalanceLamports) < 0n ||
-          BigInt(row.preBalanceLamports) > MAX_U64 ||
-          !exactIntegerString(row.postBalanceLamports) || BigInt(row.postBalanceLamports) < 0n ||
-          BigInt(row.postBalanceLamports) > MAX_U64 ||
-          !exactIntegerString(row.deltaLamports) ||
+          !validU64(row.preBalanceLamports) || !validU64(row.postBalanceLamports) ||
+          !validSignedU64Delta(row.deltaLamports) ||
           BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports) !== BigInt(row.deltaLamports)) {
         return reject("native-balance-delta-inventory-not-exactly-bound-to-account-keys");
       }
@@ -123,7 +128,7 @@ export function buildRentLifecycleObservation(input) {
           row.outerInstructionIndex > 255 || row.instruction !== "CreateAccount" ||
           !canonicalPubkey(row.programId) || row.programId !== SYSTEM_PROGRAM ||
           !canonicalPubkey(row.payerPubkey) || !canonicalPubkey(row.newAccountPubkey) ||
-          !/^(?:0|[1-9][0-9]*)$/.test(row.lamports) || BigInt(row.lamports) > MAX_U64 ||
+          !validU64(row.lamports) ||
           (row.scope === "cpi" && (!Number.isSafeInteger(row.invocationIndex) ||
             row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId)))) {
         return reject("malformed-native-account-creation-observation");
