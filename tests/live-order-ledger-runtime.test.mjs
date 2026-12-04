@@ -1,11 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { transitionOrder } from "../live-order-lifecycle.js";
 import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
 
 const secret = "miniflare-runtime-test-secret-at-least-32-characters";
-const workerPath = new URL("./fixtures/live-order-ledger-runtime-worker.mjs", import.meta.url).pathname;
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(testDir, "..");
+const workerPath = path.join(testDir, "fixtures", "live-order-ledger-runtime-worker.mjs");
+const mainModule = path.relative(repoRoot, workerPath).split(path.sep).join("/");
 const binding = {
   idempotencyKey: "miniflare-runtime-reservation-0001",
   inputMint: "So11111111111111111111111111111111111111112",
@@ -13,23 +19,56 @@ const binding = {
   amountAtomic: "10000000"
 };
 
-function createRuntime(name, bindings = {}, outboundService) {
-  const worker = {
-    config: { name },
-    scriptPath: workerPath,
-    modules: true,
-    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
-    compatibilityDate: "2026-08-06",
-    durableObjects: {
-      LIVE_ORDER_LEDGER: {
-        className: "TestableLiveOrderLedgerObject",
-        useSQLite: true
-      }
+function collectRuntimeModules(directory = repoRoot, modules = {}) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if ([".git", ".wrangler", "node_modules", ".github"].includes(entry.name)) continue;
+      collectRuntimeModules(path.join(directory, entry.name), modules);
+      continue;
+    }
+    if (!entry.isFile() || !/\\.(?:js|mjs)$/.test(entry.name)) continue;
+    const absolutePath = path.join(directory, entry.name);
+    const moduleName = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
+    modules[moduleName] = {
+      type: "ESModule",
+      contents: fs.readFileSync(absolutePath, "utf8")
+    };
+  }
+  return modules;
+}
+
+function createRuntime(name, vars = {}, outboundService) {
+  const config = {
+    name,
+    main: mainModule,
+    compatibility_date: "2026-08-06",
+    manifest: {
+      mainModule,
+      modulesRoot: repoRoot,
+      modules: collectRuntimeModules()
     },
-    bindings,
-    ...(outboundService ? { outboundService } : {})
+    vars,
+    durable_objects: {
+      bindings: [{
+        name: "LIVE_ORDER_LEDGER",
+        class_name: "TestableLiveOrderLedgerObject"
+      }]
+    },
+    migrations: [{
+      tag: "runtime-test-v1",
+      new_sqlite_classes: ["TestableLiveOrderLedgerObject"]
+    }]
   };
-  // Miniflare defaults to ephemeral resource storage and clears it on dispose.
+  const worker = { config };
+  if (outboundService) {
+    worker.dev = {
+      outboundService: {
+        type: "fetcher",
+        handler: outboundService
+      }
+    };
+  }
+  // No resourcePersistencePath: Miniflare uses isolated ephemeral local state.
   return new Miniflare({ workers: [worker] });
 }
 
