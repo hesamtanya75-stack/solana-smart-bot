@@ -153,7 +153,7 @@ export function decodeRaydiumCpmmSwapBaseInputInstruction(input) {
     // The two token-program roles legitimately alias when both pool mints use
     // the classic SPL Token program (or another shared token interface).
     if (previous !== undefined && !(previous === 8 && index === 9)) {
-      throw new Error("Raydium swap account roles contain an unsupported alias");
+      throw new Error("Raydium swap account roles must not alias except shared token-program roles");
     }
     if (previous === undefined) firstIndexByKey.set(accounts[index], index);
   }
