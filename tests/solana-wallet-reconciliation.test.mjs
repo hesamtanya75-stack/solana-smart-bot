@@ -103,7 +103,7 @@ test("fails closed without leaking provider errors when any wallet RPC call reje
       }
     });
     assert.equal(result.ok, false);
-    assert.match(result.reason, /RPC request failed/);
+    assert.match(result.reason, /RPC reconciliation unavailable/);
     assert.doesNotMatch(result.reason, /private .*provider endpoint/);
     assert.equal(Object.hasOwn(result, "positions"), false);
   }
