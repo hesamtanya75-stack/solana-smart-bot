@@ -508,6 +508,7 @@ export class HistoricalCaptureManifestCursor {
         }, 422);
       }
 
+      let committedAsDuplicate = false;
       const nextRecord = await this.ctx.storage.transaction(async txn => {
         const current = await txn.get("historical_capture_manifest_cursor_v1");
         if (!validCursorRecord(current, anchors)) return null;
@@ -515,6 +516,7 @@ export class HistoricalCaptureManifestCursor {
         // authenticating, acknowledge it idempotently inside the same lock.
         if (authentication.sequenceEnd + 1 === current.nextSequence &&
             authentication.manifestSha256 === current.previousManifestSha256) {
+          committedAsDuplicate = true;
           return current;
         }
         if (current.revision >= Number.MAX_SAFE_INTEGER - 1 ||
@@ -556,6 +558,8 @@ export class HistoricalCaptureManifestCursor {
             rootedSlotContinuityVerified: true,
             verified: false,
             manifestSha256: authentication.manifestSha256,
+            eventRangeDigestRecomputed: true,
+            eventCount: eventRange.eventCount,
             cursor: cursorView(duplicateRecord)
           });
         }
@@ -567,6 +571,7 @@ export class HistoricalCaptureManifestCursor {
         manifestAuthenticated: true,
         rootedSlotContinuityVerified: true,
         verified: false,
+        ...(committedAsDuplicate ? { duplicate: true } : {}),
         manifestSha256: authentication.manifestSha256,
         eventRangeDigestRecomputed: true,
         eventCount: eventRange.eventCount,
