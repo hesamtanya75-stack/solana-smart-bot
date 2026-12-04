@@ -31,7 +31,7 @@ test("joins V3 account notifications by exact signature and slot", () => {
     [transactionUpdate()]
   );
   assert.equal(result.correlated, true);
-  assert.equal(result.correlationMode, "exact-signature-and-slot");
+  assert.equal(result.correlationMode, "exact-signature-slot-with-explicit-bank-fork-disambiguation");
   assert.equal(result.accountUpdates[0].transactionIndex, 4);
   assert.equal(result.transactionIndexSource, "matching-transaction-notification");
   assert.equal(result.providerEventCompletenessVerified, false);
