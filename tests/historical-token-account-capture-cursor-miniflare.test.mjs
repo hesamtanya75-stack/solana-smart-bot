@@ -121,7 +121,7 @@ function createRuntime(persistPath, manifestSource) {
 test("HistoricalCaptureManifestCursor recovers Event Store and cursor state after a Miniflare runtime restart", async () => {
   const persistPath = await mkdtemp(join(tmpdir(), "historical-capture-do-"));
   const manifestSource = await readFile("historical-token-account-capture-manifest.mjs", "utf8");
-  assert.match(manifestSource, /from "@noble\\/curves\\/ed25519"/);
+  assert.equal(manifestSource.includes('from "@noble/curves/ed25519"'), true);
   const events = makeEvents();
   const batchId = batchIdFor(events);
   const objectName = "historical-capture-restart-runtime";
