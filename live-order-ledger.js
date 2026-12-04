@@ -10,6 +10,14 @@ const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const copyEntry = entry => entry === undefined ? undefined : {
+function validStoredEntry(entry) {
+  return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
+    typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
+    Number.isSafeInteger(entry.version) && entry.version >= 1 &&
+    validateOrderRecord(entry.record).ok;
+}
+
+
   ...entry,
   record: entry.record ? {
     ...entry.record,
@@ -42,6 +50,9 @@ export class LiveOrderLedger {
       const key = PREFIX + record.orderId;
       const existing = await txn.get(key);
       if (existing !== undefined) {
+        if (!validStoredEntry(existing)) {
+          return { ok: false, reason: "Stored ledger record is invalid" };
+        }
         if (existing.requestHash !== normalizedHash) {
           return { ok: false, conflict: true, reason: "Idempotency key reused with different request" };
         }
@@ -77,6 +88,10 @@ export class LiveOrderLedger {
   async get(orderId) {
     if (typeof orderId !== "string" || !KEY_PATTERN.test(orderId)) return null;
     const entry = await this.storage.get(PREFIX + orderId);
+    if (entry === undefined) return null;
+    if (!validStoredEntry(entry)) {
+      throw new Error("Stored ledger record failed integrity validation");
+    }
     return copyEntry(entry);
   }
 
@@ -93,6 +108,9 @@ export class LiveOrderLedger {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
       if (entry === undefined) return { ok: false, reason: "Order not found" };
+      if (!validStoredEntry(entry)) {
+        return { ok: false, reason: "Stored ledger record is invalid" };
+      }
       if (entry.version !== expectedVersion) {
         return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
       }
@@ -173,6 +191,9 @@ export class LiveOrderLedger {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
       if (entry === undefined) return { ok: false, reason: "Order not found" };
+      if (!validStoredEntry(entry)) {
+        return { ok: false, reason: "Stored ledger record is invalid" };
+      }
       if (entry.version !== expectedVersion) {
         return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
       }
