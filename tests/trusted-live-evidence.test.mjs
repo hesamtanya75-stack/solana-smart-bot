@@ -168,6 +168,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   let supplyAmount = "1001";
   let tokenPriceUsd = "1";
   let includeTransaction = false;
+  let omitTransaction = false;
   let secondPageRows = [{ address: testPublicKey(101), mint, owner: testPublicKey(201), amount: "1" }];
   const mockFetch = async (url, options = {}) => {
     const value = String(url);
@@ -186,9 +187,11 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
         outputMint: "So11111111111111111111111111111111111111112",
         inAmount: amount,
         outAmount: "1000000",
-        router: "test-router"
+        router: "test-router",
+        transaction: null
       };
       if (includeTransaction) quote.transaction = "must-not-be-returned";
+      if (omitTransaction) delete quote.transaction;
       return Response.json(quote);
     }
     const request = JSON.parse(options.body);
@@ -254,6 +257,13 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
     /quote-only pre-buy exit route/
   );
   includeTransaction = false;
+
+  omitTransaction = true;
+  await assert.rejects(
+    fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+    /quote-only pre-buy exit route/
+  );
+  omitTransaction = false;
 
   holderPages = 0;
   firstPage[0].owner = "not-a-canonical-public-key";
