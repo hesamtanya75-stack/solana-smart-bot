@@ -33,7 +33,7 @@ function validSettlementBinding(binding) {
 
 function validSettlementProof(proof, record) {
   const proofFields = [
-    "evidenceClass", "execution", "feeLamports", "inputDebitAtomic", "inputMint",
+    "attribution", "evidenceClass", "execution", "feeLamports", "inputDebitAtomic", "inputMint",
     "mode", "ok", "outputCreditAtomic", "outputMint", "owner", "signature", "slot"
   ];
   return validSettlementBinding(record.settlementBinding) && !!proof && typeof proof === "object" && !Array.isArray(proof) &&
@@ -41,6 +41,7 @@ function validSettlementProof(proof, record) {
     proof.ok === true &&
     proof.mode === "finalized-swap-settlement-verification" &&
     proof.evidenceClass === "provider-parsed-finalized-transaction-delta" &&
+    proof.attribution === "transaction metadata balance deltas; provider completeness is not cryptographically proven" &&
     proof.execution === "not-authorized" &&
     proof.signature === record.signature &&
     proof.owner === record.settlementBinding?.owner &&
