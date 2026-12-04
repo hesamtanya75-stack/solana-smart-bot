@@ -3,7 +3,6 @@ const EVENT_SCHEMA = "solana-historical-capture-event/v1";
 const META_KEY = "historical_capture_event_store_meta_v1";
 const EVENT_KEY_PREFIX = "historical_capture_event_v1:";
 const MAX_EVENTS = 4096;
-const MAX_STORED_EVENTS = 100000;
 const MAX_RETAINED_EVENTS = 1000000;
 const MAX_NODES = 100000;
 const MAX_STRING_BYTES = 4 * 1024 * 1024;
@@ -174,29 +173,6 @@ function validBatchReceipt(receipt, batchId, eventCount) {
     receipt.sequenceEnd - receipt.sequenceStart + 1 === eventCount;
 }
 
-function validateArguments(events, pins, initialSequence) {
-  const safeEvents = snapshotJson(events);
-  if (!Array.isArray(safeEvents) || safeEvents.length < 1 || safeEvents.length > MAX_EVENTS ||
-      !pins || pins.eventSchema !== EVENT_SCHEMA ||
-      typeof pins.clusterGenesisHash !== "string" ||
-      typeof pins.providerId !== "string" ||
-      typeof pins.streamId !== "string" ||
-      typeof pins.streamEpoch !== "string" ||
-      !Array.isArray(pins.allowedEventKinds) ||
-      !Number.isSafeInteger(initialSequence) || initialSequence < 0) {
-    throw new Error("invalid-event-store-input");
-  }
-  const first = safeEvents[0]?.sequence;
-  if (!Number.isSafeInteger(first) || first < 0) throw new Error("invalid-event-store-sequence");
-  const end = first + safeEvents.length - 1;
-  if (!Number.isSafeInteger(end) || end - initialSequence + 1 > MAX_STORED_EVENTS) {
-    throw new Error("event-store-retention-capacity-exceeded");
-  }
-  for (let i = 0; i < safeEvents.length; i++) {
-    if (!exactEvent(safeEvents[i], pins, first + i)) throw new Error("event-store-envelope-or-sequence-invalid");
-  }
-  return { safeEvents, first, end };
-}
 
 /**
  * Append-only, server-owned Durable Object event storage.
@@ -248,7 +224,8 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
   try {
     const result = await storage.transaction(async txn => {
       let meta = await txn.get(META_KEY);
-      if (meta === undefined) {
+      const metadataWasMissing = meta === undefined;
+      if (metadataWasMissing) {
         meta = {
           schema: STORE_SCHEMA,
           clusterGenesisHash: pins.clusterGenesisHash,
@@ -265,6 +242,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       const receiptKey = BATCH_RECEIPT_PREFIX + batchId;
       const priorReceipt = await txn.get(receiptKey);
       if (priorReceipt !== undefined) {
+        if (metadataWasMissing) return { ok: false, reason: "event-store-metadata-missing" };
         if (!validBatchReceipt(priorReceipt, batchId, safeInput.length) ||
             priorReceipt.canonicalInput !== canonicalInput) {
           return { ok: false, reason: "event-store-batch-id-conflict" };
