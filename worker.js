@@ -1237,14 +1237,23 @@ export default {
     const assetResponse = await env.ASSETS.fetch(assetRequest);
     if (isDashboardHtml && assetResponse.ok) {
       const html = await assetResponse.text();
-      return new Response(html, {
+      // Give every inline script a fresh per-response nonce. The dashboard's
+      // inline event-handler attributes are removed in the asset so script-src
+      // can stay strict without unsafe-inline or unsafe-eval.
+      const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const securedHtml = html.replace(
+        /<script\\b(?![^>]*\\bsrc\\s*=)([^>]*)>/gi,
+        (_match, attributes) => '<script' + attributes + ' nonce="' + nonce + '">'
+      );
+      return new Response(securedHtml, {
         status: assetResponse.status,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           "Pragma": "no-cache",
           "X-Solana-Smart-Bot-Build": buildId,
-          "Content-Security-Policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+          "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' data:; form-action 'self'; upgrade-insecure-requests",
           "X-Frame-Options": "DENY",
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "strict-origin-when-cross-origin",
