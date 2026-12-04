@@ -459,6 +459,52 @@ test("concurrent identical commits can advance the cursor only once", async () =
   assert.equal(cursor.cursor.revision, 1);
 });
 
+test("simultaneous identical commits from the same cursor snapshot advance exactly once", async () => {
+  const { object, storage } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const cursorKey = "historical_capture_manifest_cursor_v1";
+  const originalGet = storage.get.bind(storage);
+  let snapshotReads = 0;
+  let releaseSnapshots;
+  let markBothSnapshots;
+  const snapshotsReady = new Promise(resolve => { markBothSnapshots = resolve; });
+  const snapshotGate = new Promise(resolve => { releaseSnapshots = resolve; });
+  storage.get = async key => {
+    const value = await originalGet(key);
+    if (key === cursorKey && snapshotReads < 2) {
+      snapshotReads++;
+      if (snapshotReads === 2) markBothSnapshots();
+      await snapshotGate;
+    }
+    return value;
+  };
+
+  const firstPromise = object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  const secondPromise = object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  await snapshotsReady;
+  releaseSnapshots();
+
+  const responses = await Promise.all([firstPromise, secondPromise]);
+  const results = await Promise.all(responses.map(async response => ({
+    status: response.status,
+    body: await response.json()
+  })));
+  assert.ok(results.every(result => result.status === 200));
+  assert.equal(results.filter(result => result.body.duplicate === true).length, 1);
+  assert.equal(results.filter(result => result.body.duplicate !== true).length, 1);
+
+  const persisted = await originalGet(cursorKey);
+  assert.equal(persisted.nextSequence, 43);
+  assert.equal(persisted.revision, 1);
+  assert.equal(persisted.previousManifestSha256, results[0].body.manifestSha256);
+});
+
+
 test("fails closed when the atomic cursor write throws before commit", async () => {
   const { object, storage } = setup();
   await initializeCursor(object);
