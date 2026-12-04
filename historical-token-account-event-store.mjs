@@ -3,6 +3,7 @@ const EVENT_SCHEMA = "solana-historical-capture-event/v1";
 const META_KEY = "historical_capture_event_store_meta_v1";
 const EVENT_KEY_PREFIX = "historical_capture_event_v1:";
 const MAX_EVENTS = 4096;
+const MAX_STORED_EVENTS = 100000;
 const MAX_RETAINED_EVENTS = 1000000;
 const MAX_NODES = 100000;
 const MAX_STRING_BYTES = 4 * 1024 * 1024;
@@ -145,10 +146,14 @@ function validateArguments(events, pins, initialSequence) {
   }
   const first = safeEvents[0]?.sequence;
   if (!Number.isSafeInteger(first) || first < 0) throw new Error("invalid-event-store-sequence");
+  const end = first + safeEvents.length - 1;
+  if (!Number.isSafeInteger(end) || end - initialSequence + 1 > MAX_STORED_EVENTS) {
+    throw new Error("event-store-retention-capacity-exceeded");
+  }
   for (let i = 0; i < safeEvents.length; i++) {
     if (!exactEvent(safeEvents[i], pins, first + i)) throw new Error("event-store-envelope-or-sequence-invalid");
   }
-  return { safeEvents, first, end: first + safeEvents.length - 1 };
+  return { safeEvents, first, end };
 }
 
 /**
