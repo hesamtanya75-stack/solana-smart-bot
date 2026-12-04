@@ -399,6 +399,8 @@ test("does not accept a stale duplicate snapshot after a later manifest commits"
   assert.equal(first.status, 200);
 
   const laterManifest = makeManifest();
+  laterManifest.payload.transaction.signature = encodeBase58(new Uint8Array(64).fill(46));
+  laterManifest.payload.transaction.transactionIndex = 3;
   laterManifest.payload.sequenceStart = 43;
   laterManifest.payload.sequenceEnd = 45;
   laterManifest.payload.previousManifestSha256 = firstResult.manifestSha256;
