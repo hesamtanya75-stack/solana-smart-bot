@@ -848,7 +848,10 @@ export default {
             getTokenAccountsByOwner: (owner, programId, config) =>
               rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env)
           });
-          if (!snapshot.ok) {\n            const status = snapshot.reason.includes("RPC reconciliation unavailable") ? 503 : 400;\n            return json({ error: snapshot.reason }, status);\n          }
+          if (!snapshot.ok) {
+            const status = snapshot.reason.includes("RPC reconciliation unavailable") ? 503 : 400;
+            return json({ error: snapshot.reason }, status);
+          }
           return json({ ok: true, wallet: snapshot });
         } catch {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
