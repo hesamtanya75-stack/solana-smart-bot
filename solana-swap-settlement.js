@@ -4,6 +4,7 @@
  * It does not sign, submit, or authorize a transaction.
  */
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import { reconcileFinalizedSignature } from "./solana-signature-reconciler.js";
 
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
 
@@ -174,4 +175,26 @@ export async function fetchFinalizedSwapTransaction({
     throw new Error("Finalized transaction RPC response envelope is invalid");
   }
   return payload.result;
+}
+
+
+/**
+ * Reconcile signature finality first, then fetch its finalized transaction.
+ * The ledger must still verify the returned transaction against its stored
+ * settlement binding before it can commit status=confirmed.
+ */
+export async function reconcileFinalizedSwapSettlement({
+  signature, rpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
+}) {
+  const status = await reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl, now, timeoutMs
+  });
+  if (status.outcome !== "confirmed") return status;
+  const transaction = await fetchFinalizedSwapTransaction({
+    signature, rpcUrl, fetchImpl, timeoutMs
+  });
+  if (transaction.slot !== status.slot) {
+    throw new Error("Finalized transaction slot does not match signature status");
+  }
+  return Object.freeze({ ...status, transaction });
 }
