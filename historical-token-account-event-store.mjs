@@ -131,7 +131,7 @@ function eventKey(sequence) {
   return EVENT_KEY_PREFIX + String(sequence).padStart(16, "0");
 }
 
-function validStoredRecord(record, sequence, expectedBatchId = null) {
+function validStoredRecord(record, sequence) {
   if (!record || typeof record !== "object" || Array.isArray(record) ||
       (Object.getPrototypeOf(record) !== Object.prototype &&
        Object.getPrototypeOf(record) !== null)) return false;
@@ -148,7 +148,6 @@ function validStoredRecord(record, sequence, expectedBatchId = null) {
       record.sequence === sequence &&
       typeof record.batchId === "string" &&
       /^[A-Za-z0-9_-]{16,128}$/.test(record.batchId) &&
-      (expectedBatchId === null || record.batchId === expectedBatchId) &&
       typeof record.canonicalEvent === "string" &&
       canonicalJson(snapshotJson(record.event)) === record.canonicalEvent;
   } catch {
