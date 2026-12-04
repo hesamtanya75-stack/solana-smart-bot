@@ -9,6 +9,8 @@ on:
       - "scripts/devnet-signed-lifecycle.mjs"
       - "package.json"
       - "package-lock.json"
+      - "bounded-request-body.js"
+      - "tests/bounded-request-body.test.mjs"
   workflow_dispatch:
     inputs:
       confirmation:
