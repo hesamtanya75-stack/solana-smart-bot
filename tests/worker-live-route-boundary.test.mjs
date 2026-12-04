@@ -183,3 +183,26 @@ test("project status describes the finalized holder census without stale slot cl
   assert.match(workerSource, /key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete"/);
   assert.match(workerSource, /key: "signingSubmission", label: "Signing \/ Submission \/ Mainnet", status: "disabled"/);
 });
+
+test("same-origin authenticated live POST remains unavailable and never accesses coordinator binding", async () => {
+  const { env, calls } = makeEnv({ authenticated: true });
+  const response = await worker.fetch(
+    new Request("https://bot.example/api/live/reserve", {
+      method: "POST",
+      headers: {
+        Origin: "https://bot.example",
+        "Sec-Fetch-Site": "same-origin",
+        Authorization: "Bearer 123e4567-e89b-42d3-a456-426614174000",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ amountLamports: 1 })
+    }),
+    env
+  );
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "Not found" });
+  assert.equal(calls.authGuardCalls, 1);
+  assert.equal(calls.coordinatorBindingReads, 0);
+  assert.equal(calls.kvWrites, 0);
+  assert.equal(calls.kvDeletes, 0);
+});
