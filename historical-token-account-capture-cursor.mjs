@@ -1,8 +1,9 @@
 import { loadHistoricalCaptureTrustAnchorsFromWorkerEnv } from "./historical-token-account-capture-trust.mjs";
 import { authenticateHistoricalTokenAccountCaptureManifest } from "./historical-token-account-capture-manifest.mjs";
+import { recomputeHistoricalCaptureEventRange } from "./historical-token-account-event-range.mjs";
 
 const CURSOR_SCHEMA = "solana-historical-capture-manifest-cursor/v1";
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -35,7 +36,7 @@ async function constantTimeTokenEqual(candidate, expected) {
 function rejectDuplicateJsonKeys(source) {
   let index = 0;
   let nodes = 0;
-  const maxNodes = 30000;
+  const maxNodes = 120000;
   const maxDepth = 64;
   const backslash = String.fromCharCode(92);
 
@@ -361,13 +362,31 @@ export class HistoricalCaptureManifestCursor {
     } catch (error) {
       return json({ error: error.status === 413 ? "Request body too large" : "Invalid JSON" }, error.status || 400);
     }
-    if (Object.keys(body).length !== 1 || !Object.prototype.hasOwnProperty.call(body, "manifest")) {
-      return json({ error: "Only a manifest field is accepted" }, 400);
+    if (Object.keys(body).length !== 2 ||
+        !Object.prototype.hasOwnProperty.call(body, "manifest") ||
+        !Object.prototype.hasOwnProperty.call(body, "events") ||
+        !Array.isArray(body.events)) {
+      return json({ error: "Exactly manifest and retained events are required" }, 400);
     }
 
     try {
       // Initialization is an explicit, separate operation; commits never create cursor state.
       const snapshot = await this.readCursor(anchors);
+
+      // Recompute the event digest on the server before either a normal commit
+      // or an idempotent replay can be acknowledged. The event batch is retained
+      // input supplied to this internal endpoint, not independent provider proof.
+      const eventRange = recomputeHistoricalCaptureEventRange(
+        body.events, body.manifest?.payload, anchors.eventTrust
+      );
+      if (eventRange.eventRangeDigestRecomputed !== true ||
+          eventRange.verified !== false ||
+          eventRange.eventRangeDigest !== body.manifest?.payload?.eventRangeDigest) {
+        return json({
+          error: "Historical event range rejected; cursor unchanged",
+          reason: eventRange.reason || "event-range-digest-not-recomputed"
+        }, 422);
+      }
 
       // Recover a lost successful response without advancing storage again.
       // Authenticate the signed manifest against its own predecessor digest,
@@ -408,6 +427,8 @@ export class HistoricalCaptureManifestCursor {
               rootedSlotContinuityVerified: true,
               verified: false,
               manifestSha256: replay.manifestSha256,
+              eventRangeDigestRecomputed: true,
+              eventCount: eventRange.eventCount,
               cursor: cursorView(duplicateRecord)
             });
           }
@@ -498,6 +519,8 @@ export class HistoricalCaptureManifestCursor {
         rootedSlotContinuityVerified: true,
         verified: false,
         manifestSha256: authentication.manifestSha256,
+        eventRangeDigestRecomputed: true,
+        eventCount: eventRange.eventCount,
         cursor: cursorView(nextRecord)
       });
     } catch {
