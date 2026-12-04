@@ -1078,6 +1078,36 @@ test("manifest cursor cannot advance when a batch receipt content is altered", a
 });
 
 
+test("cursor commit rejects an interior event-sequence gap and preserves cursor state", async () => {
+  const { object, cursor, storage } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const events = makeEvents(manifest.payload);
+  const batchId = eventBatchId(events);
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(ingested.status, 200);
+
+  const metaBefore = await storage.get("historical_capture_event_store_meta_v1");
+  const firstRecord = await storage.get("historical_capture_event_v1:0000000000000040");
+  const thirdRecord = await storage.get("historical_capture_event_v1:0000000000000042");
+  storage.values.delete("historical_capture_event_v1:0000000000000041");
+
+  const response = await cursor.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
+  assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), metaBefore);
+  assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000040"), firstRecord);
+  assert.equal(await storage.get("historical_capture_event_v1:0000000000000041"), undefined);
+  assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000042"), thirdRecord);
+
+  const cursorState = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursorState.cursor.nextSequence, 40);
+  assert.equal(cursorState.cursor.revision, 0);
+});
+
+
 test("event store rejects persisted metadata with unexpected fields", async () => {
   const { object, cursor, storage } = setup();
   const manifest = makeManifest();
