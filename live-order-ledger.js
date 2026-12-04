@@ -114,14 +114,28 @@ export class LiveOrderLedger {
     }
     if (!evidence || evidence.signature !== current.record.signature ||
         !["pending", "confirmed", "failed"].includes(evidence.outcome) ||
-        !Number.isSafeInteger(evidence.observedAt) || evidence.observedAt <= 0) {
+        !Number.isSafeInteger(evidence.observedAt) || evidence.observedAt <= 0 ||
+        !Number.isSafeInteger(evidence.contextSlot) || evidence.contextSlot < 0) {
       return { ok: false, reason: "Reconciliation evidence is invalid or mismatched" };
     }
     if (evidence.outcome === "pending") {
+      if (evidence.slot !== null &&
+          (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1 ||
+           evidence.slot > evidence.contextSlot)) {
+        return { ok: false, reason: "Pending reconciliation slot is invalid" };
+      }
       return { ok: true, pending: true, version: current.version };
     }
-    if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1) {
-      return { ok: false, reason: "Finalized reconciliation must include a valid slot" };
+    const hasChainError = Object.prototype.hasOwnProperty.call(evidence, "chainError");
+    const validChainError = evidence.chainError === null ||
+      (typeof evidence.chainError === "string" && evidence.chainError.length > 0) ||
+      (typeof evidence.chainError === "object" && evidence.chainError !== null &&
+       !Array.isArray(evidence.chainError));
+    if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1 ||
+        evidence.slot > evidence.contextSlot || !hasChainError || !validChainError ||
+        (evidence.outcome === "confirmed" && evidence.chainError !== null) ||
+        (evidence.outcome === "failed" && evidence.chainError === null)) {
+      return { ok: false, reason: "Finalized reconciliation proof is incomplete or inconsistent" };
     }
 
     return this.storage.transaction(async txn => {
