@@ -950,9 +950,7 @@ test("event store rejects persisted metadata with unexpected fields", async () =
   storage.values.set("historical_capture_event_store_meta_v1", meta);
 
   await initializeCursor(object);
-  const response = await cursor.fetch(request("/commit", {
-    method: "POST", body: { manifest }
-  }));
+  const response = await cursor.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
   assert.equal(response.status, 422);
   assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
   const cursor = await (await object.fetch(request("/cursor"))).json();
