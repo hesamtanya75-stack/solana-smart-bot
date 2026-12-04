@@ -132,7 +132,7 @@ export function decodeRaydiumCpmmSwapBaseInputInstruction(input) {
   const keys = Reflect.ownKeys(descriptors);
   if (length !== ACCOUNT_ROLES.length || keys.length !== length + 1 ||
       keys.some(key => typeof key !== "string" ||
-        (key !== "length" && !/^(0|[1-9]\\d*)$/.test(key)))) {
+        (key !== "length" && !/^(0|[1-9][0-9]*)$/.test(key)))) {
     throw new Error("Raydium swap_base_input requires exactly 13 dense account metas");
   }
   const accounts = [];
