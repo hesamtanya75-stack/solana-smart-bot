@@ -146,7 +146,7 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
   };
 
   try {
-    firstRuntime = createRuntime(persistPath, manifestSource);
+    firstRuntime = createRuntime(persistPath);
     const firstNamespace = await firstRuntime.getDurableObjectNamespace("HISTORICAL_CAPTURE_CURSOR");
     const firstStub = firstNamespace.get(firstNamespace.idFromName(objectName));
 
@@ -169,7 +169,7 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
     await firstRuntime.dispose();
     firstRuntime = undefined;
 
-    restartedRuntime = createRuntime(persistPath, manifestSource);
+    restartedRuntime = createRuntime(persistPath);
     const restartedNamespace = await restartedRuntime.getDurableObjectNamespace("HISTORICAL_CAPTURE_CURSOR");
     const restartedStub = restartedNamespace.get(restartedNamespace.idFromName(objectName));
 
