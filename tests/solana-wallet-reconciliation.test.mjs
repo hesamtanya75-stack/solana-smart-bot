@@ -87,6 +87,28 @@ test("rejects malformed and negative wallet context slots", async () => {
   }
 });
 
+test("fails closed without leaking provider errors when any wallet RPC call rejects", async () => {
+  for (const failing of ["native", "classic", "token2022"]) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => {
+        if (failing === "native") throw new Error("private native provider endpoint");
+        return { context: { slot: 10 }, value: 5 };
+      },
+      getTokenAccountsByOwner: async (_, program) => {
+        if (failing === (program === classicProgram ? "classic" : "token2022")) {
+          throw new Error("private token provider endpoint");
+        }
+        return { context: { slot: 10 }, value: [] };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /RPC reconciliation unavailable/);
+    assert.doesNotMatch(result.reason, /private .*provider endpoint/);
+    assert.equal(Object.hasOwn(result, "positions"), false);
+  }
+});
+
 test("fails closed on malformed token account and never returns partial snapshot", async () => {
   const result = await reconcileWalletReadOnly({
     owner,

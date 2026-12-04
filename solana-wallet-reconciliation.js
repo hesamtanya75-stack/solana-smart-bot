@@ -39,11 +39,19 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     return { ok: false, reason: "Read-only RPC functions are not configured" };
   }
 
-  const [native, classic, token2022] = await Promise.all([
-    getBalance(owner, { commitment: "finalized" }),
-    getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[0], { encoding: "jsonParsed", commitment: "finalized" }),
-    getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[1], { encoding: "jsonParsed", commitment: "finalized" })
-  ]);
+  let native;
+  let classic;
+  let token2022;
+  try {
+    [native, classic, token2022] = await Promise.all([
+      getBalance(owner, { commitment: "finalized" }),
+      getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[0], { encoding: "jsonParsed", commitment: "finalized" }),
+      getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[1], { encoding: "jsonParsed", commitment: "finalized" })
+    ]);
+  } catch {
+    // Do not leak provider internals or return a partial wallet view.
+    return { ok: false, reason: "Finalized wallet RPC reconciliation unavailable; no wallet snapshot returned" };
+  }
   if (!native || !Number.isSafeInteger(native.value) || native.value < 0) {
     return { ok: false, reason: "Finalized native balance response is invalid" };
   }
