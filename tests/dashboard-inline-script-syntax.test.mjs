@@ -9,6 +9,16 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     .map(match => match[1].trim())
     .filter(Boolean);
 
+  assert.match(
+    html,
+    /row\\("Token Program",safe\\(programOwner\\|\\|"داتا نییە"\\)\\)/,
+    "RPC-supplied token program identifiers must be HTML-escaped before innerHTML rendering"
+  );
+  assert.match(
+    html,
+    /foundExtensions\\.map\\(safe\\)\\.join/,
+    "RPC-supplied Token-2022 extension names must be HTML-escaped before innerHTML rendering"
+  );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(
     html,
