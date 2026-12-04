@@ -422,3 +422,65 @@ Reviewed the pure reconciler, production finalized-evidence provider, CPI regist
 - Exact-head GitHub Actions workflow-runs query currently returns zero runs. The only combined commit status is the separate Deno Deploy organization-billing failure; it is not a Node test, Worker build, or Devnet validation result. No runtime test pass is claimed for this head.
 - No new defect was established in the reviewed pure reconciler or CPI evidence-shape validators, so no speculative production integration was added.
 - Keep the production cost and semantic CPI gates closed. PR remains Open and Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare resource/secret/binding change, or live-state mutation.
+
+## Exact-head continuation audit — 2026-12-04 (PR #109 head `64bc1fa277e1a67c37539203570497465cc98f6a`)
+
+This checkpoint records a source-level review after the historical Geyser
+account-write correlation and strict schema-version pinning changes. It does
+not claim that GitHub Actions ran for this exact head; the exact-head PR
+workflow-runs query returned zero runs, and the combined commit status showed
+only the separate failed Deno Deploy billing context.
+
+### Historical state and Geyser boundary
+
+- The composite verifier recomputes the retained normalized event-range digest,
+authenticates the operator-signed manifest against verifier-supplied trust
+anchors, validates the transaction/account evidence binding, and invokes the
+one-to-one account-write/event correlator.
+- The correlator pins the historical account-evidence schema and normalized
+Geyser event schema, validates the target signature/slot/transaction index,
+and compares each tracked account write's write version, owner, lamports,
+executable flag, rent epoch, canonical base64 bytes, and SHA-256 digest.
+- The join is scoped to tracked token-account pubkeys. Unrelated account updates
+in the same target transaction are not treated as missing tracked-token writes;
+conflicting transaction tuples still reject.
+- These are local consistency and signed-operator-attestation checks only.
+They do not authenticate provider delivery, prove complete event capture,
+corroborate the canonical rooted ledger, or independently source the pre-state.
+The composite result therefore continues to report
+`providerEventCompletenessVerified: false`,
+`historicalAccountStateVerified: false`, and `verified: false`.
+- The evidence path remains an isolated verifier primitive; no production
+provider, durable event store, Worker route, settlement path, or trading gate
+consumes it as verified historical ownership evidence.
+
+### Native-cost and CPI disposition
+
+- `native-cost-reconciler.mjs` remains a pure reconciler with deterministic
+regression coverage. The production finalized-settlement provider still does
+not supply independently verified historical account ownership/authority,
+WSOL principal/funding, complete classified movements, or the full coverage
+attestation set. It must not synthesize those inputs from observed balance
+deltas or caller-supplied claims.
+- Consequently `nativeCostReconciliationComplete` and
+`allInCostsVerified` remain false in production settlement evidence.
+- The CPI registry remains empty. Program/ProgramData observations and deployed
+binary SHA-256 values are not independently reviewed release approvals;
+pool/vault ownership, effective privileges, complete route value-flow
+semantics, and version-specific CPI semantics remain unverified.
+- Consequently `cpiVerification` and `semanticInstructionVerification` remain
+false, `sellRouteAvailable` remains false, and coordinator reservations remain
+blocked.
+
+### Exact-head CI and safety
+
+- PR #109 head and branch ref were independently re-read and match the exact
+SHA recorded in this heading. PR state remains Open and Draft, unmerged.
+- No GitHub Actions workflow run was returned for this exact SHA. The separate
+Deno Deploy billing failure is not a Node test, Worker build, or Devnet
+read-only validation result. No test pass is claimed for this head.
+- The next validation claim must be based only on workflow runs/checks whose
+head SHA equals the then-current branch head.
+- No merge, production deployment, Mainnet trading/signing/submission,
+Cloudflare resource or secret mutation, binding change, or live-state mutation
+was performed or authorized.
