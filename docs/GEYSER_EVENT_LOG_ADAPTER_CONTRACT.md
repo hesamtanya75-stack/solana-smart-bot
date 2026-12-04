@@ -215,3 +215,8 @@ The composite evidence verifier invokes this primitive after event-range digest 
 ### Tracked-account scope refinement — 2026-12-04
 
 The isolated correlation helper scopes its one-to-one join to the token-account pubkeys explicitly present in the historical account evidence bundle. Other account-update events for the same target transaction are not incorrectly treated as missing token-account evidence; their transaction signature, slot, and index are still checked, and a conflicting tuple for the target signature rejects. Every tracked account write must still have exactly one matching source event and byte-identical retained state. This scope rule does not imply that the full transaction's account-update stream is complete.
+
+
+### Transaction identity validation at correlation boundary — 2026-12-04
+
+The exported account-write correlation helper now independently validates the target signature as a canonical 64-byte Base58 value, the transaction blockhash as a canonical 32-byte Base58 value, a positive safe-integer slot, and a non-negative safe-integer transaction index. This avoids relying solely on the composite caller to validate the transaction tuple. Regression cases reject malformed signatures/blockhashes and negative slot/index values. The helper remains consistency evidence only; it does not authenticate event provenance or completeness.
