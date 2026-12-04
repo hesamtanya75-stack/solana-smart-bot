@@ -3,6 +3,7 @@ const EVENT_SCHEMA = "solana-historical-capture-event/v1";
 const META_KEY = "historical_capture_event_store_meta_v1";
 const EVENT_KEY_PREFIX = "historical_capture_event_v1:";
 const MAX_EVENTS = 4096;
+const MAX_RETAINED_EVENTS = 1000000;
 const MAX_NODES = 100000;
 const MAX_STRING_BYTES = 4 * 1024 * 1024;
 const REQUIRED_KEYS = [
@@ -120,7 +121,9 @@ function metadataMatches(meta, pins) {
     meta.providerId === pins.providerId &&
     meta.streamId === pins.streamId &&
     meta.streamEpoch === pins.streamEpoch &&
-    Number.isSafeInteger(meta.nextSequence) && meta.nextSequence >= 0 &&
+    Number.isSafeInteger(meta.initialSequence) && meta.initialSequence >= 0 &&
+    Number.isSafeInteger(meta.nextSequence) && meta.nextSequence >= meta.initialSequence &&
+    meta.nextSequence - meta.initialSequence <= MAX_RETAINED_EVENTS &&
     Number.isSafeInteger(meta.revision) && meta.revision >= 0;
 }
 
@@ -182,6 +185,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           providerId: pins.providerId,
           streamId: pins.streamId,
           streamEpoch: pins.streamEpoch,
+          initialSequence,
           nextSequence: initialSequence,
           revision: 0
         };
@@ -199,6 +203,9 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
         return { ok: true, duplicate: true, acceptedCount: safeEvents.length, nextSequence: meta.nextSequence, revision: meta.revision };
       }
       if (first !== meta.nextSequence) return { ok: false, reason: "event-store-sequence-gap" };
+      if (meta.nextSequence - meta.initialSequence + safeEvents.length > MAX_RETAINED_EVENTS) {
+        return { ok: false, reason: "event-store-retention-cap-reached" };
+      }
       if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || end >= Number.MAX_SAFE_INTEGER - 1) {
         return { ok: false, reason: "event-store-counter-exhausted" };
       }
