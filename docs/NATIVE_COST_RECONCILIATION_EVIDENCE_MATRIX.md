@@ -608,3 +608,13 @@ This checkpoint records a read-only continuation audit of the native-cost reconc
 - Exact-head GitHub Actions runs: Node tests `47344453314`, Cloudflare Worker build `47344453775`, frontend validation `47344453294`, and Devnet signed lifecycle validation `47344453262` all concluded success for this SHA. The Node and read-only Devnet jobs each reported 778 tests, 778 passed, 0 failed. The funded Devnet lifecycle was skipped because explicit workflow_dispatch opt-in was not supplied; no funded lifecycle pass is claimed.
 - The separate `deploy/hesamtanya75-stack/solana-smart-bot-17` Deno Deploy status remains failed and is not one of the four GitHub Actions workflow results.
 - This checkpoint documents the audit only. No PR merge, production deployment, Mainnet trading/signing/submission, Cloudflare resource/binding/secret mutation, or live-state mutation was performed.
+
+
+## Exact-head verification checkpoint — 2026-12-04 (PR #109 head `c6bc18097a6803e1b38e5203cf2ddb8b56de15a2`)
+
+- GitHub Actions for this exact head completed successfully: Node tests, JavaScript syntax validation, Cloudflare Worker build validation, and the Devnet read-only preflight.
+- The Devnet read-only job completed both unit/real Durable Objects runtime tests and cluster-identity/read-only-RPC checks. The funded Devnet lifecycle job was skipped because explicit opt-in was not provided; it is not counted as a test pass.
+- Re-read the production settlement hand-off and its regression assertions at this head. The provider still publishes `accountOwnershipEvidence`, `accountAuthorityEvidence`, `principalEvidence`, `classifiedMovements`, and `coverage` as null. It does not expose coordinator-usable `costs`; `nativeCostReconciliationComplete` and `allInCostsVerified` remain false.
+- The pure reconciler remains isolated from production settlement. It can calculate costs only from a complete caller-supplied movement inventory and all required independent coverage attestations. No production adapter can safely supply those attestations until transaction-slot ownership/authority, complete instruction semantics, WSOL lifecycle, rent lifecycle, tips, and residual outflows are independently established.
+- No code change was made to weaken or bypass these evidence requirements. The next implementation milestone remains an independently sourced historical account-state and instruction-semantic evidence adapter, initially tested in isolation and not connected to live execution.
+- PR #109 remains Open and Draft. No merge, production deployment, signing, submission, Mainnet activation, Cloudflare resource/secret/binding mutation, or live-state mutation was performed.
