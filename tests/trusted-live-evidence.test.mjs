@@ -166,6 +166,7 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   let holderPages = 0;
   let walletBalanceProbeCalls = 0;
   let supplyAmount = "1001";
+  let includeTransaction = false;
   let secondPageRows = [{ address: testPublicKey(101), mint, owner: testPublicKey(201), amount: "1" }];
   const mockFetch = async (url, options = {}) => {
     const value = String(url);
@@ -178,14 +179,16 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
       const url = new URL(value);
       const amount = url.searchParams.get("amount");
       assert.equal(url.searchParams.has("taker"), false);
-      return Response.json({
+      const quote = {
         requestId: "test-prebuy-exit-quote",
         inputMint: mint,
         outputMint: "So11111111111111111111111111111111111111112",
         inAmount: amount,
         outAmount: "1000000",
         router: "test-router"
-      });
+      };
+      if (includeTransaction) quote.transaction = "must-not-be-returned";
+      return Response.json(quote);
     }
     const request = JSON.parse(options.body);
     if (value.includes("solana-mainnet.g.alchemy.com")) {
@@ -234,7 +237,15 @@ test("risk inspection pages the complete Alchemy holder census and reconciles su
   assert.equal(risk.preBuyExitRoute.walletBalanceRequired, false);
   assert.equal(risk.preBuyExitRoute.semanticInstructionVerification, false);
   assert.equal(risk.preBuyExitRoute.routeVerification, "pre-buy-quote-only");
+  assert.equal(risk.preBuyExitRoute.outputLamports, "1000000");
   assert.equal(risk.passed, false);
+
+  includeTransaction = true;
+  await assert.rejects(
+    fetchTrustedTokenRisk(mint, mockFetch, "test-alchemy-api-key-123456", "test-jupiter-api-key-123456"),
+    /quote-only pre-buy exit route/
+  );
+  includeTransaction = false;
 
   holderPages = 0;
   firstPage[0].owner = "not-a-canonical-public-key";
