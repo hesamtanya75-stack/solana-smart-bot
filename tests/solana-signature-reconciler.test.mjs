@@ -7,6 +7,27 @@ const rpcUrl = "https://rpc.example.invalid";
 const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
 const result = value => ({ jsonrpc: "2.0", id: "signature-reconcile", result: { value: [value] } });
 
+test("rejects unsafe RPC endpoints before making a network request", async () => {
+  for (const unsafeUrl of [
+    "http://rpc.example.com",
+    "https://user:pass@rpc.example.com",
+    "https://rpc.example.com#fragment",
+    "https://rpc.example.com:8443",
+    "https://localhost",
+    "https://127.0.0.1",
+    "https://10.0.0.1",
+    "https://service.internal",
+    "https://service.local"
+  ]) {
+    let called = false;
+    await assert.rejects(reconcileFinalizedSignature({
+      signature, rpcUrl: unsafeUrl,
+      fetchImpl: async () => { called = true; return ok(result(null)); }
+    }), /public HTTPS endpoint/);
+    assert.equal(called, false, unsafeUrl);
+  }
+});
+
 test("requests signature status with history and reports finalized success only", async () => {
   let request;
   const out = await reconcileFinalizedSignature({
