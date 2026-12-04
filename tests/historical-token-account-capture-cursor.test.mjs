@@ -1181,7 +1181,7 @@ test("event store enforces a bounded retained payload-byte budget atomically", a
     body: { events, batchId: "payload-budget-overflow-0001" }
   }));
   assert.equal(rejected.status, 422);
-  assert.equal((await rejected.json()).reason, "event-store-payload-cap-reached");
+  assert.equal((await rejected.json()).reason, "event-store-retained-payload-cap-reached");
   assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), before);
   assert.equal(await storage.get("historical_capture_event_v1:0000000000000043"), undefined);
 });
