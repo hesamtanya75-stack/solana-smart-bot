@@ -732,6 +732,7 @@ export default {
         await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
         return json({ ok: true, token });
       } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
         if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی چوونەژوورەوە بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "داواکاری هەڵەیە" }, 400);
@@ -813,6 +814,7 @@ export default {
           throw error;
         }
       } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
         if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی MFA بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "نەتوانرا کۆدی پشتڕاستکردنەوە بپشکنرێت" }, 400);
