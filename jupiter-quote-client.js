@@ -10,6 +10,7 @@ import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
  */
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
 const BASE_URL = "https://api.jup.ag/swap/v2/order";
+const MAX_RESPONSE_BYTES = 64 * 1024;
 
 export async function fetchJupiterQuote({
   inputMint,
@@ -62,9 +63,23 @@ export async function fetchJupiterQuote({
       (Number.isInteger(status) ? status : "unknown"));
   }
 
+  const declaredLength = response.headers?.get?.("Content-Length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > MAX_RESPONSE_BYTES)) {
+    throw new Error("Jupiter quote response exceeds the safe size limit");
+  }
+  let raw;
+  try {
+    raw = await response.text();
+  } catch {
+    throw new Error("Jupiter quote response could not be read");
+  }
+  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > MAX_RESPONSE_BYTES) {
+    throw new Error("Jupiter quote response exceeds the safe size limit");
+  }
   let body;
   try {
-    body = await response.json();
+    body = JSON.parse(raw);
   } catch {
     throw new Error("Jupiter quote response was not valid JSON");
   }
