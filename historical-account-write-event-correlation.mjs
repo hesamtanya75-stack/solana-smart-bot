@@ -113,9 +113,13 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
         !Number.isSafeInteger(tx.transactionIndex)) return reject("invalid-target-transaction-binding");
 
     const evidenceWrites = new Map();
+    const evidenceAccountPubkeys = new Set();
     for (const account of safeEvidence.accounts) {
       if (!plainDataRecord(account, ["pubkey", "preState", "writes", "postState"]) ||
-          !Array.isArray(account.writes)) return reject("invalid-account-write-evidence");
+          !Array.isArray(account.writes) ||
+          !canonicalPublicKey(account.pubkey) ||
+          evidenceAccountPubkeys.has(account.pubkey)) return reject("invalid-account-write-evidence");
+      evidenceAccountPubkeys.add(account.pubkey);
       for (const write of account.writes) {
         if (!plainDataRecord(write, [
           "slot", "transactionSignature", "transactionIndex", "writeVersion", "state"
@@ -138,14 +142,18 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
         return reject("invalid-event-envelope");
       }
       if (event.eventKind !== "account.update" ||
-          event.transactionSignature !== tx.signature ||
-          event.slot !== tx.slot ||
-          event.transactionIndex !== tx.transactionIndex) continue;
+          event.transactionSignature !== tx.signature) continue;
+      if (event.slot !== tx.slot || event.transactionIndex !== tx.transactionIndex) {
+        return reject("target-transaction-account-update-binding-mismatch");
+      }
+      if (!plainDataRecord(event.payload, TOKEN_ACCOUNT_EVENT_KEYS) ||
+          !canonicalPublicKey(event.payload.accountPubkey)) {
+        return reject("target-account-update-payload-is-incomplete-or-unsupported");
+      }
+      if (!evidenceAccountPubkeys.has(event.payload.accountPubkey)) continue;
 
       if (!Number.isSafeInteger(event.writeVersion) || event.writeVersion < 0 ||
-          !plainDataRecord(event.payload, TOKEN_ACCOUNT_EVENT_KEYS) ||
           event.payload.isStartup !== false ||
-          !canonicalPublicKey(event.payload.accountPubkey) ||
           !canonicalPublicKey(event.payload.ownerProgramId) ||
           !Number.isSafeInteger(event.payload.lamports) || event.payload.lamports < 0 ||
           typeof event.payload.executable !== "boolean" ||
