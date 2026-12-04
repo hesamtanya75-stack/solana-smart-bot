@@ -343,7 +343,8 @@ export function reconcileNativeCosts(input) {
       if (movement.kind === "rent-deposit") {
         if (rentDeposits.has(movement.rentId)) throw new Error("Rent deposit id is duplicated");
         rentDeposits.set(movement.rentId, { amount, source, destination });
-        rentDeposited += amount;
+        // Only rent actually funded by this fee payer contributes to its cost.
+        if (source === payer) rentDeposited += amount;
       } else {
         const deposit = rentDeposits.get(movement.rentId);
         const refunded = (rentRefunds.get(movement.rentId) ?? 0n) + amount;
@@ -352,7 +353,9 @@ export function reconcileNativeCosts(input) {
           throw new Error("Rent refund is unmatched or exceeds its verified deposit");
         }
         rentRefunds.set(movement.rentId, refunded);
-        rentRefunded += amount;
+        // CloseAccount may route reclaimed lamports to any explicit destination.
+        // Credit the fee payer only when its own rent deposit is returned to it.
+        if (deposit.source === payer && destination === payer) rentRefunded += amount;
       }
     } else if (movement.kind === "tip") {
       tipLamports += amount;
