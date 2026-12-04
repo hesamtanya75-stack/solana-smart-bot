@@ -7,7 +7,7 @@ const SWAP_BASE_INPUT_DISCRIMINATOR = Uint8Array.of(
   0x8f, 0xbe, 0x5a, 0xda, 0xc4, 0x1e, 0x33, 0xde
 );
 const ACCOUNT_ROLES = Object.freeze([
-  ["payer", true, true],
+  ["payer", true, false],
   ["authority", false, false],
   ["ammConfig", false, false],
   ["poolState", false, true],
