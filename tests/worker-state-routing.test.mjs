@@ -1584,7 +1584,7 @@ test("Worker keeps live-order sell, sign, execute, and submit routes unavailable
 test("dashboard HTML responses include baseline browser security headers", async () => {
   const env = {
     ASSETS: {
-      fetch: async () => new Response("<!doctype html><html><body>dashboard</body></html>", {
+      fetch: async () => new Response("<!doctype html><html><body><script>window.dashboardProbe = true;</script>dashboard</body></html>", {
         status: 200,
         headers: { "Content-Type": "text/html" }
       })
@@ -1593,7 +1593,14 @@ test("dashboard HTML responses include baseline browser security headers", async
   };
   const response = await worker.fetch(new Request("https://worker.test/"), env);
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get("Content-Security-Policy"), "base-uri 'self'; object-src 'none'; frame-ancestors 'none'");
+  const csp = response.headers.get("Content-Security-Policy") || "";
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self' 'nonce-([a-f0-9]{32})'/);
+  assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline|unsafe-eval/);
+  assert.match(response.headers.get("Content-Security-Policy") || "", /object-src 'none'/);
+  const html = await response.text();
+  const nonce = csp.match(/nonce-([a-f0-9]{32})/)[1];
+  assert.match(html, new RegExp('<script nonce="' + nonce + '">window\\.dashboardProbe = true;'));
   assert.equal(response.headers.get("X-Frame-Options"), "DENY");
   assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
