@@ -104,7 +104,8 @@ export async function reconcileFinalizedSignature({
   const hasChainError = Object.prototype.hasOwnProperty.call(status, "err");
   const validChainError = status.err === null ||
     (typeof status.err === "string" && status.err.length > 0) ||
-    (typeof status.err === "object" && status.err !== null && !Array.isArray(status.err));
+    (typeof status.err === "object" && status.err !== null && !Array.isArray(status.err) &&
+      Object.keys(status.err).length > 0);
   if (!hasChainError || !validChainError) {
     throw new Error("Signature reconciliation status is malformed");
   }
