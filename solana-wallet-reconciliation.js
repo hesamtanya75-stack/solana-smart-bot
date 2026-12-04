@@ -50,7 +50,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     ]);
   } catch {
     // Do not leak provider internals or return a partial wallet view.
-    return { ok: false, reason: "Finalized wallet RPC request failed; refusing wallet snapshot" };
+    return { ok: false, reason: "Finalized wallet RPC reconciliation unavailable; no wallet snapshot returned" };
   }
   if (!native || !Number.isSafeInteger(native.value) || native.value < 0) {
     return { ok: false, reason: "Finalized native balance response is invalid" };
