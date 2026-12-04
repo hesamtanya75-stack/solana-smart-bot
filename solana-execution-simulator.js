@@ -52,6 +52,46 @@ function validateRpcUrl(value) {
   }
 }
 
+const MAX_RPC_RESPONSE_BYTES = 256 * 1024;
+
+async function readBoundedJsonResponse(response) {
+  const contentLength = response.headers?.get?.("content-length");
+  if (contentLength && /^\\d+$/.test(contentLength) &&
+      Number(contentLength) > MAX_RPC_RESPONSE_BYTES) {
+    throw new Error("Solana simulation RPC response exceeds size limit");
+  }
+  const reader = response.body?.getReader?.();
+  if (typeof reader?.read !== "function") {
+    throw new Error("Solana simulation RPC returned invalid JSON");
+  }
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        throw new Error("Solana simulation RPC returned invalid JSON");
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_RPC_RESPONSE_BYTES) {
+        try { await reader.cancel(); } catch {}
+        throw new Error("Solana simulation RPC response exceeds size limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
 function safeSimulationError(value) {
   if (typeof value === "string") return value.slice(0, 1024);
   try { return JSON.stringify(value).slice(0, 1024); }
@@ -104,8 +144,12 @@ export async function simulateUnsignedSolanaTransaction({
   }
 
   let payload;
-  try { payload = await response.json(); }
-  catch { throw new Error("Solana transaction simulation RPC returned invalid JSON"); }
+  try { payload = await readBoundedJsonResponse(response); }
+  catch (error) {
+    if (error instanceof Error &&
+        error.message === "Solana simulation RPC response exceeds size limit") throw error;
+    throw new Error("Solana transaction simulation RPC returned invalid JSON");
+  }
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
       payload.error || !payload.result || typeof payload.result !== "object" ||
       Array.isArray(payload.result) || !payload.result.value ||
