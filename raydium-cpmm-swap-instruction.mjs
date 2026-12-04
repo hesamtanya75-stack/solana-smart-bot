@@ -109,6 +109,92 @@ function readU64LE(bytes, offset) {
   return value.toString();
 }
 
+
+/**
+ * Compares the two direct TransferChecked CPI observations emitted by the
+ * pinned Raydium swap helpers. This is structural correlation only: finalized
+ * RPC does not expose effective per-CPI privileges or prove CPI authorization.
+ */
+export function observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap, children) {
+  if (!swap || swap.instruction !== "swap_base_input" ||
+      swap.decoder !== "raydium-cpmm-swap-base-input-v1" ||
+      !Array.isArray(swap.accounts) || !Array.isArray(children)) {
+    return Object.freeze({
+      status: "unavailable",
+      observedDirectChildCount: Array.isArray(children) ? children.length : null,
+      transferCheckedCpiCount: 0,
+      sequenceMatched: false,
+      cpiVerification: false,
+      approved: false
+    });
+  }
+  const byRole = new Map(swap.accounts.map(account => [account.role, account.pubkey]));
+  const roles = [
+    "payer", "authority", "inputTokenAccount", "outputTokenAccount",
+    "inputVault", "outputVault", "inputTokenProgram", "outputTokenProgram",
+    "inputTokenMint", "outputTokenMint"
+  ];
+  if (roles.some(role => !decodePublicKey(byRole.get(role)))) {
+    return Object.freeze({
+      status: "invalid-swap-account-roles",
+      observedDirectChildCount: children.length,
+      transferCheckedCpiCount: 0,
+      sequenceMatched: false,
+      cpiVerification: false,
+      approved: false
+    });
+  }
+  const expected = [
+    {
+      direction: "input",
+      programId: byRole.get("inputTokenProgram"),
+      accountPubkeys: [
+        byRole.get("inputTokenAccount"), byRole.get("inputTokenMint"),
+        byRole.get("inputVault"), byRole.get("payer")
+      ],
+      amountRaw: swap.amountIn
+    },
+    {
+      direction: "output",
+      programId: byRole.get("outputTokenProgram"),
+      accountPubkeys: [
+        byRole.get("outputVault"), byRole.get("outputTokenMint"),
+        byRole.get("outputTokenAccount"), byRole.get("authority")
+      ],
+      amountRaw: null
+    }
+  ];
+  const matched = children.length === 2 && expected.every((entry, index) => {
+    const child = children[index];
+    const decoded = child?.decoded;
+    if (!child || child.programId !== entry.programId ||
+        !decoded || decoded.decoder !== "spl-token-transfer-checked-v1" ||
+        decoded.instruction !== "TransferChecked" ||
+        !/^(0|[1-9][0-9]*)$/.test(String(decoded.amountRaw)) ||
+        BigInt(decoded.amountRaw) === 0n ||
+        !Number.isInteger(decoded.decimals) || decoded.decimals < 0 || decoded.decimals > 255 ||
+        !Array.isArray(child.accountPubkeys) ||
+        child.accountPubkeys.length !== entry.accountPubkeys.length) return false;
+    if (entry.amountRaw !== null && decoded.amountRaw !== entry.amountRaw) return false;
+    return entry.accountPubkeys.every((pubkey, accountIndex) =>
+      child.accountPubkeys[accountIndex] === pubkey
+    );
+  });
+  return Object.freeze({
+    status: matched ? "two-transfer-checked-cpis-correlated" : "transfer-checked-cpi-sequence-unmatched",
+    observedDirectChildCount: children.length,
+    transferCheckedCpiCount: children.filter(child =>
+      child?.decoded?.decoder === "spl-token-transfer-checked-v1"
+    ).length,
+    sequence: Object.freeze(expected.map(entry => entry.direction)),
+    sequenceMatched: matched,
+    cpiVerification: false,
+    effectiveCpiPrivilegesVerified: false,
+    authorityVerified: false,
+    approved: false
+  });
+}
+
 /**
  * Decodes the pinned Raydium CP-Swap swap_base_input instruction wire layout.
  * The 13 account roles and message-level privilege ceilings are observations
