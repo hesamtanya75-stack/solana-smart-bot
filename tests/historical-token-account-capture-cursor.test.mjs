@@ -171,7 +171,7 @@ function setup(env = makeEnv()) {
           Authorization: `Bearer ${eventIngestToken}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ batchId: "test-batch-id-000001", events: body.events })
+        body: JSON.stringify({ batchId: digestEvents(body.events), events: body.events })
       }));
       if (!ingest.ok) return ingest;
       return cursor.fetch(new Request("https://cursor.internal/commit", {
@@ -200,12 +200,12 @@ function request(path, { method = "GET", token = internalToken, body } = {}) {
   const headers = {};
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  let requestBody = body?.manifest && !Object.hasOwn(body, "events")
+  let requestBody = body?.manifest?.payload?.transaction && !Object.hasOwn(body, "events")
     ? { ...body, events: makeEvents(body.manifest.payload) }
     : body;
   if (path === "/ingest" && requestBody && Array.isArray(requestBody.events) &&
       !Object.hasOwn(requestBody, "batchId")) {
-    requestBody = { ...requestBody, batchId: "test-batch-id-000001" };
+    requestBody = { ...requestBody, batchId: digestEvents(requestBody.events) };
   }
   return new Request(`https://cursor.internal${path}`, {
     method, headers, body: requestBody === undefined ? undefined : JSON.stringify(requestBody)
