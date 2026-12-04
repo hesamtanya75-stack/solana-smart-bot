@@ -6,8 +6,8 @@ const owner = "11111111111111111111111111111111";
 const mint = "So11111111111111111111111111111111111111112";
 const classicProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const token2022Program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-function account(program, accountOwner, tokenMint, amount, decimals) {
-  return { account: { owner: program, data: { parsed: { info: {
+function account(program, accountOwner, tokenMint, amount, decimals, pubkey = owner) {
+  return { pubkey, account: { owner: program, data: { parsed: { info: {
     mint: tokenMint, owner: accountOwner, tokenAmount: { amount, decimals }
   } } } } };
 }
@@ -33,10 +33,10 @@ test("reports finalized native balance and aggregates token accounts exactly", a
       return {
         context: { slot: isClassic ? 301 : 302 },
         value: isClassic ? [
-          account(program, owner, mint, "9007199254740993", 9),
-          account(program, owner, mint, "7", 9)
+          account(program, owner, mint, "9007199254740993", 9, owner),
+          account(program, owner, mint, "7", 9, mint)
         ] : [
-          account(program, owner, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "1000", 6)
+          account(program, owner, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "1000", 6, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")
         ]
       };
     }
@@ -107,6 +107,36 @@ test("fails closed without leaking provider errors when any wallet RPC call reje
     assert.doesNotMatch(result.reason, /private .*provider endpoint/);
     assert.equal(Object.hasOwn(result, "positions"), false);
   }
+});
+
+test("rejects duplicate token account addresses instead of double-counting balances", async () => {
+  const duplicate = account(classicProgram, owner, mint, "25", 9, owner);
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 10 }, value: 5 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 10 },
+      value: program === classicProgram ? [duplicate] : [
+        account(token2022Program, owner, mint, "25", 9, owner)
+      ]
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicated/);
+  assert.equal(Object.hasOwn(result, "positions"), false);
+});
+
+test("rejects token account records without a valid account address", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 10 }, value: 5 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 10 },
+      value: [account(program, owner, mint, "25", 9, "not-a-public-key")]
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /address is invalid/);
 });
 
 test("fails closed on malformed token account and never returns partial snapshot", async () => {
