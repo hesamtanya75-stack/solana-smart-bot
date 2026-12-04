@@ -254,9 +254,11 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
         };
       }
       if (!metadataMatches(meta, pins) || meta.initialSequence !== initialSequence) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
-      if (metadataWasMissing &&
-          await txn.get(eventKey(initialSequence)) !== undefined) {
-        return { ok: false, reason: "event-store-metadata-missing" };
+      if (metadataWasMissing) {
+        const orphanedFirstRecord = await txn.get(eventKey(initialSequence));
+        if (orphanedFirstRecord !== undefined) {
+          return { ok: false, reason: "event-store-metadata-missing" };
+        }
       }
 
       const receiptKey = BATCH_RECEIPT_PREFIX + batchId;
