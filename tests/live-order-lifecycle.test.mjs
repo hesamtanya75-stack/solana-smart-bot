@@ -116,6 +116,10 @@ test("all submitted and terminal chain states require a valid settlement binding
     ...base, status: "validated",
     settlementBinding: { ...settlementBinding, owner: "0".repeat(32) }
   }).ok, false);
+  assert.equal(validateOrderRecord({
+    ...base, status: "validated",
+    settlementBinding: { ...settlementBinding, inputAmountAtomic: 1000 }
+  }).ok, false);
 });
 
 test("settlement binding cannot be changed when an order is submitted", () => {
