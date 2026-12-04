@@ -80,8 +80,12 @@ to differ from the original funding account. This matches SPL Token
 destination selected by the close instruction, which is not required to be the
 original account creator or rent payer. The movement still must be independently
 verified, remain within the paired deposit amount, and reconcile against every
-finalized account balance delta. This correction does not set
-`rentLifecycleVerified` in production or change any live-trading gate.
+finalized account balance delta. For fee-payer cost accounting, a refund reduces
+the payer's rent cost only when the paired deposit was funded by that payer and
+the verified close destination returns the lamports to that same payer. A refund
+sent to another account is reconciled as a movement but is not credited against
+the fee payer's cost. This correction does not set `rentLifecycleVerified` in
+production or change any live-trading gate.
 
 Reference: https://solana.com/developers/docs/tokens/basics/close-account
 
