@@ -135,3 +135,26 @@ test("rejects a target-signature account update with a conflicting slot or trans
   assert.equal(result.reason, "target-transaction-account-update-binding-mismatch");
   assert.equal(result.verified, false);
 });
+
+
+test("rejects malformed transaction signatures and blockhashes at the helper boundary", () => {
+  for (const field of ["signature", "blockhash"]) {
+    const evidence = makeEvidence();
+    evidence.transaction[field] = "not-base58";
+    const result = correlateHistoricalAccountWriteEvents(makeEvents(), evidence);
+    assert.equal(result.status, "rejected");
+    assert.equal(result.reason, "invalid-target-transaction-binding");
+    assert.equal(result.verified, false);
+  }
+});
+
+test("rejects negative transaction slots and indexes at the helper boundary", () => {
+  for (const [field, value] of [["slot", -1], ["transactionIndex", -1]]) {
+    const evidence = makeEvidence();
+    evidence.transaction[field] = value;
+    const result = correlateHistoricalAccountWriteEvents(makeEvents(), evidence);
+    assert.equal(result.status, "rejected");
+    assert.equal(result.reason, "invalid-target-transaction-binding");
+    assert.equal(result.verified, false);
+  }
+});
