@@ -1609,7 +1609,7 @@ test("Worker keeps live-order sell, sign, execute, and submit routes unavailable
 test("dashboard HTML responses include baseline browser security headers", async () => {
   const env = {
     ASSETS: {
-      fetch: async () => new Response("<!doctype html><html><body><script>window.dashboardProbe = true;</script>dashboard</body></html>", {
+      fetch: async () => new Response("<!doctype html><html><body><script>window.dashboardProbe = true;</script><script data-probe=\"second\">window.secondProbe = true;</script><script src=\"/dashboard.js\"></script>dashboard</body></html>", {
         status: 200,
         headers: { "Content-Type": "text/html" }
       })
@@ -1623,9 +1623,25 @@ test("dashboard HTML responses include baseline browser security headers", async
   assert.match(csp, /script-src 'self' 'nonce-([a-f0-9]{32})'/);
   assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline|unsafe-eval/);
   assert.match(response.headers.get("Content-Security-Policy") || "", /object-src 'none'/);
+  assert.match(csp, /connect-src 'self' https:\/\/solana\.drpc\.org https:\/\/api\.mainnet-beta\.solana\.com https:\/\/solana-rpc\.publicnode\.com https:\/\/api\.dexscreener\.com https:\/\/api\.rugcheck\.xyz/);
+  assert.doesNotMatch(csp, /connect-src[^;]*https:\s*;/, "browser API connections must not allow every HTTPS origin");
   const html = await response.text();
   const nonce = csp.match(/nonce-([a-f0-9]{32})/)[1];
-  assert.match(html, new RegExp('<script nonce="' + nonce + '">window\\.dashboardProbe = true;'));
+  const scriptTags = [...html.matchAll(/<script\\b([^>]*)>/gi)].map(match => match[1]);
+  assert.equal(scriptTags.length, 3);
+  const inlineScripts = scriptTags.filter(attributes => !/\\bsrc\\s*=/i.test(attributes));
+  assert.equal(inlineScripts.length, 2);
+  for (const attributes of inlineScripts) {
+    assert.match(attributes, new RegExp('\\\\bnonce="' + nonce + '"'));
+  }
+  assert.match(html, new RegExp('<script nonce="' + nonce + '">window\\\\.dashboardProbe = true;'));
+  assert.match(html, new RegExp('<script data-probe="second" nonce="' + nonce + '">window\\\\.secondProbe = true;'));
+  assert.match(html, /<script src="\\/dashboard\\.js"><\\/script>/);
+  const secondResponse = await worker.fetch(new Request("https://worker.test/"), env);
+  const secondCsp = secondResponse.headers.get("Content-Security-Policy") || "";
+  const secondNonce = secondCsp.match(/nonce-([a-f0-9]{32})/)[1];
+  assert.notEqual(secondNonce, nonce, "each dashboard response must receive a fresh nonce");
+  assert.equal(response.headers.get("Cache-Control"), "no-store, no-cache, must-revalidate, max-age=0");
   assert.equal(response.headers.get("X-Frame-Options"), "DENY");
   assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
