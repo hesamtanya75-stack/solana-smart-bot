@@ -978,3 +978,64 @@ test("live-order reconciliation rejects extra fields before Durable Object acces
   assert.equal(response.status, 400);
   assert.equal(called, false);
 });
+
+
+test("live-order reconciliation fails closed for unavailable ledger binding and malformed request envelope", async () => {
+  const { env } = environment();
+  const body = { orderId: "reconcile-order-1234", expectedVersion: 4 };
+
+  const missingBinding = await worker.fetch(request("/api/live-order/reconcile", "POST", body), env);
+  assert.equal(missingBinding.status, 503);
+  assert.match((await missingBinding.json()).error, /ledger binding is unavailable/i);
+
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => {
+      ledgerCalls += 1;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    } })
+  };
+
+  const wrongContentType = await worker.fetch(new Request(
+    "https://worker.test/api/live-order/reconcile",
+    { method: "POST", headers: { Authorization: "Bearer test-session", "Content-Type": "text/plain" }, body: "{}" }
+  ), env);
+  assert.equal(wrongContentType.status, 415);
+
+  const extraFields = await worker.fetch(request("/api/live-order/reconcile", "POST", {
+    ...body, signature: "client-controlled"
+  }), env);
+  assert.equal(extraFields.status, 400);
+
+  assert.equal(ledgerCalls, 0);
+});
+
+test("live-order reconciliation rejects oversized and malformed declared request lengths before ledger access", async () => {
+  const { env } = environment();
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => {
+      ledgerCalls += 1;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    } })
+  };
+
+  for (const contentLength of ["not-a-number", "1025"]) {
+    const response = await worker.fetch(new Request(
+      "https://worker.test/api/live-order/reconcile",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer test-session",
+          "Content-Type": "application/json",
+          "Content-Length": contentLength
+        },
+        body: JSON.stringify({ orderId: "reconcile-order-1234", expectedVersion: 1 })
+      }
+    ), env);
+    assert.equal(response.status, 413);
+  }
+  assert.equal(ledgerCalls, 0);
+});
