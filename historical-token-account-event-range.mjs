@@ -202,9 +202,11 @@ export function recomputeHistoricalCaptureEventRange(events, manifestPayload, tr
           (!Number.isSafeInteger(event.writeVersion) || event.writeVersion < 0)) {
         return reject("event-write-version-invalid");
       }
-      if (event.transactionSignature === manifest.transaction.signature &&
+      if (event.eventKind === "transaction.notification" &&
+          event.transactionSignature === manifest.transaction.signature &&
           event.slot === manifest.transaction.slot &&
           event.transactionIndex === manifest.transaction.transactionIndex) {
+        if (targetTransactionObserved) return reject("duplicate-target-transaction-notification");
         targetTransactionObserved = true;
       }
     }
