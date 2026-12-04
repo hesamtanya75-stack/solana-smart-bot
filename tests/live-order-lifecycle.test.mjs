@@ -70,7 +70,10 @@ test("stored records reject signature and outcome fields in incompatible states"
   assert.equal(validateOrderRecord(failedWithoutSignature).ok, false);
   const failedWithSignature = { ...failedWithoutSignature, signature: "S".repeat(64) };
   assert.equal(validateOrderRecord(failedWithSignature).ok, false);
-  assert.equal(validateOrderRecord({ ...failedWithSignature, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, true);
+  assert.equal(validateOrderRecord({
+    ...failedWithSignature, settlementBinding,
+    reconciledAt: 1_800_000_000_090, reconciliationResult: "failed"
+  }).ok, true);
 });
 
 test("order records reject unexpected fields and malformed finalization metadata", () => {
@@ -98,4 +101,32 @@ test("transition metadata cannot overwrite immutable order identity", () => {
   assert.equal(transitionOrder(base, "validated", { orderId: "attacker-overwrite-123" }).ok, false);
   assert.equal(transitionOrder(base, "validated", { createdAt: 9 }).ok, false);
   assert.equal(transitionOrder(base, "validated", { requestHash: "x" }).ok, false);
+});
+
+
+test("all submitted and terminal chain states require a valid settlement binding", () => {
+  const signature = "S".repeat(64);
+  assert.equal(validateOrderRecord({
+    ...base, status: "submitted", signature
+  }).ok, false);
+  assert.equal(validateOrderRecord({
+    ...base, status: "reconciliation_required", signature, settlementBinding
+  }).ok, true);
+  assert.equal(validateOrderRecord({
+    ...base, status: "validated",
+    settlementBinding: { ...settlementBinding, owner: "0".repeat(32) }
+  }).ok, false);
+});
+
+test("settlement binding cannot be changed when an order is submitted", () => {
+  const prepared = {
+    ...base, status: "validated", settlementBinding
+  };
+  assert.equal(transitionOrder(prepared, "submitted", {
+    signature: "S".repeat(64), settlementBinding
+  }).ok, true);
+  assert.equal(transitionOrder(prepared, "submitted", {
+    signature: "S".repeat(64),
+    settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
+  }).ok, false);
 });
