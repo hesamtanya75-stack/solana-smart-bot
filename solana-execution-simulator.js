@@ -1,0 +1,130 @@
+/**
+ * Read-only, unsigned Solana transaction simulation boundary.
+ *
+ * This module does not decode transaction bytes itself: callers must inject a
+ * trusted decoder backed by the Solana SDK. It never signs, sends, or persists.
+ */
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const ATOMIC = /^[1-9][0-9]{0,39}$/;
+const DEFAULT_MAX_BYTES = 64 * 1024;
+const MAX_PROGRAMS = 16;
+const MAX_LOGS = 100;
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isCanonicalBase64(value) {
+  if (typeof value !== "string" || value.length === 0 ||
+      value.length > Math.ceil(DEFAULT_MAX_BYTES / 3) * 4 ||
+      value.length % 4 !== 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false;
+  try {
+    return btoa(atob(value)) === value;
+  } catch {
+    return false;
+  }
+}
+
+function validExpected(expected) {
+  return isRecord(expected) &&
+    BASE58.test(expected.feePayer || "") &&
+    BASE58.test(expected.inputMint || "") &&
+    BASE58.test(expected.outputMint || "") &&
+    expected.inputMint !== expected.outputMint &&
+    typeof expected.inputAmountAtomic === "string" && ATOMIC.test(expected.inputAmountAtomic) &&
+    typeof expected.minimumOutputAtomic === "string" && ATOMIC.test(expected.minimumOutputAtomic) &&
+    Array.isArray(expected.allowedProgramIds) &&
+    expected.allowedProgramIds.length > 0 &&
+    expected.allowedProgramIds.length <= MAX_PROGRAMS &&
+    expected.allowedProgramIds.every(id => typeof id === "string" && BASE58.test(id));
+}
+
+/**
+ * @param {object} input
+ * @param {string} input.transactionBase64 Canonical unsigned transaction bytes.
+ * @param {object} input.expected Immutable order/settlement binding.
+ * @param {(bytes: string) => Promise<object>} input.inspectUnsignedTransaction Trusted SDK decoder.
+ * @param {(bytes: string, config: object) => Promise<object>} input.simulateRpc Read-only RPC simulateTransaction adapter.
+ * @param {number} [input.maxTransactionBytes]
+ */
+export async function simulateUnsignedSwap({
+  transactionBase64,
+  expected,
+  inspectUnsignedTransaction,
+  simulateRpc,
+  maxTransactionBytes = DEFAULT_MAX_BYTES
+} = {}) {
+  const fail = reason => ({ ok: false, mode: "unsigned-simulation-only", execution: "not-authorized", reason });
+  if (!isCanonicalBase64(transactionBase64)) return fail("Transaction must be canonical bounded base64");
+  if (!Number.isSafeInteger(maxTransactionBytes) || maxTransactionBytes < 1 ||
+      maxTransactionBytes > DEFAULT_MAX_BYTES || Math.ceil(transactionBase64.length * 3 / 4) > maxTransactionBytes) {
+    return fail("Transaction exceeds the configured byte limit");
+  }
+  if (!validExpected(expected)) return fail("Expected order binding is malformed");
+  if (typeof inspectUnsignedTransaction !== "function" || typeof simulateRpc !== "function") {
+    return fail("Trusted transaction inspection and read-only simulation adapters are required");
+  }
+
+  let inspected;
+  try {
+    inspected = await inspectUnsignedTransaction(transactionBase64);
+  } catch {
+    return fail("Unsigned transaction could not be decoded safely");
+  }
+  if (!isRecord(inspected) ||
+      inspected.isSigned !== false ||
+      inspected.nonZeroSignatureCount !== 0 ||
+      !Number.isSafeInteger(inspected.requiredSignerCount) ||
+      inspected.requiredSignerCount < 1 ||
+      inspected.feePayer !== expected.feePayer ||
+      inspected.inputMint !== expected.inputMint ||
+      inspected.outputMint !== expected.outputMint ||
+      inspected.inputAmountAtomic !== expected.inputAmountAtomic ||
+      inspected.minimumOutputAtomic !== expected.minimumOutputAtomic ||
+      !BASE58.test(inspected.recentBlockhash || "") ||
+      !Array.isArray(inspected.programIds) ||
+      inspected.programIds.length < 1 ||
+      inspected.programIds.length > MAX_PROGRAMS ||
+      inspected.programIds.some(id => !expected.allowedProgramIds.includes(id)) ||
+      !Number.isSafeInteger(inspected.instructionCount) ||
+      inspected.instructionCount < 1 || inspected.instructionCount > 64) {
+    return fail("Decoded transaction is signed, malformed, or mismatches the immutable order binding");
+  }
+
+  let rpc;
+  try {
+    rpc = await simulateRpc(transactionBase64, Object.freeze({
+      commitment: "processed",
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+      encoding: "base64"
+    }));
+  } catch {
+    return fail("Read-only transaction simulation RPC failed");
+  }
+  const value = rpc?.value;
+  if (!isRecord(value) || value.err !== null ||
+      (value.unitsConsumed !== undefined &&
+       (!Number.isSafeInteger(value.unitsConsumed) || value.unitsConsumed < 0)) ||
+      (value.logs !== undefined &&
+       (!Array.isArray(value.logs) || value.logs.length > MAX_LOGS ||
+        value.logs.some(line => typeof line !== "string" || line.length > 2000)))) {
+    return fail("Transaction simulation failed or returned malformed evidence");
+  }
+
+  return Object.freeze({
+    ok: true,
+    mode: "unsigned-simulation-only",
+    execution: "not-authorized",
+    signed: false,
+    submitted: false,
+    feePayer: inspected.feePayer,
+    inputMint: inspected.inputMint,
+    outputMint: inspected.outputMint,
+    inputAmountAtomic: inspected.inputAmountAtomic,
+    minimumOutputAtomic: inspected.minimumOutputAtomic,
+    unitsConsumed: value.unitsConsumed ?? null,
+    logs: Object.freeze([...(value.logs ?? [])])
+  });
+}
