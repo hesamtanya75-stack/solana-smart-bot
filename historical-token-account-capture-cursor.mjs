@@ -1,6 +1,10 @@
 import { loadHistoricalCaptureTrustAnchorsFromWorkerEnv } from "./historical-token-account-capture-trust.mjs";
 import { authenticateHistoricalTokenAccountCaptureManifest } from "./historical-token-account-capture-manifest.mjs";
 import { recomputeHistoricalCaptureEventRange } from "./historical-token-account-event-range.mjs";
+import {
+  appendHistoricalCaptureEventBatch,
+  readHistoricalCaptureEventBatch
+} from "./historical-token-account-event-store.mjs";
 
 const CURSOR_SCHEMA = "solana-historical-capture-manifest-cursor/v1";
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -226,9 +230,12 @@ export class HistoricalCaptureManifestCursor {
         : undefined;
     };
     const internalToken = binding("HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN");
+    const eventIngestToken = binding("HISTORICAL_CAPTURE_EVENT_INGEST_TOKEN");
     if (typeof internalToken !== "string" || internalToken.length < 32 ||
-        internalToken.length > 256) {
-      throw new Error("Historical capture cursor internal authentication is not configured");
+        internalToken.length > 256 ||
+        typeof eventIngestToken !== "string" || eventIngestToken.length < 32 ||
+        eventIngestToken.length > 256 || eventIngestToken === internalToken) {
+      throw new Error("Historical capture cursor or event-ingest authentication is not configured");
     }
     const initialSequenceText = binding("HISTORICAL_CAPTURE_INITIAL_SEQUENCE");
     const initialDigest = binding("HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256");
@@ -243,7 +250,8 @@ export class HistoricalCaptureManifestCursor {
       ...anchors,
       initialSequence: Number(initialSequenceText),
       initialPreviousManifestSha256: initialDigest,
-      internalToken
+      internalToken,
+      eventIngestToken
     };
   }
 
@@ -292,7 +300,7 @@ export class HistoricalCaptureManifestCursor {
   async fetch(request) {
     const method = request.method.toUpperCase();
     const url = new URL(request.url);
-    if (!["/cursor", "/initialize", "/commit"].includes(url.pathname)) {
+    if (!["/cursor", "/initialize", "/ingest", "/commit"].includes(url.pathname)) {
       return json({ error: "Not found" }, 404);
     }
     const allowedMethod = url.pathname === "/cursor" ? method === "GET" :
@@ -337,7 +345,7 @@ export class HistoricalCaptureManifestCursor {
       }
     }
 
-    if (url.pathname !== "/commit" || method !== "POST") {
+    if (!["/commit", "/ingest"].includes(url.pathname) || method !== "POST") {
       return json({ error: "Method not allowed" }, 405);
     }
 
@@ -362,22 +370,57 @@ export class HistoricalCaptureManifestCursor {
     } catch (error) {
       return json({ error: error.status === 413 ? "Request body too large" : "Invalid JSON" }, error.status || 400);
     }
-    if (Object.keys(body).length !== 2 ||
-        !Object.prototype.hasOwnProperty.call(body, "manifest") ||
-        !Object.prototype.hasOwnProperty.call(body, "events") ||
-        !Array.isArray(body.events)) {
-      return json({ error: "Exactly manifest and retained events are required" }, 400);
+    if (url.pathname === "/ingest") {
+      if (Object.keys(body).length !== 1 ||
+          !Object.prototype.hasOwnProperty.call(body, "events") ||
+          !Array.isArray(body.events)) {
+        return json({ error: "Exactly one events field is required" }, 400);
+      }
+      const stored = await appendHistoricalCaptureEventBatch(
+        this.ctx.storage, body.events, anchors.eventTrust, anchors.initialSequence
+      );
+      if (stored.ok !== true) {
+        return json({ error: "Historical event ingestion rejected", reason: stored.reason }, 422);
+      }
+      return json({
+        ok: true,
+        ingested: true,
+        duplicate: stored.duplicate === true,
+        acceptedCount: stored.acceptedCount,
+        nextSequence: stored.nextSequence,
+        revision: stored.revision,
+        providerEventCompletenessVerified: false,
+        verified: false
+      });
+    }
+
+    if (Object.keys(body).length !== 1 ||
+        !Object.prototype.hasOwnProperty.call(body, "manifest")) {
+      return json({ error: "Exactly one manifest field is required" }, 400);
     }
 
     try {
       // Initialization is an explicit, separate operation; commits never create cursor state.
       const snapshot = await this.readCursor(anchors);
+      const payload = body.manifest?.payload;
+      if (!payload || !Number.isSafeInteger(payload.sequenceStart) ||
+          !Number.isSafeInteger(payload.sequenceEnd)) {
+        return json({ error: "Manifest event range is invalid; cursor unchanged" }, 422);
+      }
+      const storedRange = await readHistoricalCaptureEventBatch(
+        this.ctx.storage, payload.sequenceStart, payload.sequenceEnd, anchors.eventTrust
+      );
+      if (storedRange.ok !== true) {
+        return json({
+          error: "Stored historical event range unavailable; cursor unchanged",
+          reason: storedRange.reason
+        }, 422);
+      }
 
-      // Recompute the event digest on the server before either a normal commit
-      // or an idempotent replay can be acknowledged. The event batch is retained
-      // input supplied to this internal endpoint, not independent provider proof.
+      // Recompute the event digest from the append-only server-owned store
+      // before either a normal commit or an idempotent replay is acknowledged.
       const eventRange = recomputeHistoricalCaptureEventRange(
-        body.events, body.manifest?.payload, anchors.eventTrust
+        storedRange.events, payload, anchors.eventTrust
       );
       if (eventRange.eventRangeDigestRecomputed !== true ||
           eventRange.verified !== false ||
