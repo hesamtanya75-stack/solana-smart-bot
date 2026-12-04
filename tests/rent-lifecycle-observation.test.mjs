@@ -87,6 +87,21 @@ test("rejects accessor-backed and hostile proxy inputs without executing getters
   assert.equal(buildRentLifecycleObservation(hostile).status,"rejected");
 });
 
+test("rejects finalized native balances outside the Solana u64 range",()=>{
+  const tooLargePre=fixture();
+  tooLargePre.nativeBalanceDeltas[1].preBalanceLamports=((1n<<64n)).toString();
+  tooLargePre.nativeBalanceDeltas[1].postBalanceLamports=((1n<<64n)).toString();
+  tooLargePre.nativeBalanceDeltas[1].deltaLamports="0";
+  assert.equal(buildRentLifecycleObservation(tooLargePre).status,"rejected");
+
+  const tooLargePost=fixture();
+  tooLargePost.nativeBalanceDeltas[1].postBalanceLamports=((1n<<64n)).toString();
+  tooLargePost.nativeBalanceDeltas[1].deltaLamports=(
+    (1n<<64n)-2039280n
+  ).toString();
+  assert.equal(buildRentLifecycleObservation(tooLargePost).status,"rejected");
+});
+
 test("rejects out-of-range funding and incomplete CPI ancestry",()=>{
   const tooLarge=fixture();
   tooLarge.nativeAccountCreationObservations[0].lamports=((1n<<64n)).toString();
