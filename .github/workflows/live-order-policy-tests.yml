@@ -21,6 +21,7 @@ on:
       - "tests/solana-wallet-reconciliation.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/live-order-ledger-object.test.mjs"
+      - "tests/live-order-ledger-runtime.test.mjs"
       - "worker.js"
       - "holder-concentration.js"
       - "holder-enumeration.js"
@@ -97,6 +98,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install pinned local Durable Object runtime test dependency
+        run: npm install --no-package-lock --no-audit --no-fund
       - name: Validate Worker and Durable Object syntax
         run: node --check worker.js && node --check live-order-ledger-object.js
       - name: Validate Wrangler deployment configuration (dry run only)
