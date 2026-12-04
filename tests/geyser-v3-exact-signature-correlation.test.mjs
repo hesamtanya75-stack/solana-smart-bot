@@ -180,6 +180,22 @@ test("correlates the same transaction signature independently across distinct ba
   assert.deepEqual(result.accountUpdates.map(item => item.bankIdentity), ["bank-a", "bank-b"]);
 });
 
+test("allows a transaction index to repeat only across distinct explicit bank forks", () => {
+  const result = correlateGeyserV3AccountUpdates(
+    [
+      accountUpdate({ writeVersion: 9, bankIdentity: "bank-a" }),
+      accountUpdate({ writeVersion: 3, bankIdentity: "bank-b" })
+    ],
+    [
+      transactionUpdate({ bankIdentity: "bank-a", transactionIndex: 4 }),
+      transactionUpdate({ bankIdentity: "bank-b", transactionIndex: 4 })
+    ]
+  );
+  assert.equal(result.correlated, true);
+  assert.deepEqual(result.accountUpdates.map(item => item.transactionIndex), [4, 4]);
+  assert.deepEqual(result.accountUpdates.map(item => item.bankIdentity), ["bank-a", "bank-b"]);
+});
+
 test("rejects duplicate signature-slot observations within the same bank fork", () => {
   const result = correlateGeyserV3AccountUpdates(
     [accountUpdate({ bankIdentity: "bank-a" })],
