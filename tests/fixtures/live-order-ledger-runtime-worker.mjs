@@ -25,6 +25,34 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           };
         }
       });
+    } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-fail-once") {
+      let transactionCount = 0;
+      let failFinalCommit = true;
+      const storage = {
+        get: (...args) => ctx.storage.get(...args),
+        transaction: callback => ctx.storage.transaction(async txn => {
+          const result = await callback(txn);
+          transactionCount += 1;
+          if (failFinalCommit && transactionCount === 2) {
+            failFinalCommit = false;
+            throw new Error("simulated crash before atomic settlement commit");
+          }
+          return result;
+        })
+      };
+      this.ledger = new LiveOrderLedger(storage, {
+        reconciliationCooldownMs: 0,
+        reconcileSignature: async signature => {
+          reconciliationCalls += 1;
+          return {
+            signature,
+            outcome: "failed",
+            observedAt: Date.now(),
+            slot: 99,
+            chainError: { InstructionError: [0, "Custom"] }
+          };
+        }
+      });
     }
   }
 
