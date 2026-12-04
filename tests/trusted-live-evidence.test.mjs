@@ -6490,7 +6490,7 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
     ...wrongRefundSource.movements[4],
     sourcePubkey: publicKey(167)
   };
-  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not originate from the deposited account/);
+  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not return to the verified rent funder/);
 
   // A close instruction can direct rent to any account, but a refund paid
   // to someone other than the verified funder must not reduce this bot's cost.
