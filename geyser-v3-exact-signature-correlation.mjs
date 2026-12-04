@@ -140,7 +140,8 @@ export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdat
         return reject("account-notification-fields-invalid");
       }
 
-      const writeKey = account.accountPubkey + ":" + account.slot;
+      const writeKey = account.accountPubkey + ":" + account.slot + ":" +
+        (Object.hasOwn(account, "bankIdentity") ? account.bankIdentity : "");
       const previousWriteVersion = lastWriteVersionByAccountSlot.get(writeKey);
       if (previousWriteVersion !== undefined && account.writeVersion <= previousWriteVersion) {
         return reject("account-write-version-is-duplicate-or-out-of-order");
