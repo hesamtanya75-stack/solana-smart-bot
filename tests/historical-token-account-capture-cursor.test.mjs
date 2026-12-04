@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519";
 import { HistoricalCaptureManifestCursor } from "../historical-token-account-capture-cursor.mjs";
 
@@ -34,6 +35,7 @@ const targetHash = encodeBase58(new Uint8Array(32).fill(42));
 const tipHash = encodeBase58(new Uint8Array(32).fill(43));
 const txSignature = encodeBase58(new Uint8Array(64).fill(44));
 const previousDigest = "b".repeat(64);
+const genesisHash = encodeBase58(new Uint8Array(32).fill(51));
 const internalToken = "cursor-internal-test-token-0123456789";
 
 function makeEnv() {
@@ -45,12 +47,47 @@ function makeEnv() {
     HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "trusted-root-a",
     HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT: "100",
     HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: rootHash,
+    HISTORICAL_CAPTURE_CLUSTER_GENESIS_HASH: genesisHash,
+    HISTORICAL_CAPTURE_PROVIDER_ID: "provider-a",
+    HISTORICAL_CAPTURE_STREAM_EPOCH: "epoch-1",
+    HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS: "transaction.notification,account.update",
     HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN: internalToken,
     HISTORICAL_CAPTURE_INITIAL_SEQUENCE: "40",
     HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256: previousDigest
   };
 }
 
+function makeEvents(payload) {
+  const tx = payload.transaction;
+  const common = {
+    schema: "solana-historical-capture-event/v1",
+    clusterGenesisHash: genesisHash,
+    providerId: "provider-a",
+    streamId: "geyser-stream-a",
+    streamEpoch: "epoch-1",
+    slot: tx.slot,
+    transactionSignature: tx.signature,
+    transactionIndex: tx.transactionIndex
+  };
+  return [
+    { ...common, sequence: payload.sequenceStart, eventKind: "transaction.notification",
+      payload: { status: "finalized" }, sourceContext: { source: "geyser-v3", commitment: "finalized" } },
+    { ...common, sequence: payload.sequenceStart + 1, eventKind: "account.update", writeVersion: 8,
+      payload: { account: "token-account-a", dataBase64: "AQID" }, sourceContext: { source: "geyser-v3", notification: "account" } },
+    { ...common, sequence: payload.sequenceStart + 2, eventKind: "account.update", writeVersion: 9,
+      payload: { account: "token-account-b", dataBase64: "BAUG" }, sourceContext: { source: "geyser-v3", notification: "account" } }
+  ];
+}
+function digestEvents(events) {
+  return createHash("sha256").update(canonicalJson(events), "utf8").digest("hex");
+}
+function signManifest(manifest) {
+  manifest.payload.eventRangeDigest = digestEvents(makeEvents(manifest.payload));
+  manifest.signature = encodeBase58(ed25519.sign(
+    new TextEncoder().encode(canonicalJson(manifest.payload)), privateKey
+  ));
+  return manifest;
+}
 function makeManifest() {
   const payload = {
     schema: "solana-historical-capture-manifest/v1",
@@ -59,7 +96,7 @@ function makeManifest() {
     sequenceStart: 40,
     sequenceEnd: 42,
     eventCount: 3,
-    eventRangeDigest: "a".repeat(64),
+    eventRangeDigest: "",
     previousManifestSha256: previousDigest,
     transaction: {
       signature: txSignature,
@@ -78,12 +115,7 @@ function makeManifest() {
       { slot: 105, blockhash: tipHash, parentSlot: 101, parentBlockhash: targetHash }
     ]
   };
-  return {
-    payload,
-    signature: encodeBase58(ed25519.sign(
-      new TextEncoder().encode(canonicalJson(payload)), privateKey
-    ))
-  };
+  return signManifest({ payload });
 }
 
 class MemoryStorage {
@@ -131,8 +163,11 @@ function request(path, { method = "GET", token = internalToken, body } = {}) {
   const headers = {};
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  const requestBody = body?.manifest && !Object.hasOwn(body, "events")
+    ? { ...body, events: makeEvents(body.manifest.payload) }
+    : body;
   return new Request(`https://cursor.internal${path}`, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+    method, headers, body: requestBody === undefined ? undefined : JSON.stringify(requestBody)
   });
 }
 
@@ -290,9 +325,7 @@ test("does not classify an older committed manifest as the latest idempotent ret
   laterManifest.payload.sequenceEnd = 45;
   laterManifest.payload.previousManifestSha256 = firstResult.manifestSha256;
   laterManifest.payload.eventRangeDigest = "c".repeat(64);
-  laterManifest.signature = encodeBase58(ed25519.sign(
-    new TextEncoder().encode(canonicalJson(laterManifest.payload)), privateKey
-  ));
+  signManifest(laterManifest);
   const later = await object.fetch(request("/commit", { method: "POST", body: { manifest: laterManifest } }));
   assert.equal(later.status, 200);
 
@@ -316,9 +349,7 @@ test("does not accept a stale duplicate snapshot after a later manifest commits"
   laterManifest.payload.sequenceEnd = 45;
   laterManifest.payload.previousManifestSha256 = firstResult.manifestSha256;
   laterManifest.payload.eventRangeDigest = "c".repeat(64);
-  laterManifest.signature = encodeBase58(ed25519.sign(
-    new TextEncoder().encode(canonicalJson(laterManifest.payload)), privateKey
-  ));
+  signManifest(laterManifest);
 
   let releaseRead;
   let markReadStarted;
@@ -448,7 +479,7 @@ test("rejects tampered manifests and leaves cursor unchanged", async () => {
   const result = await response.json();
   const cursor = await (await object.fetch(request("/cursor"))).json();
   assert.equal(response.status, 422);
-  assert.equal(result.reason, "operator-signature-verification-failed");
+  assert.equal(result.reason, "event-range-digest-mismatch");
   assert.equal(cursor.cursor.nextSequence, 40);
   assert.equal(cursor.cursor.revision, 0);
 });
