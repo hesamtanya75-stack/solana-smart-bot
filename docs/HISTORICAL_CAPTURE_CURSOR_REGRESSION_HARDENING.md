@@ -29,3 +29,21 @@ The composition regression test asserts this distinction.
 These are source-level additions and review corrections. No local Node test execution or exact-head GitHub Actions run has been confirmed. Do not treat the new cases as passed until the repository's test workflow executes against the exact branch head.
 
 The cursor remains isolated and unbound. No merge, production deploy, Mainnet trading/signing/submission, Cloudflare resource or secret mutation, or live-state migration is included.
+
+
+## Server-side event digest binding — 2026-12-04
+
+The internal cursor `/commit` contract now requires exactly two fields: `manifest` and the retained ordered `events` array. Before either a first commit or an idempotent replay can be acknowledged, the cursor calls `recomputeHistoricalCaptureEventRange()` on the server and rejects a digest mismatch, missing sequence, invalid event envelope, target-transaction mismatch, or trust-pin mismatch. A rejected event range leaves the cursor unchanged.
+
+The server-side trust loader now requires these additional independent environment pins:
+
+- `HISTORICAL_CAPTURE_CLUSTER_GENESIS_HASH` — canonical 32-byte Base58 genesis hash
+- `HISTORICAL_CAPTURE_PROVIDER_ID` — exact provider identity
+- `HISTORICAL_CAPTURE_STREAM_EPOCH` — exact provider stream epoch
+- `HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS` — comma-separated, unique allowlist
+
+The event-range verifier still reports `providerEventCompletenessVerified: false` and `verified: false`. The event bytes are supplied to the internal commit endpoint as retained input; this change recomputes their digest but does **not** establish independent provider delivery, authenticated ingestion, or canonical ledger provenance. A durable server-owned event-ingestion/store boundary remains a separate blocker and must be implemented before this cursor can be treated as a trusted historical capture service.
+
+Regression cases cover missing event input, altered payload/digest mismatch, missing sequence records, replay with altered retained bytes, and competing concurrent manifests. The cursor remains unbound from `wrangler.jsonc` and is not called by `worker.js`; no Cloudflare binding or resource was changed.
+
+Validation is pending until Node tests and the relevant build-only workflow complete on the exact resulting branch SHA. No test pass is claimed here.
