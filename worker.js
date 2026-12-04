@@ -957,14 +957,16 @@ export default {
         }
         let raw, body;
         try {
-          raw = await request.text();
-          const actualLength = new TextEncoder().encode(raw).length;
-          if (actualLength > 128) return json({ error: "Wallet request is too large" }, 413);
-          if (declaredLength !== null && Number(declaredLength) !== actualLength) {
+          const bounded = await readBoundedRequestText(request, 128);
+          raw = bounded.text;
+          if (declaredLength !== null && Number(declaredLength) !== bounded.byteLength) {
             return json({ error: "Content-Length does not match request body" }, 400);
           }
           body = JSON.parse(raw);
-        } catch {
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Wallet request is too large" }, 413);
+          }
           return json({ error: "Wallet request JSON is malformed" }, 400);
         }
         if (!body || typeof body !== "object" || Array.isArray(body) ||
