@@ -907,7 +907,7 @@ test("event store accepts exact idempotent ingestion and rejects conflicting rep
     method: "POST", token: eventIngestToken, body: { events: altered }
   }));
   assert.equal(conflict.status, 422);
-  assert.equal((await conflict.json()).reason, "event-store-replay-conflict");
+  assert.equal((await conflict.json()).reason, "event-store-batch-id-conflict");
   const meta = await storage.get("historical_capture_event_store_meta_v1");
   assert.equal(meta.nextSequence, 43);
   assert.equal(meta.revision, 1);
