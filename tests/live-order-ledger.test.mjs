@@ -283,3 +283,38 @@ test("RPC reconciliation failure and stale version fail closed", async () => {
   assert.equal((await ledger.reconcile(order.orderId, 4)).ok, false);
   assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
 });
+
+
+test("finalized failed signature records failure without fabricating settlement proof", async () => {
+  const ledger = new LiveOrderLedger(fakeStorage(), {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "failed",
+      observedAt: 1_800_000_000_200,
+      slot: 100,
+      chainError: { InstructionError: [0, "Custom"] }
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "failed");
+  assert.equal(result.record.reconciliationResult, "failed");
+  assert.equal(result.record.reconciledAt, 1_800_000_000_200);
+  assert.equal(result.record.settlementProof, undefined);
+  assert.equal(result.version, 5);
+});
+
+test("failed signature evidence cannot be relabeled confirmed", async () => {
+  const ledger = new LiveOrderLedger(fakeStorage(), {
+    reconcileSignature: async signature => ({
+      signature, outcome: "failed", observedAt: 1_800_000_000_200,
+      slot: 100, chainError: "InstructionError"
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.record.status, "failed");
+  assert.equal((await ledger.get(order.orderId)).record.status, "failed");
+  assert.equal((await ledger.get(order.orderId)).record.settlementProof, undefined);
+});
