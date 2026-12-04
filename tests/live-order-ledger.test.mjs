@@ -266,7 +266,9 @@ test("mismatched or malformed server evidence cannot finalize an order", async (
     { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
     { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100 },
     { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0, transaction: finalizedTransaction() },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 }
+    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 },
+    { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99 },
+    { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: [] }
   ]) {
     const ledger = new LiveOrderLedger(fakeStorage(), { reconcileSignature: async () => evidence });
     await makeUncertain(ledger);
