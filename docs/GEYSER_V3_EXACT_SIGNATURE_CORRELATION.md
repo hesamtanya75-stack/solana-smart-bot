@@ -6,7 +6,7 @@
 
 The reviewed Yellowstone V3 account notification provides the account-side transaction signature, slot, startup marker, and write version. Its separate transaction notification provides the transaction signature, slot, and block transaction index.
 
-The helper `geyser-v3-exact-signature-correlation.mjs` joins those records only by exact `(signature, slot)`. It copies `transactionIndex` only from the uniquely matching transaction notification. It never derives the index from callback order, local sequence, timestamps, or signature-list position.
+The helper `geyser-v3-exact-signature-correlation.mjs` joins records by exact `(signature, slot)` and, when present, exact `bankIdentity` to disambiguate fork observations. It copies `transactionIndex` only from the uniquely matching transaction notification. It never derives the index from callback order, local sequence, timestamps, or signature-list position.
 
 ## Input requirements
 
