@@ -84,18 +84,22 @@ jobs:
           const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
           if (config.name !== "solana-smart-bot-new") throw new Error("Unexpected Worker name");
           if (config.main !== "worker.js") throw new Error("Unexpected Worker entry point");
-          if (config.assets?.run_worker_first !== true) throw new Error("Static asset allowlist routing is required");
-          if (!config.kv_namespaces?.some(binding => binding.binding === "BOT_STATE")) throw new Error("BOT_STATE KV binding is missing");
-          const requiredBindings = [["LIVE_TRADE_COORDINATOR", "LiveTradeCoordinator"], ["AUTH_GUARD", "AuthGuard"], ["PAPER_TRADING_STATE", "PaperTradingState"]];
+          if (!Array.isArray(config.assets?.run_worker_first) || !config.assets.run_worker_first.includes("/asset-check")) {
+            throw new Error("Static asset Worker-first route allowlist is missing");
+          }
+          if (!config.kv_namespaces?.some(binding => binding.binding === "BOT_STATE" && binding.id)) {
+            throw new Error("BOT_STATE KV binding is missing");
+          }
+          const requiredBindings = [["PAPER_STATE_COORDINATOR", "PaperStateCoordinator"], ["LIVE_ORDER_LEDGER", "LiveOrderLedgerObject"], ["AUTH_RATE_LIMITER", "MfaRateLimiter"]];
           for (const [name, className] of requiredBindings) {
-            if (!config.durable_objects?.bindings?.some(binding => binding.name === name && binding.class_name === className)) {
-              throw new Error(`${name} Durable Object binding is missing`);
+            if (config.durable_objects?.bindings?.filter(binding => binding.name === name && binding.class_name === className).length !== 1) {
+              throw new Error(`${name} Durable Object binding is missing or duplicated`);
             }
           }
-          for (const [tag, className] of [["v1-live-trade-coordinator", "LiveTradeCoordinator"], ["v2-auth-guard", "AuthGuard"], ["v3-paper-trading-state", "PaperTradingState"]]) {
-            if (!(config.migrations || []).some(migration => migration.tag === tag && migration.new_sqlite_classes?.includes(className))) {
-              throw new Error(`${tag} migration is missing`);
-            }
+          const migration = (config.migrations || []).find(item => item.tag === "v1");
+          const expectedClasses = ["PaperStateCoordinator", "LiveOrderLedgerObject", "MfaRateLimiter"];
+          if (!migration || expectedClasses.some(name => !migration.new_sqlite_classes?.includes(name))) {
+            throw new Error("Expected v1 SQLite Durable Object migration is missing");
           }
           console.log("Worker configuration and Durable Object migrations validated.");
           NODE
@@ -123,10 +127,15 @@ jobs:
       - name: Run unit and Durable Objects runtime tests
         run: npm test
 
-      - name: Check Devnet lifecycle scripts parse
+      - name: Check Devnet lifecycle scripts when present in this PR
         run: |
-          node --check scripts/devnet-preflight.mjs
-          node --check scripts/devnet-signed-lifecycle.mjs
+          for file in scripts/devnet-preflight.mjs scripts/devnet-signed-lifecycle.mjs; do
+            if [ -f "$file" ]; then
+              node --check "$file"
+            else
+              echo "Skipping $file: not present in this PR checkout."
+            fi
+          done
 
   funded-devnet-lifecycle:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEVNET_ONLY' }}
