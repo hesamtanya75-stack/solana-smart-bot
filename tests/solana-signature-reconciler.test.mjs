@@ -110,6 +110,24 @@ test("does not leak thrown transport details", async () => {
 });
 
 
+test("streams signature status responses and stops reading beyond the byte limit", async () => {
+  const valid = await reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => new Response(JSON.stringify(result(null)), { status: 200 })
+  });
+  assert.equal(valid.outcome, "pending");
+
+  let cancelled = false;
+  const oversized = new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(65537)); },
+    cancel() { cancelled = true; }
+  }), { status: 200 });
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => oversized
+  }), /size limit/);
+  assert.equal(cancelled, true);
+});
+
 test("rejects oversized and invalid-JSON signature status responses", async () => {
   await assert.rejects(reconcileFinalizedSignature({
     signature, rpcUrl,
