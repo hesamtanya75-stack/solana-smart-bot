@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { simulateUnsignedSolanaTransaction } from "../solana-execution-simulator.js";
+
+const rpcUrl = "https://rpc.example.invalid";
+const transactionBase64 = "AQID";
+
+function response(body, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+function successBody(value = { err: null, logs: ["program log"], unitsConsumed: 123 }) {
+  return { jsonrpc: "2.0", id: "unsigned-transaction-simulation", result: {
+    context: { slot: 42 }, value
+  } };
+}
+
+test("uses only simulateTransaction with signature verification disabled", async () => {
+  let request;
+  const result = await simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl, now: () => 123456,
+    fetchImpl: async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return response(successBody());
+    }
+  });
+  assert.equal(request.url, rpcUrl);
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.redirect, "error");
+  assert.equal(request.body.method, "simulateTransaction");
+  assert.deepEqual(request.body.params[1], {
+    encoding: "base64", commitment: "processed",
+    sigVerify: false, replaceRecentBlockhash: true
+  });
+  assert.equal(result.outcome, "simulated");
+  assert.equal(result.transactionBytes, 3);
+  assert.equal(result.slot, 42);
+  assert.equal(result.unitsConsumed, 123);
+  assert.equal(result.observedAt, 123456);
+  assert.equal(Object.isFrozen(result), true);
+});
+
+test("returns a rejected simulation without treating it as success", async () => {
+  const result = await simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl,
+    fetchImpl: async () => response(successBody({ err: { InstructionError: [0, "Custom"] }, logs: [] }))
+  });
+  assert.equal(result.outcome, "rejected");
+  assert.match(result.simulationError, /InstructionError/);
+});
+
+test("rejects non-canonical, empty, or oversized transaction payloads", async () => {
+  for (const transaction of ["", "AQI", "AQID\n", "!!!!", "A".repeat(1648)]) {
+    await assert.rejects(simulateUnsignedSolanaTransaction({
+      transactionBase64: transaction, rpcUrl,
+      fetchImpl: async () => response(successBody())
+    }), /base64|packet limits/i);
+  }
+});
+
+test("requires HTTPS RPC without credentials or URL fragment", async () => {
+  for (const url of ["http://rpc.example.invalid", "https://user:pass@rpc.example.invalid",
+    "https://rpc.example.invalid/#fragment", "not-a-url"]) {
+    await assert.rejects(simulateUnsignedSolanaTransaction({
+      transactionBase64, rpcUrl: url,
+      fetchImpl: async () => response(successBody())
+    }), /RPC URL|HTTPS/i);
+  }
+});
+
+test("fails closed on transport, HTTP, JSON-RPC, and JSON failures", async () => {
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl,
+    fetchImpl: async () => { throw new Error("sensitive network details"); }
+  }), /request failed or timed out/);
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl, fetchImpl: async () => response({}, 503)
+  }), /HTTP 503/);
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw Error(); } })
+  }), /invalid JSON/);
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl, fetchImpl: async () => response({ error: { code: -32000 } })
+  }), /response shape is invalid/);
+});
+
+test("rejects malformed simulation result instead of assuming success", async () => {
+  for (const value of [{ logs: [] }, { err: null, logs: "not-an-array" },
+    { err: null, unitsConsumed: -1 }, { err: true }]) {
+    await assert.rejects(simulateUnsignedSolanaTransaction({
+      transactionBase64, rpcUrl,
+      fetchImpl: async () => response(successBody(value))
+    }), /malformed/);
+  }
+});
+
+test("caps log count and line length in the returned result", async () => {
+  const result = await simulateUnsignedSolanaTransaction({
+    transactionBase64, rpcUrl,
+    fetchImpl: async () => response(successBody({
+      err: null, logs: Array.from({ length: 100 }, () => "x".repeat(3000))
+    }))
+  });
+  assert.equal(result.logs.length, 100);
+  assert.equal(result.logs[0].length, 2048);
+});
