@@ -884,7 +884,11 @@ export default {
       if (url.pathname === "/api/totp/confirm" && request.method === "POST") {
         let claimedSecretHash = null;
         try {
-          const { code } = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          if (Object.keys(body).length !== 1 || typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) {
+            return json({ error: "Authenticator confirmation code is invalid" }, 400);
+          }
+          const { code } = body;
           const p = await readProfile(env);
           if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
