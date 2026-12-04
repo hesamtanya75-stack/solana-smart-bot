@@ -1218,6 +1218,37 @@ test("live-order reconciliation rejects stale authentication generations before 
 });
 
 
+test("TOTP setup confirmation returns 503 when the authenticated profile store fails", async () => {
+  const { env, authStorage } = environment();
+  let profileReads = 0;
+  env.BOT_STATE.get = async key => {
+    if (key === "session:test-session") {
+      return { expiresAt: Date.now() + 60_000, authVersion: 0 };
+    }
+    if (key === "admin_profile") {
+      profileReads += 1;
+      if (profileReads === 1) return { authVersion: 0, totpEnabled: false };
+      throw new Error("simulated profile KV outage");
+    }
+    return null;
+  };
+  let profileWrites = 0;
+  env.BOT_STATE.put = async () => { profileWrites += 1; };
+
+  const response = await worker.fetch(new Request("https://worker.test/api/totp/confirm", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-session", "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "123456" })
+  }), env);
+
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /storage is unavailable/i);
+  assert.equal(profileReads, 2, "the outage occurs on the confirmation route's profile read");
+  assert.equal(profileWrites, 0, "confirmation must not persist MFA state after a profile read failure");
+  assert.equal(authStorage.values.size, 0, "confirmation must not consume setup attempts or claims");
+});
+
+
 test("TOTP setup confirmation bounds JSON and validates the exact code schema before MFA storage access", async () => {
   const { env, authStorage } = environment();
   let profileReads = 0;
