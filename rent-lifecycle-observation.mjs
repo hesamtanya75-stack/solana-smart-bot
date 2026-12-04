@@ -117,7 +117,6 @@ export function buildRentLifecycleObservation(input) {
     const creations = value.nativeAccountCreationObservations;
     const closes = value.tokenCloseObservations;
     const atas = value.associatedTokenAccountCreationObservations;
-    const creationCounts = new Map();
     for (const row of creations) {
       if (!row || !["outer", "cpi"].includes(row.scope) ||
           !Number.isInteger(row.outerInstructionIndex) || row.outerInstructionIndex < 0 ||
@@ -129,7 +128,6 @@ export function buildRentLifecycleObservation(input) {
             row.invocationIndex < 0 || !canonicalPubkey(row.parentProgramId)))) {
         return reject("malformed-native-account-creation-observation");
       }
-      creationCounts.set(row.newAccountPubkey, (creationCounts.get(row.newAccountPubkey) ?? 0) + 1);
     }
     for (const row of closes) {
       if (!row || !["outer", "cpi"].includes(row.scope) ||
