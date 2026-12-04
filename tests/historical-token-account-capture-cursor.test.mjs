@@ -1041,7 +1041,7 @@ test("concurrent exact event ingestions are idempotent and advance the store onc
 });
 
 test("event store refuses reuse after provider or stream trust pins rotate", async () => {
-  const { object, storage, cursor } = setup();
+  const { object, storage } = setup();
   const events = makeEvents(makeManifest().payload);
   assert.equal((await object.fetch(request("/ingest", {
     method: "POST", token: eventIngestToken, body: { events }
@@ -1056,5 +1056,4 @@ test("event store refuses reuse after provider or stream trust pins rotate", asy
   const meta = await storage.get("historical_capture_event_store_meta_v1");
   assert.equal(meta.providerId, "provider-a");
   assert.equal(meta.nextSequence, 43);
-  assert.ok(cursor);
 });
