@@ -889,7 +889,14 @@ export default {
             return json({ error: "Authenticator confirmation code is invalid" }, 400);
           }
           const { code } = body;
-          const p = await readProfile(env);
+          let p;
+          try {
+            p = await readProfile(env);
+          } catch {
+            const error = new Error("Authenticator profile storage is unavailable");
+            error.status = 503;
+            throw error;
+          }
           if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
           const ipHash = await hashText(ip);
@@ -909,7 +916,13 @@ export default {
           p.backupHash = await hashText(backupCode);
           delete p.pendingTotpSecret;
           delete p.pendingTotpAt;
-          await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
+          try {
+            await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
+          } catch {
+            const error = new Error("Authenticator profile storage is unavailable");
+            error.status = 503;
+            throw error;
+          }
           return json({ ok: true, backupCode, message: "Google Authenticator چالاک کرا. کۆدی گەڕاندنەوە تەنها یەکجار پیشان دەدرێت." });
         } catch (error) {
           if (claimedSecretHash) {
