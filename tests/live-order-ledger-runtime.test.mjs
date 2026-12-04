@@ -638,3 +638,87 @@ test("Miniflare SQLite Durable Object recovers an aborted atomic settlement comm
     }
   }
 });
+
+
+test("Miniflare SQLite Durable Object rejects tampered confirmed settlement proof after restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-proof-tamper-"));
+  const runtimeName = "live-order-ledger-proof-tamper";
+  const orderId = "miniflare-proof-tamper-0001";
+  const signature = "S".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const confirmed = {
+    orderId,
+    status: "confirmed",
+    createdAt: 1_800_000_000_000,
+    signature,
+    finalizedAt: 1_800_000_000_100,
+    reconciledAt: 1_800_000_000_100,
+    reconciliationResult: "confirmed",
+    settlementBinding,
+    settlementProof: {
+      ok: true,
+      mode: "finalized-swap-settlement-verification",
+      evidenceClass: "provider-parsed-finalized-transaction-delta",
+      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
+      execution: "not-authorized",
+      signature,
+      owner: settlementBinding.owner,
+      slot: 99,
+      inputMint: settlementBinding.inputMint,
+      inputDebitAtomic: "1000",
+      outputMint: settlementBinding.outputMint,
+      outputCreditAtomic: "2500",
+      feeLamports: 5000
+    }
+  };
+  const tampered = {
+    requestHash: "9".repeat(64),
+    record: {
+      ...confirmed,
+      settlementProof: { ...confirmed.settlementProof, outputCreditAtomic: "1999" }
+    },
+    version: 5
+  };
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("tampered-confirmed-proof"));
+    const seeded = await send(stub, "/__test/seed", { orderId, entry: tampered });
+    assert.equal(seeded.status, 200);
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("tampered-confirmed-proof"));
+    const response = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 5 });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /failed closed/i);
+
+    const storedResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    assert.deepEqual(await storedResponse.json(), tampered);
+    const statsResponse = await restoredStub.fetch("https://ledger-runtime.internal/__test/stats");
+    assert.equal((await statsResponse.json()).reconciliationCalls, 0);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
