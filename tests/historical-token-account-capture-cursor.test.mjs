@@ -807,11 +807,14 @@ test("rejects event digest mismatch and missing sequence records without advanci
   assert.equal(mismatch.status, 422);
   assert.equal((await mismatch.json()).reason, "event-range-digest-mismatch");
 
-  const missing = await object.fetch(request("/commit", {
+  const missingSetup = setup();
+  await initializeCursor(missingSetup.object);
+  const missing = await missingSetup.object.fetch(request("/commit", {
     method: "POST", body: { manifest, events: makeEvents(manifest.payload).slice(0, 2) }
   }));
   assert.equal(missing.status, 422);
-  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal((await missing.json()).reason, "event-store-range-missing-or-untrusted");
+  const cursor = await (await missingSetup.object.fetch(request("/cursor"))).json();
   assert.equal(cursor.cursor.nextSequence, 40);
   assert.equal(cursor.cursor.revision, 0);
 });
