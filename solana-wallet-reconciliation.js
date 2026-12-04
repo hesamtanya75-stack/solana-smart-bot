@@ -62,21 +62,30 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     return { ok: false, reason: "Finalized wallet response is missing a valid context slot" };
   }
 
-  const accountSets = [classic, token2022];
+  const accountSets = [
+    [classic, TOKEN_PROGRAMS[0]],
+    [token2022, TOKEN_PROGRAMS[1]]
+  ];
   const positions = new Map();
+  const seenAccountAddresses = new Set();
   let accountCount = 0;
-  for (const response of accountSets) {
+  for (const [response, expectedProgram] of accountSets) {
     const accounts = response?.value;
     if (!Array.isArray(accounts)) return { ok: false, reason: "Finalized token-account response is invalid" };
     accountCount += accounts.length;
     if (accountCount > 2000) return { ok: false, reason: "Wallet token account count exceeds safe response limit" };
     for (const item of accounts) {
+      const accountAddress = item?.pubkey;
       const info = item?.account?.data?.parsed?.info;
       const mint = info?.mint;
+      if (!isValidSolanaPublicKey(accountAddress) || seenAccountAddresses.has(accountAddress)) {
+        return { ok: false, reason: "Token account address is invalid or duplicated; refusing partial wallet snapshot" };
+      }
+      seenAccountAddresses.add(accountAddress);
       const amount = info?.tokenAmount?.amount;
       const decimals = info?.tokenAmount?.decimals;
       if (!isValidSolanaPublicKey(mint) ||
-          info.owner !== owner || item?.account?.owner !== TOKEN_PROGRAMS[accountSets.indexOf(response)] ||
+          info.owner !== owner || item?.account?.owner !== expectedProgram ||
           typeof amount !== "string" || !/^\d+$/.test(amount) ||
           !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
         return { ok: false, reason: "Token account parsing failed; refusing partial wallet snapshot" };
