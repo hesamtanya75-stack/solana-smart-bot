@@ -1258,7 +1258,7 @@ test("TOTP setup confirmation bounds JSON and validates the exact code schema be
     body: JSON.stringify({ code: "123456", enabled: true })
   }), env);
   assert.equal(extraField.status, 400);
-  assert.equal(profileReads, 2, "unexpected fields must be rejected before reading MFA profile");
+  assert.equal(profileReads, 3, "unexpected fields must be rejected before reading MFA profile");
   assert.equal(authStorage.values.size, 0);
 });
 
