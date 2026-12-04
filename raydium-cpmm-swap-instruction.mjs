@@ -177,6 +177,9 @@ export function observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap, childre
       amountRaw: null
     }
   ];
+  const outputGrossMeetsMinimum = children.length === 2 &&
+    canonicalU64(String(children[1]?.decoded?.amountRaw)) &&
+    BigInt(children[1].decoded.amountRaw) >= BigInt(swap.minimumAmountOut);
   const matched = children.length === 2 && expected.every((entry, index) => {
     const child = children[index];
     const decoded = child?.decoded;
@@ -205,7 +208,12 @@ export function observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap, childre
     ).length,
     sequence: Object.freeze(expected.map(entry => entry.direction)),
     sequenceMatched: matched,
-    amountConstraintsMatched: matched,
+    // Only the gross output transfer amount is observable here. Raydium's
+    // minimum applies after Token-2022 transfer fees, which this trace alone
+    // cannot derive; do not report the net minimum constraint as verified.
+    grossOutputAtLeastMinimum: outputGrossMeetsMinimum,
+    netOutputMinimumVerified: false,
+    amountConstraintsMatched: false,
     cpiVerification: false,
     effectiveCpiPrivilegesVerified: false,
     authorityVerified: false,
