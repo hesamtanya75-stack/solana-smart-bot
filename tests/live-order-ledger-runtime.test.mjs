@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Miniflare } from "miniflare";
+import { Miniflare, createFetchMock } from "miniflare";
+import { transitionOrder } from "../live-order-lifecycle.js";
 import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
 
 const secret = "miniflare-runtime-test-secret-at-least-32-characters";
@@ -134,4 +135,106 @@ test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is no
 
   assert.equal(response.status, 503);
   assert.match(body.reason, /not configured/i);
+});
+
+
+test("Miniflare SQLite Durable Object commits concurrent finalized reconciliations at most once", async t => {
+  const fetchMock = createFetchMock();
+  fetchMock.disableNetConnect();
+  const rpcUrl = "https://rpc.ankr.com/solana";
+  const finalizedFailure = JSON.stringify({
+    jsonrpc: "2.0",
+    id: "signature-reconcile",
+    result: {
+      value: [{
+        slot: 99,
+        confirmationStatus: "finalized",
+        err: { InstructionError: [0, "Custom"] }
+      }]
+    }
+  });
+  let rpcCalls = 0;
+  for (let i = 0; i < 2; i += 1) {
+    fetchMock.get(rpcUrl)
+      .intercept({ method: "POST", path: "/solana" })
+      .reply(() => {
+        rpcCalls += 1;
+        return { statusCode: 200, data: finalizedFailure };
+      });
+  }
+
+  const mf = new Miniflare({
+    name: "live-order-ledger-runtime-reconciliation-race",
+    scriptPath: new URL("../worker.js", import.meta.url).pathname,
+    modules: true,
+    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
+    compatibilityDate: "2026-08-06",
+    durableObjects: {
+      LIVE_ORDER_LEDGER: {
+        className: "LiveOrderLedgerObject",
+        useSQLite: true
+      }
+    },
+    bindings: {
+      LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+      SOLANA_RPC_URL: rpcUrl
+    },
+    fetchMock,
+    durableObjectsPersist: false
+  });
+  t.after(async () => {
+    await mf.dispose();
+    await fetchMock.close();
+  });
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const id = namespace.idFromName("miniflare-runtime-reconciliation-race");
+  const stub = namespace.get(id);
+  const storage = await mf.getDurableObjectStorage(id);
+  const orderId = "miniflare-runtime-reconcile-race-0001";
+  const signature = "S".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = {
+    orderId,
+    status: "created",
+    createdAt: Date.now()
+  };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  await storage.put("live-order:" + orderId, {
+    requestHash: "a".repeat(64),
+    record: uncertain.record,
+    version: 4
+  });
+
+  const payload = { orderId, expectedVersion: 4 };
+  const responses = await Promise.all([
+    send(stub, "/reconcile", payload),
+    send(stub, "/reconcile", payload)
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  assert.equal(results.filter(result => result.ok === true).length, 1);
+  assert.equal(results.filter(result => result.conflict === true).length, 1);
+  assert.equal(rpcCalls, 2);
+
+  const stored = await storage.get("live-order:" + orderId);
+  assert.equal(stored.record.status, "failed");
+  assert.equal(stored.record.reconciliationResult, "failed");
+  assert.equal(stored.version, 5);
 });
