@@ -61,6 +61,7 @@ test("root asset publishing excludes repository internals and diagnostic pages",
   const requiredPatterns = [
     ".git", ".git/**",
     ".wrangler", ".wrangler/**",
+    "node_modules", "node_modules/**",
     ".github", ".github/**",
     "docs", "docs/**",
     "scripts", "scripts/**",
