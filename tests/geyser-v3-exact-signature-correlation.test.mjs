@@ -66,7 +66,7 @@ test("rejects duplicate transaction notifications for the same signature and slo
     [transactionUpdate(), transactionUpdate({ transactionIndex: 5 })]
   );
   assert.equal(result.correlated, false);
-  assert.equal(result.reason, "duplicate-transaction-signature-and-slot");
+  assert.equal(result.reason, "duplicate-transaction-signature-slot-or-ambiguous-bank-identity");
 });
 
 test("rejects two different signatures claiming the same transaction index in one bank slot", () => {
@@ -163,19 +163,45 @@ test("rejects duplicate or out-of-order write versions per account and slot", ()
   }
 });
 
-test("tracks write-version order independently for distinct bank forks", () => {
+test("correlates the same transaction signature independently across distinct bank forks", () => {
   const result = correlateGeyserV3AccountUpdates(
     [
       accountUpdate({ writeVersion: 9, bankIdentity: "bank-a" }),
-      accountUpdate({ writeVersion: 3, transactionSignature: otherSignature, bankIdentity: "bank-b" })
+      accountUpdate({ writeVersion: 3, bankIdentity: "bank-b" })
     ],
     [
-      transactionUpdate({ bankIdentity: "bank-a" }),
-      transactionUpdate({ signature: otherSignature, bankIdentity: "bank-b", transactionIndex: 5 })
+      transactionUpdate({ bankIdentity: "bank-a", transactionIndex: 4 }),
+      transactionUpdate({ bankIdentity: "bank-b", transactionIndex: 5 })
     ]
   );
   assert.equal(result.correlated, true);
   assert.deepEqual(result.accountUpdates.map(item => item.writeVersion), [9, 3]);
+  assert.deepEqual(result.accountUpdates.map(item => item.transactionIndex), [4, 5]);
+  assert.deepEqual(result.accountUpdates.map(item => item.bankIdentity), ["bank-a", "bank-b"]);
+});
+
+test("rejects duplicate signature-slot observations within the same bank fork", () => {
+  const result = correlateGeyserV3AccountUpdates(
+    [accountUpdate({ bankIdentity: "bank-a" })],
+    [
+      transactionUpdate({ bankIdentity: "bank-a", transactionIndex: 4 }),
+      transactionUpdate({ bankIdentity: "bank-a", transactionIndex: 5 })
+    ]
+  );
+  assert.equal(result.correlated, false);
+  assert.equal(result.reason, "duplicate-transaction-signature-slot-or-ambiguous-bank-identity");
+});
+
+test("rejects mixed bank-identity presence for a repeated signature and slot", () => {
+  const result = correlateGeyserV3AccountUpdates(
+    [accountUpdate({ bankIdentity: "bank-a" })],
+    [
+      transactionUpdate({ bankIdentity: "bank-a" }),
+      transactionUpdate()
+    ]
+  );
+  assert.equal(result.correlated, false);
+  assert.equal(result.reason, "duplicate-transaction-signature-slot-or-ambiguous-bank-identity");
 });
 
 test("still rejects out-of-order write versions within the same bank fork", () => {
