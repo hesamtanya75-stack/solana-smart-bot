@@ -26,7 +26,7 @@ function collectRuntimeModules(directory = repoRoot, modules = {}) {
       collectRuntimeModules(path.join(directory, entry.name), modules);
       continue;
     }
-    if (!entry.isFile() || !/\\.(?:js|mjs)$/.test(entry.name)) continue;
+    if (!entry.isFile() || !/\.(?:js|mjs)$/.test(entry.name)) continue;
     const absolutePath = path.join(directory, entry.name);
     const moduleName = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
     modules[moduleName] = {
