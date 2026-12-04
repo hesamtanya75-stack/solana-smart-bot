@@ -164,7 +164,16 @@ export function buildRentLifecycleObservation(input) {
         close.closedTokenAccountPubkey === row.newAccountPubkey &&
         close.outerInstructionIndex > row.outerInstructionIndex
       );
-      const linkedClose = laterCloses.length === 1 ? laterCloses[0] : null;
+      // A close is uniquely attributable only when exactly one matching
+      // creation precedes it. Otherwise duplicate creation observations could
+      // cause the same close/refund to be linked to multiple candidates.
+      const linkedClose = laterCloses.length === 1 &&
+        creations.filter(create =>
+          create.newAccountPubkey === row.newAccountPubkey &&
+          create.outerInstructionIndex < laterCloses[0].outerInstructionIndex
+        ).length === 1
+        ? laterCloses[0]
+        : null;
       return Object.freeze({
         scope: row.scope,
         outerInstructionIndex: row.outerInstructionIndex,
