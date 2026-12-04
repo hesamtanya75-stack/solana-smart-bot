@@ -54,6 +54,7 @@ test("decodes the pinned swap_base_input discriminator, amounts, and exact 13 ac
     "inputTokenMint","outputTokenMint","observationState"
   ]);
   assert.equal(result.accounts[0].expectedTransactionSignerCeiling, true);
+  assert.equal(result.accounts[0].expectedTransactionWritableCeiling, false);
   assert.equal(result.accounts[3].expectedTransactionWritableCeiling, true);
   assert.equal(result.accounts[12].expectedTransactionWritableCeiling, true);
   assert.equal(result.effectiveCpiPrivilegesVerified, false);
