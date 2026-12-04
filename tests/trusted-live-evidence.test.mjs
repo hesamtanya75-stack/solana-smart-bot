@@ -5774,6 +5774,38 @@ test("Jupiter /build rejects balanced route-plan legs disconnected from the quot
   })), /disconnected swap leg/);
 });
 
+test("Jupiter /build rejects connected cyclic route plans even when mint flows balance", () => {
+  const base = validBuildResponse();
+  const inputMint = base.inputMint;
+  const outputMint = base.outputMint;
+  const intermediateMint = publicKey(903);
+  const cycleMint = publicKey(904);
+  const step = base.routePlan[0];
+  const routePlan = [
+    { ...step, percent: 100, bps: 10000, swapInfo: {
+      ...step.swapInfo, inputMint, outputMint: intermediateMint,
+      inAmount: "1000000", outAmount: "900000"
+    }},
+    { ...step, percent: 90, bps: 9000, swapInfo: {
+      ...step.swapInfo, inputMint: intermediateMint, outputMint,
+      inAmount: "900000", outAmount: "900000"
+    }},
+    { ...step, percent: 10, bps: 1000, swapInfo: {
+      ...step.swapInfo, inputMint: intermediateMint, outputMint: cycleMint,
+      inAmount: "100000", outAmount: "100000"
+    }},
+    { ...step, percent: 100, bps: 10000, swapInfo: {
+      ...step.swapInfo, inputMint: cycleMint, outputMint: intermediateMint,
+      inAmount: "100000", outAmount: "100000"
+    }}
+  ];
+  assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
+    outAmount: "900000",
+    otherAmountThreshold: "890000",
+    routePlan
+  })), /cyclic swap route/);
+});
+
 test("Jupiter /build rejects malformed account metadata and unexpected quote parameters", () => {
   assert.throws(() => validateJupiterBuildResponse(validBuildResponse({
     swapInstruction: { programId: "11111111111111111111111111111111", accounts: [{
