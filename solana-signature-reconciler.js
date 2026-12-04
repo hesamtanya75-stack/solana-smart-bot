@@ -36,7 +36,7 @@ export async function reconcileFinalizedSignature({
   }
   const declaredLength = response.headers?.get?.("Content-Length");
   if (declaredLength !== null && declaredLength !== undefined &&
-      (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 65536)) {
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 65536)) {
     throw new Error("Signature reconciliation RPC response exceeds the safe size limit");
   }
   let raw;
