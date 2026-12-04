@@ -381,7 +381,8 @@ export class HistoricalCaptureManifestCursor {
         this.ctx.storage, body.events, anchors.eventTrust, anchors.initialSequence
       );
       if (stored.ok !== true) {
-        return json({ error: "Historical event ingestion rejected", reason: stored.reason }, 422);
+        const status = stored.status === "unavailable" ? 503 : 422;
+        return json({ error: "Historical event ingestion rejected", reason: stored.reason }, status);
       }
       return json({
         ok: true,
