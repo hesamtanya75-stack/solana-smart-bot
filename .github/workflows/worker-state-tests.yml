@@ -13,6 +13,7 @@ on:
       - "tests/worker-state-initialization.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
+      - "tests/live-order-ledger-runtime.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
@@ -58,6 +59,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install pinned local Durable Object runtime test dependency
+        run: npm install --no-package-lock --no-audit --no-fund
       - name: Run Worker state regression tests
         run: npm test
       - name: Check Deno-to-Cloudflare migration helper syntax
