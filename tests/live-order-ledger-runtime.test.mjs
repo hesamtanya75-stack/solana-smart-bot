@@ -155,7 +155,7 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   });
   let rpcCalls = 0;
   for (let i = 0; i < 2; i += 1) {
-    fetchMock.get(rpcUrl)
+    fetchMock.get("https://rpc.ankr.com")
       .intercept({ method: "POST", path: "/solana" })
       .reply(() => {
         rpcCalls += 1;
