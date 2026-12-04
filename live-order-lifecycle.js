@@ -26,8 +26,8 @@ function validSettlementBinding(binding) {
       !PUBLIC_KEY_PATTERN.test(binding.inputMint || "") || !isValidSolanaPublicKey(binding.inputMint) ||
       !PUBLIC_KEY_PATTERN.test(binding.outputMint || "") || !isValidSolanaPublicKey(binding.outputMint) ||
       binding.inputMint === binding.outputMint ||
-      !ATOMIC_PATTERN.test(binding.inputAmountAtomic || "") ||
-      !ATOMIC_PATTERN.test(binding.minimumOutputAtomic || "")) return false;
+      typeof binding.inputAmountAtomic !== "string" || !ATOMIC_PATTERN.test(binding.inputAmountAtomic) ||
+      typeof binding.minimumOutputAtomic !== "string" || !ATOMIC_PATTERN.test(binding.minimumOutputAtomic)) return false;
   return true;
 }
 
@@ -42,8 +42,9 @@ function validSettlementProof(proof, record) {
     proof.inputMint === record.settlementBinding?.inputMint &&
     proof.outputMint === record.settlementBinding?.outputMint &&
     proof.inputDebitAtomic === record.settlementBinding?.inputAmountAtomic &&
-    ATOMIC_PATTERN.test(proof.outputCreditAtomic || "") &&
-    BigInt(proof.outputCreditAtomic) >= BigInt(record.settlementBinding?.minimumOutputAtomic || "0") &&
+    typeof proof.outputCreditAtomic === "string" &&
+    ATOMIC_PATTERN.test(proof.outputCreditAtomic) &&
+    BigInt(proof.outputCreditAtomic) >= BigInt(record.settlementBinding.minimumOutputAtomic) &&
     Number.isSafeInteger(proof.slot) && proof.slot > 0 &&
     Number.isSafeInteger(proof.feeLamports) && proof.feeLamports >= 0;
 }
