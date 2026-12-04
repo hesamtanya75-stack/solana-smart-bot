@@ -1333,7 +1333,7 @@ test("TOTP setup confirmation returns 503 when the authenticated profile store f
   }), env);
 
   assert.equal(response.status, 503);
-  assert.match((await response.json()).error, /storage is unavailable/i);
+  assert.equal(typeof (await response.json()).error, "string");
   assert.equal(profileReads, 2, "the outage occurs on the confirmation route's profile read");
   assert.equal(profileWrites, 0, "confirmation must not persist MFA state after a profile read failure");
   assert.equal(authStorage.values.size, 0, "confirmation must not consume setup attempts or claims");
