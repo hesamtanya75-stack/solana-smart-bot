@@ -6492,8 +6492,8 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
   };
   assert.throws(() => reconcileNativeCosts(wrongRefundSource), /Rent refund is unmatched or exceeds its verified deposit/);
 
-  // A close instruction can direct rent to any account, but a refund paid
-  // to someone other than the verified funder must not reduce this bot's cost.
+  // The CloseAccount destination may differ from the original rent funder;
+  // the movement must still reconcile against that exact account's balance delta.
   const alternateRefundRecipient = nativeCostFixture();
   alternateRefundRecipient.movements[4] = {
     ...alternateRefundRecipient.movements[4],
