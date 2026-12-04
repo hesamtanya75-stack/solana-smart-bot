@@ -826,7 +826,7 @@ test("rejects event digest mismatch and missing sequence records without advanci
   assert.equal(cursor.cursor.revision, 0);
 });
 
-test("recomputes event digest before acknowledging an idempotent replay", async () => {
+test("recomputes the retained event digest before acknowledging a manifest replay", async () => {
   const { object, storage } = setup();
   await initializeCursor(object);
   const manifest = makeManifest();
@@ -835,11 +835,21 @@ test("recomputes event digest before acknowledging an idempotent replay", async 
   const committed = await storage.get("historical_capture_manifest_cursor_v1");
 
   const altered = makeEvents(manifest.payload);
-  altered[0].payload.status = "replayed-with-altered-bytes";
-  const replay = await object.fetch(request("/commit", {
-    method: "POST", body: { manifest, events: altered }
+  altered[0].payload.status = "separate-later-batch-with-altered-bytes";
+  const appended = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events: altered, batchId: digestEvents(altered) }
   }));
-  assert.equal(replay.status, 422);
+  assert.equal(appended.status, 200);
+  assert.equal((await appended.json()).sequenceStart, 43);
+
+  const replay = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  assert.equal(replay.status, 200);
+  const replayResult = await replay.json();
+  assert.equal(replayResult.duplicate, true);
+  assert.equal(replayResult.eventRangeDigestRecomputed, true);
   assert.deepEqual(await storage.get("historical_capture_manifest_cursor_v1"), committed);
 });
 
@@ -884,11 +894,12 @@ test("event ingestion requires its distinct internal credential", async () => {
   assert.equal(result.verified, false);
 });
 
-test("event store accepts exact idempotent ingestion and rejects conflicting replay", async () => {
+test("event store accepts exact idempotent ingestion and rejects conflicting reuse of a batch ID", async () => {
   const { object, storage } = setup();
   const events = makeEvents(makeManifest().payload);
+  const batchId = "stable-event-batch-id-0001";
   const first = await object.fetch(request("/ingest", {
-    method: "POST", token: eventIngestToken, body: { events }
+    method: "POST", token: eventIngestToken, body: { events, batchId }
   }));
   assert.equal(first.status, 200);
   const firstResult = await first.json();
@@ -896,7 +907,7 @@ test("event store accepts exact idempotent ingestion and rejects conflicting rep
   assert.equal(firstResult.nextSequence, 43);
 
   const duplicate = await object.fetch(request("/ingest", {
-    method: "POST", token: eventIngestToken, body: { events }
+    method: "POST", token: eventIngestToken, body: { events, batchId }
   }));
   assert.equal(duplicate.status, 200);
   assert.equal((await duplicate.json()).duplicate, true);
@@ -904,7 +915,7 @@ test("event store accepts exact idempotent ingestion and rejects conflicting rep
   const altered = structuredClone(events);
   altered[1].payload.dataBase64 = "////";
   const conflict = await object.fetch(request("/ingest", {
-    method: "POST", token: eventIngestToken, body: { events: altered }
+    method: "POST", token: eventIngestToken, body: { events: altered, batchId }
   }));
   assert.equal(conflict.status, 422);
   assert.equal((await conflict.json()).reason, "event-store-batch-id-conflict");
