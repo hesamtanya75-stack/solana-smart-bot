@@ -104,7 +104,7 @@ function exactEvent(event, pins, expectedSequence) {
 function metadataMatches(meta, pins) {
   const keys = [
     "schema", "clusterGenesisHash", "providerId", "streamId",
-    "streamEpoch", "nextSequence", "revision"
+    "streamEpoch", "initialSequence", "nextSequence", "revision"
   ];
   if (!meta || typeof meta !== "object" || Array.isArray(meta) ||
       (Object.getPrototypeOf(meta) !== Object.prototype &&
