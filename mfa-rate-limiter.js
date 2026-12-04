@@ -134,8 +134,11 @@ export class MfaRateLimiter {
       const now = Date.now();
       const key = "auth:wallet-reconcile:" + ipHash;
       const current = await txn.get(key);
+      const storedCount = Number(current?.count || 0);
+      const safeCount = Number.isSafeInteger(storedCount) && storedCount > 0
+        ? Math.min(storedCount, WALLET_RECONCILE_MAX_REQUESTS) : 0;
       const entry = current && current.expiresAt > now
-        ? { count: legacyCount(current.count), expiresAt: current.expiresAt }
+        ? { count: safeCount, expiresAt: current.expiresAt }
         : { count: 0, expiresAt: now + WALLET_RECONCILE_WINDOW_MS };
       if (entry.count >= WALLET_RECONCILE_MAX_REQUESTS) return { allowed: false };
       await txn.put(key, { count: entry.count + 1, expiresAt: entry.expiresAt });
