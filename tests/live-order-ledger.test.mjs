@@ -126,6 +126,20 @@ test("idempotency cannot collide between evidence and non-evidence reservations"
   assert.equal(addedEvidence.conflict, true);
   assert.match(addedEvidence.reason, /different evidence/);
 });
+test("idempotency cannot replace an existing settlement binding", async () => {
+  const ledger = new LiveOrderLedger(fakeStorage());
+  const first = await ledger.create({ ...order, settlementBinding }, hash);
+  assert.equal(first.ok, true);
+  const changed = await ledger.create({
+    ...order,
+    settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
+  }, hash);
+  assert.equal(changed.ok, false);
+  assert.equal(changed.conflict, true);
+  assert.match(changed.reason, /different settlement binding/);
+  assert.equal((await ledger.get(order.orderId)).record.settlementBinding.minimumOutputAtomic, "2000");
+});
+
 test("serial transaction mock permits only one concurrent create for a key", async () => {
   const ledger = new LiveOrderLedger(fakeStorage());
   const results = await Promise.all([
