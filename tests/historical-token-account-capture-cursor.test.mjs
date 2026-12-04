@@ -37,6 +37,7 @@ const txSignature = encodeBase58(new Uint8Array(64).fill(44));
 const previousDigest = "b".repeat(64);
 const genesisHash = encodeBase58(new Uint8Array(32).fill(51));
 const internalToken = "cursor-internal-test-token-0123456789";
+const eventIngestToken = "event-ingest-internal-token-0123456789";
 
 function makeEnv() {
   return {
@@ -52,6 +53,7 @@ function makeEnv() {
     HISTORICAL_CAPTURE_STREAM_EPOCH: "epoch-1",
     HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS: "transaction.notification,account.update",
     HISTORICAL_CAPTURE_CURSOR_INTERNAL_TOKEN: internalToken,
+    HISTORICAL_CAPTURE_EVENT_INGEST_TOKEN: eventIngestToken,
     HISTORICAL_CAPTURE_INITIAL_SEQUENCE: "40",
     HISTORICAL_CAPTURE_INITIAL_PREVIOUS_MANIFEST_SHA256: previousDigest
   };
@@ -147,7 +149,36 @@ class MemoryStorage {
 function setup(env = makeEnv()) {
   const storage = new MemoryStorage();
   const ctx = { storage };
-  return { storage, object: new HistoricalCaptureManifestCursor(ctx, env) };
+  const cursor = new HistoricalCaptureManifestCursor(ctx, env);
+  // Test harness models the trusted internal ingestion caller separately from
+  // the commit caller. Production code never accepts events on /commit.
+  const object = {
+    fetch: async request => {
+      const url = new URL(request.url);
+      if (url.pathname !== "/commit" || request.method !== "POST") return cursor.fetch(request);
+      let body;
+      try { body = await request.clone().json(); } catch { return cursor.fetch(request); }
+      if (!body || !Array.isArray(body.events) || !body.manifest) return cursor.fetch(request);
+      const ingest = await cursor.fetch(new Request("https://cursor.internal/ingest", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${eventIngestToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ events: body.events })
+      }));
+      if (!ingest.ok) return ingest;
+      return cursor.fetch(new Request("https://cursor.internal/commit", {
+        method: "POST",
+        headers: {
+          Authorization: request.headers.get("Authorization") || `Bearer ${internalToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ manifest: body.manifest })
+      }));
+    }
+  };
+  return { storage, object };
 }
 function rawJsonRequest(path, rawBody) {
   return new Request(`https://cursor.internal${path}`, {
@@ -604,7 +635,7 @@ test("rejects a signed sequence gap without advancing the cursor", async () => {
   }));
   const result = await response.json();
   assert.equal(response.status, 422);
-  assert.equal(result.reason, "operator-stream-or-manifest-chain-binding-mismatch");
+  assert.equal(result.reason, "event-store-sequence-gap");
 
   const cursor = await (await object.fetch(request("/cursor"))).json();
   assert.equal(cursor.cursor.nextSequence, 40);
@@ -745,7 +776,8 @@ test("requires retained event records in every commit request", async () => {
   await initializeCursor(object);
   const manifest = makeManifest();
   const response = await object.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
   const cursor = await (await object.fetch(request("/cursor"))).json();
   assert.equal(cursor.cursor.nextSequence, 40);
   assert.equal(cursor.cursor.revision, 0);
@@ -794,7 +826,12 @@ test("concurrent competing manifests cannot both advance the same cursor revisio
   await initializeCursor(object);
   const first = makeManifest();
   const second = makeManifest();
-  second.payload.transaction.transactionIndex = 3;
+  second.payload.rootedChain.push({
+    slot: 110,
+    blockhash: encodeBase58(new Uint8Array(32).fill(45)),
+    parentSlot: 105,
+    parentBlockhash: tipHash
+  });
   signManifest(second);
   const responses = await Promise.all([
     object.fetch(request("/commit", { method: "POST", body: { manifest: first } })),
