@@ -6,6 +6,7 @@ import { LiveOrderLedger } from "./live-order-ledger.js";
 import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
 import { reconcileFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
+import { readBoundedRequestText } from "./bounded-request-body.js";
 
 function reply(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -39,9 +40,7 @@ export class LiveOrderLedgerObject {
         return reply({ error: "JSON content type required" }, 415);
       }
       try {
-        const raw = await request.text();
-        const actualLength = new TextEncoder().encode(raw).length;
-        if (actualLength > 1024) return reply({ error: "Reconciliation request is too large" }, 413);
+        const { text: raw, byteLength: actualLength } = await readBoundedRequestText(request, 1024);
         if (length !== null && Number(length) !== actualLength) {
           return reply({ error: "Content-Length does not match request body" }, 400);
         }
@@ -59,7 +58,10 @@ export class LiveOrderLedgerObject {
           return reply(result, status);
         }
         return reply({ ok: true, reconciliation: result });
-      } catch {
+      } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") {
+          return reply({ error: "Reconciliation request is too large" }, 413);
+        }
         return reply({ error: "Reconciliation failed closed" }, 503);
       }
     }
@@ -77,9 +79,7 @@ export class LiveOrderLedgerObject {
       return reply({ error: "JSON content type required" }, 415);
     }
     try {
-      const raw = await request.text();
-      const actualLength = new TextEncoder().encode(raw).length;
-      if (actualLength > 8192) return reply({ error: "Reservation request is too large" }, 413);
+      const { text: raw, byteLength: actualLength } = await readBoundedRequestText(request, 8192);
       if (length !== null && Number(length) !== actualLength) {
         return reply({ error: "Content-Length does not match request body" }, 400);
       }
@@ -96,7 +96,10 @@ export class LiveOrderLedgerObject {
       });
       if (!result.ok) return reply(result, result.conflict ? 409 : 400);
       return reply({ ok: true, reservation: result });
-    } catch {
+    } catch (error) {
+      if (error?.code === "BODY_TOO_LARGE") {
+        return reply({ error: "Reservation request is too large" }, 413);
+      }
       return reply({ error: "Reservation failed closed" }, 400);
     }
   }
