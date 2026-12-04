@@ -1185,3 +1185,30 @@ test("event store enforces a bounded retained payload-byte budget atomically", a
   assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), before);
   assert.equal(await storage.get("historical_capture_event_v1:0000000000000043"), undefined);
 });
+
+
+test("event store refuses a batch that would exceed its retained payload byte cap", async () => {
+  const { object, storage } = setup();
+  const firstEvents = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: firstEvents }
+  }));
+  assert.equal(first.status, 200);
+
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  meta.retainedPayloadBytes = 256 * 1024 * 1024 - 1;
+  storage.values.set("historical_capture_event_store_meta_v1", meta);
+  const secondEvents = makeEvents(makeManifest().payload).map(event => ({
+    ...event, payload: { ...event.payload, extra: "x" }
+  }));
+  const second = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events: secondEvents, batchId: "payload-cap-batch-id-0001" }
+  }));
+  assert.equal(second.status, 422);
+  assert.equal((await second.json()).reason, "event-store-payload-cap-reached");
+  const unchanged = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(unchanged.nextSequence, 43);
+  assert.equal(unchanged.revision, 1);
+  assert.equal(unchanged.retainedPayloadBytes, 256 * 1024 * 1024 - 1);
+});
