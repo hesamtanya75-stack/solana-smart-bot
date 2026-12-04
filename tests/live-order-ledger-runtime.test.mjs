@@ -5,12 +5,33 @@ import { transitionOrder } from "../live-order-lifecycle.js";
 import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
 
 const secret = "miniflare-runtime-test-secret-at-least-32-characters";
+const workerPath = new URL("./fixtures/live-order-ledger-runtime-worker.mjs", import.meta.url).pathname;
 const binding = {
   idempotencyKey: "miniflare-runtime-reservation-0001",
   inputMint: "So11111111111111111111111111111111111111112",
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   amountAtomic: "10000000"
 };
+
+function createRuntime(name, bindings = {}, outboundService) {
+  const worker = {
+    name,
+    scriptPath: workerPath,
+    modules: true,
+    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
+    compatibilityDate: "2026-08-06",
+    durableObjects: {
+      LIVE_ORDER_LEDGER: {
+        className: "TestableLiveOrderLedgerObject",
+        useSQLite: true
+      }
+    },
+    bindings
+  };
+  if (outboundService) worker.outboundService = outboundService;
+  // Miniflare defaults to ephemeral resource storage and clears it on dispose.
+  return new Miniflare({ workers: [worker] });
+}
 
 async function createAttestation(requestBinding) {
   const now = Date.now();
@@ -52,23 +73,8 @@ function send(stub, path, body) {
 }
 
 test("Miniflare SQLite Durable Object serializes concurrent evidence reservations", async t => {
-  const mf = new Miniflare({
-    name: "live-order-ledger-runtime-tests",
-    scriptPath: new URL("../worker.js", import.meta.url).pathname,
-    modules: true,
-    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
-    compatibilityDate: "2026-08-06",
-    durableObjects: {
-      LIVE_ORDER_LEDGER: {
-        className: "LiveOrderLedgerObject",
-        useSQLite: true
-      }
-    },
-    bindings: {
-      LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
-    },
-    // No persistence path: all SQLite state is isolated and discarded on dispose.
-    durableObjectsPersist: false
+  const mf = createRuntime("live-order-ledger-runtime-tests", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
   });
   t.after(async () => mf.dispose());
 
@@ -106,22 +112,8 @@ test("Miniflare SQLite Durable Object serializes concurrent evidence reservation
 });
 
 test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is not configured", async t => {
-  const mf = new Miniflare({
-    name: "live-order-ledger-runtime-no-rpc",
-    scriptPath: new URL("../worker.js", import.meta.url).pathname,
-    modules: true,
-    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
-    compatibilityDate: "2026-08-06",
-    durableObjects: {
-      LIVE_ORDER_LEDGER: {
-        className: "LiveOrderLedgerObject",
-        useSQLite: true
-      }
-    },
-    bindings: {
-      LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
-    },
-    durableObjectsPersist: false
+  const mf = createRuntime("live-order-ledger-runtime-no-rpc", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
   });
   t.after(async () => mf.dispose());
 
@@ -136,7 +128,6 @@ test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is no
   assert.equal(response.status, 503);
   assert.match(body.reason, /not configured/i);
 });
-
 
 test("Miniflare SQLite Durable Object commits concurrent finalized reconciliations at most once", async t => {
   const rpcUrl = "https://rpc.ankr.com/solana";
@@ -153,38 +144,22 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   });
   let rpcCalls = 0;
 
-  const mf = new Miniflare({
-    name: "live-order-ledger-runtime-reconciliation-race",
-    scriptPath: new URL("../worker.js", import.meta.url).pathname,
-    modules: true,
-    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
-    compatibilityDate: "2026-08-06",
-    durableObjects: {
-      LIVE_ORDER_LEDGER: {
-        className: "LiveOrderLedgerObject",
-        useSQLite: true
-      }
-    },
-    bindings: {
-      LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
-      SOLANA_RPC_URL: rpcUrl
-    },
-    outboundService: async request => {
-      rpcCalls += 1;
-      assert.equal(request.url, rpcUrl);
-      return new Response(finalizedFailure, {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      });
-    },
-    durableObjectsPersist: false
+  const mf = createRuntime("live-order-ledger-runtime-reconciliation-race", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: rpcUrl
+  }, async request => {
+    rpcCalls += 1;
+    assert.equal(request.url, rpcUrl);
+    return new Response(finalizedFailure, {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
   });
   t.after(async () => mf.dispose());
 
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const id = namespace.idFromName("miniflare-runtime-reconciliation-race");
   const stub = namespace.get(id);
-  const storage = await mf.getDurableObjectStorage(id);
   const orderId = "miniflare-runtime-reconcile-race-0001";
   const signature = "S".repeat(64);
   const settlementBinding = {
@@ -209,11 +184,15 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   const uncertain = transitionOrder(submitted.record, "reconciliation_required");
   assert.equal(uncertain.ok, true);
 
-  await storage.put("live-order:" + orderId, {
-    requestHash: "a".repeat(64),
-    record: uncertain.record,
-    version: 4
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "a".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
   });
+  assert.equal(seeded.status, 200);
 
   const payload = { orderId, expectedVersion: 4 };
   const responses = await Promise.all([
@@ -227,7 +206,10 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   assert.equal(results.filter(result => result.conflict === true).length, 1);
   assert.equal(rpcCalls, 2);
 
-  const stored = await storage.get("live-order:" + orderId);
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
   assert.equal(stored.record.status, "failed");
   assert.equal(stored.record.reconciliationResult, "failed");
   assert.equal(stored.version, 5);
