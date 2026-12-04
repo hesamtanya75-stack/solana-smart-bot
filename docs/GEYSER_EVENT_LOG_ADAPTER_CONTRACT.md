@@ -251,7 +251,7 @@ An isolated Durable Object event-store primitive and cursor integration source n
 This is **not yet a conforming provider adapter**:
 
 - The isolated ingestion operation authenticates possession of an internal bearer credential, not the upstream provider's TLS identity or signed provider delivery.
-- It validates sequence values supplied in the normalized batch; it does not yet allocate sequence numbers atomically at durable ingestion as required above.
+- The current isolated store now discards caller-provided sequence values and allocates a contiguous sequence range atomically with the append and idempotency receipt. A stable batch ID is required for retry-safe acknowledgement.
 - It has no Yellowstone/Geyser protobuf decoder, no pinned provider endpoint/protocol revision, no reconnect/resume implementation, no independently verified overflow/backpressure signal, and no archival-provider completeness comparison.
 - The Durable Object class is not bound into `wrangler.jsonc` and no Worker route or production provider pipeline calls it. It remains isolated and un-deployed.
 - The one-million-record cap is a fail-closed ceiling, not a retention/pruning policy. No records are automatically deleted.
