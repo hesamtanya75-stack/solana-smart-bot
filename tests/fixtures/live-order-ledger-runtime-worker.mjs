@@ -10,7 +10,13 @@ const concurrentReconciliations = new Promise(resolve => {
 export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
   constructor(ctx, env) {
     super(ctx, env);
-    if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "1") {
+    if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "fail") {
+      this.ledger = new LiveOrderLedger(ctx.storage, {
+        reconcileSignature: async () => {
+          throw new Error("simulated local RPC timeout");
+        }
+      });
+    } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "1") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
         reconcileSignature: async signature => {
           reconciliationCalls += 1;
