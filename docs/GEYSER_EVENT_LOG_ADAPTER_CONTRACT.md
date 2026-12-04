@@ -242,3 +242,18 @@ Required next change before any adapter can claim source-context integrity:
 4. Add deterministic negative tests for missing commitment, unsupported commitment, wrong notification kind, startup account event, conflicting bank/slot context, and provider filter/stream mismatch. Keep provider completeness false even when these local schema tests pass.
 
 No provider adapter or source-context authentication is implemented by this review. Do not set `providerEventCompletenessVerified`, `historicalAccountStateVerified`, or `verified` to true on this basis. No provider, credentials, endpoint, Worker route, Cloudflare resource, secret, Durable Object, KV, deployment, settlement integration, signing, submission, or live state is changed.
+
+
+## Current isolated event-store implementation boundary — 2026-12-04
+
+An isolated Durable Object event-store primitive and cursor integration source now exist on the PR branch. The cursor's `/ingest` operation uses a distinct server-configured bearer credential, validates configured trust pins and contiguous event sequence values, and appends canonical event records without an overwrite/delete path. `/commit` accepts only a manifest, reads the requested retained range, recomputes its digest, and then attempts cursor advancement. The store is bounded to one million retained records and rejects trust-anchor rotation against existing metadata.
+
+This is **not yet a conforming provider adapter**:
+
+- The isolated ingestion operation authenticates possession of an internal bearer credential, not the upstream provider's TLS identity or signed provider delivery.
+- It validates sequence values supplied in the normalized batch; it does not yet allocate sequence numbers atomically at durable ingestion as required above.
+- It has no Yellowstone/Geyser protobuf decoder, no pinned provider endpoint/protocol revision, no reconnect/resume implementation, no independently verified overflow/backpressure signal, and no archival-provider completeness comparison.
+- The Durable Object class is not bound into `wrangler.jsonc` and no Worker route or production provider pipeline calls it. It remains isolated and un-deployed.
+- The one-million-record cap is a fail-closed ceiling, not a retention/pruning policy. No records are automatically deleted.
+
+The next implementation step cannot safely select or implement a provider protocol by guesswork. It requires a reviewed provider identity, endpoint/TLS authentication contract, exact Yellowstone protobuf package/version and immutable source revision, and a corroborated bootstrap anchor. Until those are selected and reviewed, provider completeness, historical account-state verification, and overall verification must remain false.
