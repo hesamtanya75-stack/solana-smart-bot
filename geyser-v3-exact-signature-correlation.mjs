@@ -36,12 +36,12 @@ function snapshotRecord(value, required, optional = []) {
   return output;
 }
 
-function snapshotArray(value, label) {
+function snapshotArray(value, label, allowEmpty = false) {
   if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
     throw new Error(label + " must be a plain array");
   }
   const length = Object.getOwnPropertyDescriptor(value, "length")?.value;
-  if (!Number.isSafeInteger(length) || length < 1 || length > MAX_EVENTS) {
+  if (!Number.isSafeInteger(length) || length < (allowEmpty ? 0 : 1) || length > MAX_EVENTS) {
     throw new Error(label + " length is invalid");
   }
   const keys = Reflect.ownKeys(value);
@@ -80,7 +80,7 @@ function reject(reason) {
 export function correlateGeyserV3AccountUpdates(accountUpdates, transactionUpdates) {
   try {
     const rawAccounts = snapshotArray(accountUpdates, "account updates");
-    const rawTransactions = snapshotArray(transactionUpdates, "transaction updates");
+    const rawTransactions = snapshotArray(transactionUpdates, "transaction updates", true);
     if (rawAccounts.length + rawTransactions.length > MAX_EVENTS) {
       return reject("combined-event-count-exceeds-limit");
     }
