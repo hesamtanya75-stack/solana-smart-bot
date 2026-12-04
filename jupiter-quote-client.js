@@ -12,6 +12,42 @@ const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
 const BASE_URL = "https://api.jup.ag/swap/v2/order";
 const MAX_RESPONSE_BYTES = 64 * 1024;
 
+async function readBoundedResponseText(response, maxBytes) {
+  const reader = response?.body?.getReader?.();
+  if (!reader) throw new Error("Jupiter quote response body is unavailable");
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        throw new Error("Jupiter quote response stream is invalid");
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error("Jupiter quote response exceeds the safe size limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (String(error?.message || error).includes("safe size limit")) throw error;
+    throw new Error("Jupiter quote response could not be read");
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Jupiter quote response was not valid UTF-8");
+  }
+}
+
 export async function fetchJupiterQuote({
   inputMint,
   outputMint,
@@ -68,15 +104,7 @@ export async function fetchJupiterQuote({
       (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > MAX_RESPONSE_BYTES)) {
     throw new Error("Jupiter quote response exceeds the safe size limit");
   }
-  let raw;
-  try {
-    raw = await response.text();
-  } catch {
-    throw new Error("Jupiter quote response could not be read");
-  }
-  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > MAX_RESPONSE_BYTES) {
-    throw new Error("Jupiter quote response exceeds the safe size limit");
-  }
+  const raw = await readBoundedResponseText(response, MAX_RESPONSE_BYTES);
   let body;
   try {
     body = JSON.parse(raw);
