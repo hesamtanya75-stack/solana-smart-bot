@@ -1123,3 +1123,40 @@ test("event-store batch receipt cannot be replayed when its metadata anchor is m
   assert.equal((await replay.json()).reason, "event-store-metadata-missing");
   assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
 });
+
+
+test("event-store batch receipt cannot redirect a retry to another valid retained batch", async () => {
+  const { object, storage } = setup();
+  const firstEvents = makeEvents(makeManifest().payload);
+  const firstBatchId = "receipt-binding-batch-0001";
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { batchId: firstBatchId, events: firstEvents }
+  }));
+  assert.equal(first.status, 200);
+  const firstResult = await first.json();
+
+  const secondEvents = makeEvents(makeManifest().payload).map(event => ({
+    ...event, payload: { ...event.payload, batchMarker: "second-batch" }
+  }));
+  const second = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { batchId: "receipt-binding-batch-0002", events: secondEvents }
+  }));
+  assert.equal(second.status, 200);
+  const secondResult = await second.json();
+  assert.notEqual(firstResult.sequenceStart, secondResult.sequenceStart);
+
+  const receiptKey = "historical_capture_event_batch_v1:" + firstBatchId;
+  const receipt = await storage.get(receiptKey);
+  receipt.sequenceStart = secondResult.sequenceStart;
+  receipt.sequenceEnd = secondResult.sequenceEnd;
+  storage.values.set(receiptKey, receipt);
+
+  const replay = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { batchId: firstBatchId, events: firstEvents }
+  }));
+  assert.equal(replay.status, 422);
+  assert.equal((await replay.json()).reason, "event-store-replay-record-mismatch");
+});
