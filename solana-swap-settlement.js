@@ -1,0 +1,110 @@
+/**
+ * Read-only validation of finalized swap balance deltas from getTransaction metadata.
+ * This is provider-parsed evidence, not cryptographic proof of provider completeness.
+ * It does not sign, submit, or authorize a transaction.
+ */
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+
+const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
+
+function parseAccountKey(value) {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && !Array.isArray(value)) return value.pubkey;
+  return null;
+}
+
+function aggregateOwnerMintBalances(rows, accountKeyCount, owner) {
+  if (!Array.isArray(rows)) throw new TypeError("Finalized transaction token-balance metadata is missing");
+  const seenIndexes = new Set();
+  const balances = new Map();
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row) ||
+        !Number.isSafeInteger(row.accountIndex) || row.accountIndex < 0 ||
+        row.accountIndex >= accountKeyCount || seenIndexes.has(row.accountIndex) ||
+        !isValidSolanaPublicKey(row.mint) || !isValidSolanaPublicKey(row.owner) ||
+        !row.uiTokenAmount || typeof row.uiTokenAmount !== "object" ||
+        typeof row.uiTokenAmount.amount !== "string" || !/^\d{1,40}$/.test(row.uiTokenAmount.amount) ||
+        !Number.isInteger(row.uiTokenAmount.decimals) || row.uiTokenAmount.decimals < 0 ||
+        row.uiTokenAmount.decimals > 18) {
+      throw new TypeError("Finalized transaction token-balance metadata is malformed");
+    }
+    seenIndexes.add(row.accountIndex);
+    if (row.owner !== owner) continue;
+    const current = balances.get(row.mint);
+    if (current && current.decimals !== row.uiTokenAmount.decimals) {
+      throw new TypeError("Finalized transaction mint decimals are inconsistent");
+    }
+    balances.set(row.mint, {
+      decimals: row.uiTokenAmount.decimals,
+      amount: (current ? current.amount : 0n) + BigInt(row.uiTokenAmount.amount)
+    });
+  }
+  return balances;
+}
+
+export function verifyFinalizedSwapSettlement({ transaction, expected }) {
+  try {
+    if (!expected || typeof expected !== "object" || Array.isArray(expected) ||
+        typeof expected.signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(expected.signature) ||
+        !isValidSolanaPublicKey(expected.owner) ||
+        !isValidSolanaPublicKey(expected.inputMint) ||
+        !isValidSolanaPublicKey(expected.outputMint) ||
+        expected.inputMint === expected.outputMint ||
+        typeof expected.inputAmountAtomic !== "string" || !AMOUNT_PATTERN.test(expected.inputAmountAtomic) ||
+        typeof expected.minimumOutputAtomic !== "string" || !AMOUNT_PATTERN.test(expected.minimumOutputAtomic)) {
+      return { ok: false, reason: "Expected swap settlement binding is invalid" };
+    }
+    if (!transaction || typeof transaction !== "object" || Array.isArray(transaction) ||
+        !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
+        !transaction.transaction || !Array.isArray(transaction.transaction.signatures) ||
+        !transaction.transaction.signatures.includes(expected.signature) ||
+        !transaction.transaction.message || !Array.isArray(transaction.transaction.message.accountKeys) ||
+        !transaction.meta || transaction.meta.err !== null ||
+        !Number.isSafeInteger(transaction.meta.fee) || transaction.meta.fee < 0) {
+      return { ok: false, reason: "Finalized transaction identity or execution metadata is invalid" };
+    }
+    const accountKeys = transaction.transaction.message.accountKeys;
+    if (accountKeys.length < 1 || accountKeys.length > 256 ||
+        !accountKeys.some(key => parseAccountKey(key) === expected.owner)) {
+      return { ok: false, reason: "Expected wallet is not bound to the finalized transaction" };
+    }
+    const pre = aggregateOwnerMintBalances(transaction.meta.preTokenBalances, accountKeys.length, expected.owner);
+    const post = aggregateOwnerMintBalances(transaction.meta.postTokenBalances, accountKeys.length, expected.owner);
+    const preInput = pre.get(expected.inputMint);
+    const postInput = post.get(expected.inputMint);
+    const preOutput = pre.get(expected.outputMint);
+    const postOutput = post.get(expected.outputMint);
+    if ((!preInput && !postInput) || (!preOutput && !postOutput) ||
+        (preInput && postInput && preInput.decimals !== postInput.decimals) ||
+        (preOutput && postOutput && preOutput.decimals !== postOutput.decimals)) {
+      return { ok: false, reason: "Expected mint balance metadata is missing or inconsistent" };
+    }
+    const inputBefore = preInput?.amount ?? 0n;
+    const inputAfter = postInput?.amount ?? 0n;
+    const outputBefore = preOutput?.amount ?? 0n;
+    const outputAfter = postOutput?.amount ?? 0n;
+    if (inputBefore < inputAfter || inputBefore - inputAfter !== BigInt(expected.inputAmountAtomic)) {
+      return { ok: false, reason: "Finalized transaction input-token debit does not match the order" };
+    }
+    if (outputAfter < outputBefore || outputAfter - outputBefore < BigInt(expected.minimumOutputAtomic)) {
+      return { ok: false, reason: "Finalized transaction output-token credit is below the required minimum" };
+    }
+    return Object.freeze({
+      ok: true,
+      mode: "finalized-swap-settlement-verification",
+      execution: "not-authorized",
+      evidenceClass: "provider-parsed-finalized-transaction-delta",
+      signature: expected.signature,
+      owner: expected.owner,
+      slot: transaction.slot,
+      inputMint: expected.inputMint,
+      inputDebitAtomic: (inputBefore - inputAfter).toString(),
+      outputMint: expected.outputMint,
+      outputCreditAtomic: (outputAfter - outputBefore).toString(),
+      feeLamports: transaction.meta.fee,
+      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven"
+    });
+  } catch {
+    return { ok: false, reason: "Finalized swap settlement verification failed closed" };
+  }
+}
