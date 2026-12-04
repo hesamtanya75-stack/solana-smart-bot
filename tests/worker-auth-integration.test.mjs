@@ -15,6 +15,7 @@ const workerSource = await readFile(new URL("../worker.js", import.meta.url), "u
 const executableWorkerSource = workerSource
   .replace(/^export default \{/m, "const worker = {")
   .replace(/^export \{[^}]+\} from ["'][^"']+["'];?\s*$/gm, "")
+  .replace(/^export \{ autoBuy \};?\s*$/m, "")
   .replace(/^import \{ parseRpcResponse, parseRpcBatchResponse, readBoundedJsonResponse \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ assessBoundedHolderConcentration \} from ["'][^"']+["'];?\s*$/m, "")
   .replace(/^import \{ assessCompleteHolderCensus, buildHolderCensusRpcParams \} from ["'][^"']+["'];?\s*$/m, "")
