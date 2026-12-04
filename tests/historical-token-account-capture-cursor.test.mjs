@@ -1606,6 +1606,6 @@ test("event store enforces the retained-event count cap atomically", async () =>
   assert.equal(rejected.status, 422);
   assert.equal((await rejected.json()).reason, "event-store-retention-cap-reached");
   assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), before);
-  assert.equal(await storage.get("historical_capture_event_v1:0000000000100079"), undefined);
+  assert.equal(await storage.get("historical_capture_event_v1:0000000000100039"), undefined);
   assert.equal(await storage.get("historical_capture_event_batch_v1:event-count-cap-overflow-0001"), undefined);
 });
