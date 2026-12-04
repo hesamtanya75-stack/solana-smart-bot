@@ -1,0 +1,237 @@
+import { createHash } from "node:crypto";
+
+const STORE_SCHEMA = "solana-historical-capture-event-store/v1";
+const EVENT_SCHEMA = "solana-historical-capture-event/v1";
+const META_KEY = "historical_capture_event_store_meta_v1";
+const EVENT_KEY_PREFIX = "historical_capture_event_v1:";
+const MAX_EVENTS = 4096;
+const MAX_NODES = 100000;
+const MAX_STRING_BYTES = 4 * 1024 * 1024;
+const REQUIRED_KEYS = [
+  "schema", "clusterGenesisHash", "providerId", "streamId", "streamEpoch",
+  "sequence", "eventKind", "payload", "sourceContext"
+];
+const OPTIONAL_KEYS = ["slot", "transactionSignature", "transactionIndex", "writeVersion"];
+
+function snapshotJson(value) {
+  const budget = { nodes: 0, stringBytes: 0 };
+  function visit(input, depth) {
+    if (++budget.nodes > MAX_NODES || depth > 16) throw new Error("event batch exceeds structural limits");
+    if (input === null || typeof input === "boolean") return input;
+    if (typeof input === "string") {
+      budget.stringBytes += Buffer.byteLength(input, "utf8");
+      if (budget.stringBytes > MAX_STRING_BYTES) throw new Error("event batch exceeds string budget");
+      return input;
+    }
+    if (typeof input === "number") {
+      if (!Number.isSafeInteger(input)) throw new Error("event batch contains a non-integer number");
+      return input;
+    }
+    if (!input || typeof input !== "object") throw new Error("event batch contains a non-JSON value");
+    if (Array.isArray(input)) {
+      if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error("event batch array is not plain");
+      const length = Object.getOwnPropertyDescriptor(input, "length")?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || length > MAX_EVENTS * 16) {
+        throw new Error("event batch array length is invalid");
+      }
+      const keys = Reflect.ownKeys(input);
+      if (keys.length !== length + 1 || !keys.includes("length")) throw new Error("event batch array is sparse");
+      const output = [];
+      for (let i = 0; i < length; i++) {
+        const descriptor = Object.getOwnPropertyDescriptor(input, String(i));
+        if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+          throw new Error("event batch array contains an accessor");
+        }
+        output.push(visit(descriptor.value, depth + 1));
+      }
+      return output;
+    }
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) throw new Error("event batch record is not plain");
+    const keys = Reflect.ownKeys(input);
+    if (keys.length > 256 || keys.some(key => typeof key !== "string")) throw new Error("event batch record keys are invalid");
+    const output = Object.create(null);
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+        throw new Error("event batch record contains an accessor or hidden field");
+      }
+      output[key] = visit(descriptor.value, depth + 1);
+    }
+    return output;
+  }
+  return visit(value, 0);
+}
+
+function canonicalJson(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  return "{" + Object.keys(value).sort((a, b) =>
+    Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"))
+  ).map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+}
+
+function exactEvent(event, pins, expectedSequence) {
+  if (!event || typeof event !== "object" || Array.isArray(event)) return false;
+  const keys = Reflect.ownKeys(event);
+  if (keys.some(key => typeof key !== "string" ||
+      (!REQUIRED_KEYS.includes(key) && !OPTIONAL_KEYS.includes(key))) ||
+      !REQUIRED_KEYS.every(key => Object.hasOwn(event, key))) return false;
+  if (!keys.every(key => {
+    const descriptor = Object.getOwnPropertyDescriptor(event, key);
+    return descriptor && "value" in descriptor && descriptor.enumerable;
+  })) return false;
+  if (event.schema !== EVENT_SCHEMA ||
+      event.clusterGenesisHash !== pins.clusterGenesisHash ||
+      event.providerId !== pins.providerId ||
+      event.streamId !== pins.streamId ||
+      event.streamEpoch !== pins.streamEpoch ||
+      event.sequence !== expectedSequence ||
+      !pins.allowedEventKinds.includes(event.eventKind) ||
+      !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload) ||
+      !event.sourceContext || typeof event.sourceContext !== "object" || Array.isArray(event.sourceContext)) return false;
+  if (Object.hasOwn(event, "slot") && (!Number.isSafeInteger(event.slot) || event.slot < 1)) return false;
+  if (Object.hasOwn(event, "transactionIndex") &&
+      (!Number.isSafeInteger(event.transactionIndex) || event.transactionIndex < 0)) return false;
+  if (Object.hasOwn(event, "writeVersion") &&
+      (!Number.isSafeInteger(event.writeVersion) || event.writeVersion < 0)) return false;
+  if (Object.hasOwn(event, "transactionSignature") &&
+      (typeof event.transactionSignature !== "string" ||
+       event.transactionSignature.length < 80 || event.transactionSignature.length > 90 ||
+       !/^[1-9A-HJ-NP-Za-km-z]+$/.test(event.transactionSignature))) return false;
+  return true;
+}
+
+function metadataMatches(meta, pins) {
+  return meta && typeof meta === "object" && !Array.isArray(meta) &&
+    meta.schema === STORE_SCHEMA &&
+    meta.clusterGenesisHash === pins.clusterGenesisHash &&
+    meta.providerId === pins.providerId &&
+    meta.streamId === pins.streamId &&
+    meta.streamEpoch === pins.streamEpoch &&
+    Number.isSafeInteger(meta.nextSequence) && meta.nextSequence >= 0 &&
+    Number.isSafeInteger(meta.revision) && meta.revision >= 0;
+}
+
+function eventKey(sequence) {
+  return EVENT_KEY_PREFIX + String(sequence).padStart(16, "0");
+}
+
+function validateArguments(events, pins, initialSequence) {
+  const safeEvents = snapshotJson(events);
+  if (!Array.isArray(safeEvents) || safeEvents.length < 1 || safeEvents.length > MAX_EVENTS ||
+      !pins || pins.eventSchema !== EVENT_SCHEMA ||
+      typeof pins.clusterGenesisHash !== "string" ||
+      typeof pins.providerId !== "string" ||
+      typeof pins.streamId !== "string" ||
+      typeof pins.streamEpoch !== "string" ||
+      !Array.isArray(pins.allowedEventKinds) ||
+      !Number.isSafeInteger(initialSequence) || initialSequence < 0) {
+    throw new Error("invalid-event-store-input");
+  }
+  const first = safeEvents[0]?.sequence;
+  if (!Number.isSafeInteger(first) || first < 0) throw new Error("invalid-event-store-sequence");
+  for (let i = 0; i < safeEvents.length; i++) {
+    if (!exactEvent(safeEvents[i], pins, first + i)) throw new Error("event-store-envelope-or-sequence-invalid");
+  }
+  return { safeEvents, first, end: first + safeEvents.length - 1 };
+}
+
+/**
+ * Append-only, server-owned Durable Object event storage.
+ * The caller must authenticate ingestion before invoking this function.
+ * Storage proves retention and exact byte identity, not provider authenticity
+ * or upstream event completeness.
+ */
+export async function appendHistoricalCaptureEventBatch(storage, events, pins, initialSequence) {
+  try {
+    const { safeEvents, first, end } = validateArguments(events, pins, initialSequence);
+    const serialized = safeEvents.map(canonicalJson);
+    const result = await storage.transaction(async txn => {
+      let meta = await txn.get(META_KEY);
+      if (meta === undefined) {
+        meta = {
+          schema: STORE_SCHEMA,
+          clusterGenesisHash: pins.clusterGenesisHash,
+          providerId: pins.providerId,
+          streamId: pins.streamId,
+          streamEpoch: pins.streamEpoch,
+          nextSequence: initialSequence,
+          revision: 0
+        };
+        await txn.put(META_KEY, meta);
+      }
+      if (!metadataMatches(meta, pins)) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
+      if (first < meta.nextSequence) {
+        if (end >= meta.nextSequence) return { ok: false, reason: "event-store-partial-replay" };
+        for (let i = 0; i < safeEvents.length; i++) {
+          const prior = await txn.get(eventKey(first + i));
+          if (!prior || prior.schema !== EVENT_SCHEMA || prior.canonicalEvent !== serialized[i]) {
+            return { ok: false, reason: "event-store-replay-conflict" };
+          }
+        }
+        return { ok: true, duplicate: true, acceptedCount: safeEvents.length, nextSequence: meta.nextSequence, revision: meta.revision };
+      }
+      if (first !== meta.nextSequence) return { ok: false, reason: "event-store-sequence-gap" };
+      if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || end >= Number.MAX_SAFE_INTEGER - 1) {
+        return { ok: false, reason: "event-store-counter-exhausted" };
+      }
+      for (let i = 0; i < safeEvents.length; i++) {
+        const event = safeEvents[i];
+        await txn.put(eventKey(first + i), {
+          schema: EVENT_SCHEMA,
+          sequence: first + i,
+          canonicalEvent: serialized[i],
+          event
+        });
+      }
+      const next = { ...meta, nextSequence: end + 1, revision: meta.revision + 1 };
+      await txn.put(META_KEY, next);
+      return { ok: true, duplicate: false, acceptedCount: safeEvents.length, nextSequence: next.nextSequence, revision: next.revision };
+    });
+    return Object.freeze({
+      schema: STORE_SCHEMA,
+      status: result.ok ? "stored" : "rejected",
+      ...result,
+      providerEventCompletenessVerified: false,
+      verified: false
+    });
+  } catch {
+    return Object.freeze({
+      schema: STORE_SCHEMA,
+      status: "rejected",
+      ok: false,
+      reason: "event-store-input-inspection-failed",
+      providerEventCompletenessVerified: false,
+      verified: false
+    });
+  }
+}
+
+export async function readHistoricalCaptureEventBatch(storage, sequenceStart, sequenceEnd, pins) {
+  try {
+    if (!Number.isSafeInteger(sequenceStart) || sequenceStart < 0 ||
+        !Number.isSafeInteger(sequenceEnd) || sequenceEnd < sequenceStart ||
+        sequenceEnd - sequenceStart + 1 > MAX_EVENTS) {
+      return Object.freeze({ ok: false, reason: "event-store-range-invalid" });
+    }
+    const events = await storage.transaction(async txn => {
+      const meta = await txn.get(META_KEY);
+      if (!metadataMatches(meta, pins) || sequenceStart < 0 || sequenceEnd >= meta.nextSequence) return null;
+      const records = [];
+      for (let sequence = sequenceStart; sequence <= sequenceEnd; sequence++) {
+        const record = await txn.get(eventKey(sequence));
+        if (!record || record.schema !== EVENT_SCHEMA || record.sequence !== sequence ||
+            typeof record.canonicalEvent !== "string" ||
+            canonicalJson(record.event) !== record.canonicalEvent) return null;
+        records.push(record.event);
+      }
+      return records;
+    });
+    return events
+      ? Object.freeze({ ok: true, events, eventCount: events.length, providerEventCompletenessVerified: false, verified: false })
+      : Object.freeze({ ok: false, reason: "event-store-range-missing-or-untrusted" });
+  } catch {
+    return Object.freeze({ ok: false, reason: "event-store-read-failed" });
+  }
+}
