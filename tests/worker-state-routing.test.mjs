@@ -980,6 +980,15 @@ test("wallet reconciliation is protected by the existing authenticated session",
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
+test("wallet reconciliation rate limiter atomically allows ten requests and rejects the eleventh", async () => {
+  const { authLimiter, authStorage } = environment();
+  const ipHash = createHash("sha256").update("192.0.2.45").digest("hex");
+  const results = await Promise.all(Array.from({ length: 12 }, () => authLimiter.reserveWalletReconcile(ipHash)));
+  assert.equal(results.filter(result => result.allowed).length, 10);
+  assert.equal(results.filter(result => !result.allowed).length, 2);
+  assert.equal(authStorage.values.get("auth:wallet-reconcile:" + ipHash)?.count, 10);
+});
+
 test("wallet reconciliation rate limiting fails closed before any RPC request", async () => {
   const { env, coordinator } = environment();
   let limiterCalls = 0;
