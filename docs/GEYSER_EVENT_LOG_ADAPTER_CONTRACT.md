@@ -220,3 +220,8 @@ The isolated correlation helper scopes its one-to-one join to the token-account 
 ### Transaction identity validation at correlation boundary — 2026-12-04
 
 The exported account-write correlation helper now independently validates the target signature as a canonical 64-byte Base58 value, the transaction blockhash as a canonical 32-byte Base58 value, a positive safe-integer slot, and a non-negative safe-integer transaction index. This avoids relying solely on the composite caller to validate the transaction tuple. Regression cases reject malformed signatures/blockhashes and negative slot/index values. The helper remains consistency evidence only; it does not authenticate event provenance or completeness.
+
+
+### Explicit schema pinning in account-write correlation — 2026-12-04
+
+The exported correlation helper now requires the historical token-account evidence envelope schema `solana-historical-token-account-state-evidence/v1` and each normalized event schema `solana-historical-capture-event/v1`. Unknown schema versions reject before correlation. Regression coverage checks unsupported evidence and event schema versions. This prevents the helper from silently interpreting a future or unrelated schema as the currently reviewed field contract; it does not authenticate the source or prove completeness.
