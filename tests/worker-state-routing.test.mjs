@@ -1257,17 +1257,18 @@ test("TOTP activation preserves retry limits and releases its claim after profil
   const ip = "192.0.2.99";
   const ipHash = createHash("sha256").update(ip).digest("hex");
   let failProfileWrite = true;
+  let storedProfile = structuredClone(profile);
   env.BOT_STATE.get = async key => {
     if (key === "session:test-session") {
       return { expiresAt: Date.now() + 60_000, authVersion: 0 };
     }
-    if (key === "admin_profile") return structuredClone(profile);
+    if (key === "admin_profile") return structuredClone(storedProfile);
     return null;
   };
   env.BOT_STATE.put = async (key, value) => {
     if (key === "admin_profile") {
       if (failProfileWrite) throw new Error("simulated profile KV write failure");
-      Object.assign(profile, JSON.parse(value));
+      storedProfile = JSON.parse(value);
     }
   };
 
@@ -1284,9 +1285,9 @@ test("TOTP activation preserves retry limits and releases its claim after profil
 
   const failed = await confirm();
   assert.equal(failed.status, 503);
-  assert.equal(profile.totpEnabled, false);
-  assert.equal(profile.pendingTotpSecret, secret);
-  assert.equal(profile.backupHash, undefined);
+  assert.equal(storedProfile.totpEnabled, false);
+  assert.equal(storedProfile.pendingTotpSecret, secret);
+  assert.equal(storedProfile.backupHash, undefined);
   assert.equal(authStorage.values.get("auth:totp-setup:" + ipHash)?.count, 1,
     "failed persistence must not clear the setup attempt counter");
   const secretHash = createHash("sha256").update(secret).digest("hex");
@@ -1298,10 +1299,10 @@ test("TOTP activation preserves retry limits and releases its claim after profil
   assert.equal(recovered.status, 200);
   const result = await recovered.json();
   assert.equal(typeof result.backupCode, "string");
-  assert.equal(profile.totpEnabled, true);
-  assert.equal(profile.totpSecret, secret);
-  assert.equal(profile.pendingTotpSecret, undefined);
-  assert.equal(profile.authVersion, 1);
+  assert.equal(storedProfile.totpEnabled, true);
+  assert.equal(storedProfile.totpSecret, secret);
+  assert.equal(storedProfile.pendingTotpSecret, undefined);
+  assert.equal(storedProfile.authVersion, 1);
   assert.equal(authStorage.values.has("auth:totp-setup:" + ipHash), false,
     "setup attempts are cleared only after the durable profile commit");
   assert.equal(authStorage.values.has("auth:totp-setup-claim:" + secretHash), true);
