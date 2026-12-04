@@ -258,8 +258,11 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
         for (let i = 0; i < safeInput.length; i++) {
           const sequence = priorReceipt.sequenceStart + i;
           const record = await txn.get(eventKey(sequence));
-          if (!validStoredRecord(record, sequence, batchId)) {
+          if (!validStoredRecord(record, sequence)) {
             return { ok: false, reason: "event-store-replay-record-unavailable" };
+          }
+          if (record.batchId !== batchId) {
+            return { ok: false, reason: "event-store-replay-record-mismatch" };
           }
           const { sequence: storedSequence, ...storedInput } = record.event;
           if (storedSequence !== sequence ||
