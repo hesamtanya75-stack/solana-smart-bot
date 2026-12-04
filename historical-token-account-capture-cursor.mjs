@@ -372,13 +372,14 @@ export class HistoricalCaptureManifestCursor {
       return json({ error: error.status === 413 ? "Request body too large" : "Invalid JSON" }, error.status || 400);
     }
     if (url.pathname === "/ingest") {
-      if (Object.keys(body).length !== 1 ||
+      if (Object.keys(body).length !== 2 ||
+          !Object.prototype.hasOwnProperty.call(body, "batchId") ||
           !Object.prototype.hasOwnProperty.call(body, "events") ||
           !Array.isArray(body.events)) {
-        return json({ error: "Exactly one events field is required" }, 400);
+        return json({ error: "Exactly batchId and events are required" }, 400);
       }
       const stored = await appendHistoricalCaptureEventBatch(
-        this.ctx.storage, body.events, anchors.eventTrust, anchors.initialSequence
+        this.ctx.storage, body.events, anchors.eventTrust, anchors.initialSequence, body.batchId
       );
       if (stored.ok !== true) {
         const status = stored.status === "unavailable" ? 503 : 422;
@@ -389,6 +390,9 @@ export class HistoricalCaptureManifestCursor {
         ingested: true,
         duplicate: stored.duplicate === true,
         acceptedCount: stored.acceptedCount,
+        sequenceStart: stored.sequenceStart,
+        sequenceEnd: stored.sequenceEnd,
+        events: stored.events,
         nextSequence: stored.nextSequence,
         revision: stored.revision,
         providerEventCompletenessVerified: false,
