@@ -102,8 +102,16 @@ export function validateAuthenticatedHistoricalCompositeEvidence(
       return reject("authenticated-account-evidence-rejected", null, accountEvidence);
     }
 
+    // Recompute the local digest using the provider identity actually present
+    // in the retained event bytes, then compare it with the independently
+    // supplied trust pin below. This keeps byte-level recomputation separate
+    // from provider authorization and preserves a precise mismatch result.
+    const eventRangeTrust = {
+      ...safeEventTrust,
+      providerId: safeEvents[0]?.providerId ?? safeEventTrust.providerId
+    };
     const eventRange = recomputeHistoricalCaptureEventRange(
-      safeEvents, safeManifest.payload, safeEventTrust
+      safeEvents, safeManifest.payload, eventRangeTrust
     );
     if (eventRange.eventRangeDigestRecomputed !== true ||
         eventRange.targetTransactionObserved !== true ||
@@ -112,6 +120,7 @@ export function validateAuthenticatedHistoricalCompositeEvidence(
     }
 
     if (eventRange.streamId !== accountEvidence.streamId ||
+        eventRange.providerId !== safeEventTrust.providerId ||
         eventRange.providerId !== safeEvidence.capture.providerId ||
         safeEvidence.capture.streamId !== accountEvidence.streamId ||
         eventRange.eventRangeDigest !== safeManifest.payload.eventRangeDigest) {
