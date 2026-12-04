@@ -11,7 +11,9 @@ const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const RECONCILIATION_COOLDOWN_MS = 10_000;
 function validStoredEntry(entry) {
+  const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt"]);
   return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
+    Object.keys(entry).every(key => allowedFields.has(key)) &&
     typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
     Number.isSafeInteger(entry.version) && entry.version >= 1 &&
     (entry.lastReconciliationAttemptAt === undefined ||
