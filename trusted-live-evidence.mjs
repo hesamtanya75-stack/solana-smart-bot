@@ -236,6 +236,14 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     }
     return reached;
   };
+  const reachableFromInput = visit(forward, inputMint);
+  const canReachOutput = visit(reverse, outputMint);
+  if (validated.some(step =>
+      !reachableFromInput.has(step.swapInfo.inputMint) ||
+      !canReachOutput.has(step.swapInfo.outputMint))) {
+    throw new Error("Jupiter build routePlan contains a disconnected swap leg");
+  }
+
   // Route plans describe forward swap flow. A cycle can be fully reachable
   // from the quoted input and still return to the quoted output, so the
   // reachability checks below alone do not reject connected cyclic routes.
@@ -254,13 +262,6 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
   };
   if ([...forward.keys()].some(hasCycle)) {
     throw new Error("Jupiter build routePlan contains a cyclic swap route");
-  }
-  const reachableFromInput = visit(forward, inputMint);
-  const canReachOutput = visit(reverse, outputMint);
-  if (validated.some(step =>
-      !reachableFromInput.has(step.swapInfo.inputMint) ||
-      !canReachOutput.has(step.swapInfo.outputMint))) {
-    throw new Error("Jupiter build routePlan contains a disconnected swap leg");
   }
   const routeMints = new Set([...inputAmountsByMint.keys(), ...outputAmountsByMint.keys()]);
   for (const mint of routeMints) {
