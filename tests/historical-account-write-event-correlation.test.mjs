@@ -1,0 +1,113 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { correlateHistoricalAccountWriteEvents } from "../historical-account-write-event-correlation.mjs";
+
+const signature = "1".repeat(64);
+const pubkey = "So11111111111111111111111111111111111111112";
+const owner = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const data = Buffer.from("01020304", "hex");
+
+function makeEvidence() {
+  const state = {
+    ownerProgramId: owner,
+    lamports: 2039280,
+    executable: false,
+    rentEpoch: 0,
+    dataHex: data.toString("hex"),
+    sha256: createHash("sha256").update(data).digest("hex")
+  };
+  return {
+    transaction: { signature, slot: 101, transactionIndex: 4, blockhash: "2".repeat(32) },
+    accounts: [{
+      pubkey,
+      preState: state,
+      writes: [{
+        slot: 101,
+        transactionSignature: signature,
+        transactionIndex: 4,
+        writeVersion: 9,
+        state
+      }],
+      postState: state
+    }]
+  };
+}
+function makeEvents() {
+  return [{
+    schema: "solana-historical-capture-event/v1",
+    clusterGenesisHash: "3".repeat(32),
+    providerId: "provider-a",
+    streamId: "stream-a",
+    streamEpoch: "epoch-a",
+    sequence: 8,
+    eventKind: "account.update",
+    slot: 101,
+    transactionSignature: signature,
+    transactionIndex: 4,
+    writeVersion: 9,
+    payload: {
+      accountPubkey: pubkey,
+      ownerProgramId: owner,
+      lamports: 2039280,
+      executable: false,
+      rentEpoch: 0,
+      dataBase64: data.toString("base64"),
+      isStartup: false
+    },
+    sourceContext: { commitment: "confirmed" }
+  }];
+}
+
+test("correlates an exact transaction-bound account update to its retained write bytes", () => {
+  const result = correlateHistoricalAccountWriteEvents(makeEvents(), makeEvidence());
+  assert.equal(result.accountWriteEventsCorrelated, true);
+  assert.equal(result.correlatedWriteCount, 1);
+  assert.equal(result.historicalAccountStateVerified, false);
+  assert.equal(result.providerEventCompletenessVerified, false);
+  assert.equal(result.verified, false);
+});
+
+test("rejects account event data that differs from retained write state", () => {
+  const events = makeEvents();
+  events[0].payload.dataBase64 = Buffer.from("05060708", "hex").toString("base64");
+  const result = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(result.status, "rejected");
+  assert.equal(result.reason, "account-update-event-does-not-match-retained-write-state");
+  assert.equal(result.verified, false);
+});
+
+test("rejects an event inventory that omits a retained transaction write", () => {
+  const result = correlateHistoricalAccountWriteEvents([], makeEvidence());
+  assert.equal(result.status, "rejected");
+  assert.equal(result.reason, "account-write-event-and-evidence-inventory-is-not-one-to-one");
+});
+
+test("rejects startup snapshots attributed to a transaction", () => {
+  const events = makeEvents();
+  events[0].payload.isStartup = true;
+  const result = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(result.status, "rejected");
+  assert.equal(result.reason, "target-account-update-payload-is-incomplete-or-unsupported");
+});
+
+test("rejects duplicate account write events", () => {
+  const events = makeEvents();
+  events.push({ ...events[0], sequence: 9 });
+  const result = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(result.status, "rejected");
+  assert.equal(result.reason, "account-update-event-has-no-unique-evidence-write");
+});
+
+test("rejects hostile accessors without executing them", () => {
+  const events = makeEvents();
+  let invoked = false;
+  Object.defineProperty(events[0].payload, "dataBase64", {
+    enumerable: true,
+    get() { invoked = true; throw new Error("must not execute"); }
+  });
+  const result = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(result.status, "rejected");
+  assert.equal(result.reason, "account-event-correlation-input-inspection-failed");
+  assert.equal(invoked, false);
+});
