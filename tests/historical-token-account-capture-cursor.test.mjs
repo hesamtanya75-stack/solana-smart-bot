@@ -373,6 +373,8 @@ test("does not classify an older committed manifest as the latest idempotent ret
   assert.equal(first.status, 200);
 
   const laterManifest = makeManifest();
+  laterManifest.payload.transaction.signature = encodeBase58(new Uint8Array(64).fill(45));
+  laterManifest.payload.transaction.transactionIndex = 3;
   laterManifest.payload.sequenceStart = 43;
   laterManifest.payload.sequenceEnd = 45;
   laterManifest.payload.previousManifestSha256 = firstResult.manifestSha256;
@@ -758,7 +760,7 @@ test("rejects JSON bodies exceeding parser depth and node budgets", async () => 
   const depthResponse = await object.fetch(rawJsonRequest("/commit", tooDeep));
   assert.equal(depthResponse.status, 400);
 
-  const tooManyNodes = '{"manifest":[' + "0,".repeat(30001) + "0]}";
+  const tooManyNodes = '{"manifest":[' + "0,".repeat(120001) + "0]}";
   const nodeResponse = await object.fetch(rawJsonRequest("/commit", tooManyNodes));
   assert.equal(nodeResponse.status, 400);
   assert.equal(await storage.get("historical_capture_manifest_cursor_v1"), undefined);
@@ -790,7 +792,7 @@ test("rejects malformed JSON and invalid UTF-8 without initializing cursor state
 
 test("rejects an oversized manifest body before cursor initialization", async () => {
   const { object, storage } = setup();
-  const oversized = { manifest: "x".repeat(1024 * 1024 + 1) };
+  const oversized = { manifest: "x".repeat(5 * 1024 * 1024 + 1) };
   const response = await object.fetch(request("/commit", {
     method: "POST",
     body: oversized
