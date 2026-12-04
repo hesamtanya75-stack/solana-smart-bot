@@ -6509,8 +6509,9 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
   const alternateRecipientResult = reconcileNativeCosts(alternateRefundRecipient);
   assert.equal(alternateRecipientResult.nativeCostReconciliationComplete, true);
   assert.equal(alternateRecipientResult.allInCostsVerified, true);
-  assert.equal(alternateRecipientResult.costs.rentLamports, 1539280);
-  assert.equal(alternateRecipientResult.costs.totalLamports, 2547280);
+  // A refund paid to another account reconciles, but cannot reduce the fee payer's cost.
+  assert.equal(alternateRecipientResult.costs.rentLamports, 2039280);
+  assert.equal(alternateRecipientResult.costs.totalLamports, 3047280);
   const mismatchedPrincipal = nativeCostFixture();
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
