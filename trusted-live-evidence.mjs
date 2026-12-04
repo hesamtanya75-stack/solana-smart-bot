@@ -288,7 +288,7 @@ async function fetchTrustedPreBuyExitRoute(mint, priceUsd, supplyAmount, decimal
       String(order.inAmount) !== amount.toString() ||
       !/^\d+$/.test(String(order.outAmount || "")) || BigInt(order.outAmount) <= 0n ||
       order.errorCode != null ||
-      (Object.prototype.hasOwnProperty.call(order, "transaction") && order.transaction !== null)) {
+      order.transaction !== null) {
     throw new Error("Jupiter did not return a complete quote-only pre-buy exit route");
   }
   return Object.freeze({
