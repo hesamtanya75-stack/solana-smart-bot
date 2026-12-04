@@ -11,13 +11,15 @@ function isPublicHttpsRpc(value) {
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
+    const labels = host.split(".");
+    const isIpv4Literal = labels.length === 4 && labels.every(label => /^[0-9]+$/.test(label));
     if (url.protocol !== "https:" || url.username || url.password) return false;
     if (!host.includes(".") || host === "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
         host.endsWith(".test") || host.endsWith(".invalid")) return false;
     // RPC providers use HTTPS/443. Reject custom ports and literal IP hosts so
     // a misconfigured secret cannot turn the Worker into a private-network proxy.
-    if (url.port || /^\\d+(?:\\.\\d+){3}$/.test(host) || host.startsWith("[") || host.includes(":")) return false;
+    if (url.port || isIpv4Literal || host.startsWith("[") || host.includes(":")) return false;
     return true;
   } catch {
     return false;
@@ -25,7 +27,7 @@ function isPublicHttpsRpc(value) {
 }
 
 function resolveAlchemyUrl(value) {
-  const suppliedUrl = /^https:\\/\\//i.test(value);
+  const suppliedUrl = value.toLowerCase().startsWith("https://");
   if (!suppliedUrl && !ALCHEMY_KEY_PATTERN.test(value)) return null;
 
   const url = suppliedUrl
