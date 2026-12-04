@@ -32,7 +32,7 @@ export class LiveOrderLedgerObject {
 
     if (url.pathname === "/reconcile") {
       const length = request.headers.get("Content-Length");
-      if (length !== null && (!/^\\d+$/.test(length) || Number(length) > 1024)) {
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > 1024)) {
         return reply({ error: "Reconciliation request is too large" }, 413);
       }
       if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
