@@ -11,12 +11,9 @@ const validBody = {
   transaction: null
 };
 function response(body, status = 200, headers = {}) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: { get: name => headers[name] ?? null },
-    text: async () => typeof body === "string" ? body : JSON.stringify(body)
-  };
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status, headers
+  });
 }
 
 test("requests Jupiter V2 quote without wallet taker or transaction", async () => {
@@ -73,7 +70,7 @@ test("fails closed on HTTP, JSON, and invalid input", async () => {
   }), /HTTP 429/);
   await assert.rejects(fetchJupiterQuote({
     inputMint, outputMint, amountAtomic,
-    fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => "{" })
+    fetchImpl: async () => new Response("{", { status: 200 })
   }), /valid JSON/);
   await assert.rejects(fetchJupiterQuote({
     inputMint, outputMint, amountAtomic: "1e8",
