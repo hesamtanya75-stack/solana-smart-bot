@@ -1121,3 +1121,41 @@ test("live-order reconciliation rejects stale authentication generations before 
   assert.equal(response.status, 401);
   assert.equal(ledgerCalls, 0);
 });
+
+
+test("login and MFA endpoints reject oversized or malformed request envelopes before storage access", async () => {
+  for (const path of ["/api/login", "/api/login/totp"]) {
+    const { env, authStorage } = environment();
+    let stateReads = 0;
+    const originalGet = env.BOT_STATE.get;
+    env.BOT_STATE.get = async (...args) => {
+      stateReads += 1;
+      return originalGet(...args);
+    };
+    const oversizedBody = path === "/api/login"
+      ? { password: "x".repeat(1100) }
+      : { challengeId: "test-challenge", code: "123456", padding: "x".repeat(1100) };
+    const oversized = await worker.fetch(new Request("https://worker.test" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(oversizedBody)
+    }), env);
+    assert.equal(oversized.status, 413, path + " must reject oversized JSON");
+
+    const malformedLength = await worker.fetch(new Request("https://worker.test" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": "not-a-number" },
+      body: "{}"
+    }), env);
+    assert.equal(malformedLength.status, 413, path + " must reject malformed Content-Length");
+
+    const wrongContentType = await worker.fetch(new Request("https://worker.test" + path, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "{}"
+    }), env);
+    assert.equal(wrongContentType.status, 415, path + " must require JSON");
+    assert.equal(stateReads, 0, path + " must validate the envelope before KV access");
+    assert.equal(authStorage.values.size, 0, path + " must not consume rate-limit attempts");
+  }
+});
