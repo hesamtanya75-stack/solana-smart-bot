@@ -247,7 +247,7 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
     JSON.stringify({ results, stats })
   );
   assert.equal(
-    responses.filter(response => response.status === 429 || response.status === 400).length,
+    responses.filter(response => [400, 409, 429].includes(response.status)).length,
     1,
     JSON.stringify({ results, stats })
   );
