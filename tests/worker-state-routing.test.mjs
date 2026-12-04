@@ -1039,3 +1039,25 @@ test("live-order reconciliation rejects oversized and malformed declared request
   }
   assert.equal(ledgerCalls, 0);
 });
+
+
+test("live-order reconciliation denies access when the session store is unavailable", async () => {
+  const { env } = environment();
+  delete env.BOT_STATE;
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => {
+      ledgerCalls += 1;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    } })
+  };
+
+  const response = await worker.fetch(request("/api/live-order/reconcile", "POST", {
+    orderId: "reconcile-order-1234",
+    expectedVersion: 4
+  }), env);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /authentication service unavailable/i);
+  assert.equal(ledgerCalls, 0);
+});
