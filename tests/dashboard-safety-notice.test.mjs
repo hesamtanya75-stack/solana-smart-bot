@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const dashboard = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const style = dashboard.match(/<style[^>]*>([\\s\\S]*?)<\\/style>/i)?.[1] ?? "";
+const style = dashboard.match(/<style[^>]*>([\s\S]*?)<\/style>/i)?.[1] ?? "";
 
 test("dashboard keeps the paper-trading safety notice visible", () => {
   assert.match(dashboard, /id="liveTradingNotice"/);
@@ -15,7 +15,7 @@ test("dashboard keeps the paper-trading safety notice visible", () => {
     const selectors = rule.slice(0, brace).split(",").map(value => value.trim());
     const declarations = rule.slice(brace + 1);
     return selectors.includes("#liveTradingNotice") &&
-      /display\\s*:\\s*none/i.test(declarations);
+      /display\s*:\s*none/i.test(declarations);
   });
 
   assert.equal(hidesSafetyNotice, false,
