@@ -8,8 +8,8 @@ const TOKEN_STATE_KEYS = [
   "ownerProgramId", "lamports", "executable", "rentEpoch", "dataHex", "sha256"
 ];
 
-function canonicalPublicKey(value) {
-  if (typeof value !== "string" || value.length < 32 || value.length > 44 ||
+function canonicalBase58Bytes(value, expectedLength) {
+  if (typeof value !== "string" || value.length < 1 ||
       !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   let number = 0n;
@@ -18,7 +18,12 @@ function canonicalPublicKey(value) {
   while (number > 0n) { number >>= 8n; bytes++; }
   let leading = 0;
   while (value[leading] === "1") leading++;
-  return leading + bytes === 32;
+  return leading + bytes === expectedLength;
+}
+
+function canonicalPublicKey(value) {
+  return typeof value === "string" && value.length >= 32 && value.length <= 44 &&
+    canonicalBase58Bytes(value, 32);
 }
 
 function plainDataRecord(value, requiredKeys, optionalKeys = []) {
@@ -109,8 +114,11 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
         ])) return reject("invalid-event-or-account-evidence-envelope");
 
     const tx = safeEvidence.transaction;
-    if (typeof tx.signature !== "string" || !Number.isSafeInteger(tx.slot) ||
-        !Number.isSafeInteger(tx.transactionIndex)) return reject("invalid-target-transaction-binding");
+    if (!canonicalBase58Bytes(tx.signature, 64) || !canonicalBase58Bytes(tx.blockhash, 32) ||
+        !Number.isSafeInteger(tx.slot) || tx.slot < 1 ||
+        !Number.isSafeInteger(tx.transactionIndex) || tx.transactionIndex < 0) {
+      return reject("invalid-target-transaction-binding");
+    }
 
     const evidenceWrites = new Map();
     const evidenceAccountPubkeys = new Set();
