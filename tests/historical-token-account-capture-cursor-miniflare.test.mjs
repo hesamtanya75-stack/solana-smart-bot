@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -92,13 +92,17 @@ function batchIdFor(events) {
   return createHash("sha256").update(canonicalJson(withoutCallerSequence), "utf8").digest("hex");
 }
 
-function createRuntime(persistPath) {
+function createRuntime(persistPath, manifestSource) {
   return new Miniflare(convertV4MiniflareOptions({
     modules: [
       { type: "ESModule", path: "tests/fixtures/historical-capture-cursor-runtime.mjs" },
       { type: "ESModule", path: "historical-token-account-capture-cursor.mjs" },
       { type: "ESModule", path: "historical-token-account-capture-trust.mjs" },
-      { type: "ESModule", path: "historical-token-account-capture-manifest.mjs" },
+      {
+        type: "ESModule",
+        path: "historical-token-account-capture-manifest.mjs",
+        contents: manifestSource.replace('from "@noble/curves/ed25519"', 'from "./node_modules/@noble/curves/esm/ed25519.js"')
+      },
       { type: "ESModule", path: "node_modules/@noble/curves/esm/ed25519.js" },
       { type: "ESModule", path: "historical-token-account-event-range.mjs" },
       { type: "ESModule", path: "historical-token-account-event-store.mjs" }
@@ -116,6 +120,8 @@ function createRuntime(persistPath) {
 
 test("HistoricalCaptureManifestCursor recovers Event Store and cursor state after a Miniflare runtime restart", async () => {
   const persistPath = await mkdtemp(join(tmpdir(), "historical-capture-do-"));
+  const manifestSource = await readFile("historical-token-account-capture-manifest.mjs", "utf8");
+  assert.match(manifestSource, /from "@noble\\/curves\\/ed25519"/);
   const events = makeEvents();
   const batchId = batchIdFor(events);
   const objectName = "historical-capture-restart-runtime";
@@ -135,7 +141,7 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
   };
 
   try {
-    firstRuntime = createRuntime(persistPath);
+    firstRuntime = createRuntime(persistPath, manifestSource);
     const firstNamespace = await firstRuntime.getDurableObjectNamespace("HISTORICAL_CAPTURE_CURSOR");
     const firstStub = firstNamespace.get(firstNamespace.idFromName(objectName));
 
@@ -158,7 +164,7 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
     await firstRuntime.dispose();
     firstRuntime = undefined;
 
-    restartedRuntime = createRuntime(persistPath);
+    restartedRuntime = createRuntime(persistPath, manifestSource);
     const restartedNamespace = await restartedRuntime.getDurableObjectNamespace("HISTORICAL_CAPTURE_CURSOR");
     const restartedStub = restartedNamespace.get(restartedNamespace.idFromName(objectName));
 
