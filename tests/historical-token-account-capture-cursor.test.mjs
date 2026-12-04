@@ -1233,3 +1233,33 @@ test("event store refuses to overwrite orphaned event rows after metadata loss",
   assert.equal((await replay.json()).reason, "event-store-metadata-missing");
   assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000040"), original);
 });
+
+
+test("event store byte accounting includes receipt and both canonical event representations", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const batchId = "payload-accounting-batch-0001";
+  const response = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+
+  const receipt = await storage.get("historical_capture_event_batch_v1:" + batchId);
+  let expectedBytes = Buffer.byteLength(receipt.canonicalInput, "utf8");
+  for (let sequence = result.sequenceStart; sequence <= result.sequenceEnd; sequence++) {
+    const record = await storage.get("historical_capture_event_v1:" + String(sequence).padStart(16, "0"));
+    expectedBytes += Buffer.byteLength(record.canonicalEvent, "utf8");
+    expectedBytes += Buffer.byteLength(record.canonicalInputEvent, "utf8");
+  }
+  const metaBeforeRetry = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(metaBeforeRetry.retainedPayloadBytes, expectedBytes);
+
+  const retry = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).duplicate, true);
+  const metaAfterRetry = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(metaAfterRetry.retainedPayloadBytes, expectedBytes);
+});
