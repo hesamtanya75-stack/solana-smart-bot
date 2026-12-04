@@ -1,7 +1,7 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 import { deriveUpgradeableProgramDataAddress } from "./solana-programdata-evidence.mjs";
 import { validateFinalizedHolderCensusSnapshot } from "./finalized-holder-census.mjs";
-import { decodeRaydiumCpmmSwapBaseInputInstruction } from "./raydium-cpmm-swap-instruction.mjs";
+import { decodeRaydiumCpmmSwapBaseInputInstruction, observeRaydiumCpmmSwapBaseInputTransferCheckedCpis } from "./raydium-cpmm-swap-instruction.mjs";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -4301,6 +4301,26 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
       }
     }
   }
+  const raydiumCpmmSwapTransferObservations = instructionEvidence
+    .filter(item => item.decoded?.decoder === "raydium-cpmm-swap-base-input-v1")
+    .map(swap => {
+      const nextSiblingIndex = instructionEvidence.find(item =>
+        item.outerInstructionIndex === swap.outerInstructionIndex &&
+        item.index > swap.index &&
+        item.stackHeight <= swap.stackHeight
+      )?.index ?? Number.POSITIVE_INFINITY;
+      const directChildren = instructionEvidence.filter(item =>
+        item.outerInstructionIndex === swap.outerInstructionIndex &&
+        item.index > swap.index && item.index < nextSiblingIndex &&
+        item.stackHeight === swap.stackHeight + 1 &&
+        item.parentProgramId === swap.programId
+      );
+      return Object.freeze({
+        outerInstructionIndex: swap.outerInstructionIndex,
+        instructionIndex: swap.index,
+        ...observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(swap.decoded, directChildren)
+      });
+    });
   if (jupiterOuterIndexes.length !== 1 || jupiterRouteGroupCount !== 1 ||
       !seenOuterIndexes.has(jupiterOuterIndexes[0])) {
     throw new Error("Finalized CPI trace must include exactly one supported Jupiter V6 route invocation with its complete inner-instruction group");
@@ -4338,6 +4358,9 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
   )) {
     semanticInstructionBlockers.add("instruction-semantic-decoder-incomplete");
   }
+  if (raydiumCpmmSwapTransferObservations.some(item => item.sequenceMatched !== true)) {
+    semanticInstructionBlockers.add("raydium-cpmm-transfer-checked-cpi-sequence-unmatched");
+  }
   if (unclassifiedInvokedProgramIds.length > 0) {
     semanticInstructionBlockers.add("unclassified-invoked-program-identity");
   }
@@ -4351,6 +4374,8 @@ function inspectFinalizedInnerInstructions(meta, message, accountKeys, expectedS
     semanticInstructionBlockers: Object.freeze([...semanticInstructionBlockers].sort()),
     outerInstructions: Object.freeze(outerInstructionEvidence),
     innerInstructions: Object.freeze(instructionEvidence),
+    raydiumCpmmSwapTransferObservations: Object.freeze(raydiumCpmmSwapTransferObservations),
+    raydiumCpmmSwapTransferObservationsComplete: false,
     outerInstructionIndexes: Object.freeze([...seenOuterIndexes].sort((a, b) => a - b)),
     programIds: Object.freeze([...programIds].sort()),
     transactionAccountPrivilegeCeilings: accountPrivilegeCeilings,
