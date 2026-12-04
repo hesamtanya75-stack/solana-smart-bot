@@ -171,7 +171,11 @@ test("accepts the root anchor shape emitted by the Worker trust loader", () => {
     HISTORICAL_CAPTURE_STREAM_ID: "geyser-stream-a",
     HISTORICAL_CAPTURE_ROOT_ANCHOR_ID: "root-anchor-100",
     HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT: "100",
-    HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: anchorHash
+    HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH: anchorHash,
+    HISTORICAL_CAPTURE_CLUSTER_GENESIS_HASH: encodeBase58(new Uint8Array(32).fill(7)),
+    HISTORICAL_CAPTURE_PROVIDER_ID: "geyser-provider-a",
+    HISTORICAL_CAPTURE_STREAM_EPOCH: "epoch-a",
+    HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS: "transaction.notification,account.update"
   });
   assert.equal(loaded.configured, true);
   const trust = {
