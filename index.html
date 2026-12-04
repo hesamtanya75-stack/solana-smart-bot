@@ -97,6 +97,14 @@ main>#demoPanel{grid-column:1/-1;min-width:0;min-height:0;padding:12px!important
 #demoPanel .bot-warning{grid-column:1/-1;padding:8px;border:1px solid #775a31;border-radius:9px;background:#251d19}
 #demoPanel .demo-disclaimer{grid-column:1/-1;color:#ffd166}
 #walletPanel{border-color:#2b806e!important}
+#walletPanel .wallet-label{display:block;color:#b8c8e6;font-size:10px;margin-top:5px}
+#walletPanel .wallet-input{width:100%;min-width:0;padding:10px;border:1px solid #315b91;border-radius:10px;background:#050d1d;color:#fff;direction:ltr;text-align:left;font-size:12px}
+#walletPanel .wallet-input:focus{outline:2px solid var(--cyan);outline-offset:1px}
+#walletPanel #walletCheckButton{margin:3px 0;background:linear-gradient(110deg,#126b72,#147f91);border-color:#20b9b0}
+#walletPanel .wallet-snapshot{display:grid;gap:6px;min-width:0}
+#walletPanel .wallet-token{padding:7px;border:1px solid #2d3b68;border-radius:9px;background:#0a1730;overflow-wrap:anywhere}
+#walletPanel .wallet-token code{direction:ltr;unicode-bidi:plaintext;overflow-wrap:anywhere}
+#walletPanel .wallet-note{color:#ffd166;font-size:10px;line-height:1.5}
 @media(min-width:900px){body{padding:18px}main{min-height:calc(100vh - 36px);gap:14px}#result{gap:12px}#result>.section{padding:16px}}
 @media(max-width:600px){
  html,body{height:auto;min-height:100%;overflow-y:auto}
@@ -331,7 +339,11 @@ main>.panel{
   <h2>👛 وۆڵێتی تایبەتی بۆت</h2>
   <div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div>
   <div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div>
-  <div id="walletStatus" role="status" aria-live="polite" class="small">هیچ وۆڵێتێک پەیوەست نییە. دوای دروستکردنی وۆڵێتی نوێی Phantom، تەنها ناونیشانی گشتییەکەی لێرە زیاد دەکرێت. Seed Phrase و Private Key مەنووسە.</div>
+  <label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت (Public Address)</label>
+  <input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا">
+  <button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button>
+  <div id="walletStatus" role="status" aria-live="polite" class="small">تەنها ناونیشانی گشتی بنووسە. بۆ پشکنین پێویستە بە هەژماری داشبۆرد چووبیتە ژوورەوە. هیچ Seed Phrase یان Private Key مەنووسە.</div>
+  <div id="walletSnapshot" class="wallet-snapshot" aria-live="polite"></div>
 </section>
 
 
@@ -1583,6 +1595,78 @@ async function serverRequest(path, options = {}) {
   }
   if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
   return data;
+}
+const walletCheckButton = document.getElementById("walletCheckButton");
+if (walletCheckButton) {
+  walletCheckButton.addEventListener("click", async () => {
+    const ownerInput = document.getElementById("walletOwnerInput");
+    const status = document.getElementById("walletStatus");
+    const snapshot = document.getElementById("walletSnapshot");
+    const solBalance = document.getElementById("walletSol");
+    const owner = String(ownerInput?.value || "").trim();
+    if (!serverModeReady) {
+      status.textContent = "بۆ پشکنینی وۆڵێت، تکایە سەرەتا بە هەژماری داشبۆرد بچۆ ژوورەوە.";
+      serverLogin.style.display = "flex";
+      return;
+    }
+    if (!owner) {
+      status.textContent = "ناونیشانی گشتیی وۆڵێتی سولانا بنووسە.";
+      ownerInput?.focus();
+      return;
+    }
+    walletCheckButton.disabled = true;
+    walletCheckButton.textContent = "⏳ پشکنین دەکرێت...";
+    status.textContent = "باڵانس و هەژمارەکانی تۆکنی لە RPC ـی finalized دەخوێندرێنەوە...";
+    snapshot.replaceChildren();
+    solBalance.textContent = "پشکنین دەکرێت...";
+    try {
+      const response = await serverRequest("/api/wallet/reconcile", {
+        method: "POST",
+        body: JSON.stringify({ owner })
+      });
+      const wallet = response.wallet;
+      if (!wallet || wallet.ok !== true || wallet.execution !== "not-authorized") {
+        throw new Error("وەڵامی پشکنینی وۆڵێت پشتڕاست نەکرایەوە.");
+      }
+      solBalance.textContent = wallet.native.amount + " SOL";
+      const addLine = (label, value) => {
+        const line = document.createElement("div");
+        line.className = "item";
+        const name = document.createElement("span");
+        name.textContent = label;
+        const content = document.createElement("b");
+        content.className = "value";
+        content.textContent = value;
+        line.append(name, content);
+        snapshot.appendChild(line);
+      };
+      addLine("ناونیشانی گشتی", wallet.owner.slice(0, 7) + "…" + wallet.owner.slice(-7));
+      addLine("ژمارەی Token Account", String(wallet.tokenAccountCount));
+      addLine("ژمارەی جۆری تۆکن", String(wallet.positions.length));
+      for (const position of wallet.positions.slice(0, 30)) {
+        const item = document.createElement("div");
+        item.className = "wallet-token";
+        const mint = document.createElement("code");
+        mint.dir = "ltr";
+        mint.textContent = position.mint;
+        const amount = document.createElement("div");
+        amount.textContent = "بڕ: " + position.amount + " · decimals: " + position.decimals;
+        item.append(mint, amount);
+        snapshot.appendChild(item);
+      }
+      const note = document.createElement("p");
+      note.className = "wallet-note";
+      note.textContent = "تەنها خوێندنەوەی finalized ـە؛ ئەم سێ خوێندنەوەیە snapshot ـێکی atomic نین. هیچ signing، submission یان گۆڕینی داتای Paper Trading ناکرێت.";
+      snapshot.appendChild(note);
+      status.textContent = "پشکنین تەواو بوو · " + new Date(wallet.observedAt).toLocaleString();
+    } catch (error) {
+      solBalance.textContent = "بەردەست نییە";
+      status.textContent = "پشکنینی وۆڵێت سەرکەوتوو نەبوو: " + String(error?.message || error);
+    } finally {
+      walletCheckButton.disabled = false;
+      walletCheckButton.textContent = "🔍 دووبارە پشکنین";
+    }
+  });
 }
 function renderServerControls(state) {
   autoDemoBuyEnabled = state.autoEnabled === true;
