@@ -99,11 +99,13 @@ function createRuntime(persistPath) {
       { type: "ESModule", path: "historical-token-account-capture-cursor.mjs" },
       { type: "ESModule", path: "historical-token-account-capture-trust.mjs" },
       { type: "ESModule", path: "historical-token-account-capture-manifest.mjs" },
+      { type: "ESModule", path: "node_modules/@noble/curves/esm/ed25519.js" },
       { type: "ESModule", path: "historical-token-account-event-range.mjs" },
       { type: "ESModule", path: "historical-token-account-event-store.mjs" }
     ],
     modulesRoot: process.cwd(),
     compatibilityDate: "2026-11-06",
+    compatibilityFlags: ["nodejs_compat"],
     durableObjects: {
       HISTORICAL_CAPTURE_CURSOR: "HistoricalCaptureManifestCursor"
     },
