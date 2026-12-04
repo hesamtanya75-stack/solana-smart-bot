@@ -871,7 +871,7 @@ export default {
         }
         const declaredLength = request.headers.get("Content-Length");
         if (declaredLength !== null &&
-            (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 1024)) {
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 1024)) {
           return json({ error: "Reconciliation request is too large or malformed" }, 413);
         }
         if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
@@ -925,7 +925,7 @@ export default {
         }
         const contentLengthHeader = request.headers.get("Content-Length");
         if (contentLengthHeader !== null &&
-            (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
+            (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
           return json({ error: "Evidence request is too large or malformed" }, 413);
         }
         try {
