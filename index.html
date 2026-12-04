@@ -342,7 +342,7 @@ main>.panel{
 <button id="autoDiscover">🔎 دۆزینەوەی خۆکاری کۆینە نوێیەکان</button>
 <div id="discoverStatus"></div>
 <div id="discoverList"></div><input id="mint" placeholder="ناونیشانی Mint لێرە دابنێ" autocomplete="off">
-<button id="scan" onclick="scanToken()">پشکنینی کۆین</button>
+<button id="scan" type="button">پشکنینی کۆین</button>
 <div id="status"></div>
 </div>
 
@@ -393,6 +393,7 @@ const RPCS=[
  "https://api.mainnet-beta.solana.com",
  "https://solana-rpc.publicnode.com"
 ];
+document.getElementById("scan").addEventListener("click", scanToken);
 
 function el(id){return document.getElementById(id)}
 function show(id,value){el(id).innerHTML=value}
