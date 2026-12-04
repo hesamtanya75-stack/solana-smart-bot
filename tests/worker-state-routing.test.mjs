@@ -934,3 +934,47 @@ test("live evidence endpoint rejects unexpected client evidence fields before pr
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("live-order reconciliation requires an authenticated session and forwards only bounded identifiers", async () => {
+  const { env } = environment();
+  let forwarded;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (url, init) => {
+        forwarded = { url, init, body: JSON.parse(init.body) };
+        return new Response(JSON.stringify({
+          ok: true, reconciliation: { ok: true, pending: true, version: 4 }
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+    })
+  };
+  const body = { orderId: "reconcile-order-1234", expectedVersion: 4 };
+  const unauthenticated = await worker.fetch(new Request(
+    "https://worker.test/api/live-order/reconcile",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+  ), env);
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(forwarded, undefined);
+
+  const response = await worker.fetch(request("/api/live-order/reconcile", "POST", body), env);
+  assert.equal(response.status, 200);
+  assert.equal(forwarded.url, "https://live-order-ledger.internal/reconcile");
+  assert.deepEqual(forwarded.body, body);
+  assert.equal(forwarded.init.method, "POST");
+});
+
+test("live-order reconciliation rejects extra fields before Durable Object access", async () => {
+  const { env } = environment();
+  let called = false;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { called = true; throw new Error("must not call"); } })
+  };
+  const response = await worker.fetch(request("/api/live-order/reconcile", "POST", {
+    orderId: "reconcile-order-1234", expectedVersion: 1, signature: "client-controlled"
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal(called, false);
+});
