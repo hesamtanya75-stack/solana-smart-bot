@@ -234,14 +234,6 @@ export async function fetchFinalizedUpgradeableProgramEvidence(input, fetchImpl 
   if (typeof fetchImpl !== "function") {
     throw new Error("ProgramData evidence requires a trusted RPC fetch function");
   }
-  programId,
-  expectedProgramDataAddress,
-  expectedDeploymentSlot,
-  expectedUpgradeAuthorityPolicy,
-  expectedUpgradeAuthority,
-  transactionSlot,
-  rpcUrl = MAINNET_RPC_URL
-}, fetchImpl = fetch) {
   decodeBase58(programId);
   let parsedUrl;
   try { parsedUrl = new URL(rpcUrl); } catch {
