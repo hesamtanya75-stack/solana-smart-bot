@@ -108,7 +108,9 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
   try {
     const safeEvents = snapshot(events);
     const safeEvidence = snapshot(evidence);
-    if (!Array.isArray(safeEvents) || !Array.isArray(safeEvidence.accounts) ||
+    if (!Array.isArray(safeEvents) ||
+        safeEvidence.schema !== "solana-historical-token-account-state-evidence/v1" ||
+        !Array.isArray(safeEvidence.accounts) ||
         !plainDataRecord(safeEvidence.transaction, [
           "signature", "slot", "transactionIndex", "blockhash"
         ])) return reject("invalid-event-or-account-evidence-envelope");
@@ -148,6 +150,9 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
         "sequence", "eventKind", "payload", "sourceContext"
       ], ["slot", "transactionSignature", "transactionIndex", "writeVersion"])) {
         return reject("invalid-event-envelope");
+      }
+      if (event.schema !== "solana-historical-capture-event/v1") {
+        return reject("unsupported-event-schema");
       }
       if (event.eventKind !== "account.update" ||
           event.transactionSignature !== tx.signature) continue;
