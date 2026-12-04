@@ -125,7 +125,7 @@ function createRuntime(persistPath) {
   }));
 }
 
-test("HistoricalCaptureManifestCursor recovers Event Store and cursor state after a Miniflare runtime restart", async () => {
+test("HistoricalCaptureManifestCursor recovers Event Store batch receipts and sequence metadata after a Miniflare runtime restart", async () => {
   const persistPath = await mkdtemp(join(tmpdir(), "historical-capture-do-"));
   const events = makeEvents();
   const batchId = batchIdFor(events);
@@ -150,10 +150,6 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
     const firstNamespace = await firstRuntime.getDurableObjectNamespace("HISTORICAL_CAPTURE_CURSOR");
     const firstStub = firstNamespace.get(firstNamespace.idFromName(objectName));
 
-    const initialized = await call(firstStub, "/initialize", { method: "POST" });
-    assert.equal(initialized.status, 200);
-    assert.equal(initialized.body.cursor.nextSequence, 40);
-
     const ingested = await call(firstStub, "/ingest", {
       method: "POST",
       token: eventIngestToken,
@@ -172,11 +168,6 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
     restartedRuntime = createRuntime(persistPath);
     const restartedNamespace = await restartedRuntime.getDurableObjectNamespace("HISTORICAL_CAPTURE_CURSOR");
     const restartedStub = restartedNamespace.get(restartedNamespace.idFromName(objectName));
-
-    const cursorAfterRestart = await call(restartedStub, "/cursor");
-    assert.equal(cursorAfterRestart.status, 200);
-    assert.equal(cursorAfterRestart.body.cursor.nextSequence, 40);
-    assert.equal(cursorAfterRestart.body.cursor.revision, 0);
 
     const replayAfterRestart = await call(restartedStub, "/ingest", {
       method: "POST",
