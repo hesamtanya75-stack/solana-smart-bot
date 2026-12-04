@@ -12,6 +12,6 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "miniflare": "4.20260730.0"
+    "miniflare": "5.20261201.0-beta"
   }
 }
