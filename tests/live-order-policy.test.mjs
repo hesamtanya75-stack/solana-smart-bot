@@ -12,7 +12,13 @@ const order = {
   inputMint: "So11111111111111111111111111111111111111112",
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   idempotencyKey: "order-key-123456789",
-  riskEvidence: { passed: true, checkedAt: now - 1000 },
+  riskEvidence: {
+    passed: true,
+    mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    riskSource: "worker-inspectMint",
+    riskSummary: { rugScore: 120, largestHolderPct: 12, topTenHolderPct: 35 },
+    checkedAt: now - 1000
+  },
   quote: {
     trusted: true, evidenceClass: "provider-response-authenticated", checkedAt: now - 1000,
     inputMint: "So11111111111111111111111111111111111111112",
@@ -48,7 +54,16 @@ test("order and daily spend limits are enforced", () => {
 
 test("missing, stale, future, or mismatched quote and risk evidence fail closed", () => {
   assert.equal(validateLiveOrderPolicy({ ...order, quote: null }, policy, now).ok, false);
-  assert.equal(validateLiveOrderPolicy({ ...order, riskEvidence: { passed: true, checkedAt: now - 40000 } }, policy, now).ok, false);
+  assert.equal(validateLiveOrderPolicy({ ...order, riskEvidence: { ...order.riskEvidence, checkedAt: now - 40000 } }, policy, now).ok, false);
+  assert.equal(validateLiveOrderPolicy({
+    ...order, riskEvidence: { ...order.riskEvidence, mint: order.inputMint }
+  }, policy, now).ok, false, "risk evidence must bind to the exact output mint");
+  assert.equal(validateLiveOrderPolicy({
+    ...order, riskEvidence: { ...order.riskEvidence, riskSummary: { ...order.riskEvidence.riskSummary, largestHolderPct: 30.01 } }
+  }, policy, now).ok, false);
+  assert.equal(validateLiveOrderPolicy({
+    ...order, riskEvidence: { ...order.riskEvidence, riskSummary: { ...order.riskEvidence.riskSummary, rugScore: 2501 } }
+  }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, quote: { ...order.quote, checkedAt: now + 1 } }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, quote: { ...order.quote, outputMint: "wrong" } }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, quote: { ...order.quote, inputAmount: 0.04 } }, policy, now).ok, false);
