@@ -1,6 +1,33 @@
 import { LiveOrderLedgerObject } from "../../live-order-ledger-object.js";
+import { LiveOrderLedger } from "../../live-order-ledger.js";
+
+let reconciliationCalls = 0;
+let releaseConcurrentReconciliations;
+const concurrentReconciliations = new Promise(resolve => {
+  releaseConcurrentReconciliations = resolve;
+});
 
 export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "1") {
+      this.ledger = new LiveOrderLedger(ctx.storage, {
+        reconcileSignature: async signature => {
+          reconciliationCalls += 1;
+          if (reconciliationCalls === 2) releaseConcurrentReconciliations();
+          await concurrentReconciliations;
+          return {
+            signature,
+            outcome: "failed",
+            observedAt: Date.now(),
+            slot: 99,
+            chainError: { InstructionError: [0, "Custom"] }
+          };
+        }
+      });
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/__test/seed") {
@@ -12,6 +39,11 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
       }
       await this.ctx.storage.put("live-order:" + body.orderId, body.entry);
       return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/__test/stats") {
+      return new Response(JSON.stringify({ reconciliationCalls }), {
         headers: { "Content-Type": "application/json" }
       });
     }
