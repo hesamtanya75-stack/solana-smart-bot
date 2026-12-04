@@ -1160,3 +1160,28 @@ test("event-store batch receipt cannot redirect a retry to another valid retaine
   assert.equal(replay.status, 422);
   assert.equal((await replay.json()).reason, "event-store-replay-record-mismatch");
 });
+
+
+test("event store enforces a bounded retained payload-byte budget atomically", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events, batchId: "payload-budget-initial-0001" }
+  }));
+  assert.equal(first.status, 200);
+
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  meta.retainedPayloadBytes = 256 * 1024 * 1024 - 1;
+  storage.values.set("historical_capture_event_store_meta_v1", meta);
+
+  const before = structuredClone(meta);
+  const rejected = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events, batchId: "payload-budget-overflow-0001" }
+  }));
+  assert.equal(rejected.status, 422);
+  assert.equal((await rejected.json()).reason, "event-store-retained-payload-cap-reached");
+  assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), before);
+  assert.equal(await storage.get("historical_capture_event_v1:0000000000000043"), undefined);
+});
