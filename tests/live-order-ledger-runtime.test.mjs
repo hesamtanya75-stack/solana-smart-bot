@@ -258,3 +258,59 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   assert.equal(stored.record.reconciliationResult, "failed");
   assert.equal(stored.version, 5);
 });
+
+
+test("Miniflare SQLite Durable Object leaves uncertain orders unchanged on RPC timeout", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-rpc-failure", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "fail"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const id = namespace.idFromName("miniflare-runtime-rpc-failure");
+  const stub = namespace.get(id);
+  const orderId = "miniflare-runtime-rpc-failure-0001";
+  const signature = "S".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature, settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "b".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const response = await send(stub, "/reconcile", {
+    orderId,
+    expectedVersion: 4
+  });
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.reason, /reconciliation failed/i);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.version, 4);
+});
