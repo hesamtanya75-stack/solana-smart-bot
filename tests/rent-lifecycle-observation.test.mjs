@@ -102,6 +102,21 @@ test("rejects finalized native balances outside the Solana u64 range",()=>{
   assert.equal(buildRentLifecycleObservation(tooLargePost).status,"rejected");
 });
 
+test("accepts both inclusive endpoints of the Solana u64 balance range",()=>{
+  const maxU64=(1n<<64n)-1n;
+  const value=fixture();
+  value.nativeBalanceDeltas[1].preBalanceLamports="0";
+  value.nativeBalanceDeltas[1].postBalanceLamports=maxU64.toString();
+  value.nativeBalanceDeltas[1].deltaLamports=maxU64.toString();
+  value.nativeBalanceDeltas[2].preBalanceLamports=maxU64.toString();
+  value.nativeBalanceDeltas[2].postBalanceLamports="0";
+  value.nativeBalanceDeltas[2].deltaLamports=(-maxU64).toString();
+  assert.equal(
+    buildRentLifecycleObservation(value).status,
+    "finalized-balance-and-instruction-observations-correlated"
+  );
+});
+
 test("rejects out-of-range funding and incomplete CPI ancestry",()=>{
   const tooLarge=fixture();
   tooLarge.nativeAccountCreationObservations[0].lamports=((1n<<64n)).toString();
