@@ -1632,10 +1632,10 @@ test("dashboard HTML responses include baseline browser security headers", async
   const inlineScripts = scriptTags.filter(attributes => !/\bsrc\s*=/i.test(attributes));
   assert.equal(inlineScripts.length, 2);
   for (const attributes of inlineScripts) {
-    assert.match(attributes, attributes.includes('nonce="' + nonce + '"'));
+    assert.ok(attributes.includes('nonce="' + nonce + '"'), "every inline script must receive the CSP nonce");
   }
-  assert.match(html, html.includes('<script nonce="' + nonce + '">window.dashboardProbe = true;</script>'));
-  assert.match(html, html.includes('<script data-probe="second" nonce="' + nonce + '">window.secondProbe = true;</script>'));
+  assert.ok(html.includes('<script nonce="' + nonce + '">window.dashboardProbe = true;</script>'));
+  assert.ok(html.includes('<script data-probe="second" nonce="' + nonce + '">window.secondProbe = true;</script>'));
   assert.match(html, /<script src="\/dashboard\.js"><\/script>/);
   const secondResponse = await worker.fetch(new Request("https://worker.test/"), env);
   const secondCsp = secondResponse.headers.get("Content-Security-Policy") || "";
