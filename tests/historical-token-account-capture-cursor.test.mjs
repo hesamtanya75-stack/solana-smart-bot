@@ -962,9 +962,9 @@ test("event store rejects persisted metadata with unexpected fields", async () =
   const response = await cursor.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
   assert.equal(response.status, 422);
   assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
-  const cursor = await (await object.fetch(request("/cursor"))).json();
-  assert.equal(cursor.cursor.nextSequence, 40);
-  assert.equal(cursor.cursor.revision, 0);
+  const cursorState = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursorState.cursor.nextSequence, 40);
+  assert.equal(cursorState.cursor.revision, 0);
 });
 
 test("event-ingest storage transaction failures are unavailable, not accepted", async () => {
@@ -1019,9 +1019,7 @@ test("cursor commit rejects event-store records changed after append", async () 
   record.event.payload.status = "mutated-after-append";
   storage.values.set(key, record);
 
-  const response = await cursor.fetch(request("/commit", {
-    method: "POST", body: { manifest }
-  }));
+  const response = await cursor.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
   assert.equal(response.status, 422);
   assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
   const persistedCursor = await storage.get("historical_capture_manifest_cursor_v1");
