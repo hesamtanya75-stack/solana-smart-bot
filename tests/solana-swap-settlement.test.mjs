@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchFinalizedSwapTransaction, verifyFinalizedSwapSettlement } from "../solana-swap-settlement.js";
+import { fetchFinalizedSwapTransaction, reconcileFinalizedSwapSettlement, verifyFinalizedSwapSettlement } from "../solana-swap-settlement.js";
 
 const owner = "11111111111111111111111111111111";
 const inputMint = "So11111111111111111111111111111111111111112";
@@ -161,4 +161,60 @@ test("rejects unsafe RPC URLs, mismatched envelopes and oversized responses", as
       ok: true, status: 200, headers: { get: () => "1048577" }, text: async () => "{}"
     })
   }), /size limit/);
+});
+
+
+test("composes finalized signature status with the matching finalized transaction", async () => {
+  const calls = [];
+  const tx = transaction();
+  const result = await reconcileFinalizedSwapSettlement({
+    signature, rpcUrl: "https://rpc.example.invalid", now: () => 1_800_000_000_100,
+    fetchImpl: async (_url, init) => {
+      const request = JSON.parse(init.body);
+      calls.push(request.method);
+      if (request.method === "getSignatureStatuses") {
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            jsonrpc: "2.0", id: "signature-reconcile",
+            result: { value: [{ slot: 900, confirmationStatus: "finalized", err: null }] }
+          })
+        };
+      }
+      return {
+        ok: true, status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({
+          jsonrpc: "2.0", id: "finalized-swap-settlement", result: tx
+        })
+      };
+    }
+  });
+  assert.deepEqual(calls, ["getSignatureStatuses", "getTransaction"]);
+  assert.equal(result.outcome, "confirmed");
+  assert.equal(result.slot, tx.slot);
+  assert.deepEqual(result.transaction, tx);
+});
+
+test("does not fetch transaction details for pending or failed signatures", async () => {
+  for (const status of [
+    { slot: 900, confirmationStatus: "confirmed", err: null },
+    { slot: 900, confirmationStatus: "finalized", err: { InstructionError: [0, "Custom"] } }
+  ]) {
+    let calls = 0;
+    const result = await reconcileFinalizedSwapSettlement({
+      signature, rpcUrl: "https://rpc.example.invalid", now: () => 1_800_000_000_100,
+      fetchImpl: async () => ({
+        ok: true, status: 200,
+        json: async () => ({
+          jsonrpc: "2.0", id: "signature-reconcile",
+          result: { value: [status] }
+        })
+      })
+    });
+    calls += 1;
+    assert.equal(result.outcome, status.confirmationStatus === "finalized" ? "failed" : "pending");
+    assert.equal(result.transaction, undefined);
+    assert.equal(calls, 1);
+  }
 });
