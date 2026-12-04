@@ -1212,3 +1212,24 @@ test("event store refuses a batch that would exceed its retained payload byte ca
   assert.equal(unchanged.revision, 1);
   assert.equal(unchanged.retainedPayloadBytes, 256 * 1024 * 1024 - 1);
 });
+
+
+test("event store refuses to overwrite orphaned event rows after metadata loss", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const batchId = eventBatchId(events);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(first.status, 200);
+  const original = await storage.get("historical_capture_event_v1:0000000000000040");
+  storage.values.delete("historical_capture_event_store_meta_v1");
+  storage.values.delete("historical_capture_event_batch_v1:" + batchId);
+
+  const replay = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(replay.status, 422);
+  assert.equal((await replay.json()).reason, "event-store-metadata-missing");
+  assert.deepEqual(await storage.get("historical_capture_event_v1:0000000000000040"), original);
+});
