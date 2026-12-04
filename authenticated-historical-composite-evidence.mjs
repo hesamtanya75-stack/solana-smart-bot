@@ -1,5 +1,6 @@
 import { recomputeHistoricalCaptureEventRange } from "./historical-token-account-event-range.mjs";
 import { validateAuthenticatedHistoricalTokenAccountStateEvidence } from "./authenticated-historical-token-account-state-evidence.mjs";
+import { correlateHistoricalAccountWriteEvents } from "./historical-account-write-event-correlation.mjs";
 
 function snapshotJson(value, budget = { nodes: 0, stringBytes: 0 }) {
   function visit(input, depth) {
@@ -117,6 +118,12 @@ export function validateAuthenticatedHistoricalCompositeEvidence(
       return reject("event-range-provider-stream-or-manifest-binding-mismatch", eventRange, accountEvidence);
     }
 
+    const accountWriteCorrelation = correlateHistoricalAccountWriteEvents(safeEvents, safeEvidence);
+    if (accountWriteCorrelation.accountWriteEventsCorrelated !== true ||
+        accountWriteCorrelation.verified !== false) {
+      return reject("historical-account-write-event-correlation-failed", eventRange, accountEvidence);
+    }
+
     return Object.freeze({
       schema: "solana-authenticated-historical-composite-evidence/v1",
       status: "operator-attested-event-range-and-structural-account-evidence",
@@ -129,6 +136,8 @@ export function validateAuthenticatedHistoricalCompositeEvidence(
       streamId: eventRange.streamId,
       streamEpoch: eventRange.streamEpoch,
       targetTransactionObserved: true,
+      accountWriteEventsCorrelated: true,
+      correlatedWriteCount: accountWriteCorrelation.correlatedWriteCount,
       operatorAttestationAuthenticated: true,
       rootedSlotContinuityVerified: true,
       structuralValidation: true,
@@ -146,8 +155,8 @@ export function validateAuthenticatedHistoricalCompositeEvidence(
         "signed-operator-attestation-does-not-prove-provider-delivery-completeness",
         "provider-identity-and-cluster-pins-require-independent-provisioning",
         "root-anchor-canonicality-and-historical-ledger-provenance-are-external",
-        "account-state-digests-and-write-ordering-remain-operator-attested",
-        "event-payloads-are-not-yet-matched-one-to-one-to-each-account-pre-write-post-state"
+        "account-write-event-bytes-are-correlated-to-retained-write-rows-but-pre-state-provenance-remains-unverified",
+        "event-write-correlation-does-not-prove-provider-delivery-completeness-or-ledger-provenance"
       ])
     });
   } catch {
