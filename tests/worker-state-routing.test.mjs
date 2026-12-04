@@ -1218,6 +1218,50 @@ test("live-order reconciliation rejects stale authentication generations before 
 });
 
 
+test("TOTP setup confirmation bounds JSON and validates the exact code schema before MFA storage access", async () => {
+  const { env, authStorage } = environment();
+  let profileReads = 0;
+  env.BOT_STATE.get = async (key, type) => {
+    if (key === "session:test-session") {
+      const session = { expiresAt: Date.now() + 60_000, authVersion: 0 };
+      return type === "json" ? session : JSON.stringify(session);
+    }
+    if (key === "admin_profile") {
+      profileReads += 1;
+      const profile = { authVersion: 0, totpEnabled: false };
+      return type === "json" ? profile : JSON.stringify(profile);
+    }
+    return null;
+  };
+
+  const oversized = await worker.fetch(new Request("https://worker.test/api/totp/confirm", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-session", "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "123456", padding: "x".repeat(1100) })
+  }), env);
+  assert.equal(oversized.status, 413);
+  assert.equal(profileReads, 1, "oversized body must be rejected before reading MFA profile");
+  assert.equal(authStorage.values.size, 0, "oversized body must not consume MFA attempts");
+
+  const wrongType = await worker.fetch(new Request("https://worker.test/api/totp/confirm", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-session", "Content-Type": "text/plain" },
+    body: JSON.stringify({ code: "123456" })
+  }), env);
+  assert.equal(wrongType.status, 415);
+  assert.equal(profileReads, 2, "wrong content type must be rejected before reading MFA profile");
+  assert.equal(authStorage.values.size, 0);
+
+  const extraField = await worker.fetch(new Request("https://worker.test/api/totp/confirm", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-session", "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "123456", enabled: true })
+  }), env);
+  assert.equal(extraField.status, 400);
+  assert.equal(profileReads, 2, "unexpected fields must be rejected before reading MFA profile");
+  assert.equal(authStorage.values.size, 0);
+});
+
 test("login and MFA endpoints reject oversized or malformed request envelopes before storage access", async () => {
   for (const path of ["/api/login", "/api/login/totp"]) {
     const { env, authStorage } = environment();
