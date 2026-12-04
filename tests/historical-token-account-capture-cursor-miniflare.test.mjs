@@ -140,7 +140,7 @@ test("HistoricalCaptureManifestCursor recovers Event Store and cursor state afte
         Authorization: "Bearer " + token,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {})
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      body: body === undefined ? null : JSON.stringify(body)
     });
     return { status: response.status, body: await response.json() };
   };
