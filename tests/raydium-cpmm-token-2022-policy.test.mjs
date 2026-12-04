@@ -31,6 +31,19 @@ function associatedEvidence(overrides = {}) {
   };
 }
 
+test("rejects mint addresses that are not canonical nonzero 32-byte public keys", () => {
+  for (const mintAddress of [
+    "not-a-public-key",
+    "11111111111111111111111111111111",
+    "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+  ]) {
+    assert.throws(
+      () => classifyRaydiumCpmmToken2022MintPolicy(input({ mintAddress })),
+      /canonical nonzero 32-byte mintAddress/
+    );
+  }
+});
+
 test("matches the pinned default Raydium Token-2022 extension allowlist", () => {
   const result = classifyRaydiumCpmmToken2022MintPolicy(input({
     extensionTypes: [1, 10, 18, 19, 25]
@@ -87,7 +100,7 @@ test("does not accept association evidence for a different mint or Token program
 });
 
 test("rejects Token-2022 account-only and unknown extension IDs in mint policy input", () => {
-  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 28, 65535, 0]) {
+  for (const extensionType of [2, 5, 7, 8, 11, 13, 15, 17, 27, 65535, 0]) {
     assert.throws(
       () => classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [extensionType] })),
       /unknown or non-mint extension ID/
@@ -158,7 +171,41 @@ test("rejects sparse arrays and accessor-backed extension metadata", () => {
       extensionTypes: [3],
       supportMintAssociatedEvidence: evidence
     })),
-    /missing a required data field/
+    /enumerable own data fields/
+  );
+});
+
+test("rejects SupportMintAssociated evidence with extra, symbol, or hidden fields", () => {
+  const extra = associatedEvidence({ unexpected: true });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [3],
+      supportMintAssociatedEvidence: extra
+    })),
+    /missing or unsupported fields/
+  );
+
+  const symbolField = associatedEvidence();
+  symbolField[Symbol("unexpected")] = true;
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [3],
+      supportMintAssociatedEvidence: symbolField
+    })),
+    /missing or unsupported fields/
+  );
+
+  const hiddenField = associatedEvidence();
+  Object.defineProperty(hiddenField, "reviewNote", {
+    value: "unreviewed",
+    enumerable: false
+  });
+  assert.throws(
+    () => classifyRaydiumCpmmToken2022MintPolicy(input({
+      extensionTypes: [3],
+      supportMintAssociatedEvidence: hiddenField
+    })),
+    /missing or unsupported fields/
   );
 });
 
@@ -173,4 +220,12 @@ test("does not skip a present extension when a Proxy get trap lies about array l
   assert.deepEqual(result.unsupportedExtensionTypes, [14]);
   assert.equal(result.defaultExtensionAllowlistMatch, false);
   assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
+});
+
+
+test("classifies PermissionedBurn as a known but unsupported Raydium mint extension", () => {
+  const result = classifyRaydiumCpmmToken2022MintPolicy(input({ extensionTypes: [28] }));
+  assert.deepEqual(result.unsupportedExtensionTypes, [28]);
+  assert.equal(result.upstreamAdmissionPath, "unsupported-extension-fail-closed");
+  assert.equal(result.approved, false);
 });

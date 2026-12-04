@@ -1,5 +1,3 @@
-import { ed25519 } from "@noble/curves/ed25519";
-
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
 const SEED_AUTH = new TextEncoder().encode("vault_and_lp_mint_auth_seed");
@@ -64,13 +62,53 @@ function concatBytes(parts) {
   return result;
 }
 
-function isEd25519Point(bytes) {
-  try {
-    ed25519.ExtendedPoint.fromHex(bytes);
-    return true;
-  } catch {
-    return false;
+const ED25519_FIELD = (1n << 255n) - 19n;
+const ED25519_D = ((-121665n * modPow(121666n, ED25519_FIELD - 2n, ED25519_FIELD)) %
+  ED25519_FIELD + ED25519_FIELD) % ED25519_FIELD;
+const ED25519_SQRT_M1 = modPow(2n, (ED25519_FIELD - 1n) / 4n, ED25519_FIELD);
+
+function modPow(base, exponent, modulus) {
+  let value = base % modulus;
+  let power = exponent;
+  let result = 1n;
+  while (power > 0n) {
+    if (power & 1n) result = result * value % modulus;
+    value = value * value % modulus;
+    power >>= 1n;
   }
+  return result;
+}
+
+function littleEndianInteger(bytes) {
+  let value = 0n;
+  for (let index = bytes.length - 1; index >= 0; index--) {
+    value = (value << 8n) | BigInt(bytes[index]);
+  }
+  return value;
+}
+
+export function isSolanaEd25519CurvePoint(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) {
+    throw new Error("Solana Ed25519 curve check requires exactly 32 bytes");
+  }
+  // ZIP-215 follows curve25519-dalek's CompressedEdwardsY decompression:
+  // ignore the sign bit when testing existence of x, and reduce non-canonical
+  // y encodings modulo p. This intentionally differs from strict RFC8032 checks.
+  const encodedY = Uint8Array.from(bytes);
+  encodedY[31] &= 0x7f;
+  const y = littleEndianInteger(encodedY) % ED25519_FIELD;
+  const ySquared = y * y % ED25519_FIELD;
+  const numerator = (ySquared - 1n + ED25519_FIELD) % ED25519_FIELD;
+  const denominator = (ED25519_D * ySquared + 1n) % ED25519_FIELD;
+  if (denominator === 0n) return false;
+  const xSquared = numerator * modPow(
+    denominator, ED25519_FIELD - 2n, ED25519_FIELD
+  ) % ED25519_FIELD;
+  let x = modPow(xSquared, (ED25519_FIELD + 3n) / 8n, ED25519_FIELD);
+  if (x * x % ED25519_FIELD !== xSquared) {
+    x = x * ED25519_SQRT_M1 % ED25519_FIELD;
+  }
+  return x * x % ED25519_FIELD === xSquared;
 }
 
 async function createProgramAddress(seeds, programIdBytes) {
@@ -86,7 +124,7 @@ async function createProgramAddress(seeds, programIdBytes) {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) throw new Error("WebCrypto SHA-256 is unavailable for Solana PDA derivation");
   const digest = new Uint8Array(await subtle.digest("SHA-256", message));
-  if (isEd25519Point(digest)) {
+  if (isSolanaEd25519CurvePoint(digest)) {
     throw new Error("Derived Solana program address is on the Ed25519 curve");
   }
   return digest;
@@ -177,29 +215,32 @@ export async function deriveRaydiumCpmmPdaEvidence(input) {
       [...allowed].some(key => !Object.hasOwn(descriptors, key))) {
     throw new Error("Raydium CPMM PDA input has missing or unsupported fields");
   }
+  const values = Object.create(null);
   for (const key of keys) {
-    if (!Object.hasOwn(descriptors[key], "value") || descriptors[key].enumerable !== true) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
       throw new Error("Raydium CPMM PDA input cannot contain accessors or hidden fields");
     }
+    values[key] = descriptor.value;
   }
-  if (input.cluster !== "mainnet-beta" && input.cluster !== "devnet") {
+  if (values.cluster !== "mainnet-beta" && values.cluster !== "devnet") {
     throw new Error("Raydium CPMM PDA cluster must be mainnet-beta or devnet");
   }
-  if (!Number.isInteger(input.authBump) || input.authBump < 0 || input.authBump > 255) {
+  if (!Number.isInteger(values.authBump) || values.authBump < 0 || values.authBump > 255) {
     throw new Error("Raydium CPMM authBump must be an unsigned byte");
   }
 
-  const programId = decodeBase58(PROGRAM_IDS[input.cluster], "programId");
-  const poolState = decodeBase58(input.poolStateAddress, "poolStateAddress");
-  const ammConfig = decodeBase58(input.ammConfig, "ammConfig");
-  const token0Mint = decodeBase58(input.token0Mint, "token0Mint");
-  const token1Mint = decodeBase58(input.token1Mint, "token1Mint");
-  const token0Vault = decodeBase58(input.token0Vault, "token0Vault");
-  const token1Vault = decodeBase58(input.token1Vault, "token1Vault");
-  const lpMint = decodeBase58(input.lpMint, "lpMint");
-  const observation = decodeBase58(input.observation, "observation");
+  const programId = decodeBase58(PROGRAM_IDS[values.cluster], "programId");
+  const poolState = decodeBase58(values.poolStateAddress, "poolStateAddress");
+  const ammConfig = decodeBase58(values.ammConfig, "ammConfig");
+  const token0Mint = decodeBase58(values.token0Mint, "token0Mint");
+  const token1Mint = decodeBase58(values.token1Mint, "token1Mint");
+  const token0Vault = decodeBase58(values.token0Vault, "token0Vault");
+  const token1Vault = decodeBase58(values.token1Vault, "token1Vault");
+  const lpMint = decodeBase58(values.lpMint, "lpMint");
+  const observation = decodeBase58(values.observation, "observation");
 
-  if (comparePublicKeys(input.token0Mint, input.token1Mint, "token0Mint", "token1Mint") >= 0) {
+  if (comparePublicKeys(values.token0Mint, values.token1Mint, "token0Mint", "token1Mint") >= 0) {
     throw new Error("Raydium CPMM token0Mint must sort before token1Mint");
   }
 
@@ -214,23 +255,23 @@ export async function deriveRaydiumCpmmPdaEvidence(input) {
   ]);
 
   const deterministicPoolAddressMatches =
-    expectedPool.address === input.poolStateAddress;
+    expectedPool.address === values.poolStateAddress;
   return Object.freeze({
-    cluster: input.cluster,
-    programId: PROGRAM_IDS[input.cluster],
+    cluster: values.cluster,
+    programId: PROGRAM_IDS[values.cluster],
     authorityAddress: authority.address,
     expectedPoolAddress: expectedPool.address,
     deterministicPoolAddressMatches,
     poolAddressMayBeSignerCreated: true,
-    authBumpMatchesDerivedAuthority: input.authBump === authority.bump,
+    authBumpMatchesDerivedAuthority: values.authBump === authority.bump,
     expectedToken0VaultAddress: expectedToken0Vault.address,
-    token0VaultAddressMatches: expectedToken0Vault.address === input.token0Vault,
+    token0VaultAddressMatches: expectedToken0Vault.address === values.token0Vault,
     expectedToken1VaultAddress: expectedToken1Vault.address,
-    token1VaultAddressMatches: expectedToken1Vault.address === input.token1Vault,
+    token1VaultAddressMatches: expectedToken1Vault.address === values.token1Vault,
     expectedLpMintAddress: expectedLpMint.address,
-    lpMintAddressMatches: expectedLpMint.address === input.lpMint,
+    lpMintAddressMatches: expectedLpMint.address === values.lpMint,
     expectedObservationAddress: expectedObservation.address,
-    observationAddressMatches: expectedObservation.address === input.observation,
+    observationAddressMatches: expectedObservation.address === values.observation,
     bumps: Object.freeze({
       authority: authority.bump,
       deterministicPool: expectedPool.bump,

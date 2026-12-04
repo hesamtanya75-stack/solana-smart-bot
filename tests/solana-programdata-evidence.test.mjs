@@ -5,6 +5,7 @@ import {
   deriveUpgradeableProgramDataAddress,
   fetchFinalizedUpgradeableProgramEvidence
 } from "../solana-programdata-evidence.mjs";
+import { isSolanaEd25519CurvePoint } from "../raydium-cpmm-pda.mjs";
 
 const PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const PROGRAM_DATA = "4Ec7ZxZS6Sbdg5UGSLHbAnM7GQHp2eFd4KYWRexAipQT";
@@ -88,6 +89,7 @@ function fixture({
 
 function mockRpc(result, onRequest = () => {}) {
   return async (url, options) => {
+    assert.equal(options.redirect, "error");
     onRequest(url, JSON.parse(options.body));
     return Response.json({ jsonrpc: "2.0", id: 1, result });
   };
@@ -96,6 +98,15 @@ function mockRpc(result, onRequest = () => {}) {
 test("derives the canonical loader ProgramData PDA using the sole program-id seed", async () => {
   const result = await deriveUpgradeableProgramDataAddress(PROGRAM_ID);
   assert.deepEqual(result, { address: PROGRAM_DATA, bump: 254 });
+});
+
+test("ProgramData PDA derivation uses Solana ZIP-215 curve decompression", () => {
+  // Solana accepts the y=1, x=0 compressed point with either sign bit.
+  // The prior local predicate rejected the sign-bit-set encoding.
+  const signBitSetXZero = new Uint8Array(32);
+  signBitSetXZero[0] = 1;
+  signBitSetXZero[31] = 0x80;
+  assert.equal(isSolanaEd25519CurvePoint(signBitSetXZero), true);
 });
 
 test("fetches Program and ProgramData together at one finalized RPC context", async () => {
@@ -248,6 +259,64 @@ test("pins upgrade authority policy and expected deployment slot", async () => {
     expectedDeploymentSlot: 91
   }, mockRpc(fixture({ deploymentSlot: 90 }))),
   /does not match the pinned evidence/);
+});
+
+test("rejects a redirected ProgramData RPC response even when the injected fetch resolves it", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    const response = Response.json({ jsonrpc: "2.0", id: 1, result: fixture() });
+    Object.defineProperty(response, "redirected", { value: true });
+    return response;
+  };
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID
+  }, fetchImpl), /redirected response/);
+  assert.equal(calls, 1);
+});
+
+test("rejects redirects for finalized ProgramData RPC requests", async () => {
+  let called = false;
+  const fetchImpl = async (_url, options) => {
+    called = true;
+    assert.equal(options.redirect, "error");
+    throw new TypeError("redirect rejected");
+  };
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
+    programId: PROGRAM_ID
+  }, fetchImpl), /redirect rejected/);
+  assert.equal(called, true);
+});
+
+test("rejects accessor-backed ProgramData request fields without executing getters", async () => {
+  let getterReads = 0;
+  const request = { programId: PROGRAM_ID };
+  Object.defineProperty(request, "rpcUrl", {
+    enumerable: true,
+    get() {
+      getterReads++;
+      return "https://attacker.invalid";
+    }
+  });
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence(
+    request, mockRpc(fixture())
+  ), /cannot contain accessors/);
+  assert.equal(getterReads, 0);
+});
+
+test("snapshots ProgramData request fields without invoking Proxy get traps", async () => {
+  let getTrapReads = 0;
+  const request = new Proxy({ programId: PROGRAM_ID }, {
+    get(target, property, receiver) {
+      getTrapReads++;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const proof = await fetchFinalizedUpgradeableProgramEvidence(
+    request, mockRpc(fixture())
+  );
+  assert.equal(proof.programId, PROGRAM_ID);
+  assert.equal(getTrapReads, 0);
 });
 
 test("rejects malformed authority options and insecure RPC endpoints", async () => {

@@ -124,6 +124,40 @@ test("rejects accessors and unknown RPC fields without invoking getters", () => 
   );
 });
 
+test("snapshots account data tuple descriptors without Proxy get-trap reads", () => {
+  const malicious = input();
+  const original = malicious.response.result.value.data;
+  let getTrapReads = 0;
+  malicious.response.result.value.data = new Proxy(original, {
+    get(target, property, receiver) {
+      getTrapReads++;
+      if (property === "0") return "AAAA";
+      if (property === "1") return "jsonParsed";
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const result = normalizeRaydiumCpmmFinalizedAccountInfo(malicious);
+  assert.equal(result.dataBase64, "AQIDBA==");
+  assert.equal(getTrapReads, 0);
+});
+
+test("rejects sparse or decorated account data tuples", () => {
+  const sparse = input();
+  sparse.response.result.value.data = ["AQIDBA=="];
+  sparse.response.result.value.data.length = 2;
+  assert.throws(
+    () => normalizeRaydiumCpmmFinalizedAccountInfo(sparse),
+    /dense, undecorated/
+  );
+  const decorated = input();
+  decorated.response.result.value.data.extra = true;
+  assert.throws(
+    () => normalizeRaydiumCpmmFinalizedAccountInfo(decorated),
+    /dense, undecorated/
+  );
+});
+
 test("generic account normalization requires canonical expected and observed owner program IDs", () => {
   const tokenProgramId = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
   const valid = normalizeSolanaAccountInfo({

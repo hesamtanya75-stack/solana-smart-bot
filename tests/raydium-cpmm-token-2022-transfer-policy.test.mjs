@@ -136,8 +136,15 @@ test("fails closed for known mint extensions without an explicitly reviewed Rayd
     assert.ok(result.blockers.includes(`unsupported-transfer-extension-${extensionType}`));
     assert.equal(result.approved, false);
   }
+  const permissionedBurn = classifyRaydiumCpmmToken2022TransferPath(input({
+    extensionTypes: [28]
+  }));
+  assert.deepEqual(permissionedBurn.blockers, ["unsupported-transfer-extension-28"]);
+  assert.equal(permissionedBurn.transferPathStructurallyCompatible, false);
+  assert.equal(permissionedBurn.approved, false);
+
   assert.throws(
-    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [28] })),
+    () => classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [65535] })),
     /unknown or invalid for Mint data/
   );
 });
@@ -159,4 +166,27 @@ test("classifies classic SPL Token separately and rejects unsupported programs",
     })),
     /supported SPL Token program/
   );
+});
+
+
+test("does not skip a present transfer-hook extension when a Proxy lies about array length", () => {
+  const extensionTypes = new Proxy([14], {
+    get(target, property, receiver) {
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes }));
+  assert.deepEqual(result.extensionTypes, [14]);
+  assert.deepEqual(result.blockers, ["transfer-hook-extra-accounts-not-forwarded"]);
+  assert.equal(result.transferPathStructurallyCompatible, false);
+  assert.equal(result.approved, false);
+});
+
+
+test("classifies PermissionedBurn as a known but unsupported Raydium transfer extension", () => {
+  const result = classifyRaydiumCpmmToken2022TransferPath(input({ extensionTypes: [28] }));
+  assert.deepEqual(result.blockers, ["unsupported-transfer-extension-28"]);
+  assert.equal(result.transferPathStructurallyCompatible, false);
+  assert.equal(result.approved, false);
 });

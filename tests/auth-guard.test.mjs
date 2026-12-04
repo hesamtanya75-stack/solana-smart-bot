@@ -195,6 +195,29 @@ test("a backup code is consumed atomically when completing an MFA challenge", as
   assert.equal(results.filter(result => result.ok && result.method === "backup").length, 1);
 });
 
+test("MFA failures share one atomic IP limit across distinct challenges", async () => {
+  const { guard } = makeGuard();
+  await guard.initializeFromLegacy({
+    totpEnabled: true,
+    totpSecret: "JBSWY3DPEHPK3PXP"
+  });
+  const ids = Array.from({ length: 8 }, (_, index) =>
+    "323e4567-e89b-12d3-a456-" + String(index).padStart(12, "0")
+  );
+  for (const id of ids) assert.equal(await guard.createMfaChallenge(id, 500000), true);
+
+  const results = await Promise.all(ids.map(challengeId =>
+    guard.completeMfaChallenge({
+      challengeId,
+      now: 500001,
+      failureScope: "totp:shared-ip-limit"
+    })
+  ));
+  assert.equal(results.filter(result => result.reason === "invalid").length, 4);
+  assert.equal(results.filter(result => result.reason === "rate-limited").length, 4);
+  assert.equal(await guard.isRateLimited("totp:shared-ip-limit", 500002), true);
+});
+
 test("MFA challenges expire and failed attempts are rate limited atomically", async () => {
   const { guard } = makeGuard();
   const expiredId = "123e4567-e89b-12d3-a456-426614174010";
@@ -352,4 +375,340 @@ test("malformed persisted MFA attempt counters fail closed and invalidate the ch
     failureScope: "totp:corrupt-state"
   }), { ok: false, reason: "invalid-state" });
   assert.equal(storage.values.get("auth_guard_state").challenges[id], undefined);
+});
+
+test("AuthGuard rejects oversized supplied and configured internal bearer tokens", async () => {
+  const validToken = "test-only-auth-guard-internal-token";
+  const oversizedToken = "x".repeat(257);
+  const request = token => new Request("https://auth-guard/", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ operation: "is-rate-limited", scope: "login:test" })
+  });
+
+  const suppliedTooLong = new AuthGuard({ storage: new TransactionalStorage() }, {
+    AUTH_GUARD_INTERNAL_TOKEN: validToken
+  });
+  const suppliedResponse = await suppliedTooLong.fetch(request(oversizedToken));
+  assert.equal(suppliedResponse.status, 401);
+
+  const configuredTooLong = new AuthGuard({ storage: new TransactionalStorage() }, {
+    AUTH_GUARD_INTERNAL_TOKEN: oversizedToken
+  });
+  const configuredResponse = await configuredTooLong.fetch(request(oversizedToken));
+  assert.equal(configuredResponse.status, 401);
+});
+
+test("corrupted authentication failure buckets remain rate limited", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 100000;
+  const state = {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {
+      "scope:login:corrupt": { count: "not-a-counter", resetAt: now + 900000 }
+    },
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  };
+  storage.values.set("auth_guard_state", state);
+
+  assert.equal(await guard.isRateLimited("login:corrupt", now), true);
+  const result = await guard.recordFailure("login:corrupt", now);
+  assert.equal(result.limited, true);
+  assert.equal(result.count, 5);
+  assert.equal(storage.values.get("auth_guard_state").failures["scope:login:corrupt"].count, 5);
+});
+
+test("malformed authentication failure storage triggers a temporary global fail-closed limit", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 200000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: [],
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:new-scope", now), true);
+  const state = storage.values.get("auth_guard_state");
+  assert.equal(state.failureStateInvalidUntil, now + 900000);
+  assert.deepEqual(state.failures, {});
+  assert.equal(await guard.isRateLimited("login:new-scope", now + 899999), true);
+  assert.equal(await guard.isRateLimited("login:new-scope", now + 900000), false);
+});
+
+test("expired buckets are pruned and malformed global recovery markers fail closed", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 300000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {
+      "scope:login:expired": { count: 5, resetAt: now - 1 }
+    },
+    failureStateInvalidUntil: "corrupt",
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:new", now), true);
+  const state = storage.values.get("auth_guard_state");
+  assert.equal(state.failureStateInvalidUntil, now + 900000);
+  assert.equal(Object.hasOwn(state.failures, "scope:login:expired"), false);
+});
+
+test("negative global rate-limit recovery timestamps are treated as corrupted state", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 400000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    failureStateInvalidUntil: -1,
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:negative-marker", now), true);
+  assert.equal(
+    storage.values.get("auth_guard_state").failureStateInvalidUntil,
+    now + 900000
+  );
+});
+
+test("AuthGuard refuses to normalize corrupted session generations to zero", async () => {
+  const { guard, storage } = makeGuard();
+  for (const invalidGeneration of [-1, "0", null, 1.5]) {
+    storage.values.set("auth_guard_state", {
+      initialized: true,
+      sessionGeneration: invalidGeneration,
+      backupHash: null,
+      lastTotpCounter: -1,
+      failures: {},
+      challenges: {},
+      totpEnabled: false,
+      totpSecret: null,
+      pendingTotpSecret: null,
+      pendingTotpAt: null
+    });
+    await assert.rejects(
+      guard.getProfile(),
+      /Invalid authentication session generation/
+    );
+  }
+});
+
+test("MFA challenge creation fails closed when persisted challenge collection is malformed", async () => {
+  const { guard, storage } = makeGuard();
+  for (const malformed of [null, [], "invalid", 7]) {
+    const state = {
+      initialized: true,
+      sessionGeneration: 0,
+      backupHash: null,
+      lastTotpCounter: -1,
+      failures: {},
+      challenges: malformed,
+      totpEnabled: true,
+      totpSecret: "JBSWY3DPEHPK3PXP",
+      pendingTotpSecret: null,
+      pendingTotpAt: null
+    };
+    storage.values.set("auth_guard_state", state);
+    assert.equal(
+      await guard.createMfaChallenge("123e4567-e89b-42d3-a456-426614174099", 1000),
+      false
+    );
+    assert.deepEqual(storage.values.get("auth_guard_state").challenges, {});
+  }
+});
+
+test("MFA challenge completion rejects malformed challenge collections without authenticating", async () => {
+  const { guard, storage } = makeGuard();
+  for (const malformed of [null, [], "invalid", 7]) {
+    storage.values.set("auth_guard_state", {
+      initialized: true,
+      sessionGeneration: 0,
+      backupHash: "a".repeat(64),
+      lastTotpCounter: -1,
+      failures: {},
+      challenges: malformed,
+      totpEnabled: true,
+      totpSecret: "JBSWY3DPEHPK3PXP",
+      pendingTotpSecret: null,
+      pendingTotpAt: null
+    });
+    const result = await guard.completeMfaChallenge({
+      challengeId: "123e4567-e89b-42d3-a456-426614174099",
+      backupHash: "a".repeat(64),
+      failureScope: "totp:corrupt"
+    });
+    assert.deepEqual(result, { ok: false, reason: "invalid-state" });
+    assert.deepEqual(storage.values.get("auth_guard_state").challenges, {});
+    assert.equal(storage.values.get("auth_guard_state").backupHash, "a".repeat(64));
+  }
+});
+
+test("MFA enrollment cannot normalize a corrupted session generation", async () => {
+  const { guard, storage } = makeGuard();
+  await guard.initializeFromLegacy();
+  const secret = "JBSWY3DPEHPK3PXP";
+  await guard.beginTotpSetup(secret, 1000);
+  const state = storage.values.get("auth_guard_state");
+  state.sessionGeneration = "0";
+  storage.values.set("auth_guard_state", state);
+
+  const code = await testTotpCode(secret, 1);
+  await assert.rejects(() => guard.confirmTotpSetup({
+    code,
+    backupHash: "a".repeat(64),
+    failureScope: "totp:bad-generation",
+    now: 30000
+  }), /Invalid authentication session generation/);
+
+  const after = storage.values.get("auth_guard_state");
+  assert.equal(after.totpEnabled, false);
+  assert.equal(after.totpSecret, null);
+  assert.equal(after.pendingTotpSecret, secret);
+  assert.equal(after.sessionGeneration, "0");
+});
+
+test("MFA challenge creation prunes malformed persisted challenge entries", async () => {
+  const { guard, storage } = makeGuard();
+  const state = {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {
+      "malformed-attempts": { createdAt: 1000, attempts: "0" },
+      "negative-created-at": { createdAt: -1, attempts: 0 },
+      "valid-existing": { createdAt: 1000, attempts: 0 }
+    },
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  };
+  storage.values.set("auth_guard_state", state);
+
+  assert.equal(
+    await guard.createMfaChallenge("123e4567-e89b-42d3-a456-426614174099", 1001),
+    true
+  );
+  const challenges = storage.values.get("auth_guard_state").challenges;
+  assert.equal(Object.hasOwn(challenges, "malformed-attempts"), false);
+  assert.equal(Object.hasOwn(challenges, "negative-created-at"), false);
+  assert.equal(Object.hasOwn(challenges, "valid-existing"), true);
+  assert.equal(Object.hasOwn(challenges, "123e4567-e89b-42d3-a456-426614174099"), true);
+});
+
+test("corrupted persisted TOTP replay counters fail closed for profile, counter, and MFA completion", async () => {
+  const { guard, storage } = makeGuard();
+  const backupHash = "b".repeat(64);
+  await guard.initializeFromLegacy({
+    totpEnabled: true,
+    totpSecret: "JBSWY3DPEHPK3PXP",
+    backupHash
+  });
+  const id = "123e4567-e89b-42d3-a456-426614174098";
+  assert.equal(await guard.createMfaChallenge(id, 5000), true);
+
+  for (const invalidCounter of [-2, "0", null, 1.5]) {
+    const state = storage.values.get("auth_guard_state");
+    state.lastTotpCounter = invalidCounter;
+    storage.values.set("auth_guard_state", state);
+
+    await assert.rejects(guard.getProfile(), /Invalid authentication TOTP counter/);
+    assert.equal(await guard.acceptTotpCounter(10), false);
+    assert.deepEqual(await guard.completeMfaChallenge({
+      challengeId: id,
+      totpCounter: 10,
+      backupHash,
+      failureScope: "totp:corrupt-counter"
+    }), { ok: false, reason: "invalid-state" });
+    assert.equal(storage.values.get("auth_guard_state").backupHash, backupHash);
+  }
+});
+
+test("negative persisted authentication failure reset timestamps are treated as corrupted", async () => {
+  const { guard, storage } = makeGuard();
+  const now = 500000;
+  storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {
+      "scope:login:negative-reset": { count: 1, resetAt: -1 }
+    },
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  assert.equal(await guard.isRateLimited("login:negative-reset", now), true);
+  const bucket = storage.values.get("auth_guard_state").failures["scope:login:negative-reset"];
+  assert.deepEqual(bucket, { count: 5, resetAt: now + 900000 });
+});
+
+test("AuthGuard rejects malformed persisted MFA profile flags and secrets", async () => {
+  const { guard, storage } = makeGuard();
+  const base = {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  };
+  const malformedStates = [
+    { ...base, totpEnabled: "false" },
+    { ...base, totpEnabled: 0 },
+    { ...base, totpEnabled: true, totpSecret: null },
+    { ...base, totpEnabled: true, totpSecret: "not-base32-secret" },
+    { ...base, pendingTotpSecret: "not-base32-secret" },
+    { ...base, pendingTotpAt: -1 },
+    { ...base, backupHash: "not-a-hash" },
+    { ...base, initialized: "true" }
+  ];
+
+  for (const malformed of malformedStates) {
+    storage.values.set("auth_guard_state", malformed);
+    await assert.rejects(
+      guard.getProfile(),
+      /Invalid authentication MFA profile state/
+    );
+  }
 });

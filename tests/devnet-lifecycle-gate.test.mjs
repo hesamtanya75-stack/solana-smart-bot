@@ -22,7 +22,9 @@ test("funded Devnet lifecycle is isolated and PR read-only preflight receives no
 
   assert.match(readOnlyJob, /DEVNET_RPC_URL:\s*https:\/\/api\.devnet\.solana\.com/);
   assert.doesNotMatch(readOnlyJob, /secrets\./);
-  assert.match(fundedJob, /if:\s*\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.run_funded_devnet_lifecycle\s*==\s*true\s*\}\}/);
+  assert.match(fundedJob, /if:\s*\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*github\.ref\s*==\s*'refs\/heads\/main'\s*&&\s*inputs\.run_funded_devnet_lifecycle\s*==\s*true\s*\}\}/);
+  assert.match(fundedJob, /ref:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.doesNotMatch(fundedJob, /pull_request\.head\.sha/);
   assert.match(fundedJob, /DEVNET_RPC_URL:\s*\$\{\{\s*secrets\.DEVNET_RPC_URL\s*\}\}/);
   assert.match(fundedJob, /node scripts\/devnet-signed-lifecycle\.mjs/);
 

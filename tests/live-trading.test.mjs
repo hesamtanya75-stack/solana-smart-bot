@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder,
+  readLivePolicy, evaluateLiveTradeEligibility, getJupiterBuild,
+  validateJupiterBuildUnsignedTransaction, getJupiterOrder,
   executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET
 } from "../live-trading.mjs";
 
@@ -104,6 +105,75 @@ const goodEligibility = {
   }
 };
 
+function validUnsignedV1TransactionForBuild() {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const decode = value => {
+    let n = 0n;
+    for (const ch of value) n = n * 58n + BigInt(alphabet.indexOf(ch));
+    const out = [];
+    while (n > 0n) { out.unshift(Number(n & 255n)); n >>= 8n; }
+    for (let i = 0; i < value.length && value[i] === "1"; i++) out.unshift(0);
+    return out;
+  };
+  const signer = decode(EXPECTED_BOT_WALLET);
+  const message = Buffer.from([
+    0x81, 1, 0, 1, 0x0c, 0, 0, 0,
+    ...new Array(32).fill(0),
+    1, 2, ...signer, ...new Array(32).fill(0),
+    0x20, 0x4e, 0, 0, 0, 0, 0x40, 0,
+    1, 1, 1, 0, 0, 0,
+    ...new Array(64).fill(0)
+  ]);
+  return message.toString("base64");
+}
+
+test("Jupiter Build is bound to the exact unsigned v1 transaction before runtime evidence is returned", async () => {
+  const build = {
+    inputMint: SOL_MINT,
+    outputMint: OUTPUT_MINT,
+    inAmount: "1000000",
+    outAmount: "12345",
+    otherAmountThreshold: "12000",
+    swapMode: "ExactIn",
+    slippageBps: 50,
+    routePlan: validRoutePlan(),
+    transactionVersion: 1,
+    computeUnitPrice: "0",
+    computeBudgetInstructions: [],
+    setupInstructions: [],
+    swapInstruction: {
+      programId: "11111111111111111111111111111111",
+      accounts: [{ pubkey: EXPECTED_BOT_WALLET, isSigner: true, isWritable: true }],
+      data: "AA=="
+    },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    tipInstruction: null,
+    addressesByLookupTableAddress: {},
+    blockhashWithMetadata: { blockhash: new Array(32).fill(0), lastValidBlockHeight: 1 },
+    router: "metis",
+    taker: EXPECTED_BOT_WALLET,
+    decodedInstruction: { transferAuthority: EXPECTED_BOT_WALLET }
+  };
+
+  const result = await validateJupiterBuildUnsignedTransaction({
+    build,
+    transaction: validUnsignedV1TransactionForBuild()
+  });
+  assert.equal(result.transactionEvidence.messageVersion, 1);
+  assert.equal(result.buildParity.verified, true);
+  assert.equal(result.buildParity.verification, "build-to-unsigned-transaction-structural-parity");
+  assert.equal(result.semanticInstructionVerification, false);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+
+  await assert.rejects(() => validateJupiterBuildUnsignedTransaction({
+    build: { ...build, taker: "11111111111111111111111111111111" },
+    transaction: validUnsignedV1TransactionForBuild()
+  }), /pinned unsigned v1 build/);
+});
+
 test("live trading fails closed unless both feature flag and kill switch are explicitly set", () => {
   assert.equal(readLivePolicy({ LIVE_TRADING_ENABLED: "TRUE" }).enabled, false);
   assert.equal(readLivePolicy({ ...goodEnv, LIVE_TRADING_KILL_SWITCH: "true" }).enabled, false);
@@ -182,6 +252,30 @@ test("eligibility gate rejects missing or invalid server-side state", () => {
   assert.throws(() => evaluateLiveTradeEligibility({
     policy, amountLamports: 1000000, ...goodEligibility, liquidityUsd: Number.NaN
   }), /liquidity/);
+});
+
+test("Jupiter build and order requests reject redirects before parsing provider data", async () => {
+  const requests = [];
+  const redirectedFetch = async (url, options) => {
+    requests.push({ url: String(url), options });
+    return { ok: true, status: 200, redirected: true };
+  };
+
+  await assert.rejects(() => getJupiterBuild({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility, fetchImpl: redirectedFetch
+  }), /redirected provider response/);
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv, outputMint: OUTPUT_MINT, amountLamports: 1000000,
+    eligibility: goodEligibility, fetchImpl: redirectedFetch
+  }), /redirected provider response/);
+
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.options.redirect, "error");
+    assert.equal(request.options.headers["x-api-key"], "test-only");
+    assert.match(request.url, /^https:\/\/api\.jup\.ag\/swap\/v2\/(?:build|order)\?/);
+  }
 });
 
 test("Router build retrieval is blocked while live trading is disabled", async () => {
@@ -401,6 +495,15 @@ test("Jupiter v0 order resolves finalized ALT addresses before returning route e
   assert.equal(result.routeVerification, "unsigned-structure-and-alt-only");
   assert.equal(result.instructionProgramInventory.scope, "resolved-compiled-program-address-inventory-only");
   assert.equal(result.instructionProgramInventory.instructionProgramAddressMappingVerified, true);
+  assert.ok(result.instructionProgramInventory.programIds.length > 0);
+  assert.ok(result.instructionProgramInventory.programIds.every(program => (
+    Number.isInteger(program.programIdIndex) &&
+    ["static", "lookup-readonly"].includes(program.messageKeySource) &&
+    program.isSigner === false &&
+    program.isWritable === false &&
+    Number.isInteger(program.instructionCount) &&
+    program.instructionCount > 0
+  )));
   assert.equal(result.instructionProgramInventory.executableCodeIdentityVerified, false);
   assert.equal(result.instructionProgramInventory.dexProgramIdentityVerified, false);
   assert.equal(result.instructionProgramInventory.approvedRegistryMatch, false);

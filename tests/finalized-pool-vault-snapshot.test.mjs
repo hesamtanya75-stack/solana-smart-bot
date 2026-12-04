@@ -80,6 +80,34 @@ test("rejects invalid request keys, duplicate accounts, and decorated vault arra
   }), /trusted RPC function/);
 });
 
+test("snapshots request fields and vault address descriptors without Proxy get-trap reads", async () => {
+  const vaultAddresses = new Proxy([VAULT_A, VAULT_B], {
+    get(target, property, receiver) {
+      getTrapReads++;
+      if (property === "0") return POOL;
+      if (property === "1") return PROGRAM;
+      if (property === "length") return 0;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  let getTrapReads = 0;
+  const requestInput = new Proxy({ programId: PROGRAM, poolAddress: POOL, vaultAddresses, rpc: async () => rpcResult() }, {
+    get(target, property, receiver) {
+      getTrapReads++;
+      if (property === "programId") return POOL;
+      if (property === "poolAddress") return PROGRAM;
+      if (property === "rpc") return undefined;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const result = await fetchFinalizedPoolVaultAccountSnapshot(requestInput);
+  assert.equal(result.programId, PROGRAM);
+  assert.equal(result.pool.address, POOL);
+  assert.equal(result.vaults[0].address, VAULT_A);
+  assert.equal(result.vaults[1].address, VAULT_B);
+  assert.equal(getTrapReads, 0);
+});
+
 test("rejects missing, malformed, or unsafe RPC context and account arrays", async () => {
   for (const result of [
     null,
@@ -91,6 +119,57 @@ test("rejects missing, malformed, or unsafe RPC context and account arrays", asy
   ]) {
     await assert.rejects(() => request(async () => result));
   }
+});
+
+test("snapshots RPC result, account list, and nested data tuples without Proxy get-trap reads", async () => {
+  const base = rpcResult();
+  let getTrapReads = 0;
+  const proxyArray = (array, replacements = {}) => new Proxy(array, {
+    get(target, property, receiver) {
+      getTrapReads++;
+      if (Object.hasOwn(replacements, property)) return replacements[property];
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const accounts = base.value.map((account, index) => {
+    const next = { ...account };
+    next.data = proxyArray(account.data, { 0: "AAAA", 1: "jsonParsed", length: 0 });
+    if (index === 1) {
+      return new Proxy(next, {
+        get(target, property, receiver) {
+          getTrapReads++;
+          if (property === "owner") return PROGRAM;
+          return Reflect.get(target, property, receiver);
+        }
+      });
+    }
+    return next;
+  });
+  const raw = {
+    context: new Proxy({ slot: 900 }, {
+      get(target, property, receiver) {
+        getTrapReads++;
+        if (property === "slot") return 1;
+        return Reflect.get(target, property, receiver);
+      }
+    }),
+    value: proxyArray(accounts, { length: 0, 0: null, 1: null, 2: null })
+  };
+  const result = await request(async () => raw);
+  assert.equal(result.contextSlot, 900);
+  assert.equal(result.vaults[0].ownerProgramId, TOKEN);
+  assert.equal(result.vaults[0].dataBase64, b64(new Array(165).fill(0)));
+  assert.equal(getTrapReads, 0);
+});
+
+test("rejects sparse and decorated account lists and account-data tuples", async () => {
+  const sparseAccounts = rpcResult();
+  sparseAccounts.value.length = 4;
+  await assert.rejects(() => request(async () => sparseAccounts), /dense, undecorated/);
+
+  const decoratedTuple = rpcResult();
+  decoratedTuple.value[0].data.extra = true;
+  await assert.rejects(() => request(async () => decoratedTuple), /dense, undecorated/);
 });
 
 test("rejects pool owner substitution, executable accounts, and invalid lamports", async () => {

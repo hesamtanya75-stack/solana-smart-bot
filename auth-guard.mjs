@@ -23,19 +23,46 @@ function validCounter(value) {
 }
 
 const MAX_FAILURE_BUCKETS = 1000;
+const MAX_AUTH_GUARD_TOKEN_LENGTH = 256;
 
 function validScope(scope) {
   return typeof scope === "string" && /^[a-zA-Z0-9:_-]{1,160}$/.test(scope);
 }
 
 function pruneExpiredFailures(state, now) {
-  state.failures ||= {};
+  if (Object.prototype.hasOwnProperty.call(state, "failureStateInvalidUntil")) {
+    if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
+        state.failureStateInvalidUntil >= 0 &&
+        state.failureStateInvalidUntil <= now) {
+      delete state.failureStateInvalidUntil;
+    } else if (!Number.isSafeInteger(state.failureStateInvalidUntil) ||
+        state.failureStateInvalidUntil < 0) {
+      state.failureStateInvalidUntil = now + 900000;
+    }
+  }
+  if (!state.failures || typeof state.failures !== "object" || Array.isArray(state.failures)) {
+    state.failures = {};
+    state.failureStateInvalidUntil = now + 900000;
+    return;
+  }
   for (const [key, entry] of Object.entries(state.failures)) {
-    if (!Number.isSafeInteger(entry?.resetAt) || entry.resetAt <= now) delete state.failures[key];
+    if (entry && typeof entry === "object" && !Array.isArray(entry) &&
+        Number.isSafeInteger(entry.resetAt) && entry.resetAt >= 0 && entry.resetAt <= now) {
+      delete state.failures[key];
+      continue;
+    }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+        !Number.isSafeInteger(entry.resetAt) || entry.resetAt < 0 ||
+        !Number.isSafeInteger(entry.count) || entry.count < 0 || entry.count > 5) {
+      // A damaged bucket must never become an unthrottled bucket.
+      state.failures[key] = { count: 5, resetAt: now + 900000 };
+    }
   }
 }
 
-function failureCapacityReached(state, key) {
+function failureCapacityReached(state, key, now) {
+  if (Number.isSafeInteger(state.failureStateInvalidUntil) &&
+      state.failureStateInvalidUntil > now) return true;
   return !Object.prototype.hasOwnProperty.call(state.failures, key) &&
     Object.keys(state.failures).length >= MAX_FAILURE_BUCKETS;
 }
@@ -144,7 +171,8 @@ export class AuthGuard {
   async acceptTotpCounter(counter) {
     if (!validCounter(counter)) return false;
     return this.withState(state => {
-      if (counter <= Number(state.lastTotpCounter ?? -1)) return false;
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) return false;
+      if (counter <= state.lastTotpCounter) return false;
       state.lastTotpCounter = counter;
       return true;
     });
@@ -157,8 +185,10 @@ export class AuthGuard {
     return this.withState(state => {
       pruneExpiredFailures(state, now);
       const key = "scope:" + scope;
-      if (failureCapacityReached(state, key)) {
-        const resetAt = Math.min(...Object.values(state.failures).map(entry => entry.resetAt));
+      if (failureCapacityReached(state, key, now)) {
+        const resetAt = Number.isSafeInteger(state.failureStateInvalidUntil)
+          ? state.failureStateInvalidUntil
+          : Math.min(...Object.values(state.failures).map(entry => entry.resetAt));
         return { count: 5, limited: true, resetAt };
       }
       const current = state.failures[key];
@@ -208,15 +238,33 @@ export class AuthGuard {
   }
 
   async getProfile() {
-    return this.withState(state => ({
-      initialized: state.initialized === true,
-      sessionGeneration: Number.isSafeInteger(state.sessionGeneration) && state.sessionGeneration >= 0
-        ? state.sessionGeneration : 0,
-      totpEnabled: state.totpEnabled === true,
-      totpSecret: state.totpSecret || null,
-      pendingTotpSecret: state.pendingTotpSecret || null,
-      pendingTotpAt: state.pendingTotpAt ?? null
-    }));
+    return this.withState(state => {
+      if (!Number.isSafeInteger(state.sessionGeneration) || state.sessionGeneration < 0) {
+        throw new Error("Invalid authentication session generation");
+      }
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
+        throw new Error("Invalid authentication TOTP counter");
+      }
+      const totpSecret = state.totpSecret ?? null;
+      const pendingTotpSecret = state.pendingTotpSecret ?? null;
+      const pendingTotpAt = state.pendingTotpAt ?? null;
+      const backupHash = state.backupHash ?? null;
+      if (typeof state.initialized !== "boolean" || typeof state.totpEnabled !== "boolean" ||
+          !validTotpSecret(totpSecret) || (state.totpEnabled && !totpSecret) ||
+          !validTotpSecret(pendingTotpSecret) ||
+          (pendingTotpAt !== null && (!Number.isSafeInteger(pendingTotpAt) || pendingTotpAt < 0)) ||
+          (backupHash !== null && (typeof backupHash !== "string" || !/^[a-f0-9]{64}$/i.test(backupHash)))) {
+        throw new Error("Invalid authentication MFA profile state");
+      }
+      return {
+        initialized: state.initialized,
+        sessionGeneration: state.sessionGeneration,
+        totpEnabled: state.totpEnabled,
+        totpSecret,
+        pendingTotpSecret,
+        pendingTotpAt
+      };
+    });
   }
 
   async verifyLegacyProfile({
@@ -262,7 +310,7 @@ export class AuthGuard {
     return this.withState(async state => {
       pruneExpiredFailures(state, now);
       const key = "scope:" + failureScope;
-      if (failureCapacityReached(state, key)) return { ok: false, reason: "rate-limited" };
+      if (failureCapacityReached(state, key, now)) return { ok: false, reason: "rate-limited" };
       const current = state.failures[key];
       if (current && Number(current.resetAt) > now && Number(current.count || 0) >= 5) {
         return { ok: false, reason: "rate-limited" };
@@ -278,11 +326,16 @@ export class AuthGuard {
         state.failures[key] = active;
         return { ok: false, reason: active.count >= 5 ? "rate-limited" : "invalid" };
       }
+      if (!Number.isSafeInteger(state.sessionGeneration) || state.sessionGeneration < 0) {
+        throw new Error("Invalid authentication session generation");
+      }
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
+        throw new Error("Invalid authentication TOTP counter");
+      }
       state.totpSecret = state.pendingTotpSecret;
       state.totpEnabled = true;
       // Invalidate every session issued before MFA enrollment completed.
-      state.sessionGeneration = (Number.isSafeInteger(state.sessionGeneration) && state.sessionGeneration >= 0
-        ? state.sessionGeneration : 0) + 1;
+      state.sessionGeneration += 1;
       state.lastTotpCounter = counter;
       state.backupHash = backupHash.toLowerCase();
       state.pendingTotpSecret = null;
@@ -298,7 +351,7 @@ export class AuthGuard {
     return this.withState(state => {
       pruneExpiredFailures(state, now);
       const key = "scope:" + scope;
-      if (failureCapacityReached(state, key)) throw new Error("Authentication failure bucket capacity reached");
+      if (failureCapacityReached(state, key, now)) throw new Error("Authentication failure bucket capacity reached");
       const current = state.failures[key];
       if (current && Number(current.resetAt) > now) {
         const nextCount = Math.max(0, Math.min(5, Number(current.count) || 0), count);
@@ -318,7 +371,7 @@ export class AuthGuard {
       const key = "scope:" + scope;
       // If every bounded bucket is occupied, deny unknown scopes rather than
       // allowing an attacker to evade throttling by rotating scope identifiers.
-      if (failureCapacityReached(state, key)) return true;
+      if (failureCapacityReached(state, key, now)) return true;
       const entry = state.failures[key];
       return !!entry && Number(entry.resetAt) > now && Number(entry.count || 0) >= 5;
     });
@@ -330,10 +383,14 @@ export class AuthGuard {
       throw new Error("Invalid MFA challenge");
     }
     return this.withState(state => {
-      state.challenges ||= {};
+      if (!state.challenges || typeof state.challenges !== "object" || Array.isArray(state.challenges)) {
+        state.challenges = {};
+        return false;
+      }
       for (const [id, challenge] of Object.entries(state.challenges)) {
-        if (!Number.isSafeInteger(challenge?.createdAt) ||
-            !Number.isSafeInteger(challenge?.attempts) ||
+        if (!challenge || typeof challenge !== "object" || Array.isArray(challenge) ||
+            !Number.isSafeInteger(challenge.createdAt) || challenge.createdAt < 0 ||
+            !Number.isSafeInteger(challenge.attempts) ||
             challenge.attempts < 0 || challenge.attempts >= 5 ||
             now - challenge.createdAt > 300000 || now < challenge.createdAt) {
           delete state.challenges[id];
@@ -361,9 +418,15 @@ export class AuthGuard {
       throw new Error("Invalid MFA challenge completion");
     }
     return this.withState(state => {
-      state.challenges ||= {};
+      if (!state.challenges || typeof state.challenges !== "object" || Array.isArray(state.challenges)) {
+        state.challenges = {};
+        return { ok: false, reason: "invalid-state" };
+      }
       const challenge = state.challenges[challengeId];
       if (!challenge) return { ok: false, reason: "missing" };
+      if (!Number.isSafeInteger(state.lastTotpCounter) || state.lastTotpCounter < -1) {
+        return { ok: false, reason: "invalid-state" };
+      }
       if (!Number.isSafeInteger(challenge.createdAt) ||
           now < challenge.createdAt || now - challenge.createdAt > 300000) {
         delete state.challenges[challengeId];
@@ -380,7 +443,7 @@ export class AuthGuard {
       }
       pruneExpiredFailures(state, now);
       const failureKey = failureScope === null ? null : "scope:" + failureScope;
-      if (failureKey && failureCapacityReached(state, failureKey)) {
+      if (failureKey && failureCapacityReached(state, failureKey, now)) {
         return { ok: false, reason: "rate-limited" };
       }
       const failures = failureKey ? state.failures[failureKey] : null;
@@ -388,7 +451,7 @@ export class AuthGuard {
         return { ok: false, reason: "rate-limited", resetAt: failures.resetAt };
       }
 
-      if (totpCounter !== null && state.totpEnabled && totpCounter > Number(state.lastTotpCounter ?? -1)) {
+      if (totpCounter !== null && state.totpEnabled && totpCounter > state.lastTotpCounter) {
         state.lastTotpCounter = totpCounter;
         delete state.challenges[challengeId];
         if (failureKey) delete state.failures[failureKey];
@@ -433,7 +496,9 @@ export class AuthGuard {
     const authorization = request.headers.get("Authorization") || "";
     const match = /^Bearer ([^\s]+)$/i.exec(authorization);
     const supplied = match ? match[1] : "";
-    if (expected.length < 32 || !constantTimeEqual(supplied, expected)) {
+    if (expected.length < 32 || expected.length > MAX_AUTH_GUARD_TOKEN_LENGTH ||
+        supplied.length < 32 || supplied.length > MAX_AUTH_GUARD_TOKEN_LENGTH ||
+        !constantTimeEqual(supplied, expected)) {
       return json({ error: "Unauthorized" }, 401);
     }
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);

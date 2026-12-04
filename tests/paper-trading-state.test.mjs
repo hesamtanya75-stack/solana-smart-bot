@@ -4,7 +4,7 @@ import { PaperTradingState } from "../paper-trading-state.mjs";
 import Worker from "../worker.js";
 
 class MemoryStorage {
-  constructor() { this.values = new Map(); this.tail = Promise.resolve(); }
+  constructor() { this.values = new Map(); this.tail = Promise.resolve(); this.failNextCommit = false; }
   async get(key) { return structuredClone(this.values.get(key)); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
   async transaction(callback) {
@@ -12,12 +12,20 @@ class MemoryStorage {
     const previous = this.tail;
     this.tail = new Promise(resolve => { release = resolve; });
     await previous;
+    const staged = new Map([...this.values].map(([key, value]) => [key, structuredClone(value)]));
     const tx = {
-      get: async key => structuredClone(this.values.get(key)),
-      put: async (key, value) => { this.values.set(key, structuredClone(value)); }
+      get: async key => structuredClone(staged.get(key)),
+      put: async (key, value) => { staged.set(key, structuredClone(value)); }
     };
-    try { return await callback(tx); }
-    finally { release(); }
+    try {
+      const result = await callback(tx);
+      if (this.failNextCommit) {
+        this.failNextCommit = false;
+        throw new Error("simulated transaction commit failure");
+      }
+      this.values = staged;
+      return result;
+    } finally { release(); }
   }
 }
 class MemoryKV {
@@ -67,6 +75,86 @@ test("PaperTradingState imports the existing KV paper state once", async () => {
   assert.equal(result.body.state.trades.length, 1);
   assert.equal(result.body.state.autoEnabled, true);
   assert.equal(result.body.revision, 0);
+});
+
+test("concurrent first reads converge on one imported paper-state record", async () => {
+  const kv = new MemoryKV({
+    balance: 68.25,
+    trades: [{ mint: mintA, amount: 5, buyPrice: 2, currentPrice: 2, tokens: 2.5, sold: false }],
+    autoEnabled: false, paused: false, updatedAt: "2026-11-01T00:00:00.000Z"
+  });
+  const storage = new MemoryStorage();
+  const instance = new PaperTradingState({ storage }, { BOT_STATE: kv });
+
+  const results = await Promise.all([
+    call(instance, { operation: "get" }),
+    call(instance, { operation: "get" }),
+    call(instance, { operation: "get" })
+  ]);
+
+  assert.deepEqual(results.map(result => result.status), [200, 200, 200]);
+  for (const result of results) {
+    assert.equal(result.body.state.balance, 68.25);
+    assert.equal(result.body.state.trades.length, 1);
+    assert.equal(result.body.revision, 0);
+  }
+  const persisted = await storage.get("paper_state_v1");
+  assert.equal(persisted.state.balance, 68.25);
+  assert.equal(persisted.revision, 0);
+  assert.equal(persisted.migrationMarkerPending, false);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
+});
+
+test("concurrent isolates sharing one Durable Object storage import legacy state only once", async () => {
+  const kv = new MemoryKV({
+    balance: 54.75,
+    trades: [{ mint: mintA, amount: 5, buyPrice: 2, currentPrice: 2, tokens: 2.5, sold: false }],
+    autoEnabled: false, paused: false, updatedAt: "2026-11-01T00:00:00.000Z"
+  });
+  const storage = new MemoryStorage();
+  const firstIsolate = new PaperTradingState({ storage }, { BOT_STATE: kv });
+  const secondIsolate = new PaperTradingState({ storage }, { BOT_STATE: kv });
+
+  const results = await Promise.all([
+    call(firstIsolate, { operation: "get" }),
+    call(secondIsolate, { operation: "get" })
+  ]);
+
+  assert.deepEqual(results.map(result => result.status), [200, 200]);
+  assert.deepEqual(results.map(result => result.body.state.balance), [54.75, 54.75]);
+  assert.deepEqual(results.map(result => result.body.revision), [0, 0]);
+  const persisted = await storage.get("paper_state_v1");
+  assert.equal(persisted.state.balance, 54.75);
+  assert.equal(persisted.state.trades.length, 1);
+  assert.equal(persisted.revision, 0);
+  assert.equal(persisted.migrationMarkerPending, false);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
+});
+
+test("failed initializing-marker write leaves no partial DO record and can retry", async () => {
+  const kv = new MemoryKV({ balance: 47.5, trades: [], updatedAt: null });
+  const originalPut = kv.put.bind(kv);
+  let failInitializingOnce = true;
+  kv.put = async (key, value) => {
+    if (key === "paper_state_do_migration_v1" && value === "initializing" && failInitializingOnce) {
+      failInitializingOnce = false;
+      throw new Error("simulated initializing marker write failure");
+    }
+    return originalPut(key, value);
+  };
+  const storage = new MemoryStorage();
+  const instance = new PaperTradingState({ storage }, { BOT_STATE: kv });
+
+  const interrupted = await call(instance, { operation: "get" });
+  assert.equal(interrupted.status, 503);
+  assert.equal(await storage.get("paper_state_v1"), undefined);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), null);
+
+  const recovered = await call(instance, { operation: "get" });
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.state.balance, 47.5);
+  assert.equal(recovered.body.revision, 0);
+  assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
 });
 
 test("interrupted initializing marker safely resumes the one-time KV import", async () => {
@@ -120,6 +208,22 @@ test("missing Durable Object storage never resurrects the stale KV snapshot", as
   const result = await call(instance, { operation: "get" });
   assert.equal(result.status, 503);
   assert.equal(result.body.error, "Paper trading state operation failed");
+});
+
+test("failed Durable Object transaction rolls back staged paper-state writes", async () => {
+  const { instance, storage } = makeDO({ balance: 100, trades: [], autoEnabled: false, paused: false, updatedAt: null });
+  const initial = await call(instance, { operation: "get" });
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.revision, 0);
+
+  storage.failNextCommit = true;
+  const failed = await call(instance, { operation: "automation", settings: { enabled: true } });
+  assert.equal(failed.status, 503);
+
+  const current = await call(instance, { operation: "get" });
+  assert.equal(current.status, 200);
+  assert.equal(current.body.state.autoEnabled, false);
+  assert.equal(current.body.revision, 0);
 });
 
 test("compare-and-set rejects stale snapshots without overwriting current state", async () => {
@@ -196,6 +300,29 @@ test("replayed paper-buy idempotency key charges the paper balance once", async 
   const current = await call(instance, { operation: "get" });
   assert.equal(current.body.state.balance, 5);
   assert.equal(current.body.state.trades.length, 1);
+});
+
+test("paper-buy idempotency rejects a replay with a changed price", async () => {
+  const { instance } = makeDO({ balance: 20, trades: [], updatedAt: null });
+  const requestIdValue = requestId("price-bound");
+  const first = await call(instance, {
+    operation: "paper-buy", mint: mintA, price: 2, requestId: requestIdValue
+  });
+  const changedPrice = await call(instance, {
+    operation: "paper-buy", mint: mintA, price: 3, requestId: requestIdValue
+  });
+  const invalidReplay = await call(instance, {
+    operation: "paper-buy", mint: mintA, price: 0, requestId: requestIdValue
+  });
+
+  assert.equal(first.status, 200);
+  assert.equal(changedPrice.status, 409);
+  assert.match(changedPrice.body.error, /Idempotency key was reused/);
+  assert.equal(invalidReplay.status, 400);
+  const current = await call(instance, { operation: "get" });
+  assert.equal(current.body.state.balance, 15);
+  assert.equal(current.body.state.trades.length, 1);
+  assert.equal(current.body.state.trades[0].buyPrice, 2);
 });
 
 test("idempotency keys cannot be replayed for a different mint or operation", async () => {

@@ -167,8 +167,26 @@ async function authorized(request, env) {
   if (!session || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now() ||
       !Number.isSafeInteger(session.authGeneration)) return false;
   // A generation change (MFA enrollment) invalidates all older sessions.
-  const auth = await ensureAuthGuard(env);
-  return session.authGeneration === auth.sessionGeneration;
+  try {
+    const auth = await ensureAuthGuard(env);
+    if (!Number.isSafeInteger(auth.sessionGeneration) ||
+        auth.sessionGeneration < 0 ||
+        session.authGeneration !== auth.sessionGeneration) return false;
+
+    // Re-read the KV session after the AuthGuard round-trip. A logout can
+    // delete the session while this request is waiting for AuthGuard; without
+    // this second read, the stale first read would still authorize the request.
+    const currentSession = await env.BOT_STATE.get("session:" + token, "json");
+    return !!currentSession &&
+      Number.isSafeInteger(currentSession.expiresAt) &&
+      currentSession.expiresAt > Date.now() &&
+      Number.isSafeInteger(currentSession.authGeneration) &&
+      currentSession.expiresAt === session.expiresAt &&
+      currentSession.authGeneration === session.authGeneration;
+  } catch {
+    // Corrupted or unavailable AuthGuard state must never authorize a session.
+    return false;
+  }
 }
 function sameOriginApiRequest(request, url) {
   if (!url.pathname.startsWith("/api/") ||
@@ -652,7 +670,9 @@ async function readProfile(env) {
 async function authGuardCall(env, body) {
   const namespace = env.AUTH_GUARD;
   const token = String(env.AUTH_GUARD_INTERNAL_TOKEN || "");
-  if (!namespace || token.length < 32) throw new Error("Authentication guard is not configured");
+  if (!namespace || token.length < 32 || token.length > 256) {
+    throw new Error("Authentication guard is not configured");
+  }
   const id = namespace.idFromName("admin");
   const stub = namespace.get(id);
   const response = await stub.fetch("https://auth-guard.internal/", {
@@ -820,6 +840,94 @@ export default {
         if (!token) return json({ error: "Unauthorized" }, 401);
         await env.BOT_STATE.delete("session:" + token);
         return json({ ok: true, message: "Session revoked" });
+      }
+      if (url.pathname === "/api/project-status" && request.method === "GET") {
+        try {
+          const headers = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+          const prResponse = await fetch("https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/pulls/109", {
+            headers, signal: AbortSignal.timeout(8000)
+          });
+          if (!prResponse.ok) throw new Error("GitHub PR status unavailable (" + prResponse.status + ")");
+          const pr = await prResponse.json();
+          const headSha = String(pr.head?.sha || "");
+          if (!/^[a-f0-9]{40}$/.test(headSha)) throw new Error("GitHub returned an invalid PR head SHA");
+          const runsResponse = await fetch(
+            "https://api.github.com/repos/hesamtanya75-stack/solana-smart-bot/actions/runs?head_sha=" + headSha + "&per_page=30",
+            { headers, signal: AbortSignal.timeout(8000) }
+          );
+          if (!runsResponse.ok) throw new Error("GitHub CI status unavailable (" + runsResponse.status + ")");
+          const runsPayload = await runsResponse.json();
+          const workflows = (Array.isArray(runsPayload.workflow_runs) ? runsPayload.workflow_runs : [])
+            .filter(run => run.head_sha === headSha)
+            .map(run => ({
+              name: String(run.name || "Workflow").slice(0, 100),
+              status: String(run.status || "unknown"),
+              conclusion: run.conclusion == null ? null : String(run.conclusion),
+              runNumber: Number.isSafeInteger(run.run_number) ? run.run_number : null,
+              url: typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/")
+                ? run.html_url : null
+            }))
+            .slice(0, 20);
+          const requiredWorkflowNames = [
+            "Node tests",
+            "Cloudflare Worker build validation",
+            "Validate frontend",
+            "Devnet signed lifecycle validation"
+          ];
+          const requiredWorkflows = requiredWorkflowNames.map(name => {
+            const run = workflows.find(item => item.name === name);
+            return {
+              name,
+              status: run?.status || "missing",
+              conclusion: run?.conclusion || null,
+              runNumber: run?.runNumber ?? null,
+              url: run?.url || null
+            };
+          });
+          const ciSummary = {
+            passed: requiredWorkflows.filter(run => run.conclusion === "success").length,
+            failed: requiredWorkflows.filter(run => run.conclusion === "failure").length,
+            pending: requiredWorkflows.filter(run => run.status === "queued" ||
+              run.status === "in_progress" || run.status === "waiting").length,
+            missing: requiredWorkflows.filter(run => run.status === "missing").length,
+            allRequiredPassed: requiredWorkflows.every(run => run.conclusion === "success")
+          };
+          // Conservative readiness facts from the current repository integration boundary.
+          // These are intentionally fail-closed and must be updated only alongside verified code changes.
+          const safetyGates = [
+            { key: "liveExecution", label: "ڕێگای Live Execution", status: "not-integrated",
+              detail: "Worker ـەکە هێشتا LiveTradeCoordinator بانگ ناکات؛ route ـەکانی کڕین Paper Trading ـن." },
+            { key: "semanticCpi", label: "پشتڕاستکردنەوەی Semantic CPI", status: "blocked",
+              detail: "پشکنینی route ـی Jupiter تەنها build-envelope ـە؛ semantic verification هێشتا false ـە." },
+            { key: "dexIdentity", label: "ناسنامەی DEX Program", status: "unapproved",
+              detail: "ناسنامەی باینەری DEX بە hash ـی سەربەخۆی پەسەندکراو نەبەستراوە؛ registry ـی پەسەندکراو نییە." },
+            { key: "holderSnapshot", label: "Holder Snapshot", status: "unverified",
+              detail: "Legacy SPL census ـەکە slot ـی finalized ـی census و mint و supply بە یەکسانی داوا دەکات و supply reconcile دەکات؛ بەڵام متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە و Token-2022 پشتیوانی ناکرێت." },
+            { key: "nativeCosts", label: "Native Cost Reconciliation", status: "incomplete",
+              detail: "All-in cost ـەکان هێشتا بە تەواوی پشتڕاست نەکراونەتەوە؛ settlement gate داخراوە." },
+            { key: "signingSubmission", label: "Signing / Submission / Mainnet", status: "disabled",
+              detail: "هیچ signing، transaction submission یان Mainnet activation ـێک لەم قۆناغەدا چالاک نییە." }
+          ];
+          return json({
+            repository: "hesamtanya75-stack/solana-smart-bot",
+            pullRequest: {
+              number: 109,
+              state: pr.state === "open" ? "open" : String(pr.state || "unknown"),
+              draft: pr.draft === true,
+              merged: pr.merged === true,
+              url: "https://github.com/hesamtanya75-stack/solana-smart-bot/pull/109"
+            },
+            head: { branch: String(pr.head.ref || "").slice(0, 120), sha: headSha },
+            workflows,
+            requiredWorkflows,
+            ciSummary,
+            safetyGates,
+            checkedAt: new Date().toISOString(),
+            source: "GitHub API"
+          });
+        } catch (error) {
+          return json({ error: "نەتوانرا دۆخی ڕاستەقینەی GitHub بهێنرێت: " + String(error?.message || error) }, 503);
+        }
       }
       if (url.pathname === "/api/profile" && request.method === "GET") {
         const p = await readProfile(env);

@@ -28,10 +28,16 @@ test("PaperTradingState uses real Durable Object transactions and imports KV onc
       return { status: response.status, body: await response.json() };
     };
 
-    const initial = await call({ operation: "get" });
-    assert.equal(initial.status, 200);
-    assert.equal(initial.body.state.balance, 12);
-    assert.equal(initial.body.revision, 0);
+    const initialReads = await Promise.all([
+      call({ operation: "get" }),
+      call({ operation: "get" }),
+      call({ operation: "get" })
+    ]);
+    for (const initial of initialReads) {
+      assert.equal(initial.status, 200);
+      assert.equal(initial.body.state.balance, 12);
+      assert.equal(initial.body.revision, 0);
+    }
 
     const buys = await Promise.all([
       call({ operation: "paper-buy", mint: "So11111111111111111111111111111111111111112", price: 2, requestId: "runtime-paper-buy-0001" }),
@@ -40,9 +46,23 @@ test("PaperTradingState uses real Durable Object transactions and imports KV onc
     assert.equal(buys.filter(item => item.status === 200).length, 1);
     assert.equal(buys.filter(item => item.status === 409).length, 1);
 
+    const duplicateId = "runtime-paper-buy-idempotent-0003";
+    const duplicateMint = "11111111111111111111111111111111";
+    const duplicateBuys = await Promise.all([
+      call({ operation: "paper-buy", mint: duplicateMint, price: 2, requestId: duplicateId }),
+      call({ operation: "paper-buy", mint: duplicateMint, price: 2, requestId: duplicateId })
+    ]);
+    assert.deepEqual(duplicateBuys.map(item => item.status), [200, 200]);
+    assert.equal(duplicateBuys.filter(item => item.body.replayed === true).length, 1);
+
+    const mismatchedReplay = await call({
+      operation: "paper-buy", mint: duplicateMint, price: 3, requestId: duplicateId
+    });
+    assert.equal(mismatchedReplay.status, 409);
+
     const final = await call({ operation: "get" });
-    assert.equal(final.body.state.balance, 7);
-    assert.equal(final.body.state.trades.length, 1);
+    assert.equal(final.body.state.balance, 2);
+    assert.equal(final.body.state.trades.length, 2);
     assert.equal(await kv.get("paper_state_do_migration_v1"), "complete");
   } finally {
     await mf.dispose();

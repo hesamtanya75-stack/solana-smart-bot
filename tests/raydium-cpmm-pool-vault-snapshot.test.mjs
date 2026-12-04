@@ -126,6 +126,20 @@ test("requires explicit finalized cluster and complete snapshot records", async 
   );
 });
 
+test("pool-vault snapshot consumes one descriptor snapshot without Proxy get-trap reads", async () => {
+  let getTrapReads = 0;
+  const proxy = new Proxy(snapshot(), {
+    get(target, property, receiver) {
+      getTrapReads++;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  await assert.rejects(
+    verifyRaydiumCpmmPoolVaultSnapshot(proxy)
+  );
+  assert.equal(getTrapReads, 0);
+});
+
 test("rejects pool and vault records from different RPC context slots", async () => {
   await assert.rejects(
     verifyRaydiumCpmmPoolVaultSnapshot(snapshot({ token1Slot: 501 })),
@@ -263,6 +277,18 @@ test("accepts a complete matching pool/vault fixture while keeping trust and app
     }),
     /mandatory Raydium vault, LP mint, or observation PDAs/
   );
+
+  const raceInput = {
+    ...request,
+    token0VaultResponse: rpcResponse(700, TOKEN, tokenAccount(token0Bytes, 123, false))
+  };
+  const pendingSnapshot = verifyRaydiumCpmmPoolVaultSnapshot(raceInput);
+  // Mutate the caller-owned RPC envelope while async PDA derivation is pending.
+  raceInput.token0VaultResponse.result.value.data[0] =
+    tokenAccount(token0Bytes, 999, false);
+  const raceResult = await pendingSnapshot;
+  assert.equal(raceResult.token0VaultAmountAtomic, "123",
+    "all caller-supplied RPC envelopes must be snapshotted before the first await");
 
   const result = await verifyRaydiumCpmmPoolVaultSnapshot(request);
 

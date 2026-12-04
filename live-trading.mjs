@@ -24,8 +24,21 @@ function isCanonicalPublicKey(value) {
   for (let i = 0; i < value.length && value[i] === "1"; i++) byteLength++;
   return byteLength === 32;
 }
-import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse, decodeJupiterV6ExactInInstruction } from "./trusted-live-evidence.mjs";
+import { validateAndResolveUnsignedJupiterTransaction, validateJupiterBuildResponse, compareJupiterBuildInstructionsToTransaction, decodeJupiterV6ExactInInstruction } from "./trusted-live-evidence.mjs";
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
+
+async function fetchJupiterJson(fetchImpl, url, options) {
+  const response = await fetchImpl(url, {
+    ...options,
+    // The API key is sent in a custom header; never forward it across redirects.
+    redirect: "error"
+  });
+  if (response?.redirected === true) {
+    throw new Error("Jupiter returned a redirected provider response");
+  }
+  if (!response?.ok) throw new Error("Jupiter request failed with HTTP " + response?.status);
+  return readBoundedJsonResponse(response);
+}
 
 function finitePositive(value, name) {
   const n = Number(value);
@@ -200,13 +213,28 @@ function inventoryUnsignedInstructionPrograms(evidence) {
         throw new Error("Unsigned instruction account does not match its resolved message key");
       }
     }
-    counts.set(instruction.programId, (counts.get(instruction.programId) || 0) + 1);
+    if (!["static", "lookup-readonly"].includes(programMeta.source)) {
+      throw new Error("Unsigned instruction program must resolve from a static or readonly lookup account");
+    }
+    const prior = counts.get(instruction.programId);
+    if (prior && prior.programIdIndex !== instruction.programIdIndex) {
+      throw new Error("One program address resolved to conflicting message-key indexes");
+    }
+    counts.set(instruction.programId, {
+      programIdIndex: instruction.programIdIndex,
+      messageKeySource: programMeta.source,
+      instructionCount: (prior?.instructionCount || 0) + 1
+    });
   }
   const programIds = [...counts.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([programId, instructionCount]) => Object.freeze({
+    .map(([programId, record]) => Object.freeze({
       programId,
-      instructionCount,
+      programIdIndex: record.programIdIndex,
+      messageKeySource: record.messageKeySource,
+      isSigner: false,
+      isWritable: false,
+      instructionCount: record.instructionCount,
       knownCoreProgramId: IDENTIFIED_CORE_PROGRAM_IDS.has(programId)
     }));
   const unclassifiedProgramIds = programIds
@@ -255,13 +283,15 @@ async function getJupiterBuild({
     slippageBps: String(policy.maxSlippageBps),
     transactionVersion: "1"
   });
-  const response = await fetchImpl("https://api.jup.ag/swap/v2/build?" + params.toString(), {
-    method: "GET",
-    headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("Jupiter build request failed with HTTP " + response.status);
-  const rawBuild = await readBoundedJsonResponse(response);
+  const rawBuild = await fetchJupiterJson(
+    fetchImpl,
+    "https://api.jup.ag/swap/v2/build?" + params.toString(),
+    {
+      method: "GET",
+      headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    }
+  );
   const build = validateJupiterBuildResponse(rawBuild, {
     inputMint, outputMint, amount: String(amountLamports)
   });
@@ -302,6 +332,46 @@ async function getJupiterBuild({
 }
 
 /**
+ * Binds a pinned Jupiter V2 /build response to an independently serialized
+ * unsigned v1 message. This is structural parity only; it does not authorize
+ * CPI semantics, signing, or submission.
+ */
+async function validateJupiterBuildUnsignedTransaction({
+  build, transaction, fetchImpl = fetch
+} = {}) {
+  if (!build || typeof build !== "object" || Array.isArray(build) ||
+      build.router !== "metis" ||
+      build.transactionVersion !== 1 ||
+      build.taker !== EXPECTED_BOT_WALLET ||
+      build.decodedInstruction?.transferAuthority !== EXPECTED_BOT_WALLET) {
+    throw new Error("Jupiter build is not the pinned unsigned v1 build for the bot wallet");
+  }
+
+  const transactionEvidence = await validateAndResolveUnsignedJupiterTransaction(
+    transaction, EXPECTED_BOT_WALLET, fetchImpl
+  );
+  if (transactionEvidence.messageVersion !== 1) {
+    throw new Error("Jupiter build requires a version 1 unsigned transaction");
+  }
+  const buildParity = compareJupiterBuildInstructionsToTransaction(build, transactionEvidence, {
+    inputMint: build.inputMint,
+    outputMint: build.outputMint,
+    amount: build.inAmount,
+    slippageBps: build.slippageBps,
+    transactionVersion: 1
+  });
+
+  return Object.freeze({
+    transactionEvidence,
+    buildParity,
+    semanticInstructionVerification: false,
+    cpiVerification: false,
+    signingAllowed: false,
+    submissionAllowed: false
+  });
+}
+
+/**
  * Retrieves an unsigned Jupiter V2 order only. It does not decode or approve
  * transaction instructions, sign, or submit a transaction.
  */
@@ -327,13 +397,15 @@ async function getJupiterOrder({
     maxSupportedTransactionVersion: "1",
     slippageBps: String(policy.maxSlippageBps)
   });
-  const response = await fetchImpl("https://api.jup.ag/swap/v2/order?" + params.toString(), {
-    method: "GET",
-    headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("Jupiter order request failed with HTTP " + response.status);
-  const order = await readBoundedJsonResponse(response);
+  const order = await fetchJupiterJson(
+    fetchImpl,
+    "https://api.jup.ag/swap/v2/order?" + params.toString(),
+    {
+      method: "GET",
+      headers: { "x-api-key": String(env.JUPITER_API_KEY).trim(), "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    }
+  );
 
   if (!order || typeof order !== "object" ||
       typeof order.requestId !== "string" || !/^[!-~]{1,256}$/.test(order.requestId) ||
@@ -394,5 +466,6 @@ async function executeLiveOrder() {
 
 export {
   SOL_MINT, EXPECTED_BOT_WALLET, readLivePolicy,
-  evaluateLiveTradeEligibility, getJupiterBuild, getJupiterOrder, executeLiveOrder
+  evaluateLiveTradeEligibility, getJupiterBuild, validateJupiterBuildUnsignedTransaction,
+  getJupiterOrder, executeLiveOrder
 };

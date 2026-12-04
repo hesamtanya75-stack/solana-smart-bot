@@ -252,6 +252,115 @@ export function evaluateCpiProgramRegistryEvidence(entry) {
 }
 
 /**
+ * Validates a proposed set of DEX evidence records as a one-to-one mapping
+ * from Jupiter swap variants to deployed program IDs.
+ *
+ * This remains a shape/consistency check only. It never approves a program,
+ * authenticates review references, or enables CPI/semantic verification.
+ */
+export function evaluateCpiProgramRegistrySet(entries) {
+  const rejected = reasons => Object.freeze({
+    accepted: false,
+    status: "rejected",
+    evidenceComplete: false,
+    approved: false,
+    cpiVerification: false,
+    semanticInstructionVerification: false,
+    reasons: Object.freeze(reasons)
+  });
+
+  try {
+    if (!Array.isArray(entries) || Object.getPrototypeOf(entries) !== Array.prototype) {
+      return rejected(["registry set must be a plain array"]);
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(entries);
+    const length = descriptors.length?.value;
+    const keys = Reflect.ownKeys(descriptors);
+    if (!Number.isSafeInteger(length) || length < 1 || length > 256 ||
+        keys.length !== length + 1 ||
+        keys.some(key => key !== "length" &&
+          (typeof key !== "string" || !/^(?:0|[1-9]\d*)$/.test(key) ||
+           Number(key) >= length))) {
+      return rejected(["registry set must be a dense array of 1-256 entries"]);
+    }
+
+    const programIds = new Set();
+    const variantOwners = new Map();
+    const reasons = [];
+    for (let index = 0; index < length; index++) {
+      const descriptor = descriptors[String(index)];
+      if (!descriptor || !Object.hasOwn(descriptor, "value") ||
+          descriptor.enumerable !== true) {
+        reasons.push("registry set entry " + index + " must be an own data property");
+        continue;
+      }
+      const entry = descriptor.value;
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          Object.getPrototypeOf(entry) !== Object.prototype) {
+        reasons.push("registry set entry " + index + " must be a plain evidence object");
+        continue;
+      }
+
+      // Snapshot the outer record and its nested variant list exactly once.
+      // Re-reading descriptors from a Proxy after validation could otherwise
+      // validate one mapping and count a different mapping in the set.
+      const sourceDescriptors = Object.getOwnPropertyDescriptors(entry);
+      const snapshot = {};
+      for (const key of Reflect.ownKeys(sourceDescriptors)) {
+        const sourceDescriptor = sourceDescriptors[key];
+        if (key === "supportedSwapVariants" && Object.hasOwn(sourceDescriptor, "value")) {
+          const sourceVariants = readDenseStringArray(sourceDescriptor.value);
+          Object.defineProperty(snapshot, key, {
+            ...sourceDescriptor,
+            value: sourceVariants ? Object.freeze([...sourceVariants]) : null
+          });
+        } else {
+          Object.defineProperty(snapshot, key, sourceDescriptor);
+        }
+      }
+
+      const result = evaluateCpiProgramRegistryEvidence(snapshot);
+      if (!result.accepted) {
+        reasons.push("registry set entry " + index + " is incomplete");
+        continue;
+      }
+
+      const entryDescriptors = Object.getOwnPropertyDescriptors(snapshot);
+      const programId = entryDescriptors.programId?.value;
+      const variants = readDenseStringArray(entryDescriptors.supportedSwapVariants?.value);
+      if (programIds.has(programId)) {
+        reasons.push("duplicate DEX program ID: " + programId);
+      } else {
+        programIds.add(programId);
+      }
+      for (const variant of variants ?? []) {
+        const owner = variantOwners.get(variant);
+        if (owner && owner !== programId) {
+          reasons.push("Jupiter swap variant maps to multiple DEX programs: " + variant);
+        } else {
+          variantOwners.set(variant, programId);
+        }
+      }
+    }
+
+    const evidenceComplete = reasons.length === 0;
+    return Object.freeze({
+      accepted: evidenceComplete,
+      status: evidenceComplete ? "evidence-complete-unapproved" : "rejected",
+      evidenceComplete,
+      programCount: evidenceComplete ? length : 0,
+      variantCount: evidenceComplete ? variantOwners.size : 0,
+      approved: false,
+      cpiVerification: false,
+      semanticInstructionVerification: false,
+      reasons: Object.freeze(reasons)
+    });
+  } catch {
+    return rejected(["registry set could not be safely inspected"]);
+  }
+}
+
+/**
  * A registry with no reviewed production entries. Do not populate this list
  * from provider labels, Jupiter route metadata, ammKey, or observed CPI IDs.
  */

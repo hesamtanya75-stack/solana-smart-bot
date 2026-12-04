@@ -250,6 +250,90 @@ test("Worker TOTP setup and confirmation persist MFA state in AuthGuard", async 
   assert.equal((await profile.json()).totpEnabled, true);
 });
 
+test("password login racing MFA enrollment cannot issue an authorized pre-enrollment session", async () => {
+  const { env } = makeEnvironment();
+  const initialLogin = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(initialLogin.status, 200);
+  const { token: setupToken } = await initialLogin.json();
+  const authHeader = { Authorization: "Bearer " + setupToken };
+
+  const setup = await post("/api/totp/setup", { password: LOGIN_PASSWORD }, env, authHeader);
+  assert.equal(setup.status, 200);
+  const { secret } = await setup.json();
+
+  const originalPut = env.BOT_STATE.put.bind(env.BOT_STATE);
+  let signalSessionWrite;
+  let releaseSessionWrite;
+  const sessionWriteReached = new Promise(resolve => { signalSessionWrite = resolve; });
+  const sessionWriteRelease = new Promise(resolve => { releaseSessionWrite = resolve; });
+  let pauseNextSessionWrite = true;
+  env.BOT_STATE.put = async (key, value) => {
+    if (pauseNextSessionWrite && key.startsWith("session:")) {
+      pauseNextSessionWrite = false;
+      signalSessionWrite();
+      await sessionWriteRelease;
+    }
+    return originalPut(key, value);
+  };
+
+  const racingLoginPromise = post("/api/login", { password: LOGIN_PASSWORD }, env);
+  await sessionWriteReached;
+
+  const code = await totpCode(secret, Math.floor(Date.now() / 30000));
+  const confirmation = await post("/api/totp/confirm", { code }, env, authHeader);
+  assert.equal(confirmation.status, 200);
+
+  releaseSessionWrite();
+  const racingLogin = await racingLoginPromise;
+  assert.equal(racingLogin.status, 200);
+  const staleSession = await racingLogin.json();
+  assert.equal(typeof staleSession.token, "string");
+  assert.equal((await get("/api/profile", env, staleSession.token)).status, 401);
+});
+
+test("concurrent MFA completion requests cannot redeem one challenge and backup code twice", async () => {
+  const { env } = makeEnvironment();
+  const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const authHeader = { Authorization: "Bearer " + token };
+
+  const setup = await post("/api/totp/setup", { password: LOGIN_PASSWORD }, env, authHeader);
+  assert.equal(setup.status, 200);
+  const setupBody = await setup.json();
+  const code = await totpCode(setupBody.secret, Math.floor(Date.now() / 30000));
+  const confirmation = await post("/api/totp/confirm", { code }, env, authHeader);
+  assert.equal(confirmation.status, 200);
+  const { backupCode } = await confirmation.json();
+
+  const mfaStart = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(mfaStart.status, 200);
+  const challenge = await mfaStart.json();
+  assert.equal(challenge.mfaRequired, true);
+
+  const completions = await Promise.all(Array.from({ length: 8 }, () =>
+    post("/api/login/totp", { challengeId: challenge.challengeId, code: backupCode }, env)
+  ));
+  assert.equal(completions.filter(response => response.status === 200).length, 1);
+  assert.equal(completions.filter(response => response.status === 401).length, 7);
+  const successful = await completions.find(response => response.status === 200).json();
+  assert.equal(typeof successful.token, "string");
+  assert.equal((await get("/api/profile", env, successful.token)).status, 200);
+});
+
+test("concurrent invalid password logins enforce one atomic per-IP limit", async () => {
+  const { env } = makeEnvironment();
+  const responses = await Promise.all(Array.from({ length: 8 }, () =>
+    post("/api/login", { password: "incorrect-password" }, env)
+  ));
+  const statuses = responses.map(response => response.status);
+  assert.equal(statuses.filter(status => status === 401).length, 4);
+  assert.equal(statuses.filter(status => status === 429).length, 4);
+
+  const blocked = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(blocked.status, 429);
+});
+
 test("Worker logout revokes the bearer session immediately", async () => {
   const { env } = makeEnvironment();
   const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
@@ -267,6 +351,68 @@ test("Worker logout revokes the bearer session immediately", async () => {
 
   const afterLogout = await get("/api/profile", env, token);
   assert.equal(afterLogout.status, 401);
+});
+
+test("concurrent successful logins create independent sessions and logout revokes only its token", async () => {
+  const { env } = makeEnvironment();
+  const [firstLogin, secondLogin] = await Promise.all([
+    post("/api/login", { password: LOGIN_PASSWORD }, env),
+    post("/api/login", { password: LOGIN_PASSWORD }, env)
+  ]);
+  assert.equal(firstLogin.status, 200);
+  assert.equal(secondLogin.status, 200);
+  const first = await firstLogin.json();
+  const second = await secondLogin.json();
+  assert.notEqual(first.token, second.token);
+
+  const logout = await post("/api/logout", {}, env, {
+    Authorization: "Bearer " + first.token
+  });
+  assert.equal(logout.status, 200);
+  assert.equal((await get("/api/profile", env, first.token)).status, 401);
+  assert.equal((await get("/api/profile", env, second.token)).status, 200);
+});
+
+test("concurrent logout invalidates a request paused after its initial session read", async () => {
+  const { env, guard } = makeEnvironment();
+  const login = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+
+  let signalAuthEntered;
+  let releaseAuth;
+  const authEntered = new Promise(resolve => { signalAuthEntered = resolve; });
+  const authRelease = new Promise(resolve => { releaseAuth = resolve; });
+  let pausedFirstCall = false;
+  env.AUTH_GUARD = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (input, init) => {
+        if (!pausedFirstCall) {
+          pausedFirstCall = true;
+          signalAuthEntered();
+          await authRelease;
+        }
+        return guard.fetch(new Request(input, init));
+      }
+    })
+  };
+
+  // This request reads the session, then pauses during its AuthGuard round-trip.
+  const inFlight = get("/api/profile", env, token);
+  await authEntered;
+
+  // A second request logs out successfully while the first request is paused.
+  const logout = await post("/api/logout", {}, env, {
+    Authorization: "Bearer " + token
+  });
+  assert.equal(logout.status, 200);
+  assert.equal(await env.BOT_STATE.get("session:" + token, "json"), null);
+
+  // The first request must re-read KV and reject the now-revoked session.
+  releaseAuth();
+  const staleRequest = await inFlight;
+  assert.equal(staleRequest.status, 401);
 });
 
 test("Worker rejects expired bearer sessions", async () => {
@@ -627,3 +773,111 @@ test("scheduled scan defers transient inspection failures so later tokens are no
   }
 });
 
+test("Worker rejects login CSRF requests without same-origin signals", async () => {
+  const { env } = makeEnvironment();
+  const request = headers => worker.fetch(new Request("https://bot.example/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ password: LOGIN_PASSWORD })
+  }), env);
+
+  const missingSignals = await request({});
+  assert.equal(missingSignals.status, 403);
+
+  const crossOrigin = await request({
+    Origin: "https://attacker.example",
+    "Sec-Fetch-Site": "cross-site"
+  });
+  assert.equal(crossOrigin.status, 403);
+
+  const conflictingFetchMetadata = await request({
+    Origin: "https://bot.example",
+    "Sec-Fetch-Site": "cross-site"
+  });
+  assert.equal(conflictingFetchMetadata.status, 403);
+
+  const sameOrigin = await request({
+    Origin: "https://bot.example",
+    "Sec-Fetch-Site": "same-origin"
+  });
+  assert.equal(sameOrigin.status, 200);
+});
+
+test("Worker login fails closed when persisted authentication rate-limit state is malformed", async () => {
+  const { env, guard } = makeEnvironment();
+  guard.ctx.storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: [],
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  const response = await post("/api/login", { password: LOGIN_PASSWORD }, env, {
+    "CF-Connecting-IP": "203.0.113.199"
+  });
+  assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /١٥ خولەک/);
+  const state = guard.ctx.storage.values.get("auth_guard_state");
+  assert.equal(state.failureStateInvalidUntil > Date.now(), true);
+});
+
+test("Worker refuses oversized configured AuthGuard credentials before internal dispatch", async () => {
+  const { env } = makeEnvironment();
+  env.AUTH_GUARD_INTERNAL_TOKEN = "x".repeat(257);
+
+  const response = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: "خزمەتگوزاری چوونەژوورەوە ئامادە نییە"
+  });
+});
+
+test("Worker rejects otherwise valid sessions when AuthGuard session generation is corrupted", async () => {
+  const { env, guard } = makeEnvironment();
+  const token = "123e4567-e89b-42d3-a456-426614174000";
+  await env.BOT_STATE.put("session:" + token, JSON.stringify({
+    expiresAt: Date.now() + 60_000,
+    authGeneration: 0
+  }));
+  guard.ctx.storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: "0",
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {},
+    totpEnabled: false,
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  const response = await get("/api/profile", env, token);
+  assert.equal(response.status, 401);
+});
+
+test("Worker does not issue password-only sessions when persisted MFA flags are malformed", async () => {
+  const { env, guard } = makeEnvironment();
+  guard.ctx.storage.values.set("auth_guard_state", {
+    initialized: true,
+    sessionGeneration: 0,
+    backupHash: null,
+    lastTotpCounter: -1,
+    failures: {},
+    challenges: {},
+    totpEnabled: "false",
+    totpSecret: null,
+    pendingTotpSecret: null,
+    pendingTotpAt: null
+  });
+
+  const response = await post("/api/login", { password: LOGIN_PASSWORD }, env);
+  assert.equal(response.status, 503);
+  assert.equal([...env.BOT_STATE.values.keys()].some(key => key.startsWith("session:")), false);
+});

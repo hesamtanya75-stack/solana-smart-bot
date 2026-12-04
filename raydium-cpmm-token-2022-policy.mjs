@@ -5,8 +5,23 @@ const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const RAYDIUM_DEFAULT_SUPPORTED_MINT_EXTENSIONS = new Set([1, 10, 18, 19, 25]);
 // Mint-side ExtensionType discriminants only (Token-2022 interface 2.1.0).
 const KNOWN_TOKEN_2022_MINT_EXTENSION_TYPES = new Set([
-  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26
+  1, 3, 4, 6, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
 ]);
+
+function isCanonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let significantBytes = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) significantBytes++;
+  const leadingZeroBytes = value.match(/^1*/)[0].length;
+  return leadingZeroBytes + significantBytes === 32 &&
+    !(leadingZeroBytes === 32 && significantBytes === 0);
+}
 
 function readInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -74,10 +89,15 @@ function associationEvidenceMatches(value, mintAddress) {
     "canonicalBumpMatches", "storedMintMatches", "approved", "mintApprovedForTrading"
   ];
   const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.length !== required.length ||
+      keys.some(key => typeof key !== "string" || !required.includes(key))) {
+    throw new Error("SupportMintAssociated evidence has missing or unsupported fields");
+  }
   for (const key of required) {
     const descriptor = descriptors[key];
     if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
-      throw new Error("SupportMintAssociated evidence is missing a required data field");
+      throw new Error("SupportMintAssociated evidence must contain only enumerable own data fields");
     }
   }
   return descriptors.status.value === "raydium-support-mint-associated-structure-consistent-unverified" &&
@@ -100,9 +120,8 @@ function associationEvidenceMatches(value, mintAddress) {
  */
 export function classifyRaydiumCpmmToken2022MintPolicy(input) {
   const value = readInput(input);
-  if (typeof value.mintAddress !== "string" || value.mintAddress.length < 32 ||
-      value.mintAddress.length > 44) {
-    throw new Error("Raydium mint policy requires a public-key-shaped mintAddress");
+  if (!isCanonicalPublicKey(value.mintAddress)) {
+    throw new Error("Raydium mint policy requires a canonical nonzero 32-byte mintAddress");
   }
   const extensionTypes = readExtensionTypes(value.extensionTypes);
 

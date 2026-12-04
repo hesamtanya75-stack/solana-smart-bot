@@ -1,32 +1,13 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
+import { isSolanaEd25519CurvePoint } from "./raydium-cpmm-pda.mjs";
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const UPGRADEABLE_LOADER_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
-const FIELD = 2n ** 255n - 19n;
-const CURVE_D = mod(-121665n * powMod(121666n, FIELD - 2n));
-const SQRT_MINUS_ONE = powMod(2n, (FIELD - 1n) / 4n);
 const MAX_PROGRAM_BYTES = 10 * 1024 * 1024;
 const MAX_RPC_RESPONSE_BYTES = 16 * 1024 * 1024;
 const MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com";
 const PROGRAMDATA_METADATA_LENGTH = 45;
-
-function mod(value) {
-  const result = value % FIELD;
-  return result < 0n ? result + FIELD : result;
-}
-
-function powMod(base, exponent) {
-  let value = mod(base);
-  let power = exponent;
-  let result = 1n;
-  while (power > 0n) {
-    if (power & 1n) result = mod(result * value);
-    value = mod(value * value);
-    power >>= 1n;
-  }
-  return result;
-}
 
 function decodeBase58(value) {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
@@ -58,25 +39,6 @@ function encodeBase58(bytes) {
   let zeroes = 0;
   while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
   return "1".repeat(zeroes) + encoded;
-}
-
-function isEd25519Point(compressedPoint) {
-  if (!(compressedPoint instanceof Uint8Array) || compressedPoint.length !== 32) return false;
-  const encodedY = Uint8Array.from(compressedPoint);
-  const sign = encodedY[31] >>> 7;
-  encodedY[31] &= 0x7f;
-  let y = 0n;
-  for (let index = 31; index >= 0; index--) y = (y << 8n) | BigInt(encodedY[index]);
-  if (y >= FIELD) return false;
-  const ySquared = mod(y * y);
-  const numerator = mod(ySquared - 1n);
-  const denominator = mod(CURVE_D * ySquared + 1n);
-  if (denominator === 0n) return false;
-  const xSquared = mod(numerator * powMod(denominator, FIELD - 2n));
-  let x = powMod(xSquared, (FIELD + 3n) / 8n);
-  if (mod(x * x) !== xSquared) x = mod(x * SQRT_MINUS_ONE);
-  if (mod(x * x) !== xSquared) return false;
-  return !(x === 0n && sign === 1);
 }
 
 async function sha256(bytes) {
@@ -113,7 +75,7 @@ export async function deriveUpgradeableProgramDataAddress(programId) {
     const digest = await sha256(concatBytes(
       programBytes, Uint8Array.of(bump), loaderBytes, PDA_MARKER
     ));
-    if (!isEd25519Point(digest)) {
+    if (!isSolanaEd25519CurvePoint(digest)) {
       return Object.freeze({ address: encodeBase58(digest), bump });
     }
   }
@@ -196,6 +158,7 @@ function parseProgramDataAccount(account) {
 async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
   const response = await fetchImpl(rpcUrl, {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       jsonrpc: "2.0",
@@ -204,6 +167,9 @@ async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
       params: [addresses, { commitment: "finalized", encoding: "base64" }]
     })
   });
+  if (response?.redirected === true) {
+    throw new Error("Finalized ProgramData RPC returned a redirected response");
+  }
   if (!response?.ok) throw new Error("Finalized ProgramData RPC request failed");
   const payload = await readBoundedJsonResponse(response, MAX_RPC_RESPONSE_BYTES);
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
@@ -219,20 +185,55 @@ async function fetchFinalizedAccounts(fetchImpl, rpcUrl, addresses) {
   return result;
 }
 
+function snapshotProgramEvidenceRequest(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("ProgramData evidence request must be a plain data object");
+  }
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error("ProgramData evidence request must be a plain data object");
+  }
+  const allowed = [
+    "programId", "expectedProgramDataAddress", "expectedDeploymentSlot",
+    "expectedUpgradeAuthorityPolicy", "expectedUpgradeAuthority",
+    "transactionSlot", "rpcUrl"
+  ];
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const keys = Reflect.ownKeys(descriptors);
+  if (keys.some(key => typeof key !== "string" || !allowed.includes(key)) ||
+      !Object.hasOwn(descriptors, "programId")) {
+    throw new Error("ProgramData evidence request has missing or unsupported fields");
+  }
+  const snapshot = Object.create(null);
+  for (const key of keys) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      throw new Error("ProgramData evidence request cannot contain accessors or hidden fields");
+    }
+    snapshot[key] = descriptor.value;
+  }
+  return snapshot;
+}
+
 /**
  * Fetches Program and ProgramData at one finalized RPC context, validates the
  * loader state/PDA/authority/deployment slot, and hashes the deployed bytes.
  * It is read-only evidence: it never approves a DEX or enables CPI verification.
  */
-export async function fetchFinalizedUpgradeableProgramEvidence({
-  programId,
-  expectedProgramDataAddress,
-  expectedDeploymentSlot,
-  expectedUpgradeAuthorityPolicy,
-  expectedUpgradeAuthority,
-  transactionSlot,
-  rpcUrl = MAINNET_RPC_URL
-}, fetchImpl = fetch) {
+export async function fetchFinalizedUpgradeableProgramEvidence(input, fetchImpl = fetch) {
+  const request = snapshotProgramEvidenceRequest(input);
+  const {
+    programId,
+    expectedProgramDataAddress,
+    expectedDeploymentSlot,
+    expectedUpgradeAuthorityPolicy,
+    expectedUpgradeAuthority,
+    transactionSlot,
+    rpcUrl = MAINNET_RPC_URL
+  } = request;
+  if (typeof fetchImpl !== "function") {
+    throw new Error("ProgramData evidence requires a trusted RPC fetch function");
+  }
   decodeBase58(programId);
   let parsedUrl;
   try { parsedUrl = new URL(rpcUrl); } catch {
