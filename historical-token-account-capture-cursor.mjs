@@ -315,9 +315,10 @@ export class HistoricalCaptureManifestCursor {
     }
 
     const authorization = request.headers.get("Authorization") || "";
-    const match = /^Bearer (\S+)$/.exec(authorization);
+    const match = /^Bearer (\\S+)$/.exec(authorization);
+    const expectedToken = url.pathname === "/ingest" ? anchors.eventIngestToken : anchors.internalToken;
     try {
-      if (!match || !(await constantTimeTokenEqual(match[1], anchors.internalToken))) {
+      if (!match || !(await constantTimeTokenEqual(match[1], expectedToken))) {
         return json({ error: "Unauthorized" }, 401);
       }
     } catch {
