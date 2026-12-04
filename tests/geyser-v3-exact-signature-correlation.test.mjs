@@ -163,6 +163,33 @@ test("rejects duplicate or out-of-order write versions per account and slot", ()
   }
 });
 
+test("tracks write-version order independently for distinct bank forks", () => {
+  const result = correlateGeyserV3AccountUpdates(
+    [
+      accountUpdate({ writeVersion: 9, bankIdentity: "bank-a" }),
+      accountUpdate({ writeVersion: 3, bankIdentity: "bank-b" })
+    ],
+    [
+      transactionUpdate({ bankIdentity: "bank-a" }),
+      transactionUpdate({ bankIdentity: "bank-b", transactionIndex: 5 })
+    ]
+  );
+  assert.equal(result.correlated, true);
+  assert.deepEqual(result.accountUpdates.map(item => item.writeVersion), [9, 3]);
+});
+
+test("still rejects out-of-order write versions within the same bank fork", () => {
+  const result = correlateGeyserV3AccountUpdates(
+    [
+      accountUpdate({ writeVersion: 9, bankIdentity: "bank-a" }),
+      accountUpdate({ writeVersion: 3, bankIdentity: "bank-a" })
+    ],
+    [transactionUpdate({ bankIdentity: "bank-a" })]
+  );
+  assert.equal(result.correlated, false);
+  assert.equal(result.reason, "account-write-version-is-duplicate-or-out-of-order");
+});
+
 test("rejects invalid source transaction index instead of inferring one", () => {
   const result = correlateGeyserV3AccountUpdates(
     [accountUpdate()],
