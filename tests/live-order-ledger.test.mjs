@@ -223,6 +223,38 @@ test("server reconciler binds finalized evidence to stored signature before term
   assert.equal(reconciled.version, 5);
 });
 
+test("confirmed settlement proof survives ledger re-instantiation and remains immutable", async () => {
+  const storage = fakeStorage();
+  const firstLedger = new LiveOrderLedger(storage, {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "confirmed",
+      observedAt: 1_800_000_000_100,
+      slot: 99,
+      transaction: finalizedTransaction(signature)
+    })
+  });
+  await makeUncertain(firstLedger);
+  const confirmed = await firstLedger.reconcile(order.orderId, 4);
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.record.status, "confirmed");
+  assert.equal(confirmed.record.settlementProof?.signature, "S".repeat(64));
+
+  // A new ledger adapter instance represents a Durable Object reconstruction
+  // over the same persistent storage after an isolate/object restart.
+  const recoveredLedger = new LiveOrderLedger(storage);
+  const recovered = await recoveredLedger.get(order.orderId);
+  assert.equal(recovered.record.status, "confirmed");
+  assert.equal(recovered.record.settlementProof?.slot, 99);
+  assert.equal(recovered.record.settlementProof?.inputDebitAtomic, settlementBinding.inputAmountAtomic);
+  assert.equal(recovered.record.settlementProof?.outputCreditAtomic, "2500");
+
+  recovered.record.settlementProof.outputCreditAtomic = "1";
+  const recoveredAgain = await new LiveOrderLedger(storage).get(order.orderId);
+  assert.equal(recoveredAgain.record.settlementProof.outputCreditAtomic, "2500");
+  assert.equal(recoveredAgain.version, 5);
+});
+
 test("confirmed reconciliation refuses missing, altered, or mismatched settlement deltas", async () => {
   const wrongDebit = finalizedTransaction("S".repeat(64), {
     meta: {
