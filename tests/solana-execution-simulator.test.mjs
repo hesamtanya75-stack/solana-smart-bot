@@ -144,3 +144,32 @@ test("caps log count and line length in the returned result", async () => {
   assert.equal(result.logs.length, 100);
   assert.equal(result.logs[0].length, 2048);
 });
+
+
+test("binds simulation responses to the exact JSON-RPC version and request ID", async () => {
+  const wrongVersion = successBody();
+  wrongVersion.jsonrpc = "1.0";
+  const wrongId = successBody();
+  wrongId.id = "another-request";
+  for (const body of [wrongVersion, wrongId]) {
+    await assert.rejects(simulateUnsignedSolanaTransaction({
+      transactionBase64, rpcUrl,
+      fetchImpl: async () => response(body)
+    }), /response shape is invalid/);
+  }
+});
+
+test("requires a valid simulation context slot before reporting an outcome", async () => {
+  const missingContext = successBody();
+  delete missingContext.result.context;
+  const missingSlot = successBody();
+  delete missingSlot.result.context.slot;
+  const malformedSlot = successBody();
+  malformedSlot.result.context.slot = "42";
+  for (const body of [missingContext, missingSlot, malformedSlot]) {
+    await assert.rejects(simulateUnsignedSolanaTransaction({
+      transactionBase64, rpcUrl,
+      fetchImpl: async () => response(body)
+    }), /response shape is invalid/);
+  }
+});
