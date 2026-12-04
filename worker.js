@@ -795,18 +795,29 @@ export default {
           return json({ error: "ئەم داواکارییەی پشتڕاستکردنەوە پێشتر بەکارهاتووە؛ دووبارە بچۆ ژوورەوە." }, 409);
         }
         try {
+          // Persist the authenticated session before consuming a one-time backup
+          // code. If session persistence fails, the user can safely retry with
+          // the still-valid backup credential.
+          const token = crypto.randomUUID();
+          const expiresAt = Date.now() + SESSION_MS;
+          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
           if (backupCodeUsed) {
             // The atomic credential claim prevents concurrent reuse while this
             // one-time backup hash is removed from the profile.
             profile.backupHash = null;
-            await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+            try {
+              await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+            } catch (error) {
+              try { await env.BOT_STATE.delete("session:" + token); } catch {}
+              throw error;
+            }
           }
-          await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId });
-          await env.BOT_STATE.delete(ipFailureKey);
-          await env.BOT_STATE.delete(key);
-          const token = crypto.randomUUID();
-          const expiresAt = Date.now() + SESSION_MS;
-          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
+          // These operations only clear stale throttling/challenge records. A
+          // cleanup outage must not consume a credential and strand a valid
+          // login after its session has already been persisted.
+          try { await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId }); } catch {}
+          try { await env.BOT_STATE.delete(ipFailureKey); } catch {}
+          try { await env.BOT_STATE.delete(key); } catch {}
           return json({ ok: true, token });
         } catch (error) {
           try { await authRateLimitRequest(env, "/mfa-credential-release", { credentialHash: credentialClaimHash }); } catch {}
