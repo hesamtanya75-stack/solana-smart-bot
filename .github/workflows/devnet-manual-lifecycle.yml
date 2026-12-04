@@ -28,7 +28,6 @@ jobs:
       - name: Check out the live-trading preparation branch
         uses: actions/checkout@v4
         with:
-          ref: phantom-wallet-settlement-foundation
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -73,7 +72,6 @@ jobs:
       - name: Check out the live-trading preparation branch
         uses: actions/checkout@v4
         with:
-          ref: phantom-wallet-settlement-foundation
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -112,7 +110,6 @@ jobs:
       - name: Check out the live-trading preparation branch for tests
         uses: actions/checkout@v4
         with:
-          ref: phantom-wallet-settlement-foundation
           persist-credentials: false
 
       - name: Set up Node.js
