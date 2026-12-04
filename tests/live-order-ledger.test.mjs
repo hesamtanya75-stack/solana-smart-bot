@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveOrderLedger } from "../live-order-ledger.js";
+import { reconcileFinalizedSwapSettlement } from "../solana-swap-settlement.js";
 
 function fakeStorage() {
   const data = new Map();
@@ -351,4 +352,53 @@ test("concurrent finalized reconciliations commit at most once for one expected 
   const stored = await ledger.get(order.orderId);
   assert.equal(stored.record.status, "confirmed");
   assert.equal(stored.version, 5);
+});
+
+
+test("end-to-end finalized RPC evidence is verified before the ledger commits confirmed", async () => {
+  const rpcCalls = [];
+  const ledger = new LiveOrderLedger(fakeStorage(), {
+    reconcileSignature: async signature => reconcileFinalizedSwapSettlement({
+      signature,
+      rpcUrl: "https://rpc.example.invalid",
+      now: () => 1_800_000_000_400,
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        rpcCalls.push(request.method);
+        if (request.method === "getSignatureStatuses") {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            text: async () => JSON.stringify({
+              jsonrpc: "2.0",
+              id: "signature-reconcile",
+              result: { value: [{ slot: 99, confirmationStatus: "finalized", err: null }] }
+            })
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({
+            jsonrpc: "2.0",
+            id: "finalized-swap-settlement",
+            result: finalizedTransaction(signature)
+          })
+        };
+      }
+    })
+  });
+
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.deepEqual(rpcCalls, ["getSignatureStatuses", "getTransaction"]);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.settlementProof.signature, "S".repeat(64));
+  assert.equal(result.record.settlementProof.inputDebitAtomic, settlementBinding.inputAmountAtomic);
+  assert.equal(result.record.settlementProof.outputCreditAtomic, "2500");
+  assert.equal(result.record.settlementProof.execution, "not-authorized");
+  assert.equal(result.version, 5);
 });
