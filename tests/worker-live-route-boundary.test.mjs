@@ -167,6 +167,10 @@ test("cross-origin live mutations are rejected before session or coordinator acc
 });
 
 
+test("dashboard CI gate requires all four exact-head workflows including frontend validation", () => {
+  assert.match(workerSource, /const requiredWorkflowNames = \[\s*"Node tests",\s*"Cloudflare Worker build validation",\s*"Validate frontend",\s*"Devnet signed lifecycle validation"\s*\]/);
+});
+
 test("project status describes the finalized holder census without stale slot claims", () => {
   assert.ok(workerSource.includes("census و mint و supply بە یەکسانی داوا دەکات"));
   assert.ok(workerSource.includes("متمانەی سەربەخۆی RPC هێشتا پشتڕاست نەکراوەتەوە"));
