@@ -8,6 +8,47 @@ import { reconcileFinalizedSignature } from "./solana-signature-reconciler.js";
 
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
 
+async function readBoundedResponseText(response, maxBytes) {
+  const reader = response?.body?.getReader?.();
+  // Text-only adapters are used by injected unit-test fetch doubles. Native fetch
+  // Responses always expose a body stream, which is the production code path.
+  if (!reader) {
+    if (response?.body !== undefined || typeof response?.text !== "function") {
+      throw new Error("Finalized transaction RPC response body is unavailable");
+    }
+    const raw = await response.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+      throw new Error("Finalized transaction RPC response exceeds the safe size limit");
+    }
+    return raw;
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new Error("Invalid RPC response stream");
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error("Finalized transaction RPC response exceeds the safe size limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (String(error?.message || error).includes("safe size limit")) throw error;
+    throw new Error("Finalized transaction RPC response could not be read");
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new Error("Finalized transaction RPC response was not valid UTF-8"); }
+}
+
 function parseAccountKey(value) {
   if (typeof value === "string") return value;
   if (value && typeof value === "object" && !Array.isArray(value)) return value.pubkey;
@@ -159,12 +200,7 @@ export async function fetchFinalizedSwapTransaction({
       (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 1_048_576)) {
     throw new Error("Finalized transaction RPC response exceeds the safe size limit");
   }
-  let raw;
-  try { raw = await response.text(); }
-  catch { throw new Error("Finalized transaction RPC response could not be read"); }
-  if (new TextEncoder().encode(raw).byteLength > 1_048_576) {
-    throw new Error("Finalized transaction RPC response exceeds the safe size limit");
-  }
+  const raw = await readBoundedResponseText(response, 1_048_576);
   let payload;
   try { payload = JSON.parse(raw); }
   catch { throw new Error("Finalized transaction RPC returned invalid JSON"); }
