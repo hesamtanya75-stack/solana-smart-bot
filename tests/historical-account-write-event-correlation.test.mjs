@@ -3,6 +3,21 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { correlateHistoricalAccountWriteEvents } from "../historical-account-write-event-correlation.mjs";
 
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function encodeBase58(bytes) {
+  let number = 0n;
+  for (const byte of bytes) number = number * 256n + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    encoded = ALPHABET[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded;
+}
 const signature = "1".repeat(64);
 const pubkey = "So11111111111111111111111111111111111111112";
 const owner = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -19,7 +34,7 @@ function makeEvidence() {
   };
   return {
     schema: "solana-historical-token-account-state-evidence/v1",
-    transaction: { signature, slot: 101, transactionIndex: 4, blockhash: "2".repeat(32) },
+    transaction: { signature, slot: 101, transactionIndex: 4, blockhash: encodeBase58(new Uint8Array(32).fill(2)) },
     accounts: [{
       pubkey,
       preState: state,
