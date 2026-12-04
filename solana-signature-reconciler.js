@@ -50,6 +50,16 @@ export async function reconcileFinalizedSignature({
       !["processed", "confirmed", "finalized", null].includes(status.confirmationStatus)) {
     throw new Error("Signature reconciliation status is malformed");
   }
+  // Solana's status.err is authoritative: null means success, a structured/string
+  // transaction error means failure. Missing or malformed err must never be
+  // interpreted as a failed on-chain transaction.
+  const hasChainError = Object.prototype.hasOwnProperty.call(status, "err");
+  const validChainError = status.err === null ||
+    (typeof status.err === "string" && status.err.length > 0) ||
+    (typeof status.err === "object" && status.err !== null && !Array.isArray(status.err));
+  if (!hasChainError || !validChainError) {
+    throw new Error("Signature reconciliation status is malformed");
+  }
   if (status.confirmationStatus !== "finalized") {
     return Object.freeze({ outcome: "pending", signature, observedAt: now(), slot: status.slot });
   }
