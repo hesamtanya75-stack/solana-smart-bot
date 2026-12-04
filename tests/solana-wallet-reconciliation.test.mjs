@@ -47,7 +47,8 @@ test("reports finalized native balance and aggregates token accounts exactly", a
   assert.equal(result.positions.find(x => x.mint === mint).amountAtomic, "9007199254741000");
   assert.equal(result.positions.length, 2);
   assert.equal(result.execution, "not-authorized");
-  assert.equal(result.slots.token2022, 302);\n  assert.equal(result.slots.minimum, 300);\n  assert.equal(result.slots.maximum, 302);
+  assert.equal(result.slots.token2022, 302);
+  assert.equal(result.slots.minimum, 300);\n  assert.equal(result.slots.maximum, 302);
 });
 
 test("fails closed when any finalized wallet response lacks a valid context slot", async () => {
