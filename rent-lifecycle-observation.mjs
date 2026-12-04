@@ -104,7 +104,9 @@ export function buildRentLifecycleObservation(input) {
       const row = value.nativeBalanceDeltas[i];
       if (!row || row.accountIndex !== i || row.pubkey !== keys[i] ||
           !exactIntegerString(row.preBalanceLamports) || BigInt(row.preBalanceLamports) < 0n ||
+          BigInt(row.preBalanceLamports) > MAX_U64 ||
           !exactIntegerString(row.postBalanceLamports) || BigInt(row.postBalanceLamports) < 0n ||
+          BigInt(row.postBalanceLamports) > MAX_U64 ||
           !exactIntegerString(row.deltaLamports) ||
           BigInt(row.postBalanceLamports) - BigInt(row.preBalanceLamports) !== BigInt(row.deltaLamports)) {
         return reject("native-balance-delta-inventory-not-exactly-bound-to-account-keys");
