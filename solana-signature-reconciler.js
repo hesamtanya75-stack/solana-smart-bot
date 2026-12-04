@@ -70,7 +70,7 @@ export async function reconcileFinalizedSignature({
       host.endsWith(".test")) {
     throw new TypeError("Reconciliation RPC URL must be a public HTTPS endpoint");
   }
-  const safeRpcUrl = endpoint.toString();
+  const safeRpcUrl = rpcUrl;
   let response;
   try {
     response = await fetchImpl(safeRpcUrl, {
