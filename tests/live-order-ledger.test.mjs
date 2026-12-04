@@ -531,3 +531,25 @@ test("fails closed when a persisted ledger entry contains unsupported top-level 
   assert.match(transition.reason, /invalid/i);
   assert.deepEqual(storage.data.get(key), corrupted);
 });
+
+test("persisted order ID must match its Durable Object storage key", async () => {
+  const storage = fakeStorage();
+  const ledger = new LiveOrderLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const original = storage.data.get(key);
+  const corrupted = {
+    ...original,
+    record: { ...original.record, orderId: "different-ledger-order-123" }
+  };
+  storage.data.set(key, corrupted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+  const transition = await ledger.transition(order.orderId, 1, "validated");
+  assert.equal(transition.ok, false);
+  assert.match(transition.reason, /Stored ledger record is invalid/);
+  assert.deepEqual(storage.data.get(key), corrupted);
+});
