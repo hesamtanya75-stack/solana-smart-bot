@@ -6,7 +6,7 @@ const owner = "11111111111111111111111111111111";
 const inputMint = "So11111111111111111111111111111111111111112";
 const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const signature = "S".repeat(64);
-const accountKeys = [owner, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"];
+const accountKeys = [owner, inputMint, outputMint];
 const balance = (accountIndex, mint, amount, decimals) => ({
   accountIndex, mint, owner, uiTokenAmount: { amount, decimals, uiAmount: null, uiAmountString: "0" }
 });
@@ -19,11 +19,11 @@ function transaction(overrides = {}) {
       fee: 5000,
       preTokenBalances: [
         balance(1, inputMint, "5000", 9),
-        balance(1, outputMint, "100", 6)
+        balance(2, outputMint, "100", 6)
       ],
       postTokenBalances: [
         balance(1, inputMint, "4000", 9),
-        balance(1, outputMint, "2600", 6)
+        balance(2, outputMint, "2600", 6)
       ]
     },
     ...overrides
@@ -50,8 +50,8 @@ test("verifies SELL-side token debit and quote-asset credit using the same direc
   const sellTx = transaction({
     meta: {
       err: null, fee: 5000,
-      preTokenBalances: [balance(1, outputMint, "500", 6), balance(1, inputMint, "1000", 9)],
-      postTokenBalances: [balance(1, outputMint, "400", 6), balance(1, inputMint, "2500", 9)]
+      preTokenBalances: [balance(2, outputMint, "500", 6), balance(1, inputMint, "1000", 9)],
+      postTokenBalances: [balance(2, outputMint, "400", 6), balance(1, inputMint, "2500", 9)]
     }
   });
   const result = verifyFinalizedSwapSettlement({ transaction: sellTx, expected: sellExpected });
@@ -65,7 +65,7 @@ test("supports a newly created output token account when pre-balance entry is ab
     meta: {
       err: null, fee: 5000,
       preTokenBalances: [balance(1, inputMint, "5000", 9)],
-      postTokenBalances: [balance(1, inputMint, "4000", 9), balance(1, outputMint, "2500", 6)]
+      postTokenBalances: [balance(1, inputMint, "4000", 9), balance(2, outputMint, "2500", 6)]
     }
   });
   assert.equal(verifyFinalizedSwapSettlement({ transaction: tx, expected }).ok, true);
@@ -86,12 +86,12 @@ test("rejects wrong signature, wrong wallet, invalid slot and on-chain error", (
 test("rejects insufficient output, wrong input debit, malformed or duplicate token rows", () => {
   const insufficient = transaction({
     meta: { ...transaction().meta, postTokenBalances: [
-      balance(1, inputMint, "4000", 9), balance(1, outputMint, "1500", 6)
+      balance(1, inputMint, "4000", 9), balance(2, outputMint, "1500", 6)
     ] }
   });
   const wrongDebit = transaction({
     meta: { ...transaction().meta, postTokenBalances: [
-      balance(1, inputMint, "3999", 9), balance(1, outputMint, "2600", 6)
+      balance(1, inputMint, "3999", 9), balance(2, outputMint, "2600", 6)
     ] }
   });
   const duplicate = transaction({
