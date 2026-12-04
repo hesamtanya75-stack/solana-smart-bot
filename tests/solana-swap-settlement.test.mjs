@@ -235,3 +235,29 @@ test("validates settlement RPC URL before making the first status request", asyn
     assert.equal(called, false);
   }
 });
+
+
+test("refuses finalized transaction details from a different slot", async () => {
+  await assert.rejects(reconcileFinalizedSwapSettlement({
+    signature, rpcUrl: "https://rpc.example.invalid", now: () => 1_800_000_000_100,
+    fetchImpl: async (_url, init) => {
+      const request = JSON.parse(init.body);
+      if (request.method === "getSignatureStatuses") {
+        return {
+          ok: true, status: 200, headers: { get: () => null },
+          text: async () => JSON.stringify({
+            jsonrpc: "2.0", id: "signature-reconcile",
+            result: { value: [{ slot: 900, confirmationStatus: "finalized", err: null }] }
+          })
+        };
+      }
+      return {
+        ok: true, status: 200, headers: { get: () => null },
+        text: async () => JSON.stringify({
+          jsonrpc: "2.0", id: "finalized-swap-settlement",
+          result: transaction({ slot: 901 })
+        })
+      };
+    }
+  }), /slot does not match/);
+});
