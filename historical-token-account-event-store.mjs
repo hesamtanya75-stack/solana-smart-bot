@@ -142,9 +142,23 @@ function validateArguments(events, pins, initialSequence) {
  * or upstream event completeness.
  */
 export async function appendHistoricalCaptureEventBatch(storage, events, pins, initialSequence) {
+  let validated;
   try {
-    const { safeEvents, first, end } = validateArguments(events, pins, initialSequence);
-    const serialized = safeEvents.map(canonicalJson);
+    validated = validateArguments(events, pins, initialSequence);
+  } catch {
+    return Object.freeze({
+      schema: STORE_SCHEMA,
+      status: "rejected",
+      ok: false,
+      reason: "event-store-input-inspection-failed",
+      providerEventCompletenessVerified: false,
+      verified: false
+    });
+  }
+
+  const { safeEvents, first, end } = validated;
+  const serialized = safeEvents.map(canonicalJson);
+  try {
     const result = await storage.transaction(async txn => {
       let meta = await txn.get(META_KEY);
       if (meta === undefined) {
@@ -198,9 +212,9 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
   } catch {
     return Object.freeze({
       schema: STORE_SCHEMA,
-      status: "rejected",
+      status: "unavailable",
       ok: false,
-      reason: "event-store-input-inspection-failed",
+      reason: "event-store-transaction-failed",
       providerEventCompletenessVerified: false,
       verified: false
     });
@@ -222,7 +236,7 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
         const record = await txn.get(eventKey(sequence));
         if (!record || record.schema !== EVENT_SCHEMA || record.sequence !== sequence ||
             typeof record.canonicalEvent !== "string" ||
-            canonicalJson(record.event) !== record.canonicalEvent) return null;
+            canonicalJson(snapshotJson(record.event)) !== record.canonicalEvent) return null;
         records.push(record.event);
       }
       return records;
