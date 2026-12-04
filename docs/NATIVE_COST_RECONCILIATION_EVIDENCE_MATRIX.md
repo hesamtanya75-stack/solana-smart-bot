@@ -579,3 +579,28 @@ capture trust/composition path.
   instruction/value-flow decoder before the production evidence handoffs can
   be populated. Until then, coordinator reservation and settlement gates must
   remain closed.
+
+
+## Exact-head continuation checkpoint — 2026-12-04 (PR #109, `de18b3b7dce1a9e773540951af44ae5824a8ccb2`)
+
+This checkpoint records a read-only continuation audit of the native-cost reconciler, production evidence handoff, CPI registry, Raydium CPMM transfer observer, and live execution boundary.
+
+### Native-cost evidence disposition
+
+- The pure `reconcileNativeCosts()` routine still performs bounded descriptor snapshots, indexed finalized native-balance reconciliation, fee arithmetic, exact WSOL principal/funding correlation, rent deposit/refund pairing, and complete movement accounting. It only returns usable all-in costs when all twelve independent coverage attestations are present.
+- The production `fetchTrustedLiveEvidence()` handoff still does not provide the verified account ownership/authority, WSOL principal, classified movement inventory, or coverage attestations needed to invoke that reconciler safely. The coordinator now requires both explicit cost-completion attestations and a descriptor-backed cost payload before reservation; synthetic unit fixtures do not change the production evidence status.
+- No production all-in cost result is claimed. Reservation must remain blocked until the production provider can construct and independently verify the complete evidence inputs.
+
+### CPI, Raydium, and execution disposition
+
+- `APPROVED_CPI_PROGRAM_REGISTRY` remains an empty frozen list. Registry evidence validation is a shape/consistency check only and never approves a program or enables CPI/semantic verification.
+- Raydium CPMM transfer observation correlates the expected direct input/output TransferChecked children and distinguishes gross output from net minimum-output proof. It still explicitly leaves net-output verification, effective CPI privileges, authority, CPI verification, and approval false.
+- The Jupiter build/order path remains unsigned structural evidence only. `executeLiveOrder()` deliberately throws because live execution is not implemented; no signer or transaction submission path is enabled.
+- No safe production integration can be completed by substituting provider labels, observed program IDs, current-state account reads, or caller-provided coverage booleans for the missing independent evidence. The correct disposition is to preserve the fail-closed gates rather than invent a DEX approval or attest semantic verification.
+
+### Exact-head validation and safety
+
+- PR #109 head was verified as `de18b3b7dce1a9e773540951af44ae5824a8ccb2`; PR remains Open, Draft, and unmerged.
+- Exact-head GitHub Actions runs: Node tests `47344453314`, Cloudflare Worker build `47344453775`, frontend validation `47344453294`, and Devnet signed lifecycle validation `47344453262` all concluded success for this SHA. The Node and read-only Devnet jobs each reported 778 tests, 778 passed, 0 failed. The funded Devnet lifecycle was skipped because explicit workflow_dispatch opt-in was not supplied; no funded lifecycle pass is claimed.
+- The separate `deploy/hesamtanya75-stack/solana-smart-bot-17` Deno Deploy status remains failed and is not one of the four GitHub Actions workflow results.
+- This checkpoint documents the audit only. No PR merge, production deployment, Mainnet trading/signing/submission, Cloudflare resource/binding/secret mutation, or live-state mutation was performed.
