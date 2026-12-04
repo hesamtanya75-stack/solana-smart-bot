@@ -120,7 +120,7 @@ function createRuntime(persistPath) {
     durableObjects: {
       HISTORICAL_CAPTURE_CURSOR: "HistoricalCaptureManifestCursor"
     },
-    durableObjectsPersist: persistPath,
+    resourcePersistencePath: persistPath,
     bindings: makeEnv()
   }));
 }
