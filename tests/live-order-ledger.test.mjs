@@ -30,6 +30,31 @@ function fakeStorage() {
 }
 const order = { orderId: "ledger-order-123456", status: "created", createdAt: 1_800_000_000_000 };
 const hash = "a".repeat(64);
+const settlementBinding = {
+  owner: "11111111111111111111111111111111",
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  inputAmountAtomic: "1000",
+  minimumOutputAtomic: "2000"
+};
+function finalizedTransaction(signature = "S".repeat(64), overrides = {}) {
+  const owner = settlementBinding.owner;
+  const inputMint = settlementBinding.inputMint;
+  const outputMint = settlementBinding.outputMint;
+  const row = (accountIndex, mint, amount, decimals) => ({
+    accountIndex, mint, owner, uiTokenAmount: { amount, decimals }
+  });
+  return {
+    slot: 99,
+    transaction: { signatures: [signature], message: { accountKeys: [owner, inputMint, outputMint] } },
+    meta: {
+      err: null, fee: 5000,
+      preTokenBalances: [row(1, inputMint, "5000", 9), row(2, outputMint, "100", 6)],
+      postTokenBalances: [row(1, inputMint, "4000", 9), row(2, outputMint, "2600", 6)]
+    },
+    ...overrides
+  };
+}
 
 test("mock transaction discards staged writes when callback throws", async () => {
   const storage = fakeStorage();
@@ -139,7 +164,7 @@ test("does not permit uncertain orders to be blindly resubmitted", async () => {
   const ledger = new LiveOrderLedger(fakeStorage());
   await ledger.create(order, hash);
   await ledger.transition(order.orderId, 1, "validated");
-  const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "S".repeat(64) });
+  const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "S".repeat(64), settlementBinding });
   assert.equal(sent.ok, true);
   assert.equal((await ledger.get(order.orderId)).record.status, "submitted");
 });
@@ -148,7 +173,7 @@ test("does not permit uncertain orders to be blindly resubmitted", async () => {
 async function makeUncertain(ledger, id = order.orderId) {
   await ledger.create({ ...order, orderId: id }, hash);
   await ledger.transition(id, 1, "validated");
-  await ledger.transition(id, 2, "submitted", { signature: "S".repeat(64) });
+  await ledger.transition(id, 2, "submitted", { signature: "S".repeat(64), settlementBinding });
   return ledger.transition(id, 3, "reconciliation_required");
 }
 
@@ -169,7 +194,7 @@ test("server reconciler binds finalized evidence to stored signature before term
   const ledger = new LiveOrderLedger(fakeStorage(), {
     reconcileSignature: async signature => {
       observedSignature = signature;
-      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 };
+      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, transaction: finalizedTransaction(signature) };
     }
   });
   await makeUncertain(ledger);
@@ -181,6 +206,33 @@ test("server reconciler binds finalized evidence to stored signature before term
   assert.equal(reconciled.record.reconciliationResult, "confirmed");
   assert.equal(reconciled.record.reconciledAt, 1_800_000_000_100);
   assert.equal(reconciled.version, 5);
+});
+
+test("confirmed reconciliation refuses missing, altered, or mismatched settlement deltas", async () => {
+  const wrongDebit = finalizedTransaction("S".repeat(64), {
+    meta: {
+      err: null, fee: 5000,
+      preTokenBalances: [
+        { accountIndex: 1, mint: settlementBinding.inputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "5000", decimals: 9 } },
+        { accountIndex: 2, mint: settlementBinding.outputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "100", decimals: 6 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: settlementBinding.inputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "3999", decimals: 9 } },
+        { accountIndex: 2, mint: settlementBinding.outputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "2600", decimals: 6 } }
+      ]
+    }
+  });
+  for (const transaction of [undefined, wrongDebit]) {
+    const ledger = new LiveOrderLedger(fakeStorage(), {
+      reconcileSignature: async signature => ({
+        signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, transaction
+      })
+    });
+    await makeUncertain(ledger);
+    const result = await ledger.reconcile(order.orderId, 4);
+    assert.equal(result.ok, false);
+    assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
+  }
 });
 
 test("pending reconciliation leaves uncertain order untouched", async () => {
@@ -198,7 +250,8 @@ test("mismatched or malformed server evidence cannot finalize an order", async (
   for (const evidence of [
     { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
     { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100 },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0 }
+    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0, transaction: finalizedTransaction() },
+    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 }
   ]) {
     const ledger = new LiveOrderLedger(fakeStorage(), { reconcileSignature: async () => evidence });
     await makeUncertain(ledger);
