@@ -236,6 +236,25 @@ function validateBuildRoutePlan(routePlan, inputMint, outputMint) {
     }
     return reached;
   };
+  // Route plans describe forward swap flow. A cycle can be fully reachable
+  // from the quoted input and still return to the quoted output, so the
+  // reachability checks below alone do not reject connected cyclic routes.
+  const visiting = new Set();
+  const visited = new Set();
+  const hasCycle = mint => {
+    if (visiting.has(mint)) return true;
+    if (visited.has(mint)) return false;
+    visiting.add(mint);
+    for (const next of forward.get(mint) ?? []) {
+      if (hasCycle(next)) return true;
+    }
+    visiting.delete(mint);
+    visited.add(mint);
+    return false;
+  };
+  if ([...forward.keys()].some(hasCycle)) {
+    throw new Error("Jupiter build routePlan contains a cyclic swap route");
+  }
   const reachableFromInput = visit(forward, inputMint);
   const canReachOutput = visit(reverse, outputMint);
   if (validated.some(step =>
