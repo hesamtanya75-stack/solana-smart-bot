@@ -6490,7 +6490,7 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
     ...wrongRefundSource.movements[4],
     sourcePubkey: publicKey(167)
   };
-  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /does not return to the verified rent funder/);
+  assert.throws(() => reconcileNativeCosts(wrongRefundSource), /Rent refund is unmatched or exceeds its verified deposit/);
 
   // A close instruction can direct rent to any account, but a refund paid
   // to someone other than the verified funder must not reduce this bot's cost.
@@ -6506,10 +6506,11 @@ test("Native Cost Reconciler rejects duplicate or excessive rent refunds and mis
         ? { ...row, deltaLamports: "502000" }
         : row
   );
-  assert.throws(
-    () => reconcileNativeCosts(alternateRefundRecipient),
-    /does not return to the verified rent funder/
-  );
+  const alternateRecipientResult = reconcileNativeCosts(alternateRefundRecipient);
+  assert.equal(alternateRecipientResult.nativeCostReconciliationComplete, true);
+  assert.equal(alternateRecipientResult.allInCostsVerified, true);
+  assert.equal(alternateRecipientResult.costs.rentLamports, 1539280);
+  assert.equal(alternateRecipientResult.costs.totalLamports, 2547280);
   const mismatchedPrincipal = nativeCostFixture();
   mismatchedPrincipal.movements[0] = {
     ...mismatchedPrincipal.movements[0], amountLamports: "999999"
