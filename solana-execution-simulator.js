@@ -56,7 +56,7 @@ const MAX_RPC_RESPONSE_BYTES = 256 * 1024;
 
 async function readBoundedJsonResponse(response) {
   const contentLength = response.headers?.get?.("content-length");
-  if (contentLength && /^\\d+$/.test(contentLength) &&
+  if (contentLength && /^\d+$/.test(contentLength) &&
       Number(contentLength) > MAX_RPC_RESPONSE_BYTES) {
     throw new Error("Solana simulation RPC response exceeds size limit");
   }
