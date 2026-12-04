@@ -168,7 +168,7 @@ export class LiveOrderLedger {
     if (evidence.outcome === "failed" &&
         !(typeof evidence.chainError === "string" && evidence.chainError.length > 0) &&
         !(evidence.chainError && typeof evidence.chainError === "object" &&
-          !Array.isArray(evidence.chainError))) {
+          !Array.isArray(evidence.chainError) && Object.keys(evidence.chainError).length > 0)) {
       return { ok: false, reason: "Failed reconciliation must include a valid finalized chain error" };
     }
     if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1) {
