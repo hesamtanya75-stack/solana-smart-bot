@@ -83,6 +83,24 @@ test("rejects hostile accessor and proxy evidence without executing getters",()=
   assert.equal(buildWsolLifecycleObservation(hostile).status,"rejected");
 });
 
+test("rejects oversized numeric evidence before BigInt parsing",()=>{
+  const oversizedBalance=fixture();
+  oversizedBalance.nativeBalanceDeltas[1].preBalanceLamports="9".repeat(100000);
+  assert.equal(buildWsolLifecycleObservation(oversizedBalance).status,"rejected");
+
+  const oversizedDelta=fixture();
+  oversizedDelta.nativeBalanceDeltas[1].deltaLamports="9".repeat(100000);
+  assert.equal(buildWsolLifecycleObservation(oversizedDelta).status,"rejected");
+
+  const oversizedHistorical=fixture();
+  oversizedHistorical.historicalTokenAccounts[0].preState.amount="9".repeat(100000);
+  assert.equal(buildWsolLifecycleObservation(oversizedHistorical).status,"rejected");
+
+  const oversizedTransfer=fixture();
+  oversizedTransfer.nativeTransferObservations[0].lamports="9".repeat(100000);
+  assert.equal(buildWsolLifecycleObservation(oversizedTransfer).status,"rejected");
+});
+
 test("rejects Token-2022 account bytes masquerading as classic decoded account state",()=>{
   const value=fixture();
   value.historicalTokenAccounts[0].preState.ownerProgramId="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
