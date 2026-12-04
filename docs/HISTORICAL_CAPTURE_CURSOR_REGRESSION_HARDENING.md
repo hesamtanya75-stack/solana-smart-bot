@@ -47,3 +47,14 @@ The event-range verifier still reports `providerEventCompletenessVerified: false
 Regression cases cover missing event input, altered payload/digest mismatch, missing sequence records, replay with altered retained bytes, and competing concurrent manifests. The cursor remains unbound from `wrangler.jsonc` and is not called by `worker.js`; no Cloudflare binding or resource was changed.
 
 Validation is pending until Node tests and the relevant build-only workflow complete on the exact resulting branch SHA. No test pass is claimed here.
+
+
+## Append-only server event store — 2026-12-04
+
+The isolated cursor Durable Object source now has a separate `/ingest` operation protected by `HISTORICAL_CAPTURE_EVENT_INGEST_TOKEN`, distinct from the cursor read/initialize/commit credential. Ingestion validates the event schema, configured cluster/provider/stream/epoch pins, allowed event kinds, contiguous sequence, bounded payload structure, and exact replay identity before appending records and advancing the store metadata in one storage transaction.
+
+The `/commit` operation now accepts only a manifest. It reads the requested sequence range back from the server-owned append-only event store and recomputes the signed manifest's event-range digest from those stored records. Caller-supplied event arrays on `/commit` are rejected. Store replay is idempotent only for byte-identical canonical event records; conflicting, partial, gapped, or trust-pin-mismatched ingestion fails closed. The store has a bounded per-batch size and a hard one-million-record retention ceiling; no pruning or deletion operation is provided.
+
+**Important trust limitation:** the distinct ingestion bearer token authenticates possession of a server-configured internal credential; it does not cryptographically authenticate the upstream Geyser provider, prove provider delivery completeness, or prove canonical ledger provenance. The current cursor and event-store modules remain isolated source primitives: there is no Worker route or Durable Object binding added here, no production ingestion pipeline wired, and no Cloudflare resource/configuration changed. Until an independently authenticated provider adapter and completeness proof are integrated, `providerEventCompletenessVerified`, `historicalAccountStateVerified`, and `verified` remain false.
+
+Regression coverage now exercises the separate ingestion credential, append-only idempotency/conflict behavior, sequence-gap rejection without metadata initialization, rejection of event arrays at commit, and successful digest recomputation from retained server-side records. Exact-head CI must run before any test pass is claimed.
