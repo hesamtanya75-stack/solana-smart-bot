@@ -83,6 +83,10 @@ function makeEvents(payload) {
 function digestEvents(events) {
   return createHash("sha256").update(canonicalJson(events), "utf8").digest("hex");
 }
+function eventBatchId(events) {
+  const withoutCallerSequence = events.map(({ sequence, ...event }) => event);
+  return digestEvents(withoutCallerSequence);
+}
 function signManifest(manifest) {
   manifest.payload.eventRangeDigest = digestEvents(makeEvents(manifest.payload));
   manifest.signature = encodeBase58(ed25519.sign(
@@ -171,7 +175,7 @@ function setup(env = makeEnv()) {
           Authorization: `Bearer ${eventIngestToken}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ batchId: digestEvents(body.events), events: body.events })
+        body: JSON.stringify({ batchId: eventBatchId(body.events), events: body.events })
       }));
       if (!ingest.ok) return ingest;
       return cursor.fetch(new Request("https://cursor.internal/commit", {
@@ -205,7 +209,7 @@ function request(path, { method = "GET", token = internalToken, body } = {}) {
     : body;
   if (path === "/ingest" && requestBody && Array.isArray(requestBody.events) &&
       !Object.hasOwn(requestBody, "batchId")) {
-    requestBody = { ...requestBody, batchId: digestEvents(requestBody.events) };
+    requestBody = { ...requestBody, batchId: eventBatchId(requestBody.events) };
   }
   return new Request(`https://cursor.internal${path}`, {
     method, headers, body: requestBody === undefined ? undefined : JSON.stringify(requestBody)
@@ -838,7 +842,7 @@ test("recomputes the retained event digest before acknowledging a manifest repla
   altered[0].payload.status = "separate-later-batch-with-altered-bytes";
   const appended = await object.fetch(request("/ingest", {
     method: "POST", token: eventIngestToken,
-    body: { events: altered, batchId: digestEvents(altered) }
+    body: { events: altered, batchId: eventBatchId(altered) }
   }));
   assert.equal(appended.status, 200);
   assert.equal((await appended.json()).sequenceStart, 43);
