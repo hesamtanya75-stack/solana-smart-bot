@@ -221,6 +221,20 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       return withoutCallerSequence;
     });
     for (const event of safeInput) {
+      if (event.schema === EVENT_SCHEMA &&
+          (event.clusterGenesisHash !== pins.clusterGenesisHash ||
+           event.providerId !== pins.providerId ||
+           event.streamId !== pins.streamId ||
+           event.streamEpoch !== pins.streamEpoch)) {
+        return Object.freeze({
+          schema: STORE_SCHEMA,
+          status: "rejected",
+          ok: false,
+          reason: "event-store-trust-anchor-mismatch",
+          providerEventCompletenessVerified: false,
+          verified: false
+        });
+      }
       if (!exactEvent({ ...event, sequence: 0 }, pins, 0)) throw new Error("invalid event envelope");
     }
     canonicalInput = canonicalJson(safeInput);
