@@ -1,10 +1,12 @@
 /**
  * Read-only, unsigned Solana transaction simulation boundary.
  *
- * This module does not decode transaction bytes itself: callers must inject a
- * trusted decoder backed by the Solana SDK. It never signs, sends, or persists.
+ * Transaction decoding is delegated to a trusted SDK-backed inspector. This
+ * module never signs, sends, or persists. Do not expose the inspector or RPC
+ * adapter to untrusted callers.
  */
-const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+
 const ATOMIC = /^[1-9][0-9]{0,39}$/;
 const DEFAULT_MAX_BYTES = 64 * 1024;
 const MAX_PROGRAMS = 16;
@@ -26,18 +28,24 @@ function isCanonicalBase64(value) {
   }
 }
 
+function decodedByteLength(value) {
+  const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  return value.length / 4 * 3 - padding;
+}
+
 function validExpected(expected) {
   return isRecord(expected) &&
-    BASE58.test(expected.feePayer || "") &&
-    BASE58.test(expected.inputMint || "") &&
-    BASE58.test(expected.outputMint || "") &&
+    isValidSolanaPublicKey(expected.feePayer) &&
+    isValidSolanaPublicKey(expected.recipient) &&
+    isValidSolanaPublicKey(expected.inputMint) &&
+    isValidSolanaPublicKey(expected.outputMint) &&
     expected.inputMint !== expected.outputMint &&
     typeof expected.inputAmountAtomic === "string" && ATOMIC.test(expected.inputAmountAtomic) &&
     typeof expected.minimumOutputAtomic === "string" && ATOMIC.test(expected.minimumOutputAtomic) &&
     Array.isArray(expected.allowedProgramIds) &&
     expected.allowedProgramIds.length > 0 &&
     expected.allowedProgramIds.length <= MAX_PROGRAMS &&
-    expected.allowedProgramIds.every(id => typeof id === "string" && BASE58.test(id));
+    expected.allowedProgramIds.every(isValidSolanaPublicKey);
 }
 
 /**
@@ -57,8 +65,9 @@ export async function simulateUnsignedSwap({
 } = {}) {
   const fail = reason => ({ ok: false, mode: "unsigned-simulation-only", execution: "not-authorized", reason });
   if (!isCanonicalBase64(transactionBase64)) return fail("Transaction must be canonical bounded base64");
+  const byteLength = decodedByteLength(transactionBase64);
   if (!Number.isSafeInteger(maxTransactionBytes) || maxTransactionBytes < 1 ||
-      maxTransactionBytes > DEFAULT_MAX_BYTES || Math.ceil(transactionBase64.length * 3 / 4) > maxTransactionBytes) {
+      maxTransactionBytes > DEFAULT_MAX_BYTES || byteLength > maxTransactionBytes) {
     return fail("Transaction exceeds the configured byte limit");
   }
   if (!validExpected(expected)) return fail("Expected order binding is malformed");
@@ -75,18 +84,21 @@ export async function simulateUnsignedSwap({
   if (!isRecord(inspected) ||
       inspected.isSigned !== false ||
       inspected.nonZeroSignatureCount !== 0 ||
-      !Number.isSafeInteger(inspected.requiredSignerCount) ||
-      inspected.requiredSignerCount < 1 ||
+      inspected.requiredSignerCount !== 1 ||
+      !Array.isArray(inspected.signerPublicKeys) ||
+      inspected.signerPublicKeys.length !== 1 ||
+      inspected.signerPublicKeys[0] !== expected.feePayer ||
       inspected.feePayer !== expected.feePayer ||
+      inspected.recipient !== expected.recipient ||
       inspected.inputMint !== expected.inputMint ||
       inspected.outputMint !== expected.outputMint ||
       inspected.inputAmountAtomic !== expected.inputAmountAtomic ||
       inspected.minimumOutputAtomic !== expected.minimumOutputAtomic ||
-      !BASE58.test(inspected.recentBlockhash || "") ||
+      !isValidSolanaPublicKey(inspected.recentBlockhash) ||
       !Array.isArray(inspected.programIds) ||
       inspected.programIds.length < 1 ||
       inspected.programIds.length > MAX_PROGRAMS ||
-      inspected.programIds.some(id => !expected.allowedProgramIds.includes(id)) ||
+      inspected.programIds.some(id => !isValidSolanaPublicKey(id) || !expected.allowedProgramIds.includes(id)) ||
       !Number.isSafeInteger(inspected.instructionCount) ||
       inspected.instructionCount < 1 || inspected.instructionCount > 64) {
     return fail("Decoded transaction is signed, malformed, or mismatches the immutable order binding");
@@ -120,6 +132,7 @@ export async function simulateUnsignedSwap({
     signed: false,
     submitted: false,
     feePayer: inspected.feePayer,
+    recipient: inspected.recipient,
     inputMint: inspected.inputMint,
     outputMint: inspected.outputMint,
     inputAmountAtomic: inspected.inputAmountAtomic,
