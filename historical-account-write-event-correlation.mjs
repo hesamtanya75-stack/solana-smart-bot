@@ -9,7 +9,9 @@ const TOKEN_STATE_KEYS = [
 ];
 
 function canonicalBase58Bytes(value, expectedLength) {
+  const maxEncodedLength = Math.ceil(expectedLength * Math.log(256) / Math.log(58));
   if (typeof value !== "string" || value.length < 1 ||
+      value.length > maxEncodedLength ||
       !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   let number = 0n;
