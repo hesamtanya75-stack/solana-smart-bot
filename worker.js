@@ -1243,7 +1243,7 @@ export default {
       const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
         .map(byte => byte.toString(16).padStart(2, "0")).join("");
       const securedHtml = html.replace(
-        /<script\\b(?![^>]*\\bsrc\\s*=)([^>]*)>/gi,
+        /<script\b(?![^>]*\bsrc\s*=)([^>]*)>/gi,
         (_match, attributes) => '<script' + attributes + ' nonce="' + nonce + '">'
       );
       return new Response(securedHtml, {
