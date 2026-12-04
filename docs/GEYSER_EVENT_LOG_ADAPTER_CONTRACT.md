@@ -257,3 +257,10 @@ This is **not yet a conforming provider adapter**:
 - The one-million-record cap is a fail-closed ceiling, not a retention/pruning policy. No records are automatically deleted.
 
 The next implementation step cannot safely select or implement a provider protocol by guesswork. It requires a reviewed provider identity, endpoint/TLS authentication contract, exact Yellowstone protobuf package/version and immutable source revision, and a corroborated bootstrap anchor. Until those are selected and reviewed, provider completeness, historical account-state verification, and overall verification must remain false.
+
+
+## Server-assigned sequence allocation update — 2026-12-04
+
+The isolated event-store ingestion API now allocates the durable sequence range inside the same storage transaction that appends the event records and advances store metadata. Caller-supplied `sequence` values are discarded before canonical storage; the ingestion response returns the assigned ordered events and sequence start/end. A stable caller-provided batch ID is required for retry safety: the first append persists a receipt with the canonical input, assigned range, and batch ID in the same transaction. An exact retry returns the original assigned records; reuse of a batch ID with different input is rejected. Concurrent exact retries serialize through the Durable Object storage transaction and advance the sequence only once.
+
+This closes the earlier local sequence-allocation gap, but not upstream source authenticity or completeness. The batch ID is an idempotency key, not a provider event identity. The provider adapter must still establish source continuity, detect upstream omissions, and bind the normalized events to independently authenticated provider notifications. The isolated Durable Object remains unbound and unused by the production Worker.
