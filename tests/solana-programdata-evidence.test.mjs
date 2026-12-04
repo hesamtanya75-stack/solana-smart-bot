@@ -288,6 +288,37 @@ test("rejects redirects for finalized ProgramData RPC requests", async () => {
   assert.equal(called, true);
 });
 
+test("rejects accessor-backed ProgramData request fields without executing getters", async () => {
+  let getterReads = 0;
+  const request = { programId: PROGRAM_ID };
+  Object.defineProperty(request, "rpcUrl", {
+    enumerable: true,
+    get() {
+      getterReads++;
+      return "https://attacker.invalid";
+    }
+  });
+  await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence(
+    request, mockRpc(fixture())
+  ), /cannot contain accessors/);
+  assert.equal(getterReads, 0);
+});
+
+test("snapshots ProgramData request fields without invoking Proxy get traps", async () => {
+  let getTrapReads = 0;
+  const request = new Proxy({ programId: PROGRAM_ID }, {
+    get(target, property, receiver) {
+      getTrapReads++;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const proof = await fetchFinalizedUpgradeableProgramEvidence(
+    request, mockRpc(fixture())
+  );
+  assert.equal(proof.programId, PROGRAM_ID);
+  assert.equal(getTrapReads, 0);
+});
+
 test("rejects malformed authority options and insecure RPC endpoints", async () => {
   await assert.rejects(() => fetchFinalizedUpgradeableProgramEvidence({
     programId: PROGRAM_ID
