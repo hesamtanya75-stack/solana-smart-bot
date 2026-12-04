@@ -857,6 +857,56 @@ export default {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
         }
       }
+      if (url.pathname === "/api/live-order/reconcile" && request.method === "POST") {
+        // Authenticated, read-only chain reconciliation; it cannot sign or submit.
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for live-order reconciliation" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; reconciliation denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Live-order ledger binding is unavailable" }, 503);
+        }
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 1024)) {
+          return json({ error: "Reconciliation request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const raw = await request.text();
+          const actualLength = new TextEncoder().encode(raw).length;
+          if (actualLength > 1024) return json({ error: "Reconciliation request is too large" }, 413);
+          if (declaredLength !== null && Number(declaredLength) !== actualLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body) ||
+              Object.keys(body).sort().join(",") !== "expectedVersion,orderId" ||
+              typeof body.orderId !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.orderId) ||
+              !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) {
+            return json({ error: "Invalid reconciliation request fields" }, 400);
+          }
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal/reconcile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Ledger reconciliation returned an invalid response" }, 503);
+          }
+          return json(result, response.status);
+        } catch {
+          return json({ error: "Live-order reconciliation unavailable; no transaction was submitted" }, 503);
+        }
+      }
       if (url.pathname === "/api/live-order/evidence" && request.method === "POST") {
         // Read-only preparation endpoint. It never builds, signs, or submits a transaction.
         // Require the existing authenticated dashboard session before invoking
