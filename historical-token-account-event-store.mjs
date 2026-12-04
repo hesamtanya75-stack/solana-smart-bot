@@ -184,10 +184,36 @@ function validateArguments(events, pins, initialSequence) {
  * Storage proves retention and exact byte identity, not provider authenticity
  * or upstream event completeness.
  */
-export async function appendHistoricalCaptureEventBatch(storage, events, pins, initialSequence) {
-  let validated;
+const BATCH_RECEIPT_PREFIX = "historical_capture_event_batch_v1:";
+
+export async function appendHistoricalCaptureEventBatch(storage, events, pins, initialSequence, batchId) {
+  let safeInput;
+  let canonicalInput;
   try {
-    validated = validateArguments(events, pins, initialSequence);
+    if (typeof batchId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(batchId)) {
+      throw new Error("invalid batch id");
+    }
+    safeInput = snapshotJson(events);
+    if (!Array.isArray(safeInput) || safeInput.length < 1 || safeInput.length > MAX_EVENTS ||
+        !pins || pins.eventSchema !== EVENT_SCHEMA ||
+        typeof pins.clusterGenesisHash !== "string" ||
+        typeof pins.providerId !== "string" ||
+        typeof pins.streamId !== "string" ||
+        typeof pins.streamEpoch !== "string" ||
+        !Array.isArray(pins.allowedEventKinds) ||
+        !Number.isSafeInteger(initialSequence) || initialSequence < 0) {
+      throw new Error("invalid event store input");
+    }
+    safeInput = safeInput.map(input => {
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("invalid event");
+      const withoutCallerSequence = { ...input };
+      delete withoutCallerSequence.sequence;
+      return withoutCallerSequence;
+    });
+    for (const event of safeInput) {
+      if (!exactEvent({ ...event, sequence: 0 }, pins, 0)) throw new Error("invalid event envelope");
+    }
+    canonicalInput = canonicalJson(safeInput);
   } catch {
     return Object.freeze({
       schema: STORE_SCHEMA,
@@ -199,13 +225,10 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
     });
   }
 
-  const { safeEvents, first, end } = validated;
-  const serialized = safeEvents.map(canonicalJson);
   try {
     const result = await storage.transaction(async txn => {
       let meta = await txn.get(META_KEY);
       if (meta === undefined) {
-        if (first !== initialSequence) return { ok: false, reason: "event-store-sequence-gap" };
         meta = {
           schema: STORE_SCHEMA,
           clusterGenesisHash: pins.clusterGenesisHash,
@@ -216,38 +239,67 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           nextSequence: initialSequence,
           revision: 0
         };
-        await txn.put(META_KEY, meta);
       }
       if (!metadataMatches(meta, pins)) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
-      if (first < meta.nextSequence) {
-        if (end >= meta.nextSequence) return { ok: false, reason: "event-store-partial-replay" };
-        for (let i = 0; i < safeEvents.length; i++) {
-          const prior = await txn.get(eventKey(first + i));
-          if (!validStoredRecord(prior, first + i) || prior.canonicalEvent !== serialized[i]) {
-            return { ok: false, reason: "event-store-replay-conflict" };
-          }
+
+      const receiptKey = BATCH_RECEIPT_PREFIX + batchId;
+      const priorReceipt = await txn.get(receiptKey);
+      if (priorReceipt !== undefined) {
+        if (!priorReceipt || priorReceipt.schema !== "solana-historical-capture-batch-receipt/v1" ||
+            priorReceipt.batchId !== batchId || priorReceipt.canonicalInput !== canonicalInput ||
+            !Number.isSafeInteger(priorReceipt.sequenceStart) ||
+            !Number.isSafeInteger(priorReceipt.sequenceEnd) ||
+            priorReceipt.sequenceEnd - priorReceipt.sequenceStart + 1 !== safeInput.length) {
+          return { ok: false, reason: "event-store-batch-id-conflict" };
         }
-        return { ok: true, duplicate: true, acceptedCount: safeEvents.length, nextSequence: meta.nextSequence, revision: meta.revision };
+        const assignedEvents = [];
+        for (let i = 0; i < safeInput.length; i++) {
+          const sequence = priorReceipt.sequenceStart + i;
+          const record = await txn.get(eventKey(sequence));
+          if (!validStoredRecord(record, sequence)) return { ok: false, reason: "event-store-replay-record-unavailable" };
+          assignedEvents.push(record.event);
+        }
+        return {
+          ok: true, duplicate: true, acceptedCount: assignedEvents.length,
+          sequenceStart: priorReceipt.sequenceStart, sequenceEnd: priorReceipt.sequenceEnd,
+          nextSequence: meta.nextSequence, revision: meta.revision, events: assignedEvents
+        };
       }
-      if (first !== meta.nextSequence) return { ok: false, reason: "event-store-sequence-gap" };
-      if (meta.nextSequence - meta.initialSequence + safeEvents.length > MAX_RETAINED_EVENTS) {
+
+      const sequenceStart = meta.nextSequence;
+      const sequenceEnd = sequenceStart + safeInput.length - 1;
+      if (meta.nextSequence - meta.initialSequence + safeInput.length > MAX_RETAINED_EVENTS) {
         return { ok: false, reason: "event-store-retention-cap-reached" };
       }
-      if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || end >= Number.MAX_SAFE_INTEGER - 1) {
+      if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || sequenceEnd >= Number.MAX_SAFE_INTEGER - 1) {
         return { ok: false, reason: "event-store-counter-exhausted" };
       }
-      for (let i = 0; i < safeEvents.length; i++) {
-        const event = safeEvents[i];
-        await txn.put(eventKey(first + i), {
+      const assignedEvents = safeInput.map((event, index) => ({
+        ...event, sequence: sequenceStart + index
+      }));
+      for (let i = 0; i < assignedEvents.length; i++) {
+        const event = assignedEvents[i];
+        await txn.put(eventKey(sequenceStart + i), {
           schema: EVENT_SCHEMA,
-          sequence: first + i,
-          canonicalEvent: serialized[i],
+          sequence: sequenceStart + i,
+          canonicalEvent: canonicalJson(event),
           event
         });
       }
-      const next = { ...meta, nextSequence: end + 1, revision: meta.revision + 1 };
+      const next = { ...meta, nextSequence: sequenceEnd + 1, revision: meta.revision + 1 };
       await txn.put(META_KEY, next);
-      return { ok: true, duplicate: false, acceptedCount: safeEvents.length, nextSequence: next.nextSequence, revision: next.revision };
+      await txn.put(receiptKey, {
+        schema: "solana-historical-capture-batch-receipt/v1",
+        batchId,
+        canonicalInput,
+        sequenceStart,
+        sequenceEnd
+      });
+      return {
+        ok: true, duplicate: false, acceptedCount: assignedEvents.length,
+        sequenceStart, sequenceEnd, nextSequence: next.nextSequence,
+        revision: next.revision, events: assignedEvents
+      };
     });
     return Object.freeze({
       schema: STORE_SCHEMA,
