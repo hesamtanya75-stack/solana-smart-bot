@@ -70,6 +70,12 @@ export function validateLiveOrderPolicy(order, policy, now = Date.now()) {
       now - order.quote.checkedAt > 15_000) {
     errors.push("Trusted quote is missing, untrusted, future-dated, or stale");
   }
+  // A caller-controlled boolean/string is not an authenticity proof. The current
+  // Jupiter adapter deliberately returns provider-response-unverified evidence, and
+  // the HMAC evidence envelope binds that data to a request but does not verify a
+  // provider-signed quote. Until a verifier is wired into this policy boundary,
+  // no quote may authorize a live order.
+  errors.push("Quote authenticity has no cryptographic verifier at the execution boundary");
   if (!Number.isSafeInteger(order?.quote?.slippageBps) || order.quote.slippageBps < 0 ||
       (Number.isFinite(policy?.maxSlippageBps) && order.quote.slippageBps > policy.maxSlippageBps)) {
     errors.push("Quoted slippage exceeds or has no valid slippage ceiling");
