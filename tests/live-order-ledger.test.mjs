@@ -169,7 +169,7 @@ test("server reconciler binds finalized evidence to stored signature before term
   const ledger = new LiveOrderLedger(fakeStorage(), {
     reconcileSignature: async signature => {
       observedSignature = signature;
-      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 };
+      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, contextSlot: 100, slot: 99, chainError: null };
     }
   });
   await makeUncertain(ledger);
@@ -185,7 +185,7 @@ test("server reconciler binds finalized evidence to stored signature before term
 
 test("pending reconciliation leaves uncertain order untouched", async () => {
   const ledger = new LiveOrderLedger(fakeStorage(), {
-    reconcileSignature: async signature => ({ signature, outcome: "pending", observedAt: 1_800_000_000_100 })
+    reconcileSignature: async signature => ({ signature, outcome: "pending", observedAt: 1_800_000_000_100, contextSlot: 100, slot: null })
   });
   await makeUncertain(ledger);
   const pending = await ledger.reconcile(order.orderId, 4);
@@ -205,6 +205,56 @@ test("mismatched or malformed server evidence cannot finalize an order", async (
     assert.equal((await ledger.reconcile(order.orderId, 4)).ok, false);
     assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
   }
+});
+
+test("terminal reconciliation requires a context-bound slot and outcome-consistent chain error", async () => {
+  const signature = "S".repeat(64);
+  const invalidEvidence = [
+    { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, chainError: null },
+    { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, contextSlot: 100, slot: 101, chainError: null },
+    { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, contextSlot: 100, slot: 99, chainError: { InstructionError: [0, "Custom"] } },
+    { signature, outcome: "failed", observedAt: 1_800_000_000_100, contextSlot: 100, slot: 99, chainError: null },
+    { signature, outcome: "failed", observedAt: 1_800_000_000_100, contextSlot: 100, slot: 99 },
+    { signature, outcome: "failed", observedAt: 1_800_000_000_100, contextSlot: 98, slot: 99, chainError: "AccountInUse" }
+  ];
+  for (const evidence of invalidEvidence) {
+    const ledger = new LiveOrderLedger(fakeStorage(), {
+      reconcileSignature: async () => evidence
+    });
+    await makeUncertain(ledger);
+    const result = await ledger.reconcile(order.orderId, 4);
+    assert.equal(result.ok, false);
+    assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
+  }
+});
+
+test("failed terminal reconciliation requires an explicit on-chain error", async () => {
+  const signature = "S".repeat(64);
+  const ledger = new LiveOrderLedger(fakeStorage(), {
+    reconcileSignature: async () => ({
+      signature, outcome: "failed", observedAt: 1_800_000_000_100,
+      contextSlot: 100, slot: 99, chainError: { InstructionError: [0, "Custom"] }
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "failed");
+  assert.equal(result.record.reconciliationResult, "failed");
+});
+
+test("pending reconciliation rejects a status slot ahead of its response context", async () => {
+  const signature = "S".repeat(64);
+  const ledger = new LiveOrderLedger(fakeStorage(), {
+    reconcileSignature: async () => ({
+      signature, outcome: "pending", observedAt: 1_800_000_000_100,
+      contextSlot: 10, slot: 11
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.ok, false);
+  assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
 });
 
 test("RPC reconciliation failure and stale version fail closed", async () => {
