@@ -2,28 +2,49 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateOrderRecord, transitionOrder, mayResubmit } from "../live-order-lifecycle.js";
 const base = { orderId: "order-id-1234567890", status: "created", createdAt: 1_800_000_000_000 };
+const settlementBinding = {
+  owner: "11111111111111111111111111111111",
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  inputAmountAtomic: "1000",
+  minimumOutputAtomic: "2000"
+};
+const settlementProof = signature => ({
+  ok: true,
+  mode: "finalized-swap-settlement-verification",
+  evidenceClass: "provider-parsed-finalized-transaction-delta",
+  execution: "not-authorized",
+  signature,
+  owner: settlementBinding.owner,
+  slot: 99,
+  inputMint: settlementBinding.inputMint,
+  inputDebitAtomic: settlementBinding.inputAmountAtomic,
+  outputMint: settlementBinding.outputMint,
+  outputCreditAtomic: "2500",
+  feeLamports: 5000
+});
 
 test("validates created order and allows only preparation transitions", () => {
   assert.equal(validateOrderRecord(base).ok, true);
   assert.equal(mayResubmit(base), true);
   const validated = transitionOrder(base, "validated");
   assert.equal(validated.ok, true);
-  assert.equal(transitionOrder(base, "submitted", { signature: "S".repeat(64) }).ok, false);
-  assert.equal(transitionOrder(validated.record, "submitted", { signature: "S".repeat(64) }).ok, true);
+  assert.equal(transitionOrder(base, "submitted", { signature: "S".repeat(64), settlementBinding }).ok, false);
+  assert.equal(transitionOrder(validated.record, "submitted", { signature: "S".repeat(64), settlementBinding }).ok, true);
 });
 
 test("submitted or uncertain orders cannot be blindly resent", () => {
-  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64) }).record;
+  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64), settlementBinding }).record;
   assert.equal(mayResubmit(sent), false);
   const uncertain = transitionOrder(sent, "reconciliation_required").record;
   assert.equal(mayResubmit(uncertain), false);
 });
 
 test("uncertain outcomes must reconcile before terminal resolution", () => {
-  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64) }).record;
+  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64), settlementBinding }).record;
   assert.equal(transitionOrder(sent, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   const uncertain = transitionOrder(sent, "reconciliation_required").record;
-  assert.equal(transitionOrder(uncertain, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed" }).ok, true);
+  assert.equal(transitionOrder(uncertain, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof: settlementProof("S".repeat(64)) }).ok, true);
   assert.equal(transitionOrder(uncertain, "failed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, true);
 });
 
@@ -60,17 +81,17 @@ test("order records reject unexpected fields and malformed finalization metadata
 });
 
 test("transition metadata is accepted only for compatible target statuses", () => {
-  assert.equal(transitionOrder(base, "validated", { signature: "S".repeat(64) }).ok, false);
+  assert.equal(transitionOrder(base, "validated", { signature: "S".repeat(64), settlementBinding }).ok, false);
   assert.equal(transitionOrder(base, "validated", { finalizedAt: 1_800_000_000_100 }).ok, false);
   assert.equal(transitionOrder(base, "validated", { failureReason: "no-go" }).ok, false);
   const validated = transitionOrder(base, "validated").record;
-  assert.equal(transitionOrder(validated, "submitted", { signature: "S".repeat(64) }).ok, true);
-  const submitted = transitionOrder(validated, "submitted", { signature: "S".repeat(64) }).record;
+  assert.equal(transitionOrder(validated, "submitted", { signature: "S".repeat(64), settlementBinding }).ok, true);
+  const submitted = transitionOrder(validated, "submitted", { signature: "S".repeat(64), settlementBinding }).record;
   assert.equal(transitionOrder(submitted, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   const reconciled = transitionOrder(submitted, "reconciliation_required").record;
   assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, false);
-  assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed" }).ok, true);
+  assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof: settlementProof("S".repeat(64)) }).ok, true);
 });
 
 test("transition metadata cannot overwrite immutable order identity", () => {
