@@ -1233,7 +1233,12 @@ export default {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           "Pragma": "no-cache",
-          "X-Solana-Smart-Bot-Build": buildId
+          "X-Solana-Smart-Bot-Build": buildId,
+          "Content-Security-Policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+          "X-Frame-Options": "DENY",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "strict-origin-when-cross-origin",
+          "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
         }
       });
     }
