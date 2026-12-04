@@ -39,6 +39,7 @@ on:
       - "tests/worker-state-initialization.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
+      - "tests/live-order-ledger-runtime.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
