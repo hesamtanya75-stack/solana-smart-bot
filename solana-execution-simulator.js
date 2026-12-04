@@ -23,22 +23,15 @@ function validateTransactionBase64(value) {
   // Solana wire format starts with a compact-u16 signature count followed by
   // 64-byte signature slots. An unsigned transaction must have at least one
   // required signer slot and every signature byte must still be zero.
-  let cursor = 0;
-  let signatureCount = 0;
-  let shift = 0;
-  let terminated = false;
-  for (let index = 0; index < 3; index++) {
-    if (cursor >= bytes.length) break;
-    const byte = bytes[cursor++];
-    signatureCount |= (byte & 0x7f) << shift;
-    if ((byte & 0x80) === 0) {
-      terminated = true;
-      break;
-    }
-    shift += 7;
-  }
+  // At the 1232-byte packet ceiling, no valid Solana transaction can
+  // contain enough 64-byte signatures to require a multi-byte shortvec.
+  // Reject continuation bytes rather than accepting non-canonical encodings.
+  const signatureCount = bytes[0];
+  const cursor = 1;
+  const maxSignatures = Math.floor((MAX_TRANSACTION_BYTES - 2) / 64);
   const signatureEnd = cursor + signatureCount * 64;
-  if (!terminated || signatureCount < 1 || signatureEnd >= bytes.length) {
+  if ((signatureCount & 0x80) !== 0 || signatureCount < 1 ||
+      signatureCount > maxSignatures || signatureEnd >= bytes.length) {
     throw new TypeError("Unsigned transaction wire format is malformed");
   }
   for (let index = cursor; index < signatureEnd; index++) {
@@ -75,8 +68,11 @@ export async function simulateUnsignedSolanaTransaction({
   const transactionBytes = validateTransactionBase64(transactionBase64);
   validateRpcUrl(rpcUrl);
   if (typeof fetchImpl !== "function" || !Number.isSafeInteger(timeoutMs) ||
-      timeoutMs < 100 || timeoutMs > 30000 || typeof now !== "function" ||
-      !Number.isSafeInteger(now()) || now() <= 0) {
+      timeoutMs < 100 || timeoutMs > 30000 || typeof now !== "function") {
+    throw new TypeError("Solana simulation configuration is invalid");
+  }
+  const observedAt = now();
+  if (!Number.isSafeInteger(observedAt) || observedAt <= 0) {
     throw new TypeError("Solana simulation configuration is invalid");
   }
 
@@ -146,6 +142,6 @@ export async function simulateUnsignedSolanaTransaction({
     unitsConsumed: value.unitsConsumed ?? null,
     simulationError: succeeded ? null : safeSimulationError(value.err),
     logs,
-    observedAt: now()
+    observedAt
   });
 }
