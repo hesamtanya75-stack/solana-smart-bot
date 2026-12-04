@@ -28,6 +28,8 @@ on:
       - "tests/holder-concentration.test.mjs"
       - "solana-rpc-response.js"
       - "tests/solana-rpc-response.test.mjs"
+      - "solana-swap-settlement.js"
+      - "tests/solana-swap-settlement.test.mjs"
       - "solana-signature-reconciler.js"
       - "live-order-evidence-attestation.js"
       - "tests/live-order-policy.test.mjs"
@@ -65,6 +67,8 @@ on:
       - "tests/wrangler-preview-isolation.test.mjs"
       - "solana-rpc-response.js"
       - "tests/solana-rpc-response.test.mjs"
+      - "solana-swap-settlement.js"
+      - "tests/solana-swap-settlement.test.mjs"
       - "solana-signature-reconciler.js"
       - "live-order-evidence-attestation.js"
       - "tests/jupiter-quote-client.test.mjs"
@@ -98,4 +102,4 @@ jobs:
       - name: Validate Wrangler deployment configuration (dry run only)
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc
       - name: Run policy unit tests
-        run: node --test tests/live-order-policy.test.mjs tests/live-order-units.test.mjs tests/live-order-lifecycle.test.mjs tests/live-order-ledger.test.mjs tests/jupiter-quote-client.test.mjs tests/solana-signature-reconciler.test.mjs tests/live-order-evidence-attestation.test.mjs tests/live-order-evidence-service.test.mjs tests/live-order-evidence-request.test.mjs tests/live-order-evidence-reservation.test.mjs tests/live-order-ledger-object.test.mjs tests/worker-state-routing.test.mjs tests/solana-wallet-reconciliation.test.mjs tests/solana-rpc-response.test.mjs tests/holder-concentration.test.mjs tests/holder-enumeration.test.mjs tests/wrangler-preview-isolation.test.mjs
+        run: node --test tests/live-order-policy.test.mjs tests/live-order-units.test.mjs tests/live-order-lifecycle.test.mjs tests/live-order-ledger.test.mjs tests/jupiter-quote-client.test.mjs tests/solana-signature-reconciler.test.mjs tests/live-order-evidence-attestation.test.mjs tests/live-order-evidence-service.test.mjs tests/live-order-evidence-request.test.mjs tests/live-order-evidence-reservation.test.mjs tests/live-order-ledger-object.test.mjs tests/worker-state-routing.test.mjs tests/solana-wallet-reconciliation.test.mjs tests/solana-rpc-response.test.mjs tests/solana-swap-settlement.test.mjs tests/holder-concentration.test.mjs tests/holder-enumeration.test.mjs tests/wrangler-preview-isolation.test.mjs
