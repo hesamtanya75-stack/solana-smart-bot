@@ -253,6 +253,6 @@ test("fails closed when a target account update does not match retained write by
     events, makeEvidence(), manifest, makeManifestTrust(), makeEventTrust()
   );
   assert.equal(result.status, "rejected");
-  assert.equal(result.reason, "historical-event-range-recomputation-failed");
+  assert.equal(result.reason, "historical-account-write-event-correlation-failed");
   assert.equal(result.verified, false);
 });
