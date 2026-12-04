@@ -259,7 +259,7 @@ async function fetchTrustedPreBuyExitRoute(mint, priceUsd, supplyAmount, decimal
     throw new Error("Token decimals are unavailable for pre-buy exit-route evidence");
   }
   const priceText = String(priceUsd);
-  const match = /^(\\d+)(?:\\.(\\d+))?$/.exec(priceText);
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(priceText);
   if (!match) throw new Error("Token USD price format is unsupported for pre-buy exit-route evidence");
   const priceScale = 24;
   const priceScaled = BigInt(match[1] + (match[2] || "").padEnd(priceScale, "0").slice(0, priceScale));
@@ -283,7 +283,7 @@ async function fetchTrustedPreBuyExitRoute(mint, priceUsd, supplyAmount, decimal
       typeof order.requestId !== "string" || !order.requestId ||
       order.inputMint !== mint || order.outputMint !== SOL_MINT ||
       String(order.inAmount) !== amount.toString() ||
-      !/^\\d+$/.test(String(order.outAmount || "")) || BigInt(order.outAmount) <= 0n ||
+      !/^\d+$/.test(String(order.outAmount || "")) || BigInt(order.outAmount) <= 0n ||
       order.errorCode != null ||
       (Object.prototype.hasOwnProperty.call(order, "transaction") && order.transaction !== null)) {
     throw new Error("Jupiter did not return a complete quote-only pre-buy exit route");
