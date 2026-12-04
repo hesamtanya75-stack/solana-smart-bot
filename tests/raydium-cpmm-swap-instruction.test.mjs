@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeRaydiumCpmmSwapBaseInputInstruction } from "../raydium-cpmm-swap-instruction.mjs";
+import { decodeRaydiumCpmmSwapBaseInputInstruction, observeRaydiumCpmmSwapBaseInputTransferCheckedCpis } from "../raydium-cpmm-swap-instruction.mjs";
 
 const PROGRAM = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
 const ACCOUNTS = [
@@ -133,4 +133,83 @@ test("rejects accessor-backed arrays and object fields without invoking getters"
   assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(hostile),
     /cannot contain accessors/);
   assert.equal(getterCalls, 0);
+});
+
+
+function validSwap() {
+  const bytes = Uint8Array.of(
+    0x8f,0xbe,0x5a,0xda,0xc4,0x1e,0x33,0xde,
+    7,0,0,0,0,0,0,0,
+    5,0,0,0,0,0,0,0
+  );
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const byte of bytes) n = (n << 8n) | BigInt(byte);
+  let encoded = "";
+  while (n > 0n) { encoded = alphabet[Number(n % 58n)] + encoded; n /= 58n; }
+  return decodeRaydiumCpmmSwapBaseInputInstruction(input({ dataBase58: encoded }));
+}
+
+function transferChild(programId, accountPubkeys, amountRaw) {
+  return {
+    programId,
+    accountPubkeys,
+    decoded: {
+      decoder: "spl-token-transfer-checked-v1",
+      instruction: "TransferChecked",
+      amountRaw,
+      decimals: 9
+    }
+  };
+}
+
+function expectedTransferChildren(swap) {
+  const account = role => swap.accounts.find(item => item.role === role).pubkey;
+  return [
+    transferChild(account("inputTokenProgram"), [
+      account("inputTokenAccount"), account("inputTokenMint"),
+      account("inputVault"), account("payer")
+    ], "7"),
+    transferChild(account("outputTokenProgram"), [
+      account("outputVault"), account("outputTokenMint"),
+      account("outputTokenAccount"), account("authority")
+    ], "5")
+  ];
+}
+
+test("correlates the two direct Raydium TransferChecked CPI children in input-then-output order", () => {
+  const swap = validSwap();
+  const result = observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, expectedTransferChildren(swap)
+  );
+  assert.equal(result.status, "two-transfer-checked-cpis-correlated");
+  assert.equal(result.observedDirectChildCount, 2);
+  assert.equal(result.transferCheckedCpiCount, 2);
+  assert.equal(result.sequenceMatched, true);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.effectiveCpiPrivilegesVerified, false);
+  assert.equal(result.approved, false);
+});
+
+test("rejects swapped, missing, extra, wrong-account, and amount-mismatched Raydium transfer CPIs", () => {
+  const swap = validSwap();
+  const children = expectedTransferChildren(swap);
+  assert.equal(observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, [...children].reverse()
+  ).sequenceMatched, false);
+  assert.equal(observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, children.slice(0, 1)
+  ).sequenceMatched, false);
+  assert.equal(observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, [...children, children[1]]
+  ).sequenceMatched, false);
+  const wrongAccount = { ...children[0], accountPubkeys: [...children[0].accountPubkeys] };
+  wrongAccount.accountPubkeys[2] = ACCOUNTS[3];
+  assert.equal(observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, [wrongAccount, children[1]]
+  ).sequenceMatched, false);
+  const wrongAmount = { ...children[0], decoded: { ...children[0].decoded, amountRaw: "8" } };
+  assert.equal(observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, [wrongAmount, children[1]]
+  ).sequenceMatched, false);
 });
