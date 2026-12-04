@@ -269,3 +269,8 @@ This closes the earlier local sequence-allocation gap, but not upstream source a
 ### Batch receipt replay binding hardening — 2026-12-04
 
 A receipt retry now validates that its assigned range is within the retained stream bounds and that every retained event record, after removing the store-assigned sequence field, canonically matches the exact normalized input associated with the batch ID. A structurally valid receipt can therefore no longer redirect an idempotent retry to a different, otherwise valid retained batch. Regression coverage mutates a receipt to point at another stored batch and requires fail-closed rejection. This remains local durable-store integrity; it does not authenticate the upstream provider or prove delivery completeness.
+
+
+### Retained payload byte budget — 2026-12-04
+
+The isolated append-only Event Store now enforces two independent retention limits: at most 1,000,000 retained events and at most 256 MiB of accounted canonical payload bytes. The byte budget includes each batch's canonical receipt input plus the canonical stored event and canonical pre-sequence input for every retained record. The counter advances atomically with event writes, metadata, and the batch receipt; an append that would exceed the budget is rejected without advancing the sequence or revision. The metadata schema validates the counter and fails closed on malformed or legacy metadata. This is an accounted payload bound, not a claim that it exactly measures underlying Durable Object storage overhead.
