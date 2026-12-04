@@ -62,6 +62,18 @@ test("keeps ambiguous duplicate create/close matches unpaired",()=>{
   assert.equal(result.closeAccountCandidates[0].matchingCreationObservationCount,2);
 });
 
+test("does not link close observations that precede or share the creation instruction index",()=>{
+  for (const closeIndex of [1, 2]) {
+    const value=fixture();
+    value.tokenCloseObservations[0].outerInstructionIndex=closeIndex;
+    const result=buildRentLifecycleObservation(value);
+    assert.equal(result.status,"finalized-balance-and-instruction-observations-correlated");
+    assert.equal(result.accountCreationCandidates[0].matchingCloseObservationCount,0);
+    assert.equal(result.accountCreationCandidates[0].linkedCloseDestinationPubkey,null);
+    assert.equal(result.closeAccountCandidates[0].matchingCreationObservationCount,0);
+  }
+});
+
 test("rejects incomplete or reordered balance inventories",()=>{
   const value=fixture();
   value.nativeBalanceDeltas.reverse();
