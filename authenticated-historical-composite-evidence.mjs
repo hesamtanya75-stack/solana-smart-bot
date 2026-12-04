@@ -146,7 +146,8 @@ export function validateAuthenticatedHistoricalCompositeEvidence(
         "signed-operator-attestation-does-not-prove-provider-delivery-completeness",
         "provider-identity-and-cluster-pins-require-independent-provisioning",
         "root-anchor-canonicality-and-historical-ledger-provenance-are-external",
-        "account-state-digests-and-write-ordering-remain-operator-attested"
+        "account-state-digests-and-write-ordering-remain-operator-attested",
+        "event-payloads-are-not-yet-matched-one-to-one-to-each-account-pre-write-post-state"
       ])
     });
   } catch {
