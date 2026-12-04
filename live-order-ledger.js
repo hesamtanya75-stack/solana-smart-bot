@@ -9,10 +9,13 @@ import { verifyFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
+const RECONCILIATION_COOLDOWN_MS = 10_000;
 function validStoredEntry(entry) {
   return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
     typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
     Number.isSafeInteger(entry.version) && entry.version >= 1 &&
+    (entry.lastReconciliationAttemptAt === undefined ||
+      (Number.isSafeInteger(entry.lastReconciliationAttemptAt) && entry.lastReconciliationAttemptAt > 0)) &&
     validateOrderRecord(entry.record).ok;
 }
 
@@ -26,15 +29,25 @@ const copyEntry = entry => entry === undefined ? undefined : {
 };
 
 export class LiveOrderLedger {
-  constructor(storage, { reconcileSignature } = {}) {
+  constructor(storage, {
+    reconcileSignature,
+    now = Date.now,
+    reconciliationCooldownMs = RECONCILIATION_COOLDOWN_MS
+  } = {}) {
     if (!storage || typeof storage.transaction !== "function") {
       throw new TypeError("Transactional Durable Object storage is required");
     }
     if (reconcileSignature !== undefined && typeof reconcileSignature !== "function") {
       throw new TypeError("A server-side signature reconciler must be a function");
     }
+    if (typeof now !== "function" || !Number.isSafeInteger(reconciliationCooldownMs) ||
+        reconciliationCooldownMs < 0 || reconciliationCooldownMs > 300_000) {
+      throw new TypeError("Reconciliation rate-limit configuration is invalid");
+    }
     this.storage = storage;
     this.reconcileSignature = reconcileSignature;
+    this.now = now;
+    this.reconciliationCooldownMs = reconciliationCooldownMs;
   }
 
   async create(record, requestHash) {
@@ -148,6 +161,42 @@ export class LiveOrderLedger {
     if (!current.record.settlementBinding) {
       return { ok: false, reason: "Settlement binding is required before an order can be confirmed" };
     }
+
+    // Atomically reserve one reconciliation attempt per order. The reservation
+    // survives RPC errors and pending results, preventing authenticated callers
+    // from repeatedly consuming provider quota for an unchanged order version.
+    const reservation = await this.storage.transaction(async txn => {
+      const key = PREFIX + orderId;
+      const entry = await txn.get(key);
+      if (entry === undefined || !validStoredEntry(entry)) {
+        return { ok: false, reason: "Stored ledger record is invalid" };
+      }
+      if (entry.version !== expectedVersion) {
+        return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
+      }
+      if (entry.record.status !== "reconciliation_required" ||
+          entry.record.signature !== current.record.signature) {
+        return { ok: false, conflict: true, reason: "Order changed before reconciliation" };
+      }
+      const attemptedAt = this.now();
+      if (!Number.isSafeInteger(attemptedAt) || attemptedAt <= 0) {
+        return { ok: false, reason: "Reconciliation clock is invalid" };
+      }
+      const previousAttempt = entry.lastReconciliationAttemptAt;
+      const elapsed = previousAttempt === undefined ? this.reconciliationCooldownMs :
+        attemptedAt - previousAttempt;
+      if (previousAttempt !== undefined && elapsed < this.reconciliationCooldownMs) {
+        return {
+          ok: false,
+          rateLimited: true,
+          retryAfterMs: Math.max(1, this.reconciliationCooldownMs - Math.max(0, elapsed)),
+          reason: "Reconciliation is rate limited for this order"
+        };
+      }
+      await txn.put(key, { ...entry, lastReconciliationAttemptAt: attemptedAt });
+      return { ok: true };
+    });
+    if (!reservation.ok) return reservation;
 
     let evidence;
     try {
