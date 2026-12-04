@@ -38,6 +38,7 @@ export async function reconcileFinalizedSignature({
   try { payload = await response.json(); }
   catch { throw new Error("Signature reconciliation RPC returned invalid JSON"); }
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      payload.jsonrpc !== "2.0" || payload.id !== "signature-reconcile" ||
       payload.error || !payload.result || !Array.isArray(payload.result.value) ||
       payload.result.value.length !== 1) {
     throw new Error("Signature reconciliation RPC response shape is invalid");
