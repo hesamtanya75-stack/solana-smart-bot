@@ -484,3 +484,98 @@ head SHA equals the then-current branch head.
 - No merge, production deployment, Mainnet trading/signing/submission,
 Cloudflare resource or secret mutation, binding change, or live-state mutation
 was performed or authorized.
+
+
+## Exact-head continuation checkpoint — 2026-12-04 (PR #109, `fc8ea87710d0758e529864b77c7311918169d01a`)
+
+This checkpoint records a read-only source audit of the finalized Jupiter
+settlement verifier, native-cost reconciler, generic and Raydium CPMM
+pool/vault snapshot helpers, Program/ProgramData observer, and historical
+capture trust/composition path.
+
+### Finalized settlement and native-cost boundary
+
+- `verifyFinalizedJupiterSettlement()` checks finalized signature status,
+  exact transaction-slot agreement, bot fee-payer/signature binding, resolved
+  account-key layout, safe native balances, and exact owner-scoped input/output
+  token balance deltas.
+- The inner-instruction trace inventories nested Jupiter descendants and
+  recognized instruction observations, but explicitly reports
+  `cpiVerification: false` and
+  `semanticInstructionVerification: false`. Structural trace presence,
+  instruction decoders, and observed program IDs are not a reviewed route
+  semantic proof.
+- The settlement handoff deliberately leaves historical account ownership and
+  authority, WSOL principal evidence, classified native movements, and
+  coverage attestations unavailable. It returns
+  `nativeCostReconciliationComplete: false` and
+  `allInCostsVerified: false`.
+- `reconcileNativeCosts()` is a pure accounting primitive. It checks indexed
+  account-key/balance coverage, a single matched WSOL principal and funding
+  flow, fee arithmetic, movement-to-balance reconciliation, rent pairing,
+  and all twelve coverage attestations. Its successful unit fixtures do not
+  constitute production evidence; the production provider does not supply the
+  verified inputs needed to invoke it safely.
+
+### Pool, vault, and deployed-program identity
+
+- The generic finalized pool/vault snapshot obtains a single finalized
+  `getMultipleAccounts` response and validates account envelope/owner/data
+  shapes. It does not decode pool state, prove vault mint/authority matching,
+  authenticate RPC provenance, or approve a program.
+- The Raydium CPMM snapshot helper performs deeper structural checks: it
+  decodes PoolState, derives and compares relevant PDAs, checks a shared
+  context slot, decodes vault/mint/observation accounts, and checks vault mint
+  and authority fields. Its result still explicitly marks independently
+  verified finality/provider provenance, mint/LP/observation contents,
+  Token-2022 extension semantics, CPI verification, semantic verification,
+  and approval as false.
+- The Program/ProgramData observer validates upgradeable-loader account state,
+  derived ProgramData PDA, deployment slot and upgrade-authority policy, and
+  hashes the complete post-metadata ProgramData payload. That payload digest
+  is not a reviewed deployed-ELF identity or reproducible-build proof; the
+  observer explicitly returns `binaryIdentityVerified: false`,
+  `historicalProgramIdentityBound: false`, `approved: false`, and both CPI
+  and semantic verification false.
+- No approved DEX registry entry, independently reviewed deployed binary
+  identity, effective CPI privilege proof, or complete route-step-to-invocation
+  value-flow proof was established. The registry must remain empty.
+
+### Historical capture trust boundary
+
+- Worker trust-anchor configuration is read from server-side environment
+  bindings, but a configured anchor set remains `verified: false`.
+- The manifest/composite path authenticates a pinned operator signature,
+  recomputes retained event-range digests, binds the target transaction, and
+  correlates retained account-write events. These are operator-attestation and
+  local structural-consistency checks; they do not independently prove
+  canonical root-anchor provenance, provider delivery completeness, or
+  historical ledger/account-state completeness.
+- Composite evidence therefore continues to report
+  `providerEventCompletenessVerified: false`,
+  `historicalAccountStateVerified: false`, and `verified: false`. It remains
+  isolated from production settlement and trading authorization.
+
+### Exact-head CI and disposition
+
+- The PR #109 branch head was read as
+  `fc8ea87710d0758e529864b77c7311918169d01a`; PR state was Open, Draft, and
+  unmerged.
+- Four GitHub Actions runs were returned for that exact head and pull-request
+  event: Cloudflare Worker build validation (run `47263937252`), Node tests
+  (`47263937408`), frontend validation (`47263937692`), and Devnet signed
+  lifecycle validation (`47263937466`). All four concluded success and each
+  run's head SHA matched the reviewed commit.
+- The Devnet run's `devnet-read-only` job passed. Its
+  `funded-devnet-lifecycle` job was skipped; no funded lifecycle pass is
+  claimed. The Worker job performed a build without deployment.
+- This checkpoint is documentation only. It does not clear any production
+  cost/CPI gate. No code-path integration, merge, deployment, signing,
+  submission, Mainnet activation, Cloudflare resource/binding/secret change,
+  or live-state mutation was performed.
+- Next implementation work requires independently trusted historical
+  account-state/provider evidence, a reviewed DEX binary and variant mapping,
+  pool/vault ownership plus effective CPI privilege proof, and a complete
+  instruction/value-flow decoder before the production evidence handoffs can
+  be populated. Until then, coordinator reservation and settlement gates must
+  remain closed.
