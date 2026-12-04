@@ -314,7 +314,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
             Buffer.byteLength(record.canonicalInputEvent, "utf8"), 0);
       if (!Number.isSafeInteger(batchPayloadBytes) ||
           meta.retainedPayloadBytes + batchPayloadBytes > MAX_RETAINED_PAYLOAD_BYTES) {
-        return { ok: false, reason: "event-store-payload-cap-reached" };
+        return { ok: false, reason: "event-store-retained-payload-cap-reached" };
       }
       for (let i = 0; i < assignedEvents.length; i++) {
         const event = assignedEvents[i];
