@@ -50,9 +50,9 @@ test("supports multiple account writes in increasing write-version order", () =>
 
 test("rejects missing exact signature or slot matches", () => {
   const cases = [
-    [accountUpdate(), [transactionUpdate({ signature: otherSignature })]],
-    [accountUpdate(), [transactionUpdate({ slot: 102 })]],
-    [accountUpdate(), []]
+    [[accountUpdate()], [transactionUpdate({ signature: otherSignature })]],
+    [[accountUpdate()], [transactionUpdate({ slot: 102 })]],
+    [[accountUpdate()], []]
   ];
   for (const [accounts, transactions] of cases) {
     const result = correlateGeyserV3AccountUpdates(accounts, transactions);
