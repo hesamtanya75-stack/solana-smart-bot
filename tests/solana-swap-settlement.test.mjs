@@ -141,6 +141,27 @@ test("fetches getTransaction with finalized commitment and exact response bindin
   assert.equal(sent.init.redirect, "error");
 });
 
+test("streams finalized transaction responses and stops reading beyond the byte limit", async () => {
+  const payload = transaction();
+  const valid = await fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => new Response(JSON.stringify({
+      jsonrpc: "2.0", id: "finalized-swap-settlement", result: payload
+    }), { status: 200 })
+  });
+  assert.deepEqual(valid, payload);
+
+  let cancelled = false;
+  const oversized = new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(1_048_577)); },
+    cancel() { cancelled = true; }
+  }), { status: 200 });
+  await assert.rejects(fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "https://rpc.example.invalid", fetchImpl: async () => oversized
+  }), /size limit/);
+  assert.equal(cancelled, true);
+});
+
 test("rejects unsafe RPC URLs, mismatched envelopes and oversized responses", async () => {
   await assert.rejects(fetchFinalizedSwapTransaction({
     signature, rpcUrl: "http://rpc.example.invalid", fetchImpl: async () => { throw new Error("must not call"); }
