@@ -68,7 +68,15 @@ function makeEvents() {
       transactionSignature: txSignature,
       transactionIndex: 4,
       writeVersion: 9,
-      payload: { account: "token-account", dataBase64: "AQID" },
+      payload: {
+        accountPubkey: source,
+        ownerProgramId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        lamports: 2039280,
+        executable: false,
+        rentEpoch: 0,
+        dataBase64: "AQIDBA==",
+        isStartup: false
+      },
       sourceContext: { commitment: "confirmed" }
     }
   ];
@@ -126,7 +134,13 @@ function makeEvidence() {
       gaps: []
     },
     accounts: [
-      { pubkey: source, preState: unchanged, writes: [], postState: unchanged },
+      { pubkey: source, preState: unchanged, writes: [{
+        slot: 101,
+        transactionSignature: txSignature,
+        transactionIndex: 4,
+        writeVersion: 9,
+        state: unchanged
+      }], postState: unchanged },
       { pubkey: destination, preState: unchanged, writes: [], postState: unchanged }
     ]
   };
@@ -165,6 +179,8 @@ test("binds recomputed event bytes to the signed manifest and same account-state
   assert.equal(result.transactionBlockhash, txBlockhash);
   assert.equal(result.operatorAttestationAuthenticated, true);
   assert.equal(result.structuralValidation, true);
+  assert.equal(result.accountWriteEventsCorrelated, true);
+  assert.equal(result.correlatedWriteCount, 1);
   assert.equal(result.providerEventCompletenessVerified, false);
   assert.equal(result.historicalAccountStateVerified, false);
   assert.equal(result.verified, false);
