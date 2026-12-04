@@ -108,3 +108,70 @@ export function verifyFinalizedSwapSettlement({ transaction, expected }) {
     return { ok: false, reason: "Finalized swap settlement verification failed closed" };
   }
 }
+
+/**
+ * Fetches a bounded getTransaction response at finalized commitment.
+ * The returned object is still provider data and must pass the verifier above.
+ */
+export async function fetchFinalizedSwapTransaction({
+  signature, rpcUrl, fetchImpl = fetch, timeoutMs = 7000
+}) {
+  if (typeof signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature) ||
+      typeof rpcUrl !== "string" || typeof fetchImpl !== "function" ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000) {
+    throw new TypeError("Finalized transaction fetch configuration is invalid");
+  }
+  let url;
+  try { url = new URL(rpcUrl); } catch {
+    throw new TypeError("Finalized transaction RPC URL is invalid");
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+    throw new TypeError("Finalized transaction RPC URL must be safe HTTPS");
+  }
+  let response;
+  try {
+    response = await fetchImpl(url.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "finalized-swap-settlement",
+        method: "getTransaction",
+        params: [signature, {
+          commitment: "finalized",
+          encoding: "jsonParsed",
+          maxSupportedTransactionVersion: 0
+        }]
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error"
+    });
+  } catch {
+    throw new Error("Finalized transaction RPC request failed or timed out");
+  }
+  if (!response?.ok) {
+    throw new Error("Finalized transaction RPC returned HTTP " +
+      (Number.isInteger(response?.status) ? response.status : "unknown"));
+  }
+  const declaredLength = response.headers?.get?.("Content-Length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 1_048_576)) {
+    throw new Error("Finalized transaction RPC response exceeds the safe size limit");
+  }
+  let raw;
+  try { raw = await response.text(); }
+  catch { throw new Error("Finalized transaction RPC response could not be read"); }
+  if (new TextEncoder().encode(raw).byteLength > 1_048_576) {
+    throw new Error("Finalized transaction RPC response exceeds the safe size limit");
+  }
+  let payload;
+  try { payload = JSON.parse(raw); }
+  catch { throw new Error("Finalized transaction RPC returned invalid JSON"); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      payload.jsonrpc !== "2.0" || payload.id !== "finalized-swap-settlement" ||
+      payload.error || !Object.prototype.hasOwnProperty.call(payload, "result") ||
+      !payload.result || typeof payload.result !== "object" || Array.isArray(payload.result)) {
+    throw new Error("Finalized transaction RPC response envelope is invalid");
+  }
+  return payload.result;
+}
