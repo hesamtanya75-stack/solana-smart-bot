@@ -23,6 +23,8 @@ on:
       - "tests/live-order-ledger-object.test.mjs"
       - "tests/live-order-ledger-runtime.test.mjs"
       - "worker.js"
+      - "bounded-request-body.js"
+      - "tests/bounded-request-body.test.mjs"
       - "holder-concentration.js"
       - "holder-enumeration.js"
       - "tests/holder-enumeration.test.mjs"
