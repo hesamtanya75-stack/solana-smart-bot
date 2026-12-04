@@ -52,6 +52,17 @@ export class LiveOrderLedger {
             existingEvidenceDigest !== incomingEvidenceDigest) {
           return { ok: false, conflict: true, reason: "Idempotency key reused with different evidence" };
         }
+        const oldBinding = existing.record?.settlementBinding;
+        const newBinding = record.settlementBinding;
+        if ((oldBinding !== undefined || newBinding !== undefined) &&
+            (!oldBinding || !newBinding ||
+             oldBinding.owner !== newBinding.owner ||
+             oldBinding.inputMint !== newBinding.inputMint ||
+             oldBinding.outputMint !== newBinding.outputMint ||
+             oldBinding.inputAmountAtomic !== newBinding.inputAmountAtomic ||
+             oldBinding.minimumOutputAtomic !== newBinding.minimumOutputAtomic)) {
+          return { ok: false, conflict: true, reason: "Idempotency key reused with different settlement binding" };
+        }
         return { ok: true, duplicate: true, record: copyEntry(existing).record, version: existing.version };
       }
       const entry = { requestHash: normalizedHash, record: {
