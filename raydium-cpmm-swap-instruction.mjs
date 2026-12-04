@@ -147,8 +147,15 @@ export function decodeRaydiumCpmmSwapBaseInputInstruction(input) {
     }
     accounts.push(pubkey);
   }
-  if (new Set(accounts).size !== accounts.length) {
-    throw new Error("Raydium swap account roles must not alias one another");
+  const firstIndexByKey = new Map();
+  for (let index = 0; index < accounts.length; index++) {
+    const previous = firstIndexByKey.get(accounts[index]);
+    // The two token-program roles legitimately alias when both pool mints use
+    // the classic SPL Token program (or another shared token interface).
+    if (previous !== undefined && !(previous === 8 && index === 9)) {
+      throw new Error("Raydium swap account roles contain an unsupported alias");
+    }
+    if (previous === undefined) firstIndexByKey.set(accounts[index], index);
   }
 
   const data = decodeBase58(value.dataBase58);
