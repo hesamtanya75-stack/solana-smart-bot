@@ -90,3 +90,16 @@ test("Durable Object rejects malformed payloads and missing secret", async () =>
   assert.equal((await configured.fetch(request([]))).status, 400);
   assert.equal((await configured.fetch(request({}, { "Content-Type": "text/plain" }))).status, 415);
 });
+
+
+test("Durable Object keeps reconciliation endpoint closed until server RPC wiring exists", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const response = await object.fetch(new Request(
+    "https://do.internal/reconcile",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
+  ));
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "Not found" });
+});
