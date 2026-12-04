@@ -16,6 +16,7 @@ const binding = {
 function createRuntime(name, bindings = {}, outboundService) {
   const worker = {
     name,
+    config: {
     scriptPath: workerPath,
     modules: true,
     modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
@@ -26,9 +27,10 @@ function createRuntime(name, bindings = {}, outboundService) {
         useSQLite: true
       }
     },
-    bindings
+    bindings,
+    ...(outboundService ? { outboundService } : {})
+    }
   };
-  if (outboundService) worker.outboundService = outboundService;
   // Miniflare defaults to ephemeral resource storage and clears it on dispose.
   return new Miniflare({ workers: [worker] });
 }
