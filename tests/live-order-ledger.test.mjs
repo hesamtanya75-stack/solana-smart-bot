@@ -447,3 +447,19 @@ test("end-to-end finalized RPC evidence is verified before the ledger commits co
   assert.equal(result.record.settlementProof.execution, "not-authorized");
   assert.equal(result.version, 5);
 });
+
+
+test("stored ledger corruption fails closed on reads and idempotent duplicate creation", async () => {
+  const storage = fakeStorage();
+  const ledger = new LiveOrderLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const corrupted = storage.data.get(key);
+  corrupted.record.untrustedNestedOverride = { status: "confirmed" };
+  storage.data.set(key, corrupted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+});
