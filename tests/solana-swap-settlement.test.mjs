@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyFinalizedSwapSettlement } from "../solana-swap-settlement.js";
+
+const owner = "11111111111111111111111111111111";
+const inputMint = "So11111111111111111111111111111111111111112";
+const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const signature = "S".repeat(64);
+const accountKeys = [owner, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"];
+const balance = (accountIndex, mint, amount, decimals) => ({
+  accountIndex, mint, owner, uiTokenAmount: { amount, decimals, uiAmount: null, uiAmountString: "0" }
+});
+function transaction(overrides = {}) {
+  return {
+    slot: 900,
+    transaction: { signatures: [signature], message: { accountKeys } },
+    meta: {
+      err: null,
+      fee: 5000,
+      preTokenBalances: [
+        balance(1, inputMint, "5000", 9),
+        balance(1, outputMint, "100", 6)
+      ],
+      postTokenBalances: [
+        balance(1, inputMint, "4000", 9),
+        balance(1, outputMint, "2600", 6)
+      ]
+    },
+    ...overrides
+  };
+}
+const expected = {
+  signature, owner, inputMint, outputMint,
+  inputAmountAtomic: "1000",
+  minimumOutputAtomic: "2000"
+};
+
+test("verifies finalized BUY-side quote debit and minimum output credit", () => {
+  const result = verifyFinalizedSwapSettlement({ transaction: transaction(), expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.inputDebitAtomic, "1000");
+  assert.equal(result.outputCreditAtomic, "2500");
+  assert.equal(result.slot, 900);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("verifies SELL-side token debit and quote-asset credit using the same directional binding", () => {
+  const sellExpected = { ...expected, inputMint: outputMint, outputMint: inputMint,
+    inputAmountAtomic: "100", minimumOutputAtomic: "1000" };
+  const sellTx = transaction({
+    meta: {
+      err: null, fee: 5000,
+      preTokenBalances: [balance(1, outputMint, "500", 6), balance(1, inputMint, "1000", 9)],
+      postTokenBalances: [balance(1, outputMint, "400", 6), balance(1, inputMint, "2500", 9)]
+    }
+  });
+  const result = verifyFinalizedSwapSettlement({ transaction: sellTx, expected: sellExpected });
+  assert.equal(result.ok, true);
+  assert.equal(result.inputDebitAtomic, "100");
+  assert.equal(result.outputCreditAtomic, "1500");
+});
+
+test("supports a newly created output token account when pre-balance entry is absent", () => {
+  const tx = transaction({
+    meta: {
+      err: null, fee: 5000,
+      preTokenBalances: [balance(1, inputMint, "5000", 9)],
+      postTokenBalances: [balance(1, inputMint, "4000", 9), balance(1, outputMint, "2500", 6)]
+    }
+  });
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: tx, expected }).ok, true);
+});
+
+test("rejects wrong signature, wrong wallet, invalid slot and on-chain error", () => {
+  const invalid = [
+    transaction({ transaction: { signatures: ["T".repeat(64)], message: { accountKeys } } }),
+    transaction({ transaction: { signatures: [signature], message: { accountKeys: ["Vote111111111111111111111111111111111111111"] } } }),
+    transaction({ slot: 0 }),
+    transaction({ meta: { ...transaction().meta, err: { InstructionError: [0, "Custom"] } } })
+  ];
+  for (const tx of invalid) {
+    assert.equal(verifyFinalizedSwapSettlement({ transaction: tx, expected }).ok, false);
+  }
+});
+
+test("rejects insufficient output, wrong input debit, malformed or duplicate token rows", () => {
+  const insufficient = transaction({
+    meta: { ...transaction().meta, postTokenBalances: [
+      balance(1, inputMint, "4000", 9), balance(1, outputMint, "1500", 6)
+    ] }
+  });
+  const wrongDebit = transaction({
+    meta: { ...transaction().meta, postTokenBalances: [
+      balance(1, inputMint, "3999", 9), balance(1, outputMint, "2600", 6)
+    ] }
+  });
+  const duplicate = transaction({
+    meta: { ...transaction().meta, preTokenBalances: [
+      balance(1, inputMint, "5000", 9), balance(1, inputMint, "5000", 9)
+    ] }
+  });
+  for (const tx of [insufficient, wrongDebit, duplicate]) {
+    assert.equal(verifyFinalizedSwapSettlement({ transaction: tx, expected }).ok, false);
+  }
+});
+
+test("fails closed when token balance metadata is absent or amounts are unsafe", () => {
+  const missing = transaction({ meta: { ...transaction().meta, preTokenBalances: undefined } });
+  const malformed = transaction({
+    meta: { ...transaction().meta, postTokenBalances: [
+      balance(1, inputMint, "4e3", 9), balance(1, outputMint, "2600", 6)
+    ] }
+  });
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: missing, expected }).ok, false);
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: malformed, expected }).ok, false);
+});
