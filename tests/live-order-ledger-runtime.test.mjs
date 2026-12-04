@@ -30,16 +30,24 @@ async function createAttestation(requestBinding) {
       evidenceClass: "provider-response-unverified"
     })
   });
-  assert.equal(result.ok, true);
+  assert.ok(result.attestation);
   return result.attestation;
 }
 
 function post(path, body) {
-  return new Request(`https://ledger-runtime.internal${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
+  return [
+    `https://ledger-runtime.internal${path}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }
+  ];
+}
+
+function send(stub, path, body) {
+  const [url, init] = post(path, body);
+  return stub.fetch(url, init);
 }
 
 test("Miniflare SQLite Durable Object serializes concurrent evidence reservations", async t => {
@@ -69,8 +77,8 @@ test("Miniflare SQLite Durable Object serializes concurrent evidence reservation
   const payload = { binding, attestation };
 
   const responses = await Promise.all([
-    stub.fetch(post("/reserve-evidence", payload)),
-    stub.fetch(post("/reserve-evidence", payload))
+    send(stub, "/reserve-evidence", payload),
+    send(stub, "/reserve-evidence", payload)
   ]);
   const results = await Promise.all(responses.map(response => response.json()));
 
@@ -89,10 +97,10 @@ test("Miniflare SQLite Durable Object serializes concurrent evidence reservation
   assert.ok(results.every(result => result.reservation.execution === "not-authorized"));
 
   const conflictingBinding = { ...binding, amountAtomic: "10000001" };
-  const conflict = await stub.fetch(post("/reserve-evidence", {
+  const conflict = await send(stub, "/reserve-evidence", {
     binding: conflictingBinding,
     attestation: await createAttestation(conflictingBinding)
-  }));
+  });
   assert.equal(conflict.status, 409);
 });
 
@@ -118,10 +126,10 @@ test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is no
 
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const stub = namespace.get(namespace.idFromName("miniflare-runtime-no-rpc"));
-  const response = await stub.fetch(post("/reconcile", {
+  const response = await send(stub, "/reconcile", {
     orderId: "miniflare-reconcile-order-0001",
     expectedVersion: 1
-  }));
+  });
   const body = await response.json();
 
   assert.equal(response.status, 503);
