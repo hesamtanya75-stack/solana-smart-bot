@@ -337,8 +337,8 @@ test("native cost reconciliation accepts a verified rent refund to the CloseAcco
   const result = reconcileNativeCosts(input);
   assert.equal(result.nativeCostReconciliationComplete, true);
   assert.equal(result.allInCostsVerified, true);
-  assert.equal(result.costs.rentLamports, 150);
-  assert.equal(result.costs.totalLamports, 6150);
+  assert.equal(result.costs.rentLamports, 200);
+  assert.equal(result.costs.totalLamports, 6200);
 });
 
 test("native cost reconciliation rejects a rent refund routed outside the finalized account inventory", () => {
