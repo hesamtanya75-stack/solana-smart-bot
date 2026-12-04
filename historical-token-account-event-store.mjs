@@ -344,7 +344,8 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
   try {
     if (!Number.isSafeInteger(sequenceStart) || sequenceStart < 0 ||
         !Number.isSafeInteger(sequenceEnd) || sequenceEnd < sequenceStart ||
-        sequenceEnd - sequenceStart + 1 > MAX_EVENTS) {
+        sequenceEnd - sequenceStart + 1 > MAX_EVENTS ||
+        !Number.isSafeInteger(initialSequence) || initialSequence < 0) {
       return Object.freeze({ ok: false, reason: "event-store-range-invalid" });
     }
     const events = await storage.transaction(async txn => {
