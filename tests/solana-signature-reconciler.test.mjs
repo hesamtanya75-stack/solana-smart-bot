@@ -4,7 +4,7 @@ import { reconcileFinalizedSignature } from "../solana-signature-reconciler.js";
 
 const signature = "S".repeat(64);
 const rpcUrl = "https://rpc.example.invalid";
-const ok = body => ({ ok: true, status: 200, json: async () => body });
+const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
 const result = value => ({ jsonrpc: "2.0", id: "signature-reconcile", result: { value: [value] } });
 
 test("requests signature status with history and reports finalized success only", async () => {
@@ -107,4 +107,20 @@ test("does not leak thrown transport details", async () => {
     assert.doesNotMatch(error.message, /secret provider trace/);
     return true;
   });
+});
+
+
+test("rejects oversized and invalid-JSON signature status responses", async () => {
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => ({
+      ok: true, status: 200, headers: { get: () => "65537" }, text: async () => "{}"
+    })
+  }), /size limit/);
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => ({
+      ok: true, status: 200, headers: { get: () => null }, text: async () => "{"
+    })
+  }), /invalid JSON/);
 });
