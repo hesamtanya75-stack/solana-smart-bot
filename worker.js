@@ -55,6 +55,40 @@ async function readBoundedRequestText(request, maxBytes) {
     throw new Error("Request body is not valid UTF-8");
   }
 }
+async function readBoundedJsonRequest(request, maxBytes) {
+  const contentType = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    const error = new Error("JSON content type required");
+    error.status = 415;
+    throw error;
+  }
+  const declaredLength = request.headers.get("Content-Length");
+  if (declaredLength !== null &&
+      (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+    const error = new Error("Request body is too large or malformed");
+    error.status = 413;
+    throw error;
+  }
+  const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+  if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+    const error = new Error("Content-Length does not match request body");
+    error.status = 400;
+    throw error;
+  }
+  let body;
+  try { body = JSON.parse(raw); } catch {
+    const error = new Error("Request body is not valid JSON");
+    error.status = 400;
+    throw error;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const error = new Error("JSON request body must be an object");
+    error.status = 400;
+    throw error;
+  }
+  return body;
+}
+
 
 const DEFAULT_STATE = {
   balance: 100,
@@ -666,7 +700,7 @@ export default {
     }
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
-        const { password } = await request.json();
+        const { password } = await readBoundedJsonRequest(request, 1024);
         const expected = env.BOT_LOGIN_PASSWORD;
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const ipHash = await hashText(ip);
@@ -698,13 +732,14 @@ export default {
         await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
         return json({ ok: true, token });
       } catch (error) {
+        if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی چوونەژوورەوە بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "داواکاری هەڵەیە" }, 400);
       }
     }
     if (url.pathname === "/api/login/totp" && request.method === "POST") {
       try {
-        const { challengeId, code } = await request.json();
+        const { challengeId, code } = await readBoundedJsonRequest(request, 1024);
         if (typeof challengeId !== "string" || typeof code !== "string") return json({ error: "کۆدی پشتڕاستکردنەوە نادروستە" }, 400);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const ipHash = await hashText(ip);
@@ -778,6 +813,7 @@ export default {
           throw error;
         }
       } catch (error) {
+        if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی MFA بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "نەتوانرا کۆدی پشتڕاستکردنەوە بپشکنرێت" }, 400);
       }
