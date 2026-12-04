@@ -167,11 +167,11 @@ test("tracks write-version order independently for distinct bank forks", () => {
   const result = correlateGeyserV3AccountUpdates(
     [
       accountUpdate({ writeVersion: 9, bankIdentity: "bank-a" }),
-      accountUpdate({ writeVersion: 3, bankIdentity: "bank-b" })
+      accountUpdate({ writeVersion: 3, transactionSignature: otherSignature, bankIdentity: "bank-b" })
     ],
     [
       transactionUpdate({ bankIdentity: "bank-a" }),
-      transactionUpdate({ bankIdentity: "bank-b", transactionIndex: 5 })
+      transactionUpdate({ signature: otherSignature, bankIdentity: "bank-b", transactionIndex: 5 })
     ]
   );
   assert.equal(result.correlated, true);
