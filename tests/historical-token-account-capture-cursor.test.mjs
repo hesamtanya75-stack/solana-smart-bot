@@ -171,7 +171,7 @@ function setup(env = makeEnv()) {
           Authorization: `Bearer ${eventIngestToken}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ events: body.events })
+        body: JSON.stringify({ batchId: "test-batch-id-000001", events: body.events })
       }));
       if (!ingest.ok) return ingest;
       return cursor.fetch(new Request("https://cursor.internal/commit", {
