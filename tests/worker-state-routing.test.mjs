@@ -1085,3 +1085,39 @@ test("live-order reconciliation rejects expired sessions before Durable Object a
   assert.equal(response.status, 401);
   assert.equal(ledgerCalls, 0);
 });
+
+
+test("live-order reconciliation rejects stale authentication generations before Ledger access", async () => {
+  const { env } = environment();
+  const values = new Map([
+    ["session:stale-reconciliation-session", { expiresAt: Date.now() + 60_000, authVersion: 4 }],
+    ["admin_profile", { authVersion: 5 }]
+  ]);
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    if (value == null) return null;
+    return type === "json" ? value : JSON.stringify(value);
+  };
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => {
+      ledgerCalls += 1;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    } })
+  };
+
+  const response = await worker.fetch(new Request(
+    "https://worker.test/api/live-order/reconcile",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer stale-reconciliation-session",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ orderId: "reconcile-order-1234", expectedVersion: 4 })
+    }
+  ), env);
+  assert.equal(response.status, 401);
+  assert.equal(ledgerCalls, 0);
+});
