@@ -1582,3 +1582,30 @@ test("event store byte accounting includes receipt and both canonical event repr
   const metaAfterRetry = await storage.get("historical_capture_event_store_meta_v1");
   assert.equal(metaAfterRetry.retainedPayloadBytes, expectedBytes);
 });
+
+test("event store enforces the retained-event count cap atomically", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events, batchId: "event-count-cap-initial-0001" }
+  }));
+  assert.equal(first.status, 200);
+
+  // Move the persisted counter to the final valid retained-event position so
+  // this test exercises the boundary without creating a million fixture rows.
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  meta.nextSequence = meta.initialSequence + 1_000_000 - 1;
+  storage.values.set("historical_capture_event_store_meta_v1", meta);
+  const before = structuredClone(meta);
+
+  const rejected = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events, batchId: "event-count-cap-overflow-0001" }
+  }));
+  assert.equal(rejected.status, 422);
+  assert.equal((await rejected.json()).reason, "event-store-retention-cap-reached");
+  assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), before);
+  assert.equal(await storage.get("historical_capture_event_v1:0000000000100079"), undefined);
+  assert.equal(await storage.get("historical_capture_event_batch_v1:event-count-cap-overflow-0001"), undefined);
+});
