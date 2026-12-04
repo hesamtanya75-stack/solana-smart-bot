@@ -66,7 +66,7 @@ The cursor now has an isolated `/ingest` operation guarded by a distinct server-
 
 The `/commit` request now accepts only the signed manifest. It reads the requested sequence range from the append-only server-owned event store and recomputes the event digest from those stored records before manifest authentication and cursor CAS. Caller-supplied event arrays on `/commit` are rejected. Stored ranges are checked for missing records, metadata trust-anchor mismatch, decorated/corrupt records, and canonical-byte mismatch. Event ingestion storage failures return unavailable rather than an accepted result.
 
-Regression coverage now includes distinct ingest credentials, exact duplicate ingestion, conflicting replay, sequence-gap rejection without metadata initialization, store-backed manifest-only commits, caller event-field rejection, corrupted store metadata, and simulated storage-write failure. Existing digest mismatch, missing range, replay alteration, and concurrent commit cases remain.
+Regression coverage now includes distinct ingest credentials, stable batch-ID retries, conflicting batch-ID reuse, server-assigned sequence allocation, and append/receipt atomicity, store-backed manifest-only commits, caller event-field rejection, corrupted store metadata, and simulated storage-write failure. Existing digest mismatch, missing range, replay alteration, and concurrent commit cases remain.
 
 **Trust limitation remains explicit:** the append-only store establishes server-side retention and byte identity only. The `/ingest` credential is an internal service boundary; it is not itself cryptographic proof that the events came from the claimed upstream Geyser provider. There is still no independently authenticated live provider adapter, durable ingestion worker, or proof of upstream delivery completeness/canonical ledger history. Therefore `providerEventCompletenessVerified`, `historicalAccountStateVerified`, and `verified` remain false. The Event Store and Cursor are still not bound/routed through `worker.js` or `wrangler.jsonc`; no Cloudflare configuration or resource was changed.
 
@@ -74,3 +74,6 @@ Validation remains pending until exact-head Node tests and relevant build-only w
 
 
 The append-only store is bounded to 100,000 retained events per stream in this isolated implementation. It stops accepting new records at the configured code limit rather than silently pruning evidence; a separately reviewed archival/retention design is required before operating beyond that bound.
+
+
+The ingest API now requires a stable 16–128 character batch ID. The receipt, canonical input, assigned sequence range, event records, and updated stream metadata are written in one storage transaction. A retry with the same batch ID and identical canonical input returns the original assigned event records even after later batches have been appended; the same batch ID with different input is rejected. The batch ID is an idempotency key only and is not treated as a provider event identity or source authenticity proof.
