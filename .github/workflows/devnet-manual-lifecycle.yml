@@ -35,9 +35,9 @@ jobs:
         with:
           node-version: 22
       - name: Install isolated Durable Objects test runtime
-        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta
+        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta
       - name: Generate temporary dependency lockfile for audit
-        run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta
+        run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta
       - name: Apply non-breaking fixes to isolated test dependencies
         run: npm audit fix --ignore-scripts --no-fund || true
       - name: Enforce dependency audit for isolated test runtime
@@ -121,7 +121,7 @@ jobs:
           node-version: 22
 
       - name: Install isolated test dependencies
-        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261113.0-beta @solana/web3.js@1.98.4
+        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261201.0-beta @solana/web3.js@1.98.4
 
       - name: Run unit and Durable Objects runtime tests
         run: npm test
@@ -151,7 +151,7 @@ jobs:
           node-version: 22
 
       - name: Install isolated Devnet test dependencies
-        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261113.0-beta @solana/web3.js@1.98.4
+        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261201.0-beta @solana/web3.js@1.98.4
 
       - name: Run unit and Durable Objects runtime tests
         run: npm test
