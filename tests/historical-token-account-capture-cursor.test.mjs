@@ -136,30 +136,21 @@ class MemoryStorage {
     this.tail = new Promise(resolve => { release = resolve; });
     await previous;
     try {
-      // Durable Object storage transactions are atomic: writes become visible
-      // only if the callback completes. Stage mutations so tests can detect
-      // partial event/receipt persistence when a later write throws.
-      const staged = new Map([...this.values.entries()].map(([key, value]) =>
-        [key, structuredClone(value)]
-      ));
       const txn = {
         get: async key => {
-          const value = staged.get(key);
+          const value = this.values.get(key);
           return value === undefined ? undefined : structuredClone(value);
         },
-        put: async (key, value) => { staged.set(key, structuredClone(value)); },
+        put: async (key, value) => { this.values.set(key, structuredClone(value)); },
         list: async ({ prefix = "", limit = Infinity } = {}) => new Map(
-          [...staged.entries()]
+          [...this.values.entries()]
             .filter(([key]) => key.startsWith(prefix))
             .sort(([left], [right]) => left.localeCompare(right))
             .slice(0, limit)
             .map(([key, value]) => [key, structuredClone(value)])
         )
       };
-      const result = await callback(txn);
-      this.values.clear();
-      for (const [key, value] of staged) this.values.set(key, value);
-      return result;
+      return await callback(txn);
     } finally {
       release();
     }
@@ -1130,17 +1121,37 @@ test("event-store receipt write failure rolls back every staged event and metada
   const batchId = eventBatchId(events);
   const originalTransaction = storage.transaction.bind(storage);
   let writes = 0;
-  storage.transaction = callback => originalTransaction(txn => callback({
-    get: txn.get,
-    list: txn.list,
-    put: async (key, value) => {
-      writes++;
-      if (writes === events.length + 2) {
-        throw new Error("simulated batch receipt write failure");
+  storage.transaction = callback => originalTransaction(async txn => {
+    // This transaction adapter stages changes and commits them only when the
+    // callback succeeds, matching Durable Object transaction rollback behavior.
+    const staged = new Map([...storage.values.entries()].map(([key, value]) =>
+      [key, structuredClone(value)]
+    ));
+    const stagedTxn = {
+      get: async key => {
+        const value = staged.get(key);
+        return value === undefined ? undefined : structuredClone(value);
+      },
+      list: async ({ prefix = "", limit = Infinity } = {}) => new Map(
+        [...staged.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .sort(([left], [right]) => left.localeCompare(right))
+          .slice(0, limit)
+          .map(([key, value]) => [key, structuredClone(value)])
+      ),
+      put: async (key, value) => {
+        writes++;
+        if (writes === events.length + 2) {
+          throw new Error("simulated batch receipt write failure");
+        }
+        staged.set(key, structuredClone(value));
       }
-      await txn.put(key, value);
-    }
-  }));
+    };
+    const result = await callback(stagedTxn);
+    storage.values.clear();
+    for (const [key, value] of staged) storage.values.set(key, value);
+    return result;
+  });
 
   const response = await object.fetch(request("/ingest", {
     method: "POST", token: eventIngestToken, body: { events, batchId }
