@@ -161,7 +161,7 @@ function validStoredRecord(record, sequence) {
   }
 }
 
-function validBatchReceipt(receipt, batchId, eventCount) {
+function validBatchReceipt(receipt, batchId, eventCount = null) {
   const keys = ["schema", "batchId", "canonicalInput", "sequenceStart", "sequenceEnd"];
   if (!receipt || typeof receipt !== "object" || Array.isArray(receipt) ||
       (Object.getPrototypeOf(receipt) !== Object.prototype &&
@@ -178,8 +178,10 @@ function validBatchReceipt(receipt, batchId, eventCount) {
     typeof receipt.canonicalInput === "string" &&
     Number.isSafeInteger(receipt.sequenceStart) && receipt.sequenceStart >= 0 &&
     Number.isSafeInteger(receipt.sequenceEnd) && receipt.sequenceEnd >= receipt.sequenceStart &&
-    Number.isSafeInteger(eventCount) && eventCount >= 1 && eventCount <= MAX_EVENTS &&
-    receipt.sequenceEnd - receipt.sequenceStart + 1 === eventCount;
+    Number.isSafeInteger(receipt.sequenceEnd - receipt.sequenceStart + 1) &&
+    receipt.sequenceEnd - receipt.sequenceStart + 1 >= 1 &&
+    receipt.sequenceEnd - receipt.sequenceStart + 1 <= MAX_EVENTS &&
+    (eventCount === null || receipt.sequenceEnd - receipt.sequenceStart + 1 === eventCount);
 }
 
 
@@ -355,9 +357,8 @@ export async function readHistoricalCaptureEventBatch(storage, sequenceStart, se
         if (!validStoredRecord(record, sequence)) return null;
         if (!verifiedBatches.has(record.batchId)) {
           const receipt = await txn.get(BATCH_RECEIPT_PREFIX + record.batchId);
-          if (!receipt || !validBatchReceipt(
-            receipt, record.batchId, receipt.sequenceEnd - receipt.sequenceStart + 1
-          ) || receipt.sequenceStart < meta.initialSequence ||
+          if (!validBatchReceipt(receipt, record.batchId) ||
+              receipt.sequenceStart < meta.initialSequence ||
               receipt.sequenceEnd >= meta.nextSequence ||
               sequence < receipt.sequenceStart || sequence > receipt.sequenceEnd) return null;
           const canonicalInputEvents = [];
