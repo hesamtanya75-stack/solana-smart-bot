@@ -7,22 +7,21 @@ const mintA = "So11111111111111111111111111111111111111112";
 const mintB = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const program = "ComputeBudget111111111111111111111111111111";
 const expected = {
-  feePayer: key, inputMint: mintA, outputMint: mintB,
+  feePayer: key, recipient: key, inputMint: mintA, outputMint: mintB,
   inputAmountAtomic: "1000000000", minimumOutputAtomic: "900000",
   allowedProgramIds: [program]
 };
 const decoded = {
   isSigned: false, nonZeroSignatureCount: 0, requiredSignerCount: 1,
-  feePayer: key, inputMint: mintA, outputMint: mintB,
+  signerPublicKeys: [key], feePayer: key, recipient: key,
+  inputMint: mintA, outputMint: mintB,
   inputAmountAtomic: "1000000000", minimumOutputAtomic: "900000",
   recentBlockhash: key, programIds: [program], instructionCount: 2
 };
 const base = {
   transactionBase64: "AQ==", expected,
   inspectUnsignedTransaction: async () => decoded,
-  simulateRpc: async (_bytes, config) => ({
-    value: { err: null, unitsConsumed: 12345, logs: ["simulation ok"] }
-  })
+  simulateRpc: async () => ({ value: { err: null, unitsConsumed: 12345, logs: ["simulation ok"] } })
 };
 
 test("simulates a matching unsigned transaction without authorizing execution", async () => {
@@ -38,6 +37,7 @@ test("simulates a matching unsigned transaction without authorizing execution", 
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
   assert.equal(result.execution, "not-authorized");
+  assert.equal(result.recipient, expected.recipient);
   assert.equal(configSeen.sigVerify, false);
   assert.equal(configSeen.replaceRecentBlockhash, true);
   assert.equal(configSeen.commitment, "processed");
@@ -54,19 +54,26 @@ test("rejects a transaction marked signed before RPC simulation", async () => {
   assert.equal(rpcCalls, 0);
 });
 
-test("rejects non-zero signatures before RPC simulation", async () => {
-  let rpcCalls = 0;
-  const result = await simulateUnsignedSwap({
-    ...base,
-    inspectUnsignedTransaction: async () => ({ ...decoded, nonZeroSignatureCount: 1 }),
-    simulateRpc: async () => { rpcCalls++; return { value: { err: null } }; }
-  });
-  assert.equal(result.ok, false);
-  assert.equal(rpcCalls, 0);
+test("rejects non-zero signatures and unexpected signers before RPC simulation", async () => {
+  for (const change of [
+    { nonZeroSignatureCount: 1 },
+    { signerPublicKeys: [key, mintA] },
+    { requiredSignerCount: 2 }
+  ]) {
+    let rpcCalls = 0;
+    const result = await simulateUnsignedSwap({
+      ...base,
+      inspectUnsignedTransaction: async () => ({ ...decoded, ...change }),
+      simulateRpc: async () => { rpcCalls++; return { value: { err: null } }; }
+    });
+    assert.equal(result.ok, false);
+    assert.equal(rpcCalls, 0);
+  }
 });
 
-test("rejects mismatched recipient/order binding and unapproved programs", async () => {
+test("rejects recipient, order binding, and program allowlist mismatches", async () => {
   for (const change of [
+    { recipient: mintA },
     { feePayer: mintA },
     { inputAmountAtomic: "1000000001" },
     { programIds: [mintA] }
@@ -86,6 +93,7 @@ test("rejects malformed base64, oversized bytes, and malformed expected bindings
   assert.equal((await simulateUnsignedSwap({ ...base, transactionBase64: "not base64!" })).ok, false);
   assert.equal((await simulateUnsignedSwap({ ...base, maxTransactionBytes: 1 })).ok, false);
   assert.equal((await simulateUnsignedSwap({ ...base, expected: { ...expected, inputAmountAtomic: "1e9" } })).ok, false);
+  assert.equal((await simulateUnsignedSwap({ ...base, expected: { ...expected, recipient: "not-a-public-key" } })).ok, false);
 });
 
 test("fails closed on simulation errors and malformed RPC results", async () => {
