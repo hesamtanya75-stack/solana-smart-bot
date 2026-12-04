@@ -71,13 +71,17 @@ export class LiveOrderLedgerObject {
     }
     const length = request.headers.get("Content-Length");
     if (length !== null && (!/^\d+$/.test(length) || Number(length) > 8192)) {
-      return reply({ error: "Reservation request is too large" }, 413);
+      return reply({ error: "Reservation request is too large or malformed" }, 413);
+    }
+    if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+      return reply({ error: "JSON content type required" }, 415);
     }
     try {
       const raw = await request.text();
-      if (new TextEncoder().encode(raw).length > 8192) return reply({ error: "Reservation request is too large" }, 413);
-      if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-        return reply({ error: "JSON content type required" }, 415);
+      const actualLength = new TextEncoder().encode(raw).length;
+      if (actualLength > 8192) return reply({ error: "Reservation request is too large" }, 413);
+      if (length !== null && Number(length) !== actualLength) {
+        return reply({ error: "Content-Length does not match request body" }, 400);
       }
       const body = JSON.parse(raw);
       if (!body || typeof body !== "object" || Array.isArray(body) ||
