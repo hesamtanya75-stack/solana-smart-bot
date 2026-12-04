@@ -916,6 +916,9 @@ export default {
             try { await authRateLimitRequest(env, "/totp-setup-release", { secretHash: claimedSecretHash }); } catch {}
           }
           if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی Authenticator بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
+          if ([400, 413, 415].includes(error?.status)) {
+            return json({ error: "Authenticator confirmation request is invalid or too large" }, error.status);
+          }
           return json({ error: "نەتوانرا Authenticator چالاک بکرێت" }, 400);
         }
       }
