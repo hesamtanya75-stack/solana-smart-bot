@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 const STORE_SCHEMA = "solana-historical-capture-event-store/v1";
 const EVENT_SCHEMA = "solana-historical-capture-event/v1";
 const META_KEY = "historical_capture_event_store_meta_v1";
@@ -150,6 +148,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
     const result = await storage.transaction(async txn => {
       let meta = await txn.get(META_KEY);
       if (meta === undefined) {
+        if (first !== initialSequence) return { ok: false, reason: "event-store-sequence-gap" };
         meta = {
           schema: STORE_SCHEMA,
           clusterGenesisHash: pins.clusterGenesisHash,
