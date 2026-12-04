@@ -1070,3 +1070,23 @@ test("event store refuses reuse after provider or stream trust pins rotate", asy
   assert.equal(meta.providerId, "provider-a");
   assert.equal(meta.nextSequence, 43);
 });
+
+
+test("event store refuses initial sequence anchor rotation", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(first.status, 200);
+  const rotatedEnv = { ...makeEnv(), HISTORICAL_CAPTURE_INITIAL_SEQUENCE: "41" };
+  const rotated = new HistoricalCaptureManifestCursor({ storage }, rotatedEnv);
+  const response = await rotated.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-trust-anchor-mismatch");
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.initialSequence, 40);
+  assert.equal(meta.nextSequence, 43);
+});
