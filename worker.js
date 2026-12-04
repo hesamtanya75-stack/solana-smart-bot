@@ -5,7 +5,6 @@ import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
-import { readBoundedRequestText } from "./bounded-request-body.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
@@ -13,6 +12,50 @@ import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+async function readBoundedRequestText(request, maxBytes) {
+  const reader = request?.body?.getReader?.();
+  if (!reader) {
+    if (request?.body === null) return { text: "", byteLength: 0 };
+    throw new Error("Request body stream is unavailable");
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new Error("Request body stream is invalid");
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        const error = new Error("Request body exceeds the safe size limit");
+        error.code = "BODY_TOO_LARGE";
+        throw error;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error?.code === "BODY_TOO_LARGE") throw error;
+    throw new Error("Request body could not be read");
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return {
+      text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      byteLength: total
+    };
+  } catch {
+    throw new Error("Request body is not valid UTF-8");
+  }
+}
+
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
