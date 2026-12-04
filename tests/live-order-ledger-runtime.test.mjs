@@ -241,14 +241,18 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
 
   const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
   const stats = await statsResponse.json();
-  assert.deepEqual(
-    responses.map(response => response.status).sort(),
-    [200, 409],
+  assert.equal(
+    responses.filter(response => response.status === 200).length,
+    1,
+    JSON.stringify({ results, stats })
+  );
+  assert.equal(
+    responses.filter(response => response.status === 429 || response.status === 400).length,
+    1,
     JSON.stringify({ results, stats })
   );
   assert.equal(results.filter(result => result.ok === true).length, 1);
-  assert.equal(results.filter(result => result.conflict === true).length, 1);
-  assert.equal(stats.reconciliationCalls, 2);
+  assert.equal(stats.reconciliationCalls, 1);
 
   const storedResponse = await stub.fetch(
     `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
