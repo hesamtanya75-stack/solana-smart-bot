@@ -441,6 +441,11 @@ test("concurrent identical commits can advance the cursor only once", async () =
 test("fails closed when the atomic cursor write throws before commit", async () => {
   const { object, storage } = setup();
   await initializeCursor(object);
+  const manifest = makeManifest();
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: makeEvents(manifest.payload) }
+  }));
+  assert.equal(ingested.status, 200);
   const before = await storage.get("historical_capture_manifest_cursor_v1");
   const originalTransaction = storage.transaction.bind(storage);
   storage.transaction = callback => originalTransaction(txn => callback({
@@ -449,7 +454,7 @@ test("fails closed when the atomic cursor write throws before commit", async () 
   }));
 
   const response = await object.fetch(request("/commit", {
-    method: "POST", body: { manifest: makeManifest() }
+    method: "POST", body: { manifest }
   }));
   assert.equal(response.status, 503);
   assert.deepEqual(
@@ -462,6 +467,10 @@ test("recovers idempotently when storage commits but the response path throws", 
   const { object, storage } = setup();
   await initializeCursor(object);
   const manifest = makeManifest();
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: makeEvents(manifest.payload) }
+  }));
+  assert.equal(ingested.status, 200);
   const before = await storage.get("historical_capture_manifest_cursor_v1");
   const originalTransaction = storage.transaction.bind(storage);
   let injected = false;
