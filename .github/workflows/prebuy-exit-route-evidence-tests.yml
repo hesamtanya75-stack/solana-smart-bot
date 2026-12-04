@@ -1,0 +1,31 @@
+name: Pre-buy Exit Route Evidence Tests
+
+on:
+  push:
+    branches:
+      - prebuy-exit-route-evidence-prep
+    paths:
+      - "trusted-live-evidence.mjs"
+      - "tests/trusted-live-evidence.test.mjs"
+      - ".github/workflows/prebuy-exit-route-evidence-tests.yml"
+  pull_request:
+    paths:
+      - "trusted-live-evidence.mjs"
+      - "tests/trusted-live-evidence.test.mjs"
+      - ".github/workflows/prebuy-exit-route-evidence-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  prebuy-exit-route-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run pre-buy evidence regression tests
+        run: node --test tests/trusted-live-evidence.test.mjs
