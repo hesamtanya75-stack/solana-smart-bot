@@ -48,7 +48,7 @@ test("Miniflare SQLite Durable Object serializes concurrent evidence reservation
     scriptPath: new URL("../worker.js", import.meta.url).pathname,
     modules: true,
     modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
-    compatibilityDate: "2026-11-06",
+    compatibilityDate: "2026-08-06",
     durableObjects: {
       LIVE_ORDER_LEDGER: {
         className: "LiveOrderLedgerObject",
@@ -102,7 +102,7 @@ test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is no
     scriptPath: new URL("../worker.js", import.meta.url).pathname,
     modules: true,
     modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
-    compatibilityDate: "2026-11-06",
+    compatibilityDate: "2026-08-06",
     durableObjects: {
       LIVE_ORDER_LEDGER: {
         className: "LiveOrderLedgerObject",
