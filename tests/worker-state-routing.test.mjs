@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import worker, { PaperStateCoordinator, MfaRateLimiter } from "../worker.js";
 
 class MemoryStorage {
@@ -66,6 +66,33 @@ function request(path, method = "GET", body) {
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
+}
+async function totpCodeForTest(secret, time = Date.now()) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0;
+  const bytes = [];
+  for (const char of secret) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) throw new Error("Invalid test TOTP secret");
+    value = (value << 5) | digit;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  const key = await webcrypto.subtle.importKey("raw", new Uint8Array(bytes), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  let counter = Math.floor(time / 30000);
+  const message = new Uint8Array(8);
+  for (let i = 7; i >= 0; i--) {
+    message[i] = counter & 255;
+    counter = Math.floor(counter / 256);
+  }
+  const mac = new Uint8Array(await webcrypto.subtle.sign("HMAC", key, message));
+  const offset = mac[mac.length - 1] & 15;
+  const binary = ((mac[offset] & 127) << 24) | ((mac[offset + 1] & 255) << 16) |
+    ((mac[offset + 2] & 255) << 8) | (mac[offset + 3] & 255);
+  return String(binary % 1000000).padStart(6, "0");
 }
 
 test("Worker state API initializes and reads paper state only through the Durable Object", async () => {
@@ -1215,6 +1242,69 @@ test("live-order reconciliation rejects stale authentication generations before 
   ), env);
   assert.equal(response.status, 401);
   assert.equal(ledgerCalls, 0);
+});
+
+
+test("TOTP activation preserves retry limits and releases its claim after profile persistence failure", async () => {
+  const { env, authStorage } = environment();
+  const secret = "JBSWY3DPEHPK3PXP";
+  const profile = {
+    authVersion: 0,
+    totpEnabled: false,
+    pendingTotpSecret: secret,
+    pendingTotpAt: Date.now()
+  };
+  const ip = "192.0.2.99";
+  const ipHash = createHash("sha256").update(ip).digest("hex");
+  let failProfileWrite = true;
+  env.BOT_STATE.get = async key => {
+    if (key === "session:test-session") {
+      return { expiresAt: Date.now() + 60_000, authVersion: 0 };
+    }
+    if (key === "admin_profile") return structuredClone(profile);
+    return null;
+  };
+  env.BOT_STATE.put = async (key, value) => {
+    if (key === "admin_profile") {
+      if (failProfileWrite) throw new Error("simulated profile KV write failure");
+      Object.assign(profile, JSON.parse(value));
+    }
+  };
+
+  const code = await totpCodeForTest(secret);
+  const confirm = () => worker.fetch(new Request("https://worker.test/api/totp/confirm", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer test-session",
+      "Content-Type": "application/json",
+      "CF-Connecting-IP": ip
+    },
+    body: JSON.stringify({ code })
+  }), env);
+
+  const failed = await confirm();
+  assert.equal(failed.status, 503);
+  assert.equal(profile.totpEnabled, false);
+  assert.equal(profile.pendingTotpSecret, secret);
+  assert.equal(profile.backupHash, undefined);
+  assert.equal(authStorage.values.get("auth:totp-setup:" + ipHash)?.count, 1,
+    "failed persistence must not clear the setup attempt counter");
+  const secretHash = createHash("sha256").update(secret).digest("hex");
+  assert.equal(authStorage.values.has("auth:totp-setup-claim:" + secretHash), false,
+    "failed persistence must release the one-time setup claim");
+
+  failProfileWrite = false;
+  const recovered = await confirm();
+  assert.equal(recovered.status, 200);
+  const result = await recovered.json();
+  assert.equal(typeof result.backupCode, "string");
+  assert.equal(profile.totpEnabled, true);
+  assert.equal(profile.totpSecret, secret);
+  assert.equal(profile.pendingTotpSecret, undefined);
+  assert.equal(profile.authVersion, 1);
+  assert.equal(authStorage.values.has("auth:totp-setup:" + ipHash), false,
+    "setup attempts are cleared only after the durable profile commit");
+  assert.equal(authStorage.values.has("auth:totp-setup-claim:" + secretHash), true);
 });
 
 
