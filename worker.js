@@ -64,7 +64,7 @@ async function readBoundedJsonRequest(request, maxBytes) {
   }
   const declaredLength = request.headers.get("Content-Length");
   if (declaredLength !== null &&
-      (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
     const error = new Error("Request body is too large or malformed");
     error.status = 413;
     throw error;
