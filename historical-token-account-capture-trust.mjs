@@ -75,9 +75,14 @@ export function loadHistoricalCaptureTrustAnchorsFromWorkerEnv(env) {
   const rootAnchorId = binding("HISTORICAL_CAPTURE_ROOT_ANCHOR_ID");
   const rootSlotText = binding("HISTORICAL_CAPTURE_ROOT_ANCHOR_SLOT");
   const rootBlockhash = binding("HISTORICAL_CAPTURE_ROOT_ANCHOR_BLOCKHASH");
+  const clusterGenesisHash = binding("HISTORICAL_CAPTURE_CLUSTER_GENESIS_HASH");
+  const providerId = binding("HISTORICAL_CAPTURE_PROVIDER_ID");
+  const streamEpoch = binding("HISTORICAL_CAPTURE_STREAM_EPOCH");
+  const allowedEventKindsText = binding("HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS");
 
   if ([configVersion, operatorKeyId, operatorPublicKey, streamId,
-       rootAnchorId, rootSlotText, rootBlockhash].some(value =>
+       rootAnchorId, rootSlotText, rootBlockhash, clusterGenesisHash,
+       providerId, streamEpoch, allowedEventKindsText].some(value =>
          typeof value !== "string" || value.length === 0)) {
     return unconfigured("trusted-anchor-bindings-missing");
   }
@@ -92,8 +97,16 @@ export function loadHistoricalCaptureTrustAnchorsFromWorkerEnv(env) {
 
   const operatorKeyBytes = decodeCanonicalBase58(operatorPublicKey, 32);
   const rootHashBytes = decodeCanonicalBase58(rootBlockhash, 32);
+  const genesisHashBytes = decodeCanonicalBase58(clusterGenesisHash, 32);
   const rootSlot = Number(rootSlotText);
-  if (!operatorKeyBytes || !rootHashBytes || !Number.isSafeInteger(rootSlot)) {
+  const allowedEventKinds = allowedEventKindsText.split(",");
+  if (!operatorKeyBytes || !rootHashBytes || !genesisHashBytes ||
+      !Number.isSafeInteger(rootSlot) ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(providerId) ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(streamEpoch) ||
+      allowedEventKinds.length < 1 || allowedEventKinds.length > 64 ||
+      allowedEventKinds.some(kind => !/^[a-z][a-z0-9._-]{0,63}$/.test(kind)) ||
+      new Set(allowedEventKinds).size !== allowedEventKinds.length) {
     return unconfigured("trusted-anchor-encoding-invalid");
   }
 
@@ -110,6 +123,14 @@ export function loadHistoricalCaptureTrustAnchorsFromWorkerEnv(env) {
     operatorKeyId,
     pinnedOperatorPublicKey: operatorPublicKey,
     expectedStreamId: streamId,
-    rootAnchor
+    rootAnchor,
+    eventTrust: Object.freeze({
+      eventSchema: "solana-historical-capture-event/v1",
+      clusterGenesisHash,
+      providerId,
+      streamId,
+      streamEpoch,
+      allowedEventKinds: Object.freeze(allowedEventKinds)
+    })
   });
 }
