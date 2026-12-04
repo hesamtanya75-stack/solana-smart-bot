@@ -87,7 +87,8 @@ test("missing, stale, future, or mismatched quote and risk evidence fail closed"
 test("idempotency key rejects whitespace and unsafe characters", () => {
   assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "key with spaces 123" }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "key/unsafe-123456" }, policy, now).ok, false);
-  assert.equal(validateLiveOrderPolicy({ ...order, idempotencyKey: "valid-key_123456789" }, policy, now).ok, false);
+  const validKeyResult = validateLiveOrderPolicy({ ...order, idempotencyKey: "valid-key_123456789" }, policy, now);
+  assert.ok(!validKeyResult.errors.some(error => error.includes("idempotency key")));
 });
 
 test("invalid values, clock, and absent idempotency key are rejected", () => {
