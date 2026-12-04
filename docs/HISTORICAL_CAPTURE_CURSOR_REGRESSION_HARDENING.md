@@ -71,3 +71,6 @@ Regression coverage now includes distinct ingest credentials, exact duplicate in
 **Trust limitation remains explicit:** the append-only store establishes server-side retention and byte identity only. The `/ingest` credential is an internal service boundary; it is not itself cryptographic proof that the events came from the claimed upstream Geyser provider. There is still no independently authenticated live provider adapter, durable ingestion worker, or proof of upstream delivery completeness/canonical ledger history. Therefore `providerEventCompletenessVerified`, `historicalAccountStateVerified`, and `verified` remain false. The Event Store and Cursor are still not bound/routed through `worker.js` or `wrangler.jsonc`; no Cloudflare configuration or resource was changed.
 
 Validation remains pending until exact-head Node tests and relevant build-only workflows complete. No runtime test pass is claimed by source edits alone.
+
+
+The append-only store is bounded to 100,000 retained events per stream in this isolated implementation. It stops accepting new records at the configured code limit rather than silently pruning evidence; a separately reviewed archival/retention design is required before operating beyond that bound.
