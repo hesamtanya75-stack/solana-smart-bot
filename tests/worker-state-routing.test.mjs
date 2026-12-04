@@ -1647,3 +1647,15 @@ test("dashboard HTML responses include baseline browser security headers", async
   assert.equal(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
   assert.equal(response.headers.get("Permissions-Policy"), "camera=(), microphone=(), geolocation=()");
 });
+
+
+test("wallet reconciliation rejects oversized request streams before buffering or RPC access", async () => {
+  const { env, touchedKvKeys } = environment();
+  const response = await worker.fetch(
+    request("/api/wallet/reconcile", "POST", { owner: "A".repeat(200) }),
+    env
+  );
+  assert.equal(response.status, 413);
+  assert.match((await response.json()).error, /too large/i);
+  assert.ok(touchedKvKeys.some(([operation, key]) => operation === "get" && key === "session:test-session"));
+});
