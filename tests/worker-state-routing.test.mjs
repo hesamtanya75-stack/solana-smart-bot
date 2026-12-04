@@ -750,6 +750,84 @@ test("backup code cannot authenticate after MFA is disabled or loses its secret"
   }
 });
 
+test("backup-code login keeps the session usable when limiter cleanup is unavailable", async () => {
+  const { env, authLimiter } = environment();
+  const backupCode = "ABCD1234EFGH5678";
+  const backupHash = createHash("sha256").update(backupCode).digest("hex");
+  const values = new Map([
+    ["admin_profile", JSON.stringify({
+      totpEnabled: true, totpSecret: "JBSWY3DPEHPK3PXP", backupHash, authVersion: 7
+    })],
+    ["mfa_challenge:cleanup-outage", JSON.stringify({ createdAt: Date.now(), attempts: 0 })]
+  ]);
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    return type === "json" && typeof value === "string" ? JSON.parse(value) : value ?? null;
+  };
+  env.BOT_STATE.put = async (key, value) => { values.set(key, value); };
+  env.BOT_STATE.delete = async key => { values.delete(key); };
+  env.AUTH_RATE_LIMITER.get = () => ({
+    fetch: async (input, init) => {
+      if (new URL(input).pathname === "/mfa-clear") {
+        return new Response(JSON.stringify({ error: "simulated cleanup outage" }), {
+          status: 503, headers: { "Content-Type": "application/json" }
+        });
+      }
+      return authLimiter.fetch(new Request(input, init));
+    }
+  });
+
+  const login = () => worker.fetch(new Request("https://worker.test/api/login/totp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.81" },
+    body: JSON.stringify({ challengeId: "cleanup-outage", code: backupCode })
+  }), env);
+  const response = await login();
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(typeof result.token, "string");
+  assert.equal(JSON.parse(values.get("admin_profile")).backupHash, null);
+  assert.equal(values.has("session:" + result.token), true);
+
+  values.set("mfa_challenge:backup-replay", JSON.stringify({ createdAt: Date.now(), attempts: 0 }));
+  const replay = await worker.fetch(new Request("https://worker.test/api/login/totp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.81" },
+    body: JSON.stringify({ challengeId: "backup-replay", code: backupCode })
+  }), env);
+  assert.equal(replay.status, 401);
+});
+
+test("backup code is not consumed when the authenticated session cannot be persisted", async () => {
+  const { env } = environment();
+  const backupCode = "ABCD1234EFGH5678";
+  const backupHash = createHash("sha256").update(backupCode).digest("hex");
+  const values = new Map([
+    ["admin_profile", JSON.stringify({
+      totpEnabled: true, totpSecret: "JBSWY3DPEHPK3PXP", backupHash
+    })],
+    ["mfa_challenge:session-write-failure", JSON.stringify({ createdAt: Date.now(), attempts: 0 })]
+  ]);
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    return type === "json" && typeof value === "string" ? JSON.parse(value) : value ?? null;
+  };
+  env.BOT_STATE.put = async (key, value) => {
+    if (key.startsWith("session:")) throw new Error("simulated session KV write failure");
+    values.set(key, value);
+  };
+  env.BOT_STATE.delete = async key => { values.delete(key); };
+
+  const response = await worker.fetch(new Request("https://worker.test/api/login/totp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.82" },
+    body: JSON.stringify({ challengeId: "session-write-failure", code: backupCode })
+  }), env);
+  assert.notEqual(response.status, 200);
+  assert.equal(JSON.parse(values.get("admin_profile")).backupHash, backupHash);
+  assert.equal([...values.keys()].some(key => key.startsWith("session:")), false);
+});
+
 test("blank MFA secret is rejected before issuing a challenge", async () => {
   const { env } = environment();
   env.BOT_LOGIN_PASSWORD = "preview-test-password";
