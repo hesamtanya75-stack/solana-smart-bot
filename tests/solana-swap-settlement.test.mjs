@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyFinalizedSwapSettlement } from "../solana-swap-settlement.js";
+import { fetchFinalizedSwapTransaction, verifyFinalizedSwapSettlement } from "../solana-swap-settlement.js";
 
 const owner = "11111111111111111111111111111111";
 const inputMint = "So11111111111111111111111111111111111111112";
@@ -113,4 +113,52 @@ test("fails closed when token balance metadata is absent or amounts are unsafe",
   });
   assert.equal(verifyFinalizedSwapSettlement({ transaction: missing, expected }).ok, false);
   assert.equal(verifyFinalizedSwapSettlement({ transaction: malformed, expected }).ok, false);
+});
+
+
+test("fetches getTransaction with finalized commitment and exact response binding", async () => {
+  let sent;
+  const payload = transaction();
+  const fetched = await fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async (url, init) => {
+      sent = { url, init, body: JSON.parse(init.body) };
+      return {
+        ok: true, status: 200,
+        headers: { get: () => "64" },
+        text: async () => JSON.stringify({
+          jsonrpc: "2.0", id: "finalized-swap-settlement", result: payload
+        })
+      };
+    }
+  });
+  assert.deepEqual(fetched, payload);
+  assert.equal(sent.body.method, "getTransaction");
+  assert.deepEqual(sent.body.params, [signature, {
+    commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0
+  }]);
+  assert.equal(sent.init.redirect, "error");
+});
+
+test("rejects unsafe RPC URLs, mismatched envelopes and oversized responses", async () => {
+  await assert.rejects(fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "http://rpc.example.invalid", fetchImpl: async () => { throw new Error("must not call"); }
+  }), /safe HTTPS/);
+  await assert.rejects(fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "https://user:pass@rpc.example.invalid",
+    fetchImpl: async () => { throw new Error("must not call"); }
+  }), /safe HTTPS/);
+  await assert.rejects(fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => ({
+      ok: true, status: 200, headers: { get: () => null },
+      text: async () => JSON.stringify({ jsonrpc: "2.0", id: "wrong", result: transaction() })
+    })
+  }), /envelope is invalid/);
+  await assert.rejects(fetchFinalizedSwapTransaction({
+    signature, rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => ({
+      ok: true, status: 200, headers: { get: () => "1048577" }, text: async () => "{}"
+    })
+  }), /size limit/);
 });
