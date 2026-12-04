@@ -224,7 +224,7 @@ function validateAllInCostEvidence(evidence, amountLamports, configuredPriorityF
   const costsDescriptor = evidenceDescriptors.costs;
   if (!costsDescriptor || !Object.hasOwn(costsDescriptor, "value") ||
       costsDescriptor.enumerable !== true) {
-    throw new Error("Trusted all-in transaction cost evidence must contain an enumerable own data field");
+    throw new Error("Trusted all-in transaction cost evidence is missing or is not an enumerable own data field; reservation blocked");
   }
   const costs = costsDescriptor.value;
   if (!Number.isSafeInteger(configuredPriorityFeeCap) || configuredPriorityFeeCap < 0) {
@@ -437,7 +437,7 @@ export class LiveTradeCoordinator {
       return json({ error: "Not found" }, 404);
     } catch (error) {
       const message = String(error?.message || error);
-      const status = /limit|disabled|stale|risk|already|state|quote|switch|position|submission|proof|semantic|lookup|history|capacity|ledger|evidence|compute budget|priority fee|reviewed maximum|replay|confirmed|Idempotency key reused/i.test(message) ? 409 : 400;
+      const status = /limit|disabled|stale|risk|already|state|quote|switch|position|submission|proof|semantic|lookup|history|capacity|ledger|evidence|attestation|compute budget|priority fee|reviewed maximum|replay|confirmed|Idempotency key reused/i.test(message) ? 409 : 400;
       return json({ error: message }, status);
     }
   }
