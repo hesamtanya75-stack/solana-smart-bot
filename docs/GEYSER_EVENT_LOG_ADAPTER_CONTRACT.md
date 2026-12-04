@@ -225,3 +225,20 @@ The exported account-write correlation helper now independently validates the ta
 ### Explicit schema pinning in account-write correlation — 2026-12-04
 
 The exported correlation helper now requires the historical token-account evidence envelope schema `solana-historical-token-account-state-evidence/v1` and each normalized event schema `solana-historical-capture-event/v1`. Unknown schema versions reject before correlation. Regression coverage checks unsupported evidence and event schema versions. This prevents the helper from silently interpreting a future or unrelated schema as the currently reviewed field contract; it does not authenticate the source or prove completeness.
+
+### Exact-head verifier boundary review — 2026-12-04 (PR #109)
+
+A source-level comparison of the current `historical-token-account-event-range.mjs` implementation against the envelope contract above found an additional integration gap:
+
+- The verifier requires `sourceContext` to be a non-array object, but does not validate an exact source-context schema or require a recognized commitment/finality value, notification variant, startup marker, bank identity, or provider subscription/filter identity.
+- The transaction-bound account-write correlator validates the target transaction tuple, startup marker in the account payload, write version, and byte/state equality for tracked accounts. It still does not independently validate the provider notification's commitment/finality provenance or prove that both required source streams were actually negotiated and delivered.
+- The event-range digest is over caller-supplied normalized records. A well-formed `sourceContext` object, signed manifest, contiguous local sequence, and recomputed digest therefore remain operator-supplied consistency evidence, not provider-authenticated source evidence.
+
+Required next change before any adapter can claim source-context integrity:
+
+1. Define a new, explicitly versioned `sourceContext` schema from the exact pinned Yellowstone protobuf/provider revision. Do not retrofit undocumented fields into the current v1 event schema.
+2. Pin allowed commitment/finality states, notification kind, startup status, and any bank/slot context in verifier-owned trust configuration. Reject unknown, absent, conflicting, or caller-overridable values for event types that require them.
+3. Preserve the distinction between transaction notifications and account notifications; prove both subscriptions/filters were enabled from provider-side configuration/attestation, not merely from an event array containing both event kinds.
+4. Add deterministic negative tests for missing commitment, unsupported commitment, wrong notification kind, startup account event, conflicting bank/slot context, and provider filter/stream mismatch. Keep provider completeness false even when these local schema tests pass.
+
+No provider adapter or source-context authentication is implemented by this review. Do not set `providerEventCompletenessVerified`, `historicalAccountStateVerified`, or `verified` to true on this basis. No provider, credentials, endpoint, Worker route, Cloudflare resource, secret, Durable Object, KV, deployment, settlement integration, signing, submission, or live state is changed.
