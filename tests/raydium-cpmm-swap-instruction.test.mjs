@@ -191,6 +191,34 @@ test("correlates the two direct Raydium TransferChecked CPI children in input-th
   assert.equal(result.approved, false);
 });
 
+test("rejects output TransferChecked amounts below Raydium minimum_amount_out", () => {
+  const swap = validSwap();
+  const children = expectedTransferChildren(swap);
+  const belowMinimum = {
+    ...children[1],
+    decoded: { ...children[1].decoded, amountRaw: "4" }
+  };
+  const result = observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+    swap, [children[0], belowMinimum]
+  );
+  assert.equal(result.sequenceMatched, false);
+  assert.equal(result.amountConstraintsMatched, false);
+  assert.equal(result.cpiVerification, false);
+  assert.equal(result.approved, false);
+});
+
+test("rejects malformed or out-of-range Raydium amount bounds", () => {
+  const swap = validSwap();
+  const children = expectedTransferChildren(swap);
+  for (const minimumAmountOut of ["", "-1", "01", "18446744073709551616"]) {
+    const result = observeRaydiumCpmmSwapBaseInputTransferCheckedCpis(
+      { ...swap, minimumAmountOut }, children
+    );
+    assert.equal(result.sequenceMatched, false);
+    assert.equal(result.status, "invalid-swap-amount-bounds");
+  }
+});
+
 test("rejects swapped, missing, extra, wrong-account, and amount-mismatched Raydium transfer CPIs", () => {
   const swap = validSwap();
   const children = expectedTransferChildren(swap);
