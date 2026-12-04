@@ -101,7 +101,7 @@ export async function fetchJupiterQuote({
 
   const declaredLength = response.headers?.get?.("Content-Length");
   if (declaredLength !== null && declaredLength !== undefined &&
-      (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > MAX_RESPONSE_BYTES)) {
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_RESPONSE_BYTES)) {
     throw new Error("Jupiter quote response exceeds the safe size limit");
   }
   const raw = await readBoundedResponseText(response, MAX_RESPONSE_BYTES);
