@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { simulateUnsignedSolanaTransaction } from "../solana-execution-simulator.js";
 
 const rpcUrl = "https://rpc.example.invalid";
-const transactionBase64 = "AQID";
+const transactionBase64 = "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
 
 function response(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -32,7 +32,7 @@ test("uses only simulateTransaction with signature verification disabled", async
     sigVerify: false, replaceRecentBlockhash: true
   });
   assert.equal(result.outcome, "simulated");
-  assert.equal(result.transactionBytes, 3);
+  assert.equal(result.transactionBytes, 66);
   assert.equal(result.slot, 42);
   assert.equal(result.unitsConsumed, 123);
   assert.equal(result.observedAt, 123456);
@@ -55,6 +55,14 @@ test("rejects non-canonical, empty, or oversized transaction payloads", async ()
       fetchImpl: async () => response(successBody())
     }), /base64|packet limits/i);
   }
+});
+
+test("rejects transaction payloads with a non-zero signature slot", async () => {
+  const signedTransaction = "AQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
+  await assert.rejects(simulateUnsignedSolanaTransaction({
+    transactionBase64: signedTransaction, rpcUrl,
+    fetchImpl: async () => response(successBody())
+  }), /must be unsigned/);
 });
 
 test("requires HTTPS RPC without credentials or URL fragment", async () => {
