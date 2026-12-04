@@ -67,7 +67,7 @@ export async function reconcileFinalizedSignature({
       endpoint.hash || endpoint.port || !host.includes(".") || isIpv4Literal ||
       host.startsWith("[") || host === "localhost" || host.endsWith(".localhost") ||
       host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
-      host.endsWith(".test") || host.endsWith(".invalid")) {
+      host.endsWith(".test")) {
     throw new TypeError("Reconciliation RPC URL must be a public HTTPS endpoint");
   }
   const safeRpcUrl = endpoint.toString();
