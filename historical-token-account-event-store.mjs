@@ -234,6 +234,7 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       verified: false
     });
   }
+  const batchPayloadBytes = Buffer.byteLength(canonicalInput, "utf8");
 
   try {
     const result = await storage.transaction(async txn => {
@@ -293,6 +294,9 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       if (meta.nextSequence - meta.initialSequence + safeInput.length > MAX_RETAINED_EVENTS) {
         return { ok: false, reason: "event-store-retention-cap-reached" };
       }
+      if (meta.retainedPayloadBytes + batchPayloadBytes > MAX_RETAINED_PAYLOAD_BYTES) {
+        return { ok: false, reason: "event-store-payload-cap-reached" };
+      }
       if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || sequenceEnd >= Number.MAX_SAFE_INTEGER - 1) {
         return { ok: false, reason: "event-store-counter-exhausted" };
       }
@@ -310,7 +314,12 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           event
         });
       }
-      const next = { ...meta, nextSequence: sequenceEnd + 1, revision: meta.revision + 1 };
+      const next = {
+        ...meta,
+        nextSequence: sequenceEnd + 1,
+        revision: meta.revision + 1,
+        retainedPayloadBytes: meta.retainedPayloadBytes + batchPayloadBytes
+      };
       await txn.put(META_KEY, next);
       await txn.put(receiptKey, {
         schema: "solana-historical-capture-batch-receipt/v1",
