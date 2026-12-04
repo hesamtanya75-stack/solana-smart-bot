@@ -975,3 +975,49 @@ test("event-ingest storage transaction failures are unavailable, not accepted", 
   assert.equal((await response.json()).reason, "event-store-transaction-failed");
   assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
 });
+
+
+test("event store refuses reuse after a trusted stream epoch rotation", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(first.status, 200);
+
+  const rotatedEnv = { ...makeEnv(), HISTORICAL_CAPTURE_STREAM_EPOCH: "epoch-2" };
+  const rotated = new HistoricalCaptureManifestCursor({ storage }, rotatedEnv);
+  const response = await rotated.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-trust-anchor-mismatch");
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  assert.equal(meta.streamEpoch, "epoch-1");
+  assert.equal(meta.nextSequence, 43);
+});
+
+test("cursor commit rejects event-store records changed after append", async () => {
+  const { object, storage, cursor } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events: makeEvents(manifest.payload) }
+  }));
+  assert.equal(ingested.status, 200);
+
+  const key = "historical_capture_event_v1:0000000000000040";
+  const record = await storage.get(key);
+  record.event.payload.status = "mutated-after-append";
+  storage.values.set(key, record);
+
+  const response = await cursor.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
+  const persistedCursor = await storage.get("historical_capture_manifest_cursor_v1");
+  assert.equal(persistedCursor.nextSequence, 40);
+  assert.equal(persistedCursor.revision, 0);
+});
