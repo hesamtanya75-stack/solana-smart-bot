@@ -136,21 +136,30 @@ class MemoryStorage {
     this.tail = new Promise(resolve => { release = resolve; });
     await previous;
     try {
+      // Durable Object storage transactions are atomic: writes become visible
+      // only if the callback completes. Stage mutations so tests can detect
+      // partial event/receipt persistence when a later write throws.
+      const staged = new Map([...this.values.entries()].map(([key, value]) =>
+        [key, structuredClone(value)]
+      ));
       const txn = {
         get: async key => {
-          const value = this.values.get(key);
+          const value = staged.get(key);
           return value === undefined ? undefined : structuredClone(value);
         },
-        put: async (key, value) => { this.values.set(key, structuredClone(value)); },
+        put: async (key, value) => { staged.set(key, structuredClone(value)); },
         list: async ({ prefix = "", limit = Infinity } = {}) => new Map(
-          [...this.values.entries()]
+          [...staged.entries()]
             .filter(([key]) => key.startsWith(prefix))
             .sort(([left], [right]) => left.localeCompare(right))
             .slice(0, limit)
             .map(([key, value]) => [key, structuredClone(value)])
         )
       };
-      return await callback(txn);
+      const result = await callback(txn);
+      this.values.clear();
+      for (const [key, value] of staged) this.values.set(key, value);
+      return result;
     } finally {
       release();
     }
@@ -1112,6 +1121,39 @@ test("event-ingest storage transaction failures are unavailable, not accepted", 
   assert.equal(response.status, 503);
   assert.equal((await response.json()).reason, "event-store-transaction-failed");
   assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+});
+
+
+test("event-store receipt write failure rolls back every staged event and metadata write", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const batchId = eventBatchId(events);
+  const originalTransaction = storage.transaction.bind(storage);
+  let writes = 0;
+  storage.transaction = callback => originalTransaction(txn => callback({
+    get: txn.get,
+    list: txn.list,
+    put: async (key, value) => {
+      writes++;
+      if (writes === events.length + 2) {
+        throw new Error("simulated batch receipt write failure");
+      }
+      await txn.put(key, value);
+    }
+  }));
+
+  const response = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events, batchId }
+  }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).reason, "event-store-transaction-failed");
+  assert.equal(writes, events.length + 2);
+  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+  assert.equal(await storage.get("historical_capture_event_batch_v1:" + batchId), undefined);
+  for (let sequence = 40; sequence < 40 + events.length; sequence++) {
+    const key = "historical_capture_event_v1:" + String(sequence).padStart(16, "0");
+    assert.equal(await storage.get(key), undefined);
+  }
 });
 
 
