@@ -10,8 +10,13 @@ const validBody = {
   requestId: "request-123", feeBps: 2, priceImpactPct: "0.01",
   transaction: null
 };
-function response(body, status = 200) {
-  return { ok: status >= 200 && status < 300, status, json: async () => body };
+function response(body, status = 200, headers = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: name => headers[name] ?? null },
+    text: async () => typeof body === "string" ? body : JSON.stringify(body)
+  };
 }
 
 test("requests Jupiter V2 quote without wallet taker or transaction", async () => {
@@ -68,7 +73,7 @@ test("fails closed on HTTP, JSON, and invalid input", async () => {
   }), /HTTP 429/);
   await assert.rejects(fetchJupiterQuote({
     inputMint, outputMint, amountAtomic,
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw Error(); } })
+    fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => "{" })
   }), /valid JSON/);
   await assert.rejects(fetchJupiterQuote({
     inputMint, outputMint, amountAtomic: "1e8",
@@ -101,4 +106,23 @@ test("keeps provenance unverified even when the response is well-formed", async 
   });
   assert.equal(result.evidenceClass, "provider-response-unverified");
   assert.equal(Object.hasOwn(result, "trusted"), false);
+});
+
+
+test("bounds declared and actual Jupiter quote response size before JSON parsing", async () => {
+  await assert.rejects(fetchJupiterQuote({
+    inputMint, outputMint, amountAtomic,
+    fetchImpl: async () => response("{}", 200, { "Content-Length": "65537" })
+  }), /safe size limit/);
+  await assert.rejects(fetchJupiterQuote({
+    inputMint, outputMint, amountAtomic,
+    fetchImpl: async () => response(" ".repeat(65537))
+  }), /safe size limit/);
+});
+
+test("rejects malformed declared quote response length", async () => {
+  await assert.rejects(fetchJupiterQuote({
+    inputMint, outputMint, amountAtomic,
+    fetchImpl: async () => response(JSON.stringify(validBody), 200, { "Content-Length": "unknown" })
+  }), /safe size limit/);
 });
