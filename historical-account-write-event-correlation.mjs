@@ -8,6 +8,19 @@ const TOKEN_STATE_KEYS = [
   "ownerProgramId", "lamports", "executable", "rentEpoch", "dataHex", "sha256"
 ];
 
+function canonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44 ||
+      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const character of value) number = number * 58n + BigInt(alphabet.indexOf(character));
+  let bytes = 0;
+  while (number > 0n) { number >>= 8n; bytes++; }
+  let leading = 0;
+  while (value[leading] === "1") leading++;
+  return leading + bytes === 32;
+}
+
 function plainDataRecord(value, requiredKeys, optionalKeys = []) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -132,8 +145,8 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
       if (!Number.isSafeInteger(event.writeVersion) || event.writeVersion < 0 ||
           !plainDataRecord(event.payload, TOKEN_ACCOUNT_EVENT_KEYS) ||
           event.payload.isStartup !== false ||
-          typeof event.payload.accountPubkey !== "string" ||
-          typeof event.payload.ownerProgramId !== "string" ||
+          !canonicalPublicKey(event.payload.accountPubkey) ||
+          !canonicalPublicKey(event.payload.ownerProgramId) ||
           !Number.isSafeInteger(event.payload.lamports) || event.payload.lamports < 0 ||
           typeof event.payload.executable !== "boolean" ||
           !Number.isSafeInteger(event.payload.rentEpoch) || event.payload.rentEpoch < 0 ||
@@ -159,7 +172,9 @@ export function correlateHistoricalAccountWriteEvents(events, evidence) {
           state.executable !== event.payload.executable ||
           state.rentEpoch !== event.payload.rentEpoch ||
           state.dataHex !== bytes.toString("hex") ||
-          state.sha256 !== digest) {
+          !/^(?:[0-9a-f]{2})*$/.test(state.dataHex) ||
+          state.sha256 !== digest ||
+          !/^[0-9a-f]{64}$/.test(state.sha256)) {
         return reject("account-update-event-does-not-match-retained-write-state");
       }
       observed.add(key);
