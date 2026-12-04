@@ -262,7 +262,10 @@ async function fetchTrustedPreBuyExitRoute(mint, priceUsd, supplyAmount, decimal
   const match = /^(\d+)(?:\.(\d+))?$/.exec(priceText);
   if (!match) throw new Error("Token USD price format is unsupported for pre-buy exit-route evidence");
   const priceScale = 24;
-  const priceScaled = BigInt(match[1] + (match[2] || "").padEnd(priceScale, "0").slice(0, priceScale));
+  if ((match[2] || "").length > priceScale) {
+    throw new Error("Token USD price precision exceeds the supported 24 decimal places");
+  }
+  const priceScaled = BigInt(match[1] + (match[2] || "").padEnd(priceScale, "0"));
   if (priceScaled <= 0n) throw new Error("Token USD price is invalid for pre-buy exit-route evidence");
   const amount = (3n * (10n ** BigInt(decimals)) * (10n ** BigInt(priceScale))) / priceScaled;
   const maxProbeAmount = supplyAmount / 100n;
