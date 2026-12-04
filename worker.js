@@ -971,6 +971,16 @@ export default {
             Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
           return json({ error: "Only a public wallet owner address is accepted" }, 400);
         }
+        let walletLimit;
+        try {
+          const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+          walletLimit = await authRateLimitRequest(env, "/wallet-reconcile-attempt", { ipHash });
+        } catch {
+          return json({ error: "Wallet reconciliation rate limiter unavailable; request denied" }, 503);
+        }
+        if (!walletLimit.allowed) {
+          return json({ error: "Too many wallet reconciliation requests; retry after the rate-limit window" }, 429);
+        }
         try {
           const snapshot = await reconcileWalletReadOnly({
             owner: body.owner,
