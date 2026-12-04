@@ -414,7 +414,8 @@ export class HistoricalCaptureManifestCursor {
         return json({ error: "Manifest event range is invalid; cursor unchanged" }, 422);
       }
       const storedRange = await readHistoricalCaptureEventBatch(
-        this.ctx.storage, payload.sequenceStart, payload.sequenceEnd, anchors.eventTrust
+        this.ctx.storage, payload.sequenceStart, payload.sequenceEnd,
+        anchors.eventTrust, anchors.initialSequence
       );
       if (storedRange.ok !== true) {
         return json({
