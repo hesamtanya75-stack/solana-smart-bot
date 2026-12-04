@@ -32,7 +32,12 @@ function validSettlementBinding(binding) {
 }
 
 function validSettlementProof(proof, record) {
+  const proofFields = [
+    "evidenceClass", "execution", "feeLamports", "inputDebitAtomic", "inputMint",
+    "mode", "ok", "outputCreditAtomic", "outputMint", "owner", "signature", "slot"
+  ];
   return validSettlementBinding(record.settlementBinding) && !!proof && typeof proof === "object" && !Array.isArray(proof) &&
+    Object.keys(proof).sort().join(",") === proofFields.sort().join(",") &&
     proof.ok === true &&
     proof.mode === "finalized-swap-settlement-verification" &&
     proof.evidenceClass === "provider-parsed-finalized-transaction-delta" &&
