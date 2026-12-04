@@ -31,7 +31,7 @@ function validSettlementBinding(binding) {
 }
 
 function validSettlementProof(proof, record) {
-  return !!proof && typeof proof === "object" && !Array.isArray(proof) &&
+  return validSettlementBinding(record.settlementBinding) && !!proof && typeof proof === "object" && !Array.isArray(proof) &&
     proof.ok === true &&
     proof.mode === "finalized-swap-settlement-verification" &&
     proof.evidenceClass === "provider-parsed-finalized-transaction-delta" &&
