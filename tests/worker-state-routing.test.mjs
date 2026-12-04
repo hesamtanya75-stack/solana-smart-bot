@@ -626,14 +626,31 @@ test("session with a stale auth generation cannot mutate paper state", async () 
   assert.equal((await coordinator.snapshot()).state.balance, 100);
 });
 
-test("authenticated logout revokes the current server session", async () => {
-  const { env, touchedKvKeys } = environment();
-  const response = await worker.fetch(request("/api/logout", "POST"), env);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true });
-  assert.ok(touchedKvKeys.some(([operation, key]) =>
-    operation === "delete" && key === "session:test-session"
-  ));
+test("logout revokes the server session and the same token cannot authenticate again", async () => {
+  const { env } = environment();
+  const values = new Map([
+    ["session:revoked-session", { expiresAt: Date.now() + 60_000, authVersion: 2 }],
+    ["admin_profile", { authVersion: 2, totpEnabled: true, totpSecret: "JBSWY3DPEHPK3PXP" }]
+  ]);
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    if (value == null) return null;
+    return type === "json" ? value : JSON.stringify(value);
+  };
+  env.BOT_STATE.delete = async key => { values.delete(key); };
+
+  const logout = await worker.fetch(new Request("https://worker.test/api/logout", {
+    method: "POST",
+    headers: { Authorization: "Bearer revoked-session" }
+  }), env);
+  assert.equal(logout.status, 200);
+  assert.deepEqual(await logout.json(), { ok: true });
+  assert.equal(values.has("session:revoked-session"), false);
+
+  const replay = await worker.fetch(new Request("https://worker.test/api/profile", {
+    headers: { Authorization: "Bearer revoked-session" }
+  }), env);
+  assert.equal(replay.status, 401);
 });
 
 test("state status reports authoritative Durable Object initialization metadata", async () => {
