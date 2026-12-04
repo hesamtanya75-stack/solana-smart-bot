@@ -58,7 +58,7 @@ export function verifyFinalizedSwapSettlement({ transaction, expected }) {
     if (!transaction || typeof transaction !== "object" || Array.isArray(transaction) ||
         !Number.isSafeInteger(transaction.slot) || transaction.slot < 1 ||
         !transaction.transaction || !Array.isArray(transaction.transaction.signatures) ||
-        !transaction.transaction.signatures.includes(expected.signature) ||
+        transaction.transaction.signatures[0] !== expected.signature ||
         !transaction.transaction.message || !Array.isArray(transaction.transaction.message.accountKeys) ||
         !transaction.meta || transaction.meta.err !== null ||
         !Number.isSafeInteger(transaction.meta.fee) || transaction.meta.fee < 0) {
@@ -186,12 +186,24 @@ export async function fetchFinalizedSwapTransaction({
 export async function reconcileFinalizedSwapSettlement({
   signature, rpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
 }) {
+  if (typeof rpcUrl !== "string") {
+    throw new TypeError("Finalized settlement RPC URL is invalid");
+  }
+  let validatedUrl;
+  try { validatedUrl = new URL(rpcUrl); } catch {
+    throw new TypeError("Finalized settlement RPC URL is invalid");
+  }
+  if (validatedUrl.protocol !== "https:" || validatedUrl.username ||
+      validatedUrl.password || validatedUrl.hash) {
+    throw new TypeError("Finalized settlement RPC URL must be safe HTTPS");
+  }
+  const safeRpcUrl = validatedUrl.toString();
   const status = await reconcileFinalizedSignature({
-    signature, rpcUrl, fetchImpl, now, timeoutMs
+    signature, rpcUrl: safeRpcUrl, fetchImpl, now, timeoutMs
   });
   if (status.outcome !== "confirmed") return status;
   const transaction = await fetchFinalizedSwapTransaction({
-    signature, rpcUrl, fetchImpl, timeoutMs
+    signature, rpcUrl: safeRpcUrl, fetchImpl, timeoutMs
   });
   if (transaction.slot !== status.slot) {
     throw new Error("Finalized transaction slot does not match signature status");
