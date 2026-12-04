@@ -4,6 +4,7 @@ const META_KEY = "historical_capture_event_store_meta_v1";
 const EVENT_KEY_PREFIX = "historical_capture_event_v1:";
 const MAX_EVENTS = 4096;
 const MAX_RETAINED_EVENTS = 1000000;
+const MAX_RETAINED_PAYLOAD_BYTES = 256 * 1024 * 1024;
 const MAX_NODES = 100000;
 const MAX_STRING_BYTES = 4 * 1024 * 1024;
 const REQUIRED_KEYS = [
@@ -104,7 +105,7 @@ function exactEvent(event, pins, expectedSequence) {
 function metadataMatches(meta, pins) {
   const keys = [
     "schema", "clusterGenesisHash", "providerId", "streamId",
-    "streamEpoch", "initialSequence", "nextSequence", "revision"
+    "streamEpoch", "initialSequence", "nextSequence", "revision", "retainedPayloadBytes"
   ];
   if (!meta || typeof meta !== "object" || Array.isArray(meta) ||
       (Object.getPrototypeOf(meta) !== Object.prototype &&
@@ -124,7 +125,9 @@ function metadataMatches(meta, pins) {
     Number.isSafeInteger(meta.initialSequence) && meta.initialSequence >= 0 &&
     Number.isSafeInteger(meta.nextSequence) && meta.nextSequence >= meta.initialSequence &&
     meta.nextSequence - meta.initialSequence <= MAX_RETAINED_EVENTS &&
-    Number.isSafeInteger(meta.revision) && meta.revision >= 0;
+    Number.isSafeInteger(meta.revision) && meta.revision >= 0 &&
+    Number.isSafeInteger(meta.retainedPayloadBytes) &&
+    meta.retainedPayloadBytes >= 0 && meta.retainedPayloadBytes <= MAX_RETAINED_PAYLOAD_BYTES;
 }
 
 function eventKey(sequence) {
@@ -245,7 +248,8 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
           streamEpoch: pins.streamEpoch,
           initialSequence,
           nextSequence: initialSequence,
-          revision: 0
+          revision: 0,
+          retainedPayloadBytes: 0
         };
       }
       if (!metadataMatches(meta, pins) || meta.initialSequence !== initialSequence) return { ok: false, reason: "event-store-trust-anchor-mismatch" };
