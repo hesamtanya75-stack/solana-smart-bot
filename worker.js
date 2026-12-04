@@ -783,7 +783,13 @@ export default {
       }
     }
     if (url.pathname.startsWith("/api/")) {
-      if (!(await authorized(request, env))) return json({ error: "Unauthorized" }, 401);
+      let sessionAuthorized = false;
+      try {
+        sessionAuthorized = await authorized(request, env);
+      } catch {
+        return json({ error: "Authentication service unavailable; request denied" }, 503);
+      }
+      if (!sessionAuthorized) return json({ error: "Unauthorized" }, 401);
       if (url.pathname === "/api/logout" && request.method === "POST") {
         const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
         if (token) await env.BOT_STATE.delete("session:" + token);
