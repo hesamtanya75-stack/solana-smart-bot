@@ -1061,3 +1061,27 @@ test("live-order reconciliation denies access when the session store is unavaila
   assert.match((await response.json()).error, /authentication service unavailable/i);
   assert.equal(ledgerCalls, 0);
 });
+
+
+test("live-order reconciliation rejects expired sessions before Durable Object access", async () => {
+  const { env } = environment();
+  env.BOT_STATE.get = async key => {
+    if (key.startsWith("session:")) return { expiresAt: Date.now() - 1 };
+    return null;
+  };
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => {
+      ledgerCalls += 1;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    } })
+  };
+
+  const response = await worker.fetch(request("/api/live-order/reconcile", "POST", {
+    orderId: "reconcile-order-1234",
+    expectedVersion: 4
+  }), env);
+  assert.equal(response.status, 401);
+  assert.equal(ledgerCalls, 0);
+});
