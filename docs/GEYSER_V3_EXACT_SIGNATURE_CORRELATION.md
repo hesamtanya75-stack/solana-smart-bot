@@ -26,7 +26,7 @@ Transaction updates must contain exactly:
 
 Unknown fields, accessors, sparse/decorated arrays, malformed keys, invalid indexes, and oversized event counts are rejected. Duplicate transaction notifications for the same signature and slot are rejected as ambiguous. Distinct signatures claiming the same transaction index within one slot and bank identity are also rejected; identical indexes are permitted only when distinct explicit bank identities distinguish fork observations. Every account update must have exactly one transaction notification at the same signature and slot. If bank identity appears on either side it must appear on both and match exactly.
 
-For each account and slot, input write versions must be strictly increasing. Duplicate or out-of-order versions are rejected rather than silently sorted.
+For each account, slot, and explicit bank identity, input write versions must be strictly increasing. Distinct bank identities are tracked independently so a fork's write sequence cannot contaminate another fork. Duplicate or out-of-order versions are rejected rather than silently sorted.
 
 ## Result boundary
 
