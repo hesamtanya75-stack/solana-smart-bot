@@ -201,7 +201,6 @@ test("does not fetch transaction details for pending or failed signatures", asyn
     { slot: 900, confirmationStatus: "confirmed", err: null },
     { slot: 900, confirmationStatus: "finalized", err: { InstructionError: [0, "Custom"] } }
   ]) {
-    let calls = 0;
     const result = await reconcileFinalizedSwapSettlement({
       signature, rpcUrl: "https://rpc.example.invalid", now: () => 1_800_000_000_100,
       fetchImpl: async () => ({
@@ -212,9 +211,7 @@ test("does not fetch transaction details for pending or failed signatures", asyn
         })
       })
     });
-    calls += 1;
     assert.equal(result.outcome, status.confirmationStatus === "finalized" ? "failed" : "pending");
     assert.equal(result.transaction, undefined);
-    assert.equal(calls, 1);
   }
 });
