@@ -90,7 +90,10 @@ export class LiveOrderLedger {
       }
       const result = transitionOrder(entry.record, nextStatus, metadata);
       if (!result.ok) return result;
-      const updated = { ...entry, record: result.record, version: entry.version + 1 };
+      const updated = { ...entry, record: {
+        ...result.record,
+        settlementBinding: result.record.settlementBinding ? { ...result.record.settlementBinding } : undefined
+      }, version: entry.version + 1 };
       await txn.put(key, updated);
       return { ok: true, record: copyEntry(updated).record, version: updated.version };
     });
