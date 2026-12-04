@@ -10,7 +10,7 @@ const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const RECONCILIATION_COOLDOWN_MS = 10_000;
-function validStoredEntry(entry) {
+function validStoredEntry(entry, expectedOrderId) {
   const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt"]);
   return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
     Object.keys(entry).every(key => allowedFields.has(key)) &&
@@ -18,6 +18,8 @@ function validStoredEntry(entry) {
     Number.isSafeInteger(entry.version) && entry.version >= 1 &&
     (entry.lastReconciliationAttemptAt === undefined ||
       (Number.isSafeInteger(entry.lastReconciliationAttemptAt) && entry.lastReconciliationAttemptAt > 0)) &&
+    typeof entry.record?.orderId === "string" &&
+    (expectedOrderId === undefined || entry.record.orderId === expectedOrderId) &&
     validateOrderRecord(entry.record).ok;
 }
 
@@ -64,7 +66,7 @@ export class LiveOrderLedger {
       const key = PREFIX + record.orderId;
       const existing = await txn.get(key);
       if (existing !== undefined) {
-        if (!validStoredEntry(existing)) {
+        if (!validStoredEntry(existing, record.orderId)) {
           return { ok: false, reason: "Stored ledger record is invalid" };
         }
         if (existing.requestHash !== normalizedHash) {
@@ -103,7 +105,7 @@ export class LiveOrderLedger {
     if (typeof orderId !== "string" || !KEY_PATTERN.test(orderId)) return null;
     const entry = await this.storage.get(PREFIX + orderId);
     if (entry === undefined) return null;
-    if (!validStoredEntry(entry)) {
+    if (!validStoredEntry(entry, orderId)) {
       throw new Error("Stored ledger record failed integrity validation");
     }
     return copyEntry(entry);
@@ -122,7 +124,7 @@ export class LiveOrderLedger {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
       if (entry === undefined) return { ok: false, reason: "Order not found" };
-      if (!validStoredEntry(entry)) {
+      if (!validStoredEntry(entry, orderId)) {
         return { ok: false, reason: "Stored ledger record is invalid" };
       }
       if (entry.version !== expectedVersion) {
@@ -170,7 +172,7 @@ export class LiveOrderLedger {
     const reservation = await this.storage.transaction(async txn => {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
-      if (entry === undefined || !validStoredEntry(entry)) {
+      if (entry === undefined || !validStoredEntry(entry, orderId)) {
         return { ok: false, reason: "Stored ledger record is invalid" };
       }
       if (entry.version !== expectedVersion) {
@@ -247,7 +249,7 @@ export class LiveOrderLedger {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
       if (entry === undefined) return { ok: false, reason: "Order not found" };
-      if (!validStoredEntry(entry)) {
+      if (!validStoredEntry(entry, orderId)) {
         return { ok: false, reason: "Stored ledger record is invalid" };
       }
       if (entry.version !== expectedVersion) {
