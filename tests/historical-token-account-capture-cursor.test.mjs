@@ -1598,6 +1598,7 @@ test("event store enforces the retained-event count cap atomically", async () =>
   meta.nextSequence = meta.initialSequence + 1_000_000 - 1;
   storage.values.set("historical_capture_event_store_meta_v1", meta);
   const before = structuredClone(meta);
+  const nextEventKey = "historical_capture_event_v1:" + String(meta.nextSequence).padStart(16, "0");
 
   const rejected = await object.fetch(request("/ingest", {
     method: "POST", token: eventIngestToken,
@@ -1606,6 +1607,6 @@ test("event store enforces the retained-event count cap atomically", async () =>
   assert.equal(rejected.status, 422);
   assert.equal((await rejected.json()).reason, "event-store-retention-cap-reached");
   assert.deepEqual(await storage.get("historical_capture_event_store_meta_v1"), before);
-  assert.equal(await storage.get("historical_capture_event_v1:0000000000100039"), undefined);
+  assert.equal(await storage.get(nextEventKey), undefined);
   assert.equal(await storage.get("historical_capture_event_batch_v1:event-count-cap-overflow-0001"), undefined);
 });
