@@ -1101,3 +1101,21 @@ test("event store refuses initial sequence anchor rotation", async () => {
   assert.equal(meta.initialSequence, 40);
   assert.equal(meta.nextSequence, 43);
 });
+
+
+test("event-store batch receipt cannot be replayed when its metadata anchor is missing", async () => {
+  const { object, storage } = setup();
+  const events = makeEvents(makeManifest().payload);
+  const first = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(first.status, 200);
+  storage.values.delete("historical_capture_event_store_meta_v1");
+
+  const replay = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events }
+  }));
+  assert.equal(replay.status, 422);
+  assert.equal((await replay.json()).reason, "event-store-metadata-missing");
+  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+});
