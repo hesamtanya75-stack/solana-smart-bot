@@ -116,6 +116,20 @@ test("rejects finalized native balances outside the Solana u64 range",()=>{
   assert.equal(buildRentLifecycleObservation(tooLargePost).status,"rejected");
 });
 
+test("rejects oversized numeric evidence before BigInt parsing",()=>{
+  const oversizedBalance=fixture();
+  oversizedBalance.nativeBalanceDeltas[1].preBalanceLamports="9".repeat(100000);
+  assert.equal(buildRentLifecycleObservation(oversizedBalance).status,"rejected");
+
+  const oversizedDelta=fixture();
+  oversizedDelta.nativeBalanceDeltas[1].deltaLamports="9".repeat(100000);
+  assert.equal(buildRentLifecycleObservation(oversizedDelta).status,"rejected");
+
+  const oversizedCreation=fixture();
+  oversizedCreation.nativeAccountCreationObservations[0].lamports="9".repeat(100000);
+  assert.equal(buildRentLifecycleObservation(oversizedCreation).status,"rejected");
+});
+
 test("accepts both inclusive endpoints of the Solana u64 balance range",()=>{
   const maxU64=(1n<<64n)-1n;
   const value=fixture();
