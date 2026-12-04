@@ -592,9 +592,12 @@ function classifyInspectionFailure(error) {
   return "unexpected-inspection-error";
 }
 
-async function autoBuy(state, env, diagnostics = null) {
+async function autoBuy(state, env, diagnostics = null, dependencies = {}) {
+  const getProfiles = dependencies.getProfiles || (() => getDexJson("https://api.dexscreener.com/token-profiles/latest/v1", env, 15));
+  const inspect = dependencies.inspect || inspectMint;
+  const now = dependencies.now || Date.now;
   if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) return "Auto-buy inactive, paused, or limit reached.";
-  const profiles = await getDexJson("https://api.dexscreener.com/token-profiles/latest/v1", env, 15);
+  const profiles = await getProfiles();
   const seen = new Set();
   const tokens = Array.isArray(profiles) ? profiles.filter(t => {
     const mint = String(t?.tokenAddress || "");
@@ -614,11 +617,11 @@ async function autoBuy(state, env, diagnostics = null) {
     const mint = token.tokenAddress;
     if (scanned.has(mint) || traded.has(mint)) { skippedExisting++; continue; }
     const deferred = state.deferredMints.find(item => item.mint === mint);
-    if (deferred && Number(deferred.retryAt) > Date.now()) continue;
+    if (deferred && Number(deferred.retryAt) > now()) continue;
     state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
     checked++;
     try {
-      const result = await inspectMint(mint, env, diagnostics);
+      const result = await inspect(mint, env, diagnostics);
       // A resolved inspection can still contain incomplete evidence. Keep it
       // retryable; only complete inspections may become permanently scanned.
       if (result.complete !== true) {
@@ -626,7 +629,7 @@ async function autoBuy(state, env, diagnostics = null) {
         const retryDelay = Math.min(60 * 60 * 1000, 5 * 60 * 1000 * (2 ** Math.min(attempts - 1, 4)));
         state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
         state.deferredMints.push({
-          mint, retryAt: Date.now() + retryDelay,
+          mint, retryAt: now() + retryDelay,
           failureClass: "evidence-unavailable", attempts
         });
         report.push({
@@ -666,7 +669,7 @@ async function autoBuy(state, env, diagnostics = null) {
       // remaining fail-closed and eligible for a capped, delayed re-check.
       state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
       state.deferredMints.push({
-        mint, retryAt: Date.now() + retryDelay, failureClass, attempts
+        mint, retryAt: now() + retryDelay, failureClass, attempts
       });
       const status = failureClass === "unexpected-inspection-error" ? "blocked-error" : "deferred";
       const delayMinutes = Math.ceil(retryDelay / 60000);
@@ -1316,3 +1319,6 @@ export { AuthGuard } from "./auth-guard.mjs";
 
 // Exported for authoritative, transactional paper-trading state.
 export { PaperTradingState } from "./paper-trading-state.mjs";
+
+// Exposed for deterministic, isolated retry-state regression tests.
+export { autoBuy };
