@@ -1,6 +1,7 @@
 import { readBoundedJsonResponse } from "./rpc-response.mjs";
 import { deriveUpgradeableProgramDataAddress } from "./solana-programdata-evidence.mjs";
 import { validateFinalizedHolderCensusSnapshot } from "./finalized-holder-census.mjs";
+import { decodeRaydiumCpmmSwapBaseInputInstruction } from "./raydium-cpmm-swap-instruction.mjs";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -3119,6 +3120,19 @@ function decodeObservedInstructionSemantics(programId, dataBase58, accountPubkey
     minimumAccountCount: minimum,
     minimumSatisfied: accountPubkeys.length >= minimum
   });
+  const raydiumProgramId = programId === "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C" ||
+    programId === "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb";
+  if (raydiumProgramId && data.length === 24 &&
+      data[0] === 0x8f && data[1] === 0xbe && data[2] === 0x5a && data[3] === 0xda &&
+      data[4] === 0xc4 && data[5] === 0x1e && data[6] === 0x33 && data[7] === 0xde) {
+    return decodeRaydiumCpmmSwapBaseInputInstruction({
+      cluster: programId === "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C"
+        ? "mainnet-beta" : "devnet",
+      invokedProgramId: programId,
+      accountPubkeys,
+      dataBase58
+    });
+  }
   if (programId === JUPITER_V6_TOKEN_2022_PROGRAM) {
     const transferFeeEvidence = decodeToken2022TransferCheckedWithFeeInstructionData(
       dataBase58, accountPubkeys.length
