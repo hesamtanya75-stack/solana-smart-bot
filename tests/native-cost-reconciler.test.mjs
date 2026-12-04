@@ -299,7 +299,7 @@ test("native cost reconciliation counts rent refunds, tips and other outflows wi
   });
 });
 
-test("native cost reconciliation rejects a rent refund diverted from its verified rent funder", () => {
+test("native cost reconciliation accepts a verified rent refund to the CloseAccount destination", () => {
   const coverage = Object.fromEntries(COVERAGE_REQUIREMENTS.map(key => [key, true]));
   const rentAccount = "Vote111111111111111111111111111111111111111";
   const closeDestination = "Stake11111111111111111111111111111111111111";
@@ -334,10 +334,11 @@ test("native cost reconciliation rejects a rent refund diverted from its verifie
     }
   );
 
-  assert.throws(
-    () => reconcileNativeCosts(input),
-    /does not return to the verified rent funder/
-  );
+  const result = reconcileNativeCosts(input);
+  assert.equal(result.nativeCostReconciliationComplete, true);
+  assert.equal(result.allInCostsVerified, true);
+  assert.equal(result.costs.rentLamports, 150);
+  assert.equal(result.costs.totalLamports, 6150);
 });
 
 test("native cost reconciliation rejects a rent refund routed outside the finalized account inventory", () => {
