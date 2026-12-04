@@ -34,8 +34,19 @@ export async function reconcileFinalizedSignature({
     throw new Error("Signature reconciliation RPC returned HTTP " +
       (Number.isInteger(response?.status) ? response.status : "unknown"));
   }
+  const declaredLength = response.headers?.get?.("Content-Length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 65536)) {
+    throw new Error("Signature reconciliation RPC response exceeds the safe size limit");
+  }
+  let raw;
+  try { raw = await response.text(); }
+  catch { throw new Error("Signature reconciliation RPC response could not be read"); }
+  if (new TextEncoder().encode(raw).byteLength > 65536) {
+    throw new Error("Signature reconciliation RPC response exceeds the safe size limit");
+  }
   let payload;
-  try { payload = await response.json(); }
+  try { payload = JSON.parse(raw); }
   catch { throw new Error("Signature reconciliation RPC returned invalid JSON"); }
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
       payload.jsonrpc !== "2.0" || payload.id !== "signature-reconcile" ||
