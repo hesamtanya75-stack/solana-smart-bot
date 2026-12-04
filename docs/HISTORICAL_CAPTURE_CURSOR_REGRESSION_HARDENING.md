@@ -33,7 +33,7 @@ The cursor remains isolated and unbound. No merge, production deploy, Mainnet tr
 
 ## Server-side event digest binding — 2026-12-04
 
-The internal cursor `/commit` contract now requires exactly two fields: `manifest` and the retained ordered `events` array. Before either a first commit or an idempotent replay can be acknowledged, the cursor calls `recomputeHistoricalCaptureEventRange()` on the server and rejects a digest mismatch, missing sequence, invalid event envelope, target-transaction mismatch, or trust-pin mismatch. A rejected event range leaves the cursor unchanged.
+The internal cursor `/commit` contract accepts exactly one field: `manifest`. Before either a first commit or an idempotent replay can be acknowledged, the cursor reads the requested ordered range from the server-owned event store and calls `recomputeHistoricalCaptureEventRange()` on those retained records. A digest mismatch, missing sequence, invalid event envelope, target-transaction mismatch, or trust-pin mismatch is rejected without advancing the cursor. Event arrays submitted directly to `/commit` are rejected.
 
 The server-side trust loader now requires these additional independent environment pins:
 
@@ -42,9 +42,9 @@ The server-side trust loader now requires these additional independent environme
 - `HISTORICAL_CAPTURE_STREAM_EPOCH` — exact provider stream epoch
 - `HISTORICAL_CAPTURE_ALLOWED_EVENT_KINDS` — comma-separated, unique allowlist
 
-The event-range verifier still reports `providerEventCompletenessVerified: false` and `verified: false`. The event bytes are supplied to the internal commit endpoint as retained input; this change recomputes their digest but does **not** establish independent provider delivery, authenticated ingestion, or canonical ledger provenance. A durable server-owned event-ingestion/store boundary remains a separate blocker and must be implemented before this cursor can be treated as a trusted historical capture service.
+The event-range verifier still reports `providerEventCompletenessVerified: false` and `verified: false`. The separate event-ingest credential provides an internal authentication boundary, but it does **not** cryptographically authenticate the upstream provider, establish provider delivery completeness, or prove canonical ledger provenance. The durable store is an isolated source primitive and is not wired to a production provider adapter or Worker route.
 
-Regression cases cover missing event input, altered payload/digest mismatch, missing sequence records, replay with altered retained bytes, and competing concurrent manifests. The cursor remains unbound from `wrangler.jsonc` and is not called by `worker.js`; no Cloudflare binding or resource was changed.
+Regression cases cover missing stored event ranges, altered payload/digest mismatch, missing sequence records, replay with altered retained bytes, separate ingestion credentials, idempotent and conflicting ingestion, stream-epoch rotation, stored-record tampering, and competing concurrent manifests. The cursor remains unbound from `wrangler.jsonc` and is not called by `worker.js`; no Cloudflare binding or resource was changed.
 
 Validation is pending until Node tests and the relevant build-only workflow complete on the exact resulting branch SHA. No test pass is claimed here.
 
