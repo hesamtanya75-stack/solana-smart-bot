@@ -134,3 +134,26 @@ test("settlement binding cannot be changed when an order is submitted", () => {
     settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
   }).ok, false);
 });
+
+
+test("settlement proofs reject unexpected fields instead of persisting unvalidated extensions", () => {
+  const signature = "S".repeat(64);
+  const submitted = transitionOrder(
+    { ...base, status: "validated" },
+    "submitted",
+    { signature, settlementBinding }
+  ).record;
+  const uncertain = transitionOrder(submitted, "reconciliation_required").record;
+  const proofWithExtension = {
+    ...settlementProof(signature),
+    nestedOverride: { status: "failed" }
+  };
+  const result = transitionOrder(uncertain, "confirmed", {
+    finalizedAt: 1_800_000_000_100,
+    reconciledAt: 1_800_000_000_100,
+    reconciliationResult: "confirmed",
+    settlementProof: proofWithExtension
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /settlement proof/i);
+});
