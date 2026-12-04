@@ -19,6 +19,33 @@ function validateTransactionBase64(value) {
   if (btoa(binary) !== value || binary.length < 1 || binary.length > MAX_TRANSACTION_BYTES) {
     throw new TypeError("Unsigned transaction base64 is non-canonical or exceeds packet limits");
   }
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  // Solana wire format starts with a compact-u16 signature count followed by
+  // 64-byte signature slots. An unsigned transaction must have at least one
+  // required signer slot and every signature byte must still be zero.
+  let cursor = 0;
+  let signatureCount = 0;
+  let shift = 0;
+  let terminated = false;
+  for (let index = 0; index < 3; index++) {
+    if (cursor >= bytes.length) break;
+    const byte = bytes[cursor++];
+    signatureCount |= (byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      terminated = true;
+      break;
+    }
+    shift += 7;
+  }
+  const signatureEnd = cursor + signatureCount * 64;
+  if (!terminated || signatureCount < 1 || signatureEnd >= bytes.length) {
+    throw new TypeError("Unsigned transaction wire format is malformed");
+  }
+  for (let index = cursor; index < signatureEnd; index++) {
+    if (bytes[index] !== 0) {
+      throw new TypeError("Transaction must be unsigned with zeroed signature slots");
+    }
+  }
   return binary.length;
 }
 
