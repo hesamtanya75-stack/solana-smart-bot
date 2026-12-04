@@ -203,3 +203,10 @@ The source-field mapping above was checked against the versioned `agave-geyser-p
 Versioned source: https://docs.rs/crate/agave-geyser-plugin-interface/8.0.0/source/src/geyser_plugin_interface.rs
 
 The versioned crate source is a schema reference only. It does not prove which Agave binary/provider is running, that the provider enabled V4 notifications, or that its stream is complete. The adapter must pin the actual validator build and interface crate revision in verifier-owned configuration and independently attest provider identity and delivery continuity.
+
+
+## Isolated transaction-bound account-write correlation primitive — 2026-12-04
+
+`historical-account-write-event-correlation.mjs` now provides a bounded, fail-closed join between retained target-transaction `account.update` events and account write rows in the historical evidence bundle. It requires the exact transaction signature/slot/index, source write version, canonical account and owner public keys, a non-startup marker, canonical base64 account bytes, and exact equality of lamports, owner, executable flag, rent epoch, data bytes, and SHA-256 digest. The join is one-to-one: duplicate event/write keys, unmatched event records, missing retained writes, accessors, malformed bytes, or mismatched state reject.
+
+The composite evidence verifier invokes this primitive after event-range digest recomputation and signed manifest/account evidence binding. A successful join reports `accountWriteEventsCorrelated: true` and a matched write count, but it deliberately leaves `providerEventCompletenessVerified`, `historicalAccountStateVerified`, and `verified` false. This does not derive a missing pre-state, prove that all upstream events were delivered, authenticate the provider independently, or corroborate canonical finalized ledger history. No provider adapter, durable event store, cursor integration, Worker route, settlement integration, or trading gate is added.
