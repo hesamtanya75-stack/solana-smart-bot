@@ -111,3 +111,27 @@ test("rejects hostile accessors without executing them", () => {
   assert.equal(result.reason, "account-event-correlation-input-inspection-failed");
   assert.equal(invoked, false);
 });
+
+
+test("ignores same-transaction account writes outside the tracked token-account inventory", () => {
+  const events = makeEvents();
+  events.push({
+    ...events[0],
+    sequence: 9,
+    writeVersion: 10,
+    payload: { ...events[0].payload, accountPubkey: "11111111111111111111111111111111" }
+  });
+  const result = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(result.accountWriteEventsCorrelated, true);
+  assert.equal(result.correlatedWriteCount, 1);
+  assert.equal(result.verified, false);
+});
+
+test("rejects a target-signature account update with a conflicting slot or transaction index", () => {
+  const events = makeEvents();
+  events[0].transactionIndex = 5;
+  const result = correlateHistoricalAccountWriteEvents(events, makeEvidence());
+  assert.equal(result.status, "rejected");
+  assert.equal(result.reason, "target-transaction-account-update-binding-mismatch");
+  assert.equal(result.verified, false);
+});
