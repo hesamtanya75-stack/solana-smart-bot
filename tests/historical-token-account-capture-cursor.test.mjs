@@ -936,3 +936,42 @@ test("cursor commit reads only the server event store and rejects caller-supplie
   assert.equal(result.eventRangeDigestRecomputed, true);
   assert.equal(result.cursor.nextSequence, 43);
 });
+
+
+test("event store rejects persisted metadata with unexpected fields", async () => {
+  const { object, storage } = setup();
+  const manifest = makeManifest();
+  const ingested = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken, body: { events: makeEvents(manifest.payload) }
+  }));
+  assert.equal(ingested.status, 200);
+  const meta = await storage.get("historical_capture_event_store_meta_v1");
+  meta.untrustedExtra = true;
+  storage.values.set("historical_capture_event_store_meta_v1", meta);
+
+  await initializeCursor(object);
+  const response = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest }
+  }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).reason, "event-store-range-missing-or-untrusted");
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 40);
+  assert.equal(cursor.cursor.revision, 0);
+});
+
+test("event-ingest storage transaction failures are unavailable, not accepted", async () => {
+  const { object, storage } = setup();
+  const original = storage.transaction.bind(storage);
+  storage.transaction = callback => original(txn => callback({
+    get: txn.get,
+    put: async () => { throw new Error("simulated event-store write failure"); }
+  }));
+  const response = await object.fetch(request("/ingest", {
+    method: "POST", token: eventIngestToken,
+    body: { events: makeEvents(makeManifest().payload) }
+  }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).reason, "event-store-transaction-failed");
+  assert.equal(await storage.get("historical_capture_event_store_meta_v1"), undefined);
+});
