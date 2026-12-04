@@ -871,6 +871,7 @@ export default {
           const requiredWorkflowNames = [
             "Node tests",
             "Cloudflare Worker build validation",
+            "Validate frontend",
             "Devnet signed lifecycle validation"
           ];
           const requiredWorkflows = requiredWorkflowNames.map(name => {
