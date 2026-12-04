@@ -52,6 +52,12 @@ function createRuntime(name, vars = {}, outboundService) {
   if (vars.SOLANA_RPC_URL) {
     env.SOLANA_RPC_URL = { type: "text", value: vars.SOLANA_RPC_URL };
   }
+  if (vars.LIVE_ORDER_RUNTIME_TEST_RECONCILER) {
+    env.LIVE_ORDER_RUNTIME_TEST_RECONCILER = {
+      type: "text",
+      value: vars.LIVE_ORDER_RUNTIME_TEST_RECONCILER
+    };
+  }
   const config = {
     name,
     compatibilityDate: "2026-08-06",
@@ -183,30 +189,9 @@ test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is no
 });
 
 test("Miniflare SQLite Durable Object commits concurrent finalized reconciliations at most once", async t => {
-  const rpcUrl = "https://rpc.ankr.com/solana";
-  const finalizedFailure = JSON.stringify({
-    jsonrpc: "2.0",
-    id: "signature-reconcile",
-    result: {
-      value: [{
-        slot: 99,
-        confirmationStatus: "finalized",
-        err: { InstructionError: [0, "Custom"] }
-      }]
-    }
-  });
-  let rpcCalls = 0;
-
   const mf = createRuntime("live-order-ledger-runtime-reconciliation-race", {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
-    SOLANA_RPC_URL: rpcUrl
-  }, async request => {
-    rpcCalls += 1;
-    assert.equal(request.url, rpcUrl);
-    return new Response(finalizedFailure, {
-      status: 200,
-      headers: { "Content-Type": "application/json" }
-    });
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1"
   });
   t.after(async () => mf.dispose());
 
@@ -254,10 +239,16 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   ]);
   const results = await Promise.all(responses.map(response => response.json()));
 
-  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409], JSON.stringify({ results, rpcCalls }));
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  const stats = await statsResponse.json();
+  assert.deepEqual(
+    responses.map(response => response.status).sort(),
+    [200, 409],
+    JSON.stringify({ results, stats })
+  );
   assert.equal(results.filter(result => result.ok === true).length, 1);
   assert.equal(results.filter(result => result.conflict === true).length, 1);
-  assert.equal(rpcCalls, 2);
+  assert.equal(stats.reconciliationCalls, 2);
 
   const storedResponse = await stub.fetch(
     `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
