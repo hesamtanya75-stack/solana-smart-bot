@@ -50,11 +50,18 @@ export function validateLiveOrderPolicy(order, policy, now = Date.now()) {
       (Number.isSafeInteger(policy?.maxOpenPositions) && order.openPositions >= policy.maxOpenPositions)) {
     errors.push("Open-position limit reached or position count is invalid");
   }
+  const riskSummary = order.riskEvidence?.riskSummary;
   if (!isRecord(order.riskEvidence) || order.riskEvidence.passed !== true ||
-      !Number.isFinite(order.riskEvidence.checkedAt) ||
+      order.riskEvidence.mint !== order.outputMint ||
+      order.riskEvidence.riskSource !== "worker-inspectMint" ||
+      !isRecord(riskSummary) ||
+      !Number.isFinite(riskSummary.rugScore) || riskSummary.rugScore < 0 || riskSummary.rugScore > 2500 ||
+      !Number.isFinite(riskSummary.largestHolderPct) || riskSummary.largestHolderPct < 0 || riskSummary.largestHolderPct > 30 ||
+      !Number.isFinite(riskSummary.topTenHolderPct) || riskSummary.topTenHolderPct < 0 || riskSummary.topTenHolderPct > 50 ||
+      !Number.isSafeInteger(order.riskEvidence.checkedAt) ||
       now - order.riskEvidence.checkedAt < 0 ||
       now - order.riskEvidence.checkedAt > 30_000) {
-    errors.push("Risk evidence is missing, failed, future-dated, or stale");
+    errors.push("Risk evidence is missing, failed, mismatched, unsafe, future-dated, or stale");
   }
   if (!isRecord(order.quote) || order.quote.trusted !== true ||
       order.quote.evidenceClass !== "provider-response-authenticated" ||
