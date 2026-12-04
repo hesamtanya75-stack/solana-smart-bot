@@ -254,7 +254,7 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   ]);
   const results = await Promise.all(responses.map(response => response.json()));
 
-  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409], JSON.stringify({ results, rpcCalls }));
   assert.equal(results.filter(result => result.ok === true).length, 1);
   assert.equal(results.filter(result => result.conflict === true).length, 1);
   assert.equal(rpcCalls, 2);
