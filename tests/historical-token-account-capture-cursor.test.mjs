@@ -740,3 +740,71 @@ test("rejects an oversized internal cursor token configuration", async () => {
   const response = await setup(env).object.fetch(request("/cursor"));
   assert.equal(response.status, 503);
 });
+
+
+test("requires retained event records in every commit request", async () => {
+  const { object } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const response = await object.fetch(rawJsonRequest("/commit", JSON.stringify({ manifest })));
+  assert.equal(response.status, 400);
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 40);
+  assert.equal(cursor.cursor.revision, 0);
+});
+
+test("rejects event digest mismatch and missing sequence records without advancing cursor", async () => {
+  const { object } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const altered = makeEvents(manifest.payload);
+  altered[1].payload.dataBase64 = "////";
+  const mismatch = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest, events: altered }
+  }));
+  assert.equal(mismatch.status, 422);
+  assert.equal((await mismatch.json()).reason, "event-range-digest-mismatch");
+
+  const missing = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest, events: makeEvents(manifest.payload).slice(0, 2) }
+  }));
+  assert.equal(missing.status, 422);
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 40);
+  assert.equal(cursor.cursor.revision, 0);
+});
+
+test("recomputes event digest before acknowledging an idempotent replay", async () => {
+  const { object, storage } = setup();
+  await initializeCursor(object);
+  const manifest = makeManifest();
+  const first = await object.fetch(request("/commit", { method: "POST", body: { manifest } }));
+  assert.equal(first.status, 200);
+  const committed = await storage.get("historical_capture_manifest_cursor_v1");
+
+  const altered = makeEvents(manifest.payload);
+  altered[0].payload.status = "replayed-with-altered-bytes";
+  const replay = await object.fetch(request("/commit", {
+    method: "POST", body: { manifest, events: altered }
+  }));
+  assert.equal(replay.status, 422);
+  assert.deepEqual(await storage.get("historical_capture_manifest_cursor_v1"), committed);
+});
+
+test("concurrent competing manifests cannot both advance the same cursor revision", async () => {
+  const { object } = setup();
+  await initializeCursor(object);
+  const first = makeManifest();
+  const second = makeManifest();
+  second.payload.transaction.transactionIndex = 3;
+  signManifest(second);
+  const responses = await Promise.all([
+    object.fetch(request("/commit", { method: "POST", body: { manifest: first } })),
+    object.fetch(request("/commit", { method: "POST", body: { manifest: second } }))
+  ]);
+  const statuses = responses.map(response => response.status).sort();
+  assert.deepEqual(statuses, [200, 409]);
+  const cursor = await (await object.fetch(request("/cursor"))).json();
+  assert.equal(cursor.cursor.nextSequence, 43);
+  assert.equal(cursor.cursor.revision, 1);
+});
