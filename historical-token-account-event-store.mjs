@@ -305,6 +305,13 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || sequenceEnd >= Number.MAX_SAFE_INTEGER - 1) {
         return { ok: false, reason: "event-store-counter-exhausted" };
       }
+      // Append-only means sequence keys must never be overwritten, even
+      // if metadata was restored or corrupted to point at an occupied key.
+      for (let sequence = sequenceStart; sequence <= sequenceEnd; sequence++) {
+        if (await txn.get(eventKey(sequence)) !== undefined) {
+          return { ok: false, reason: "event-store-sequence-key-already-exists" };
+        }
+      }
       const assignedEvents = safeInput.map((event, index) => ({
         ...event, sequence: sequenceStart + index
       }));
