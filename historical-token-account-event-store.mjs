@@ -234,8 +234,6 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       verified: false
     });
   }
-  const batchPayloadBytes = Buffer.byteLength(canonicalInput, "utf8");
-
   try {
     const result = await storage.transaction(async txn => {
       let meta = await txn.get(META_KEY);
@@ -300,23 +298,32 @@ export async function appendHistoricalCaptureEventBatch(storage, events, pins, i
       if (meta.nextSequence - meta.initialSequence + safeInput.length > MAX_RETAINED_EVENTS) {
         return { ok: false, reason: "event-store-retention-cap-reached" };
       }
-      if (meta.retainedPayloadBytes + batchPayloadBytes > MAX_RETAINED_PAYLOAD_BYTES) {
-        return { ok: false, reason: "event-store-payload-cap-reached" };
-      }
       if (meta.revision >= Number.MAX_SAFE_INTEGER - 1 || sequenceEnd >= Number.MAX_SAFE_INTEGER - 1) {
         return { ok: false, reason: "event-store-counter-exhausted" };
       }
       const assignedEvents = safeInput.map((event, index) => ({
         ...event, sequence: sequenceStart + index
       }));
+      const storedEventBytes = assignedEvents.map((event, index) => ({
+        canonicalEvent: canonicalJson(event),
+        canonicalInputEvent: canonicalJson(safeInput[index])
+      }));
+      const batchPayloadBytes = Buffer.byteLength(canonicalInput, "utf8") +
+        storedEventBytes.reduce((total, record) =>
+          total + Buffer.byteLength(record.canonicalEvent, "utf8") +
+            Buffer.byteLength(record.canonicalInputEvent, "utf8"), 0);
+      if (!Number.isSafeInteger(batchPayloadBytes) ||
+          meta.retainedPayloadBytes + batchPayloadBytes > MAX_RETAINED_PAYLOAD_BYTES) {
+        return { ok: false, reason: "event-store-payload-cap-reached" };
+      }
       for (let i = 0; i < assignedEvents.length; i++) {
         const event = assignedEvents[i];
         await txn.put(eventKey(sequenceStart + i), {
           schema: EVENT_SCHEMA,
           sequence: sequenceStart + i,
           batchId,
-          canonicalEvent: canonicalJson(event),
-          canonicalInputEvent: canonicalJson(safeInput[i]),
+          canonicalEvent: storedEventBytes[i].canonicalEvent,
+          canonicalInputEvent: storedEventBytes[i].canonicalInputEvent,
           event
         });
       }
