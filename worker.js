@@ -30,6 +30,7 @@ async function readBoundedRequestText(request, maxBytes) {
         await reader.cancel().catch(() => {});
         const error = new Error("Request body exceeds the safe size limit");
         error.code = "BODY_TOO_LARGE";
+        error.status = 413;
         throw error;
       }
       chunks.push(value);
@@ -850,7 +851,11 @@ export default {
       }
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         try {
-          const body = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          if (Object.keys(body).some(key => !["email", "phone"].includes(key)) ||
+              Object.keys(body).some(key => typeof body[key] !== "string")) {
+            return json({ error: "Profile contains unsupported or invalid fields" }, 400);
+          }
           const p = await readProfile(env);
           if (typeof body.email === "string") {
             const email = body.email.trim().slice(0, 254);
@@ -866,7 +871,10 @@ export default {
           }
           await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
           return json({ ok: true, email: p.email, phone: p.phone, emailVerified: !!p.emailVerified, phoneVerified: !!p.phoneVerified, totpEnabled: !!p.totpEnabled, message: "زانیاری پڕۆفایل پاشەکەوت کرا؛ ئیمەیڵ و مۆبایل هێشتا پشتڕاست نەکراونەتەوە." });
-        } catch { return json({ error: "زانیاری پڕۆفایل نادروستە" }, 400); }
+        } catch (error) {
+          if (error?.status) return json({ error: "Profile request is invalid or too large" }, error.status);
+          return json({ error: "Profile service unavailable" }, 503);
+        }
       }
       if (url.pathname === "/api/totp/setup" && request.method === "POST") {
         const p = await readProfile(env);
@@ -1135,14 +1143,12 @@ export default {
       }
       if (url.pathname === "/api/state/import" && request.method === "POST") {
         try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
+          const body = await readBoundedJsonRequest(request, 1024 * 1024);
           const result = await coordinatorRequest(env, "import", body);
           return json(result);
         } catch (error) {
-          return json({ error: error.status === 409 ? "State is already initialized" : "Invalid state" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 409 ? "State is already initialized" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
       if (url.pathname === "/api/state" && request.method === "GET") {
@@ -1151,10 +1157,7 @@ export default {
       }
       if (url.pathname === "/api/state" && request.method === "PUT") {
         try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
+          const body = await readBoundedJsonRequest(request, 1024 * 1024);
           const allowedKeys = new Set([
             "balance", "trades", "autoEnabled", "paused", "scannedMints",
             "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"
@@ -1189,20 +1192,26 @@ export default {
           await saveState(env, state);
           return json({ ok: true, state });
         } catch (error) {
-          return json({ error: error.status === 409 ? "State changed; reload and retry" : "Invalid state" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 409 ? "State changed; reload and retry" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
       if (url.pathname === "/api/automation" && request.method === "POST") {
         try {
-          const body = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          const allowed = new Set(["enabled", "paused"]);
+          if (!Object.keys(body).length || Object.keys(body).some(key => !allowed.has(key)) ||
+              Object.values(body).some(value => typeof value !== "boolean")) {
+            return json({ error: "Invalid settings" }, 400);
+          }
           const patch = {};
-          if (typeof body.enabled === "boolean") patch.autoEnabled = body.enabled;
-          if (typeof body.paused === "boolean") patch.paused = body.paused;
-          if (!Object.keys(patch).length) return json({ error: "Invalid settings" }, 400);
+          if (body.enabled !== undefined) patch.autoEnabled = body.enabled;
+          if (body.paused !== undefined) patch.paused = body.paused;
           const result = await patchPaperState(env, patch);
           return json({ ok: true, state: result.state });
         } catch (error) {
-          return json({ error: "Invalid settings" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 503 ? "Settings service unavailable" : "Invalid settings" }, status);
         }
       }
       return json({ error: "Not found" }, 404);
