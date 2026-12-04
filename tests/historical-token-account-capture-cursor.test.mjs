@@ -161,7 +161,10 @@ function setup(env = makeEnv()) {
       }
       let body;
       try { body = await request.clone().json(); } catch { return cursor.fetch(request); }
-      if (!body || !Array.isArray(body.events) || !body.manifest) return cursor.fetch(request);
+      if (!body || Object.keys(body).length !== 2 ||
+          !Object.hasOwn(body, "manifest") || !Array.isArray(body.events)) {
+        return cursor.fetch(request);
+      }
       const ingest = await cursor.fetch(new Request("https://cursor.internal/ingest", {
         method: "POST",
         headers: {
