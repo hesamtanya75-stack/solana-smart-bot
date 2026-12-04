@@ -247,8 +247,8 @@ test("rejects hostile event accessors without invoking getters", () => {
 
 test("fails closed when a target account update does not match retained write bytes", () => {
   const events = makeEvents();
-  const manifest = makeManifest(events);
   events[1].payload.dataBase64 = "BQYHCA==";
+  const manifest = makeManifest(events);
   const result = validateAuthenticatedHistoricalCompositeEvidence(
     events, makeEvidence(), manifest, makeManifestTrust(), makeEventTrust()
   );
