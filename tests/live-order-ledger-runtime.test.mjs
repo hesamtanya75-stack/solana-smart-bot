@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Miniflare, createFetchMock } from "miniflare";
+import { Miniflare } from "miniflare";
 import { transitionOrder } from "../live-order-lifecycle.js";
 import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
 
@@ -139,8 +139,6 @@ test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is no
 
 
 test("Miniflare SQLite Durable Object commits concurrent finalized reconciliations at most once", async t => {
-  const fetchMock = createFetchMock();
-  fetchMock.disableNetConnect();
   const rpcUrl = "https://rpc.ankr.com/solana";
   const finalizedFailure = JSON.stringify({
     jsonrpc: "2.0",
@@ -154,14 +152,6 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
     }
   });
   let rpcCalls = 0;
-  for (let i = 0; i < 2; i += 1) {
-    fetchMock.get("https://rpc.ankr.com")
-      .intercept({ method: "POST", path: "/solana" })
-      .reply(() => {
-        rpcCalls += 1;
-        return { statusCode: 200, data: finalizedFailure };
-      });
-  }
 
   const mf = new Miniflare({
     name: "live-order-ledger-runtime-reconciliation-race",
@@ -179,13 +169,17 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
       LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
       SOLANA_RPC_URL: rpcUrl
     },
-    fetchMock,
+    outboundService: async request => {
+      rpcCalls += 1;
+      assert.equal(request.url, rpcUrl);
+      return new Response(finalizedFailure, {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    },
     durableObjectsPersist: false
   });
-  t.after(async () => {
-    await mf.dispose();
-    await fetchMock.close();
-  });
+  t.after(async () => mf.dispose());
 
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const id = namespace.idFromName("miniflare-runtime-reconciliation-race");
