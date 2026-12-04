@@ -176,7 +176,8 @@ test("composes finalized signature status with the matching finalized transactio
       if (request.method === "getSignatureStatuses") {
         return {
           ok: true, status: 200,
-          json: async () => ({
+          headers: { get: () => null },
+          text: async () => JSON.stringify({
             jsonrpc: "2.0", id: "signature-reconcile",
             result: { value: [{ slot: 900, confirmationStatus: "finalized", err: null }] }
           })
@@ -206,7 +207,8 @@ test("does not fetch transaction details for pending or failed signatures", asyn
       signature, rpcUrl: "https://rpc.example.invalid", now: () => 1_800_000_000_100,
       fetchImpl: async () => ({
         ok: true, status: 200,
-        json: async () => ({
+        headers: { get: () => null },
+        text: async () => JSON.stringify({
           jsonrpc: "2.0", id: "signature-reconcile",
           result: { value: [status] }
         })
