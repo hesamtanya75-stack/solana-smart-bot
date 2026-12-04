@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decodeRaydiumCpmmSwapBaseInputInstruction } from "../raydium-cpmm-swap-instruction.mjs";
+
+const PROGRAM = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
+const ACCOUNTS = [
+  "So11111111111111111111111111111111111111112",
+  "Vote111111111111111111111111111111111111111",
+  "SysvarRent111111111111111111111111111111111",
+  "SysvarC1ock11111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "Stake11111111111111111111111111111111111111",
+  "ComputeBudget111111111111111111111111111111",
+  "AddressLookupTab1e1111111111111111111111111",
+  "BPFLoaderUpgradeab1e11111111111111111111111",
+  "SysvarEpochSchedu1e111111111111111111111111",
+  "Sysvar1nstructions1111111111111111111111111",
+  "Config1111111111111111111111111111111111111"
+];
+const DATA = "5Xy2XcJxg9z";
+
+function input(overrides = {}) {
+  return {
+    cluster: "mainnet-beta",
+    invokedProgramId: PROGRAM,
+    accountPubkeys: ACCOUNTS,
+    dataBase58: DATA,
+    ...overrides
+  };
+}
+
+test("decodes the pinned swap_base_input discriminator, amounts, and exact 13 account roles", () => {
+  // Canonical base58 for discriminator 8fbe5adac41e33de and LE u64 values 7 and 5.
+  const bytes = Uint8Array.of(
+    0x8f,0xbe,0x5a,0xda,0xc4,0x1e,0x33,0xde,
+    7,0,0,0,0,0,0,0,
+    5,0,0,0,0,0,0,0
+  );
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const byte of bytes) n = (n << 8n) | BigInt(byte);
+  let encoded = "";
+  while (n > 0n) { encoded = alphabet[Number(n % 58n)] + encoded; n /= 58n; }
+  const result = decodeRaydiumCpmmSwapBaseInputInstruction(input({ dataBase58: encoded }));
+  assert.equal(result.instruction, "swap_base_input");
+  assert.equal(result.amountIn, "7");
+  assert.equal(result.minimumAmountOut, "5");
+  assert.equal(result.accountCount, 13);
+  assert.deepEqual(result.accounts.map(row => row.index), Array.from({ length: 13 }, (_, i) => i));
+  assert.deepEqual(result.accounts.map(row => row.role), [
+    "payer","authority","ammConfig","poolState","inputTokenAccount","outputTokenAccount",
+    "inputVault","outputVault","inputTokenProgram","outputTokenProgram",
+    "inputTokenMint","outputTokenMint","observationState"
+  ]);
+  assert.equal(result.accounts[0].expectedTransactionSignerCeiling, true);
+  assert.equal(result.accounts[3].expectedTransactionWritableCeiling, true);
+  assert.equal(result.accounts[12].expectedTransactionWritableCeiling, true);
+  assert.equal(result.effectiveCpiPrivilegesVerified, false);
+  assert.equal(result.semanticInstructionVerification, false);
+  assert.equal(result.approved, false);
+});
+
+test("rejects wrong cluster program IDs, account counts, aliases, and malformed public keys", () => {
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    cluster: "devnet"
+  })), /does not match the selected cluster/);
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    accountPubkeys: ACCOUNTS.slice(1)
+  })), /exactly 13 dense account metas/);
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    accountPubkeys: ACCOUNTS.map((key, index) => index === 12 ? ACCOUNTS[0] : key)
+  })), /must not alias/);
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    accountPubkeys: ACCOUNTS.map((key, index) => index === 0 ? "not-a-key" : key)
+  })), /malformed or zero public key/);
+});
+
+test("rejects wrong instruction discriminators, malformed lengths, and zero input", () => {
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    dataBase58: "1"
+  })), /not the pinned swap_base_input wire layout/);
+  const zeroInput = Uint8Array.of(
+    0x8f,0xbe,0x5a,0xda,0xc4,0x1e,0x33,0xde,
+    0,0,0,0,0,0,0,0,
+    5,0,0,0,0,0,0,0
+  );
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const byte of zeroInput) n = (n << 8n) | BigInt(byte);
+  let encoded = "";
+  while (n > 0n) { encoded = alphabet[Number(n % 58n)] + encoded; n /= 58n; }
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({
+    dataBase58: encoded
+  })), /amount_in must be nonzero/);
+});
+
+test("rejects accessor-backed arrays and object fields without invoking getters", () => {
+  let getterCalls = 0;
+  const accountPubkeys = [...ACCOUNTS];
+  Object.defineProperty(accountPubkeys, "0", {
+    enumerable: true,
+    get() { getterCalls++; return ACCOUNTS[0]; }
+  });
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(input({ accountPubkeys })),
+    /dense data array/);
+  assert.equal(getterCalls, 0);
+
+  const hostile = Object.defineProperty(input(), "cluster", {
+    enumerable: true,
+    get() { getterCalls++; return "mainnet-beta"; }
+  });
+  assert.throws(() => decodeRaydiumCpmmSwapBaseInputInstruction(hostile),
+    /cannot contain accessors/);
+  assert.equal(getterCalls, 0);
+});
