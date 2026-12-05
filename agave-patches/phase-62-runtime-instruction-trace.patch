@@ -868,28 +868,29 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        let mut state = self.state.lock()
 +            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
 +        if state.drained_slots.contains(&slot) {
++            state.failed = true;
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
-+        state.drained_slots.insert(slot);
-+        if !scheduler_drained || state.failed || expected_task_ids.len() > self.max_tasks {
++        if state.failed {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        if !scheduler_drained || expected_task_ids.len() > self.max_tasks {
++            state.failed = true;
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
 +        if expected_task_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
++            state.failed = true;
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
-+        let mut records = Vec::new();
-+        state.records.retain(|record| {
-+            if record.slot == slot {
-+                records.push(record.clone());
-+                false
-+            } else {
-+                true
-+            }
-+        });
++        let mut records: Vec<_> = state.records.iter()
++            .filter(|record| record.slot == slot)
++            .cloned()
++            .collect();
 +        records.sort_unstable_by_key(|record| record.task_id);
 +        if records.len() != expected_task_ids.len()
 +            || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
 +        {
++            state.failed = true;
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
 +        Ok(records)
@@ -1067,6 +1068,8 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        let incomplete = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
 +        incomplete.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
 +        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1, 2]).is_err());
++        assert!(incomplete.exported_records().is_err());
++        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1]).is_err());
 +    }
 +
 +    #[test]
@@ -1114,13 +1117,16 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
      records: Vec<ReplayTransactionCompletionRecord>,
 +    exported_records: Vec<ReplayTransactionCompletionRecord>,
      frame_count: usize,
-@@ -88,6 +95,7 @@
+@@ -88,6 +95,9 @@
          if records.len() != expected_task_ids.len()
              || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
          {
+             state.failed = true;
              return Err(solana_transaction_error::TransactionError::AccountNotFound);
          }
-+        state.exported_records.extend(records.iter().cloned());
++        state.drained_slots.insert(slot);
++        state.records.retain(|record| record.slot != slot);
+         state.exported_records.extend(records.iter().cloned());
          Ok(records)
      }
 +
