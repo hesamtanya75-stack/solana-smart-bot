@@ -18,6 +18,9 @@ test("unsafe or malformed custom RPC URLs fail closed without echoing secrets", 
     "https://user:password@rpc.provider.example",
     "https://localhost/rpc",
     "https://service.internal/rpc",
+    "https://service.internal./rpc",
+    "https://service.local./rpc",
+    "https://localhost./rpc",
     "https://127.0.0.1/rpc",
     "not-a-url?secret=do-not-log"
   ]) {
