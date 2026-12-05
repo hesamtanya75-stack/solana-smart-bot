@@ -103,3 +103,11 @@ test("replay trace capture is enabled only when the dedicated completion sink is
   assert.match(patch, /execute_batch_with_replay_completion_sink/);
   assert.match(patch, /execute_batch_with_replay_completion_sink\([\s\S]*?None,/);
 });
+
+
+test("pinned Agave scheduler tests prove trace delivery and fail-closed callback errors", () => {
+  assert.match(patch, /test_replay_completion_sink_receives_exact_task_id_and_live_trace/);
+  assert.match(patch, /test_replay_completion_sink_failure_aborts_scheduler_result/);
+  assert.match(patch, /explicit replay opt-in must capture the live trace/);
+  assert.match(patch, /Err\(TransactionError::AccountNotFound\)/);
+});
