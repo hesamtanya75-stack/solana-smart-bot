@@ -777,7 +777,9 @@ test("HMAC detects semantically valid settlement proof and ledger metadata tampe
     entry => { entry.record.settlementProof.outputCreditAtomic = "2501"; },
     entry => { entry.record.settlementProof.slot = 100; },
     entry => { entry.record.settlementProof.feeLamports = 1; },
-    entry => { entry.lastReconciliationAttemptAt = 1_800_000_000_999; }
+    entry => { entry.lastReconciliationAttemptAt = 1_800_000_000_999; },
+    entry => { entry.reconciliationAttemptCount = 99; },
+    entry => { delete entry.reconciliationAttemptCount; }
   ]) {
     const corrupted = structuredClone(original);
     mutate(corrupted);
@@ -789,6 +791,33 @@ test("HMAC detects semantically valid settlement proof and ledger metadata tampe
   }
 });
 
+
+test("authenticated reconciliation metadata must satisfy strict shape invariants", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const original = structuredClone(storage.data.get(key));
+
+  const malformedEntries = [
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: 0 },
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: -1 },
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: 1.5 },
+    { ...original, reconciliationAttemptCount: 1 },
+    { ...original, lastReconciliationAttemptAt: 0, reconciliationAttemptCount: 1 },
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: 1, extra: true }
+  ];
+
+  for (const malformed of malformedEntries) {
+    const { integrity: _integrity, ...payload } = malformed;
+    const authenticatedMalformed = await sealLedgerEntry(payload, TEST_INTEGRITY_SECRET);
+    storage.data.set(key, authenticatedMalformed);
+    await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  }
+
+  storage.data.set(key, original);
+  assert.equal((await ledger.get(order.orderId)).record.status, "created");
+});
 
 test("legacy persisted entries without an integrity MAC fail closed without migration", async () => {
   const storage = fakeStorage();
