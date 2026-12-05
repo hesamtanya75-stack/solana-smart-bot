@@ -506,3 +506,62 @@ test("verifies mint state for zero-balance token accounts without returning empt
   assert.equal(result.mintStateVerified, true);
   assert.deepEqual(result.positions, []);
 });
+
+function testPublicKeyFromByte(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let remaining = BigInt(value);
+  let suffix = "";
+  while (remaining > 0n) {
+    suffix = alphabet[Number(remaining % 58n)] + suffix;
+    remaining /= 58n;
+  }
+  return "1".repeat(31) + suffix;
+}
+
+test("batches finalized mint verification above the 100-account RPC limit", async () => {
+  const entries = Array.from({ length: 101 }, (_, index) => ({
+    mint: testPublicKeyFromByte(index + 1),
+    accountAddress: testPublicKeyFromByte(index + 110)
+  }));
+  assert.equal(entries.every(entry =>
+    isValidSolanaPublicKey(entry.mint) && isValidSolanaPublicKey(entry.accountAddress)
+  ), true);
+
+  const batchSizes = [];
+  let mintBatchCalls = 0;
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 21 },
+      value: program === classicProgram
+        ? entries.map(entry => account(program, owner, entry.mint, "1", 0, entry.accountAddress))
+        : []
+    }),
+    getMultipleAccounts: async (addresses, config) => {
+      mintBatchCalls += 1;
+      batchSizes.push(addresses.length);
+      assert.equal(config.commitment, "finalized");
+      assert.equal(config.minContextSlot, 21);
+      return {
+        context: { slot: 21 + mintBatchCalls },
+        value: addresses.map(() => ({
+          owner: classicProgram,
+          executable: false,
+          data: { program: "spl-token", parsed: { type: "mint", info: {
+            mintAuthority: null, supply: "10", decimals: 0,
+            isInitialized: true, freezeAuthority: null
+          } } }
+        }))
+      };
+    }
+  });
+
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(mintBatchCalls, 2);
+  assert.deepEqual(batchSizes, [100, 1]);
+  assert.equal(result.mintStateVerified, true);
+  assert.equal(result.positions.length, 101);
+  assert.equal(result.slots.mint, 23);
+  assert.equal(result.slots.maximum, 23);
+});
