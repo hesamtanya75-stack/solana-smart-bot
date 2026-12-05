@@ -106,6 +106,6 @@ jobs:
         run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
       - name: Run bounded runtime sink, scheduler, and local-ledger replay regressions
         run: |
-          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-runtime --features solana-unified-scheduler-pool/agave-unstable-api --lib bounded_sink_ --locked
-          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-unified-scheduler-pool --features solana-unified-scheduler-pool/agave-unstable-api --lib test_replay_completion_sink --locked
-          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-ledger --features solana-unified-scheduler-pool/agave-unstable-api --lib test_offline_ledger_replay_capture --locked
+          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-runtime --lib bounded_sink_ --locked
+          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-unified-scheduler-pool --features agave-unstable-api --lib test_replay_completion_sink --locked
+          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-ledger --lib test_offline_ledger_replay_capture --locked
