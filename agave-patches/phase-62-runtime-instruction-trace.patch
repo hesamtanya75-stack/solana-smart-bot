@@ -625,3 +625,17 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +                .map(|sink| (sink, task_id)),
          )
          .map(|tx_costs| tx_costs[0].tracked_cost());
+
+
+diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.rs
+--- a/unified-scheduler-pool/src/lib.rs
++++ b/unified-scheduler-pool/src/lib.rs
+@@ -2311,8 +2311,9 @@
+                 transaction_status_sender,
+                 prioritization_fee_cache,
++                None,
+                 None,
+                 pool_cleaner_interval,
+                 max_pooling_duration,
+                 max_usage_queue_count,
+                 timeout_duration,
