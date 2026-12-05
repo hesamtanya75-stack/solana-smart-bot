@@ -1078,6 +1078,16 @@ export default {
             env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
           return json({ error: "Server-side evidence attestation is not configured" }, 503);
         }
+        let evidenceLimit;
+        try {
+          const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+          evidenceLimit = await authRateLimitRequest(env, "/live-order-evidence-attempt", { ipHash });
+        } catch {
+          return json({ error: "Live-order evidence rate limiter unavailable; request denied" }, 503);
+        }
+        if (!evidenceLimit.allowed) {
+          return json({ error: "Too many live-order evidence requests; retry after the rate-limit window" }, 429);
+        }
         const contentLengthHeader = request.headers.get("Content-Length");
         if (contentLengthHeader !== null &&
             (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
