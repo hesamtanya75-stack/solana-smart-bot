@@ -282,7 +282,7 @@ The Agave Historical Replay Evidence workflow now runs the collector's regressio
 
 ### Collector memory-bound refinement
 
-The consumer now also enforces an aggregate frame budget across the entire replay capture (default 100,000 frames), in addition to per-task frame and task-count limits. It rejects malformed frame values before retaining them. Regression tests cover aggregate-budget exhaustion and malformed frames. This bounds the buffering stage across parallel completions; the offline runner must still apply a separate byte-level artifact size limit before serialization.
+The consumer enforces an aggregate frame budget across the entire replay capture (default 100,000 frames), a per-frame serialized JSON byte limit (default 256 KiB), and an aggregate serialized-frame byte budget (default 16 MiB), in addition to per-task frame and task-count limits. Each accepted frame is JSON-round-tripped before retention so nested caller-owned objects are detached from the collector. Non-serializable frames and either byte-budget overflow fail closed. Regression tests cover aggregate frame and byte exhaustion, malformed frames, and caller-mutation isolation. The offline runner must still impose a separate whole-artifact byte limit on its manifest and envelope.
 
 
 ## 16. Exact pinned scheduler result-channel audit (follow-up)
@@ -301,3 +301,8 @@ Therefore, adding a callback only in the ledger caller or reusing the optional t
 ## 17. CI failure triage
 
 The exact-head Agave Historical Replay Evidence run on `fabbddeaf8e3b8ce129faeb7d25b8cdf02036f77` reported 18 passing tests and 3 failures in the newly added collector tests. Two failures exposed that the aggregate frame counter had been declared but not incremented/enforced; the third was an assertion-message mismatch. Both implementation and assertion have since been corrected in later commits. The correction is pending a fresh Actions run on the new exact head; the failed earlier run remains failed and is not relabelled.
+
+
+### Exact-head collector byte-budget follow-up
+
+The collector now enforces per-frame and aggregate serialized JSON byte limits, and deep-detaches accepted frame values through JSON serialization/parsing before retaining them. This closes the gap where a caller could mutate nested account arrays after recording and adds an explicit byte budget alongside the existing frame-count budgets. Tests cover both byte ceilings and mutation isolation. This is still consumer-side hardening only; it does not implement or authenticate the Agave producer.
