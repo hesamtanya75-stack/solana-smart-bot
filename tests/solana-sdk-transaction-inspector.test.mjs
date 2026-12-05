@@ -180,8 +180,33 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
     })),
     data
   });
+  const sourceMint = new PublicKey("SysvarC1ock11111111111111111111111111111111");
+  const recipient = new PublicKey("SysvarRecentB1ockHashes11111111111111111111");
+  let resolverCalls = 0;
   const decoded = await inspectSolanaTransaction({
-    transactionBase64: v0Base64(instruction)
+    transactionBase64: v0Base64(instruction),
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456",
+    expectedMinimumOutputAtomic: "110000",
+    resolveTokenAccounts: async descriptors => {
+      resolverCalls++;
+      return descriptors.map(item => ({
+        address: item.address,
+        kind: item.kind,
+        tokenProgram: item.tokenProgram,
+        mint: item.kind === "token-account"
+          ? (item.address === source.toBase58() ? sourceMint.toBase58() : mint.toBase58())
+          : undefined,
+        owner: item.kind === "token-account"
+          ? (item.address === source.toBase58() ? payer.toBase58() : recipient.toBase58())
+          : undefined,
+        decimals: item.kind === "mint" ? 6 : undefined,
+        initialized: item.kind === "mint" ? true : undefined,
+        slot: 777
+      }));
+    }
   });
   const route = decoded.instructions[0].jupiterRoute;
   assert.equal(route.instruction, "route");
@@ -193,6 +218,12 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
   assert.equal(route.destinationTokenAccount, destination.toBase58());
   assert.equal(route.destinationMint, mint.toBase58());
   assert.deepEqual(route.remainingAccountKeys, [accounts[9].toBase58()]);
+  assert.equal(resolverCalls, 2);
+  assert.equal(decoded.tokenAccountEvidence[0].kind, "jupiter-route-boundary");
+  assert.equal(decoded.tokenAccountEvidence[0].inputMint, sourceMint.toBase58());
+  assert.equal(decoded.tokenAccountEvidence[0].outputMint, mint.toBase58());
+  assert.equal(decoded.tokenAccountEvidence[0].amountBinding, "exact-in-bound");
+  assert.equal(decoded.tokenAccountEvidence[0].finalizedSlot, 777);
   assert.match(decoded.unsupportedInstructions[0].reason, /token-account state/);
   assert.equal(decoded.semanticVerification, "incomplete");
 });
