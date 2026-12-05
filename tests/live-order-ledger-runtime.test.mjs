@@ -292,6 +292,68 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
 });
 
 
+test("Miniflare SQLite Durable Object atomically reserves concurrent pending reconciliations once", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-pending-race", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("miniflare-runtime-pending-race"));
+  const orderId = "miniflare-runtime-pending-race-0001";
+  const signature = "P".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "b".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const responses = await Promise.all([
+    send(stub, "/reconcile", { orderId, expectedVersion: 4 }),
+    send(stub, "/reconcile", { orderId, expectedVersion: 4 })
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.equal(responses.filter(response => response.status === 200).length, 1, JSON.stringify(results));
+  assert.equal(responses.filter(response => response.status === 429).length, 1, JSON.stringify(results));
+  assert.equal(results.filter(result => result.ok === true && result.pending === true).length, 1);
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  assert.equal((await statsResponse.json()).reconciliationCalls, 1);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.version, 4);
+  assert.equal(stored.reconciliationAttemptCount, 1);
+  assert.ok(Number.isSafeInteger(stored.lastReconciliationAttemptAt));
+});
+
+
 test("Miniflare SQLite Durable Object restores confirmed settlement proof after runtime restart", async t => {
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-persistence-"));
   const runtimeName = "live-order-ledger-persistence-restart";

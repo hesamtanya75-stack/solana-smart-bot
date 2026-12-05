@@ -17,11 +17,14 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "pending") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
         integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
-        reconcileSignature: async signature => ({
-          signature,
-          outcome: "pending",
-          observedAt: Date.now()
-        })
+        reconcileSignature: async signature => {
+          reconciliationCalls += 1;
+          return {
+            signature,
+            outcome: "pending",
+            observedAt: Date.now()
+          };
+        }
       });
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "1") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
