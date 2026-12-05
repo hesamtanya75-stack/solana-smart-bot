@@ -769,7 +769,7 @@ test("mints opaque route-plan evidence from the exact signed Jupiter outer instr
     transactionBase64: await signedJupiterRouteBase64(keypair)
   });
   const evidence = decoded.instructions[0].routePlanEvidence;
-  assert.ok(evidence);
+  assert.ok(evidence, decoded.instructions[0].unsupportedReason);
   assert.equal(decoded.transactionSignature, evidence.transactionSignature);
   assert.equal(evidence.outerInstructionIndex, 0);
   assert.equal(evidence.programId, jupiterV6.toBase58());
