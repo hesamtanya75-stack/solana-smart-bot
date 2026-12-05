@@ -95,7 +95,7 @@ test("pinned scheduler completion sink is opt-in and carries the full-width task
   assert.match(patch, /pub fn new_with_replay_completion_sink/);
   assert.match(patch, /replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>/);
   assert.match(patch, /\.map\(\|sink\| \(sink, task_id\)\)/);
-  assert.match(patch, /sink\\.record\\(task_id, bank\\.slot\\(\\), &transaction_signature, commit_result\\)\\?/);
+  assert.match(patch, /sink\.record\(task_id, bank\.slot\(\), &transaction_signature, commit_result\)\?/);
 });
 
 test("replay trace capture is enabled only when the dedicated completion sink is present", () => {
