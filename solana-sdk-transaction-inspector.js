@@ -17,9 +17,10 @@ const MAX_ACCOUNTS = 256;
 
 function decodeBase58(value) {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  if (typeof value !== "string" || value.length === 0 || value.length > 128) {
+  if (typeof value !== "string" || value.length > 128) {
     throw new Error("Invalid base58 instruction data");
   }
+  if (value.length === 0) return new Uint8Array(0);
   let number = 0n;
   for (const character of value) {
     const digit = alphabet.indexOf(character);
