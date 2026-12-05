@@ -18,6 +18,7 @@ ALLOWED_PATHS = {
     "svm/src/transaction_execution_result.rs",
     "svm/src/transaction_processor.rs",
     "svm/src/transaction_commit_result.rs",
+    "svm/tests/integration_test.rs",
     "runtime/src/bank.rs",
     "rpc/src/transaction_status_service.rs",
 }

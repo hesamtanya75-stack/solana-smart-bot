@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const patch = await readFile(resolve(root, "agave-patches/phase-62-runtime-instruction-trace.patch"), "utf8");
+const applier = await readFile(resolve(root, "scripts/apply-phase-62-agave-runtime-trace-patch.py"), "utf8");
 
 test("runtime trace capture failures are preserved instead of collapsed into None", () => {
   assert.match(patch, /runtime_instruction_trace_capture_error/);
@@ -42,4 +43,11 @@ test("all non-executed commit-result paths initialize both trace fields", () => 
   assert.ok(feesOnly, "FeesOnly commit-result constructor exists");
   assert.match(feesOnly[1], /runtime_instruction_trace: None/);
   assert.match(feesOnly[1], /runtime_instruction_trace_capture_error: None/);
+});
+
+
+test("all pinned Agave integration-test recording configs initialize the new opt-in field", () => {
+  assert.match(patch, /diff --git a\/svm\/tests\/integration_test\.rs b\/svm\/tests\/integration_test\.rs/);
+  assert.match(patch, /enable_cpi_recording: false,[\s\S]*?\+                enable_runtime_instruction_trace_recording: false,[\s\S]*?enable_transaction_balance_recording: false,/);
+  assert.match(applier, /"svm\/tests\/integration_test\.rs"/);
 });

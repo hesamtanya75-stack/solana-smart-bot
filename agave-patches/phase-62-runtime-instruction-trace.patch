@@ -344,3 +344,17 @@ index 0000000..0000000 100644
 +            runtime_instruction_trace: None,
 +            runtime_instruction_trace_capture_error: None,
          });
+
+diff --git a/svm/tests/integration_test.rs b/svm/tests/integration_test.rs
+--- a/svm/tests/integration_test.rs
++++ b/svm/tests/integration_test.rs
+@@ -156,7 +156,8 @@
+         let processing_config = TransactionProcessingConfig {
+             recording_config: ExecutionRecordingConfig {
+                 enable_log_recording: true,
+                 enable_return_data_recording: true,
+                 enable_cpi_recording: false,
++                enable_runtime_instruction_trace_recording: false,
+                 enable_transaction_balance_recording: false,
+             },
+             drop_on_failure: test_entry.drop_on_failure,
