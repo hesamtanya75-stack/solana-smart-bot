@@ -147,3 +147,20 @@ The schema-v2 Worker-side structural validator has positive and negative fixture
 - A — Audit: complete.
 - B — Build: pinned Agave API feasibility and historical replay architecture are documented; schema-v2 Worker structural validation and negative/positive regression tests are implemented; the Agave runtime instrumentation patch is implemented and compiles against the exact pinned `solana-svm` crate. The offline historical-bank resolver/replay runner, canonical ledger replay integration, independently governed attestation, and deterministic Agave producer/replay tests are NOT implemented. B remains incomplete.
 - C — Confirm: the exact latest SHA must have the isolated schema-v2 workflow complete successfully before this validator change can be counted as confirmed. Earlier SHA results must not be reused.
+## 10. Replay-result propagation gap found during implementation review
+
+The current instrumentation patch compiles, but compile success alone does not make the trace consumable by the canonical ledger replay caller.
+
+At the pinned Agave source:
+- `TransactionBatchProcessor::execute_loaded_transaction` returns `ExecutedTransaction` with the optional runtime trace.
+- `load_and_execute_sanitized_transactions` wraps that value in `ProcessedTransaction::Executed`.
+- The Bank commit conversion in `Bank::create_commit_results` extracts `execution_details` and selected account/fee fields into `CommittedTransaction`, dropping the new `runtime_instruction_trace` field.
+- The public Bank transaction-processing/replay result therefore does not currently expose the trace to an offline replay runner. The simulation-result conversion also selects only the existing execution fields.
+
+This is a blocking integration gap, not a cosmetic issue. Do not claim the current patch is a working historical evidence producer. The next Agave patch revision must add an explicit, opt-in trace export path from the processed transaction through the Bank/replay boundary, without adding the trace to ordinary RPC transaction-status metadata or enabling it during normal validator operation. Prefer a dedicated replay-capture result/callback that is enabled only by an offline runner; preserve exact transaction ordering and make trace absence explicit. Add a deterministic test proving the replay caller receives the same frame sequence captured from the live TransactionContext, and proving the default non-capture path exports no trace.
+
+Until that propagation path and a deterministic local-ledger replay test exist:
+- the instrumentation patch is compile-validated only;
+- the historical replay runner is not implemented;
+- no Agave runtime trace is available to the Worker as authenticated evidence;
+- all verification flags remain false and execution remains `not-authorized`.
