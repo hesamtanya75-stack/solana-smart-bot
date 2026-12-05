@@ -1,5 +1,6 @@
 import {
   AddressLookupTableAccount,
+  PublicKey,
   VersionedTransaction
 } from "@solana/web3.js";
 
