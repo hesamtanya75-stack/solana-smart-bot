@@ -570,7 +570,9 @@ test("persisted settlement proof scope tampering fails closed on ledger reads", 
   assert.equal(confirmed.ok, true);
 
   const key = "live-order:" + order.orderId;
-  const persisted = storage.data.get(key);
+  // Persistence is immutable to callers; clone the stored value to model
+  // corruption below the ledger API at the storage boundary.
+  const persisted = structuredClone(storage.data.get(key));
   persisted.record.settlementProof.swapInstructionVerified = true;
   storage.data.set(key, persisted);
 
