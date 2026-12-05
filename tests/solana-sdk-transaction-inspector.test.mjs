@@ -727,7 +727,7 @@ test("fails closed when finalized token-account ownership or mint binding mismat
 });
 
 
-function signedJupiterRouteBase64(keypair) {
+async function await signedJupiterRouteBase64(keypair) {
   const accounts = [
     tokenProgram, keypair.publicKey, source, destination, jupiterV6,
     mint, jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
@@ -764,7 +764,7 @@ function signedJupiterRouteBase64(keypair) {
 }
 
 test("mints opaque route-plan evidence from the exact signed Jupiter outer instruction", async () => {
-  const keypair = Keypair.generate();
+  const keypair = await Keypair.generate();
   const decoded = await inspectSolanaTransaction({
     transactionBase64: signedJupiterRouteBase64(keypair)
   });
