@@ -86,7 +86,7 @@ export function inspectJupiterInnerInstructionPrograms({
         !isValidSolanaPublicKey(instruction.programId) ||
         (instruction.stackHeight !== undefined && instruction.stackHeight !== null &&
           (!Number.isSafeInteger(instruction.stackHeight) ||
-           instruction.stackHeight < 1 || instruction.stackHeight > 64)) ||
+           instruction.stackHeight < 2 || instruction.stackHeight > 64)) ||
         (instruction.accounts !== undefined &&
           (!Array.isArray(instruction.accounts) || instruction.accounts.length > 256 ||
            instruction.accounts.some(key => !isValidSolanaPublicKey(key))))) {
