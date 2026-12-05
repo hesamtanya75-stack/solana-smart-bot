@@ -639,3 +639,143 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
                  max_pooling_duration,
                  max_usage_queue_count,
                  timeout_duration,
+
+
+diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.rs
+--- a/unified-scheduler-pool/src/lib.rs
++++ b/unified-scheduler-pool/src/lib.rs
+@@ -2257,7 +2257,9 @@
+         std::{
+             assert_matches,
+             num::Saturating,
+-            sync::{Arc, RwLock},
++            sync::{Arc, Mutex, RwLock},
+             thread::JoinHandle,
+         },
++        solana_svm::transaction_commit_result::TransactionCommitResult,
++        solana_transaction::sanitized::SanitizedTransaction,
+         test_case::test_case,
+     };
+@@ -4140,7 +4142,68 @@
+     fn test_default_handler_count() {
+         for (detected, expected) in [(32, 8), (4, 1), (2, 1)] {
+             assert_eq!(
+@@
+             4
+         );
+     }
++
++    #[derive(Debug, Default)]
++    struct RecordingReplayCompletionSink(Mutex<Vec<(u128, String, bool, bool)>>);
++
++    impl ReplayTransactionCompletionSink for RecordingReplayCompletionSink {
++        fn record(
++            &self,
++            task_id: u128,
++            _slot: Slot,
++            transaction: &SanitizedTransaction,
++            commit_result: &TransactionCommitResult,
++        ) -> solana_transaction_error::TransactionResult<()> {
++            let (has_trace, has_capture_error) = match commit_result {
++                Ok(committed) => (
++                    committed.runtime_instruction_trace.is_some(),
++                    committed.runtime_instruction_trace_capture_error.is_some(),
++                ),
++                Err(_) => (false, true),
++            };
++            self.0.lock().unwrap().push((
++                task_id,
++                transaction.signature().to_string(),
++                has_trace,
++                has_capture_error,
++            ));
++            Ok(())
++        }
++    }
++
++    #[derive(Debug)]
++    struct FailingReplayCompletionSink;
++
++    impl ReplayTransactionCompletionSink for FailingReplayCompletionSink {
++        fn record(
++            &self,
++            _task_id: u128,
++            _slot: Slot,
++            _transaction: &SanitizedTransaction,
++            _commit_result: &TransactionCommitResult,
++        ) -> solana_transaction_error::TransactionResult<()> {
++            Err(TransactionError::AccountNotFound)
++        }
++    }
++
++    #[test]
++    fn test_replay_completion_sink_receives_exact_task_id_and_live_trace() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            mint_keypair,
++            ..
++        } = create_genesis_config(10_000);
++        let transaction = ReplayTransaction::from(system_transaction::transfer(
++            &mint_keypair,
++            &solana_pubkey::new_rand(),
++            2,
++            genesis_config.hash(),
++        ));
++        let bank = Arc::new(Bank::new_for_tests(&genesis_config));
++        let sink = Arc::new(RecordingReplayCompletionSink::default());
++        let pool = DefaultSchedulerPool::new_with_replay_completion_sink(
++            None,
++            None,
++            None,
++            None,
++            None,
++            sink.clone(),
++        );
++        let scheduler = pool.take_scheduler(SchedulingContext::new(bank.clone())).unwrap();
++        let bank = BankWithScheduler::new(bank, Some(scheduler));
++        bank.schedule_transaction_executions([(transaction, 7)].into_iter())
++            .unwrap();
++        assert_matches!(bank.wait_for_completed_scheduler(), Some((Ok(()), _)));
++
++        let records = sink.0.lock().unwrap();
++        assert_eq!(records.len(), 1);
++        assert_eq!(records[0].0, 7);
++        assert!(!records[0].1.is_empty());
++        assert!(records[0].2, "explicit replay opt-in must capture the live trace");
++        assert!(!records[0].3, "successful capture must not carry a capture error");
++    }
++
++    #[test]
++    fn test_replay_completion_sink_failure_aborts_scheduler_result() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            mint_keypair,
++            ..
++        } = create_genesis_config(10_000);
++        let transaction = ReplayTransaction::from(system_transaction::transfer(
++            &mint_keypair,
++            &solana_pubkey::new_rand(),
++            2,
++            genesis_config.hash(),
++        ));
++        let bank = Arc::new(Bank::new_for_tests(&genesis_config));
++        let pool = DefaultSchedulerPool::new_with_replay_completion_sink(
++            None,
++            None,
++            None,
++            None,
++            None,
++            Arc::new(FailingReplayCompletionSink),
++        );
++        let scheduler = pool.take_scheduler(SchedulingContext::new(bank.clone())).unwrap();
++        let bank = BankWithScheduler::new(bank, Some(scheduler));
++        bank.schedule_transaction_executions([(transaction, 9)].into_iter())
++            .unwrap();
++        assert_matches!(
++            bank.wait_for_completed_scheduler(),
++            Some((Err(TransactionError::AccountNotFound), _))
++        );
++    }
+ }
