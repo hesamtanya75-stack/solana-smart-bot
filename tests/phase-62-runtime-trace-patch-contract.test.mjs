@@ -31,3 +31,15 @@ test("the opt-in success regression requires a trace and no capture error", () =
   assert.match(patch, /runtime_instruction_trace\.expect\("explicit trace opt-in captures live frame"\)/);
   assert.match(patch, /assert!\(executed_tx\.runtime_instruction_trace_capture_error\.is_none\(\)\)/);
 });
+
+test("all non-executed commit-result paths initialize both trace fields", () => {
+  const noOp = patch.match(/ProcessedTransaction::NoOp\(no_op_tx\) => Ok\(CommittedTransaction \{([\s\S]*?)\}\),/);
+  assert.ok(noOp, "NoOp commit-result constructor exists");
+  assert.match(noOp[1], /runtime_instruction_trace: None/);
+  assert.match(noOp[1], /runtime_instruction_trace_capture_error: None/);
+
+  const feesOnly = patch.match(/ProcessedTransaction::FeesOnly\(fees_only_tx\) => Ok\(CommittedTransaction \{([\s\S]*?)\}\),/);
+  assert.ok(feesOnly, "FeesOnly commit-result constructor exists");
+  assert.match(feesOnly[1], /runtime_instruction_trace: None/);
+  assert.match(feesOnly[1], /runtime_instruction_trace_capture_error: None/);
+});
