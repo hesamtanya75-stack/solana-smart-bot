@@ -334,3 +334,25 @@ Before coding this path, the patch must verify all of the following against the 
 - bounded collection, duplicate/missing detection, and canonical-order output continue to be enforced by `solana-agave-replay-capture-collector.js`.
 
 The implementation must retain the existing scheduler cost/error semantics and must not use the transaction-status sender as the capture channel. Tests must cover both the default-disabled path and explicit replay-only opt-in, plus out-of-order completion, duplicate/missing IDs, callback failure, and deterministic ordered output. Until those code changes and pinned Agave tests exist, this section is architecture guidance only: the scheduler sink and offline runner remain unimplemented, all evidence remains untrusted, all verification flags remain false, and execution remains `not-authorized`.
+
+
+
+## 19. Offline replay runner orchestration boundary
+
+Added `solana-agave-offline-replay-runner.js` with a narrow adapter contract and regression tests. The runner:
+- refuses adapters that do not explicitly declare `mode: "offline"`;
+- requires the exact pinned Agave source commit and complete runtime binary/feature-set SHA-256 identities;
+- verifies the historical snapshot root, cluster genesis hash, bank hash, and provenance digest before replay;
+- passes only the contiguous ancestor range and canonical ordered u128 task IDs to the adapter;
+- routes task completions through the bounded collector and propagates duplicate, missing, malformed, or capture-error outcomes as unavailable;
+- requires scheduler drain, slot replay verification, exact target bank-hash match, and a replay manifest digest before emitting ordered records.
+
+The runner and its mocked-adapter contract tests are now included in the Agave Historical Replay Evidence workflow. These tests validate orchestration and fail-closed gates only. They do **not** constitute an Agave ledger replay: there is not yet a concrete adapter backed by the pinned Agave scheduler completion sink, and no claim is made that historical ledger data was replayed by these mocked tests.
+
+Remaining producer work is unchanged and blocking:
+1. implement the default-disabled replay capture sink through the pinned Agave scheduler handler context and execution completion path;
+2. implement callback failure propagation and post-session sink draining in the canonical ledger replay caller;
+3. provide a concrete offline adapter that drives Agave's canonical ledger replay, snapshot verification, slot verification, and bank-hash verification;
+4. run the pinned Agave compile and deterministic integration tests against that adapter.
+
+Until those items pass on the exact PR head, Phase 62 remains incomplete, producer authenticity and historical replay verification remain false, and execution remains `not-authorized`.
