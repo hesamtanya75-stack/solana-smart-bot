@@ -482,7 +482,27 @@ Added regression coverage proving that `partial`, `incomplete`, and missing SDK 
 No production signing, transaction building, submission, or execution code was added.
 
 ### C — Confirm
-Exact-head CI is pending for the Phase 54 test/documentation commit. All required workflow results must match the final resulting SHA before this phase can be marked complete.
+Exact-head GitHub Actions validation completed successfully for Phase 54 head `ccfc72eaa4d1590b0cdfeec81fa56fccca96dd90`: Live Order Reconciliation Tests, Live Order Execution Simulation Tests, Live Order Policy Tests, Worker state initialization tests, and Manual funded Devnet lifecycle all completed successfully. The Manual Devnet workflow's `require-explicit-confirmation` and `funded-devnet-lifecycle` jobs were skipped, so no funded lifecycle ran. The separate external Deno Deploy status remains failed because the organization is suspended; no deployment was attempted.
 
 ### Phase 54 disposition
 Keep execution and signing unavailable. Do not relax the semantic-verification gate. Keep PR #133 Open/Draft and unmerged. No Production deployment, Mainnet trading/signing/submission, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
+
+
+## Phase 55 — semantic-verifier evidence boundary hardening (2026-12-05)
+
+### A — Audit
+- Reviewed the pinned AMM IDL layouts and the offline layout/semantic verifier helpers. The helpers compare caller-provided instruction bytes, account keys, roles, and privilege flags to a pinned manifest; they do not discover CPI boundaries or derive the account-role map from a serialized transaction.
+- Confirmed the semantic verifier's positive result is explicitly `caller-supplied-instruction-and-role-map`, with `onchainReconciliation: not-performed` and `execution: not-authorized`. The pinned manifest itself records deployed on-chain reconciliation as not performed for the reviewed AMM sources.
+- Confirmed the Jupiter inner-instruction inspector's Raydium CLMM result is only `pinned-layout-positional-match-unreconciled`; provider-parsed inner instructions do not expose CPI signer/writable privileges. It does not establish route-hop attribution, provider completeness, or transaction authorization.
+- Confirmed the SDK transaction inspector never emits `semanticVerification: complete` today. Even decoded token/Jupiter instructions retain unresolved semantic requirements; the simulator rejects anything other than `complete` before calling its read-only simulation adapter. This is an intentional fail-closed readiness gap and must not be weakened.
+
+### B — Build
+Added a regression test that exercises a successful offline AMM semantic cross-check and explicitly asserts its caller-supplied evidence class, absent on-chain reconciliation, not-authorized execution state, and absence of route-CPI, provider-completeness, cryptographic, signing, or submission authorization claims.
+
+No transaction signing, building, submission, or live execution code was added.
+
+### C — Confirm
+Exact-head CI is pending for the Phase 55 test/documentation commit. All applicable workflow results must complete successfully on the final branch SHA. The manual funded Devnet workflow must remain unconfirmed/skipped; no funded lifecycle is requested.
+
+### Phase 55 disposition
+Keep AMM layout and semantic helpers offline and diagnostic-only. Do not promote caller-supplied role maps or provider-parsed CPI observations into transaction-derived proof. Keep the simulator's `semanticVerification === complete` gate unchanged. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet activation, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
