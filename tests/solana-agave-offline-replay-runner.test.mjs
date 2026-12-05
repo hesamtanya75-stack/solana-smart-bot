@@ -138,3 +138,29 @@ test("runner refuses malformed task order and a different Agave pin", async () =
   });
   assert.equal(badPin.ok, false);
 });
+
+
+test("collector limits cannot replace the canonical ledger task IDs", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter(),
+    request,
+    collectorLimits: { expectedTaskIds: ["4"] }
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.records.map(record => record.taskId), ["4", "5"]);
+});
+
+test("runner rejects a malformed cluster genesis hash before adapter access", async () => {
+  let adapterCalled = false;
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async getRuntimeIdentity() {
+        adapterCalled = true;
+        return runtime;
+      }
+    }),
+    request: { ...request, genesisHash: "not-a-solana-public-key" }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(adapterCalled, false);
+});
