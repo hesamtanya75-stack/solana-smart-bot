@@ -2,7 +2,7 @@ diff --git a/svm/src/transaction_execution_result.rs b/svm/src/transaction_execu
 index 0000000..0000000 100644
 --- a/svm/src/transaction_execution_result.rs
 +++ b/svm/src/transaction_execution_result.rs
-@@ -11,12 +11,33 @@
+@@ -11,12 +11,36 @@
  #[derive(Debug, Default, Clone, PartialEq)]
  pub struct TransactionLoadedAccountsStats {
      pub loaded_accounts_data_size: u32,
@@ -43,7 +43,7 @@ diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
 index 0000000..0000000 100644
 --- a/svm/src/transaction_processor.rs
 +++ b/svm/src/transaction_processor.rs
-@@ -14,7 +14,7 @@ use {
+@@ -14,6 +14,7 @@ use {
          transaction_error_metrics::TransactionErrorMetrics,
          transaction_execution_result::{
 -            AccountsDeltas, ExecutedTransaction, TransactionExecutionDetails,
@@ -52,7 +52,7 @@ index 0000000..0000000 100644
          },
          transaction_processing_result::{ProcessedTransaction, TransactionProcessingResult},
      },
-@@ -63,6 +63,58 @@ use {
+@@ -63,6 +63,81 @@ use {
  /// A list of log messages emitted during a transaction
  pub type TransactionLogMessages = Vec<String>;
  
@@ -134,7 +134,7 @@ index 0000000..0000000 100644
  /// The output of the transaction batch processor's
  /// `load_and_execute_sanitized_transactions` method.
  pub struct LoadAndExecuteSanitizedTransactionsOutput {
-@@ -1207,6 +1259,13 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
+@@ -1207,6 +1259,14 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
              .map_err(|(index, err)| TransactionError::InstructionError(index, err));
          process_message_time.stop();
  
@@ -149,7 +149,7 @@ index 0000000..0000000 100644
          drop(invoke_context);
  
          execute_timings.execute_accessories.process_message_us += process_message_time.as_us();
-@@ -1281,6 +1340,7 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
+@@ -1281,12 +1340,13 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
          ExecutedTransaction {
 +            runtime_instruction_trace,
              execution_details: TransactionExecutionDetails {
@@ -168,7 +168,7 @@ diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_r
 index 0000000..0000000 100644
 --- a/svm/src/transaction_commit_result.rs
 +++ b/svm/src/transaction_commit_result.rs
-@@ -1,5 +1,8 @@
+@@ -1,5 +1,7 @@
  use {
 -    crate::transaction_execution_result::TransactionLoadedAccountsStats,
 +    crate::transaction_execution_result::{
@@ -177,7 +177,7 @@ index 0000000..0000000 100644
      solana_fee_structure::FeeDetails, solana_message::inner_instruction::InnerInstructionsList,
      solana_transaction_context::transaction::TransactionReturnData,
      solana_transaction_error::TransactionResult,
-@@ -11,6 +14,8 @@ pub struct CommittedTransaction {
+@@ -11,4 +14,7 @@ pub struct CommittedTransaction {
      pub fee_details: FeeDetails,
      pub loaded_account_stats: TransactionLoadedAccountsStats,
      pub fee_payer_post_balance: Option<u64>,
@@ -190,12 +190,12 @@ diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
 index 0000000..0000000 100644
 --- a/runtime/src/bank.rs
 +++ b/runtime/src/bank.rs
-@@ -4671,6 +4671,7 @@ pub fn create_commit_results(
+@@ -4671,3 +4671,4 @@ pub fn create_commit_results(
                      ProcessedTransaction::Executed(executed_tx) => {
                          let successful = executed_tx.was_successful();
 +                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
                          let execution_details = executed_tx.execution_details;
-@@ -4690,6 +4691,7 @@ pub fn create_commit_results(
+@@ -4690,7 +4691,8 @@ pub fn create_commit_results(
                              loaded_account_stats: TransactionLoadedAccountsStats {
                                  loaded_accounts_count: loaded_accounts.len(),
                                  loaded_accounts_data_size,
@@ -204,13 +204,13 @@ index 0000000..0000000 100644
 +                            runtime_instruction_trace,
                          })
                      }
-@@ -4710,6 +4712,7 @@ pub fn create_commit_results(
+@@ -4710,4 +4712,5 @@ pub fn create_commit_results(
                          fee_payer_post_balance: Some(
                              fees_only_tx.rollback_accounts.fee_payer().1.lamports(),
                          ),
 +                        runtime_instruction_trace: None,
                      }),
-@@ -4727,6 +4730,7 @@ pub fn create_commit_results(
+@@ -4727,3 +4730,4 @@ pub fn create_commit_results(
                          },
                          fee_payer_post_balance: no_op_tx.fee_payer_balance,
 +                        runtime_instruction_trace: None,
