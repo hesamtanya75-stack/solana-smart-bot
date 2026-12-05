@@ -1467,3 +1467,11 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +        assert!(!non_root_forks.read().unwrap().has_scheduler_pool());
 +    }
  }
+
+diff --git a/ledger/Cargo.toml b/ledger/Cargo.toml
+--- a/ledger/Cargo.toml
++++ b/ledger/Cargo.toml
+@@ -82,6 +82,7 @@
+ solana-runtime = { workspace = true }
++solana-unified-scheduler-pool = { workspace = true, features = ["agave-unstable-api"] }
+ solana-runtime-transaction = { workspace = true }
