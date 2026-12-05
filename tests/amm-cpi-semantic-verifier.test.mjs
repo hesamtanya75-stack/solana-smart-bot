@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyAmmCpiAccountSemantics } from "../amm-cpi-semantic-verifier.js";
+import layouts from "../amm-idl-layouts.json" with { type: "json" };
+
+const key = "So11111111111111111111111111111111111111112";
+
+function fixture(protocol, instruction, absentRoles = []) {
+  const definition = layouts.protocols[protocol].instructions[instruction];
+  const accounts = definition.accounts.map(([role, isWritable, isSigner]) => ({
+    role,
+    present: !absentRoles.includes(role),
+    pubkey: absentRoles.includes(role) ? null : key,
+    isWritable: absentRoles.includes(role) ? false : isWritable,
+    isSigner: absentRoles.includes(role) ? false : isSigner
+  }));
+  const expectedAccounts = Object.fromEntries(
+    definition.accounts.map(([role]) => [role, absentRoles.includes(role) ? null : key])
+  );
+  return {
+    protocol,
+    instruction,
+    programId: layouts.protocols[protocol].programId,
+    instructionData: Uint8Array.from([...definition.discriminator, 0]),
+    accounts,
+    expectedAccounts
+  };
+}
+
+const supported = [
+  ["raydiumClmm", "swap", []],
+  ["raydiumClmm", "swap_v2", []],
+  ["meteoraDlmm", "swap", ["bin_array_bitmap_extension", "host_fee_in"]],
+  ["meteoraDlmm", "swap2", ["bin_array_bitmap_extension", "host_fee_in"]],
+  ["orcaWhirlpool", "swap_v2", ["memo_program"]]
+];
+
+for (const [protocol, instruction, absent] of supported) {
+  test("semantically cross-checks every supported pinned layout: " + protocol + "." + instruction, () => {
+    const input = fixture(protocol, instruction, absent);
+    const result = verifyAmmCpiAccountSemantics(input);
+    assert.equal(result.ok, true);
+    assert.equal(result.execution, "not-authorized");
+    assert.equal(result.onchainReconciliation, "not-performed");
+  });
+}
+
+test("fails closed when a valid key is assigned to the wrong semantic role", () => {
+  const input = fixture("raydiumClmm", "swap");
+  input.expectedAccounts.pool_state = "11111111111111111111111111111111";
+  assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
+});
+
+test("fails closed for a wrong pinned instruction discriminator", () => {
+  const input = fixture("orcaWhirlpool", "swap_v2");
+  input.instructionData[0] ^= 0xff;
+  assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
+});
+
+test("fails closed when expected semantic roles are missing or extended", () => {
+  const missing = fixture("meteoraDlmm", "swap");
+  delete missing.expectedAccounts.user;
+  assert.equal(verifyAmmCpiAccountSemantics(missing).ok, false);
+
+  const extra = fixture("meteoraDlmm", "swap");
+  extra.expectedAccounts.unclassified_remaining_account = key;
+  assert.equal(verifyAmmCpiAccountSemantics(extra).ok, false);
+});
+
+test("fails closed when an omitted optional account is expected to be present", () => {
+  const input = fixture("orcaWhirlpool", "swap_v2", ["memo_program"]);
+  input.expectedAccounts.memo_program = key;
+  assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
+});
+
+test("does not upgrade semantic cross-check into execution authorization", () => {
+  const result = verifyAmmCpiAccountSemantics(fixture("raydiumClmm", "swap"));
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signingAuthorized, undefined);
+  assert.equal(result.submissionAuthorized, undefined);
+});
