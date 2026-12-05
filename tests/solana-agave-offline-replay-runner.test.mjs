@@ -164,3 +164,23 @@ test("runner rejects a malformed cluster genesis hash before adapter access", as
   assert.equal(result.ok, false);
   assert.equal(adapterCalled, false);
 });
+
+test("runner rejects collector limits above hard resource caps", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter(),
+    request,
+    collectorLimits: { maxTotalBytes: 1024 * 1024 * 1024 }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /hard caps/);
+});
+
+test("runner rejects collector task caps smaller than the canonical task set", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter(),
+    request,
+    collectorLimits: { maxTasks: 1 }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /hard caps/);
+});
