@@ -19,6 +19,7 @@ test("all AMM IDL source pins are immutable and identify their program", () => {
       assert.match(protocol.source.blobSha, /^[a-f0-9]{40}$/, name);
     }
     assert.ok(Object.keys(protocol.instructions).length > 0, name);
+    assert.match(protocol.source.onchainReconciliation, /^not-performed;/, name);
     for (const [instructionName, instruction] of Object.entries(protocol.instructions)) {
       assert.equal(instruction.discriminator.length, 8, name + "." + instructionName);
       assert.ok(instruction.discriminator.every(n => Number.isInteger(n) && n >= 0 && n <= 255));
