@@ -19,6 +19,7 @@ on:
       - "tests/amm-cpi-layout-verifier.test.mjs"
       - "tests/amm-cpi-semantic-verifier.test.mjs"
       - "tests/amm-idl-layouts-integrity.test.mjs"
+      - "agave-patches/phase-62-runtime-instruction-trace.patch"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
@@ -59,3 +60,30 @@ jobs:
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
       - name: Run read-only execution simulation, Jupiter inner-CPI diagnostics, SDK inspector, and pinned AMM layout tests
         run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/amm-idl-layouts-integrity.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs
+
+  agave-runtime-instrumentation-patch:
+    name: Apply and compile pinned Agave runtime trace patch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out Solana Smart Bot patch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the exact pinned Agave source
+        uses: actions/checkout@v4
+        with:
+          repository: anza-xyz/agave
+          ref: 1e809a7adad6b413f70c3e2171ab7a89b4fa9e87
+          path: agave
+          persist-credentials: false
+      - name: Verify patch applies cleanly
+        working-directory: agave
+        run: git apply --check ../agave-patches/phase-62-runtime-instruction-trace.patch
+      - name: Apply runtime trace patch
+        working-directory: agave
+        run: git apply ../agave-patches/phase-62-runtime-instruction-trace.patch
+      - name: Install pinned Agave Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Compile the patched SVM crate (no deployment)
+        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm --lib --locked
