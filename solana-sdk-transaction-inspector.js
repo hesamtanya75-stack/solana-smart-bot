@@ -326,10 +326,7 @@ function decodeJupiterV6Route(data, accountKeys) {
         ? "unsupported-amm-family"
         : programAccountIndexes.length === 0 ? "program-id-not-found"
           : programAccountIndexes.length > 1 ? "ambiguous-program-id"
-            : routeHopDrafts.some(otherHop =>
-              otherHop.hopIndex !== hopIndex &&
-              otherHop.programAccountIndexes.includes(programAccountIndexes[0])
-            ) ? "shared-program-id-ambiguous" : "program-id-matched",
+            : "program-id-matched",
       remainingAccountSlices: Object.freeze(hop.remainingAccountSlices.map(slice =>
         Object.freeze({
           accountType: slice.accountType,
@@ -342,6 +339,17 @@ function decodeJupiterV6Route(data, accountKeys) {
       ammAccountIndexes: Object.freeze([]),
       mappingStatus: "amm-layout-required"
     };
+  });
+  // Resolve shared program IDs only after all hops have been decoded. Doing
+  // this in the map callback would read routeHopDrafts in its temporal dead zone.
+  routeHopDrafts.forEach(hop => {
+    if (hop.programAccountIndexes.length === 1 &&
+        routeHopDrafts.some(otherHop =>
+          otherHop.hopIndex !== hop.hopIndex &&
+          otherHop.programAccountIndexes.includes(hop.programAccountIndexes[0])
+        )) {
+      hop.programAccountMapping = "shared-program-id-ambiguous";
+    }
   });
   const routeHops = Object.freeze(routeHopDrafts.map(hop => Object.freeze(hop)));
   const remainingAccountMap = Object.freeze(remainingAccountKeys.map((address, offset) => {
