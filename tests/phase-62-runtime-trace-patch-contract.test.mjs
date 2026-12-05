@@ -77,7 +77,7 @@ test("runtime test fixtures initialize trace fields and keep capture disabled", 
 
 test("successful runtime trace payload is moved into the internal committed transaction", () => {
   assert.match(patch, /let runtime_instruction_trace = executed_tx\.runtime_instruction_trace;/);
-  assert.match(patch, /runtime_instruction_trace,\s*runtime_instruction_trace_capture_error,/);
+  assert.match(patch, /runtime_instruction_trace,\\n\\+\\s*runtime_instruction_trace_capture_error,/);
   assert.match(patch, /pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>/);
   assert.match(patch, /pub runtime_instruction_trace_capture_error: Option<String>/);
 });
