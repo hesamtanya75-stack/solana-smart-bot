@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { LiveOrderLedger } from "../live-order-ledger.js";
 import { reconcileFinalizedSwapSettlement } from "../solana-swap-settlement.js";
 
+const TEST_INTEGRITY_SECRET = "unit-test-ledger-integrity-secret-at-least-32-bytes";
+function makeLedger(storage, options = {}) {
+  return makeLedger(storage, { integritySecret: TEST_INTEGRITY_SECRET, ...options });
+}
+
 function fakeStorage() {
   const data = new Map();
   let tail = Promise.resolve();
@@ -67,7 +72,7 @@ test("mock transaction discards staged writes when callback throws", async () =>
 });
 
 test("returned ledger records are defensive copies", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   const created = await ledger.create(order, hash);
   created.record.status = "confirmed";
   const fetched = await ledger.get(order.orderId);
@@ -78,7 +83,7 @@ test("returned ledger records are defensive copies", async () => {
 });
 
 test("idempotency fingerprint comparison is case-insensitive hex", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash.toUpperCase());
   const result = await ledger.create(order, hash.toLowerCase());
   assert.equal(result.ok, true);
@@ -86,13 +91,13 @@ test("idempotency fingerprint comparison is case-insensitive hex", async () => {
 });
 
 test("create is idempotent for same key and request fingerprint", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   assert.equal((await ledger.create(order, hash)).duplicate, false);
   assert.equal((await ledger.create(order, hash)).duplicate, true);
 });
 
 test("rejects reuse of an idempotency key for a different request", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   const result = await ledger.create(order, "b".repeat(64));
   assert.equal(result.conflict, true);
@@ -100,7 +105,7 @@ test("rejects reuse of an idempotency key for a different request", async () => 
 
 
 test("evidence reservation rejects a duplicate key with a changed evidence digest", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   const evidenceOrder = { ...order, evidenceDigest: "c".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
   assert.equal((await ledger.create(evidenceOrder, hash)).duplicate, false);
   const changedEvidence = { ...evidenceOrder, evidenceDigest: "d".repeat(64) };
@@ -113,14 +118,14 @@ test("evidence reservation rejects a duplicate key with a changed evidence diges
 
 test("idempotency cannot collide between evidence and non-evidence reservations", async () => {
   const evidence = { ...order, evidenceDigest: "e".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
-  const evidenceFirst = new LiveOrderLedger(fakeStorage());
+  const evidenceFirst = makeLedger(fakeStorage());
   await evidenceFirst.create(evidence, hash);
   const missingEvidence = await evidenceFirst.create(order, hash);
   assert.equal(missingEvidence.ok, false);
   assert.equal(missingEvidence.conflict, true);
   assert.match(missingEvidence.reason, /different evidence/);
 
-  const plainFirst = new LiveOrderLedger(fakeStorage());
+  const plainFirst = makeLedger(fakeStorage());
   await plainFirst.create(order, hash);
   const addedEvidence = await plainFirst.create(evidence, hash);
   assert.equal(addedEvidence.ok, false);
@@ -128,7 +133,7 @@ test("idempotency cannot collide between evidence and non-evidence reservations"
   assert.match(addedEvidence.reason, /different evidence/);
 });
 test("idempotency cannot replace an existing settlement binding", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   const first = await ledger.create({ ...order, settlementBinding }, hash);
   assert.equal(first.ok, true);
   const changed = await ledger.create({
@@ -142,7 +147,7 @@ test("idempotency cannot replace an existing settlement binding", async () => {
 });
 
 test("serial transaction mock permits only one concurrent create for a key", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   const results = await Promise.all([
     ledger.create(order, hash),
     ledger.create(order, hash),
@@ -154,7 +159,7 @@ test("serial transaction mock permits only one concurrent create for a key", asy
 });
 
 test("uses version checks for state changes and rejects stale versions", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   const validated = await ledger.transition(order.orderId, 1, "validated");
   assert.equal(validated.ok, true);
@@ -164,7 +169,7 @@ test("uses version checks for state changes and rejects stale versions", async (
 });
 
 test("concurrent compare-and-swap transitions cannot both consume one version", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   const results = await Promise.all([
     ledger.transition(order.orderId, 1, "validated"),
@@ -176,7 +181,7 @@ test("concurrent compare-and-swap transitions cannot both consume one version", 
 });
 
 test("does not permit uncertain orders to be blindly resubmitted", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   await ledger.transition(order.orderId, 1, "validated");
   const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "S".repeat(64), settlementBinding });
@@ -193,7 +198,7 @@ async function makeUncertain(ledger, id = order.orderId) {
 }
 
 test("ledger rejects caller-supplied terminal reconciliation metadata", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await makeUncertain(ledger);
   const forged = await ledger.transition(order.orderId, 4, "confirmed", {
     finalizedAt: 1_800_000_000_100,
@@ -206,7 +211,7 @@ test("ledger rejects caller-supplied terminal reconciliation metadata", async ()
 
 test("server reconciler binds finalized evidence to stored signature before terminal commit", async () => {
   let observedSignature;
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async signature => {
       observedSignature = signature;
       return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, transaction: finalizedTransaction(signature) };
@@ -225,7 +230,7 @@ test("server reconciler binds finalized evidence to stored signature before term
 
 test("confirmed settlement proof survives ledger re-instantiation and remains immutable", async () => {
   const storage = fakeStorage();
-  const firstLedger = new LiveOrderLedger(storage, {
+  const firstLedger = makeLedger(storage, {
     reconcileSignature: async signature => ({
       signature,
       outcome: "confirmed",
@@ -242,7 +247,7 @@ test("confirmed settlement proof survives ledger re-instantiation and remains im
 
   // A new ledger adapter instance represents a Durable Object reconstruction
   // over the same persistent storage after an isolate/object restart.
-  const recoveredLedger = new LiveOrderLedger(storage);
+  const recoveredLedger = makeLedger(storage);
   const recovered = await recoveredLedger.get(order.orderId);
   assert.equal(recovered.record.status, "confirmed");
   assert.equal(recovered.record.settlementProof?.slot, 99);
@@ -250,7 +255,7 @@ test("confirmed settlement proof survives ledger re-instantiation and remains im
   assert.equal(recovered.record.settlementProof?.outputCreditAtomic, "2500");
 
   recovered.record.settlementProof.outputCreditAtomic = "1";
-  const recoveredAgain = await new LiveOrderLedger(storage).get(order.orderId);
+  const recoveredAgain = await makeLedger(storage).get(order.orderId);
   assert.equal(recoveredAgain.record.settlementProof.outputCreditAtomic, "2500");
   assert.equal(recoveredAgain.version, 5);
 });
@@ -270,7 +275,7 @@ test("confirmed reconciliation refuses missing, altered, or mismatched settlemen
     }
   });
   for (const transaction of [undefined, wrongDebit]) {
-    const ledger = new LiveOrderLedger(fakeStorage(), {
+    const ledger = makeLedger(fakeStorage(), {
       reconcileSignature: async signature => ({
         signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, transaction
       })
@@ -285,7 +290,7 @@ test("confirmed reconciliation refuses missing, altered, or mismatched settlemen
 test("pending reconciliation is throttled per order until the cooldown expires", async () => {
   let now = 1_800_000_000_100;
   let rpcCalls = 0;
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     now: () => now,
     reconcileSignature: async signature => {
       rpcCalls += 1;
@@ -320,7 +325,7 @@ test("mismatched or malformed server evidence cannot finalize an order", async (
     { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: [] },
     { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: {} }
   ]) {
-    const ledger = new LiveOrderLedger(fakeStorage(), { reconcileSignature: async () => evidence });
+    const ledger = makeLedger(fakeStorage(), { reconcileSignature: async () => evidence });
     await makeUncertain(ledger);
     assert.equal((await ledger.reconcile(order.orderId, 4)).ok, false);
     assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
@@ -328,7 +333,7 @@ test("mismatched or malformed server evidence cannot finalize an order", async (
 });
 
 test("RPC reconciliation failure and stale version fail closed", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async () => { throw new Error("private RPC error"); }
   });
   await makeUncertain(ledger);
@@ -339,7 +344,7 @@ test("RPC reconciliation failure and stale version fail closed", async () => {
 
 
 test("finalized failed signature records failure without fabricating settlement proof", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async signature => ({
       signature,
       outcome: "failed",
@@ -359,7 +364,7 @@ test("finalized failed signature records failure without fabricating settlement 
 });
 
 test("failed signature evidence cannot be relabeled confirmed", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async signature => ({
       signature, outcome: "failed", observedAt: 1_800_000_000_200,
       slot: 100, chainError: "InstructionError"
@@ -389,7 +394,7 @@ test("reconciliation recovers after a transaction abort without losing the uncer
   };
   let rpcCalls = 0;
   let now = 1_800_000_000_000;
-  const ledger = new LiveOrderLedger(storage, {
+  const ledger = makeLedger(storage, {
     now: () => now,
     reconcileSignature: async signature => {
       rpcCalls += 1;
@@ -423,7 +428,7 @@ test("reconciliation recovers after a transaction abort without losing the uncer
 
 test("concurrent reconciliation requests share one per-order RPC cooldown", async () => {
   let arrivals = 0;
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     now: () => 1_800_000_000_300,
     reconcileSignature: async signature => {
       arrivals += 1;
@@ -453,7 +458,7 @@ test("concurrent reconciliation requests share one per-order RPC cooldown", asyn
 
 test("end-to-end finalized RPC evidence is verified before the ledger commits confirmed", async () => {
   const rpcCalls = [];
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async signature => reconcileFinalizedSwapSettlement({
       signature,
       rpcUrl: "https://rpc.example.invalid",
@@ -502,7 +507,7 @@ test("end-to-end finalized RPC evidence is verified before the ledger commits co
 
 test("stored ledger corruption fails closed on reads and idempotent duplicate creation", async () => {
   const storage = fakeStorage();
-  const ledger = new LiveOrderLedger(storage);
+  const ledger = makeLedger(storage);
   await ledger.create(order, hash);
   const key = "live-order:" + order.orderId;
   const corrupted = storage.data.get(key);
@@ -518,7 +523,7 @@ test("stored ledger corruption fails closed on reads and idempotent duplicate cr
 
 test("fails closed when a persisted ledger entry contains unsupported top-level fields", async () => {
   const storage = fakeStorage();
-  const ledger = new LiveOrderLedger(storage);
+  const ledger = makeLedger(storage);
   await ledger.create(order, hash);
   const key = `live-order:${order.orderId}`;
   const original = storage.data.get(key);
@@ -534,7 +539,7 @@ test("fails closed when a persisted ledger entry contains unsupported top-level 
 
 test("persisted order ID must match its Durable Object storage key", async () => {
   const storage = fakeStorage();
-  const ledger = new LiveOrderLedger(storage);
+  const ledger = makeLedger(storage);
   await ledger.create(order, hash);
   const key = "live-order:" + order.orderId;
   const original = storage.data.get(key);
@@ -556,7 +561,7 @@ test("persisted order ID must match its Durable Object storage key", async () =>
 
 test("persisted settlement proof scope tampering fails closed on ledger reads", async () => {
   const storage = fakeStorage();
-  const ledger = new LiveOrderLedger(storage, {
+  const ledger = makeLedger(storage, {
     reconcileSignature: async signature => ({
       signature,
       outcome: "confirmed",
