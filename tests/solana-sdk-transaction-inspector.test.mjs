@@ -479,10 +479,11 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
   const route = decoded.instructions[0].jupiterRoute;
   assert.equal(route.routeHops.length, 2);
   assert.deepEqual(route.routeHops.map(hop => [
-    hop.hopIndex, hop.amm, hop.inputTokenIndex, hop.outputTokenIndex, hop.percent
+    hop.hopIndex, hop.amm, hop.inputTokenIndex, hop.outputTokenIndex, hop.percent,
+    hop.inputPercentTotal
   ]), [
-    [0, "Raydium", 0, 1, 50],
-    [1, "Raydium", 1, 2, 50]
+    [0, "Raydium", 0, 1, 100, 100],
+    [1, "Raydium", 1, 2, 100, 100]
   ]);
   assert.deepEqual(route.remainingAccountMap.map(item => item.accountIndex), [9, 10, 11]);
   assert.ok(route.remainingAccountMap.every(item =>
@@ -491,6 +492,71 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
   assert.equal(route.accountMapping.ammRemainingAccounts, "unassigned-until-pinned-amm-layout");
   assert.equal(route.routeHopVerification, "unverified");
   assert.equal(decoded.semanticVerification, "incomplete");
+});
+
+
+test("validates Jupiter route DAG percentages independently for each input token index", async () => {
+  const fixedAccounts = [
+    tokenProgram, payer, source, destination, jupiterV6, mint,
+    jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const makeTransaction = steps => {
+    const data = Buffer.alloc(8 + 4 + steps.length * 4 + 8 + 8 + 2 + 1);
+    Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
+    data.writeUInt32LE(steps.length, 8);
+    let offset = 12;
+    for (const step of steps) {
+      data.writeUInt8(7, offset++);
+      data.writeUInt8(step.percent, offset++);
+      data.writeUInt8(step.inputIndex, offset++);
+      data.writeUInt8(step.outputIndex, offset++);
+    }
+    data.writeBigUInt64LE(1000n, offset); offset += 8;
+    data.writeBigUInt64LE(900n, offset); offset += 8;
+    data.writeUInt16LE(50, offset); offset += 2;
+    data.writeUInt8(0, offset++);
+    assert.equal(offset, data.length);
+    const instruction = new TransactionInstruction({
+      programId: jupiterV6,
+      keys: fixedAccounts.map((pubkey, index) => ({
+        pubkey, isSigner: index === 1, isWritable: index === 2 || index === 3
+      })),
+      data
+    });
+    return v0Base64(instruction);
+  };
+
+  const validSplitDag = await inspectSolanaTransaction({
+    transactionBase64: makeTransaction([
+      { percent: 50, inputIndex: 0, outputIndex: 1 },
+      { percent: 50, inputIndex: 0, outputIndex: 2 },
+      { percent: 100, inputIndex: 1, outputIndex: 3 },
+      { percent: 100, inputIndex: 2, outputIndex: 3 }
+    ])
+  });
+  assert.deepEqual(
+    validSplitDag.instructions[0].jupiterRoute.routePlan.map(hop => hop.inputPercentTotal),
+    [100, 100, 100, 100]
+  );
+  assert.equal(validSplitDag.instructions[0].jupiterRoute.routeHopVerification, "unverified");
+  assert.equal(validSplitDag.semanticVerification, "incomplete");
+
+  for (const invalidSteps of [
+    [
+      { percent: 50, inputIndex: 0, outputIndex: 1 },
+      { percent: 49, inputIndex: 0, outputIndex: 2 }
+    ],
+    [
+      { percent: 60, inputIndex: 0, outputIndex: 1 },
+      { percent: 50, inputIndex: 0, outputIndex: 2 }
+    ]
+  ]) {
+    await assert.rejects(
+      inspectSolanaTransaction({ transactionBase64: makeTransaction(invalidSteps) }),
+      /percentages must total exactly 100/
+    );
+  }
 });
 
 test("resolves v0 lookup tables through a read-only finalized RPC adapter", async () => {

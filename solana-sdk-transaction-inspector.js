@@ -166,7 +166,25 @@ function decodeJupiterRoutePlan(data, cursor) {
       remainingAccountSlices
     }));
   }
-  return Object.freeze(routePlan);
+  const inputPercentTotals = new Map();
+  for (const hop of routePlan) {
+    inputPercentTotals.set(
+      hop.inputIndex,
+      (inputPercentTotals.get(hop.inputIndex) || 0) + hop.percent
+    );
+  }
+  for (const [inputIndex, totalPercent] of inputPercentTotals) {
+    if (totalPercent !== 100) {
+      throw new Error(
+        "Jupiter route plan input index " + inputIndex +
+        " percentages must total exactly 100"
+      );
+    }
+  }
+  return Object.freeze(routePlan.map(hop => Object.freeze({
+    ...hop,
+    inputPercentTotal: inputPercentTotals.get(hop.inputIndex)
+  })));
 }
 
 function decodeJupiterV6Route(data, accountKeys) {
