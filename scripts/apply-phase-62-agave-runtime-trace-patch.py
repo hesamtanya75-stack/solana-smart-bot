@@ -78,7 +78,7 @@ def validate_trace_result_initializers(patch_text: str) -> None:
     required = ("runtime_instruction_trace: None", "runtime_instruction_trace_capture_error: None")
     for variant in ("FeesOnly", "NoOp"):
         match = re.search(
-            rf"ProcessedTransaction::{variant}\\([^\\n]+\\) => Ok\\(CommittedTransaction \\{{(.*?)\\n\\s*\\}}\\),",
+            rf"ProcessedTransaction::{variant}\([^\n]+\) => Ok\(CommittedTransaction \{{(.*?)\n\s*\}}\),",
             patch_text,
             re.DOTALL,
         )
