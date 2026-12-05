@@ -26,7 +26,7 @@ function canonical(value) {
 
 function riskMetricsAreSafe(risk) {
   const metrics = risk?.riskSummary;
-  return metrics &&
+  return risk?.riskSource === "worker-inspectMint" && metrics &&
     Number.isFinite(metrics.rugScore) && metrics.rugScore >= 0 && metrics.rugScore <= 2500 &&
     Number.isFinite(metrics.largestHolderPct) && metrics.largestHolderPct >= 0 && metrics.largestHolderPct <= 30 &&
     Number.isFinite(metrics.topTenHolderPct) && metrics.topTenHolderPct >= 0 && metrics.topTenHolderPct <= 50;
