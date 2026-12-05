@@ -1,12 +1,11 @@
 const DOMAIN = "solana-smart-bot:live-order-ledger:integrity:v1\\n";
 function canonical(value) {
-  if (Array.isArray(value)) return value.map(item => item === undefined ? null : JSON.parse(canonical(item)));
+  if (Array.isArray(value)) {
+    return "[" + value.map(item => item === undefined ? "null" : canonical(item)).join(",") + "]";
+  }
   if (value && typeof value === "object") {
-    const out = {};
-    for (const key of Object.keys(value).filter(key => value[key] !== undefined).sort()) {
-      out[key] = JSON.parse(canonical(value[key]));
-    }
-    return out;
+    const fields = Object.keys(value).filter(key => value[key] !== undefined).sort();
+    return "{" + fields.map(key => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}";
   }
   return JSON.stringify(value);
 }
