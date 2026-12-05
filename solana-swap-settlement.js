@@ -73,14 +73,16 @@ function parseAccountKey(value) {
   return null;
 }
 
-function aggregateOwnerMintBalances(rows, accountKeyCount, owner) {
+function aggregateOwnerMintBalances(rows, accountKeys, owner) {
   if (!Array.isArray(rows)) throw new TypeError("Finalized transaction token-balance metadata is missing");
   const seenIndexes = new Set();
   const balances = new Map();
+  const accountIdentities = new Map();
   for (const row of rows) {
     if (!row || typeof row !== "object" || Array.isArray(row) ||
         !Number.isSafeInteger(row.accountIndex) || row.accountIndex < 0 ||
-        row.accountIndex >= accountKeyCount || seenIndexes.has(row.accountIndex) ||
+        row.accountIndex >= accountKeys.length || seenIndexes.has(row.accountIndex) ||
+        !isValidSolanaPublicKey(parseAccountKey(accountKeys[row.accountIndex])) ||
         !isValidSolanaPublicKey(row.mint) || !isValidSolanaPublicKey(row.owner) ||
         !row.uiTokenAmount || typeof row.uiTokenAmount !== "object" ||
         typeof row.uiTokenAmount.amount !== "string" || !/^\d{1,40}$/.test(row.uiTokenAmount.amount) ||
@@ -89,6 +91,7 @@ function aggregateOwnerMintBalances(rows, accountKeyCount, owner) {
       throw new TypeError("Finalized transaction token-balance metadata is malformed");
     }
     seenIndexes.add(row.accountIndex);
+    accountIdentities.set(row.accountIndex, { mint: row.mint, owner: row.owner });
     if (row.owner !== owner) continue;
     const current = balances.get(row.mint);
     if (current && current.decimals !== row.uiTokenAmount.decimals) {
@@ -99,7 +102,7 @@ function aggregateOwnerMintBalances(rows, accountKeyCount, owner) {
       amount: (current ? current.amount : 0n) + BigInt(row.uiTokenAmount.amount)
     });
   }
-  return balances;
+  return { balances, accountIdentities };
 }
 
 export function verifyFinalizedSwapSettlement({ transaction, expected }) {
@@ -130,8 +133,16 @@ export function verifyFinalizedSwapSettlement({ transaction, expected }) {
           key && typeof key === "object" && !Array.isArray(key) && key.signer === true)) {
       return { ok: false, reason: "Expected wallet is not a verified transaction signer" };
     }
-    const pre = aggregateOwnerMintBalances(transaction.meta.preTokenBalances, accountKeys.length, expected.owner);
-    const post = aggregateOwnerMintBalances(transaction.meta.postTokenBalances, accountKeys.length, expected.owner);
+    const preResult = aggregateOwnerMintBalances(transaction.meta.preTokenBalances, accountKeys, expected.owner);
+    const postResult = aggregateOwnerMintBalances(transaction.meta.postTokenBalances, accountKeys, expected.owner);
+    for (const [accountIndex, before] of preResult.accountIdentities) {
+      const after = postResult.accountIdentities.get(accountIndex);
+      if (after && (after.mint !== before.mint || after.owner !== before.owner)) {
+        return { ok: false, reason: "Token account mint or owner identity changed within the finalized transaction" };
+      }
+    }
+    const pre = preResult.balances;
+    const post = postResult.balances;
     const preInput = pre.get(expected.inputMint);
     const postInput = post.get(expected.inputMint);
     const preOutput = pre.get(expected.outputMint);
