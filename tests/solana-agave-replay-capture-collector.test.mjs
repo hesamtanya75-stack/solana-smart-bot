@@ -92,3 +92,40 @@ test("malformed trace frames fail closed", () => {
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /malformed frame/);
 });
+
+test("serialized frame and aggregate artifact byte budgets fail closed", () => {
+  const perFrame = createAgaveReplayCaptureCollector({
+    expectedTaskIds: ["1"],
+    maxFrameBytes: 12
+  });
+  assert.equal(perFrame.record({
+    taskId: "1",
+    transactionIdentity: "sig-1",
+    trace: [{ payload: "this frame is too large" }]
+  }).ok, false);
+  assert.match(perFrame.finalize(verified).reason, /frame byte limit/);
+
+  const aggregate = createAgaveReplayCaptureCollector({
+    expectedTaskIds: ["1", "2"],
+    maxFrameBytes: 128,
+    maxTotalBytes: 55
+  });
+  const frame = { payload: "12345678901234567890" };
+  assert.equal(aggregate.record({ taskId: "1", transactionIdentity: "sig-1", trace: [frame] }).ok, true);
+  assert.equal(aggregate.record({ taskId: "2", transactionIdentity: "sig-2", trace: [frame] }).ok, false);
+  assert.match(aggregate.finalize(verified).reason, /Aggregate.*byte limit/);
+});
+
+test("captured trace frames are detached from caller mutation", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  const source = { traceIndex: 0, accounts: [{ pubkey: "before" }] };
+  assert.equal(collector.record({
+    taskId: "1",
+    transactionIdentity: "sig-1",
+    trace: [source]
+  }).ok, true);
+  source.accounts[0].pubkey = "after";
+  const result = collector.finalize(verified);
+  assert.equal(result.ok, true);
+  assert.equal(result.records[0].trace[0].accounts[0].pubkey, "before");
+});
