@@ -1126,7 +1126,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
          }
 +        state.drained_slots.insert(slot);
 +        state.records.retain(|record| record.slot != slot);
-         state.exported_records.extend(records.iter().cloned());
++        state.exported_records.extend(records.iter().cloned());
          Ok(records)
      }
 +
