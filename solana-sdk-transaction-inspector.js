@@ -241,15 +241,88 @@ function decodeJupiterV6Route(data, accountKeys) {
     token2022Program: spec.name === "exact_out_route" ? optional(8) : null,
     tokenLedger: spec.name === "route_with_token_ledger" ? accountKeys[7] : null
   };
+  const fixedAccountRoles = shared
+    ? (spec.name.includes("token_ledger")
+      ? ["tokenProgram", "programAuthority", "authority", "sourceTokenAccount",
+        "programSourceTokenAccount", "programDestinationTokenAccount",
+        "destinationTokenAccount", "sourceMint", "destinationMint",
+        "platformFeeAccount", "token2022Program", "tokenLedger",
+        "eventAuthority", "jupiterProgram"]
+      : ["tokenProgram", "programAuthority", "authority", "sourceTokenAccount",
+        "programSourceTokenAccount", "programDestinationTokenAccount",
+        "destinationTokenAccount", "sourceMint", "destinationMint",
+        "platformFeeAccount", "token2022Program", "eventAuthority", "jupiterProgram"])
+    : (spec.name === "exact_out_route"
+      ? ["tokenProgram", "authority", "sourceTokenAccount", "destinationTokenAccount",
+        "optionalDestinationTokenAccount", "sourceMint", "destinationMint",
+        "platformFeeAccount", "token2022Program", "eventAuthority", "jupiterProgram"]
+      : (spec.name === "route_with_token_ledger"
+        ? ["tokenProgram", "authority", "sourceTokenAccount", "destinationTokenAccount",
+          "optionalDestinationTokenAccount", "destinationMint", "platformFeeAccount",
+          "tokenLedger", "eventAuthority", "jupiterProgram"]
+        : ["tokenProgram", "authority", "sourceTokenAccount", "destinationTokenAccount",
+          "optionalDestinationTokenAccount", "destinationMint", "platformFeeAccount",
+          "eventAuthority", "jupiterProgram"]));
+  const optionalIndexes = new Set(shared ? [9, 10]
+    : spec.name === "exact_out_route" ? [4, 7, 8] : [4, 6]);
+  const fixedAccountMap = Object.freeze(fixedAccountRoles.map((role, accountIndex) => {
+    const address = optionalIndexes.has(accountIndex) &&
+      accountKeys[accountIndex] === JUPITER_V6_ROUTE_PROGRAM
+      ? null : accountKeys[accountIndex];
+    return Object.freeze({
+      accountIndex,
+      role,
+      address,
+      optional: optionalIndexes.has(accountIndex)
+    });
+  }));
+  const remainingAccountKeys = Object.freeze(accountKeys.slice(spec.accountCount));
+  const remainingAccountMap = Object.freeze(remainingAccountKeys.map((address, offset) =>
+    Object.freeze({
+      accountIndex: spec.accountCount + offset,
+      address,
+      role: "amm-hop-account-unclassified",
+      hopIndex: null,
+      mappingStatus: "unassigned"
+    })
+  ));
+  const routeHops = Object.freeze(routePlan.map((hop, hopIndex) => Object.freeze({
+    hopIndex,
+    amm: hop.swap,
+    inputTokenIndex: hop.inputIndex,
+    outputTokenIndex: hop.outputIndex,
+    percent: hop.percent,
+    remainingAccountSlices: Object.freeze(hop.remainingAccountSlices.map(slice =>
+      Object.freeze({
+        accountType: slice.accountType,
+        accountTypeName: slice.accountType === 0 ? "TransferHookA" : "TransferHookB",
+        length: slice.length,
+        accountKeys: null,
+        mappingStatus: "declared-but-unmapped"
+      })
+    )),
+    ammAccountIndexes: Object.freeze([]),
+    mappingStatus: "amm-layout-required"
+  })));
   return Object.freeze({
     ...args,
     tokenProgram,
     ...accountLayout,
     tokenAccountStateVerification: "required",
-    // Parsed slice declarations are preserved, but their account-type to
-    // program/account mapping is not yet semantically verified.
+    // Route steps and the fixed Jupiter prefix are mapped explicitly. DEX
+    // account groups remain unassigned until a pinned per-AMM IDL defines
+    // their exact account boundaries; never infer those boundaries.
     routeHopVerification: "unverified",
-    remainingAccountKeys: Object.freeze(accountKeys.slice(spec.accountCount))
+    fixedAccountMap,
+    remainingAccountKeys,
+    remainingAccountMap,
+    routeHops,
+    accountMapping: Object.freeze({
+      status: "partial",
+      fixedAccountPrefix: "mapped",
+      routePlanHops: "mapped",
+      ammRemainingAccounts: "unassigned-until-pinned-amm-layout"
+    })
   });
 }
 

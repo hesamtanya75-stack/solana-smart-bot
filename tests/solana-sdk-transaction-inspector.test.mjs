@@ -218,6 +218,28 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
   assert.equal(route.destinationTokenAccount, destination.toBase58());
   assert.equal(route.destinationMint, mint.toBase58());
   assert.deepEqual(route.remainingAccountKeys, [accounts[9].toBase58()]);
+  assert.deepEqual(route.fixedAccountMap.slice(0, 4).map(item => item.role), [
+    "tokenProgram", "authority", "sourceTokenAccount", "destinationTokenAccount"
+  ]);
+  assert.equal(route.fixedAccountMap.at(-1).role, "jupiterProgram");
+  assert.deepEqual(route.remainingAccountMap, [{
+    accountIndex: 9,
+    address: accounts[9].toBase58(),
+    role: "amm-hop-account-unclassified",
+    hopIndex: null,
+    mappingStatus: "unassigned"
+  }]);
+  assert.deepEqual(route.routeHops.map(hop => ({
+    hopIndex: hop.hopIndex,
+    amm: hop.amm,
+    inputTokenIndex: hop.inputTokenIndex,
+    outputTokenIndex: hop.outputTokenIndex,
+    mappingStatus: hop.mappingStatus
+  })), [{
+    hopIndex: 0, amm: "Raydium", inputTokenIndex: 0, outputTokenIndex: 1,
+    mappingStatus: "amm-layout-required"
+  }]);
+  assert.equal(route.accountMapping.status, "partial");
   assert.equal(resolverCalls, 2);
   assert.equal(decoded.tokenAccountEvidence[0].kind, "jupiter-route-boundary");
   assert.equal(decoded.tokenAccountEvidence[0].inputMint, sourceMint.toBase58());
@@ -419,6 +441,57 @@ test("decodes Jupiter exact-out and token-ledger route variants with their disti
   assert.equal(route.programSourceTokenAccount, ledgerAccounts[4].toBase58());
 });
 
+
+
+test("maps multi-hop route steps and fixed accounts without guessing AMM account boundaries", async () => {
+  const fixedAccounts = [
+    tokenProgram, payer, source, destination, jupiterV6, mint,
+    jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const remaining = [
+    new PublicKey("SysvarRecentB1ockHashes11111111111111111111"),
+    new PublicKey("SysvarC1ock11111111111111111111111111111111"),
+    new PublicKey("SysvarStakeHistory1111111111111111111111111")
+  ];
+  const plan = Buffer.alloc(4 + 4 * 2);
+  plan.writeUInt32LE(2, 0);
+  plan.set([7, 50, 0, 1, 7, 50, 1, 2], 4);
+  const data = Buffer.alloc(8 + plan.length + 8 + 8 + 2 + 1);
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
+  plan.copy(data, 8);
+  data.writeBigUInt64LE(1000n, 20);
+  data.writeBigUInt64LE(900n, 28);
+  data.writeUInt16LE(50, 36);
+  data.writeUInt8(0, 38);
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: [...fixedAccounts, ...remaining].map((pubkey, index) => ({
+      pubkey,
+      isSigner: index === 1,
+      isWritable: [2, 3, 9, 10, 11].includes(index)
+    })),
+    data
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction)
+  });
+  const route = decoded.instructions[0].jupiterRoute;
+  assert.equal(route.routeHops.length, 2);
+  assert.deepEqual(route.routeHops.map(hop => [
+    hop.hopIndex, hop.amm, hop.inputTokenIndex, hop.outputTokenIndex, hop.percent
+  ]), [
+    [0, "Raydium", 0, 1, 50],
+    [1, "Raydium", 1, 2, 50]
+  ]);
+  assert.deepEqual(route.remainingAccountMap.map(item => item.accountIndex), [9, 10, 11]);
+  assert.ok(route.remainingAccountMap.every(item =>
+    item.hopIndex === null && item.mappingStatus === "unassigned"
+  ));
+  assert.equal(route.accountMapping.ammRemainingAccounts, "unassigned-until-pinned-amm-layout");
+  assert.equal(route.routeHopVerification, "unverified");
+  assert.equal(decoded.semanticVerification, "incomplete");
+});
 
 test("resolves v0 lookup tables through a read-only finalized RPC adapter", async () => {
   const lookupKey = new PublicKey("AddressLookupTab1e1111111111111111111111111");
