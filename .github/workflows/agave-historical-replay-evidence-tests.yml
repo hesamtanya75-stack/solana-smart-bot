@@ -10,6 +10,8 @@ on:
       - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
       - "solana-agave-replay-capture-collector.js"
       - "tests/solana-agave-replay-capture-collector.test.mjs"
+      - "solana-agave-offline-replay-runner.js"
+      - "tests/solana-agave-offline-replay-runner.test.mjs"
       - "solana-agave-replay-attestation.js"
       - "tests/solana-agave-replay-attestation.test.mjs"
       - ".github/workflows/agave-historical-replay-evidence-tests.yml"
@@ -30,4 +32,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run bounded historical replay evidence tests
-        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-replay-attestation.test.mjs
+        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-offline-replay-runner.test.mjs tests/solana-agave-replay-attestation.test.mjs
