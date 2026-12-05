@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAgaveReplayCaptureCollector } from "../solana-agave-replay-capture-collector.js";
+
+const completion = (taskId, transactionIdentity = `sig-${taskId}`) => ({
+  taskId,
+  transactionIdentity,
+  trace: [{ traceIndex: 0, programId: "program" }]
+});
+const verified = {
+  schedulerDrained: true,
+  slotReplayVerified: true,
+  bankHashVerified: true
+};
+
+test("out-of-order scheduler completions are emitted in canonical task order", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["7", "8", "9"] });
+  assert.equal(collector.record(completion("9")).ok, true);
+  assert.equal(collector.record(completion("7")).ok, true);
+  assert.equal(collector.record(completion("8")).ok, true);
+  const result = collector.finalize(verified);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.records.map(item => item.taskId), ["7", "8", "9"]);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("duplicate task completions fail closed", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
+  collector.record(completion("1"));
+  assert.equal(collector.record(completion("1")).ok, false);
+  assert.match(collector.finalize(verified).reason, /Duplicate/);
+});
+
+test("missing task completions fail closed after scheduler drain", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
+  collector.record(completion("1"));
+  assert.match(collector.finalize(verified).reason, /missing/i);
+});
+
+test("capture errors and empty traces fail closed", () => {
+  const errored = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(errored.record({ ...completion("1"), captureError: "trace accessor failed" }).ok, false);
+  assert.match(errored.finalize(verified).reason, /capture reported an error/);
+
+  const empty = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(empty.record({ ...completion("1"), trace: [] }).ok, false);
+  assert.match(empty.finalize(verified).reason, /missing, empty, or oversized/);
+});
+
+test("no result is emitted before all canonical replay checks pass", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  collector.record(completion("1"));
+  const result = collector.finalize({ schedulerDrained: true, slotReplayVerified: true });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /bank-hash verification/);
+});
+
+test("task IDs are unique, increasing, and bounded u128 values", () => {
+  assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "1"] }), /unique/);
+  assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: ["2", "1"] }), /increasing/);
+  assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: ["340282366920938463463374607431768211456"] }), /u128/);
+  assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: [] }), /bounded/);
+});
