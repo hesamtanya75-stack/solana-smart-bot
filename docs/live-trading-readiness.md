@@ -200,3 +200,7 @@ The documentation-only commit `0fc976a69faf90d0f41078ef41f6e47a7372caef` was val
 ## Latest policy CI confirmation — 2026-11-25
 
 Branch HEAD `acf30ee8567b71aab0f7183c54006442b7123ac5` completed Live Order Policy CI run [45543901886](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/45543901886) successfully. Worker and Durable Object syntax validation, Wrangler configuration dry-run, and policy unit tests all passed. This confirms the branch's policy/build checks only; it does not resolve the authenticated Cloudflare Preview runtime or trusted provider quote provenance blockers. Keep all execution fail-closed. No merge, Production deployment, wallet signing, or Mainnet transaction was performed.
+
+## Worker execution boundary regression
+
+The Worker routing regression suite now explicitly calls the authenticated `POST /api/live-order/execute` path with a deliberately invalid transaction payload and verifies that the route remains absent (404). The test also installs guarded getters for the live-order ledger and signer binding and verifies neither is accessed. This protects the current preparation-only boundary: evidence preparation and read-only reconciliation do not imply transaction execution capability. Any future execution route requires a separately reviewed authorization, signing, submission, and reconciliation design; this regression does not authorize or implement those capabilities.
