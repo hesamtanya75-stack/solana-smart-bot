@@ -237,3 +237,29 @@ Important qualifications:
 
 ### Safety disposition
 Keep PR #133 Draft/Open and unmerged. Do not enable signing, transaction submission, Mainnet trading, or Production deployment. No Cloudflare resource, KV, Durable Object, secret, or live-state changes were made during this review. Dashboard and Paper Trading remain protected.
+
+
+## Phase 47 — execution-boundary audit (2026-12-05)
+
+Audited exact head `bd2eb4bb80ff164a54a75588c46af5ddf4f3ec71` across the Worker routing boundary, live-order policy, evidence-only ledger, unsigned transaction simulator, SDK semantic inspector, and their regression tests.
+
+### Findings
+- The Worker has no live-order `/sell`, `/sign`, `/execute`, or `/submit` route. Regression tests send requests to all four paths and require HTTP 404.
+- Those route probes install guarded accessors for `SOLANA_SIGNER` and `LIVE_ORDER_LEDGER`; tests assert neither capability is accessed, Paper Trading state remains uninitialized, and only the expected authentication/session reads occur.
+- The unsigned simulator requires complete semantic inspection, an unsigned transaction, the exact immutable order binding, and an injected read-only simulation adapter. A transaction containing an unsupported/unmapped instruction is rejected before the simulation RPC is called.
+- The live-order policy unconditionally adds the missing cryptographic quote-verifier error. A caller-provided `trusted` flag or `provider-response-authenticated` label therefore cannot independently authorize an order.
+- Evidence-only ledger records remain `created` and `execution: not-authorized`; the ledger prevents them from advancing into the execution lifecycle except for explicit rejection.
+- Finalized settlement proof remains based on provider-parsed transaction metadata balance deltas. It is not cryptographic proof of provider completeness, wallet ownership, or swap/CPI route execution.
+
+### Exact-head validation
+For `bd2eb4bb80ff164a54a75588c46af5ddf4f3ec71`, all five GitHub Actions workflows completed successfully:
+- Live Order Reconciliation Tests
+- Live Order Execution Simulation Tests
+- Live Order Policy Tests
+- Worker state initialization tests
+- Manual funded Devnet lifecycle workflow
+
+The funded Devnet lifecycle and explicit-confirmation jobs were skipped; no funded Devnet lifecycle ran. The combined commit status still reports the external Deno Deploy check as failed. This is separate from GitHub Actions; no deployment was attempted.
+
+### Phase 47 disposition
+The current branch remains preparation-only. Do not add a signing, execution, submission, or live-sell route until quote authenticity, transaction semantic coverage, wallet authorization, signing boundary, and submission/reconciliation design have separate verified implementations. Keep PR #133 Draft/Open. No merge, Production deployment, Mainnet activation, Cloudflare resource or secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
