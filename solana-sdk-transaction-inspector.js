@@ -121,15 +121,19 @@ function skipJupiterSwapField(data, cursor, field) {
   }
   if (field === "remaining") {
     const option = readU8(data, cursor);
-    if (option === 0) return;
+    if (option === 0) return Object.freeze([]);
     if (option !== 1) throw new Error("Invalid optional remaining-account tag");
     const count = readU32(data, cursor);
     if (count > 16) throw new Error("Jupiter remaining-account slice count exceeds bound");
+    const slices = [];
     for (let i = 0; i < count; i++) {
-      if (readU8(data, cursor) > 1) throw new Error("Unknown Jupiter remaining-account type");
-      readU8(data, cursor);
+      const accountType = readU8(data, cursor);
+      if (accountType > 1) throw new Error("Unknown Jupiter remaining-account type");
+      const length = readU8(data, cursor);
+      if (length < 1) throw new Error("Jupiter remaining-account slice length must be positive");
+      slices.push(Object.freeze({ accountType, length }));
     }
-    return;
+    return Object.freeze(slices);
   }
   throw new Error("Jupiter route plan contains an unsupported field type");
 }
@@ -142,7 +146,11 @@ function decodeJupiterRoutePlan(data, cursor) {
     const swapTag = readU8(data, cursor);
     const variant = JUPITER_SWAP_VARIANTS[swapTag];
     if (!variant) throw new Error("Jupiter route plan uses an unknown swap enum variant");
-    for (const field of variant[1] || []) skipJupiterSwapField(data, cursor, field);
+    let remainingAccountSlices = Object.freeze([]);
+    for (const field of variant[1] || []) {
+      const decoded = skipJupiterSwapField(data, cursor, field);
+      if (field === "remaining") remainingAccountSlices = decoded;
+    }
     const percent = readU8(data, cursor);
     const inputIndex = readU8(data, cursor);
     const outputIndex = readU8(data, cursor);
@@ -154,7 +162,8 @@ function decodeJupiterRoutePlan(data, cursor) {
       swap: variant[0],
       percent,
       inputIndex,
-      outputIndex
+      outputIndex,
+      remainingAccountSlices
     }));
   }
   return Object.freeze(routePlan);
@@ -237,6 +246,9 @@ function decodeJupiterV6Route(data, accountKeys) {
     tokenProgram,
     ...accountLayout,
     tokenAccountStateVerification: "required",
+    // Parsed slice declarations are preserved, but their account-type to
+    // program/account mapping is not yet semantically verified.
+    routeHopVerification: "unverified",
     remainingAccountKeys: Object.freeze(accountKeys.slice(spec.accountCount))
   });
 }
