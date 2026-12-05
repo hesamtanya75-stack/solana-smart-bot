@@ -20,6 +20,8 @@ ALLOWED_PATHS = {
     "svm/src/transaction_commit_result.rs",
     "svm/tests/integration_test.rs",
     "runtime/src/bank.rs",
+    "runtime/src/account_saver.rs",
+    "runtime/src/bank/tests.rs",
     "rpc/src/transaction_status_service.rs",
 }
 
