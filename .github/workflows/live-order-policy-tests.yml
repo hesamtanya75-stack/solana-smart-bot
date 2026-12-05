@@ -50,6 +50,10 @@ on:
       - ".github/workflows/live-order-policy-tests.yml"
   pull_request:
     paths:
+      - "tests/solana-readonly-lookup-table-rpc.test.mjs"
+      - "solana-readonly-lookup-table-rpc.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
       - "live-order-policy.js"
       - "live-order-units.js"
       - "live-order-lifecycle.js"

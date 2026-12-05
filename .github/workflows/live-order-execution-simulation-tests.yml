@@ -12,6 +12,10 @@ on:
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
+      - "tests/solana-readonly-lookup-table-rpc.test.mjs"
+      - "solana-readonly-lookup-table-rpc.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
       - "solana-execution-simulator.js"
       - "tests/solana-execution-simulator.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
