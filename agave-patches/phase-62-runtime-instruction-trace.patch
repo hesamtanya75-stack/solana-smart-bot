@@ -186,9 +186,6 @@ index 0000000..0000000 100644
              loaded_transaction,
              programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
          }
-@@ -1814,2 +1902,2 @@
-         let mut processing_config = TransactionProcessingConfig::default();
-         processing_config.recording_config.enable_log_recording = true;
 @@ -1830,2 +1918,3 @@
          );
          assert!(executed_tx.execution_details.log_messages.is_some());
@@ -232,7 +229,7 @@ diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
 index 0000000..0000000 100644
 --- a/runtime/src/bank.rs
 +++ b/runtime/src/bank.rs
-@@ -4671,3 +4671,4 @@
+@@ -4672,3 +4672,4 @@
                      ProcessedTransaction::Executed(executed_tx) => {
                          let successful = executed_tx.was_successful();
 +                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
