@@ -381,3 +381,21 @@ Started a read-only audit of the Jupiter v6 transaction inspector, pinned AMM la
 
 ### Phase 52 disposition
 This is an audit record, not a completed CPI verifier. Continue with a narrowly scoped, read-only inner-instruction evidence design and regression tests. Keep PR #133 Draft/Open and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+### Phase 52 — inner-instruction program-presence inspection
+- Added `inspectJupiterInnerInstructionPrograms()` to inspect only the `meta.innerInstructions` group whose index exactly matches the selected outer Jupiter instruction.
+- The helper rejects missing/duplicate outer groups, malformed program IDs, malformed account metadata, invalid route-hop ordering, and unsupported input bounds.
+- It reports allowlisted AMM program-ID observations per route hop, but deliberately labels matches as `program-id-observed-hop-unbound`. Repeated observations remain ambiguous and are never assigned to individual hops.
+- Added regression tests for exact outer-index isolation, missing/duplicate groups, repeated AMM program ambiguity, unsupported AMM families, and malformed metadata.
+- This is a narrow diagnostic improvement only. It does not decode/verify inner instruction data, prove the AMM CPI account slice, bind a CPI to a route hop, establish on-chain program/IDL parity, or cryptographically prove RPC-provider completeness. `routeCpiVerified` remains `false`; execution remains `not-authorized`.
+
+### Exact-head validation for Phase 52 implementation
+For exact head `42ace84a7312743f13c68bc40953d472a27de436`, all five GitHub Actions workflows completed successfully:
+- Live Order Policy Tests — run 47470473800
+- Live Order Execution Simulation Tests — run 47470473828
+- Live Order Reconciliation Tests — run 47470473814
+- Worker state initialization tests — run 47470473846
+- Manual funded Devnet lifecycle — run 47470473870
+
+The Manual funded Devnet workflow's `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were skipped; no funded lifecycle ran. Worker build and Wrangler validation were non-deploying checks only. The external Deno Deploy combined status remains failed; no deployment was attempted.
