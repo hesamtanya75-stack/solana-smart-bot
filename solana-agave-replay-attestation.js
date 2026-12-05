@@ -40,21 +40,44 @@ function canonicalJson(value, limits = {}) {
 
     try {
       if (Array.isArray(item)) {
+        const ownKeys = Reflect.ownKeys(item);
         const keys = Object.keys(item);
-        if (keys.length !== item.length || keys.some((key, index) => key !== String(index))) {
-          throw new TypeError("Payload arrays must be dense and have no extra properties");
+        if (ownKeys.some(key => typeof key !== "string") ||
+            ownKeys.length !== item.length + 1 ||
+            ownKeys.filter(key => key !== "length").length !== item.length ||
+            keys.length !== item.length ||
+            keys.some((key, index) => key !== String(index))) {
+          throw new TypeError("Payload arrays must be dense JSON arrays without symbols or extra properties");
         }
-        return "[" + item.map(value => encode(value, depth + 1)).join(",") + "]";
+        for (const key of keys) {
+          const descriptor = Object.getOwnPropertyDescriptor(item, key);
+          if (!descriptor || !descriptor.enumerable || !Object.prototype.hasOwnProperty.call(descriptor, "value")) {
+            throw new TypeError("Payload arrays cannot contain accessors or hidden values");
+          }
+        }
+        return "[" + keys.map(key => encode(item[key], depth + 1)).join(",") + "]";
       }
 
       const prototype = Object.getPrototypeOf(item);
       if (prototype !== Object.prototype && prototype !== null) {
         throw new TypeError("Payload objects must be plain JSON objects");
       }
+      const ownKeys = Reflect.ownKeys(item);
+      if (ownKeys.some(key => typeof key !== "string")) {
+        throw new TypeError("Payload objects cannot contain symbol keys");
+      }
       const keys = Object.keys(item).sort();
+      if (keys.length !== ownKeys.length) {
+        throw new TypeError("Payload objects cannot contain hidden properties");
+      }
       return "{" + keys.map(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(item, key);
+        if (!descriptor || !descriptor.enumerable ||
+            !Object.prototype.hasOwnProperty.call(descriptor, "value")) {
+          throw new TypeError("Payload objects cannot contain accessors");
+        }
         const encodedKey = JSON.stringify(key);
-        return encodedKey + ":" + encode(item[key], depth + 1);
+        return encodedKey + ":" + encode(descriptor.value, depth + 1);
       }).join(",") + "}";
     } finally {
       seen.delete(item);
@@ -129,8 +152,13 @@ export function verifyAgaveReplayAttestation({
   if (!trustedKey) return fail("Attestation key ID is not in the supplied trust registry");
 
   try {
+    if ((trustedKey && typeof trustedKey === "object" && trustedKey.type === "private") ||
+        (typeof trustedKey === "string" && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(trustedKey)) ||
+        (trustedKey && typeof trustedKey === "object" && trustedKey.d !== undefined)) {
+      return fail("Trust registry must contain public keys only");
+    }
     const publicKey = createPublicKey(trustedKey);
-    if (publicKey.asymmetricKeyType !== "ed25519") {
+    if (publicKey.type !== "public" || publicKey.asymmetricKeyType !== "ed25519") {
       return fail("Trusted key is not an Ed25519 public key");
     }
     if (!verifySignature(null, bytes, publicKey, signature)) {
