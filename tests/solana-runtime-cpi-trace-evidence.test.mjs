@@ -148,3 +148,19 @@ test("fails closed for missing artifact or expected transaction binding", () => 
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: null, expected }).ok, false);
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact() }).ok, false);
 });
+
+test("rejects missing or out-of-order top-level instruction roots", () => {
+  const gap = artifact();
+  gap.capture.frames[0].topLevelInstructionIndex = 1;
+  gap.capture.frames[1].topLevelInstructionIndex = 1;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({
+    artifact: gap,
+    expected: { ...expected, outerInstructionIndex: 1 }
+  }).ok, false);
+
+  const invalidExpectedIndex = validateAgaveRuntimeCpiTraceArtifact({
+    artifact: artifact(),
+    expected: { ...expected, outerInstructionIndex: 64 }
+  });
+  assert.equal(invalidExpectedIndex.ok, false);
+});
