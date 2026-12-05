@@ -450,3 +450,58 @@ test("fails closed when finalized mint-state RPC is unavailable", async () => {
   assert.match(result.reason, /mint-state RPC verification unavailable/);
   assert.equal(Object.hasOwn(result, "positions"), false);
 });
+
+
+test("rejects token-account totals that exceed the finalized mint supply", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 21 },
+      value: program === classicProgram ? [account(program, owner, mint, "10", 9, mint)] : []
+    }),
+    getMultipleAccounts: async () => ({
+      context: { slot: 22 },
+      value: [{
+        owner: classicProgram, executable: false,
+        data: { program: "spl-token", parsed: { type: "mint", info: {
+          mintAuthority: null, supply: "9", decimals: 9,
+          isInitialized: true, freezeAuthority: null
+        } } }
+      }]
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /exceeds verified mint supply/);
+  assert.equal(Object.hasOwn(result, "positions"), false);
+});
+
+test("verifies mint state for zero-balance token accounts without returning empty positions", async () => {
+  let mintReads = 0;
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 21 },
+      value: program === classicProgram ? [account(program, owner, mint, "0", 9, mint)] : []
+    }),
+    getMultipleAccounts: async addresses => {
+      mintReads += 1;
+      assert.deepEqual(addresses, [mint]);
+      return {
+        context: { slot: 22 },
+        value: [{
+          owner: classicProgram, executable: false,
+          data: { program: "spl-token", parsed: { type: "mint", info: {
+            mintAuthority: null, supply: "9", decimals: 9,
+            isInitialized: true, freezeAuthority: null
+          } } }
+        }]
+      };
+    }
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(mintReads, 1);
+  assert.equal(result.mintStateVerified, true);
+  assert.deepEqual(result.positions, []);
+});
