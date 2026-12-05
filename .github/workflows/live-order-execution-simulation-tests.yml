@@ -66,7 +66,7 @@ jobs:
   agave-runtime-instrumentation-patch:
     name: Apply and compile pinned Agave runtime trace patch
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out Solana Smart Bot patch
         uses: actions/checkout@v4
@@ -87,5 +87,7 @@ jobs:
         run: git apply --recount ../agave-patches/phase-62-runtime-instruction-trace.patch
       - name: Install pinned Agave Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal
-      - name: Compile the patched SVM crate (no deployment)
-        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm --lib --locked
+      - name: Compile patched SVM and Bank trace-propagation crates (no deployment)
+        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime --lib --locked
+      - name: Run explicit opt-in runtime trace capture regression
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
