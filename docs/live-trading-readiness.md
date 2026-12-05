@@ -452,7 +452,37 @@ The parent tree remains diagnostic metadata only. It is not joined to the serial
 Added regression coverage for malformed, fractional, non-numeric, non-finite, and out-of-range stack heights, plus explicit null metadata. Every malformed explicit height must fail closed; null metadata must leave all parent relationships unavailable. Tests also assert that neither case can set route CPI verification or execution authorization.
 
 ### C — Confirm
-Exact-head GitHub Actions validation is pending for the resulting commit. The CI result must match the final branch SHA; prior Phase 52 CI does not validate this change.
+Exact-head GitHub Actions validation completed successfully for final head `d9e83344c1d9d14eb95d7ad3247951ff9b93bf0e`:
+- Manual funded Devnet lifecycle — run 47472486366
+- Live Order Reconciliation Tests — run 47472486364
+- Live Order Execution Simulation Tests — run 47472486381
+- Live Order Policy Tests — run 47472486376
+- Worker state initialization tests — run 47472486374
+
+These workflow results are CI evidence only; inspect the Manual Devnet job-level result separately before describing any lifecycle as executed.
 
 ### Phase 53 disposition
 Keep the inner-CPI tree read-only and diagnostic. Do not connect it to signing, submission, or live execution. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet activation, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+## Phase 54 — execution and signing safety audit (2026-12-05)
+
+### A — Audit
+- Confirmed the Worker exposes authenticated read-only `/api/live-order/reconcile` and `/api/live-order/evidence` routes only. The evidence route prepares a bounded HMAC-attested quote/risk snapshot and reserves it as `created`; it does not build, sign, or submit a Solana transaction.
+- Confirmed `/api/live-order/sell`, `/api/live-order/sign`, `/api/live-order/execute`, and `/api/live-order/submit` remain unavailable (404). Existing route tests assert these probes do not access `SOLANA_SIGNER`, the live-order ledger, outbound ledger calls, or Paper Trading state.
+- The HMAC `crypto.subtle.sign` operation in the evidence module signs only a server-side SHA-256 HMAC evidence envelope; it is not a Solana transaction signature and must not be treated as transaction authorization.
+- `simulateUnsignedSwap` requires an unsigned transaction, exact signer/order/program bindings, complete semantic verification, and a read-only simulation adapter. Its output remains `execution: not-authorized` and `submitted: false`.
+- The current SDK inspector emits `partial` or `incomplete` semantic verification, while the simulator requires `complete`. Therefore the real SDK inspection path currently fails closed before RPC simulation; this is a readiness gap, not a reason to weaken the gate.
+- `live-order-policy.js` intentionally rejects every order at the execution boundary until quote authenticity has a cryptographic verifier. Provider-response HMAC binding does not authenticate Jupiter's quote source.
+- The Durable Object exposes only evidence reservation and read-only reconciliation handlers; it has no public transition, sign, execute, or submit handler. Evidence-only ledger entries cannot advance into the execution lifecycle.
+
+### B — Build
+Added regression coverage proving that `partial`, `incomplete`, and missing SDK semantic-verification results are rejected before the simulation RPC adapter is called. Existing tests also cover signed-transaction rejection, signer/order/program mismatches, unavailable execution routes, and zero signer/ledger access from those routes.
+
+No production signing, transaction building, submission, or execution code was added.
+
+### C — Confirm
+Exact-head CI is pending for the Phase 54 test/documentation commit. All required workflow results must match the final resulting SHA before this phase can be marked complete.
+
+### Phase 54 disposition
+Keep execution and signing unavailable. Do not relax the semantic-verification gate. Keep PR #133 Open/Draft and unmerged. No Production deployment, Mainnet trading/signing/submission, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
