@@ -1,0 +1,531 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Pinned, read-only AMM instruction account layouts for offline regression tests. These layouts are not proof that Jupiter remaining accounts map to a CPI invocation.",
+  "protocols": {
+    "raydiumClmm": {
+      "programId": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+      "source": {
+        "repository": "raydium-io/raydium-idl",
+        "commit": "e7e0c96fe77bcf6a020b84a44c47a722aac8e359",
+        "path": "raydium_clmm/raydium_clmm.json",
+        "blobSha": "5b941610311597c7da75a6bf0304f43345c9e179",
+        "metadataVersion": "0.1.0"
+      },
+      "instructions": {
+        "swap": {
+          "discriminator": [
+            248,
+            198,
+            158,
+            145,
+            225,
+            117,
+            135,
+            200
+          ],
+          "accounts": [
+            [
+              "payer",
+              false,
+              true,
+              false
+            ],
+            [
+              "amm_config",
+              false,
+              false,
+              false
+            ],
+            [
+              "pool_state",
+              true,
+              false,
+              false
+            ],
+            [
+              "input_token_account",
+              true,
+              false,
+              false
+            ],
+            [
+              "output_token_account",
+              true,
+              false,
+              false
+            ],
+            [
+              "input_vault",
+              true,
+              false,
+              false
+            ],
+            [
+              "output_vault",
+              true,
+              false,
+              false
+            ],
+            [
+              "observation_state",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "tick_array",
+              true,
+              false,
+              false
+            ]
+          ]
+        },
+        "swap_v2": {
+          "discriminator": [
+            43,
+            4,
+            237,
+            11,
+            26,
+            201,
+            30,
+            98
+          ],
+          "accounts": [
+            [
+              "payer",
+              false,
+              true,
+              false
+            ],
+            [
+              "amm_config",
+              false,
+              false,
+              false
+            ],
+            [
+              "pool_state",
+              true,
+              false,
+              false
+            ],
+            [
+              "input_token_account",
+              true,
+              false,
+              false
+            ],
+            [
+              "output_token_account",
+              true,
+              false,
+              false
+            ],
+            [
+              "input_vault",
+              true,
+              false,
+              false
+            ],
+            [
+              "output_vault",
+              true,
+              false,
+              false
+            ],
+            [
+              "observation_state",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_program_2022",
+              false,
+              false,
+              false
+            ],
+            [
+              "memo_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "input_vault_mint",
+              false,
+              false,
+              false
+            ],
+            [
+              "output_vault_mint",
+              false,
+              false,
+              false
+            ]
+          ]
+        }
+      }
+    },
+    "meteoraDlmm": {
+      "programId": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+      "source": {
+        "repository": "MeteoraAg/dlmm-sdk",
+        "commit": "1532e540db41ac405dbf4c5bb2ddfceaa1f98ff1",
+        "path": "idls/dlmm.json",
+        "blobSha": "6715f5cf19dffa8651a185ac0dd823218c6a2a75",
+        "metadataVersion": "0.12.0"
+      },
+      "instructions": {
+        "swap": {
+          "discriminator": [
+            248,
+            198,
+            158,
+            145,
+            225,
+            117,
+            135,
+            200
+          ],
+          "accounts": [
+            [
+              "lb_pair",
+              true,
+              false,
+              false
+            ],
+            [
+              "bin_array_bitmap_extension",
+              true,
+              false,
+              true
+            ],
+            [
+              "reserve_x",
+              true,
+              false,
+              false
+            ],
+            [
+              "reserve_y",
+              true,
+              false,
+              false
+            ],
+            [
+              "user_token_in",
+              true,
+              false,
+              false
+            ],
+            [
+              "user_token_out",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_x_mint",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_y_mint",
+              false,
+              false,
+              false
+            ],
+            [
+              "oracle",
+              true,
+              false,
+              false
+            ],
+            [
+              "host_fee_in",
+              true,
+              false,
+              true
+            ],
+            [
+              "user",
+              false,
+              true,
+              false
+            ],
+            [
+              "token_x_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_y_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "event_authority",
+              false,
+              false,
+              false
+            ],
+            [
+              "program",
+              false,
+              false,
+              false
+            ]
+          ]
+        },
+        "swap2": {
+          "discriminator": [
+            65,
+            75,
+            63,
+            76,
+            235,
+            91,
+            91,
+            136
+          ],
+          "accounts": [
+            [
+              "lb_pair",
+              true,
+              false,
+              false
+            ],
+            [
+              "bin_array_bitmap_extension",
+              true,
+              false,
+              true
+            ],
+            [
+              "reserve_x",
+              true,
+              false,
+              false
+            ],
+            [
+              "reserve_y",
+              true,
+              false,
+              false
+            ],
+            [
+              "user_token_in",
+              true,
+              false,
+              false
+            ],
+            [
+              "user_token_out",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_x_mint",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_y_mint",
+              false,
+              false,
+              false
+            ],
+            [
+              "oracle",
+              true,
+              false,
+              false
+            ],
+            [
+              "host_fee_in",
+              true,
+              false,
+              true
+            ],
+            [
+              "user",
+              false,
+              true,
+              false
+            ],
+            [
+              "token_x_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_y_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "memo_program",
+              false,
+              false,
+              false
+            ],
+            [
+              "event_authority",
+              false,
+              false,
+              false
+            ],
+            [
+              "program",
+              false,
+              false,
+              false
+            ]
+          ]
+        }
+      }
+    },
+    "orcaWhirlpool": {
+      "programId": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "source": {
+        "repository": "orca-so/whirlpools",
+        "commit": "cc683ec92acb5e7606caa3d8e514d9383e9c7c11",
+        "sdkPackage": "@orca-so/whirlpools-sdk",
+        "sdkVersion": "0.22.0",
+        "idlArtifact": "dist/artifacts/whirlpool.json",
+        "generatedInstructionPath": "rust-sdk/client/src/generated/instructions/swap_v2.rs",
+        "generatedInstructionBlobSha": "9ea67385b1abec9266d98048147ffa967c0544ee",
+        "programAccountContextPath": "programs/whirlpool/src/instructions/v2/swap.rs",
+        "programAccountContextBlobSha": "2284b67082c0e1e60bd67b2f96065a627066292a",
+        "idlReadmePath": "idl/README.md"
+      },
+      "instructions": {
+        "swap_v2": {
+          "discriminator": [
+            43,
+            4,
+            237,
+            11,
+            26,
+            201,
+            30,
+            98
+          ],
+          "accounts": [
+            [
+              "token_program_a",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_program_b",
+              false,
+              false,
+              false
+            ],
+            [
+              "memo_program",
+              false,
+              false,
+              true
+            ],
+            [
+              "token_authority",
+              false,
+              true,
+              false
+            ],
+            [
+              "whirlpool",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_mint_a",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_mint_b",
+              false,
+              false,
+              false
+            ],
+            [
+              "token_owner_account_a",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_vault_a",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_owner_account_b",
+              true,
+              false,
+              false
+            ],
+            [
+              "token_vault_b",
+              true,
+              false,
+              false
+            ],
+            [
+              "tick_array0",
+              true,
+              false,
+              false
+            ],
+            [
+              "tick_array1",
+              true,
+              false,
+              false
+            ],
+            [
+              "tick_array2",
+              true,
+              false,
+              false
+            ],
+            [
+              "oracle",
+              true,
+              false,
+              false
+            ]
+          ]
+        }
+      }
+    }
+  }
+}
