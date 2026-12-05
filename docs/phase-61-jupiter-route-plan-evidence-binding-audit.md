@@ -62,3 +62,23 @@ This closes the detached route-plan/caller-input gap for this inspection path. I
 ### Provenance qualification
 
 The binding function checks equality between the opaque decoder-produced transaction signature and the signature field supplied with provider metadata. It does not itself prove that the provider response is authentic, finalized, successful, or complete. Callers must retain those distinctions; this evidence path is a transaction-correlation guard, not a finality oracle.
+
+
+## C — Confirm (exact-head CI)
+
+Final validated head: `71476c9505462d3ccadeb62491ca4e2d12c9bc79`.
+
+The regression suite exposed that the test fixture invoked the SDK transaction `sign()` method without awaiting its completion. Route decoding itself succeeded, but the first transaction signature was not yet populated when the inspector attempted to mint opaque evidence. The fixture now awaits `transaction.sign([keypair])`, preserving the production rule that evidence is minted only for a genuinely signed serialized transaction.
+
+All required GitHub Actions checks on the exact final SHA completed successfully:
+- `test`: success
+- `validate-workflow`: success
+- `validate-new-worker`: success
+- `worker-state-tests`: success
+- `unsigned-transaction-simulation`: success
+- `Fail-closed order policy tests`: success
+- `Fail-closed signature reconciliation tests`: success
+
+The `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were intentionally skipped. No funded Devnet lifecycle was executed. No signing/submission activation, Mainnet use, merge, Production deployment, Cloudflare resource changes, secret changes, or live-state migration occurred. PR #133 remains Draft/Open/unmerged.
+
+Phase 61 is complete. This does not promote route CPI attribution, provider completeness, or execution authorization: `routeCpiVerified: false`, `providerCompletenessVerified: false`, and `execution: not-authorized` remain unchanged.
