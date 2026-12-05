@@ -267,3 +267,14 @@ This section records source findings only; it does not claim the scheduler hando
 A focused review of every `CommittedTransaction` constructor in the patch found that the `ProcessedTransaction::NoOp` arm initialized `runtime_instruction_trace` but omitted the newly required `runtime_instruction_trace_capture_error` field. This would prevent the patched Agave source from compiling once the affected crate is compiled.
 
 The patch now initializes both fields to `None` for the NoOp path, matching the FeesOnly path. The Phase 62 patch contract test now explicitly inspects both non-executed constructors and asserts that both trace fields are initialized. This is a source-level correction only; it is not a claim that the Agave compile or runtime regression has passed. Exact-head CI must run against the resulting commit.
+
+
+## 15. Bounded offline replay capture collector (consumer-side implementation)
+
+Added `solana-agave-replay-capture-collector.js` and focused tests. The collector accepts completion records from a future explicit Agave scheduler capture sink, keyed by canonical slot-relative `OrderedTaskId` (decimal u128). It bounds the expected task set and per-task frame count, rejects malformed/unexpected/duplicate IDs, rejects missing/empty traces and capture errors, and buffers parallel completions until it can emit records in the original strictly increasing ledger order.
+
+The collector refuses finalization unless the caller confirms all three independent gates: scheduler drained successfully, slot replay verification passed, and bank-hash verification passed. Its successful output is deliberately labelled `ordered-replay-capture-collected-untrusted`; producer authenticity and historical replay verification remain false and execution remains `not-authorized`.
+
+The Agave Historical Replay Evidence workflow now runs the collector's regression tests. These tests cover out-of-order completions, duplicate and missing IDs, capture errors, empty traces, failed finalization gates, and u128/order bounds.
+
+**Scope limitation:** this is the offline consumer/ordering boundary, not the Agave-side scheduler callback or a complete historical replay runner. The exact pinned Agave source still needs a replay-only opt-in context threaded into `DefaultTaskHandler::handle` / `execute_batch`, plus a typed completion sink carrying task ID, transaction identity, and trace/error. No current Agave scheduler result is yet wired into this collector. Do not represent the collector tests as proof of Agave historical replay or producer authenticity.
