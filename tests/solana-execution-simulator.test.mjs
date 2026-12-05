@@ -17,7 +17,8 @@ const decoded = {
   signerPublicKeys: [key], feePayer: key, recipient: key,
   inputMint: mintA, outputMint: mintB,
   inputAmountAtomic: "1000000000", minimumOutputAtomic: "900000",
-  recentBlockhash: key, programIds: [program], instructionCount: 2
+  recentBlockhash: key, programIds: [program], instructionCount: 2,
+  semanticVerification: "complete"
 };
 const base = {
   transactionBase64: "AQ==", expected,
@@ -121,7 +122,7 @@ test("uses the concrete SDK inspector by default and refuses incomplete semantic
     recentBlockhash: key
   }).add(new TransactionInstruction({
     programId: new PublicKey(program),
-    keys: [],
+    keys: [{ pubkey: feePayer, isSigner: true, isWritable: false }],
     data: Buffer.alloc(0)
   }));
   const transactionBase64 = transaction.serialize({

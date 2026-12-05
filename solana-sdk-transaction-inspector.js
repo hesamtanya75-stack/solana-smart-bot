@@ -56,9 +56,10 @@ function normalizeInstructions(message, accountKeys) {
   }
   return compiled.map((instruction, index) => {
     const programId = accountKeys[instruction.programIdIndex];
-    const accountIndexes = message instanceof MessageV0
+    const rawAccountIndexes = message instanceof MessageV0
       ? instruction.accountKeyIndexes
       : instruction.accounts;
+    const accountIndexes = Array.from(rawAccountIndexes ?? []);
     if (!programId || !Array.isArray(accountIndexes) ||
         accountIndexes.some(accountIndex => !Number.isSafeInteger(accountIndex) ||
           accountIndex < 0 || accountIndex >= accountKeys.length)) {
