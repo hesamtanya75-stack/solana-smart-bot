@@ -1070,3 +1070,63 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    }
 +}
 +
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -30,14 +30,20 @@
+ pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
+     fn record(
+         &self,
+         task_id: u128,
+         slot: Slot,
+         transaction_signature: &str,
+         commit_result: &TransactionCommitResult,
+     ) -> TransactionResult<()>;
++
++    fn finalize_slot_after_scheduler(
++        &self,
++        slot: Slot,
++        expected_task_ids: &[u128],
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>>;
+ }
+ 
+ const MAX_REPLAY_SINK_TASKS: usize = 10_000;
+@@ -52,6 +58,7 @@
+     drained_slots: HashSet<Slot>,
+     records: Vec<ReplayTransactionCompletionRecord>,
++    exported_records: Vec<ReplayTransactionCompletionRecord>,
+     frame_count: usize,
+@@ -88,6 +95,7 @@
+         if records.len() != expected_task_ids.len()
+             || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
+         {
+             return Err(solana_transaction_error::TransactionError::AccountNotFound);
+         }
++        state.exported_records.extend(records.iter().cloned());
+         Ok(records)
+     }
++
++    /// Returns the complete ordered in-memory export after canonical replay succeeds.
++    pub fn exported_records(&self) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        let state = self.state.lock()
++            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
++        if state.failed {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        Ok(state.exported_records.clone())
++    }
+ }
+ 
+ impl ReplayTransactionCompletionSink for BoundedReplayTransactionCompletionSink {
++    fn finalize_slot_after_scheduler(
++        &self,
++        slot: Slot,
++        expected_task_ids: &[u128],
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        self.drain_slot_after_scheduler(slot, true, expected_task_ids)
++    }
++
+     fn record(
+         &self,
+         task_id: u128,
