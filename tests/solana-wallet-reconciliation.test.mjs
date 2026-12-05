@@ -202,7 +202,7 @@ test("marks validated token-account state and Token-2022 extension policy explic
     getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
     getTokenAccountsByOwner: async (_, program) => ({
       context: { slot: 20 },
-      value: [account(program, owner, mint, "10", 9, mint)]
+      value: [account(program, owner, mint, "10", 9, program === classicProgram ? owner : mint)]
     })
   });
   assert.equal(result.ok, true);
