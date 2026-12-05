@@ -9,7 +9,7 @@ import {
   VersionedTransaction
 } from "@solana/web3.js";
 import { inspectSolanaTransaction } from "../solana-sdk-transaction-inspector.js";
-import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";
+import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";\nimport { createReadOnlyTokenAccountResolver } from "../solana-readonly-token-account-rpc.js";
 
 const payer = new PublicKey("11111111111111111111111111111111");
 const source = new PublicKey("So11111111111111111111111111111111111111112");
@@ -333,4 +333,53 @@ test("resolves v0 lookup tables through a read-only finalized RPC adapter", asyn
   });
   assert.equal(decoded.transactionVersion, 0);
   assert.ok(decoded.accountKeys.includes(tableAddress.toBase58()));
+});
+
+
+test("binds checked token transfer source and recipient to finalized token-account state", async () => {
+  const recipient = new PublicKey("SysvarC1ock11111111111111111111111111111111");
+  const resolver = async descriptors => descriptors.map(item => ({
+    address: item.address,
+    kind: item.kind,
+    tokenProgram: item.tokenProgram,
+    mint: item.kind === "token-account" ? mint.toBase58() : undefined,
+    owner: item.address === source.toBase58() ? payer.toBase58()
+      : item.address === destination.toBase58() ? recipient.toBase58() : undefined,
+    amountAtomic: "500000",
+    decimals: item.kind === "mint" ? 6 : undefined,
+    supplyAtomic: item.kind === "mint" ? "1000000" : undefined,
+    state: item.kind === "token-account" ? "initialized" : undefined,
+    initialized: item.kind === "mint" ? true : undefined,
+    slot: 777
+  }));
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
+    resolveTokenAccounts: resolver,
+    expectedRecipient: recipient.toBase58()
+  });
+  assert.equal(decoded.tokenAccountEvidence.length, 1);
+  assert.equal(decoded.tokenAccountEvidence[0].sourceOwner, payer.toBase58());
+  assert.equal(decoded.tokenAccountEvidence[0].destinationOwner, recipient.toBase58());
+  assert.equal(decoded.tokenAccountEvidence[0].mint, mint.toBase58());
+  assert.equal(decoded.tokenAccountEvidence[0].finalizedSlot, 777);
+  assert.equal(decoded.semanticVerification, "incomplete");
+});
+
+test("fails closed when finalized token-account ownership or mint binding mismatches", async () => {
+  const recipient = new PublicKey("SysvarC1ock11111111111111111111111111111111");
+  const resolver = async descriptors => descriptors.map(item => ({
+    address: item.address,
+    kind: item.kind,
+    tokenProgram: item.tokenProgram,
+    mint: item.kind === "token-account" ? destination.toBase58() : undefined,
+    owner: payer.toBase58(),
+    decimals: item.kind === "mint" ? 6 : undefined,
+    initialized: item.kind === "mint" ? true : undefined,
+    slot: 777
+  }));
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
+    resolveTokenAccounts: resolver,
+    expectedRecipient: recipient.toBase58()
+  }), /ownership, mint, decimals, or finalized-slot/);
 });
