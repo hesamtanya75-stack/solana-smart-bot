@@ -36,6 +36,209 @@ function decodeBase58(value) {
   return Uint8Array.from([...new Array(zeroes).fill(0), ...bytes]);
 }
 
+// Pinned route subset from solana-idls@1.2.1 Jupiter v6 IDL; unknown discriminators fail closed.
+const JUPITER_V6_ROUTE_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+const JUPITER_V6_ROUTE_INSTRUCTIONS = new Map([
+  ["e517cb977ae3ad2a", { name: "route", accountCount: 9 }],
+  ["96564774a75d0e68", { name: "route_with_token_ledger", accountCount: 10 }],
+  ["d033ef977b2bed5c", { name: "exact_out_route", accountCount: 11 }],
+  ["c1209b3341d69c81", { name: "shared_accounts_route", accountCount: 13 }],
+  ["e6798f50779f6aaa", { name: "shared_accounts_route_with_token_ledger", accountCount: 14 }],
+  ["b0d169a89a7d453e", { name: "shared_accounts_exact_out_route", accountCount: 13 }]
+]);
+const JUPITER_SWAP_VARIANTS = [
+  ["Saber"], ["SaberAddDecimalsDeposit"], ["SaberAddDecimalsWithdraw"], ["TokenSwap"],
+  ["Sencha"], ["Step"], ["Cropper"], ["Raydium"], ["Crema", ["bool"]],
+  ["Lifinity"], ["Mercurial"], ["Cykura"], ["Serum", ["side"]],
+  ["MarinadeDeposit"], ["MarinadeUnstake"], ["Aldrin", ["side"]],
+  ["AldrinV2", ["side"]], ["Whirlpool", ["bool"]], ["Invariant", ["bool"]],
+  ["Meteora"], ["GooseFX"], ["DeltaFi", ["bool"]], ["Balansol"],
+  ["MarcoPolo", ["bool"]], ["Dradex", ["side"]], ["LifinityV2"], ["RaydiumClmm"],
+  ["Openbook", ["side"]], ["Phoenix", ["side"]], ["Symmetry", ["u64", "u64"]],
+  ["TokenSwapV2"], ["HeliumTreasuryManagementRedeemV0"], ["StakeDexStakeWrappedSol"],
+  ["StakeDexSwapViaStake", ["u32"]], ["GooseFXV2"], ["Perps"], ["PerpsAddLiquidity"],
+  ["PerpsRemoveLiquidity"], ["MeteoraDlmm"], ["OpenBookV2", ["side"]], ["RaydiumClmmV2"],
+  ["Clone", ["u8", "bool", "bool"]], ["WhirlpoolSwapV2", ["bool", "remaining"]],
+  ["OneIntro"], ["PumpdotfunWrappedBuy"], ["PumpdotfunWrappedSell"], ["PerpsV2"],
+  ["PerpsV2AddLiquidity"], ["PerpsV2RemoveLiquidity"], ["MoonshotWrappedBuy"],
+  ["MoonshotWrappedSell"], ["StabbleStableSwap"], ["StabbleWeightedSwap"],
+  ["Obric", ["bool"]], ["FoxBuyFromEstimatedCost"], ["FoxClaimPartial", ["bool"]],
+  ["SolFi", ["bool"]], ["SolayerDelegateNoInit"], ["SolayerUndelegateNoInit"],
+  ["TokenMill", ["side"]], ["DaosFunBuy"], ["DaosFunSell"]
+];
+
+function readU8(data, cursor) {
+  if (cursor.offset + 1 > data.length) throw new Error("Truncated Jupiter route payload");
+  return data[cursor.offset++];
+}
+
+function readU16(data, cursor) {
+  if (cursor.offset + 2 > data.length) throw new Error("Truncated Jupiter route payload");
+  const value = data[cursor.offset] | (data[cursor.offset + 1] << 8);
+  cursor.offset += 2;
+  return value;
+}
+
+function readU32(data, cursor) {
+  if (cursor.offset + 4 > data.length) throw new Error("Truncated Jupiter route payload");
+  const value = data[cursor.offset] |
+    (data[cursor.offset + 1] << 8) |
+    (data[cursor.offset + 2] << 16) |
+    (data[cursor.offset + 3] << 24);
+  cursor.offset += 4;
+  return value >>> 0;
+}
+
+function readU64(data, cursor) {
+  const value = readU64LE(data, cursor.offset);
+  cursor.offset += 8;
+  return value;
+}
+
+function skipJupiterSwapField(data, cursor, field) {
+  if (field === "bool") {
+    const value = readU8(data, cursor);
+    if (value > 1) throw new Error("Invalid boolean in Jupiter route plan");
+    return;
+  }
+  if (field === "side") {
+    const value = readU8(data, cursor);
+    if (value > 1) throw new Error("Invalid side enum in Jupiter route plan");
+    return;
+  }
+  if (field === "u8") {
+    readU8(data, cursor);
+    return;
+  }
+  if (field === "u32") {
+    readU32(data, cursor);
+    return;
+  }
+  if (field === "u64") {
+    readU64(data, cursor);
+    return;
+  }
+  if (field === "remaining") {
+    const option = readU8(data, cursor);
+    if (option === 0) return;
+    if (option !== 1) throw new Error("Invalid optional remaining-account tag");
+    const count = readU32(data, cursor);
+    if (count > 16) throw new Error("Jupiter remaining-account slice count exceeds bound");
+    for (let i = 0; i < count; i++) {
+      if (readU8(data, cursor) > 1) throw new Error("Unknown Jupiter remaining-account type");
+      readU8(data, cursor);
+    }
+    return;
+  }
+  throw new Error("Jupiter route plan contains an unsupported field type");
+}
+
+function decodeJupiterRoutePlan(data, cursor) {
+  const count = readU32(data, cursor);
+  if (count < 1 || count > 64) throw new Error("Jupiter route plan length is outside supported bounds");
+  const routePlan = [];
+  for (let i = 0; i < count; i++) {
+    const swapTag = readU8(data, cursor);
+    const variant = JUPITER_SWAP_VARIANTS[swapTag];
+    if (!variant) throw new Error("Jupiter route plan uses an unknown swap enum variant");
+    for (const field of variant[1] || []) skipJupiterSwapField(data, cursor, field);
+    const percent = readU8(data, cursor);
+    const inputIndex = readU8(data, cursor);
+    const outputIndex = readU8(data, cursor);
+    if (percent < 1 || percent > 100 || inputIndex >= count + 1 ||
+        outputIndex >= count + 1 || inputIndex >= outputIndex) {
+      throw new Error("Jupiter route plan step failed index or percentage validation");
+    }
+    routePlan.push(Object.freeze({
+      swap: variant[0],
+      percent,
+      inputIndex,
+      outputIndex
+    }));
+  }
+  return Object.freeze(routePlan);
+}
+
+function decodeJupiterV6Route(data, accountKeys) {
+  if (data.length < 8) throw new Error("Jupiter v6 instruction data is truncated");
+  const discriminator = Buffer.from(data.subarray(0, 8)).toString("hex");
+  const spec = JUPITER_V6_ROUTE_INSTRUCTIONS.get(discriminator);
+  if (!spec) throw new Error("Jupiter v6 instruction discriminator is not in the pinned IDL allowlist");
+  if (accountKeys.length !== spec.accountCount ||
+      accountKeys[accountKeys.length - 1] !== JUPITER_V6_ROUTE_PROGRAM) {
+    throw new Error("Jupiter v6 route account layout does not match the pinned IDL");
+  }
+  const tokenProgram = accountKeys[0];
+  if (tokenProgram !== TOKEN_PROGRAM && tokenProgram !== TOKEN_2022_PROGRAM) {
+    throw new Error("Jupiter v6 route token program is not an approved SPL Token program");
+  }
+
+  const cursor = { offset: 8 };
+  const shared = spec.name.startsWith("shared_accounts_");
+  const sharedRouteId = shared ? readU8(data, cursor) : null;
+  const routePlan = decodeJupiterRoutePlan(data, cursor);
+  const args = {
+    instruction: spec.name,
+    sharedRouteId,
+    routePlan,
+    inAmountAtomic: null,
+    quotedOutAmountAtomic: null,
+    outAmountAtomic: null,
+    quotedInAmountAtomic: null,
+    slippageBps: null,
+    platformFeeBps: null
+  };
+  if (spec.name === "route" || spec.name === "shared_accounts_route") {
+    args.inAmountAtomic = readU64(data, cursor);
+    args.quotedOutAmountAtomic = readU64(data, cursor);
+  } else if (spec.name === "route_with_token_ledger" ||
+      spec.name === "shared_accounts_route_with_token_ledger") {
+    args.quotedOutAmountAtomic = readU64(data, cursor);
+  } else if (spec.name === "exact_out_route" ||
+      spec.name === "shared_accounts_exact_out_route") {
+    args.outAmountAtomic = readU64(data, cursor);
+    args.quotedInAmountAtomic = readU64(data, cursor);
+  }
+  args.slippageBps = readU16(data, cursor);
+  args.platformFeeBps = readU8(data, cursor);
+  if (cursor.offset !== data.length || args.slippageBps > 10000 ||
+      args.platformFeeBps > 10000) {
+    throw new Error("Jupiter v6 route payload has trailing bytes or invalid fee/slippage bounds");
+  }
+
+  const optional = index => accountKeys[index] === JUPITER_V6_ROUTE_PROGRAM ? null : accountKeys[index];
+  const sharedAccountLayout = {
+    programAuthority: accountKeys[1],
+    authority: accountKeys[2],
+    sourceTokenAccount: accountKeys[3],
+    programSourceTokenAccount: accountKeys[4],
+    programDestinationTokenAccount: accountKeys[5],
+    destinationTokenAccount: accountKeys[6],
+    sourceMint: accountKeys[7],
+    destinationMint: accountKeys[8],
+    platformFeeAccount: optional(9),
+    token2022Program: optional(10),
+    tokenLedger: spec.name === "shared_accounts_route_with_token_ledger" ? accountKeys[11] : null
+  };
+  const accountLayout = shared ? sharedAccountLayout : {
+    authority: accountKeys[1],
+    sourceTokenAccount: accountKeys[2],
+    destinationTokenAccount: accountKeys[3],
+    optionalDestinationTokenAccount: optional(4),
+    sourceMint: spec.name === "exact_out_route" ? accountKeys[5] : null,
+    destinationMint: accountKeys[spec.name === "exact_out_route" ? 6 : 5],
+    platformFeeAccount: optional(spec.name === "exact_out_route" ? 7 : 6),
+    token2022Program: spec.name === "exact_out_route" ? optional(8) : null,
+    tokenLedger: spec.name === "route_with_token_ledger" ? accountKeys[7] : null
+  };
+  return Object.freeze({
+    ...args,
+    tokenProgram,
+    ...accountLayout,
+    tokenAccountStateVerification: "required"
+  });
+}
+
 function nonZero(bytes) {
   return bytes.some(byte => byte !== 0);
 }
@@ -47,7 +250,7 @@ function readU64LE(data, offset) {
   return value.toString();
 }
 
-function normalizeInstructions(message, accountKeys) {
+function normalizeInstructions(message, accountKeys, signerPublicKeys) {
   const isLegacy = message.version === "legacy";
   const compiled = isLegacy ? message.instructions : message.compiledInstructions;
   if (!Array.isArray(compiled) || compiled.length < 1 || compiled.length > MAX_INSTRUCTIONS) {
@@ -68,6 +271,7 @@ function normalizeInstructions(message, accountKeys) {
     const program = programId.toBase58();
     let classification = "other";
     let tokenTransfer = null;
+    let jupiterRoute = null;
     let unsupportedReason = "Program is not in the verified instruction allowlist";
 
     if (program === TOKEN_PROGRAM || program === TOKEN_2022_PROGRAM) {
@@ -83,7 +287,9 @@ function normalizeInstructions(message, accountKeys) {
           amountAtomic: readU64LE(data, 1),
           decimals: data[9]
         };
-        unsupportedReason = "Transfer fields decoded; token-account ownership and mint-state verification are still required";
+        unsupportedReason = signerPublicKeys.includes(tokenTransfer.authority)
+          ? "Transfer fields decoded; token-account ownership and mint-state verification are still required"
+          : "Token transfer authority is not a required transaction signer";
       } else if (tag === 3 && data.length === 9 && accountIndexes.length >= 3) {
         tokenTransfer = {
           kind: "transfer",
@@ -100,7 +306,19 @@ function normalizeInstructions(message, accountKeys) {
       }
     } else if (JUPITER_PROGRAMS.has(program)) {
       classification = JUPITER_PROGRAMS.get(program);
-      unsupportedReason = "Jupiter instruction payload is identified but not yet semantically decoded";
+      if (program === JUPITER_V6_ROUTE_PROGRAM) {
+        try {
+          jupiterRoute = decodeJupiterV6Route(data, accountIndexes.map(accountIndex => accountKeys[accountIndex].toBase58()));
+          if (!signerPublicKeys.includes(jupiterRoute.authority)) {
+            throw new Error("Jupiter route transfer authority is not a required transaction signer");
+          }
+          unsupportedReason = "Jupiter route fields decoded; source/destination token-account state and recipient owner still require independent read-only verification";
+        } catch (error) {
+          unsupportedReason = String(error?.message || "Jupiter v6 instruction failed pinned-IDL validation");
+        }
+      } else {
+        unsupportedReason = "Jupiter v4/v5 instruction is identified but not in the verified semantic decoder allowlist";
+      }
     }
 
     return Object.freeze({
@@ -110,6 +328,7 @@ function normalizeInstructions(message, accountKeys) {
       accountKeys: Object.freeze(accountIndexes.map(accountIndex => accountKeys[accountIndex].toBase58())),
       dataBase64: Buffer.from(data).toString("base64"),
       tokenTransfer: tokenTransfer ? Object.freeze(tokenTransfer) : null,
+      jupiterRoute,
       unsupportedReason
     });
   });
@@ -193,7 +412,7 @@ export async function inspectSolanaTransaction({
   }
   const signerPublicKeys = accountKeys.slice(0, requiredSignerCount).map(key => key.toBase58());
   const nonZeroSignatureCount = transaction.signatures.filter(nonZero).length;
-  const instructions = normalizeInstructions(message, accountKeys);
+  const instructions = normalizeInstructions(message, accountKeys, signerPublicKeys);
   const unsupportedInstructions = instructions
     .filter(instruction => instruction.unsupportedReason)
     .map(instruction => Object.freeze({

@@ -93,7 +93,7 @@ test("identifies Jupiter v6 instructions but marks their payload semantically un
     transactionBase64: v0Base64(instruction)
   });
   assert.equal(decoded.instructions[0].classification, "jupiter-v6");
-  assert.match(decoded.unsupportedInstructions[0].reason, /not yet semantically decoded/);
+  assert.match(decoded.unsupportedInstructions[0].reason, /discriminator is not in the pinned IDL allowlist/);
   assert.equal(decoded.semanticVerification, "incomplete");
 });
 
@@ -143,4 +143,130 @@ test("SDK decodes v1 transactions without treating them as v0 lookup-table messa
   });
   assert.equal(decoded.transactionVersion, 1);
   assert.equal(decoded.instructions[0].classification, "token-2022");
+});
+
+
+test("decodes pinned Jupiter v6 route arguments and account roles without authorizing simulation", async () => {
+  const accounts = [
+    tokenProgram,
+    payer,
+    source,
+    destination,
+    jupiterV6,
+    mint,
+    jupiterV6,
+    new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const data = Buffer.alloc(8 + 4 + 4 + 8 + 8 + 2 + 1);
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
+  data.writeUInt32LE(1, 8);
+  data.writeUInt8(7, 12); // Raydium swap enum variant
+  data.writeUInt8(100, 13);
+  data.writeUInt8(0, 14);
+  data.writeUInt8(1, 15);
+  data.writeBigUInt64LE(123456n, 16);
+  data.writeBigUInt64LE(120000n, 24);
+  data.writeUInt16LE(50, 32);
+  data.writeUInt8(0, 34);
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: accounts.map((pubkey, index) => ({
+      pubkey,
+      isSigner: index === 1,
+      isWritable: index === 2 || index === 3
+    })),
+    data
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction)
+  });
+  const route = decoded.instructions[0].jupiterRoute;
+  assert.equal(route.instruction, "route");
+  assert.equal(route.inAmountAtomic, "123456");
+  assert.equal(route.quotedOutAmountAtomic, "120000");
+  assert.equal(route.slippageBps, 50);
+  assert.equal(route.routePlan[0].swap, "Raydium");
+  assert.equal(route.sourceTokenAccount, source.toBase58());
+  assert.equal(route.destinationTokenAccount, destination.toBase58());
+  assert.equal(route.destinationMint, mint.toBase58());
+  assert.match(decoded.unsupportedInstructions[0].reason, /token-account state/);
+  assert.equal(decoded.semanticVerification, "incomplete");
+});
+
+
+test("decodes Jupiter exact-out and token-ledger route variants with their distinct account layouts", async () => {
+  const plan = Buffer.alloc(8);
+  plan.writeUInt32LE(1, 0);
+  plan.writeUInt8(7, 4); // Raydium swap enum variant
+  plan.writeUInt8(100, 5);
+  plan.writeUInt8(0, 6);
+  plan.writeUInt8(1, 7);
+  const exactOutData = Buffer.alloc(8 + plan.length + 8 + 8 + 2 + 1);
+  Buffer.from([208, 51, 239, 151, 123, 43, 237, 92]).copy(exactOutData, 0);
+  plan.copy(exactOutData, 8);
+  exactOutData.writeBigUInt64LE(700n, 16);
+  exactOutData.writeBigUInt64LE(800n, 24);
+  exactOutData.writeUInt16LE(75, 32);
+  exactOutData.writeUInt8(0, 34);
+  const sourceMint = new PublicKey("SysvarC1ock11111111111111111111111111111111");
+  const exactOutAccounts = [
+    tokenProgram, payer, source, destination, jupiterV6, sourceMint, mint,
+    jupiterV6, jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"), jupiterV6
+  ];
+  const exactOut = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: exactOutAccounts.map((pubkey, index) => ({
+      pubkey, isSigner: index === 1, isWritable: index === 2 || index === 3
+    })),
+    data: exactOutData
+  });
+  const exactOutDecoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(exactOut)
+  });
+  assert.equal(exactOutDecoded.instructions[0].jupiterRoute.instruction, "exact_out_route");
+  assert.equal(exactOutDecoded.instructions[0].jupiterRoute.outAmountAtomic, "700");
+  assert.equal(exactOutDecoded.instructions[0].jupiterRoute.quotedInAmountAtomic, "800");
+  assert.equal(exactOutDecoded.instructions[0].jupiterRoute.sourceMint, sourceMint.toBase58());
+
+  const ledger = new PublicKey("SysvarStakeHistory1111111111111111111111111");
+  const ledgerData = Buffer.alloc(8 + 1 + plan.length + 8 + 2 + 1);
+  Buffer.from([230, 121, 143, 80, 119, 159, 106, 170]).copy(ledgerData, 0);
+  ledgerData.writeUInt8(3, 8);
+  plan.copy(ledgerData, 9);
+  ledgerData.writeBigUInt64LE(900n, 17);
+  ledgerData.writeUInt16LE(100, 25);
+  ledgerData.writeUInt8(2, 27);
+  const ledgerAccounts = [
+    tokenProgram,
+    new PublicKey("SysvarRent111111111111111111111111111111111"),
+    payer,
+    source,
+    new PublicKey("SysvarC1ock11111111111111111111111111111111"),
+    new PublicKey("SysvarEpochSchedu1e111111111111111111111111"),
+    destination,
+    sourceMint,
+    mint,
+    jupiterV6,
+    jupiterV6,
+    ledger,
+    new PublicKey("SysvarRecentB1ockHashes11111111111111111111"),
+    jupiterV6
+  ];
+  const sharedLedger = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: ledgerAccounts.map((pubkey, index) => ({
+      pubkey, isSigner: index === 2, isWritable: [3, 4, 5, 6, 11].includes(index)
+    })),
+    data: ledgerData
+  });
+  const ledgerDecoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(sharedLedger)
+  });
+  const route = ledgerDecoded.instructions[0].jupiterRoute;
+  assert.equal(route.instruction, "shared_accounts_route_with_token_ledger");
+  assert.equal(route.sharedRouteId, 3);
+  assert.equal(route.quotedOutAmountAtomic, "900");
+  assert.equal(route.tokenLedger, ledger.toBase58());
+  assert.equal(route.programSourceTokenAccount, ledgerAccounts[4].toBase58());
 });
