@@ -26,6 +26,7 @@ ALLOWED_PATHS = {
     "unified-scheduler-pool/src/lib.rs",
     "rpc/src/transaction_status_service.rs",
     "ledger/src/blockstore_processor.rs",
+    "ledger/Cargo.toml",
     "runtime/src/bank_forks.rs",
 }
 
