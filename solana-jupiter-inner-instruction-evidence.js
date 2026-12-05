@@ -19,6 +19,30 @@ const AMM_PROGRAMS = Object.freeze({
 const MAX_INNER_INSTRUCTIONS = 256;
 const MAX_ROUTE_HOPS = 64;
 
+function decodeBase58InstructionData(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 8192) {
+    throw new Error("Inner-instruction data is not bounded base58");
+  }
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const character of value) {
+    const digit = alphabet.indexOf(character);
+    if (digit < 0) throw new Error("Inner-instruction data contains invalid base58");
+    number = number * 58n + BigInt(digit);
+  }
+  const bytes = [];
+  while (number > 0n) {
+    bytes.unshift(Number(number & 255n));
+    number >>= 8n;
+  }
+  let zeroes = 0;
+  while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+  const decoded = Uint8Array.from([...new Array(zeroes).fill(0), ...bytes]);
+  if (decoded.length > 4096) throw new Error("Inner-instruction data exceeds the inspection bound");
+  return decoded;
+}
+
+
 export function inspectJupiterInnerInstructionPrograms({
   transaction,
   outerInstructionIndex,
