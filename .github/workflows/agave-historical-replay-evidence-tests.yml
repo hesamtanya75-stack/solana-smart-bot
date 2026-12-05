@@ -8,6 +8,8 @@ on:
       - "docs/phase-62-agave-historical-replay-producer-design.md"
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
       - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
+      - "solana-agave-replay-capture-collector.js"
+      - "tests/solana-agave-replay-capture-collector.test.mjs"
       - ".github/workflows/agave-historical-replay-evidence-tests.yml"
 
 permissions:
@@ -26,4 +28,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run bounded historical replay evidence tests
-        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs
+        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs
