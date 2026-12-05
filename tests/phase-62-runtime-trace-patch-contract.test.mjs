@@ -183,6 +183,6 @@ test("Agave replay regression commands enable only package-owned Cargo features"
   assert.match(workflow, /-p solana-runtime --lib bounded_sink_/);
   assert.match(workflow, /-p solana-unified-scheduler-pool --features agave-unstable-api --lib test_replay_completion_sink/);
   assert.match(workflow, /-p solana-ledger --lib test_offline_ledger_replay_capture/);
-  assert.doesNotMatch(workflow, /-p solana-runtime --features solana-unified-scheduler-pool\\/agave-unstable-api/);
-  assert.doesNotMatch(workflow, /-p solana-ledger --features solana-unified-scheduler-pool\\/agave-unstable-api/);
+  assert.equal(workflow.includes("-p solana-runtime --features solana-unified-scheduler-pool/agave-unstable-api"), false);
+  assert.equal(workflow.includes("-p solana-ledger --features solana-unified-scheduler-pool/agave-unstable-api"), false);
 });
