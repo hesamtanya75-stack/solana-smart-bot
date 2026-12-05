@@ -308,3 +308,29 @@ Within the Manual funded Devnet workflow, both `require-explicit-confirmation` a
 
 ### Phase 49 disposition
 Dashboard and Paper Trading boundaries remain protected. Keep PR #133 Draft/Open and unmerged. Do not enable signing, submission, Mainnet trading, or Production deployment. Do not modify Cloudflare resources, KV, Durable Object configuration, secrets, or live state. No migration or live transaction was performed.
+
+
+## Phase 50 — finalized settlement signer-binding audit (2026-12-05)
+
+Audited the finalized transaction settlement verifier and its ledger/runtime regression fixtures. The verifier previously accepted the expected wallet when its public key appeared anywhere in the transaction account-key list. That did not establish that the wallet was a transaction signer, even though the RPC request uses `jsonParsed` transaction encoding.
+
+### Change and regression coverage
+- Tightened `verifyFinalizedSwapSettlement()` to require the expected wallet's parsed account-key entry to explicitly carry `signer: true`. A wallet that is merely present in the message, has no parsed signer flag, or is marked non-signer now fails closed.
+- Updated settlement and ledger integration fixtures to model the parsed Solana account-key shape returned by the configured `getTransaction` request.
+- Added a regression test proving that an expected wallet marked `signer: false` cannot satisfy settlement verification.
+- This is a read-only evidence-validation hardening. It adds no signer, transaction builder, submit route, or execution authorization.
+
+### Exact-head validation
+For exact head `6ad9306e26fde74cb34d64a30ee6a24a1ac0b112`, all five GitHub Actions workflows completed successfully:
+- Live Order Reconciliation Tests — run 47469752546
+- Live Order Execution Simulation Tests — run 47469752548
+- Worker state initialization tests — run 47469752532
+- Live Order Policy Tests — run 47469752662
+- Manual funded Devnet lifecycle — run 47469752514
+
+The funded Devnet lifecycle and explicit-confirmation jobs were skipped; no funded Devnet lifecycle ran. Wrangler configuration validation was dry-run only, and the Worker build did not deploy.
+
+### Remaining proof limitations and disposition
+Settlement evidence remains provider-parsed transaction metadata. The signer flag is a consistency check on the RPC response; it does not cryptographically prove provider completeness, token-account ownership, or swap-program/CPI-route execution. The verifier continues to report `execution: not-authorized`, `providerCompletenessVerified: false`, and `swapInstructionVerified: false`.
+
+Keep PR #133 Draft/Open and unmerged. Do not enable signing, transaction submission, Mainnet trading, or Production deployment. Do not modify Cloudflare resources, KV, Durable Objects, secrets, live state, Dashboard, or Paper Trading configuration. No migration or live transaction was performed.
