@@ -12,7 +12,7 @@ const request = {
   rootSlot: 100,
   targetSlot: 102,
   expectedTargetBankHash: "b".repeat(64),
-  targetSignature: "2".repeat(87),
+  targetSignature: "z".repeat(87),
   expectedTransactionIndex: 7,
   expectedTargetBlockId: "G".repeat(44),
   expectedRecentBlockhash: "G".repeat(44),
