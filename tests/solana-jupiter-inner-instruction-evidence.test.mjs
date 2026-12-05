@@ -213,6 +213,42 @@ test("decodes bounded inner CPI discriminator and account keys as diagnostic evi
   assert.equal(result.instructionDataVerified, false);
   assert.equal(result.routeCpiVerified, false);
   assert.equal(result.execution, "not-authorized");
+  assert.deepEqual(result.observedInstructions[0].accountPrivilegeEvidence, {
+    status: "unavailable-from-provider-parsed-inner-instruction",
+    source: "provider-parsed-getTransaction-inner-instruction",
+    accountPrivileges: null,
+    signerPrivilegesVerified: false,
+    writablePrivilegesVerified: false,
+    reason: "Per-CPI signer/writable privileges are not present in this evidence source"
+  });
+});
+
+test("does not promote forged provider privilege fields into CPI account evidence", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{
+        programId: raydium,
+        stackHeight: 2,
+        accounts: ["11111111111111111111111111111111"],
+        // Untrusted extensions: parsed RPC inner instructions do not provide
+        // authenticated per-invocation CPI signer/writable flags.
+        accountPrivileges: [{ isSigner: true, isWritable: true }],
+        isSigner: true,
+        isWritable: true
+      }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  const evidence = result.observedInstructions[0].accountPrivilegeEvidence;
+  assert.equal(evidence.status, "unavailable-from-provider-parsed-inner-instruction");
+  assert.equal(evidence.accountPrivileges, null);
+  assert.equal(evidence.signerPrivilegesVerified, false);
+  assert.equal(evidence.writablePrivilegesVerified, false);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
 });
 
 test("fails closed for malformed or oversized inner CPI instruction data", () => {
