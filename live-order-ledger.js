@@ -212,7 +212,7 @@ export class LiveOrderLedger {
       const previousAttemptCount = entry.reconciliationAttemptCount ?? (previousAttempt === undefined ? 0 : 1);
       const cooldownMs = Math.min(
         MAX_RECONCILIATION_COOLDOWN_MS,
-        this.reconciliationCooldownMs * 2 ** Math.min(previousAttemptCount, 30)
+        this.reconciliationCooldownMs * 2 ** Math.min(Math.max(0, previousAttemptCount - 1), 30)
       );
       const elapsed = previousAttempt === undefined ? cooldownMs : attemptedAt - previousAttempt;
       if (previousAttempt !== undefined && elapsed < cooldownMs) {
