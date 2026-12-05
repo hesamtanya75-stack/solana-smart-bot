@@ -543,3 +543,26 @@ test("does not map unsupported AMM route variants to observed CPIs", () => {
   assert.deepEqual(result.routeHopAttribution.matches, []);
   assert.equal(result.routeCpiVerified, false);
 });
+
+
+test("rejects a reversed two-hop AMM CPI sequence instead of remapping by program presence", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: raydium, stackHeight: 2 },
+        { programId: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", stackHeight: 2 }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [
+      { hopIndex: 0, amm: "MeteoraDlmm" },
+      { hopIndex: 1, amm: "Raydium" }
+    ]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routeHopAttribution.status, "direct-amm-invocation-order-or-program-mismatch");
+  assert.deepEqual(result.routeHopAttribution.matches, []);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
