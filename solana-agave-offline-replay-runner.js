@@ -1,0 +1,187 @@
+import { createAgaveReplayCaptureCollector } from "./solana-agave-replay-capture-collector.js";
+
+export const PINNED_AGAVE_OFFLINE_REPLAY_COMMIT =
+  "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87";
+
+const SHA256 = /^[a-f0-9]{64}$/;
+const MAX_TASKS = 10_000;
+
+function failure(reason) {
+  return Object.freeze({
+    ok: false,
+    status: "offline-replay-unavailable",
+    reason,
+    producerAuthenticityVerified: false,
+    historicalReplayVerified: false,
+    execution: "not-authorized"
+  });
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeTaskIds(values) {
+  if (!Array.isArray(values) || values.length < 1 || values.length > MAX_TASKS) {
+    return null;
+  }
+  const ids = [];
+  try {
+    for (const value of values) {
+      const id = typeof value === "bigint" ? value.toString(10) : value;
+      if (typeof id !== "string" || !/^(0|[1-9][0-9]{0,38})$/.test(id)) return null;
+      const parsed = BigInt(id);
+      if (parsed < 0n || parsed > (1n << 128n) - 1n) return null;
+      ids.push(parsed.toString(10));
+    }
+  } catch {
+    return null;
+  }
+  for (let i = 1; i < ids.length; i += 1) {
+    if (BigInt(ids[i - 1]) >= BigInt(ids[i])) return null;
+  }
+  return ids;
+}
+
+/**
+ * Orchestrate a strictly offline, pinned-Agave historical replay capture.
+ *
+ * The adapter is the boundary to an Agave build that actually exposes the
+ * replay-only scheduler completion sink. This module does not emulate Agave,
+ * fetch RPC data, sign, submit, or authenticate the producer. It refuses
+ * adapters that do not explicitly declare offline mode and the pinned source.
+ *
+ * Adapter contract:
+ *   mode: "offline"
+ *   getRuntimeIdentity() -> { commit, binarySha256, featureSetDigest }
+ *   verifySnapshot({ rootSlot, genesisHash }) ->
+ *     { rootSlot, bankHash, provenanceDigest, genesisHash }
+ *   replayRange({ startSlot, endSlot, expectedTaskIds, onTaskCompletion }) ->
+ *     { manifestDigest, targetBankHash, schedulerDrained,
+ *       slotReplayVerified, bankHashVerified }
+ *
+ * replayRange must invoke onTaskCompletion once for each scheduled task, with
+ * { taskId, transactionIdentity, trace, captureError? }, and must await all
+ * handler completions before returning. The collector independently checks
+ * duplicates, omissions, ordering, identity uniqueness, and memory limits.
+ */
+export async function runAgaveOfflineHistoricalReplay({
+  adapter,
+  request,
+  collectorLimits = {}
+} = {}) {
+  if (!isRecord(adapter) || adapter.mode !== "offline" ||
+      typeof adapter.getRuntimeIdentity !== "function" ||
+      typeof adapter.verifySnapshot !== "function" ||
+      typeof adapter.replayRange !== "function") {
+    return failure("A complete adapter explicitly restricted to offline replay is required");
+  }
+  if (!isRecord(request) ||
+      request.agaveCommit !== PINNED_AGAVE_OFFLINE_REPLAY_COMMIT ||
+      !Number.isSafeInteger(request.rootSlot) || request.rootSlot < 0 ||
+      !Number.isSafeInteger(request.targetSlot) || request.targetSlot <= request.rootSlot ||
+      typeof request.genesisHash !== "string" || request.genesisHash.length < 32 ||
+      !SHA256.test(request.expectedTargetBankHash || "")) {
+    return failure("Pinned Agave commit, cluster identity, replay range, or target bank hash is invalid");
+  }
+
+  const expectedTaskIds = normalizeTaskIds(request.expectedTaskIds);
+  if (!expectedTaskIds) {
+    return failure("Canonical ordered task IDs are missing, duplicated, or outside u128 bounds");
+  }
+
+  let runtime;
+  let snapshot;
+  try {
+    runtime = await adapter.getRuntimeIdentity();
+    if (!isRecord(runtime) ||
+        runtime.commit !== PINNED_AGAVE_OFFLINE_REPLAY_COMMIT ||
+        !SHA256.test(runtime.binarySha256 || "") ||
+        !SHA256.test(runtime.featureSetDigest || "")) {
+      return failure("Runtime binary/source/feature-set identity is not pinned and complete");
+    }
+
+    snapshot = await adapter.verifySnapshot({
+      rootSlot: request.rootSlot,
+      genesisHash: request.genesisHash
+    });
+  } catch {
+    return failure("Runtime identity or historical snapshot verification failed");
+  }
+
+  if (!isRecord(snapshot) ||
+      snapshot.rootSlot !== request.rootSlot ||
+      snapshot.genesisHash !== request.genesisHash ||
+      !SHA256.test(snapshot.bankHash || "") ||
+      !SHA256.test(snapshot.provenanceDigest || "")) {
+    return failure("Historical snapshot root, cluster, bank hash, or provenance is invalid");
+  }
+
+  const collector = createAgaveReplayCaptureCollector({
+    expectedTaskIds,
+    ...collectorLimits
+  });
+  let callbackFailure = null;
+  const onTaskCompletion = completion => {
+    if (callbackFailure) return callbackFailure;
+    const recorded = collector.record(completion);
+    if (!recorded.ok) callbackFailure = recorded.reason;
+    return recorded;
+  };
+
+  let replay;
+  try {
+    replay = await adapter.replayRange({
+      startSlot: request.rootSlot + 1,
+      endSlot: request.targetSlot,
+      expectedTaskIds: [...expectedTaskIds],
+      onTaskCompletion
+    });
+  } catch {
+    return failure("Canonical Agave ledger replay or scheduler completion failed");
+  }
+
+  if (callbackFailure) return failure(callbackFailure);
+  if (!isRecord(replay) ||
+      replay.schedulerDrained !== true ||
+      replay.slotReplayVerified !== true ||
+      replay.bankHashVerified !== true ||
+      replay.targetBankHash !== request.expectedTargetBankHash ||
+      !SHA256.test(replay.manifestDigest || "")) {
+    return failure("Scheduler drain, contiguous slot replay, manifest, or target bank-hash verification failed");
+  }
+
+  const capture = collector.finalize({
+    schedulerDrained: replay.schedulerDrained,
+    slotReplayVerified: replay.slotReplayVerified,
+    bankHashVerified: replay.bankHashVerified
+  });
+  if (!capture.ok) return failure(capture.reason);
+
+  return Object.freeze({
+    ok: true,
+    status: "offline-replay-capture-collected-untrusted",
+    runtime: Object.freeze({
+      name: "agave",
+      commit: runtime.commit,
+      binarySha256: runtime.binarySha256,
+      featureSetDigest: runtime.featureSetDigest
+    }),
+    cluster: Object.freeze({ genesisHash: request.genesisHash }),
+    replay: Object.freeze({
+      ancestorStartSlot: request.rootSlot + 1,
+      ancestorEndSlot: request.targetSlot,
+      snapshot: Object.freeze({
+        rootSlot: snapshot.rootSlot,
+        bankHash: snapshot.bankHash,
+        provenanceDigest: snapshot.provenanceDigest
+      }),
+      manifestDigest: replay.manifestDigest,
+      targetBankHash: replay.targetBankHash
+    }),
+    records: capture.records,
+    producerAuthenticityVerified: false,
+    historicalReplayVerified: false,
+    execution: "not-authorized"
+  });
+}
