@@ -61,6 +61,7 @@ test("root asset publishing excludes repository internals and diagnostic pages",
   const requiredPatterns = [
     ".git", ".git/**",
     ".wrangler", ".wrangler/**",
+    "node_modules", "node_modules/**",
     ".github", ".github/**",
     "docs", "docs/**",
     "scripts", "scripts/**",
@@ -85,15 +86,25 @@ test("root asset publishing excludes repository internals and diagnostic pages",
 
 test("Preview CI performs read-only runtime and public asset boundary checks", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url), "utf8");
+  const workerTestsWorkflow = await readFile(new URL("../.github/workflows/worker-state-tests.yml", import.meta.url), "utf8");
   const smoke = await readFile(new URL("../scripts/preview-smoke-check.mjs", import.meta.url), "utf8");
   const extractor = await readFile(new URL("../scripts/extract-preview-url.mjs", import.meta.url), "utf8");
   assert.ok(workflow.includes("Verify Preview runtime and public asset boundary (read-only)"));
   assert.ok(workflow.includes("run: node scripts/preview-smoke-check.mjs"));
+  assert.ok(workerTestsWorkflow.includes("node --check scripts/preview-smoke-check.mjs"),
+    "Worker state CI must parse-check the read-only Preview smoke helper");
   assert.ok(workflow.includes("scripts/extract-preview-url.mjs"));
   assert.ok(extractor.includes("payload?.deployment?.urls?.[0]"));
   assert.ok(extractor.includes("Captured the exact immutable Wrangler Preview deployment URL."));
   assert.match(smoke, /Refusing to smoke-test a non-Preview URL/);
   assert.match(smoke, /EXPECTED_BUILD_ID/);
+  assert.match(smoke, /nonce-only script policy/);
+  assert.match(smoke, /inline scripts are missing the response CSP nonce/);
+  assert.match(smoke, /inline event-handler attribute blocked by strict CSP/);
+  assert.match(smoke, /dashboard security header mismatch/);
+  for (const origin of ["solana.drpc.org", "api.mainnet-beta.solana.com", "solana-rpc.publicnode.com", "api.dexscreener.com", "api.rugcheck.xyz"]) {
+    assert.ok(smoke.includes(origin), "Preview smoke check must validate connect-src origin " + origin);
+  }
   assert.match(smoke, /redirect: "manual"/, "health/version/asset checks must not follow redirects off the Preview origin");
   assert.match(smoke, /refusing to follow redirect from the Preview origin/i);
   assert.ok(smoke.includes(String.raw`solana-smart-bot-new\.hesamtanya75\.workers\.dev`), "smoke test must restrict host to the Preview worker domain");

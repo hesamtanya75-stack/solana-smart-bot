@@ -4,20 +4,53 @@ const PUBLIC_RPC_ENDPOINTS = [
   "https://api.mainnet-beta.solana.com"
 ];
 
+const ALCHEMY_HOST = "solana-mainnet.g.alchemy.com";
+const ALCHEMY_KEY_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+
 function isPublicHttpsRpc(value) {
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
+    const labels = host.split(".");
+    const isIpv4Literal = labels.length === 4 && labels.every(label => /^[0-9]+$/.test(label));
     if (url.protocol !== "https:" || url.username || url.password) return false;
     if (!host.includes(".") || host === "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
         host.endsWith(".test") || host.endsWith(".invalid")) return false;
     // RPC providers use HTTPS/443. Reject custom ports and literal IP hosts so
     // a misconfigured secret cannot turn the Worker into a private-network proxy.
-    if (url.port || /^\d+(?:\.\d+){3}$/.test(host) || host.startsWith("[") || host.includes(":")) return false;
+    if (url.port || isIpv4Literal || host.startsWith("[") || host.includes(":")) return false;
     return true;
   } catch {
     return false;
+  }
+}
+
+function resolveAlchemyUrl(value) {
+  const suppliedUrl = value.toLowerCase().startsWith("https://");
+  if (!suppliedUrl && !ALCHEMY_KEY_PATTERN.test(value)) return null;
+
+  const url = suppliedUrl
+    ? value
+    : "https://" + ALCHEMY_HOST + "/v2/" + value;
+  try {
+    const parsed = new URL(url);
+    const key = parsed.pathname.startsWith("/v2/")
+      ? parsed.pathname.slice(4)
+      : "";
+    if (parsed.protocol !== "https:" ||
+        parsed.hostname !== ALCHEMY_HOST ||
+        parsed.port ||
+        parsed.username ||
+        parsed.password ||
+        parsed.search ||
+        parsed.hash ||
+        !ALCHEMY_KEY_PATTERN.test(key)) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
   }
 }
 
@@ -36,21 +69,11 @@ export function resolveSolanaRpcEndpoints(env = {}) {
 
   const alchemyConfig = String(env.ALCHEMY_API_KEY || "").trim();
   if (alchemyConfig) {
-    const url = /^https:\/\//i.test(alchemyConfig)
-      ? alchemyConfig.replace(/\/+$/, "")
-      : "https://solana-mainnet.g.alchemy.com/v2/" + alchemyConfig;
-    let valid = false;
-    try {
-      const parsed = new URL(url);
-      valid = parsed.protocol === "https:" &&
-        parsed.hostname === "solana-mainnet.g.alchemy.com" &&
-        parsed.pathname.startsWith("/v2/") &&
-        parsed.pathname.length > 4;
-    } catch {}
-    if (valid) {
+    const url = resolveAlchemyUrl(alchemyConfig);
+    if (url) {
       endpoints.push({ url, label: "Alchemy Solana RPC", fallback: false });
     } else {
-      errors.push("ALCHEMY_API_KEY invalid: expected a Solana Mainnet key or Alchemy HTTPS endpoint");
+      errors.push("ALCHEMY_API_KEY invalid: expected a bounded key or strict Alchemy HTTPS endpoint");
     }
   }
 

@@ -102,9 +102,9 @@ This is an integrity/authentication primitive only when its signing secret is he
 
 ## Read-only finalized wallet balance and position reconciliation
 
-The authenticated Worker exposes `POST /api/wallet/reconcile`, accepting exactly one field: a public Solana owner address. It validates the base58 address as a 32-byte public key, reads native SOL balance and SPL Token + Token-2022 accounts at `finalized` commitment, and aggregates raw token atomic amounts with `BigInt` to avoid floating-point loss. Empty/zero token accounts are omitted; malformed or oversized token-account responses fail closed rather than return a partial portfolio. The endpoint reports the RPC context slots and explicitly notes that these separate reads are not an atomic single-slot snapshot.
+The Worker exposes `POST /api/wallet/reconcile` behind the shared authenticated `/api/*` session guard. A missing, expired, or stale-auth-generation session is rejected before the reconciliation route runs. The endpoint accepts exactly one field: a public Solana owner address. It validates the base58 address as a 32-byte public key, reads native SOL balance and SPL Token + Token-2022 accounts at `finalized` commitment, and aggregates raw token atomic amounts with `BigInt` to avoid floating-point loss. Empty/zero token accounts are omitted; malformed or oversized token-account responses fail closed rather than return a partial portfolio. The endpoint reports the RPC context slots and explicitly notes that these separate reads are not an atomic single-slot snapshot.
 
-No wallet secret or signing capability is accepted. This endpoint does not mutate paper state, open positions, the live-order ledger, or execute trades. It is a backend read-only capability; it has not been connected to or visually surfaced in the dashboard. CI includes mocked reconciliation tests and Worker syntax validation. A configured Cloudflare Preview RPC integration test remains outstanding.
+No wallet secret or signing capability is accepted. This endpoint does not mutate paper state, open positions, the live-order ledger, or execute trades. It is a backend read-only capability and has not been visually surfaced in the dashboard. CI includes mocked tests proving unauthenticated access is rejected before RPC access and that an authenticated session can receive a mocked finalized snapshot without paper-state mutation. A configured Cloudflare Preview RPC integration test remains outstanding.
 
 ## Authenticated evidence preparation + Durable Object reservation (isolated)
 
@@ -200,3 +200,390 @@ The documentation-only commit `0fc976a69faf90d0f41078ef41f6e47a7372caef` was val
 ## Latest policy CI confirmation — 2026-11-25
 
 Branch HEAD `acf30ee8567b71aab0f7183c54006442b7123ac5` completed Live Order Policy CI run [45543901886](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/45543901886) successfully. Worker and Durable Object syntax validation, Wrangler configuration dry-run, and policy unit tests all passed. This confirms the branch's policy/build checks only; it does not resolve the authenticated Cloudflare Preview runtime or trusted provider quote provenance blockers. Keep all execution fail-closed. No merge, Production deployment, wallet signing, or Mainnet transaction was performed.
+
+## Worker execution boundary regression
+
+The Worker routing regression suite now explicitly calls the authenticated `POST /api/live-order/execute` path with a deliberately invalid transaction payload and verifies that the route remains absent (404). The test also installs guarded getters for the live-order ledger and signer binding and verifies neither is accessed. This protects the current preparation-only boundary: evidence preparation and read-only reconciliation do not imply transaction execution capability. Any future execution route requires a separately reviewed authorization, signing, submission, and reconciliation design; this regression does not authorize or implement those capabilities.
+
+
+## Signing safety review — 2026-12-05 (PR #133)
+
+Reviewed the exact branch head `075e89f3107a24835bf4a8481c3ce538a32c43c0` across the Worker routes, wallet reconciliation, evidence attestation, live-order policy, lifecycle, Durable Object ledger, unsigned transaction simulator, and SDK transaction inspector.
+
+### Wallet and signing authority
+- Wallet reconciliation accepts a public owner address only; unexpected secret-like fields are rejected before RPC access. The operation is read-only and returns `execution: not-authorized`.
+- Worker routes `/api/live-order/sign`, `/api/live-order/execute`, `/api/live-order/submit`, and `/api/live-order/sell` remain unavailable (404).
+- Regression tests verify unavailable execution routes do not access the ledger, mutate Paper Trading state, or access the `SOLANA_SIGNER` binding.
+- No private-key ingestion, signing capability, transaction submission, or live execution route is implemented by this head.
+
+### Evidence is not authorization
+- The HMAC attestation binds the server-created evidence envelope to an order request; it does not authenticate Jupiter's upstream response.
+- Jupiter quote evidence remains `provider-response-unverified`. The policy gate explicitly rejects live authorization because no cryptographic quote verifier is wired into the execution boundary. Caller-controlled `trusted` flags or provenance strings cannot bypass this.
+- Evidence-only reservations remain `created` / `execution: not-authorized`; the ledger blocks evidence-bearing records from advancing into the execution lifecycle (other than explicit rejection).
+- Unsigned simulation is read-only and returns `execution: not-authorized`. The SDK inspector's semantic result remains incomplete for unsupported/unmapped instruction layouts, causing the simulator to fail closed.
+- Finalized settlement proof is provider-parsed transaction metadata balance deltas, not cryptographic proof of provider completeness, account ownership, or swap/CPI route execution. The proof explicitly carries `execution: not-authorized`.
+
+### Exact-head CI and external checks
+For exact head `075e89f3107a24835bf4a8481c3ce538a32c43c0`, these five GitHub Actions workflows completed successfully:
+- Live Order Reconciliation Tests (run 47466003594)
+- Manual funded Devnet lifecycle (run 47466003431)
+- Live Order Execution Simulation Tests (run 47466003493)
+- Worker state initialization tests (run 47466003663)
+- Live Order Policy Tests (run 47466003427)
+
+Important qualifications:
+- Within the Manual funded Devnet lifecycle workflow, both `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. The workflow's success does not mean a funded Devnet lifecycle was executed.
+- The combined commit status reports `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure** (external Deno Deploy status). This is not a GitHub Actions test failure. No deployment was attempted; this audit does not independently establish the present root cause of that external status.
+
+### Safety disposition
+Keep PR #133 Draft/Open and unmerged. Do not enable signing, transaction submission, Mainnet trading, or Production deployment. No Cloudflare resource, KV, Durable Object, secret, or live-state changes were made during this review. Dashboard and Paper Trading remain protected.
+
+
+## Phase 47 — execution-boundary audit (2026-12-05)
+
+Audited exact head `bd2eb4bb80ff164a54a75588c46af5ddf4f3ec71` across the Worker routing boundary, live-order policy, evidence-only ledger, unsigned transaction simulator, SDK semantic inspector, and their regression tests.
+
+### Findings
+- The Worker has no live-order `/sell`, `/sign`, `/execute`, or `/submit` route. Regression tests send requests to all four paths and require HTTP 404.
+- Those route probes install guarded accessors for `SOLANA_SIGNER` and `LIVE_ORDER_LEDGER`; tests assert neither capability is accessed, Paper Trading state remains uninitialized, and only the expected authentication/session reads occur.
+- The unsigned simulator requires complete semantic inspection, an unsigned transaction, the exact immutable order binding, and an injected read-only simulation adapter. A transaction containing an unsupported/unmapped instruction is rejected before the simulation RPC is called.
+- The live-order policy unconditionally adds the missing cryptographic quote-verifier error. A caller-provided `trusted` flag or `provider-response-authenticated` label therefore cannot independently authorize an order.
+- Evidence-only ledger records remain `created` and `execution: not-authorized`; the ledger prevents them from advancing into the execution lifecycle except for explicit rejection.
+- Finalized settlement proof remains based on provider-parsed transaction metadata balance deltas. It is not cryptographic proof of provider completeness, wallet ownership, or swap/CPI route execution.
+
+### Exact-head validation
+For `bd2eb4bb80ff164a54a75588c46af5ddf4f3ec71`, all five GitHub Actions workflows completed successfully:
+- Live Order Reconciliation Tests
+- Live Order Execution Simulation Tests
+- Live Order Policy Tests
+- Worker state initialization tests
+- Manual funded Devnet lifecycle workflow
+
+The funded Devnet lifecycle and explicit-confirmation jobs were skipped; no funded Devnet lifecycle ran. The combined commit status still reports the external Deno Deploy check as failed. This is separate from GitHub Actions; no deployment was attempted.
+
+### Phase 47 disposition
+The current branch remains preparation-only. Do not add a signing, execution, submission, or live-sell route until quote authenticity, transaction semantic coverage, wallet authorization, signing boundary, and submission/reconciliation design have separate verified implementations. Keep PR #133 Draft/Open. No merge, Production deployment, Mainnet activation, Cloudflare resource or secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+## Phase 48 — durable reconciliation reservation and ledger integrity audit (2026-12-05)
+
+Audited the reconciliation reservation path and its regression coverage at exact head `1756d326460488e0e7036f1c47bf621c59b8f822`.
+
+### Verified behavior
+- A reconciliation attempt is reserved inside a Durable Object storage transaction before the signature/transaction RPC adapter is called.
+- The reservation is authenticated with the ledger HMAC and persists its attempt timestamp and count. Pending results and RPC errors do not silently erase the reservation.
+- Concurrent requests for the same unchanged order version are serialized by the storage transaction; after one reservation is written, another request inside the cooldown is rate-limited before calling the reconciler.
+- The cooldown grows exponentially and is capped at five minutes. A backwards-moving clock fails closed.
+- The ledger revalidates the authenticated entry and expected version/status/signature before committing a terminal reconciliation result.
+- Confirmed status requires finalized transaction evidence matching the immutable settlement binding and the finalized slot. The resulting proof remains explicitly provider-parsed and `execution: not-authorized`.
+- HMAC regression tests cover wrong secrets, canonical serialization, malformed integrity envelopes, tampered settlement proof fields, attempt timestamps/counts, and legacy records without integrity metadata. Invalid records fail closed on reads and duplicate creation.
+
+### Scope and remaining limitations
+These are code-level tests using the repository's Durable Object storage test harness; they do not establish live Cloudflare Preview runtime behavior or provider completeness. The settlement verifier still does not cryptographically establish account ownership or prove swap instruction/CPI-route execution. No signing or submission path is enabled.
+
+### Phase 48 disposition
+Keep reconciliation read-only and rate-limited. Do not bypass the HMAC requirement, migrate legacy state, relax the cooldown, or turn settlement evidence into execution authorization. Keep PR #133 Draft/Open and unmerged; no Production deployment, Mainnet activation, Cloudflare resource/secret changes, or live-state migration.
+
+
+## Phase 49 — Dashboard, Paper Trading, and Preview isolation audit (2026-12-05)
+
+Audited the exact branch head `d15b0f25da3d5910bc10a6e1d52d8668a90f2e71` across Worker routing, dashboard response hardening, Paper Trading scheduler initialization, Preview configuration, and the corresponding regression tests.
+
+### Verified boundaries
+- The `/api/live-order/sell`, `/sign`, `/execute`, and `/submit` endpoints remain absent (404). Guarded test bindings confirm those requests do not access `SOLANA_SIGNER` or `LIVE_ORDER_LEDGER`, issue outbound ledger calls, or initialize/mutate Paper Trading state.
+- Health/version routes continue to identify the Worker as `paper-trading`; the scheduled cycle skips when server Paper Trading state has not been initialized, preserving the legacy-state detection boundary.
+- Dashboard HTML receives a fresh per-response CSP nonce for inline scripts, strict script policy without `unsafe-inline` or `unsafe-eval`, no-store caching, and baseline browser security headers. Dashboard inline scripts are syntax-checked, and wallet reconciliation remains public-address-only/read-only.
+- Preview configuration tests require distinct Preview KV state and the intended Preview Durable Object bindings. Preview smoke validation is read-only, restricted to the Preview host, rejects redirects away from that origin, and checks that repository internals are not publicly exposed.
+- Preview publishing requires explicit repository opt-in and credentials. A namespace-quota failure cannot be represented as a successful runtime validation; the workflow contains no Production deploy command.
+
+### Exact-head validation
+For exact head `d15b0f25da3d5910bc10a6e1d52d8668a90f2e71`, all five GitHub Actions workflows completed successfully:
+- Live Order Policy Tests
+- Worker state initialization tests
+- Manual funded Devnet lifecycle workflow
+- Live Order Reconciliation Tests
+- Live Order Execution Simulation Tests
+
+Within the Manual funded Devnet workflow, both `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped. No funded Devnet lifecycle ran. The combined commit status separately reports the external Deno Deploy check as failed; no deployment was attempted.
+
+### Phase 49 disposition
+Dashboard and Paper Trading boundaries remain protected. Keep PR #133 Draft/Open and unmerged. Do not enable signing, submission, Mainnet trading, or Production deployment. Do not modify Cloudflare resources, KV, Durable Object configuration, secrets, or live state. No migration or live transaction was performed.
+
+
+## Phase 50 — finalized settlement signer-binding audit (2026-12-05)
+
+Audited the finalized transaction settlement verifier and its ledger/runtime regression fixtures. The verifier previously accepted the expected wallet when its public key appeared anywhere in the transaction account-key list. That did not establish that the wallet was a transaction signer, even though the RPC request uses `jsonParsed` transaction encoding.
+
+### Change and regression coverage
+- Tightened `verifyFinalizedSwapSettlement()` to require the expected wallet's parsed account-key entry to explicitly carry `signer: true`. A wallet that is merely present in the message, has no parsed signer flag, or is marked non-signer now fails closed.
+- Updated settlement and ledger integration fixtures to model the parsed Solana account-key shape returned by the configured `getTransaction` request.
+- Added a regression test proving that an expected wallet marked `signer: false` cannot satisfy settlement verification.
+- This is a read-only evidence-validation hardening. It adds no signer, transaction builder, submit route, or execution authorization.
+
+### Exact-head validation
+For exact head `6ad9306e26fde74cb34d64a30ee6a24a1ac0b112`, all five GitHub Actions workflows completed successfully:
+- Live Order Reconciliation Tests — run 47469752546
+- Live Order Execution Simulation Tests — run 47469752548
+- Worker state initialization tests — run 47469752532
+- Live Order Policy Tests — run 47469752662
+- Manual funded Devnet lifecycle — run 47469752514
+
+The funded Devnet lifecycle and explicit-confirmation jobs were skipped; no funded Devnet lifecycle ran. Wrangler configuration validation was dry-run only, and the Worker build did not deploy.
+
+### Remaining proof limitations and disposition
+Settlement evidence remains provider-parsed transaction metadata. The signer flag is a consistency check on the RPC response; it does not cryptographically prove provider completeness, token-account ownership, or swap-program/CPI-route execution. The verifier continues to report `execution: not-authorized`, `providerCompletenessVerified: false`, and `swapInstructionVerified: false`.
+
+Keep PR #133 Draft/Open and unmerged. Do not enable signing, transaction submission, Mainnet trading, or Production deployment. Do not modify Cloudflare resources, KV, Durable Objects, secrets, live state, Dashboard, or Paper Trading configuration. No migration or live transaction was performed.
+
+
+## Phase 51 — finalized token-account identity integrity (2026-12-05)
+
+Hardened the finalized settlement balance-delta verifier so token-balance rows are bound to the transaction's decoded account-key list.
+
+### Change and regression coverage
+- Each pre/post token-balance row must use an in-range account index that resolves to a valid Solana public key.
+- Duplicate balance account indexes, malformed account keys, invalid mint/owner keys, and malformed amount/decimal data fail closed.
+- When a token account index appears in both pre- and post-token balances, its mint and owner must remain identical. A mint or owner change at the same transaction account index is rejected.
+- Added regression coverage for pre/post mint or owner identity changes and invalid/out-of-range account indexes.
+- This is a consistency check over provider-parsed transaction metadata. It does not establish RPC-provider completeness, independently prove token-account ownership from on-chain account data, or verify the swap/CPI route.
+
+### Exact-head validation
+For exact head `08d363b67a715016263d0cd3ec4d302d6930dc49`, all five GitHub Actions workflows completed successfully:
+- Live Order Execution Simulation Tests — run 47469981886
+- Live Order Reconciliation Tests — run 47469981743
+- Manual funded Devnet lifecycle — run 47469981799
+- Live Order Policy Tests — run 47469981770
+- Worker state initialization tests — run 47469981771
+
+Within the Manual funded Devnet workflow, `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped; no funded Devnet lifecycle ran. The combined commit status separately reports the external Deno Deploy check as failed. No deployment was attempted.
+
+### Phase 51 disposition
+Keep settlement verification read-only and fail-closed. Keep PR #133 Draft/Open and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+## Phase 52 — Jupiter route and CPI evidence audit (2026-12-05)
+
+Started a read-only audit of the Jupiter v6 transaction inspector, pinned AMM layout manifest, semantic/layout verifiers, and regression tests at exact head `08d363b67a715016263d0cd3ec4d302d6930dc49`.
+
+### Verified behavior
+- The SDK inspector recognizes a pinned subset of Jupiter v6 route instruction discriminators and decodes route-plan steps, amounts, slippage, fixed Jupiter account roles, and remaining-account candidates. Unknown route discriminators and malformed/trailing payload data fail closed.
+- Route-plan AMM names and hop indexes are decoded, but this does not identify the inner CPI instruction for each hop.
+- Remaining-account inspection only identifies an allowlisted AMM program ID when it appears unambiguously in the remaining-account list. It does not derive or verify the AMM account slice for a hop; hop account mappings remain `amm-layout-required` and route verification remains `unverified`.
+- The pinned AMM layout verifier checks a caller-supplied role/account array against a manifest. The semantic verifier additionally compares caller-supplied expected role keys and an instruction discriminator. Neither verifier discovers Jupiter CPI boundaries or proves that the supplied account slice is the actual inner instruction emitted by the finalized transaction.
+- The manifest pins upstream source commits and blob identifiers, but explicitly records that the layouts have not been reconciled against deployed on-chain program data.
+- The SDK inspector's tests intentionally preserve remaining-account slices as declared-but-unmapped and leave semantic verification incomplete. Token-account state checks are read-only and do not close the CPI evidence gap.
+
+### Findings and remaining requirements
+- Current evidence is sufficient only for bounded decoding and partial route/account inspection; it is not transaction-level proof of Jupiter hop execution or AMM CPI account semantics.
+- A future implementation must bind finalized transaction metadata's inner-instruction groups to the exact outer Jupiter instruction index, verify each inner program ID and instruction payload, map the exact account indexes (including loaded addresses) to a pinned per-AMM layout, and reject missing, ambiguous, unsupported, or inconsistent CPI evidence.
+- Any such implementation must separately validate the deployed program/layout version and preserve the provider-completeness limitation. Caller-provided account maps or untrusted labels must never be treated as proof.
+- Until that work is implemented and tested, the route/CPI result must remain unverified and must not authorize signing, submission, or live execution.
+
+### Phase 52 disposition
+This is an audit record, not a completed CPI verifier. Continue with a narrowly scoped, read-only inner-instruction evidence design and regression tests. Keep PR #133 Draft/Open and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+### Phase 52 — inner-instruction program-presence inspection
+- Added `inspectJupiterInnerInstructionPrograms()` to inspect only the `meta.innerInstructions` group whose index exactly matches the selected outer Jupiter instruction.
+- The helper rejects missing/duplicate outer groups, malformed program IDs, malformed account metadata, invalid route-hop ordering, and unsupported input bounds.
+- It reports allowlisted AMM program-ID observations per route hop, but deliberately labels matches as `program-id-observed-hop-unbound`. Repeated observations remain ambiguous and are never assigned to individual hops.
+- Added regression tests for exact outer-index isolation, missing/duplicate groups, repeated AMM program ambiguity, unsupported AMM families, and malformed metadata.
+- This is a narrow diagnostic improvement only. It does not decode/verify inner instruction data, prove the AMM CPI account slice, bind a CPI to a route hop, establish on-chain program/IDL parity, or cryptographically prove RPC-provider completeness. `routeCpiVerified` remains `false`; execution remains `not-authorized`.
+
+### Exact-head validation for Phase 52 implementation
+For exact head `42ace84a7312743f13c68bc40953d472a27de436`, all five GitHub Actions workflows completed successfully:
+- Live Order Policy Tests — run 47470473800
+- Live Order Execution Simulation Tests — run 47470473828
+- Live Order Reconciliation Tests — run 47470473814
+- Worker state initialization tests — run 47470473846
+- Manual funded Devnet lifecycle — run 47470473870
+
+The Manual funded Devnet workflow's `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were skipped; no funded lifecycle ran. Worker build and Wrangler validation were non-deploying checks only. The external Deno Deploy combined status remains failed; no deployment was attempted.
+
+
+## Phase 52 — bounded Jupiter inner-CPI diagnostics (read-only)
+
+The finalized Jupiter inner-instruction evidence helper now additionally decodes the provider-parsed inner instruction's bounded base58 data field and exposes only its byte length, first-eight-byte discriminator, and validated account public keys. Missing data remains explicitly unavailable; malformed or oversized data fails closed. The helper still scopes observations to the exact outer Jupiter instruction index and reports this material as diagnostic-only evidence.
+
+This does **not** verify the CPI discriminator against a deployed AMM program, prove IDL/on-chain parity, map route hops to CPI invocations, validate dynamic remaining-account slices, establish provider completeness, or authorize execution. The routeCpiVerified and instructionDataVerified fields remain false, and execution remains not-authorized. The caller-supplied AMM layout/semantic verifiers remain offline cross-checks and are not promoted to transaction-derived proof.
+
+Regression coverage includes valid base58 diagnostic decoding, malformed and oversized data rejection, exact outer-instruction isolation, duplicate/missing groups, ambiguous repeated AMM program observations, and unsupported AMM families. Validation is pending for the resulting exact PR head; no funded Devnet lifecycle, signing, submission, merge, or deployment is part of this phase.
+
+
+## Phase 52 diagnostic decoder regression and exact-head CI
+
+A regression in the new bounded inner-instruction data diagnostic was identified from exact-head CI: the helper referenced its base58 decoder before the decoder implementation had been added. The missing bounded decoder is now implemented. It accepts only bounded base58 strings, rejects invalid alphabet/oversized decoded payloads, and reports the decoded bytes solely as diagnostic metadata; it does not assert AMM instruction semantics.
+
+Exact-head validation on commit `fb4f737576899b2e9926c111601752e39dfb0aaf` completed successfully for all five GitHub Actions workflows: Live Order Reconciliation Tests, Live Order Execution Simulation Tests (including the new Jupiter inner-CPI diagnostic tests), Live Order Policy Tests, Worker State Initialization Tests, and Manual funded Devnet lifecycle. In the Manual Devnet workflow, `funded-devnet-lifecycle` and `require-explicit-confirmation` were skipped; validation/build/test jobs passed without a funded lifecycle. This is CI evidence only, not proof of live readiness or deployment.
+
+
+## Phase 52 — inner CPI stack-height validation hardening
+
+The read-only finalized inner-instruction inspector now rejects an explicitly supplied `stackHeight` below 2. Solana inner instructions represent CPI frames; a top-level height of 1 is inconsistent with their placement in `meta.innerInstructions`. Missing/null stack-height metadata remains unavailable rather than inferred. A regression test covers rejection of height 1 and confirms that the result remains unverified and not authorized.
+
+This hardening does not bind CPI calls to Jupiter route hops, verify AMM discriminators or account layouts, reconcile pinned IDLs with deployed program data, or prove RPC provider completeness. `routeCpiVerified` and `instructionDataVerified` remain false; execution remains `not-authorized`. Exact-head CI for the updated branch is pending. PR #133 remains Open/Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare changes, or live-state migration is permitted.
+
+
+## Phase 52 — pinned Raydium CLMM inner-CPI layout diagnostics (read-only)
+
+The finalized inner-instruction inspector now recognizes a deliberately narrow fixed-layout subset for the pinned Raydium CLMM program. For an observed inner instruction, it checks the program ID, matches the first eight data bytes to exactly one discriminator in the pinned manifest, requires the exact fixed account count, and labels the actual provider-parsed account pubkeys by their manifest positional roles. Unknown discriminators and account-count mismatches remain diagnostic failures. Layouts with optional/dynamic account positions are not inferred by this first vertical slice.
+
+The result is explicitly classified as pinned-layout-positional-match-unreconciled: the manifest's deployed on-chain parity has not been reconciled. Provider-parsed inner-instruction data does not expose per-CPI signer/writable privileges, so those are not claimed or verified. The helper still does not bind an AMM invocation to a specific Jupiter route hop, prove RPC-provider completeness, or authorize execution. routeCpiVerified and instructionDataVerified remain false; execution remains not-authorized.
+
+Regression coverage includes a matching Raydium CLMM swap discriminator and 10-account positional layout, wrong account-count rejection, and unknown-discriminator rejection. Exact-head CI is pending. PR #133 remains Open/Draft and unmerged. No signing, submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration is part of this work.
+
+
+## Phase 52 — nested CPI parent-tree diagnostics from stack height
+
+The read-only Jupiter inner-instruction inspector now derives a conservative parent relationship when every provider-parsed inner instruction includes a valid stackHeight. The first inner frame must be a direct child of the outer instruction (height 2); deeper frames may increase by only one level, and each nested frame must have an observed parent at the immediately preceding height. Returning to a shallower level prunes stale descendants. Impossible jumps or missing parents fail closed.
+
+If stack-height metadata is incomplete, the inspector does not guess parent relationships and reports unavailable-incomplete-stack-height-metadata. Derived parent indexes describe only the provider-parsed instruction nesting; they do not identify which Jupiter route hop caused a CPI, verify AMM semantics, prove provider completeness, or authorize execution. routeCpiVerified remains false and execution remains not-authorized.
+
+Regression tests cover sibling/nested calls, returning to a parent level, impossible depth jumps, a missing root frame, and incomplete metadata. Exact-head CI is pending. PR #133 remains Open/Draft and unmerged; no signing, submission, Mainnet activation, Production deployment, Cloudflare changes, or live-state migration is permitted.
+
+## Phase 53 — nested CPI stack-height boundary audit and regression hardening (2026-12-05)
+
+### A — Audit
+Reviewed the Phase 52 parent-tree derivation and its call boundary. Parent indexes are derived only from the exact outer Jupiter instruction group's inner-instruction order and complete provider-supplied stack heights. The implementation rejects a first frame other than height 2, depth jumps greater than one, missing intermediate parents, and explicit heights outside the supported range. If any height is absent or null, it reports the tree as unavailable rather than inferring relationships.
+
+The parent tree remains diagnostic metadata only. It is not joined to the serialized SDK transaction inspector, does not prove CPI-to-route-hop attribution, and does not establish provider completeness or deployed AMM semantics. No caller is allowed to promote this output into signing or submission authorization.
+
+### B — Build
+Added regression coverage for malformed, fractional, non-numeric, non-finite, and out-of-range stack heights, plus explicit null metadata. Every malformed explicit height must fail closed; null metadata must leave all parent relationships unavailable. Tests also assert that neither case can set route CPI verification or execution authorization.
+
+### C — Confirm
+Exact-head GitHub Actions validation completed successfully for final head `d9e83344c1d9d14eb95d7ad3247951ff9b93bf0e`:
+- Manual funded Devnet lifecycle — run 47472486366
+- Live Order Reconciliation Tests — run 47472486364
+- Live Order Execution Simulation Tests — run 47472486381
+- Live Order Policy Tests — run 47472486376
+- Worker state initialization tests — run 47472486374
+
+These workflow results are CI evidence only; inspect the Manual Devnet job-level result separately before describing any lifecycle as executed.
+
+### Phase 53 disposition
+Keep the inner-CPI tree read-only and diagnostic. Do not connect it to signing, submission, or live execution. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet activation, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+## Phase 54 — execution and signing safety audit (2026-12-05)
+
+### A — Audit
+- Confirmed the Worker exposes authenticated read-only `/api/live-order/reconcile` and `/api/live-order/evidence` routes only. The evidence route prepares a bounded HMAC-attested quote/risk snapshot and reserves it as `created`; it does not build, sign, or submit a Solana transaction.
+- Confirmed `/api/live-order/sell`, `/api/live-order/sign`, `/api/live-order/execute`, and `/api/live-order/submit` remain unavailable (404). Existing route tests assert these probes do not access `SOLANA_SIGNER`, the live-order ledger, outbound ledger calls, or Paper Trading state.
+- The HMAC `crypto.subtle.sign` operation in the evidence module signs only a server-side SHA-256 HMAC evidence envelope; it is not a Solana transaction signature and must not be treated as transaction authorization.
+- `simulateUnsignedSwap` requires an unsigned transaction, exact signer/order/program bindings, complete semantic verification, and a read-only simulation adapter. Its output remains `execution: not-authorized` and `submitted: false`.
+- The current SDK inspector emits `partial` or `incomplete` semantic verification, while the simulator requires `complete`. Therefore the real SDK inspection path currently fails closed before RPC simulation; this is a readiness gap, not a reason to weaken the gate.
+- `live-order-policy.js` intentionally rejects every order at the execution boundary until quote authenticity has a cryptographic verifier. Provider-response HMAC binding does not authenticate Jupiter's quote source.
+- The Durable Object exposes only evidence reservation and read-only reconciliation handlers; it has no public transition, sign, execute, or submit handler. Evidence-only ledger entries cannot advance into the execution lifecycle.
+
+### B — Build
+Added regression coverage proving that `partial`, `incomplete`, and missing SDK semantic-verification results are rejected before the simulation RPC adapter is called. Existing tests also cover signed-transaction rejection, signer/order/program mismatches, unavailable execution routes, and zero signer/ledger access from those routes.
+
+No production signing, transaction building, submission, or execution code was added.
+
+### C — Confirm
+Exact-head GitHub Actions validation completed successfully for Phase 54 head `ccfc72eaa4d1590b0cdfeec81fa56fccca96dd90`: Live Order Reconciliation Tests, Live Order Execution Simulation Tests, Live Order Policy Tests, Worker state initialization tests, and Manual funded Devnet lifecycle all completed successfully. The Manual Devnet workflow's `require-explicit-confirmation` and `funded-devnet-lifecycle` jobs were skipped, so no funded lifecycle ran. The separate external Deno Deploy status remains failed because the organization is suspended; no deployment was attempted.
+
+### Phase 54 disposition
+Keep execution and signing unavailable. Do not relax the semantic-verification gate. Keep PR #133 Open/Draft and unmerged. No Production deployment, Mainnet trading/signing/submission, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
+
+
+## Phase 55 — semantic-verifier evidence boundary hardening (2026-12-05)
+
+### A — Audit
+- Reviewed the pinned AMM IDL layouts and the offline layout/semantic verifier helpers. The helpers compare caller-provided instruction bytes, account keys, roles, and privilege flags to a pinned manifest; they do not discover CPI boundaries or derive the account-role map from a serialized transaction.
+- Confirmed the semantic verifier's positive result is explicitly `caller-supplied-instruction-and-role-map`, with `onchainReconciliation: not-performed` and `execution: not-authorized`. The pinned manifest itself records deployed on-chain reconciliation as not performed for the reviewed AMM sources.
+- Confirmed the Jupiter inner-instruction inspector's Raydium CLMM result is only `pinned-layout-positional-match-unreconciled`; provider-parsed inner instructions do not expose CPI signer/writable privileges. It does not establish route-hop attribution, provider completeness, or transaction authorization.
+- Confirmed the SDK transaction inspector never emits `semanticVerification: complete` today. Even decoded token/Jupiter instructions retain unresolved semantic requirements; the simulator rejects anything other than `complete` before calling its read-only simulation adapter. This is an intentional fail-closed readiness gap and must not be weakened.
+
+### B — Build
+Added a regression test that exercises a successful offline AMM semantic cross-check and explicitly asserts its caller-supplied evidence class, absent on-chain reconciliation, not-authorized execution state, and absence of route-CPI, provider-completeness, cryptographic, signing, or submission authorization claims.
+
+No transaction signing, building, submission, or live execution code was added.
+
+### C — Confirm
+Exact-head GitHub Actions validation completed successfully for Phase 55 head `a8cf6f6b224ce2c3d4acda80a190c376cbcfab3e`: Live Order Reconciliation Tests, Live Order Execution Simulation Tests, Live Order Policy Tests, Worker state initialization tests, and Manual funded Devnet workflow all completed successfully. The manual workflow's `require-explicit-confirmation` and `funded-devnet-lifecycle` jobs were skipped; no funded lifecycle ran. The separate Deno Deploy combined status remains failed because the organization is suspended; no deployment was attempted.
+
+### Phase 55 disposition
+Keep AMM layout and semantic helpers offline and diagnostic-only. Do not promote caller-supplied role maps or provider-parsed CPI observations into transaction-derived proof. Keep the simulator's `semanticVerification === complete` gate unchanged. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet activation, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
+
+
+## Phase 56 — pinned AMM IDL manifest integrity guard (2026-12-05)
+
+### A — Audit
+- Reviewed the three pinned AMM protocol entries (Raydium CLMM, Meteora DLMM, and Orca Whirlpool). Each source identifies an immutable upstream commit and artifact/blob reference, and each explicitly records `onchainReconciliation: not-performed`.
+- Confirmed that the manifest is documented as read-only offline regression data, not proof that Jupiter remaining accounts map to a CPI invocation.
+- Identified a maintenance gap: the verifier consumes this JSON manifest directly, but no dedicated test enforced the manifest's source pin formats, unique program IDs, discriminator shape/uniqueness, unique account roles, or explicit unreconciled status.
+
+### B — Build
+Added `tests/amm-idl-layouts-integrity.test.mjs` to enforce:
+- Read-only/not-proof manifest purpose and supported schema version
+- Canonical, unique Solana program IDs
+- Immutable 40-character source commit and blob SHA references, plus source artifact/version metadata
+- Exactly eight-byte instruction discriminators, unique within each protocol
+- Four-field account-role tuples with unique non-empty roles and boolean privilege/optional flags
+- Explicit `not-performed` on-chain reconciliation status for every protocol
+
+This is a static regression guard only. It does not fetch upstream sources, compare deployed program data, infer CPI boundaries, or authorize execution.
+
+### C — Confirm
+Exact-head CI is pending for the Phase 56 test/documentation commit. The Manual Devnet workflow must keep its explicit-confirmation and funded-lifecycle jobs skipped. No funded Devnet lifecycle is requested.
+
+### Phase 56 disposition
+Keep the manifest and its verifiers offline and diagnostic-only. Do not change the simulator's fail-closed semantic gate. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet trading/signing/submission, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
+
+
+## Phase 57 — read-only account ownership, PDA derivation and on-chain program identity audit (2026-12-05)
+
+### A — Audit
+- Reviewed the finalized token-account and address-lookup-table RPC adapters, wallet reconciliation boundary, and pinned AMM IDL manifest.
+- Identified that the existing token-account resolver validates the SPL Token/Token-2022 program owner but does not itself bind parsed token authority and mint to independently expected values.
+- Confirmed the AMM manifest pins program IDs and immutable source artifacts but explicitly marks deployed on-chain reconciliation as not performed.
+- Identified the missing standalone PDA derivation and upgradeable-loader Program/ProgramData identity verification boundary.
+
+### B — Build
+- Added `solana-account-ownership-audit.js` with bounded deterministic PDA derivation, canonical associated-token-account derivation, and explicit token-account authority/mint/ATA comparison.
+- Added a read-only upgradeable-loader identity resolver checking configured cluster genesis hash, finalized program account owner/executable state, canonical ProgramData PDA, ProgramData owner/state, deployment slot, and optional expected upgrade authority.
+- ProgramData reads request only the first 46 bytes via `dataSlice`; no program bytecode is downloaded or executed.
+- Added regression tests for PDA seed/address mismatch, token authority/mint/ATA mismatch, wrong cluster, RPC envelope mismatch, wrong loader ownership, executable ProgramData, ProgramData PDA mismatch, slot regression, and upgrade-authority mismatch.
+- All outputs remain diagnostic-only, explicitly mark RPC evidence as non-cryptographic, and retain `execution: not-authorized`.
+
+### C — Confirm
+- Exact-head CI must be checked on the new commit SHA. Prior-head workflow results are not evidence for this phase.
+- On pull requests, the manual funded Devnet workflow runs only its unit/build validation jobs; `funded-devnet-lifecycle` and `require-explicit-confirmation` must remain skipped.
+- No funded Devnet lifecycle, signing, submission, Mainnet action, Production deployment, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is permitted.
+
+### Phase 57 disposition
+Keep account ownership, PDA derivation, and upgradeable program identity checks read-only and diagnostic-only. Provider-reported RPC account data is not cryptographic proof of provider honesty or deployed program bytecode. Do not connect these results to transaction signing or submission. Preserve Paper Trading and Dashboard. PR #133 remains Open/Draft and unmerged.
+
+
+### Phase 57 follow-up — Mainnet genesis fixture correction
+- Corrected the program-identity test fixture to use the canonical Solana Mainnet Beta genesis hash `5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d`, rather than a syntactically valid but unrelated public key.
+- Official Solana cluster documentation identifies `https://api.mainnet-beta.solana.com` as the Mainnet Beta RPC endpoint and publishes this genesis hash.
+- This is a test-fixture correction only. It does not claim a live RPC request has been completed. Direct finalized RPC verification of the three AMM programs remains an explicit open confirmation item until independently observed from RPC.
+
+
+### Phase 57 — direct finalized Mainnet RPC audit job
+- Added `scripts/verify-mainnet-program-identities.mjs`, a strictly read-only integration audit for the three pinned AMM program IDs.
+- The script calls only `getGenesisHash` and finalized `getAccountInfo` through the existing bounded resolver. It records Program/ProgramData loader ownership, executable flags, canonical ProgramData PDA, deployment slot and upgrade authority.
+- Added this audit to the reconciliation GitHub Actions workflow. It uses the public Mainnet Beta RPC by default; an explicit `SOLANA_READONLY_RPC_URL` may override the endpoint. No wallet, signer, funded account, transaction, or secret is used.
+- The integration result is provider-reported evidence, not a cryptographic proof of bytecode/source equivalence. A network/provider failure must remain a failed audit, not be converted to a pass or silently skipped.
+
+
+## Phase 58 — CPI program-ID candidate ambiguity hardening (2026-12-05)
+
+### A — Audit
+- Reviewed the Jupiter route-hop diagnostic against provider-parsed inner instructions and stack-height parent metadata.
+- Found a specific ambiguity not surfaced in the per-hop status: one observed CPI program ID could be listed as a match for multiple route hops when the same AMM family repeats, or when distinct route variants share one deployed program ID (Whirlpool / WhirlpoolSwapV2).
+- The prior status could say `program-id-observed-hop-unbound` independently for each hop, which was technically unbound but did not expose the cross-hop candidate collision.
+
+### B — Build
+- Added `candidateRouteHopIndexes` to each diagnostic route-hop result. It lists other route hops whose allowlisted program-ID candidates overlap.
+- Added the explicit status `program-id-candidate-shared-across-route-hops` whenever an observed program ID could correspond to multiple route hops.
+- Added regression tests for repeated Raydium hops and the shared Whirlpool / WhirlpoolSwapV2 program ID.
+- This remains candidate-collision diagnostics only. It does not infer CPI-to-hop attribution from ordering or stack height, does not verify account groups, and leaves `routeCpiVerified: false`, `hopAccountMapping: not-performed`, and `execution: not-authorized`.
+
+### C — Confirm
+- Exact-head CI must run on the resulting commit SHA; no prior-head results are carried forward.
+- The execution-simulation workflow includes the inner-instruction evidence module and its tests. No signing, submission, funded Devnet lifecycle, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is part of this phase.
+- PR #133 must remain Open/Draft/unmerged. Preserve Paper Trading and Dashboard.

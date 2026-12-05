@@ -1,0 +1,166 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PINNED_AGAVE_RUNTIME_COMMIT,
+  validateAgaveRuntimeCpiTraceArtifact
+} from "../solana-runtime-cpi-trace-evidence.js";
+
+const key = "11111111111111111111111111111111";
+const signature = "1".repeat(88);
+const expected = {
+  genesisHash: key,
+  signature,
+  slot: 123,
+  blockhash: key,
+  transactionIndex: 2,
+  outerInstructionIndex: 0
+};
+
+function artifact() {
+  return {
+    schemaVersion: 1,
+    evidenceClass: "agave-runtime-trace-untrusted",
+    cluster: { genesisHash: key },
+    transaction: {
+      signature,
+      slot: 123,
+      blockhash: key,
+      transactionIndex: 2
+    },
+    runtime: { name: "agave", commit: PINNED_AGAVE_RUNTIME_COMMIT },
+    capture: {
+      complete: true,
+      frames: [
+        {
+          traceIndex: 0,
+          callerTraceIndex: null,
+          topLevelInstructionIndex: 0,
+          stackHeight: 1,
+          programId: key,
+          instructionDataBase64: "",
+          accounts: [{ pubkey: key, isSigner: true, isWritable: false }]
+        },
+        {
+          traceIndex: 1,
+          callerTraceIndex: 0,
+          topLevelInstructionIndex: 0,
+          stackHeight: 2,
+          programId: key,
+          instructionDataBase64: "AQID",
+          accounts: [{ pubkey: key, isSigner: false, isWritable: true }]
+        }
+      ]
+    }
+  };
+}
+
+test("accepts a bounded trace structure bound to the expected transaction", () => {
+  const result = validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact(), expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "runtime-trace-structure-valid-untrusted");
+  assert.equal(result.frameCount, 2);
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects a different signature, slot, blockhash, or transaction index", () => {
+  for (const change of [
+    { signature: "2".repeat(88) },
+    { slot: 124 },
+    { blockhash: "So11111111111111111111111111111111111111112" },
+    { transactionIndex: 3 }
+  ]) {
+    const result = validateAgaveRuntimeCpiTraceArtifact({
+      artifact: artifact(),
+      expected: { ...expected, ...change }
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("rejects a different genesis hash or unpinned runtime build", () => {
+  const wrongCluster = artifact();
+  wrongCluster.cluster.genesisHash = "So11111111111111111111111111111111111111112";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongCluster, expected }).ok, false);
+
+  const wrongRuntime = artifact();
+  wrongRuntime.runtime.commit = "0".repeat(40);
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongRuntime, expected }).ok, false);
+});
+
+test("rejects incomplete, oversized, or reordered trace frames", () => {
+  const incomplete = artifact();
+  incomplete.capture.complete = false;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: incomplete, expected }).ok, false);
+
+  const oversized = artifact();
+  oversized.capture.frames = Array(321).fill(oversized.capture.frames[0]);
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: oversized, expected }).ok, false);
+
+  const reordered = artifact();
+  reordered.capture.frames[1].traceIndex = 3;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: reordered, expected }).ok, false);
+});
+
+test("rejects missing or inconsistent caller relationships", () => {
+  const missingParent = artifact();
+  missingParent.capture.frames[1].callerTraceIndex = 4;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: missingParent, expected }).ok, false);
+
+  const wrongHeight = artifact();
+  wrongHeight.capture.frames[1].stackHeight = 3;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongHeight, expected }).ok, false);
+
+  const wrongOuter = artifact();
+  wrongOuter.capture.frames[1].topLevelInstructionIndex = 1;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongOuter, expected }).ok, false);
+});
+
+test("rejects malformed privilege fields, keys, and instruction data", () => {
+  const malformedPrivilege = artifact();
+  malformedPrivilege.capture.frames[1].accounts[0].isWritable = "true";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: malformedPrivilege, expected }).ok, false);
+
+  const malformedKey = artifact();
+  malformedKey.capture.frames[1].accounts[0].pubkey = "not-a-key";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: malformedKey, expected }).ok, false);
+
+  const malformedData = artifact();
+  malformedData.capture.frames[1].instructionDataBase64 = "not base64!";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: malformedData, expected }).ok, false);
+});
+
+test("rejects a trace that omits the expected outer instruction", () => {
+  const value = artifact();
+  value.capture.frames[0].topLevelInstructionIndex = 1;
+  value.capture.frames[1].topLevelInstructionIndex = 1;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({
+    artifact: value,
+    expected: { ...expected, outerInstructionIndex: 0 }
+  }).ok, false);
+});
+
+test("fails closed for missing artifact or expected transaction binding", () => {
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: null, expected }).ok, false);
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact() }).ok, false);
+});
+
+test("rejects missing or out-of-order top-level instruction roots", () => {
+  const gap = artifact();
+  gap.capture.frames[0].topLevelInstructionIndex = 1;
+  gap.capture.frames[1].topLevelInstructionIndex = 1;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({
+    artifact: gap,
+    expected: { ...expected, outerInstructionIndex: 1 }
+  }).ok, false);
+
+  const invalidExpectedIndex = validateAgaveRuntimeCpiTraceArtifact({
+    artifact: artifact(),
+    expected: { ...expected, outerInstructionIndex: 64 }
+  });
+  assert.equal(invalidExpectedIndex.ok, false);
+});

@@ -13,17 +13,71 @@ const TRANSITIONS = Object.freeze({
 });
 
 const STATES = new Set(Object.keys(TRANSITIONS));
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+const PUBLIC_KEY_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const SIGNATURE_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+const ATOMIC_PATTERN = /^[1-9][0-9]{0,39}$/;
+
+function validSettlementBinding(binding) {
+  if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
+      Object.keys(binding).sort().join(",") !==
+        "inputAmountAtomic,inputMint,minimumOutputAtomic,outputMint,owner" ||
+      !PUBLIC_KEY_PATTERN.test(binding.owner || "") || !isValidSolanaPublicKey(binding.owner) ||
+      !PUBLIC_KEY_PATTERN.test(binding.inputMint || "") || !isValidSolanaPublicKey(binding.inputMint) ||
+      !PUBLIC_KEY_PATTERN.test(binding.outputMint || "") || !isValidSolanaPublicKey(binding.outputMint) ||
+      binding.inputMint === binding.outputMint ||
+      typeof binding.inputAmountAtomic !== "string" || !ATOMIC_PATTERN.test(binding.inputAmountAtomic) ||
+      typeof binding.minimumOutputAtomic !== "string" || !ATOMIC_PATTERN.test(binding.minimumOutputAtomic)) return false;
+  return true;
+}
+
+function validSettlementProof(proof, record) {
+  const proofFields = [
+    "attribution", "evidenceClass", "execution", "feeLamports", "inputDebitAtomic", "inputMint",
+    "mode", "ok", "outputCreditAtomic", "outputMint", "owner", "signature", "slot",
+    "swapInstructionVerified", "providerCompletenessVerified",
+    "accountOwnershipCryptographicallyVerified", "proofScope"
+  ];
+  return validSettlementBinding(record.settlementBinding) && !!proof && typeof proof === "object" && !Array.isArray(proof) &&
+    Object.keys(proof).sort().join(",") === proofFields.sort().join(",") &&
+    proof.ok === true &&
+    proof.mode === "finalized-swap-settlement-verification" &&
+    proof.evidenceClass === "provider-parsed-finalized-transaction-delta" &&
+    proof.attribution === "transaction metadata balance deltas; provider completeness is not cryptographically proven" &&
+    proof.execution === "not-authorized" &&
+    proof.swapInstructionVerified === false &&
+    proof.providerCompletenessVerified === false &&
+    proof.accountOwnershipCryptographicallyVerified === false &&
+    proof.proofScope === "owner-mint balance deltas only; no swap-program execution or CPI-route verification" &&
+    proof.signature === record.signature &&
+    proof.owner === record.settlementBinding?.owner &&
+    proof.inputMint === record.settlementBinding?.inputMint &&
+    proof.outputMint === record.settlementBinding?.outputMint &&
+    proof.inputDebitAtomic === record.settlementBinding?.inputAmountAtomic &&
+    typeof proof.outputCreditAtomic === "string" &&
+    ATOMIC_PATTERN.test(proof.outputCreditAtomic) &&
+    BigInt(proof.outputCreditAtomic) >= BigInt(record.settlementBinding.minimumOutputAtomic) &&
+    Number.isSafeInteger(proof.slot) && proof.slot > 0 &&
+    Number.isSafeInteger(proof.feeLamports) && proof.feeLamports >= 0;
+}
 
 export function validateOrderRecord(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) {
     return { ok: false, reason: "Order record must be an object" };
   }
-  const allowedFields = new Set(["orderId", "status", "createdAt", "signature", "finalizedAt", "failureReason", "reconciledAt", "reconciliationResult", "evidenceDigest", "evidencePreparedAt", "evidenceExpiresAt"]);
+  const allowedFields = new Set(["orderId", "status", "createdAt", "signature", "finalizedAt", "failureReason", "reconciledAt", "reconciliationResult", "evidenceDigest", "evidencePreparedAt", "evidenceExpiresAt", "settlementBinding", "settlementProof"]);
   if (Object.keys(record).some(key => !allowedFields.has(key))) {
     return { ok: false, reason: "Order record contains unsupported fields" };
   }
   if (typeof record.orderId !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(record.orderId)) {
     return { ok: false, reason: "Order ID must be a bounded idempotency identifier" };
+  }
+  if (record.settlementBinding !== undefined && !validSettlementBinding(record.settlementBinding)) {
+    return { ok: false, reason: "Settlement binding is malformed" };
+  }
+  if (record.settlementProof !== undefined &&
+      (!["confirmed"].includes(record.status) || !validSettlementProof(record.settlementProof, record))) {
+    return { ok: false, reason: "Settlement proof is invalid or not bound to this order" };
   }
   if (record.evidenceDigest !== undefined && !/^[a-f0-9]{64}$/.test(record.evidenceDigest)) {
     return { ok: false, reason: "Evidence digest must be a SHA-256 hex string" };
@@ -59,7 +113,7 @@ export function validateOrderRecord(record) {
     return { ok: false, reason: "Creation time must be a positive safe integer" };
   }
   if (record.signature !== undefined &&
-      (typeof record.signature !== "string" || record.signature.length < 32 || record.signature.length > 128)) {
+      (typeof record.signature !== "string" || !SIGNATURE_PATTERN.test(record.signature))) {
     return { ok: false, reason: "Transaction signature has invalid shape" };
   }
   if (record.signature !== undefined &&
@@ -70,9 +124,17 @@ export function validateOrderRecord(record) {
       typeof record.signature !== "string") {
     return { ok: false, reason: "Submitted or resolved on-chain states require a transaction signature" };
   }
+  if (["submitted", "confirmed", "failed", "reconciliation_required"].includes(record.status) &&
+      !validSettlementBinding(record.settlementBinding)) {
+    return { ok: false, reason: "Submitted or resolved on-chain states require a valid settlement binding" };
+  }
   if ((record.reconciledAt !== undefined || record.reconciliationResult !== undefined) &&
       !["confirmed", "failed"].includes(record.status)) {
     return { ok: false, reason: "Reconciliation evidence is only valid for terminal outcomes" };
+  }
+  if (record.status === "confirmed" &&
+      !validSettlementProof(record.settlementProof, record)) {
+    return { ok: false, reason: "Confirmed order requires a matching finalized settlement proof" };
   }
   if (["confirmed", "failed"].includes(record.status) &&
       (!Number.isSafeInteger(record.reconciledAt) || record.reconciledAt <= 0 ||
@@ -97,13 +159,26 @@ export function transitionOrder(record, nextStatus, metadata = {}) {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
     return { ok: false, reason: "Transition metadata must be an object" };
   }
-  const allowedMetadata = new Set(["signature", "finalizedAt", "failureReason", "reconciledAt", "reconciliationResult"]);
+  const allowedMetadata = new Set(["signature", "finalizedAt", "failureReason", "reconciledAt", "reconciliationResult", "settlementBinding", "settlementProof"]);
   if (Object.keys(metadata).some(key => !allowedMetadata.has(key))) {
     return { ok: false, reason: "Transition metadata contains immutable or unsupported fields" };
   }
   if (metadata.failureReason !== undefined &&
       (typeof metadata.failureReason !== "string" || metadata.failureReason.length > 500)) {
     return { ok: false, reason: "Failure reason must be a bounded string" };
+  }
+  if (metadata.settlementBinding !== undefined &&
+      (nextStatus !== "submitted" || !validSettlementBinding(metadata.settlementBinding) ||
+       (record.settlementBinding !== undefined &&
+        Object.keys(record.settlementBinding).some(key =>
+          record.settlementBinding[key] !== metadata.settlementBinding[key])))) {
+    return { ok: false, reason: "Settlement binding may only be added once and cannot be changed" };
+  }
+  if (metadata.settlementProof !== undefined &&
+      (nextStatus !== "confirmed" || !validSettlementProof(metadata.settlementProof, {
+        ...record, ...metadata, status: nextStatus
+      }))) {
+    return { ok: false, reason: "Settlement proof may only be added for its matching confirmed order" };
   }
   if (metadata.signature !== undefined && nextStatus !== "submitted") {
     return { ok: false, reason: "Transaction signature may only be added at submission" };
@@ -119,8 +194,12 @@ export function transitionOrder(record, nextStatus, metadata = {}) {
     return { ok: false, reason: "Failure reason is only valid for failed or rejected orders" };
   }
   const next = { ...record, ...metadata, status: nextStatus };
-  if (nextStatus === "submitted" && (typeof next.signature !== "string" || next.signature.length < 32)) {
-    return { ok: false, reason: "Submission requires a recorded transaction signature" };
+  if (nextStatus === "submitted" &&
+      (typeof next.signature !== "string" || !SIGNATURE_PATTERN.test(next.signature))) {
+    return { ok: false, reason: "Submission requires a valid transaction signature" };
+  }
+  if (nextStatus === "submitted" && !validSettlementBinding(next.settlementBinding)) {
+    return { ok: false, reason: "Submission requires an immutable settlement binding" };
   }
   if (["confirmed", "failed"].includes(nextStatus) &&
       (!Number.isSafeInteger(next.finalizedAt) || next.finalizedAt <= 0 ||

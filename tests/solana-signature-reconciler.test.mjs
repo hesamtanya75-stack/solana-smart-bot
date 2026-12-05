@@ -4,8 +4,29 @@ import { reconcileFinalizedSignature } from "../solana-signature-reconciler.js";
 
 const signature = "S".repeat(64);
 const rpcUrl = "https://rpc.example.invalid";
-const ok = body => ({ ok: true, status: 200, json: async () => body });
+const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
 const result = value => ({ jsonrpc: "2.0", id: "signature-reconcile", result: { value: [value] } });
+
+test("rejects unsafe RPC endpoints before making a network request", async () => {
+  for (const unsafeUrl of [
+    "http://rpc.example.com",
+    "https://user:pass@rpc.example.com",
+    "https://rpc.example.com#fragment",
+    "https://rpc.example.com:8443",
+    "https://localhost",
+    "https://127.0.0.1",
+    "https://10.0.0.1",
+    "https://service.internal",
+    "https://service.local"
+  ]) {
+    let called = false;
+    await assert.rejects(reconcileFinalizedSignature({
+      signature, rpcUrl: unsafeUrl,
+      fetchImpl: async () => { called = true; return ok(result(null)); }
+    }), /public HTTPS endpoint/);
+    assert.equal(called, false, unsafeUrl);
+  }
+});
 
 test("requests signature status with history and reports finalized success only", async () => {
   let request;
@@ -56,6 +77,7 @@ test("missing or malformed transaction error evidence is rejected, never classif
     { slot: 12, confirmationStatus: "finalized", err: undefined },
     { slot: 12, confirmationStatus: "finalized", err: true },
     { slot: 12, confirmationStatus: "finalized", err: [] },
+    { slot: 12, confirmationStatus: "finalized", err: {} },
     { slot: 12, confirmationStatus: "finalized", err: "" }
   ];
   for (const status of malformedStatuses) {
@@ -83,6 +105,16 @@ test("fails closed on invalid signature, RPC errors, malformed data and HTTP fai
     signature, rpcUrl, fetchImpl: async () => ok({ error: { message: "private endpoint detail" } })
   }), /response shape/);
   await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => ok({
+      jsonrpc: "2.0", id: "wrong-request", result: { value: [null] }
+    })
+  }), /response shape/);
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => ok({
+      jsonrpc: "1.0", id: "signature-reconcile", result: { value: [null] }
+    })
+  }), /response shape/);
+  await assert.rejects(reconcileFinalizedSignature({
     signature, rpcUrl, fetchImpl: async () => ({ ok: false, status: 503 })
   }), /HTTP 503/);
   await assert.rejects(reconcileFinalizedSignature({
@@ -97,4 +129,38 @@ test("does not leak thrown transport details", async () => {
     assert.doesNotMatch(error.message, /secret provider trace/);
     return true;
   });
+});
+
+
+test("streams signature status responses and stops reading beyond the byte limit", async () => {
+  const valid = await reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => new Response(JSON.stringify(result(null)), { status: 200 })
+  });
+  assert.equal(valid.outcome, "pending");
+
+  let cancelled = false;
+  const oversized = new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(65537)); },
+    cancel() { cancelled = true; }
+  }), { status: 200 });
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => oversized
+  }), /size limit/);
+  assert.equal(cancelled, true);
+});
+
+test("rejects oversized and invalid-JSON signature status responses", async () => {
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => ({
+      ok: true, status: 200, headers: { get: () => "65537" }, text: async () => "{}"
+    })
+  }), /size limit/);
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => ({
+      ok: true, status: 200, headers: { get: () => null }, text: async () => "{"
+    })
+  }), /invalid JSON/);
 });

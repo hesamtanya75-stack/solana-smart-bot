@@ -1,6 +1,12 @@
 const MAX_ATTEMPTS = 5;
 const IP_WINDOW_MS = 15 * 60 * 1000;
 const CHALLENGE_WINDOW_MS = 5 * 60 * 1000;
+const WALLET_RECONCILE_MAX_REQUESTS = 10;
+const WALLET_RECONCILE_WINDOW_MS = 60 * 1000;
+const LIVE_ORDER_RECONCILE_MAX_REQUESTS = 10;
+const LIVE_ORDER_RECONCILE_WINDOW_MS = 60 * 1000;
+const LIVE_ORDER_EVIDENCE_MAX_REQUESTS = 10;
+const LIVE_ORDER_EVIDENCE_WINDOW_MS = 60 * 1000;
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -38,6 +44,24 @@ export class MfaRateLimiter {
       if (request.method !== "POST") return response({ error: "Method not allowed" }, 405);
       const body = await request.json();
 
+      if (url.pathname === "/wallet-reconcile-attempt") {
+        validateHash(body.ipHash, "IP hash");
+        const result = await this.reserveWalletReconcile(body.ipHash);
+        await this.scheduleCleanup();
+        return response(result);
+      }
+      if (url.pathname === "/live-order-reconcile-attempt") {
+        validateHash(body.ipHash, "IP hash");
+        const result = await this.reserveLiveOrderReconcile(body.ipHash);
+        await this.scheduleCleanup();
+        return response(result);
+      }
+      if (url.pathname === "/live-order-evidence-attempt") {
+        validateHash(body.ipHash, "IP hash");
+        const result = await this.reserveLiveOrderEvidence(body.ipHash);
+        await this.scheduleCleanup();
+        return response(result);
+      }
       if (url.pathname === "/login-attempt") {
         validateHash(body.ipHash, "IP hash");
         const result = await this.reserveLogin(body.ipHash, body.legacyCount);
@@ -118,6 +142,60 @@ export class MfaRateLimiter {
       const status = error instanceof TypeError ? 400 : 503;
       return response({ error: String(error?.message || error) }, status);
     }
+  }
+
+  async reserveWalletReconcile(ipHash) {
+    validateHash(ipHash, "IP hash");
+    return this.storage.transaction(async txn => {
+      const now = Date.now();
+      const key = "auth:wallet-reconcile:" + ipHash;
+      const current = await txn.get(key);
+      const storedCount = Number(current?.count || 0);
+      const safeCount = Number.isSafeInteger(storedCount) && storedCount > 0
+        ? Math.min(storedCount, WALLET_RECONCILE_MAX_REQUESTS) : 0;
+      const entry = current && current.expiresAt > now
+        ? { count: safeCount, expiresAt: current.expiresAt }
+        : { count: 0, expiresAt: now + WALLET_RECONCILE_WINDOW_MS };
+      if (entry.count >= WALLET_RECONCILE_MAX_REQUESTS) return { allowed: false };
+      await txn.put(key, { count: entry.count + 1, expiresAt: entry.expiresAt });
+      return { allowed: true };
+    });
+  }
+
+  async reserveLiveOrderReconcile(ipHash) {
+    validateHash(ipHash, "IP hash");
+    return this.storage.transaction(async txn => {
+      const now = Date.now();
+      const key = "auth:live-order-reconcile:" + ipHash;
+      const current = await txn.get(key);
+      const storedCount = Number(current?.count || 0);
+      const safeCount = Number.isSafeInteger(storedCount) && storedCount > 0
+        ? Math.min(storedCount, LIVE_ORDER_RECONCILE_MAX_REQUESTS) : 0;
+      const entry = current && current.expiresAt > now
+        ? { count: safeCount, expiresAt: current.expiresAt }
+        : { count: 0, expiresAt: now + LIVE_ORDER_RECONCILE_WINDOW_MS };
+      if (entry.count >= LIVE_ORDER_RECONCILE_MAX_REQUESTS) return { allowed: false };
+      await txn.put(key, { count: entry.count + 1, expiresAt: entry.expiresAt });
+      return { allowed: true };
+    });
+  }
+
+  async reserveLiveOrderEvidence(ipHash) {
+    validateHash(ipHash, "IP hash");
+    return this.storage.transaction(async txn => {
+      const now = Date.now();
+      const key = "auth:live-order-evidence:" + ipHash;
+      const current = await txn.get(key);
+      const storedCount = Number(current?.count || 0);
+      const safeCount = Number.isSafeInteger(storedCount) && storedCount > 0
+        ? Math.min(storedCount, LIVE_ORDER_EVIDENCE_MAX_REQUESTS) : 0;
+      const entry = current && current.expiresAt > now
+        ? { count: safeCount, expiresAt: current.expiresAt }
+        : { count: 0, expiresAt: now + LIVE_ORDER_EVIDENCE_WINDOW_MS };
+      if (entry.count >= LIVE_ORDER_EVIDENCE_MAX_REQUESTS) return { allowed: false };
+      await txn.put(key, { count: entry.count + 1, expiresAt: entry.expiresAt });
+      return { allowed: true };
+    });
   }
 
   async reserveLogin(ipHash, legacy = 0) {

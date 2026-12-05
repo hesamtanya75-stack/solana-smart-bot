@@ -1,0 +1,346 @@
+diff --git a/svm/src/transaction_execution_result.rs b/svm/src/transaction_execution_result.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_execution_result.rs
++++ b/svm/src/transaction_execution_result.rs
+@@ -11,12 +11,38 @@
+ #[derive(Debug, Default, Clone, PartialEq)]
+ pub struct TransactionLoadedAccountsStats {
+     pub loaded_accounts_data_size: u32,
+     pub loaded_accounts_count: usize,
+ }
+ 
++/// One account meta as observed in the live Agave instruction context.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeInstructionAccount {
++    pub transaction_account_index: u16,
++    pub pubkey: Pubkey,
++    pub is_signer: bool,
++    pub is_writable: bool,
++}
++
++/// A single frame from the in-memory runtime instruction trace.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeInstructionFrame {
++    pub trace_index: usize,
++    pub caller_trace_index: Option<usize>,
++    pub top_level_instruction_index: usize,
++    pub stack_height: usize,
++    pub program_id: Pubkey,
++    pub instruction_data: Vec<u8>,
++    pub accounts: Vec<RuntimeInstructionAccount>,
++}
++
+ #[derive(Debug, Clone)]
+ pub struct ExecutedTransaction {
++    /// Present only when explicit runtime-trace recording was enabled and every accessor succeeded.
++    /// A missing trace is never evidence of an empty/valid transaction trace.
++    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
++    /// Diagnostic capture failure; replay consumers must reject evidence when present.
++    pub runtime_instruction_trace_capture_error: Option<String>,
+     pub loaded_transaction: LoadedTransaction,
+     pub execution_details: TransactionExecutionDetails,
+     pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
+ }
+
+diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_processor.rs
++++ b/svm/src/transaction_processor.rs
+@@ -18,6 +18,7 @@
+         transaction_error_metrics::TransactionErrorMetrics,
+         transaction_execution_result::{
+-            AccountsDeltas, ExecutedTransaction, TransactionExecutionDetails,
++            AccountsDeltas, ExecutedTransaction, RuntimeInstructionAccount,
++            RuntimeInstructionFrame, TransactionExecutionDetails,
+         },
+         transaction_processing_result::{ProcessedTransaction, TransactionProcessingResult},
+     },
+@@ -85,6 +86,81 @@
+ /// A list of log messages emitted during a transaction
+ pub type TransactionLogMessages = Vec<String>;
+ 
++/// Copy the instruction trace while the live TransactionContext is still
++/// available. This deliberately does not use recorded inner-instruction data.
++fn capture_runtime_instruction_trace(
++    transaction_context: &TransactionContext,
++) -> Result<Vec<RuntimeInstructionFrame>, InstructionError> {
++    let trace_length = transaction_context.get_instruction_trace_length();
++    let mut frames: Vec<RuntimeInstructionFrame> = Vec::with_capacity(trace_length);
++    let mut next_top_level_instruction_index = 0usize;
++
++    for trace_index in 0..trace_length {
++        let instruction_context =
++            transaction_context.get_instruction_context_at_index_in_trace(trace_index)?;
++        let stack_height = instruction_context.get_stack_height();
++        let caller_trace_index = if stack_height == 1 {
++            None
++        } else {
++            Some(instruction_context.get_index_of_caller())
++        };
++
++        let top_level_instruction_index = if let Some(mut ancestor_index) = caller_trace_index {
++            loop {
++                if ancestor_index >= trace_index {
++                    return Err(InstructionError::CallDepth);
++                }
++                let ancestor = frames
++                    .get(ancestor_index)
++                    .ok_or(InstructionError::CallDepth)?;
++                if ancestor.stack_height == 1 {
++                    break ancestor.top_level_instruction_index;
++                }
++                ancestor_index = ancestor
++                    .caller_trace_index
++                    .ok_or(InstructionError::CallDepth)?;
++            }
++        } else {
++            let index = next_top_level_instruction_index;
++            next_top_level_instruction_index = next_top_level_instruction_index
++                .checked_add(1)
++                .ok_or(InstructionError::CallDepth)?;
++            index
++        };
++
++        let program_id = *instruction_context.get_program_key()?;
++        let instruction_data = instruction_context.get_instruction_data().to_vec();
++        let mut accounts = Vec::with_capacity(
++            instruction_context.get_number_of_instruction_accounts() as usize,
++        );
++        for account_index in 0..instruction_context.get_number_of_instruction_accounts() {
++            let transaction_account_index =
++                instruction_context.get_index_of_instruction_account_in_transaction(account_index)?;
++            let pubkey = *instruction_context.get_key_of_instruction_account(account_index)?;
++            let is_signer = instruction_context.is_instruction_account_signer(account_index)?;
++            let is_writable = instruction_context.is_instruction_account_writable(account_index)?;
++            accounts.push(RuntimeInstructionAccount {
++                transaction_account_index,
++                pubkey,
++                is_signer,
++                is_writable,
++            });
++        }
++
++        frames.push(RuntimeInstructionFrame {
++            trace_index,
++            caller_trace_index,
++            top_level_instruction_index,
++            stack_height,
++            program_id,
++            instruction_data,
++            accounts,
++        });
++    }
++
++    Ok(frames)
++}
++
+ /// The output of the transaction batch processor's
+ /// `load_and_execute_sanitized_transactions` method.
+ pub struct LoadAndExecuteSanitizedTransactionsOutput {
+@@ -116,7 +192,9 @@
+ /// Configuration of the recording capabilities for transaction execution
+ #[derive(Copy, Clone, Default)]
+ pub struct ExecutionRecordingConfig {
+     pub enable_cpi_recording: bool,
++    /// Explicitly opt in to copying the live runtime trace for offline replay capture.
++    pub enable_runtime_instruction_trace_recording: bool,
+     pub enable_log_recording: bool,
+     pub enable_return_data_recording: bool,
+     pub enable_transaction_balance_recording: bool,
+@@ -125,10 +203,11 @@
+ impl ExecutionRecordingConfig {
+     pub fn new_single_setting(option: bool) -> Self {
+         ExecutionRecordingConfig {
+             enable_return_data_recording: option,
+             enable_log_recording: option,
+             enable_cpi_recording: option,
++            enable_runtime_instruction_trace_recording: false,
+             enable_transaction_balance_recording: option,
+         }
+     }
+ }
+@@ -1179,6 +1258,18 @@
+             .map_err(|(index, err)| TransactionError::InstructionError(index, err));
+         process_message_time.stop();
+ 
++        // Capture only under the dedicated offline-replay opt-in; normal CPI recording
++        // and ordinary validator transaction-status recording do not enable this.
++        let (runtime_instruction_trace, runtime_instruction_trace_capture_error) =
++            if config.recording_config.enable_runtime_instruction_trace_recording {
++                match capture_runtime_instruction_trace(&invoke_context.transaction_context) {
++                    Ok(frames) => (Some(frames), None),
++                    Err(error) => (None, Some(format!("{error:?}"))),
++                }
++            } else {
++                (None, None)
++            };
++
+         drop(invoke_context);
+ 
+         execute_timings.execute_accessories.process_message_us += process_message_time.as_us();
+@@ -1283,12 +1370,14 @@
+         ExecutedTransaction {
++            runtime_instruction_trace,
++            runtime_instruction_trace_capture_error,
+             execution_details: TransactionExecutionDetails {
+                 status,
+                 log_messages,
+                 inner_instructions,
+                 return_data,
+                 executed_units,
+                 accounts_deltas,
+             },
+             loaded_transaction,
+             programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
+         }
+@@ -1814,5 +1902,6 @@
+         let mut processing_config = TransactionProcessingConfig::default();
+         processing_config.recording_config.enable_log_recording = true;
++        assert!(!processing_config.recording_config.enable_runtime_instruction_trace_recording);
+ 
+         let mock_bank = MockBankCallback::default();
+         let sysvar_cache = batch_processor.sysvar_cache();
+@@ -1849,3 +1938,4 @@
+         processing_config.recording_config.enable_log_recording = false;
+         processing_config.recording_config.enable_cpi_recording = true;
++        processing_config.recording_config.enable_runtime_instruction_trace_recording = true;
+         processing_config.log_messages_bytes_limit = None;
+@@ -1864,4 +1954,7 @@
+ 
+         assert!(executed_tx.execution_details.log_messages.is_none());
+         assert!(executed_tx.execution_details.inner_instructions.is_some());
++        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
++        assert_eq!(frames.len(), 1);
++        assert!(executed_tx.runtime_instruction_trace_capture_error.is_none());
+     }
+
+diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_commit_result.rs
++++ b/svm/src/transaction_commit_result.rs
+@@ -1,5 +1,7 @@
+ use {
+-    crate::transaction_execution_result::TransactionLoadedAccountsStats,
++    crate::transaction_execution_result::{
++        RuntimeInstructionFrame, TransactionLoadedAccountsStats,
++    },
+     solana_fee_structure::FeeDetails, solana_message::inner_instruction::InnerInstructionsList,
+     solana_transaction_context::transaction::TransactionReturnData,
+     solana_transaction_error::TransactionResult,
+@@ -18,4 +20,9 @@
+     pub fee_details: FeeDetails,
+     pub loaded_account_stats: TransactionLoadedAccountsStats,
+     pub fee_payer_post_balance: Option<u64>,
++    /// Runtime trace is an internal replay-capture channel; it is not serialized
++    /// into ordinary transaction-status RPC metadata.
++    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
++    /// Internal diagnostic only; never serialize into ordinary transaction-status RPC.
++    pub runtime_instruction_trace_capture_error: Option<String>,
+ }
+
+diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
+index 0000000..0000000 100644
+--- a/runtime/src/bank.rs
++++ b/runtime/src/bank.rs
+@@ -4672,59 +4672,66 @@
+                     ProcessedTransaction::Executed(executed_tx) => {
+                         let successful = executed_tx.was_successful();
++                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
++                        let runtime_instruction_trace_capture_error = executed_tx.runtime_instruction_trace_capture_error;
+                         let execution_details = executed_tx.execution_details;
+                         let LoadedTransaction {
+                             accounts: loaded_accounts,
+                             fee_details,
+                             rollback_accounts,
+                             ..
+                         } = executed_tx.loaded_transaction;
+ 
+                         // Rollback value is used for failure.
+                         let fee_payer_post_balance = if successful {
+                             loaded_accounts[0].1.lamports()
+                         } else {
+                             rollback_accounts.fee_payer().1.lamports()
+                         };
+ 
+                         Ok(CommittedTransaction {
+                             status: execution_details.status,
+                             log_messages: execution_details.log_messages,
+                             inner_instructions: execution_details.inner_instructions,
+                             return_data: execution_details.return_data,
+                             executed_units,
+                             fee_details,
+                             loaded_account_stats: TransactionLoadedAccountsStats {
+                                 loaded_accounts_count: loaded_accounts.len(),
+                                 loaded_accounts_data_size,
+                             },
+                             fee_payer_post_balance: Some(fee_payer_post_balance),
++                            runtime_instruction_trace,
++                            runtime_instruction_trace_capture_error,
+                         })
+                     }
+                     ProcessedTransaction::FeesOnly(fees_only_tx) => Ok(CommittedTransaction {
+                         status: Err(fees_only_tx.load_error),
+                         log_messages: None,
+                         inner_instructions: None,
+                         return_data: None,
+                         executed_units,
+                         fee_details: fees_only_tx.fee_details,
+                         loaded_account_stats: TransactionLoadedAccountsStats {
+                             loaded_accounts_count: fees_only_tx.rollback_accounts.count(),
+                             loaded_accounts_data_size,
+                         },
+                         fee_payer_post_balance: Some(
+                             fees_only_tx.rollback_accounts.fee_payer().1.lamports(),
+                         ),
++                        runtime_instruction_trace: None,
++                        runtime_instruction_trace_capture_error: None,
+                     }),
+                     ProcessedTransaction::NoOp(no_op_tx) => Ok(CommittedTransaction {
+                         status: Err(no_op_tx.validation_error),
+                         log_messages: None,
+                         inner_instructions: None,
+                         return_data: None,
+                         executed_units,
+                         fee_details: FeeDetails::default(),
+                         loaded_account_stats: TransactionLoadedAccountsStats {
+                             loaded_accounts_count: 0,
+                             loaded_accounts_data_size,
+                         },
+                         fee_payer_post_balance: no_op_tx.fee_payer_balance,
++                        runtime_instruction_trace: None,
++                        runtime_instruction_trace_capture_error: None,
+                     }),
+
+diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
+index 0000000..0000000 100644
+--- a/rpc/src/transaction_status_service.rs
++++ b/rpc/src/transaction_status_service.rs
+@@ -730,13 +730,15 @@
+         let commit_result = Ok(CommittedTransaction {
+             status: Ok(()),
+             log_messages: None,
+             inner_instructions: None,
+             return_data: None,
+             executed_units: 0,
+             fee_details: FeeDetails::default(),
+             loaded_account_stats: TransactionLoadedAccountsStats {
+                 loaded_accounts_data_size: 4096,
+                 loaded_accounts_count: 1,
+             },
+             fee_payer_post_balance: Some(0),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+         });
+@@ -870,10 +871,12 @@
+         let commit_result = Ok(CommittedTransaction {
+             status: Ok(()),
+             log_messages: None,
+             inner_instructions: None,
+             return_data: None,
+             executed_units: 0,
+             fee_details: FeeDetails::default(),
+             loaded_account_stats: TransactionLoadedAccountsStats::default(),
+             fee_payer_post_balance: Some(0),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+         });

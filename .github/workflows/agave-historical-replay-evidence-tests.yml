@@ -1,0 +1,33 @@
+name: Agave Historical Replay Evidence Tests
+
+on:
+  pull_request:
+    paths:
+      - "solana-agave-historical-replay-evidence.js"
+      - "tests/solana-agave-historical-replay-evidence.test.mjs"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
+      - "solana-agave-replay-capture-collector.js"
+      - "tests/solana-agave-replay-capture-collector.test.mjs"
+      - "solana-agave-replay-attestation.js"
+      - "tests/solana-agave-replay-attestation.test.mjs"
+      - ".github/workflows/agave-historical-replay-evidence-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  historical-replay-evidence-tests:
+    name: Fail-closed historical replay evidence v2 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run bounded historical replay evidence tests
+        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-replay-attestation.test.mjs
