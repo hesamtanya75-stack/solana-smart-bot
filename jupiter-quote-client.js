@@ -119,9 +119,14 @@ export async function fetchJupiterQuote({
   }
   if (body.inAmount !== amountAtomic ||
       typeof body.outAmount !== "string" || !AMOUNT_PATTERN.test(body.outAmount) ||
-      body.inputMint && body.inputMint !== inputMint ||
-      body.outputMint && body.outputMint !== outputMint) {
+      body.inputMint !== inputMint ||
+      body.outputMint !== outputMint) {
     throw new Error("Jupiter quote does not match the requested mints and amount");
+  }
+  // This endpoint is used only as a quote source. Reject any transaction
+  // payload, including empty or otherwise falsy non-null values.
+  if (body.transaction !== undefined && body.transaction !== null) {
+    throw new Error("Jupiter did not return a quote-only response");
   }
 
   const fetchedAt = now();
