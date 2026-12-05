@@ -198,3 +198,27 @@ This means the canonical replay caller does not synchronously receive a vector o
 The pinned `blockstore_processor` path also defers final tick registration until scheduled transactions finish, then verifies the bank hash in `process_single_slot`. Any offline producer must retain these canonical replay, completion, and bank-hash checks; it must not short-circuit them to obtain trace data.
 
 Status remains unchanged: historical replay producer and offline runner are not implemented; all evidence is diagnostic/untrusted; all verification flags remain false; execution remains `not-authorized`.
+
+
+## 13. Exact pinned Unified Scheduler recording-path inspection
+
+A further inspection of the pinned Agave source identified the concrete missing link between replay scheduling and the current runtime-trace recording opt-in.
+
+At the pinned source:
+- `ledger/src/blockstore_processor.rs::confirm_slot_entries` calls `schedule_entries` after validating and hashing ordered ledger entries.
+- `schedule_entries` assigns slot-relative ordered task IDs and submits each `ReplayTransaction` through `BankWithScheduler::schedule_transaction_executions`.
+- `runtime/src/installed_scheduler_pool.rs::BankWithScheduler::schedule_transaction_executions` forwards each transaction and task ID to the installed scheduler.
+- `unified-scheduler-pool/src/lib.rs::DefaultTaskHandler::handle` creates a one-transaction batch and calls `runtime::transaction_execution::execute_batch`.
+- `runtime/src/transaction_execution.rs::execute_batch` currently constructs its `ExecutionRecordingConfig` using `ExecutionRecordingConfig::new_single_setting(transaction_status_sender.is_some())`.
+
+Consequently, the current Phase 62 patch's `enable_runtime_instruction_trace_recording` flag is not explicitly threaded from the offline replay entrypoint through the unified scheduler's handler context into `execute_batch`. The current `CommittedTransaction.runtime_instruction_trace` addition does not bridge this missing opt-in path. The transaction-status sender is also not an acceptable substitute for a dedicated offline capture sink: it is optional, serves ordinary transaction status, and must not become the authentication or persistence boundary for historical evidence.
+
+Required implementation design before claiming producer completion:
+- introduce a narrowly scoped, explicit replay-capture configuration and sink that is absent/disabled by default;
+- thread that configuration through the canonical replay scheduler context into `execute_batch` and the Bank execution recording config, without changing ordinary validator defaults;
+- collect per-transaction trace results keyed by exact slot-relative ordered task ID and transaction identity, with bounded memory and explicit duplicate/missing/error handling;
+- propagate capture failures as unavailable/fail-closed evidence rather than silently converting them to an empty trace;
+- drain and validate the capture results only after scheduler session completion and the canonical slot/bank-hash checks; preserve original ledger ordering when producing the artifact;
+- add tests for default-disabled behavior, explicit replay opt-in, parallel task completion arriving out of order, missing/duplicate task IDs, capture failure, and deterministic ordered artifact output.
+
+No implementation of this handoff is claimed by this documentation update. Historical replay producer and offline runner remain incomplete. All verification flags remain false and execution remains `not-authorized`.
