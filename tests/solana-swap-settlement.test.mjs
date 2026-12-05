@@ -6,7 +6,11 @@ const owner = "11111111111111111111111111111111";
 const inputMint = "So11111111111111111111111111111111111111112";
 const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const signature = "S".repeat(64);
-const accountKeys = [owner, inputMint, outputMint];
+const accountKeys = [
+  { pubkey: owner, signer: true },
+  { pubkey: inputMint, signer: false },
+  { pubkey: outputMint, signer: false }
+];
 const balance = (accountIndex, mint, amount, decimals) => ({
   accountIndex, mint, owner, uiTokenAmount: { amount, decimals, uiAmount: null, uiAmountString: "0" }
 });
@@ -73,6 +77,16 @@ test("supports a newly created output token account when pre-balance entry is ab
     }
   });
   assert.equal(verifyFinalizedSwapSettlement({ transaction: tx, expected }).ok, true);
+});
+
+test("rejects an expected wallet that appears in account keys but is not a transaction signer", () => {
+  const unsignedOwner = transaction({
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: accountKeys.map(key => ({ ...key, signer: false })) }
+    }
+  });
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: unsignedOwner, expected }).ok, false);
 });
 
 test("rejects wrong signature, wrong wallet, invalid slot and on-chain error", () => {
