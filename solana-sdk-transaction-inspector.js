@@ -335,6 +335,122 @@ function normalizeInstructions(message, accountKeys, signerPublicKeys) {
   });
 }
 
+async function verifyKnownTokenAccountState(instructions, {
+  resolveTokenAccounts,
+  expectedRecipient
+} = {}) {
+  const relevant = instructions.filter(instruction =>
+    instruction.tokenTransfer?.kind === "transfer-checked" ||
+    instruction.jupiterRoute
+  );
+  if (relevant.length === 0) return Object.freeze([]);
+  if (typeof resolveTokenAccounts !== "function") {
+    return Object.freeze([]);
+  }
+  let recipient;
+  try {
+    recipient = new PublicKey(expectedRecipient).toBase58();
+  } catch {
+    throw new Error("Expected recipient is required for token-account ownership verification");
+  }
+
+  const descriptors = [];
+  const seen = new Set();
+  const add = (address, kind, tokenProgram) => {
+    if (!address) return;
+    const key = `${kind}:${tokenProgram}:${address}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    descriptors.push({ address, kind, tokenProgram });
+  };
+  for (const instruction of relevant) {
+    const program = instruction.programId;
+    if (instruction.tokenTransfer) {
+      const transfer = instruction.tokenTransfer;
+      add(transfer.source, "token-account", program);
+      add(transfer.destination, "token-account", program);
+      add(transfer.mint, "mint", program);
+    } else if (instruction.jupiterRoute) {
+      const route = instruction.jupiterRoute;
+      add(route.sourceTokenAccount, "token-account", route.tokenProgram);
+      add(route.destinationTokenAccount, "token-account", route.tokenProgram);
+      add(route.sourceMint, "mint", route.tokenProgram);
+      add(route.destinationMint, "mint", route.tokenProgram);
+    }
+  }
+  const states = await resolveTokenAccounts(descriptors);
+  if (!Array.isArray(states) || states.length !== descriptors.length) {
+    throw new Error("Read-only token account resolver returned incomplete state");
+  }
+  const stateByKey = new Map();
+  states.forEach((state, index) => {
+    const descriptor = descriptors[index];
+    if (!state || state.address !== descriptor.address ||
+        state.kind !== descriptor.kind || state.tokenProgram !== descriptor.tokenProgram ||
+        !Number.isSafeInteger(state.slot) || state.slot < 0) {
+      throw new Error("Read-only token account resolver returned mismatched state");
+    }
+    stateByKey.set(`${descriptor.kind}:${descriptor.tokenProgram}:${descriptor.address}`, state);
+  });
+  const get = (address, kind, program) => stateByKey.get(`${kind}:${program}:${address}`);
+  const evidence = [];
+  for (const instruction of relevant) {
+    const program = instruction.programId;
+    if (instruction.tokenTransfer) {
+      const transfer = instruction.tokenTransfer;
+      const sourceState = get(transfer.source, "token-account", program);
+      const destinationState = get(transfer.destination, "token-account", program);
+      const mintState = get(transfer.mint, "mint", program);
+      if (!sourceState || !destinationState || !mintState ||
+          sourceState.mint !== transfer.mint || destinationState.mint !== transfer.mint ||
+          sourceState.owner !== transfer.authority || destinationState.owner !== recipient ||
+          mintState.decimals !== transfer.decimals || mintState.initialized !== true ||
+          sourceState.slot !== destinationState.slot || sourceState.slot !== mintState.slot) {
+        throw new Error("Token transfer account ownership, mint, decimals, or finalized-slot binding failed");
+      }
+      evidence.push(Object.freeze({
+        instructionIndex: instruction.index,
+        kind: "transfer-checked",
+        sourceOwner: sourceState.owner,
+        destinationOwner: destinationState.owner,
+        mint: mintState.address,
+        decimals: mintState.decimals,
+        amountAtomic: transfer.amountAtomic,
+        finalizedSlot: sourceState.slot
+      }));
+    } else if (instruction.jupiterRoute) {
+      const route = instruction.jupiterRoute;
+      const sourceState = get(route.sourceTokenAccount, "token-account", route.tokenProgram);
+      const destinationState = get(route.destinationTokenAccount, "token-account", route.tokenProgram);
+      const sourceMintState = route.sourceMint
+        ? get(route.sourceMint, "mint", route.tokenProgram)
+        : get(sourceState?.mint, "mint", route.tokenProgram);
+      const destinationMintState = route.destinationMint
+        ? get(route.destinationMint, "mint", route.tokenProgram)
+        : get(destinationState?.mint, "mint", route.tokenProgram);
+      if (!sourceState || !destinationState || !sourceMintState || !destinationMintState ||
+          sourceState.owner !== route.authority || destinationState.owner !== recipient ||
+          sourceState.mint !== sourceMintState.address ||
+          destinationState.mint !== destinationMintState.address ||
+          sourceState.slot !== destinationState.slot ||
+          sourceState.slot !== sourceMintState.slot ||
+          sourceState.slot !== destinationMintState.slot) {
+        throw new Error("Jupiter source/destination ownership, mint, or finalized-slot binding failed");
+      }
+      evidence.push(Object.freeze({
+        instructionIndex: instruction.index,
+        kind: "jupiter-route-boundary",
+        sourceOwner: sourceState.owner,
+        destinationOwner: destinationState.owner,
+        inputMint: sourceMintState.address,
+        outputMint: destinationMintState.address,
+        finalizedSlot: sourceState.slot
+      }));
+    }
+  }
+  return Object.freeze(evidence);
+}
+
 /**
  * Decode a serialized Solana legacy or v0 transaction with the official
  * web3.js v3 transaction/message decoder. No signing or RPC submission occurs.
@@ -418,6 +534,13 @@ export async function inspectSolanaTransaction({
   const signerPublicKeys = accountKeys.slice(0, requiredSignerCount).map(key => key.toBase58());
   const nonZeroSignatureCount = transaction.signatures.filter(nonZero).length;
   const instructions = normalizeInstructions(message, accountKeys, signerPublicKeys);
+  let tokenAccountEvidence = Object.freeze([]);
+  if (typeof resolveTokenAccounts === "function") {
+    tokenAccountEvidence = await verifyKnownTokenAccountState(instructions, {
+      resolveTokenAccounts,
+      expectedRecipient
+    });
+  }
   const unsupportedInstructions = instructions
     .filter(instruction => instruction.unsupportedReason)
     .map(instruction => Object.freeze({
@@ -438,6 +561,7 @@ export async function inspectSolanaTransaction({
     instructionCount: instructions.length,
     programIds: Object.freeze([...new Set(instructions.map(instruction => instruction.programId))]),
     instructions: Object.freeze(instructions),
+    tokenAccountEvidence,
     unsupportedInstructions: Object.freeze(unsupportedInstructions),
     semanticVerification: unsupportedInstructions.length === 0 ? "partial" : "incomplete"
   });
