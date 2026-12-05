@@ -101,7 +101,7 @@ function normalizeCollectorLimits(value, taskCount) {
  *       slotReplayVerified, bankHashVerified }
  *
  * replayRange must invoke onTaskCompletion once for each scheduled task, with
- * { taskId, transactionIdentity, trace, captureError? }, and must await all
+ * { slot?, taskId, transactionIdentity, trace, captureError? }, and must await all
  * handler completions before returning. The collector independently checks
  * duplicates, omissions, ordering, identity uniqueness, and memory limits.
  */
