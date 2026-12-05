@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const patch = await readFile(resolve(root, "agave-patches/phase-62-runtime-instruction-trace.patch"), "utf8");
 const applier = await readFile(resolve(root, "scripts/apply-phase-62-agave-runtime-trace-patch.py"), "utf8");
+const workflow = await readFile(resolve(root, ".github/workflows/live-order-execution-simulation-tests.yml"), "utf8");
 
 test("runtime trace capture failures are preserved instead of collapsed into None", () => {
   assert.match(patch, /runtime_instruction_trace_capture_error/);
@@ -175,4 +176,13 @@ test("canonical ledger adapter adds scheduler pool as a normal ledger dependency
   assert.match(patch, /diff --git a\/ledger\/Cargo\.toml b\/ledger\/Cargo\.toml/);
   assert.match(patch, /\+solana-unified-scheduler-pool = \{ workspace = true, features = \["agave-unstable-api"\] \}/);
   assert.match(applier, /"ledger\/Cargo\.toml"/);
+});
+
+
+test("Agave replay regression commands enable only package-owned Cargo features", () => {
+  assert.match(workflow, /-p solana-runtime --lib bounded_sink_/);
+  assert.match(workflow, /-p solana-unified-scheduler-pool --features agave-unstable-api --lib test_replay_completion_sink/);
+  assert.match(workflow, /-p solana-ledger --lib test_offline_ledger_replay_capture/);
+  assert.doesNotMatch(workflow, /-p solana-runtime --features solana-unified-scheduler-pool\\/agave-unstable-api/);
+  assert.doesNotMatch(workflow, /-p solana-ledger --features solana-unified-scheduler-pool\\/agave-unstable-api/);
 });
