@@ -1,5 +1,6 @@
 import { LiveOrderLedgerObject } from "../../live-order-ledger-object.js";
 import { LiveOrderLedger } from "../../live-order-ledger.js";
+import { sealLedgerEntry } from "../../live-order-ledger-integrity.js";
 
 let reconciliationCalls = 0;
 
@@ -8,12 +9,14 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
     super(ctx, env);
     if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "fail") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
         reconcileSignature: async () => {
           throw new Error("simulated local RPC timeout");
         }
       });
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "1") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
         reconcileSignature: async signature => {
           reconciliationCalls += 1;
           return {
@@ -27,6 +30,7 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
       });
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-recovery") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
         reconciliationCooldownMs: 0,
         reconcileSignature: async signature => {
           reconciliationCalls += 1;
@@ -79,7 +83,8 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           typeof body.entry !== "object" || Array.isArray(body.entry)) {
         return new Response("Invalid test seed", { status: 400 });
       }
-      await this.ctx.storage.put("live-order:" + body.orderId, body.entry);
+      const authenticated = await sealLedgerEntry(body.entry, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
+      await this.ctx.storage.put("live-order:" + body.orderId, authenticated);
       return new Response(JSON.stringify({ ok: true }), {
         headers: { "Content-Type": "application/json" }
       });
