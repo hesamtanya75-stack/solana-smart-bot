@@ -324,9 +324,12 @@ function decodeJupiterV6Route(data, accountKeys) {
       programAccountIndexes: Object.freeze(programAccountIndexes),
       programAccountMapping: ammProgramCandidates.length === 0
         ? "unsupported-amm-family"
-        : programAccountIndexes.length === 1 ? "program-id-matched"
-          : programAccountIndexes.length === 0 ? "program-id-not-found"
-            : "ambiguous-program-id",
+        : programAccountIndexes.length === 0 ? "program-id-not-found"
+          : programAccountIndexes.length > 1 ? "ambiguous-program-id"
+            : routeHopDrafts.some(otherHop =>
+              otherHop.hopIndex !== hopIndex &&
+              otherHop.programAccountIndexes.includes(programAccountIndexes[0])
+            ) ? "shared-program-id-ambiguous" : "program-id-matched",
       remainingAccountSlices: Object.freeze(hop.remainingAccountSlices.map(slice =>
         Object.freeze({
           accountType: slice.accountType,
@@ -349,10 +352,12 @@ function decodeJupiterV6Route(data, accountKeys) {
     return Object.freeze({
       accountIndex,
       address,
-      role: hopIndexes.length > 0 ? "amm-program" : "amm-hop-account-unclassified",
+      role: hopIndexes.length === 1 ? "amm-program"
+        : hopIndexes.length > 1 ? "amm-program-candidate" : "amm-hop-account-unclassified",
       hopIndex: hopIndexes.length === 1 ? hopIndexes[0] : null,
       hopIndexes: Object.freeze(hopIndexes),
-      mappingStatus: hopIndexes.length > 0 ? "program-id-matched" : "unassigned"
+      mappingStatus: hopIndexes.length === 1 ? "program-id-matched"
+        : hopIndexes.length > 1 ? "shared-program-id-ambiguous" : "unassigned"
     });
   }));
   return Object.freeze({

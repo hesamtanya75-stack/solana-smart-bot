@@ -490,10 +490,10 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
   assert.deepEqual(route.remainingAccountMap[0], {
     accountIndex: 9,
     address: remaining[0].toBase58(),
-    role: "amm-program",
+    role: "amm-program-candidate",
     hopIndex: null,
     hopIndexes: [0, 1],
-    mappingStatus: "program-id-matched"
+    mappingStatus: "shared-program-id-ambiguous"
   });
   assert.ok(route.remainingAccountMap.slice(1).every(item =>
     item.hopIndex === null && item.hopIndexes.length === 0 &&
@@ -501,7 +501,7 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
   ));
   assert.deepEqual(route.routeHops.map(hop => hop.programAccountIndexes), [[9], [9]]);
   assert.ok(route.routeHops.every(hop =>
-    hop.programAccountMapping === "program-id-matched" &&
+    hop.programAccountMapping === "shared-program-id-ambiguous" &&
     hop.observedProgramId === remaining[0].toBase58()
   ));
   assert.equal(route.accountMapping.ammProgramIds, "allowlisted-program-id-match-only");
