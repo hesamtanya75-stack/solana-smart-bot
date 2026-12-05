@@ -20,6 +20,7 @@ on:
       - "tests/amm-cpi-semantic-verifier.test.mjs"
       - "tests/amm-idl-layouts-integrity.test.mjs"
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
       - "docs/phase-62-agave-historical-replay-producer-design.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
@@ -43,6 +44,7 @@ on:
       - "tests/amm-cpi-layout-verifier.test.mjs"
       - "tests/amm-cpi-semantic-verifier.test.mjs"
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
@@ -79,12 +81,8 @@ jobs:
           ref: 1e809a7adad6b413f70c3e2171ab7a89b4fa9e87
           path: agave
           persist-credentials: false
-      - name: Verify patch applies cleanly
-        working-directory: agave
-        run: git apply --recount --check ../agave-patches/phase-62-runtime-instruction-trace.patch
-      - name: Apply runtime trace patch
-        working-directory: agave
-        run: git apply --recount ../agave-patches/phase-62-runtime-instruction-trace.patch
+      - name: Apply and validate exact-context Agave runtime trace patch
+        run: python3 scripts/apply-phase-62-agave-runtime-trace-patch.py
       - name: Install pinned Agave Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Compile patched SVM and Bank trace-propagation crates (no deployment)
