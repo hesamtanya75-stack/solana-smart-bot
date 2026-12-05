@@ -62,6 +62,7 @@ export async function simulateUnsignedSwap({
   expected,
   inspectUnsignedTransaction,
   resolveAddressLookupTables,
+  resolveTokenAccounts,
   simulateRpc,
   maxTransactionBytes = DEFAULT_MAX_BYTES
 } = {}) {
@@ -77,7 +78,9 @@ export async function simulateUnsignedSwap({
     ? inspectUnsignedTransaction
     : bytes => inspectSolanaTransaction({
       transactionBase64: bytes,
-      resolveAddressLookupTables
+      resolveAddressLookupTables,
+      resolveTokenAccounts,
+      expectedRecipient: expected.recipient
     });
   if (typeof simulateRpc !== "function") {
     return fail("A read-only simulation RPC adapter is required");
