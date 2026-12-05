@@ -99,7 +99,7 @@ test("pinned scheduler completion sink is opt-in and carries the full-width task
 });
 
 test("replay trace capture is enabled only when the dedicated completion sink is present", () => {
-  assert.match(patch, /recording_config\.enable_runtime_instruction_trace_recording =\s*replay_completion_sink\.is_some\(\)/);
+  assert.match(patch, /recording_config\.enable_runtime_instruction_trace_recording =\s*\n\+\s*replay_completion_sink\.is_some\(\)/);
   assert.match(patch, /execute_batch_with_replay_completion_sink/);
   assert.match(patch, /execute_batch_with_replay_completion_sink\([\s\S]*?None,/);
 });
