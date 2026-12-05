@@ -17,7 +17,7 @@ function encodeLookupTable({ addresses = [addressA, addressB], deactivationSlot 
   bytes.writeBigUInt64LE(lastExtendedSlot, 12);
   bytes.writeUInt8(lastExtendedSlotStartIndex, 20);
   bytes.writeUInt8(0, 21); // no authority
-  addresses.forEach((address, index) => address.toBuffer().copy(bytes, 56 + index * 32));
+  addresses.forEach((address, index) => Buffer.from(address.toBytes()).copy(bytes, 56 + index * 32));
   return bytes.toString("base64");
 }
 

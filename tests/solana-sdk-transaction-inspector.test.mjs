@@ -303,7 +303,7 @@ test("resolves v0 lookup tables through a read-only finalized RPC adapter", asyn
   tableBytes.writeBigUInt64LE(0n, 12);
   tableBytes.writeUInt8(0, 20);
   tableBytes.writeUInt8(0, 21);
-  tableAddress.toBuffer().copy(tableBytes, 56);
+  Buffer.from(tableAddress.toBytes()).copy(tableBytes, 56);
 
   const resolver = createReadOnlyAddressLookupTableResolver({
     rpcUrl: "https://rpc.example.invalid",
