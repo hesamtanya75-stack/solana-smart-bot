@@ -15,6 +15,28 @@ const JUPITER_PROGRAMS = new Map([
 const MAX_INSTRUCTIONS = 64;
 const MAX_ACCOUNTS = 256;
 
+const DECODED_JUPITER_ROUTE_PLAN_EVIDENCE = new WeakSet();
+
+function encodeBase58Bytes(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  let encoded = "";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    value /= 58n;
+    encoded = alphabet[remainder] + encoded;
+  }
+  let zeroes = 0;
+  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+  return "1".repeat(zeroes) + encoded;
+}
+
+export function isDecodedJupiterRoutePlanEvidence(value) {
+  return value !== null && typeof value === "object" &&
+    DECODED_JUPITER_ROUTE_PLAN_EVIDENCE.has(value);
+}
+
 function decodeBase58(value) {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
   if (typeof value !== "string" || value.length > 128) {
@@ -737,7 +759,20 @@ export async function inspectSolanaTransaction({
   }
   const signerPublicKeys = accountKeys.slice(0, requiredSignerCount).map(key => key.toBase58());
   const nonZeroSignatureCount = transaction.signatures.filter(nonZero).length;
-  const instructions = normalizeInstructions(message, accountKeys, signerPublicKeys);
+  const transactionSignature = transaction.signatures.length > 0 && nonZero(transaction.signatures[0])
+    ? encodeBase58Bytes(transaction.signatures[0]) : null;
+  const instructions = normalizeInstructions(message, accountKeys, signerPublicKeys).map(instruction => {
+    if (!instruction.jupiterRoute || !transactionSignature) return instruction;
+    const routePlanEvidence = Object.freeze({
+      transactionSignature,
+      outerInstructionIndex: instruction.index,
+      programId: instruction.programId,
+      instructionDataBase64: instruction.dataBase64,
+      routeHops: instruction.jupiterRoute.routeHops
+    });
+    DECODED_JUPITER_ROUTE_PLAN_EVIDENCE.add(routePlanEvidence);
+    return Object.freeze({ ...instruction, routePlanEvidence });
+  });
   let tokenAccountEvidence = Object.freeze([]);
   if (typeof resolveTokenAccounts === "function") {
     tokenAccountEvidence = await verifyKnownTokenAccountState(instructions, {
@@ -765,6 +800,7 @@ export async function inspectSolanaTransaction({
     signerPublicKeys: Object.freeze(signerPublicKeys),
     feePayer: signerPublicKeys[0],
     recentBlockhash: message.recentBlockhash,
+    transactionSignature,
     accountKeys: Object.freeze(accountKeys.map(key => key.toBase58())),
     instructionCount: instructions.length,
     programIds: Object.freeze([...new Set(instructions.map(instruction => instruction.programId))]),
