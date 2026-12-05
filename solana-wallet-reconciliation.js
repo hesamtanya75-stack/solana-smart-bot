@@ -133,7 +133,6 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
         return { ok: false, reason: "Token account parsing failed: state, program, extensions, or parsed data failed validation; refusing partial wallet snapshot" };
       }
       const atomic = BigInt(amount);
-      if (atomic === 0n) continue;
       const existing = positions.get(mint);
       if (existing && existing.decimals !== decimals) {
         return { ok: false, reason: "Token mint returned inconsistent decimals" };
@@ -149,28 +148,32 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     }
   }
   const mintEntries = [...positions.values()];
-  let mintResponse;
+  const minimumMintSlot = Math.max(classicSlot, token2022Slot);
+  const mintAccounts = [];
+  let mintSlot = minimumMintSlot;
   try {
-    if (mintEntries.length > 0) {
-      mintResponse = await getMultipleAccounts(
-        mintEntries.map(item => item.mint),
-        { encoding: "jsonParsed", commitment: "finalized", minContextSlot: Math.max(classicSlot, token2022Slot) }
+    // Solana getMultipleAccounts accepts at most 100 addresses per request.
+    for (let offset = 0; offset < mintEntries.length; offset += 100) {
+      const batch = mintEntries.slice(offset, offset + 100);
+      const response = await getMultipleAccounts(
+        batch.map(item => item.mint),
+        { encoding: "jsonParsed", commitment: "finalized", minContextSlot: minimumMintSlot }
       );
-    } else {
-      mintResponse = { context: { slot: Math.max(classicSlot, token2022Slot) }, value: [] };
+      const responseSlot = positiveSlot(response?.context);
+      if (responseSlot === null || responseSlot < minimumMintSlot ||
+          !Array.isArray(response?.value) || response.value.length !== batch.length) {
+        return { ok: false, reason: "Finalized mint-state response is incomplete or stale; no wallet snapshot returned" };
+      }
+      mintSlot = Math.max(mintSlot, responseSlot);
+      mintAccounts.push(...response.value);
     }
   } catch {
     return { ok: false, reason: "Finalized mint-state RPC verification unavailable; no wallet snapshot returned" };
   }
-  const mintSlot = positiveSlot(mintResponse?.context);
-  if (mintSlot === null || mintSlot < Math.max(classicSlot, token2022Slot) ||
-      !Array.isArray(mintResponse?.value) || mintResponse.value.length !== mintEntries.length) {
-    return { ok: false, reason: "Finalized mint-state response is incomplete or stale; no wallet snapshot returned" };
-  }
   const verifiedPositions = [];
   for (let index = 0; index < mintEntries.length; index++) {
     const position = mintEntries[index];
-    const account = mintResponse.value[index];
+    const account = mintAccounts[index];
     const data = account?.data;
     const parsed = data?.parsed;
     const info = parsed?.info;
@@ -184,6 +187,10 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
         !validateMintExtensions(info, position.tokenProgram)) {
       return { ok: false, reason: "Mint owner, initialization, decimals, authorities, supply, or extensions failed verification; no wallet snapshot returned" };
     }
+    if (BigInt(position.amountAtomic) > BigInt(supply)) {
+      return { ok: false, reason: "Aggregated token-account balance exceeds verified mint supply; no wallet snapshot returned" };
+    }
+    if (BigInt(position.amountAtomic) === 0n) continue;
     verifiedPositions.push({
       mint: position.mint,
       decimals: position.decimals,
