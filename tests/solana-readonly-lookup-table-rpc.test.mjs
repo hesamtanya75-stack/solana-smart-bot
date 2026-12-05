@@ -124,3 +124,16 @@ test("rejects malformed RPC envelopes and missing accounts", async () => {
   });
   await assert.rejects(resolve(lookup), /response shape/);
 });
+ 
+test("enforces the RPC response limit using UTF-8 bytes rather than character count", async () => {
+  const oversizedUnicode = "é".repeat(Math.floor(MAX_RESPONSE_BYTES / 2) + 1);
+  const resolve = createReadOnlyAddressLookupTableResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => null },
+      text: async () => oversizedUnicode
+    })
+  });
+  await assert.rejects(resolve(lookup), /malformed JSON/);
+});
