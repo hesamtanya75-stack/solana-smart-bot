@@ -22,12 +22,12 @@ function fixture({ wrongProgramOwner = false, wrongDataOwner = false, executable
   const [programData] = PublicKey.findProgramAddressSync([PROGRAM.toBytes()], new PublicKey(LOADER));
   const programBytes = Buffer.alloc(36);
   programBytes.writeUInt32LE(2, 0);
-  (wrongProgramData ? new PublicKey("11111111111111111111111111111111") : programData).toBuffer().copy(programBytes, 4);
+  Buffer.from((wrongProgramData ? new PublicKey("11111111111111111111111111111111") : programData).toBytes()).copy(programBytes, 4);
   const dataBytes = Buffer.alloc(46);
   dataBytes.writeUInt32LE(3, 0);
   dataBytes.writeBigUInt64LE(90n, 4);
   dataBytes[12] = authority ? 1 : 0;
-  if (authority) authority.toBuffer().copy(dataBytes, 13);
+  if (authority) Buffer.from(authority.toBytes()).copy(dataBytes, 13);
   dataBytes[45] = 7;
   return {
     programData, slot, dataSlot,
