@@ -1258,7 +1258,20 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +}
 +
  pub(crate) fn process_blockstore_for_bank_0(
-@@ -2521,6 +2579,14 @@
+@@ -2510,17 +2568,25 @@
+     bank.set_block_id(Some(block_id));
+     let verify_result = bank.freeze_and_verify_bank_hash(); // all banks handled by this routine are created from complete slots
+ 
+     if let Err((expected_hash, computed_hash)) = verify_result {
+         warn!(
+             "slot {slot} failed to freeze, bank hash mismatch expected {expected_hash} computed \\
+              {computed_hash}"
+         );
+         mark_dead_if_primary_access(blockstore, slot);
+         return Err(BlockstoreProcessorError::BankHashMismatch(
+             slot,
+             expected_hash,
+             computed_hash,
          ));
      }
  
