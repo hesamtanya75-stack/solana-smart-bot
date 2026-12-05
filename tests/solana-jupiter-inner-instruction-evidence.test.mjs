@@ -90,8 +90,10 @@ test("keeps repeated AMM program observations unbound to individual route hops",
     ]
   });
   assert.equal(result.ok, true);
-  assert.equal(result.routeHops[0].status, "multiple-program-id-observations-hop-unbound");
-  assert.equal(result.routeHops[1].status, "multiple-program-id-observations-hop-unbound");
+  assert.equal(result.routeHops[0].status, "program-id-candidate-shared-across-route-hops");
+  assert.equal(result.routeHops[1].status, "program-id-candidate-shared-across-route-hops");
+  assert.deepEqual(result.routeHops[0].candidateRouteHopIndexes, [1]);
+  assert.deepEqual(result.routeHops[1].candidateRouteHopIndexes, [0]);
   assert.equal(result.routeCpiVerified, false);
 });
 
