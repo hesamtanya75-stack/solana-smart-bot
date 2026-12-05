@@ -784,3 +784,267 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +        );
 +    }
  }
+
+
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -1,1 +1,1 @@
+-    std::{borrow::Cow, fmt::Debug, sync::Arc, time::Instant},
++    std::{borrow::Cow, collections::HashSet, fmt::Debug, mem::size_of, sync::{Arc, Mutex}, time::Instant},
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -30,6 +30,142 @@
+ pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
+     fn record(
+         &self,
+         task_id: u128,
+         slot: Slot,
+         transaction_signature: &str,
+         commit_result: &TransactionCommitResult,
+     ) -> TransactionResult<()>;
+ }
++
++const MAX_REPLAY_SINK_TASKS: usize = 10_000;
++const MAX_REPLAY_SINK_FRAMES: usize = 100_000;
++const MAX_REPLAY_SINK_BYTES: usize = 16 * 1024 * 1024;
++
++#[derive(Clone, Debug)]
++pub struct ReplayTransactionCompletionRecord {
++    pub task_id: u128,
++    pub slot: Slot,
++    pub transaction_signature: String,
++    pub trace: Vec<solana_svm::transaction_execution_result::RuntimeInstructionFrame>,
++}
++
++#[derive(Debug, Default)]
++struct BoundedReplayCompletionState {
++    task_ids: HashSet<u128>,
++    signatures: HashSet<String>,
++    records: Vec<ReplayTransactionCompletionRecord>,
++    frame_count: usize,
++    byte_count: usize,
++    drained: bool,
++    failed: bool,
++}
++
++/// In-memory bounded sink for one offline replay scheduler invocation.
++/// It is deliberately not wired into ordinary validator/RPC transaction status.
++#[derive(Debug)]
++pub struct BoundedReplayTransactionCompletionSink {
++    max_tasks: usize,
++    max_frames: usize,
++    max_bytes: usize,
++    state: Mutex<BoundedReplayCompletionState>,
++}
++
++impl BoundedReplayTransactionCompletionSink {
++    pub fn new(max_tasks: usize, max_frames: usize, max_bytes: usize) -> TransactionResult<Self> {
++        if max_tasks == 0 || max_tasks > MAX_REPLAY_SINK_TASKS
++            || max_frames == 0 || max_frames > MAX_REPLAY_SINK_FRAMES
++            || max_bytes == 0 || max_bytes > MAX_REPLAY_SINK_BYTES
++        {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        Ok(Self {
++            max_tasks,
++            max_frames,
++            max_bytes,
++            state: Mutex::new(BoundedReplayCompletionState::default()),
++        })
++    }
++
++    /// Drain exactly once, and only after the caller confirms scheduler completion.
++    /// Expected task IDs must be strictly increasing and must match the full set.
++    pub fn drain_after_scheduler(
++        &self,
++        scheduler_drained: bool,
++        expected_task_ids: &[u128],
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        let mut state = self.state.lock()
++            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
++        if state.drained {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        state.drained = true;
++        if !scheduler_drained || state.failed || expected_task_ids.len() > self.max_tasks {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        if expected_task_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let mut records = std::mem::take(&mut state.records);
++        records.sort_unstable_by_key(|record| record.task_id);
++        if records.len() != expected_task_ids.len()
++            || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
++        {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        Ok(records)
++    }
++}
++
++impl ReplayTransactionCompletionSink for BoundedReplayTransactionCompletionSink {
++    fn record(
++        &self,
++        task_id: u128,
++        slot: Slot,
++        transaction_signature: &str,
++        commit_result: &TransactionCommitResult,
++    ) -> TransactionResult<()> {
++        let mut state = self.state.lock()
++            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
++        if state.failed || state.drained {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let committed = match commit_result {
++            Ok(committed) => committed,
++            Err(error) => {
++                state.failed = true;
++                return Err(error.clone());
++            }
++        };
++        if let Err(error) = &committed.status {
++            state.failed = true;
++            return Err(error.clone());
++        }
++        if committed.runtime_instruction_trace_capture_error.is_some() {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let trace = match committed.runtime_instruction_trace.as_ref() {
++            Some(trace) if !trace.is_empty() => trace,
++            _ => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++        };
++        if transaction_signature.is_empty() || transaction_signature.len() > 256
++            || state.records.len() >= self.max_tasks
++            || trace.len() > self.max_frames.saturating_sub(state.frame_count)
++            || state.task_ids.contains(&task_id)
++            || state.signatures.contains(transaction_signature)
++        {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let trace_bytes = trace.iter().try_fold(0usize, |total, frame| {
++            let accounts_bytes = frame.accounts.len()
++                .checked_mul(size_of::<solana_svm::transaction_execution_result::RuntimeInstructionAccount>())?;
++            let frame_bytes = size_of::<solana_svm::transaction_execution_result::RuntimeInstructionFrame>()
++                .checked_add(frame.instruction_data.len())?
++                .checked_add(accounts_bytes)?;
++            total.checked_add(frame_bytes)
++        });
++        let record_bytes = match trace_bytes.and_then(|bytes| bytes.checked_add(transaction_signature.len())) {
++            Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
++            _ => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++        };
++        state.task_ids.insert(task_id);
++        state.signatures.insert(transaction_signature.to_owned());
++        state.frame_count += trace.len();
++        state.byte_count += record_bytes;
++        state.records.push(ReplayTransactionCompletionRecord {
++            task_id,
++            slot,
++            transaction_signature: transaction_signature.to_owned(),
++            trace: trace.clone(),
++        });
++        Ok(())
++    }
++}
+
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -639,1 +639,82 @@
+ }
++
++#[cfg(test)]
++mod replay_completion_sink_tests {
++    use super::*;
++    use solana_svm::{
++        transaction_commit_result::CommittedTransaction,
++        transaction_execution_result::{RuntimeInstructionFrame, TransactionLoadedAccountsStats},
++    };
++    use solana_pubkey::Pubkey;
++
++    fn frame() -> RuntimeInstructionFrame {
++        RuntimeInstructionFrame {
++            trace_index: 0,
++            caller_trace_index: None,
++            top_level_instruction_index: 0,
++            stack_height: 1,
++            program_id: Pubkey::new_unique(),
++            instruction_data: vec![1, 2, 3],
++            accounts: vec![],
++        }
++    }
++
++    fn committed(trace: Option<Vec<RuntimeInstructionFrame>>, capture_error: Option<String>) -> TransactionCommitResult {
++        Ok(CommittedTransaction {
++            status: Ok(()),
++            log_messages: None,
++            inner_instructions: None,
++            return_data: None,
++            executed_units: 1,
++            fee_details: solana_fee_structure::FeeDetails::default(),
++            loaded_account_stats: TransactionLoadedAccountsStats::default(),
++            fee_payer_post_balance: Some(0),
++            runtime_instruction_trace: trace,
++            runtime_instruction_trace_capture_error: capture_error,
++        })
++    }
++
++    #[test]
++    fn bounded_sink_records_and_drains_exact_canonical_task_set_once() {
++        let sink = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        sink.record(9, 12, "signature-9", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.record(4, 12, "signature-4", &committed(Some(vec![frame()]), None)).unwrap();
++        let records = sink.drain_after_scheduler(true, &[4, 9]).unwrap();
++        assert_eq!(records.iter().map(|record| record.task_id).collect::<Vec<_>>(), vec![4, 9]);
++        assert!(sink.drain_after_scheduler(true, &[4, 9]).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_rejects_duplicate_task_and_signature_identities() {
++        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        sink.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(sink.record(1, 12, "signature-2", &committed(Some(vec![frame()]), None)).is_err());
++        assert!(sink.drain_after_scheduler(true, &[1]).is_err());
++
++        let second = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        second.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(second.record(2, 12, "signature-1", &committed(Some(vec![frame()]), None)).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_fails_closed_on_frame_overflow_and_capture_error() {
++        let overflow = BoundedReplayTransactionCompletionSink::new(2, 1, 4096).unwrap();
++        assert!(overflow.record(1, 12, "signature-1", &committed(Some(vec![frame(), frame()]), None)).is_err());
++        assert!(overflow.drain_after_scheduler(true, &[1]).is_err());
++
++        let capture = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        assert!(capture.record(1, 12, "signature-1", &committed(None, Some("trace read failed".into()))).is_err());
++        assert!(capture.drain_after_scheduler(true, &[1]).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_requires_scheduler_drain_and_complete_expected_set() {
++        let sink = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        sink.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(sink.drain_after_scheduler(false, &[1]).is_err());
++
++        let incomplete = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        incomplete.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(incomplete.drain_after_scheduler(true, &[1, 2]).is_err());
++    }
++}
++
