@@ -171,6 +171,33 @@ test("Miniflare SQLite Durable Object serializes concurrent evidence reservation
   assert.equal(conflict.status, 409);
 });
 
+test("rejects forged evidence before creating a durable reservation", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-forged-evidence", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("forged-evidence-reservation"));
+  const attestation = await createAttestation(binding);
+  const forged = {
+    ...attestation,
+    payload: {
+      ...attestation.payload,
+      risk: { ...attestation.payload.risk, riskSource: "caller-supplied-risk" }
+    }
+  };
+
+  const response = await send(stub, "/reserve-evidence", { binding, attestation: forged });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).ok, false);
+
+  const stored = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(binding.idempotencyKey)}`
+  );
+  assert.equal(await stored.json(), null);
+});
+
 test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is not configured", async t => {
   const mf = createRuntime("live-order-ledger-runtime-no-rpc", {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
