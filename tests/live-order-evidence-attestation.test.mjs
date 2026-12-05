@@ -19,7 +19,7 @@ const quote = {
   fetchedAt: now - 500,
   evidenceClass: "provider-response-unverified"
 };
-const risk = { passed: true, mint: binding.outputMint, checkedAt: now - 1000, riskSource: "server-inspection-v1", riskSummary: { rugScore: 200, largestHolderPct: 10, topTenHolderPct: 25 } };
+const risk = { passed: true, mint: binding.outputMint, checkedAt: now - 1000, riskSource: "worker-inspectMint", riskSummary: { rugScore: 200, largestHolderPct: 10, topTenHolderPct: 25 } };
 
 test("server HMAC attestation binds request, quote, and fresh risk snapshot", async () => {
   const attestation = await createOrderEvidenceAttestation({ binding, quote, risk, secret, now });
@@ -121,5 +121,19 @@ test("attestation expiry is enforced at the exact expiration timestamp", async (
   })).ok, true);
   assert.equal((await verifyOrderEvidenceAttestation({
     attestation, expectedBinding: binding, secret, now: now + 1000
+  })).ok, false);
+});
+
+test("rejects risk evidence with an unapproved source label", async () => {
+  await assert.rejects(createOrderEvidenceAttestation({
+    binding, quote, risk: { ...risk, riskSource: "caller-supplied-risk" }, secret, now
+  }));
+  const attestation = await createOrderEvidenceAttestation({ binding, quote, risk, secret, now });
+  const altered = {
+    ...attestation,
+    payload: { ...attestation.payload, risk: { ...attestation.payload.risk, riskSource: "caller-supplied-risk" } }
+  };
+  assert.equal((await verifyOrderEvidenceAttestation({
+    attestation: altered, expectedBinding: binding, secret, now: now + 1
   })).ok, false);
 });
