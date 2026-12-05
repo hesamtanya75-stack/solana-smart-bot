@@ -101,4 +101,4 @@ jobs:
         run: |
           cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-runtime --features solana-unified-scheduler-pool/agave-unstable-api --lib bounded_sink_ --locked
           cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-unified-scheduler-pool --features solana-unified-scheduler-pool/agave-unstable-api --lib test_replay_completion_sink --locked
-          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-ledger --features solana-unified-scheduler-pool/agave-unstable-api --lib test_offline_ledger_replay_capture_exports_deterministic_local_ledger_trace --locked
+          cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-ledger --features solana-unified-scheduler-pool/agave-unstable-api --lib test_offline_ledger_replay_capture --locked
