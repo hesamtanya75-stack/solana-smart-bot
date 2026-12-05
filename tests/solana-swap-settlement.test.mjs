@@ -123,6 +123,40 @@ test("rejects insufficient output, wrong input debit, malformed or duplicate tok
   }
 });
 
+test("rejects token-account mint or owner identity changes between pre- and post-balances", () => {
+  const changedMint = transaction({
+    meta: { ...transaction().meta, postTokenBalances: [
+      balance(1, outputMint, "4000", 9),
+      balance(2, outputMint, "2600", 6)
+    ] }
+  });
+  const changedOwner = transaction({
+    meta: { ...transaction().meta, postTokenBalances: [
+      { ...balance(1, inputMint, "4000", 9), owner: outputMint },
+      balance(2, outputMint, "2600", 6)
+    ] }
+  });
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: changedMint, expected }).ok, false);
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: changedOwner, expected }).ok, false);
+});
+
+test("rejects token-balance account indexes that do not resolve to a valid transaction account key", () => {
+  const invalidIndex = transaction({
+    meta: { ...transaction().meta, postTokenBalances: [
+      balance(99, inputMint, "4000", 9),
+      balance(2, outputMint, "2600", 6)
+    ] }
+  });
+  const malformedKey = transaction({
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [accountKeys[0], { pubkey: "not-a-public-key", signer: false }, accountKeys[2]] }
+    }
+  });
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: invalidIndex, expected }).ok, false);
+  assert.equal(verifyFinalizedSwapSettlement({ transaction: malformedKey, expected }).ok, false);
+});
+
 test("fails closed when token balance metadata is absent or amounts are unsafe", () => {
   const missing = transaction({ meta: { ...transaction().meta, preTokenBalances: undefined } });
   const malformed = transaction({
