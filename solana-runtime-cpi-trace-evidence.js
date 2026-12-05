@@ -81,8 +81,14 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
     return fail("Runtime trace does not match the expected finalized transaction identity");
   }
 
+  if (!Number.isSafeInteger(expected.outerInstructionIndex) ||
+      expected.outerInstructionIndex < 0 || expected.outerInstructionIndex >= 64) {
+    return fail("Expected outer instruction index is invalid");
+  }
+
   const frames = capture.frames;
   const rootsByOuterIndex = new Set();
+  let nextRootInstructionIndex = 0;
   for (let index = 0; index < frames.length; index += 1) {
     const frame = frames[index];
     if (!frame || typeof frame !== "object" ||
@@ -103,7 +109,11 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
           rootsByOuterIndex.has(frame.topLevelInstructionIndex)) {
         return fail("Top-level runtime frame has an invalid caller or duplicate outer index");
       }
+      if (frame.topLevelInstructionIndex !== nextRootInstructionIndex) {
+        return fail("Top-level runtime instruction roots are missing or out of order");
+      }
       rootsByOuterIndex.add(frame.topLevelInstructionIndex);
+      nextRootInstructionIndex += 1;
     } else {
       const parentIndex = frame.callerTraceIndex;
       if (!Number.isSafeInteger(parentIndex) || parentIndex < 0 || parentIndex >= index) {
