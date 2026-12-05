@@ -102,8 +102,10 @@ function normalizeCollectorLimits(value, taskCount) {
  *
  * replayRange must invoke onTaskCompletion once for each scheduled task, with
  * { slot?, taskId, transactionIdentity, trace, captureError? }, and must await all
- * handler completions before returning. The collector independently checks
- * duplicates, omissions, ordering, identity uniqueness, and memory limits.
+ * handler completions before returning. expectedTaskIds may be plain u128 IDs for a
+ * single scheduler stream or { slot, taskId } references for fork-aware replay;
+ * fork-aware adapters must include slot on every completion. The collector checks
+ * duplicates, omissions, canonical ordering, identity uniqueness, and memory limits.
  */
 export async function runAgaveOfflineHistoricalReplay({
   adapter,
