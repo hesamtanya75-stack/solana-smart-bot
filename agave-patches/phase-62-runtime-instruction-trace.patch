@@ -1263,7 +1263,7 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
  
      if let Err((expected_hash, computed_hash)) = verify_result {
          warn!(
-             "slot {slot} failed to freeze, bank hash mismatch expected {expected_hash} computed \\
+             "slot {slot} failed to freeze, bank hash mismatch expected {expected_hash} computed \
               {computed_hash}"
          );
          mark_dead_if_primary_access(blockstore, slot);
