@@ -1717,13 +1717,21 @@ test("login and MFA endpoints reject oversized or malformed request envelopes be
 });
 
 
-test("Worker keeps live-order sell, sign, execute, and submit routes unavailable", async () => {
+test("Worker keeps live-order sell, sign, execute, and submit routes unavailable without accessing signer or ledger", async () => {
   const { env, coordinator, touchedKvKeys } = environment();
   let ledgerCalls = 0;
+  let signerAccesses = 0;
   env.LIVE_ORDER_LEDGER = {
     idFromName: name => name,
     get: () => ({ fetch: async () => { ledgerCalls++; throw new Error("live execution route must not reach ledger"); } })
   };
+  Object.defineProperty(env, "SOLANA_SIGNER", {
+    configurable: true,
+    get() {
+      signerAccesses++;
+      throw new Error("Unavailable live-order routes must never access signing capability");
+    }
+  });
   for (const path of [
     "/api/live-order/sell",
     "/api/live-order/sign",
@@ -1738,6 +1746,7 @@ test("Worker keeps live-order sell, sign, execute, and submit routes unavailable
     assert.equal(response.status, 404, path + " must remain unavailable");
     assert.deepEqual(await response.json(), { error: "Not found" });
   }
+  assert.equal(signerAccesses, 0, "unavailable execution routes must never inspect the signer binding");
   assert.equal(ledgerCalls, 0, "unavailable execution routes must never reach the ledger");
   assert.equal((await coordinator.snapshot()).initialized, false, "route probes must not mutate paper state");
   assert.deepEqual(touchedKvKeys, Array.from({ length: 4 }, () => [["get", "session:test-session"], ["get", "admin_profile"]]).flat(), "each authenticated route probe may read only the session and auth profile");
