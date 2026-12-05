@@ -759,7 +759,7 @@ async function signedJupiterRouteBase64(keypair) {
     instructions: [instruction]
   }).compileToV0Message();
   const transaction = new VersionedTransaction(message);
-  transaction.sign([keypair]);
+  await transaction.sign([keypair]);
   return Buffer.from(transaction.serialize()).toString("base64");
 }
 
@@ -769,7 +769,7 @@ test("mints opaque route-plan evidence from the exact signed Jupiter outer instr
     transactionBase64: await signedJupiterRouteBase64(keypair)
   });
   const evidence = decoded.instructions[0].routePlanEvidence;
-  assert.ok(evidence, JSON.stringify({ reason: decoded.instructions[0].unsupportedReason, isSigned: decoded.isSigned, nonZeroSignatureCount: decoded.nonZeroSignatureCount, requiredSignerCount: decoded.requiredSignerCount, signerPublicKeys: decoded.signerPublicKeys, transactionSignature: decoded.transactionSignature }));
+  assert.ok(evidence, "expected SDK-minted evidence from a signed, decoded Jupiter route instruction");
   assert.equal(decoded.transactionSignature, evidence.transactionSignature);
   assert.equal(evidence.outerInstructionIndex, 0);
   assert.equal(evidence.programId, jupiterV6.toBase58());
