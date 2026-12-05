@@ -161,7 +161,7 @@ test("ledger rechecks evidence expiry after HMAC sealing and before durable writ
 });
 
 test("evidence reservation rejects a duplicate key with a changed evidence digest", async () => {
-  const ledger = makeLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage(), { now: () => 1_800_000_000_001 });
   const evidenceOrder = { ...order, evidenceDigest: "c".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
   assert.equal((await ledger.create(evidenceOrder, hash)).duplicate, false);
   const changedEvidence = { ...evidenceOrder, evidenceDigest: "d".repeat(64) };
@@ -174,14 +174,14 @@ test("evidence reservation rejects a duplicate key with a changed evidence diges
 
 test("idempotency cannot collide between evidence and non-evidence reservations", async () => {
   const evidence = { ...order, evidenceDigest: "e".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
-  const evidenceFirst = makeLedger(fakeStorage());
+  const evidenceFirst = makeLedger(fakeStorage(), { now: () => 1_800_000_000_001 });
   await evidenceFirst.create(evidence, hash);
   const missingEvidence = await evidenceFirst.create(order, hash);
   assert.equal(missingEvidence.ok, false);
   assert.equal(missingEvidence.conflict, true);
   assert.match(missingEvidence.reason, /different evidence/);
 
-  const plainFirst = makeLedger(fakeStorage());
+  const plainFirst = makeLedger(fakeStorage(), { now: () => 1_800_000_000_001 });
   await plainFirst.create(order, hash);
   const addedEvidence = await plainFirst.create(evidence, hash);
   assert.equal(addedEvidence.ok, false);
