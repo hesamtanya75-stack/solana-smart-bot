@@ -193,3 +193,34 @@ test("serialized frame byte limit accepts the exact configured boundary", () => 
   }).ok, true);
   assert.equal(collector.finalize(verified).ok, true);
 });
+
+
+test("slot-scoped task IDs and transaction signatures remain distinct across competing forks", () => {
+  const collector = createAgaveReplayCaptureCollector({
+    expectedTaskIds: [{ slot: 12, taskId: "1" }, { slot: 13, taskId: "1" }]
+  });
+  assert.equal(collector.record({
+    slot: 13, taskId: "1", transactionIdentity: "same-signature",
+    trace: [{ traceIndex: 0, slot: 13 }]
+  }).ok, true);
+  assert.equal(collector.record({
+    slot: 12, taskId: "1", transactionIdentity: "same-signature",
+    trace: [{ traceIndex: 0, slot: 12 }]
+  }).ok, true);
+  const result = collector.finalize(verified);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.records.map(record => [record.slot, record.taskId]), [[12, "1"], [13, "1"]]);
+});
+
+test("slot-scoped collector still rejects duplicate completion within the same fork slot", () => {
+  const collector = createAgaveReplayCaptureCollector({
+    expectedTaskIds: [{ slot: 12, taskId: "1" }, { slot: 12, taskId: "2" }]
+  });
+  assert.equal(collector.record({
+    slot: 12, taskId: "1", transactionIdentity: "sig-1", trace: [{ traceIndex: 0 }]
+  }).ok, true);
+  assert.equal(collector.record({
+    slot: 12, taskId: "1", transactionIdentity: "sig-2", trace: [{ traceIndex: 1 }]
+  }).ok, false);
+  assert.match(collector.finalize(verified).reason, /Duplicate scheduler task/);
+});
