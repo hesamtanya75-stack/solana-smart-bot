@@ -27,6 +27,14 @@ function normalizeTaskId(value) {
   }
 }
 
+function deepFreeze(value) {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 function failed(reason) {
   return Object.freeze({
     ok: false,
@@ -75,6 +83,7 @@ export function createAgaveReplayCaptureCollector({
   }
 
   const completed = new Map();
+  const transactionIdentities = new Set();
   let fatalReason = null;
   let totalFrames = 0;
   let totalBytes = 0;
@@ -101,6 +110,10 @@ export function createAgaveReplayCaptureCollector({
         completion.transactionIdentity.length < 1 ||
         completion.transactionIdentity.length > 256) {
       fatalReason = "Missing or malformed transaction identity";
+      return failed(fatalReason);
+    }
+    if (transactionIdentities.has(completion.transactionIdentity)) {
+      fatalReason = "Duplicate transaction identity across scheduler task completions";
       return failed(fatalReason);
     }
     if (completion.captureError !== undefined && completion.captureError !== null) {
@@ -146,10 +159,11 @@ export function createAgaveReplayCaptureCollector({
 
     totalFrames += completion.trace.length;
     totalBytes += serializedBytes;
+    transactionIdentities.add(completion.transactionIdentity);
     completed.set(taskId, Object.freeze({
       taskId,
       transactionIdentity: completion.transactionIdentity,
-      trace: Object.freeze(serializedFrames.map(frame => Object.freeze(frame)))
+      trace: Object.freeze(serializedFrames.map(frame => deepFreeze(frame)))
     }));
     return Object.freeze({ ok: true, taskId });
   }
