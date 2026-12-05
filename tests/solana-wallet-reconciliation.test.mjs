@@ -364,6 +364,7 @@ test("rejects invalid mint owner, executable, type, decimals, authorities, and s
     row => { row.data.parsed.info.mintAuthority = "invalid"; },
     row => { row.data.parsed.info.freezeAuthority = "invalid"; },
     row => { row.data.parsed.info.supply = "NaN"; },
+    row => { row.data.parsed.info.supply = "9".repeat(41); },
     row => { row.data.parsed.info.isInitialized = false; }
   ];
   for (const mutate of mutations) {
