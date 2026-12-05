@@ -35,6 +35,8 @@ index 0000000..0000000 100644
 +    /// Present only when explicit runtime-trace recording was enabled and every accessor succeeded.
 +    /// A missing trace is never evidence of an empty/valid transaction trace.
 +    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
++    /// Diagnostic capture failure; replay consumers must reject evidence when present.
++    pub runtime_instruction_trace_capture_error: Option<String>,
      pub loaded_transaction: LoadedTransaction,
      pub execution_details: TransactionExecutionDetails,
      pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
@@ -163,11 +165,15 @@ index 0000000..0000000 100644
  
 +        // Capture only under the dedicated offline-replay opt-in; normal CPI recording
 +        // and ordinary validator transaction-status recording do not enable this.
-+        let runtime_instruction_trace = if config.recording_config.enable_runtime_instruction_trace_recording {
-+            capture_runtime_instruction_trace(&invoke_context.transaction_context).ok()
-+        } else {
-+            None
-+        };
++        let (runtime_instruction_trace, runtime_instruction_trace_capture_error) =
++            if config.recording_config.enable_runtime_instruction_trace_recording {
++                match capture_runtime_instruction_trace(&invoke_context.transaction_context) {
++                    Ok(frames) => (Some(frames), None),
++                    Err(error) => (None, Some(format!("{error:?}"))),
++                }
++            } else {
++                (None, None)
++            };
 +
          drop(invoke_context);
  
@@ -175,6 +181,7 @@ index 0000000..0000000 100644
 @@ -1283,12 +1370,13 @@
          ExecutedTransaction {
 +            runtime_instruction_trace,
++            runtime_instruction_trace_capture_error,
              execution_details: TransactionExecutionDetails {
                  status,
                  log_messages,
@@ -227,6 +234,8 @@ index 0000000..0000000 100644
 +    /// Runtime trace is an internal replay-capture channel; it is not serialized
 +    /// into ordinary transaction-status RPC metadata.
 +    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
++    /// Internal diagnostic only; never serialize into ordinary transaction-status RPC.
++    pub runtime_instruction_trace_capture_error: Option<String>,
  }
 
 diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
@@ -237,6 +246,7 @@ index 0000000..0000000 100644
                      ProcessedTransaction::Executed(executed_tx) => {
                          let successful = executed_tx.was_successful();
 +                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
++                        let runtime_instruction_trace_capture_error = executed_tx.runtime_instruction_trace_capture_error;
                          let execution_details = executed_tx.execution_details;
                          let LoadedTransaction {
                              accounts: loaded_accounts,
@@ -265,6 +275,7 @@ index 0000000..0000000 100644
                              },
                              fee_payer_post_balance: Some(fee_payer_post_balance),
 +                            runtime_instruction_trace,
++                            runtime_instruction_trace_capture_error,
                          })
                      }
                      ProcessedTransaction::FeesOnly(fees_only_tx) => Ok(CommittedTransaction {
@@ -282,6 +293,7 @@ index 0000000..0000000 100644
                              fees_only_tx.rollback_accounts.fee_payer().1.lamports(),
                          ),
 +                        runtime_instruction_trace: None,
++                        runtime_instruction_trace_capture_error: None,
                      }),
                      ProcessedTransaction::NoOp(no_op_tx) => Ok(CommittedTransaction {
                          status: Err(no_op_tx.validation_error),
