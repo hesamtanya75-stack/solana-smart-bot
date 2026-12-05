@@ -7,9 +7,14 @@ const mint = "So11111111111111111111111111111111111111112";
 const classicProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const token2022Program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 function account(program, accountOwner, tokenMint, amount, decimals, pubkey = owner) {
-  return { pubkey, account: { owner: program, data: { parsed: { info: {
-    mint: tokenMint, owner: accountOwner, tokenAmount: { amount, decimals }
-  } } } } };
+  return { pubkey, account: { owner: program, data: {
+    program: program === classicProgram ? "spl-token" : "spl-token-2022",
+    parsed: { type: "account", info: {
+      mint: tokenMint, owner: accountOwner, state: "initialized", isNative: false,
+      ...(program === token2022Program ? { extensions: [] } : {}),
+      tokenAmount: { amount, decimals }
+    } }
+  } } };
 }
 
 test("validates public keys as 32-byte base58 values", () => {
@@ -185,6 +190,109 @@ test("rejects malformed extension metadata on classic Token accounts", async () 
       if (program === classicProgram) row.account.data.parsed.info.extensions = { unknown: true };
       return { context: { slot: 20 }, value: program === classicProgram ? [row] : [] };
     }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /state, program, extensions/);
+});
+
+
+test("marks validated token-account state and Token-2022 extension policy explicitly", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 20 },
+      value: [account(program, owner, mint, "10", 9, mint)]
+    })
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.tokenAccountStateVerified, true);
+  assert.match(result.token2022ExtensionPolicy, /immutableOwner only/);
+});
+
+test("rejects frozen or uninitialized token accounts without returning a partial wallet", async () => {
+  for (const state of ["frozen", "uninitialized", undefined]) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+      getTokenAccountsByOwner: async (_, program) => {
+        const row = account(program, owner, mint, "10", 9, mint);
+        if (program === classicProgram) row.account.data.parsed.info.state = state;
+        return { context: { slot: 20 }, value: program === classicProgram ? [row] : [] };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /state, program, extensions/);
+    assert.equal(Object.hasOwn(result, "positions"), false);
+  }
+});
+
+test("rejects Token-2022 extensions that alter transfer behavior or are unknown", async () => {
+  for (const extension of ["transferFeeAmount", "permanentDelegate", "transferHookAccount", "memoTransfer", "unknownExtension"]) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+      getTokenAccountsByOwner: async (_, program) => {
+        const row = account(program, owner, mint, "10", 9, mint);
+        if (program === token2022Program) {
+          row.account.data.parsed.info.extensions = [{ extension, state: {} }];
+        }
+        return { context: { slot: 20 }, value: program === token2022Program ? [row] : [] };
+      }
+    });
+    assert.equal(result.ok, false, extension);
+    assert.match(result.reason, /state, program, extensions/);
+    assert.equal(Object.hasOwn(result, "positions"), false);
+  }
+});
+
+test("allows only the immutable-owner Token-2022 account extension", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => {
+      const row = account(program, owner, mint, "10", 9, mint);
+      if (program === token2022Program) {
+        row.account.data.parsed.info.extensions = [{ extension: "immutableOwner", state: {} }];
+      }
+      return { context: { slot: 20 }, value: program === token2022Program ? [row] : [] };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.positions[0].amountAtomic, "10");
+});
+
+test("rejects mismatched parsed program, account type, and absent Token-2022 extension metadata", async () => {
+  const cases = [
+    row => { row.account.data.program = "spl-token"; },
+    row => { row.account.data.parsed.type = "mint"; },
+    row => { delete row.account.data.parsed.info.extensions; }
+  ];
+  for (let index = 0; index < cases.length; index++) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+      getTokenAccountsByOwner: async (_, program) => {
+        const row = account(program, owner, mint, "10", 9, mint);
+        if (program === token2022Program) cases[index](row);
+        return { context: { slot: 20 }, value: program === token2022Program ? [row] : [] };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /state, program, extensions/);
+  }
+});
+
+test("rejects oversized token atomic amounts before BigInt aggregation", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 20 },
+      value: program === classicProgram
+        ? [account(program, owner, mint, "9".repeat(41), 9, mint)]
+        : []
+    })
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /state, program, extensions/);

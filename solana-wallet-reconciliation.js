@@ -3,6 +3,26 @@ const TOKEN_PROGRAMS = Object.freeze([
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 ]);
+const PARSED_TOKEN_PROGRAMS = Object.freeze(["spl-token", "spl-token-2022"]);
+const ALLOWED_TOKEN_2022_ACCOUNT_EXTENSIONS = new Set(["immutableOwner"]);
+const MAX_TOKEN_AMOUNT_DIGITS = 40;
+
+function validateTokenAccountExtensions(info, expectedProgram) {
+  if (expectedProgram === TOKEN_PROGRAMS[0]) {
+    return info.extensions === undefined ||
+      (Array.isArray(info.extensions) && info.extensions.length === 0);
+  }
+  if (!Array.isArray(info.extensions) || info.extensions.length > 16) return false;
+  const seen = new Set();
+  for (const entry of info.extensions) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+        typeof entry.extension !== "string" ||
+        !ALLOWED_TOKEN_2022_ACCOUNT_EXTENSIONS.has(entry.extension) ||
+        seen.has(entry.extension)) return false;
+    seen.add(entry.extension);
+  }
+  return true;
+}
 
 export function isValidSolanaPublicKey(value) {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
@@ -76,8 +96,11 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     if (accountCount > 2000) return { ok: false, reason: "Wallet token account count exceeds safe response limit" };
     for (const item of accounts) {
       const accountAddress = item?.pubkey;
-      const info = item?.account?.data?.parsed?.info;
+      const accountData = item?.account?.data;
+      const parsed = accountData?.parsed;
+      const info = parsed?.info;
       const mint = info?.mint;
+      const expectedParsedProgram = PARSED_TOKEN_PROGRAMS[TOKEN_PROGRAMS.indexOf(expectedProgram)];
       if (!isValidSolanaPublicKey(accountAddress) || seenAccountAddresses.has(accountAddress)) {
         return { ok: false, reason: "Token account address is invalid or duplicated; refusing partial wallet snapshot" };
       }
@@ -86,9 +109,12 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
       const decimals = info?.tokenAmount?.decimals;
       if (!isValidSolanaPublicKey(mint) ||
           info.owner !== owner || item?.account?.owner !== expectedProgram ||
-          typeof amount !== "string" || !/^\d+$/.test(amount) ||
+          accountData?.program !== expectedParsedProgram || parsed?.type !== "account" ||
+          info.state !== "initialized" || typeof info.isNative !== "boolean" ||
+          !validateTokenAccountExtensions(info, expectedProgram) ||
+          typeof amount !== "string" || amount.length > MAX_TOKEN_AMOUNT_DIGITS || !/^\d+$/.test(amount) ||
           !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
-        return { ok: false, reason: "Token account parsing failed; refusing partial wallet snapshot" };
+        return { ok: false, reason: "Token account state, program, extensions, or parsed data failed validation; refusing partial wallet snapshot" };
       }
       const atomic = BigInt(amount);
       if (atomic === 0n) continue;
@@ -118,7 +144,9 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     },
     positions: [...positions.values()].sort((a, b) => a.mint.localeCompare(b.mint)),
     tokenAccountCount: accountCount,
-    slots: {
+    tokenAccountStateVerified: true,
+    token2022ExtensionPolicy: "immutableOwner only; unknown and transfer-behavior extensions rejected",
+    slots:
       native: nativeSlot,
       classicToken: classicSlot,
       token2022: token2022Slot,
