@@ -1130,3 +1130,145 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
      fn record(
          &self,
          task_id: u128,
+
+diff --git a/runtime/src/bank_forks.rs b/runtime/src/bank_forks.rs
+--- a/runtime/src/bank_forks.rs
++++ b/runtime/src/bank_forks.rs
+@@ -300,7 +300,12 @@
+     pub fn install_scheduler_pool(&mut self, pool: InstalledSchedulerPoolArc) {
+         info!("Installed new scheduler_pool into bank_forks: {pool:?}");
+         pool.register_session_completion_notifier(self.session_completion_sender.clone());
+         assert!(
+             self.scheduler_pool.replace(pool).is_none(),
+             "Reinstalling scheduler pool isn't supported"
+         );
+     }
++
++    /// Reports whether a scheduler pool is already installed without changing BankForks.
++    pub fn has_scheduler_pool(&self) -> bool {
++        self.scheduler_pool.is_some()
++    }
+ 
+     /// Returns a receiver which is woken whenever a bank's scheduler session may have ended.
+ 
+diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processor.rs
+--- a/ledger/src/blockstore_processor.rs
++++ b/ledger/src/blockstore_processor.rs
+@@ -6,10 +6,11 @@
+     crate::{
+         block_error::BlockError,
+         blockstore::{Blockstore, BlockstoreError},
++        blockstore_options::{AccessType, BlockstoreOptions},
+         blockstore_meta::SlotMeta,
+         entry_notifier_service::{EntryNotification, EntryNotifierSender, send_entry_notification},
+         leader_schedule_cache::LeaderScheduleCache,
+@@ -47,10 +48,12 @@
+     solana_runtime::{
+         bank::{Bank, BankId},
+         bank_forks::BankForks,
+         block_component_processor::BlockComponentProcessorError,
+         commitment::VOTE_THRESHOLD_SIZE,
+-        installed_scheduler_pool::BankWithScheduler,
++        installed_scheduler_pool::{BankWithScheduler, DefaultSchedulerPool},
+         leader_schedule_utils::leader_slot_index,
+         runtime_config::RuntimeConfig,
+         snapshot_controller::SnapshotController,
+         transaction_execution::{
++            BoundedReplayTransactionCompletionSink, ReplayTransactionCompletionSink,
+             TransactionHistoryPurgeInput, TransactionHistoryPurgeSource, TransactionStatusSender,
+             TransactionStatusSenderError,
+         },
+     },
+@@ -72,7 +75,7 @@
+         num::{NonZeroUsize, Saturating},
+         ops::{Index, Range},
+-        path::PathBuf,
++        path::{Path, PathBuf},
+@@ -308,6 +311,9 @@
+     #[error("failed to purge transaction history for slot {0}: {1}")]
+     FailedToPurgeTransactionHistory(Slot, #[source] BlockstoreError),
++
++    #[error("offline replay completion capture failed closed")]
++    ReplayCompletionCaptureFailed,
+ }
+@@ -341,6 +347,8 @@
+     pub abort_on_invalid_block: bool,
+     pub no_block_cost_limits: bool,
++    /// Present only for the canonical offline replay adapter; never used by ordinary RPC paths.
++    pub replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+ }
+ 
++/// Canonical, read-only ledger replay with a bounded runtime-instruction completion export.
++/// The caller must provide a verified root bank and exact-pinned Agave runtime build.
++pub fn process_offline_ledger_from_root_with_replay_capture(
++    ledger_path: &Path,
++    bank_forks: &RwLock<BankForks>,
++    shred_version: u16,
++    leader_schedule_cache: &LeaderScheduleCache,
++    opts: &ProcessOptions,
++    transaction_status_sender: Option<&TransactionStatusSender>,
++    entry_notification_sender: Option<&EntryNotifierSender>,
++    snapshot_controller: Option<&SnapshotController>,
++    sink: Arc<BoundedReplayTransactionCompletionSink>,
++) -> result::Result<Vec<solana_runtime::transaction_execution::ReplayTransactionCompletionRecord>, BlockstoreProcessorError> {
++    let blockstore = Blockstore::open_with_options(
++        ledger_path,
++        BlockstoreOptions {
++            access_type: AccessType::ReadOnly,
++            ..BlockstoreOptions::default()
++        },
++    )?;
++    if blockstore.is_primary_access() {
++        return Err(BlockstoreProcessorError::ReplayCompletionCaptureFailed);
++    }
++    {
++        let mut forks = bank_forks.write().unwrap();
++        if forks.has_scheduler_pool() {
++            return Err(BlockstoreProcessorError::ReplayCompletionCaptureFailed);
++        }
++        let scheduler_pool = DefaultSchedulerPool::new_with_replay_completion_sink(
++            None,
++            None,
++            None,
++            None,
++            None,
++            sink.clone(),
++        );
++        forks.install_scheduler_pool(scheduler_pool);
++    }
++
++    let mut capture_opts = opts.clone();
++    capture_opts.run_verification = true;
++    capture_opts.skip_inter_slot_verification = false;
++    capture_opts.allow_dead_slots = false;
++    capture_opts.abort_on_invalid_block = true;
++    capture_opts.replay_completion_sink = Some(sink.clone());
++    process_blockstore_from_root(
++        &blockstore,
++        bank_forks,
++        shred_version,
++        leader_schedule_cache,
++        &capture_opts,
++        transaction_status_sender,
++        entry_notification_sender,
++        snapshot_controller,
++    )?;
++    sink.exported_records()
++        .map_err(|_| BlockstoreProcessorError::ReplayCompletionCaptureFailed)
++}
++
+ pub(crate) fn process_blockstore_for_bank_0(
+@@ -2521,6 +2579,14 @@
+         ));
+     }
+ 
++    if let Some(sink) = &opts.replay_completion_sink {
++        let expected_task_ids: Vec<u128> =
++            (0..progress.num_txs).map(|task_id| task_id as u128).collect();
++        sink.finalize_slot_after_scheduler(slot, &expected_task_ids)
++            .map_err(|_| BlockstoreProcessorError::ReplayCompletionCaptureFailed)?;
++    }
++
+     if let Some(slot_callback) = &opts.slot_callback {
+         slot_callback(bank);
+     }
