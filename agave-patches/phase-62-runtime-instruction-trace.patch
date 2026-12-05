@@ -436,7 +436,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        &self,
 +        task_id: u128,
 +        slot: Slot,
-+        transaction: &SanitizedTransaction,
++        transaction_signature: &str,
 +        commit_result: &TransactionCommitResult,
 +    ) -> TransactionResult<()>;
 +}
@@ -504,7 +504,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        let commit_result = commit_results
 +            .first()
 +            .expect("scheduler completion sink requires one commit result");
-+        let transaction_signature = transaction.signature().to_string();\n+        sink.record(task_id, bank.slot(), &transaction_signature, commit_result)?;
++        let transaction_signature = transaction.signature().to_string();
 +    }
  
      let mut check_block_costs_elapsed = Measure::start("check_block_costs");
@@ -653,7 +653,6 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
              thread::JoinHandle,
          },
 +        solana_svm::transaction_commit_result::TransactionCommitResult,
-+        solana_transaction::sanitized::SanitizedTransaction,
          test_case::test_case,
      };
 @@ -4140,7 +4142,68 @@
@@ -678,7 +677,7 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +            &self,
 +            task_id: u128,
 +            _slot: Slot,
-+            transaction: &SanitizedTransaction,
++            transaction_signature: &str,
 +            commit_result: &TransactionCommitResult,
 +        ) -> solana_transaction_error::TransactionResult<()> {
 +            let (has_trace, has_capture_error) = match commit_result {
@@ -706,7 +705,7 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +            &self,
 +            _task_id: u128,
 +            _slot: Slot,
-+            _transaction: &SanitizedTransaction,
++            _transaction_signature: &str,
 +            _commit_result: &TransactionCommitResult,
 +        ) -> solana_transaction_error::TransactionResult<()> {
 +            Err(TransactionError::AccountNotFound)
