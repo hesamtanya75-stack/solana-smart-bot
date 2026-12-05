@@ -8,6 +8,7 @@ operations.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -72,6 +73,22 @@ def parse_patch(patch_text: str):
     return sections
 
 
+def validate_trace_result_initializers(patch_text: str) -> None:
+    """Refuse patches that leave a CommittedTransaction trace field uninitialized."""
+    required = ("runtime_instruction_trace: None", "runtime_instruction_trace_capture_error: None")
+    for variant in ("FeesOnly", "NoOp"):
+        match = re.search(
+            rf"ProcessedTransaction::{variant}\\([^\\n]+\\) => Ok\\(CommittedTransaction \\{{(.*?)\\n\\s*\\}}\\),",
+            patch_text,
+            re.DOTALL,
+        )
+        if match is None:
+            fail(f"missing {variant} CommittedTransaction patch hunk")
+        for field in required:
+            if field not in match.group(1):
+                fail(f"{variant} CommittedTransaction does not initialize {field}")
+
+
 def find_exact_block(lines: list[str], block: list[str], expected: int, path: str, old_start: int) -> int:
     if not block:
         fail(f"empty old-side context for {path}:{old_start}")
@@ -106,7 +123,9 @@ def main() -> None:
     if actual_pin != PINNED_AGAVE_COMMIT:
         fail(f"Agave checkout is {actual_pin}, expected {PINNED_AGAVE_COMMIT}")
 
-    sections = parse_patch(patch_path.read_text(encoding="utf-8"))
+    patch_text = patch_path.read_text(encoding="utf-8")
+    validate_trace_result_initializers(patch_text)
+    sections = parse_patch(patch_text)
     total_hunks = 0
 
     for section in sections:
