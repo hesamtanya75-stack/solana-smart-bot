@@ -237,3 +237,26 @@ The Bank's internal `CommittedTransaction` propagates the diagnostic field; non-
 This change closes the silent-error-erasure defect at the SVM/Bank conversion boundary. It does **not** yet cause the canonical ledger replay caller to abort or export a capture result: the dedicated scheduler sink, task-ID keyed collection, post-session validation, offline runner, and deterministic replay tests remain outstanding. Until those are implemented, the diagnostic field is not independently consumable evidence and the producer remains incomplete/untrusted.
 
 The new patch commit is `04291bd4293810d779f81426dab50783f50a5a25`; all CI must be checked against the exact resulting branch head. No merge, deploy, signing, submission, Mainnet activation, Cloudflare/KV/DO/secret changes, or live-state migration was performed. PR #133 remains Draft/Open.
+
+
+## 13. Exact scheduler completion-channel audit (pinned Agave)
+
+A second source-level audit was completed against Agave commit `1e809a7adad6b413f70c3e2171ab7a89b4fa9e87` after the exact-head compile was observed running.
+
+Verified interfaces and behavior:
+
+- `ledger/src/blockstore_processor.rs::schedule_entries` converts each replay transaction to a `ReplayTransaction` and submits it with a slot-relative `OrderedTaskId` through `BankWithScheduler::schedule_transaction_executions`.
+- `runtime/src/installed_scheduler_pool.rs::BankWithScheduler::schedule_transaction_executions` calls `scheduler.schedule_execution(transaction, task_id)` and returns a scheduling/abort result. It does not return the per-transaction `ProcessedTransaction` or `ExecutedTransaction`.
+- `BankWithScheduler::wait_for_completed_scheduler` returns only the scheduler's aggregate `ResultWithTimings`; it is a slot-drain/error boundary, not a per-transaction trace collection API.
+- The existing replay transaction-status notification path carries transaction indexes and status/batch metadata. It is not a safe substitute for the in-memory `ExecutedTransaction.runtime_instruction_trace`, and completion order is not guaranteed to be transaction order.
+- Therefore, copying trace fields into Bank's internal `CommittedTransaction` remains insufficient: the canonical unified-scheduler replay caller has no demonstrated typed path to retrieve those per-transaction values.
+
+Implementation consequence:
+
+1. The handoff must be added at the scheduler task-result boundary (or a narrowly scoped opt-in completion callback owned by that boundary), not by treating `schedule_execution` or `wait_for_completed_scheduler` as a transaction result.
+2. The callback must carry the immutable slot-relative task ID together with either the complete executed trace or an explicit capture error/unavailable result. It must be disabled by default and absent from ordinary RPC/status notifications.
+3. The offline replay consumer must collect by task ID, reject duplicate/missing IDs, and emit in canonical transaction order only after the scheduler has drained successfully and the slot's replay verification/bank-hash checks have passed.
+4. A deterministic Agave test must prove that the trace observed by the opt-in replay consumer is byte-for-byte/frame-for-frame the trace captured from the live transaction context; a separate default-path test must prove that no trace is exported when capture is disabled.
+5. Until the scheduler task-result boundary is extended and those tests pass at the pinned Agave commit, this repository must continue to classify the patch as instrumentation-only. No Worker validator result may be promoted to authenticated historical replay evidence.
+
+This section records source findings only; it does not claim the scheduler handoff or offline replay runner has been implemented. No RPC fallback, signing, transaction submission, deployment, Cloudflare resource/secret changes, or live-state migration is authorized.
