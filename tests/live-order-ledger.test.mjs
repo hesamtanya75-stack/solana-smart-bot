@@ -1,12 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveOrderLedger } from "../live-order-ledger.js";
+import { sealLedgerEntry, verifyLedgerEntry } from "../live-order-ledger-integrity.js";
 import { reconcileFinalizedSwapSettlement } from "../solana-swap-settlement.js";
 
 const TEST_INTEGRITY_SECRET = "unit-test-ledger-integrity-secret-at-least-32-bytes";
 function makeLedger(storage, options = {}) {
   return new LiveOrderLedger(storage, { integritySecret: TEST_INTEGRITY_SECRET, ...options });
 }
+
+test("ledger integrity HMAC is canonical, secret-bound, and rejects tampering", async () => {
+  const entry = {
+    requestHash: "a".repeat(64),
+    record: { orderId: "integrity-canonical-order-0001", status: "created", createdAt: 1_800_000_000_000 },
+    version: 1
+  };
+  const sealed = await sealLedgerEntry(entry, TEST_INTEGRITY_SECRET);
+  assert.equal(await verifyLedgerEntry(sealed, TEST_INTEGRITY_SECRET), true);
+
+  const reordered = {
+    version: 1,
+    record: { createdAt: 1_800_000_000_000, status: "created", orderId: "integrity-canonical-order-0001" },
+    requestHash: "a".repeat(64),
+    integrity: sealed.integrity
+  };
+  assert.equal(await verifyLedgerEntry(reordered, TEST_INTEGRITY_SECRET), true);
+  assert.equal(await verifyLedgerEntry(sealed, TEST_INTEGRITY_SECRET + "-wrong"), false);
+
+  const tampered = structuredClone(sealed);
+  tampered.record.createdAt += 1;
+  assert.equal(await verifyLedgerEntry(tampered, TEST_INTEGRITY_SECRET), false);
+
+  const malformedEnvelope = {
+    ...sealed,
+    integrity: { ...sealed.integrity, algorithm: "HMAC-SHA256" }
+  };
+  assert.equal(await verifyLedgerEntry(malformedEnvelope, TEST_INTEGRITY_SECRET), false);
+  assert.equal(await verifyLedgerEntry(sealed, "short-secret"), false);
+});
+
+test("ledger creation fails closed without an integrity secret and writes nothing", async () => {
+  const storage = fakeStorage();
+  const ledger = new LiveOrderLedger(storage);
+  await assert.rejects(ledger.create(order, hash), /integrity authentication is not configured/i);
+  assert.equal(storage.data.size, 0);
+});
 
 function fakeStorage() {
   const data = new Map();
