@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { transitionOrder } from "../live-order-lifecycle.js";
 import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
+import { sealLedgerEntry } from "../live-order-ledger-integrity.js";
 
 const secret = "miniflare-runtime-test-secret-at-least-32-characters";
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -431,7 +432,9 @@ test("Miniflare SQLite Durable Object fails closed on corrupted persisted ledger
     `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
   );
   const stored = await storedResponse.json();
-  assert.deepEqual(stored, corruptedEntry);
+  assert.deepEqual(stored, { ...corruptedEntry, integrity: stored.integrity });
+  assert.equal(stored.integrity.version, 1);
+  assert.match(stored.integrity.mac, /^[a-f0-9]{64}$/);
 
   const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
   assert.equal((await statsResponse.json()).reconciliationCalls, 0);
@@ -549,7 +552,10 @@ test("Miniflare SQLite Durable Object rejects corrupted ledger records after run
     const storedResponse = await restoredStub.fetch(
       `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
     );
-    assert.deepEqual(await storedResponse.json(), corruptedEntry);
+    const restoredEntry = await storedResponse.json();
+    assert.deepEqual(restoredEntry, { ...corruptedEntry, integrity: restoredEntry.integrity });
+    assert.equal(restoredEntry.integrity.version, 1);
+    assert.match(restoredEntry.integrity.mac, /^[a-f0-9]{64}$/);
     const statsResponse = await restoredStub.fetch("https://ledger-runtime.internal/__test/stats");
     assert.equal((await statsResponse.json()).reconciliationCalls, 0);
   } finally {
@@ -677,13 +683,19 @@ test("Miniflare SQLite Durable Object rejects tampered confirmed settlement proo
       feeLamports: 5000
     }
   };
+  const authenticatedOriginal = await sealLedgerEntry({
+    requestHash: "9".repeat(64),
+    record: confirmed,
+    version: 5
+  }, secret);
   const tampered = {
     requestHash: "9".repeat(64),
     record: {
       ...confirmed,
       settlementProof: { ...confirmed.settlementProof, outputCreditAtomic: "1999" }
     },
-    version: 5
+    version: 5,
+    integrity: authenticatedOriginal.integrity
   };
   let first;
   let restarted;
