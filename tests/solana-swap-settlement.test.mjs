@@ -165,11 +165,11 @@ test("streams finalized transaction responses and stops reading beyond the byte 
 test("rejects unsafe RPC URLs, mismatched envelopes and oversized responses", async () => {
   await assert.rejects(fetchFinalizedSwapTransaction({
     signature, rpcUrl: "http://rpc.example.invalid", fetchImpl: async () => { throw new Error("must not call"); }
-  }), /safe HTTPS/);
+  }), /public HTTPS endpoint/);
   await assert.rejects(fetchFinalizedSwapTransaction({
     signature, rpcUrl: "https://user:pass@rpc.example.invalid",
     fetchImpl: async () => { throw new Error("must not call"); }
-  }), /safe HTTPS/);
+  }), /public HTTPS endpoint/);
   for (const rpcUrl of [
     "https://localhost",
     "https://127.0.0.1",
