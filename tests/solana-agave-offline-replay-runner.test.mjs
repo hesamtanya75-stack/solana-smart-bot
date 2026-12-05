@@ -191,3 +191,27 @@ test("runner rejects collector task caps smaller than the canonical task set", a
   assert.equal(result.ok, false);
   assert.match(result.reason, /hard caps/);
 });
+
+
+test("runner accepts fork-scoped canonical task references with reused task indexes", async () => {
+  const slotRequest = {
+    ...request,
+    expectedTaskIds: [{ slot: 101, taskId: "4" }, { slot: 102, taskId: "4" }]
+  };
+  const slotAdapter = adapter({
+    async replayRange({ onTaskCompletion }) {
+      onTaskCompletion({
+        slot: 102, taskId: "4", transactionIdentity: "fork-shared-signature",
+        trace: [{ traceIndex: 0, slot: 102 }]
+      });
+      onTaskCompletion({
+        slot: 101, taskId: "4", transactionIdentity: "fork-shared-signature",
+        trace: [{ traceIndex: 0, slot: 101 }]
+      });
+      return replayResult;
+    }
+  });
+  const result = await runAgaveOfflineHistoricalReplay({ adapter: slotAdapter, request: slotRequest });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.records.map(record => [record.slot, record.taskId]), [[101, "4"], [102, "4"]]);
+});
