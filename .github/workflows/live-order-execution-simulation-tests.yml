@@ -45,6 +45,7 @@ on:
       - "tests/amm-cpi-layout-verifier.test.mjs"
       - "tests/amm-cpi-semantic-verifier.test.mjs"
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
       - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
