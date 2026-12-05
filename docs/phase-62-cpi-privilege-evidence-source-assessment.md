@@ -145,3 +145,42 @@ cannot turn an untrusted replay into historical truth.
   replay/capture producer and its tests are not implemented. B remains
   incomplete.
 - C — Confirm: this documentation update requires exact-head CI after commit.
+
+
+## Worker-side trace envelope validator — implemented, non-authorizing
+
+Added:
+- `solana-runtime-cpi-trace-evidence.js`
+- `tests/solana-runtime-cpi-trace-evidence.test.mjs`
+
+The validator is pinned to the reviewed Agave commit and checks a bounded
+runtime-trace envelope before downstream diagnostic use. It enforces:
+- exact expected genesis hash, signature, slot, blockhash, and transaction index;
+- exact pinned Agave runtime commit and declared evidence class;
+- bounded, contiguous trace-frame indexes and bounded account/data arrays;
+- caller-before-callee ordering, stack-height progression, and consistent
+  top-level instruction ancestry;
+- valid program/account public keys and boolean per-account privilege fields;
+- canonical bounded Base64 instruction data; and
+- presence of the expected outer instruction in the trace.
+
+The validator deliberately reports
+`runtime-trace-structure-valid-untrusted`. It does **not** authenticate the
+producer, verify a replay against historical bank state, establish provider
+completeness, reconcile deployed program versions, or mark signer/writable
+privileges as verified. It cannot authorize signing or submission.
+
+Negative tests cover transaction identity mismatch, wrong genesis/runtime,
+incomplete or oversized traces, reordered frames, broken parent relationships,
+malformed privilege fields/keys/data, and absent outer instructions.
+
+## Updated Phase 62 status
+
+- A — Audit: complete.
+- B — Build: Worker-side bounded envelope validator and negative tests added.
+  The actual Agave instrumentation/historical-bank replay producer, signed
+  provenance, provider completeness proof, and slot-specific deployed-program
+  reconciliation remain unimplemented. B remains incomplete.
+- C — Confirm: all required checks passed on exact head
+  `5c3566e1939bec779e008a847b9f54d38cb4c234`; this documentation update
+  requires a fresh exact-head CI check.
