@@ -1046,7 +1046,6 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    }
 +
 +    #[test]
-+    #[test]
 +    fn bounded_sink_scopes_task_identity_and_drain_to_each_fork_slot() {
 +        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
 +        sink.record(1, 12, "signature-slot-12", &committed(Some(vec![frame()]), None)).unwrap();
@@ -1059,6 +1058,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        assert_eq!(slot_13[0].slot, 13);
 +    }
 +
++    #[test]
 +    fn bounded_sink_requires_scheduler_drain_and_complete_expected_set() {
 +        let sink = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
 +        sink.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
