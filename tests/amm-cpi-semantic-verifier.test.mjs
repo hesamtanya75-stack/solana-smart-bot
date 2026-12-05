@@ -3,19 +3,31 @@ import assert from "node:assert/strict";
 import { verifyAmmCpiAccountSemantics } from "../amm-cpi-semantic-verifier.js";
 import layouts from "../amm-idl-layouts.json" with { type: "json" };
 
-const key = "So11111111111111111111111111111111111111112";
+function distinctKey(index) {
+  const bytes = new Uint8Array(32);
+  bytes[0] = index + 1;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  let value = BigInt("0x" + hex);
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let encoded = "";
+  while (value > 0n) {
+    encoded = alphabet[Number(value % 58n)] + encoded;
+    value /= 58n;
+  }
+  return encoded;
+}
 
 function fixture(protocol, instruction, absentRoles = []) {
   const definition = layouts.protocols[protocol].instructions[instruction];
-  const accounts = definition.accounts.map(([role, isWritable, isSigner]) => ({
+  const accounts = definition.accounts.map(([role, isWritable, isSigner], index) => ({
     role,
     present: !absentRoles.includes(role),
-    pubkey: absentRoles.includes(role) ? null : key,
+    pubkey: absentRoles.includes(role) ? null : distinctKey(index),
     isWritable: absentRoles.includes(role) ? false : isWritable,
     isSigner: absentRoles.includes(role) ? false : isSigner
   }));
   const expectedAccounts = Object.fromEntries(
-    definition.accounts.map(([role]) => [role, absentRoles.includes(role) ? null : key])
+    definition.accounts.map(([role], index) => [role, absentRoles.includes(role) ? null : distinctKey(index)])
   );
   return {
     protocol,
@@ -48,6 +60,14 @@ for (const [protocol, instruction, absent] of supported) {
 test("fails closed when a valid key is assigned to the wrong semantic role", () => {
   const input = fixture("raydiumClmm", "swap");
   input.expectedAccounts.pool_state = "11111111111111111111111111111111";
+  assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
+});
+
+test("fails closed when two actual accounts are swapped despite a complete semantic map", () => {
+  const input = fixture("raydiumClmm", "swap");
+  const first = input.accounts[2].pubkey;
+  input.accounts[2].pubkey = input.accounts[3].pubkey;
+  input.accounts[3].pubkey = first;
   assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
 });
 
