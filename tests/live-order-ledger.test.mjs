@@ -5,7 +5,7 @@ import { reconcileFinalizedSwapSettlement } from "../solana-swap-settlement.js";
 
 const TEST_INTEGRITY_SECRET = "unit-test-ledger-integrity-secret-at-least-32-bytes";
 function makeLedger(storage, options = {}) {
-  return makeLedger(storage, { integritySecret: TEST_INTEGRITY_SECRET, ...options });
+  return new LiveOrderLedger(storage, { integritySecret: TEST_INTEGRITY_SECRET, ...options });
 }
 
 function fakeStorage() {
@@ -585,4 +585,50 @@ test("persisted settlement proof scope tampering fails closed on ledger reads", 
   const duplicate = await ledger.create(order, hash);
   assert.equal(duplicate.ok, false);
   assert.match(duplicate.reason, /Stored ledger record is invalid/);
+});
+
+
+test("HMAC detects semantically valid settlement proof and ledger metadata tampering", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    reconcileSignature: async signature => ({
+      signature, outcome: "confirmed", observedAt: 1_800_000_000_100,
+      slot: 99, transaction: finalizedTransaction(signature)
+    })
+  });
+  await makeUncertain(ledger);
+  assert.equal((await ledger.reconcile(order.orderId, 4)).ok, true);
+  const key = "live-order:" + order.orderId;
+  const original = structuredClone(storage.data.get(key));
+
+  for (const mutate of [
+    entry => { entry.record.settlementProof.outputCreditAtomic = "2501"; },
+    entry => { entry.record.settlementProof.slot = 100; },
+    entry => { entry.record.settlementProof.feeLamports = 1; },
+    entry => { entry.lastReconciliationAttemptAt = 1_800_000_000_999; }
+  ]) {
+    const corrupted = structuredClone(original);
+    mutate(corrupted);
+    storage.data.set(key, corrupted);
+    await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+    const duplicate = await ledger.create(order, hash);
+    assert.equal(duplicate.ok, false);
+    assert.match(duplicate.reason, /Stored ledger record is invalid/);
+  }
+});
+
+
+test("legacy persisted entries without an integrity MAC fail closed without migration", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const legacy = structuredClone(storage.data.get(key));
+  delete legacy.integrity;
+  storage.data.set(key, legacy);
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+  assert.deepEqual(storage.data.get(key), legacy);
 });
