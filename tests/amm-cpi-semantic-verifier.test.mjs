@@ -83,13 +83,13 @@ test("fails closed when expected semantic roles are missing or extended", () => 
   assert.equal(verifyAmmCpiAccountSemantics(missing).ok, false);
 
   const extra = fixture("meteoraDlmm", "swap");
-  extra.expectedAccounts.unclassified_remaining_account = key;
+  extra.expectedAccounts.unclassified_remaining_account = distinctKey(30);
   assert.equal(verifyAmmCpiAccountSemantics(extra).ok, false);
 });
 
 test("fails closed when an omitted optional account is expected to be present", () => {
   const input = fixture("orcaWhirlpool", "swap_v2", ["memo_program"]);
-  input.expectedAccounts.memo_program = key;
+  input.expectedAccounts.memo_program = distinctKey(2);
   assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
 });
 
