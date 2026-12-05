@@ -180,7 +180,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
         data?.program !== expectedParsedProgram || parsed?.type !== "mint" ||
         info.isInitialized !== true || info.decimals !== position.decimals ||
         !validateMintAuthority(info.mintAuthority) || !validateMintAuthority(info.freezeAuthority) ||
-        typeof supply !== "string" || supply.length > MAX_MINT_SUPPLY_DIGITS || !/^\\d+$/.test(supply) ||
+        typeof supply !== "string" || supply.length > MAX_MINT_SUPPLY_DIGITS || !/^\d+$/.test(supply) ||
         !validateMintExtensions(info, position.tokenProgram)) {
       return { ok: false, reason: "Mint owner, initialization, decimals, authorities, supply, or extensions failed verification; no wallet snapshot returned" };
     }
@@ -213,6 +213,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     tokenAccountStateVerified: true,
     mintStateVerified: true,
     mintExtensionPolicy: "no Token-2022 mint extensions accepted until explicitly implemented",
+    token2022ExtensionPolicy: "immutableOwner only for token accounts; unknown and transfer-behavior extensions rejected",
     slots: {
       native: nativeSlot,
       classicToken: classicSlot,
