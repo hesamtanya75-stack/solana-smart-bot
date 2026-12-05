@@ -89,3 +89,38 @@ test("does not treat a provider's raw account list as an automatically mapped CP
     accounts: []
   }).ok, false);
 });
+
+test("fails closed when unclassified dynamic remaining accounts are appended", async () => {
+  const manifest = (await import("../amm-idl-layouts.json", { with: { type: "json" } })).default;
+  const protocol = manifest.protocols.orcaWhirlpool;
+  const rows = protocol.instructions.swap_v2.accounts;
+  const base = entries(rows, keys.orca);
+  const withUnclassifiedTail = [
+    ...base,
+    { role: "remaining_account_0", present: true, pubkey: keys.raydium, isWritable: true, isSigner: false }
+  ];
+  const result = verifyAmmCpiAccountLayout({
+    protocol: "orcaWhirlpool",
+    instruction: "swap_v2",
+    programId: protocol.programId,
+    accounts: withUnclassifiedTail
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.execution, undefined);
+});
+
+test("fails closed for unknown protocols and instructions rather than accepting a caller map", () => {
+  const accounts = [{ role: "account", present: true, pubkey: keys.raydium, isWritable: false, isSigner: false }];
+  assert.equal(verifyAmmCpiAccountLayout({
+    protocol: "unknownAmm",
+    instruction: "swap",
+    programId: keys.raydium,
+    accounts
+  }).ok, false);
+  assert.equal(verifyAmmCpiAccountLayout({
+    protocol: "orcaWhirlpool",
+    instruction: "unknown_instruction",
+    programId: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    accounts
+  }).ok, false);
+});
