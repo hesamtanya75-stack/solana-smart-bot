@@ -1102,7 +1102,10 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        &self,
 +        slot: Slot,
 +        expected_task_ids: &[u128],
-+    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>>;
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        // Sinks that do not implement canonical slot finalization fail closed.
++        Err(solana_transaction_error::TransactionError::AccountNotFound)
++    }
  }
  
  const MAX_REPLAY_SINK_TASKS: usize = 10_000;
