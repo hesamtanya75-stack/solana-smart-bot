@@ -405,7 +405,7 @@ async function verifyKnownTokenAccountState(instructions, {
   // Jupiter's ordinary route variant does not carry sourceMint in its fixed
   // account prefix. Discover it from the source token account, then re-read
   // all relevant accounts and mints together at one finalized context slot.
-  const extraMints = [];
+  const initialDescriptorCount = descriptors.length;
   for (const instruction of relevant) {
     if (!instruction.jupiterRoute) continue;
     const route = instruction.jupiterRoute;
@@ -417,20 +417,8 @@ async function verifyKnownTokenAccountState(instructions, {
       add(sourceState.mint, "mint", route.tokenProgram);
     }
   }
-  if (descriptors.length !== seen.size) {
-    throw new Error("Token account descriptor set is inconsistent");
-  }
-  // If a mint was discovered after the first read, repeat the full request
-  // so every owner/mint observation is bound to the same finalized slot.
-  for (const key of seen) {
-    if (!descriptors.some(item => `${item.kind}:${item.tokenProgram}:${item.address}` === key)) {
-      const [kind, tokenProgram, ...addressParts] = key.split(":");
-      extraMints.push({ kind, tokenProgram, address: addressParts.join(":") });
-    }
-  }
-  if (extraMints.length > 0) {
-    const finalDescriptors = [...descriptors, ...extraMints];
-    stateByKey = validateStates(finalDescriptors, await resolveTokenAccounts(finalDescriptors));
+  if (descriptors.length > initialDescriptorCount) {
+    stateByKey = validateStates(descriptors, await resolveTokenAccounts(descriptors));
   }
 
   const evidence = [];
