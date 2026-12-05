@@ -21,7 +21,7 @@ export function verifyAmmCpiAccountSemantics({
   const definition = layouts.protocols?.[protocol]?.instructions?.[instruction];
   if (!definition || !(instructionData instanceof Uint8Array) ||
       instructionData.byteLength < 8 ||
-      !Array.isArray(expectedAccounts) && (!expectedAccounts || typeof expectedAccounts !== "object")) {
+      !expectedAccounts || typeof expectedAccounts !== "object" || Array.isArray(expectedAccounts)) {
     return Object.freeze({ ok: false, reason: "Independent instruction and account semantics are required" });
   }
 
