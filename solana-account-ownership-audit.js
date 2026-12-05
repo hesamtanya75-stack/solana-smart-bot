@@ -70,7 +70,7 @@ export function deriveAssociatedTokenAddress({ owner, mint, tokenProgram = TOKEN
   const tokenProgramKey = canonicalKey(tokenProgram, "Token program");
   return deriveProgramDerivedAddress({
     programId: ASSOCIATED_TOKEN_PROGRAM,
-    seeds: [ownerKey.toBuffer(), tokenProgramKey.toBuffer(), mintKey.toBuffer()]
+    seeds: [ownerKey.toBytes(), tokenProgramKey.toBytes(), mintKey.toBytes()]
   });
 }
 
@@ -182,7 +182,7 @@ export function createReadOnlyProgramIdentityResolver({
     }
 
     const programDataAddress = new PublicKey(programBytes.subarray(4, 36));
-    const [derivedProgramData] = PublicKey.findProgramAddressSync([program.toBuffer()], loader);
+    const [derivedProgramData] = PublicKey.findProgramAddressSync([program.toBytes()], loader);
     if (!programDataAddress.equals(derivedProgramData)) throw new Error("ProgramData address does not match the canonical upgradeable-loader PDA");
 
     const dataResult = await rpc("getAccountInfo", [

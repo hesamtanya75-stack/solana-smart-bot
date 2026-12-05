@@ -19,7 +19,7 @@ function accountResponse(id, value, slot = 100) {
 function encode(bytes) { return Buffer.from(bytes).toString("base64"); }
 function fixture({ wrongProgramOwner = false, wrongDataOwner = false, executableData = false,
   wrongProgramData = false, authority = AUTHORITY, slot = 100, dataSlot = 101 } = {}) {
-  const [programData] = PublicKey.findProgramAddressSync([PROGRAM.toBuffer()], new PublicKey(LOADER));
+  const [programData] = PublicKey.findProgramAddressSync([PROGRAM.toBytes()], new PublicKey(LOADER));
   const programBytes = Buffer.alloc(36);
   programBytes.writeUInt32LE(2, 0);
   (wrongProgramData ? new PublicKey("11111111111111111111111111111111") : programData).toBuffer().copy(programBytes, 4);
@@ -51,7 +51,7 @@ function mockFetch(fx, { genesis = GENESIS, malformedId = false } = {}) {
 }
 
 test("derives deterministic PDA and checks an explicitly expected address", () => {
-  const seeds = [Buffer.from("vault"), PROGRAM.toBuffer()];
+  const seeds = [Buffer.from("vault"), PROGRAM.toBytes()];
   const result = deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds });
   const [expected, bump] = PublicKey.findProgramAddressSync(seeds, PROGRAM);
   assert.equal(result.address, expected.toBase58());
@@ -70,7 +70,7 @@ test("rejects malformed PDA seeds, more than 15 caller seeds and invalid expecte
 
 test("derives associated token account using owner, token program and mint seeds", () => {
   const [expected] = PublicKey.findProgramAddressSync(
-    [AUTHORITY.toBuffer(), TOKEN_PROGRAM.toBuffer(), MINT.toBuffer()],
+    [AUTHORITY.toBytes(), TOKEN_PROGRAM.toBytes(), MINT.toBytes()],
     new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
   );
   assert.equal(deriveAssociatedTokenAddress({
