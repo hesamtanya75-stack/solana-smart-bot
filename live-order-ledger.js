@@ -5,13 +5,14 @@
  */
 import { transitionOrder, validateOrderRecord } from "./live-order-lifecycle.js";
 import { verifyFinalizedSwapSettlement } from "./solana-swap-settlement.js";
+import { sealLedgerEntry, verifyLedgerEntry } from "./live-order-ledger-integrity.js";
 
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const RECONCILIATION_COOLDOWN_MS = 10_000;
-function validStoredEntry(entry, expectedOrderId) {
-  const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt"]);
+function validStoredEntryShape(entry, expectedOrderId) {
+  const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt", "integrity"]);
   return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
     Object.keys(entry).every(key => allowedFields.has(key)) &&
     typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
@@ -21,6 +22,9 @@ function validStoredEntry(entry, expectedOrderId) {
     typeof entry.record?.orderId === "string" &&
     (expectedOrderId === undefined || entry.record.orderId === expectedOrderId) &&
     validateOrderRecord(entry.record).ok;
+}
+async function validStoredEntry(entry, expectedOrderId, secret) {
+  return validStoredEntryShape(entry, expectedOrderId) && await verifyLedgerEntry(entry, secret);
 }
 
 const copyEntry = entry => entry === undefined ? undefined : {
@@ -35,6 +39,7 @@ const copyEntry = entry => entry === undefined ? undefined : {
 export class LiveOrderLedger {
   constructor(storage, {
     reconcileSignature,
+    integritySecret,
     now = Date.now,
     reconciliationCooldownMs = RECONCILIATION_COOLDOWN_MS
   } = {}) {
@@ -50,6 +55,7 @@ export class LiveOrderLedger {
     }
     this.storage = storage;
     this.reconcileSignature = reconcileSignature;
+    this.integritySecret = integritySecret;
     this.now = now;
     this.reconciliationCooldownMs = reconciliationCooldownMs;
   }
@@ -66,7 +72,7 @@ export class LiveOrderLedger {
       const key = PREFIX + record.orderId;
       const existing = await txn.get(key);
       if (existing !== undefined) {
-        if (!validStoredEntry(existing, record.orderId)) {
+        if (!(await validStoredEntry(existing, record.orderId, this.integritySecret))) {
           return { ok: false, reason: "Stored ledger record is invalid" };
         }
         if (existing.requestHash !== normalizedHash) {
@@ -96,7 +102,8 @@ export class LiveOrderLedger {
         ...record,
         settlementBinding: record.settlementBinding ? { ...record.settlementBinding } : undefined
       }, version: 1 };
-      await txn.put(key, entry);
+      const authenticated = await sealLedgerEntry(entry, this.integritySecret);
+      await txn.put(key, authenticated);
       return { ok: true, duplicate: false, record: copyEntry(entry).record, version: entry.version };
     });
   }
@@ -105,7 +112,7 @@ export class LiveOrderLedger {
     if (typeof orderId !== "string" || !KEY_PATTERN.test(orderId)) return null;
     const entry = await this.storage.get(PREFIX + orderId);
     if (entry === undefined) return null;
-    if (!validStoredEntry(entry, orderId)) {
+    if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
       throw new Error("Stored ledger record failed integrity validation");
     }
     return copyEntry(entry);
@@ -139,7 +146,8 @@ export class LiveOrderLedger {
         ...result.record,
         settlementBinding: result.record.settlementBinding ? { ...result.record.settlementBinding } : undefined
       }, version: entry.version + 1 };
-      await txn.put(key, updated);
+      const authenticated = await sealLedgerEntry(updated, this.integritySecret);
+      await txn.put(key, authenticated);
       return { ok: true, record: copyEntry(updated).record, version: updated.version };
     });
   }
@@ -172,7 +180,7 @@ export class LiveOrderLedger {
     const reservation = await this.storage.transaction(async txn => {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
-      if (entry === undefined || !validStoredEntry(entry, orderId)) {
+      if (entry === undefined || !(await validStoredEntry(entry, orderId, this.integritySecret))) {
         return { ok: false, reason: "Stored ledger record is invalid" };
       }
       if (entry.version !== expectedVersion) {
@@ -197,7 +205,8 @@ export class LiveOrderLedger {
           reason: "Reconciliation is rate limited for this order"
         };
       }
-      await txn.put(key, { ...entry, lastReconciliationAttemptAt: attemptedAt });
+      const reserved = await sealLedgerEntry({ ...entry, lastReconciliationAttemptAt: attemptedAt }, this.integritySecret);
+      await txn.put(key, reserved);
       return { ok: true };
     });
     if (!reservation.ok) return reservation;
@@ -268,7 +277,8 @@ export class LiveOrderLedger {
       });
       if (!result.ok) return result;
       const updated = { ...entry, record: result.record, version: entry.version + 1 };
-      await txn.put(key, updated);
+      const authenticated = await sealLedgerEntry(updated, this.integritySecret);
+      await txn.put(key, authenticated);
       return { ok: true, pending: false, record: copyEntry(updated).record, version: updated.version };
     });
   }
