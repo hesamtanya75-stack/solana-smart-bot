@@ -368,3 +368,24 @@ The regression workflow includes the runner and attestation test files. The exac
 
 
 The replay runner additionally rejects caller-supplied collector limits that exceed the collector's fixed resource ceilings, contain unknown/accessor/symbol fields, or cannot hold the canonical task set. Collector initialization exceptions are converted to an explicit unavailable result. Tests cover oversized byte limits and a task cap smaller than the required replay task list.
+
+
+## 21. Pinned unified-scheduler completion handoff — exact source audit
+
+The pinned Agave source tree at `1e809a7adad6b413f70c3e2171ab7a89b4fa9e87` was inspected directly for the scheduler completion path. The exact source locations are:
+
+- `unified-scheduler-pool/src/lib.rs`: `TaskHandler::handle`, `DefaultTaskHandler::handle`, `HandlerContext`, and `CommonHandlerContext`.
+- `runtime/src/transaction_execution.rs`: `execute_batch`, which receives the committed transaction results before optionally moving them into the ordinary transaction-status sender.
+- `runtime/src/installed_scheduler_pool.rs`: `BankWithScheduler::wait_for_completed_scheduler` and `schedule_transaction_executions`.
+
+The default scheduler handler has the canonical `task.task_id()` at the same point where it calls `execute_batch`. `execute_batch` obtains the internal `TransactionCommitResult` vector from `Bank::load_execute_and_commit_transactions_with_pre_commit_callback`, and that vector is available before ordinary transaction-status publication. This is the correct bounded handoff point for a replay-only completion sink; the scheduler's `TrackedCost` return value is not sufficient evidence and must not be repurposed as a trace transport.
+
+The required implementation shape is now pinned to those source boundaries:
+
+1. Add an opt-in replay completion sink to `HandlerContext` / `CommonHandlerContext`, defaulting to absent for every ordinary scheduler pool. Expose it only through a dedicated offline/replay scheduler-pool constructor; do not set it globally on production pools.
+2. Add a separate `execute_batch_with_completion_sink` path while keeping the existing `execute_batch` API behavior unchanged. Invoke the sink on the committed-result vector before that vector can be moved into the RPC/status sender. The ordinary transaction-status metadata must never receive the runtime trace.
+3. The default task handler supplies the exact `u128 task_id` and transaction signature with the corresponding internal commit result. Do not narrow task identity to `usize` for evidence identity, even if Agave internally uses a transaction index for cost accounting.
+4. The sink must retain every completion or a terminal failure, enforce hard task/frame/byte caps, reject duplicate task IDs and duplicate transaction identities, and preserve the trace-capture error separately from an absent trace.
+5. After `wait_for_completed_scheduler()` has completed, the offline caller drains the sink exactly once, verifies scheduler success and the complete expected task set, then hands records to the canonical replay manifest/bank-hash verifier. Scheduler drain alone is not proof of canonical ledger replay or bank-hash verification.
+
+No scheduler completion sink or constructor has been added by this audit section. It records the exact source-level integration point and contract so that the next Rust patch can be narrowly applied and compiled at the pinned commit. Until that patch and deterministic Agave-side tests land, Phase 62 remains incomplete and no runtime replay producer is claimed.
