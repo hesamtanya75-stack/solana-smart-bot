@@ -311,3 +311,8 @@ The collector now enforces per-frame and aggregate serialized JSON byte limits, 
 ### Collector identity and immutability follow-up
 
 The bounded collector now rejects duplicate transaction identities even when they arrive under distinct ordered task IDs. Frames are deep-frozen after their bounded JSON round-trip, including nested account arrays and account records, so callers cannot mutate accepted data either before finalization or through the finalized result. Regression tests cover duplicate identities and nested post-finalization mutation. These controls harden the consumer boundary; they do not authenticate the scheduler or constitute a historical replay producer.
+
+
+### Serialization-boundary regression coverage
+
+The collector regression suite additionally verifies that BigInt/circular frame payloads are rejected without retaining partial task data and that a frame exactly equal to the configured serialized-byte ceiling is accepted. This complements oversized-frame and aggregate-byte rejection tests, giving explicit boundary coverage for the canonical JSON copy stage.
