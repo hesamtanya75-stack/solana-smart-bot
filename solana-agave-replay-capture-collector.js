@@ -102,12 +102,20 @@ export function createAgaveReplayCaptureCollector({
     }
     if (!Array.isArray(completion.trace) ||
         completion.trace.length < 1 ||
-        completion.trace.length > maxFramesPerTask ||
-        completion.trace.some(frame => !frame || typeof frame !== "object" || Array.isArray(frame))) {
+        completion.trace.length > maxFramesPerTask) {
       fatalReason = "Runtime trace is missing, empty, or oversized";
       return failed(fatalReason);
     }
+    if (completion.trace.some(frame => !frame || typeof frame !== "object" || Array.isArray(frame))) {
+      fatalReason = "Runtime trace contains a malformed frame";
+      return failed(fatalReason);
+    }
+    if (totalFrames + completion.trace.length > maxTotalFrames) {
+      fatalReason = "Aggregate runtime trace frame limit exceeded";
+      return failed(fatalReason);
+    }
 
+    totalFrames += completion.trace.length;
     completed.set(taskId, Object.freeze({
       taskId,
       transactionIdentity: completion.transactionIdentity,
