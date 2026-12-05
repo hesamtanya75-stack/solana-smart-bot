@@ -399,3 +399,12 @@ For exact head `42ace84a7312743f13c68bc40953d472a27de436`, all five GitHub Actio
 - Manual funded Devnet lifecycle — run 47470473870
 
 The Manual funded Devnet workflow's `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were skipped; no funded lifecycle ran. Worker build and Wrangler validation were non-deploying checks only. The external Deno Deploy combined status remains failed; no deployment was attempted.
+
+
+## Phase 52 — bounded Jupiter inner-CPI diagnostics (read-only)
+
+The finalized Jupiter inner-instruction evidence helper now additionally decodes the provider-parsed inner instruction's bounded base58 data field and exposes only its byte length, first-eight-byte discriminator, and validated account public keys. Missing data remains explicitly unavailable; malformed or oversized data fails closed. The helper still scopes observations to the exact outer Jupiter instruction index and reports this material as diagnostic-only evidence.
+
+This does **not** verify the CPI discriminator against a deployed AMM program, prove IDL/on-chain parity, map route hops to CPI invocations, validate dynamic remaining-account slices, establish provider completeness, or authorize execution. The routeCpiVerified and instructionDataVerified fields remain false, and execution remains not-authorized. The caller-supplied AMM layout/semantic verifiers remain offline cross-checks and are not promoted to transaction-derived proof.
+
+Regression coverage includes valid base58 diagnostic decoding, malformed and oversized data rejection, exact outer-instruction isolation, duplicate/missing groups, ambiguous repeated AMM program observations, and unsupported AMM families. Validation is pending for the resulting exact PR head; no funded Devnet lifecycle, signing, submission, merge, or deployment is part of this phase.
