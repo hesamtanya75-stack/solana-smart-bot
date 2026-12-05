@@ -5,7 +5,23 @@ export const PINNED_AGAVE_OFFLINE_REPLAY_COMMIT =
   "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87";
 
 const SHA256 = /^[a-f0-9]{64}$/;
-const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function isValidTransactionSignature(value) {
+  if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(value)) return false;
+  let decoded = 0n;
+  for (const character of value) {
+    const digit = BASE58_ALPHABET.indexOf(character);
+    if (digit < 0) return false;
+    decoded = decoded * 58n + BigInt(digit);
+  }
+  let byteLength = 0;
+  for (let remaining = decoded; remaining > 0n; remaining >>= 8n) byteLength += 1;
+  for (const character of value) {
+    if (character !== "1") break;
+    byteLength += 1;
+  }
+  return byteLength === 64;
+}
 const MAX_TASKS = 10_000;
 const MAX_COLLECTOR_LIMITS = Object.freeze({
   maxTasks: 10_000,
@@ -124,7 +140,7 @@ export async function runAgaveOfflineHistoricalReplay({
       !Number.isSafeInteger(request.rootSlot) || request.rootSlot < 0 ||
       !Number.isSafeInteger(request.targetSlot) || request.targetSlot <= request.rootSlot ||
       !isValidSolanaPublicKey(request.genesisHash) ||
-      !SIGNATURE.test(request.targetSignature || "") ||
+      !isValidTransactionSignature(request.targetSignature) ||
       !Number.isSafeInteger(request.expectedTransactionIndex) || request.expectedTransactionIndex < 0 ||
       !isValidSolanaPublicKey(request.expectedTargetBlockId) ||
       !isValidSolanaPublicKey(request.expectedRecentBlockhash) ||
