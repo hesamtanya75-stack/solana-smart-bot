@@ -14,7 +14,10 @@ function isPublicHttpsRpc(value) {
     const labels = host.split(".");
     const isIpv4Literal = labels.length === 4 && labels.every(label => /^[0-9]+$/.test(label));
     if (url.protocol !== "https:" || url.username || url.password) return false;
-    if (!host.includes(".") || host === "localhost" || host.endsWith(".localhost") ||
+    // A trailing DNS root dot bypasses suffix checks unless rejected first
+    // (for example, service.internal.). Reject absolute-name spelling so
+    // private/reserved suffixes cannot evade the local-host denylist.
+    if (host.endsWith(".") || !host.includes(".") || host === "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
         host.endsWith(".test") || host.endsWith(".invalid")) return false;
     // RPC providers use HTTPS/443. Reject custom ports and literal IP hosts so
