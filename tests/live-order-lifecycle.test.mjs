@@ -18,7 +18,7 @@ const settlementProof = signature => ({
   swapInstructionVerified: false,
   providerCompletenessVerified: false,
   accountOwnershipCryptographicallyVerified: false,
-  proofScope: "owner/mint balance deltas only; no swap-program execution or CPI-route verification",
+  proofScope: "owner-mint balance deltas only; no swap-program execution or CPI-route verification",
   signature,
   owner: settlementBinding.owner,
   slot: 99,
