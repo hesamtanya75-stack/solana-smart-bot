@@ -340,8 +340,7 @@ async function verifyKnownTokenAccountState(instructions, {
   expectedRecipient
 } = {}) {
   const relevant = instructions.filter(instruction =>
-    instruction.tokenTransfer?.kind === "transfer-checked" ||
-    instruction.jupiterRoute
+    instruction.tokenTransfer?.kind === "transfer-checked"
   );
   if (relevant.length === 0) return Object.freeze([]);
   if (typeof resolveTokenAccounts !== "function") {
@@ -416,34 +415,6 @@ async function verifyKnownTokenAccountState(instructions, {
         mint: mintState.address,
         decimals: mintState.decimals,
         amountAtomic: transfer.amountAtomic,
-        finalizedSlot: sourceState.slot
-      }));
-    } else if (instruction.jupiterRoute) {
-      const route = instruction.jupiterRoute;
-      const sourceState = get(route.sourceTokenAccount, "token-account", route.tokenProgram);
-      const destinationState = get(route.destinationTokenAccount, "token-account", route.tokenProgram);
-      const sourceMintState = route.sourceMint
-        ? get(route.sourceMint, "mint", route.tokenProgram)
-        : get(sourceState?.mint, "mint", route.tokenProgram);
-      const destinationMintState = route.destinationMint
-        ? get(route.destinationMint, "mint", route.tokenProgram)
-        : get(destinationState?.mint, "mint", route.tokenProgram);
-      if (!sourceState || !destinationState || !sourceMintState || !destinationMintState ||
-          sourceState.owner !== route.authority || destinationState.owner !== recipient ||
-          sourceState.mint !== sourceMintState.address ||
-          destinationState.mint !== destinationMintState.address ||
-          sourceState.slot !== destinationState.slot ||
-          sourceState.slot !== sourceMintState.slot ||
-          sourceState.slot !== destinationMintState.slot) {
-        throw new Error("Jupiter source/destination ownership, mint, or finalized-slot binding failed");
-      }
-      evidence.push(Object.freeze({
-        instructionIndex: instruction.index,
-        kind: "jupiter-route-boundary",
-        sourceOwner: sourceState.owner,
-        destinationOwner: destinationState.owner,
-        inputMint: sourceMintState.address,
-        outputMint: destinationMintState.address,
         finalizedSlot: sourceState.slot
       }));
     }
