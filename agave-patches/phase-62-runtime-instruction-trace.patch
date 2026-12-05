@@ -2,9 +2,12 @@ diff --git a/svm/src/transaction_execution_result.rs b/svm/src/transaction_execu
 index 0000000..0000000 100644
 --- a/svm/src/transaction_execution_result.rs
 +++ b/svm/src/transaction_execution_result.rs
-@@ -14,9 +14,29 @@ use {
-     std::{collections::HashMap, sync::Arc},
- };
+@@ -11,12 +11,33 @@
+ #[derive(Debug, Default, Clone, PartialEq)]
+ pub struct TransactionLoadedAccountsStats {
+     pub loaded_accounts_data_size: u32,
+     pub loaded_accounts_count: usize,
+ }
  
 +/// One account meta as observed in the live Agave instruction context.
 +#[derive(Clone, Debug, Eq, PartialEq)]
