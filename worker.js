@@ -988,7 +988,9 @@ export default {
             owner: body.owner,
             getBalance: (owner, config) => rpc("getBalance", [owner, config], env),
             getTokenAccountsByOwner: (owner, programId, config) =>
-              rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env)
+              rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env),
+            getMultipleAccounts: (addresses, config) =>
+              rpc("getMultipleAccounts", [addresses, config], env)
           });
           if (!snapshot.ok) {
             const status = snapshot.reason.includes("RPC reconciliation unavailable") ? 503 : 400;

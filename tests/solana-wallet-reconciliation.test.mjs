@@ -1,11 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidSolanaPublicKey, reconcileWalletReadOnly } from "../solana-wallet-reconciliation.js";
+import { isValidSolanaPublicKey, reconcileWalletReadOnly as reconcileWalletReadOnlyImpl } from "../solana-wallet-reconciliation.js";
 
 const owner = "11111111111111111111111111111111";
 const mint = "So11111111111111111111111111111111111111112";
 const classicProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const token2022Program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+async function reconcileWalletReadOnly(args) {
+  const getMultipleAccounts = args.getMultipleAccounts || (async (addresses, config) => {
+    assert.equal(config.commitment, "finalized");
+    assert.equal(config.encoding, "jsonParsed");
+    const [classic, token2022] = await Promise.all([
+      args.getTokenAccountsByOwner(owner, classicProgram, { encoding: "jsonParsed", commitment: "finalized" }),
+      args.getTokenAccountsByOwner(owner, token2022Program, { encoding: "jsonParsed", commitment: "finalized" })
+    ]);
+    const byMint = new Map();
+    for (const [response, program] of [[classic, classicProgram], [token2022, token2022Program]]) {
+      for (const row of response.value || []) {
+        const info = row.account.data.parsed.info;
+        byMint.set(info.mint, { owner: program, executable: false, data: {
+          program: program === classicProgram ? "spl-token" : "spl-token-2022",
+          parsed: { type: "mint", info: {
+            mintAuthority: null, supply: "1000000000", decimals: info.tokenAmount.decimals,
+            isInitialized: true, freezeAuthority: null,
+            ...(program === token2022Program ? { extensions: [] } : {})
+          } }
+        } });
+      }
+    }
+    return { context: { slot: Math.max(config.minContextSlot, 303) }, value: addresses.map(address => byMint.get(address) || null) };
+  });
+  return reconcileWalletReadOnlyImpl({ ...args, getMultipleAccounts });
+}
+
 function account(program, accountOwner, tokenMint, amount, decimals, pubkey = owner) {
   return { pubkey, account: { owner: program, data: {
     program: program === classicProgram ? "spl-token" : "spl-token-2022",
@@ -296,4 +323,130 @@ test("rejects oversized token atomic amounts before BigInt aggregation", async (
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /state, program, extensions/);
+});
+
+
+test("verifies finalized mint ownership, initialization, decimals, authorities, and supply", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 21 },
+      value: program === classicProgram ? [account(program, owner, mint, "10", 9, mint)] : []
+    }),
+    getMultipleAccounts: async (addresses, config) => {
+      assert.deepEqual(addresses, [mint]);
+      assert.equal(config.commitment, "finalized");
+      assert.equal(config.minContextSlot, 21);
+      return { context: { slot: 22 }, value: [{
+        owner: classicProgram, executable: false,
+        data: { program: "spl-token", parsed: { type: "mint", info: {
+          mintAuthority: owner, supply: "5000000000", decimals: 9,
+          isInitialized: true, freezeAuthority: null
+        } } }
+      }] };
+    }
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.mintStateVerified, true);
+  assert.equal(result.positions[0].mintSupplyAtomic, "5000000000");
+  assert.equal(result.positions[0].mintAuthorityPresent, true);
+  assert.equal(result.positions[0].freezeAuthorityPresent, false);
+  assert.equal(result.slots.mint, 22);
+});
+
+test("rejects invalid mint owner, executable, type, decimals, authorities, and supply", async () => {
+  const mutations = [
+    row => { row.owner = token2022Program; },
+    row => { row.executable = true; },
+    row => { row.data.parsed.type = "account"; },
+    row => { row.data.parsed.info.decimals = 6; },
+    row => { row.data.parsed.info.mintAuthority = "invalid"; },
+    row => { row.data.parsed.info.freezeAuthority = "invalid"; },
+    row => { row.data.parsed.info.supply = "NaN"; },
+    row => { row.data.parsed.info.isInitialized = false; }
+  ];
+  for (const mutate of mutations) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+      getTokenAccountsByOwner: async (_, program) => ({
+        context: { slot: 21 },
+        value: program === classicProgram ? [account(program, owner, mint, "10", 9, mint)] : []
+      }),
+      getMultipleAccounts: async () => {
+        const row = { owner: classicProgram, executable: false, data: {
+          program: "spl-token", parsed: { type: "mint", info: {
+            mintAuthority: null, supply: "5000", decimals: 9,
+            isInitialized: true, freezeAuthority: null
+          } }
+        } };
+        mutate(row);
+        return { context: { slot: 22 }, value: [row] };
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /Mint owner, initialization/);
+    assert.equal(Object.hasOwn(result, "positions"), false);
+  }
+});
+
+test("rejects Token-2022 mint extensions, including transfer-fee, hook, and permanent-delegate", async () => {
+  for (const extension of ["transferFeeConfig", "transferHook", "permanentDelegate", "defaultAccountState", "unknown"]) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+      getTokenAccountsByOwner: async (_, program) => ({
+        context: { slot: 21 },
+        value: program === token2022Program ? [account(program, owner, mint, "10", 9, mint)] : []
+      }),
+      getMultipleAccounts: async () => ({
+        context: { slot: 22 },
+        value: [{ owner: token2022Program, executable: false, data: {
+          program: "spl-token-2022", parsed: { type: "mint", info: {
+            mintAuthority: null, supply: "5000", decimals: 9, isInitialized: true,
+            freezeAuthority: null, extensions: [{ extension, state: {} }]
+          } }
+        } }]
+      })
+    });
+    assert.equal(result.ok, false, extension);
+    assert.match(result.reason, /Mint owner, initialization/);
+  }
+});
+
+test("rejects missing, stale, or incomplete finalized mint RPC data", async () => {
+  const invalidResponses = [
+    { context: { slot: 20 }, value: [] },
+    { context: { slot: 20 }, value: [null] },
+    { context: { slot: 21 }, value: [{ owner: classicProgram, executable: false, data: {} }] }
+  ];
+  for (const response of invalidResponses) {
+    const result = await reconcileWalletReadOnly({
+      owner,
+      getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+      getTokenAccountsByOwner: async (_, program) => ({
+        context: { slot: 21 },
+        value: program === classicProgram ? [account(program, owner, mint, "10", 9, mint)] : []
+      }),
+      getMultipleAccounts: async () => response
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /mint-state response|Mint owner/);
+  }
+});
+
+test("fails closed when finalized mint-state RPC is unavailable", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 21 },
+      value: program === classicProgram ? [account(program, owner, mint, "10", 9, mint)] : []
+    }),
+    getMultipleAccounts: async () => { throw new Error("private mint RPC endpoint"); }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /mint-state RPC verification unavailable/);
+  assert.equal(Object.hasOwn(result, "positions"), false);
 });
