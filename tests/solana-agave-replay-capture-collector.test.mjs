@@ -129,3 +129,31 @@ test("captured trace frames are detached from caller mutation", () => {
   assert.equal(result.ok, true);
   assert.equal(result.records[0].trace[0].accounts[0].pubkey, "before");
 });
+
+test("duplicate transaction identities across distinct task IDs fail closed", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
+  assert.equal(collector.record({
+    taskId: "1", transactionIdentity: "same-signature", trace: [{ traceIndex: 0 }]
+  }).ok, true);
+  assert.equal(collector.record({
+    taskId: "2", transactionIdentity: "same-signature", trace: [{ traceIndex: 1 }]
+  }).ok, false);
+  assert.match(collector.finalize(verified).reason, /Duplicate transaction identity/);
+});
+
+test("finalized replay frames are deeply immutable", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(collector.record({
+    taskId: "1",
+    transactionIdentity: "sig-1",
+    trace: [{ traceIndex: 0, accounts: [{ pubkey: "stable" }] }]
+  }).ok, true);
+  const result = collector.finalize(verified);
+  assert.equal(result.ok, true);
+  assert.equal(Object.isFrozen(result.records[0].trace[0].accounts), true);
+  assert.equal(Object.isFrozen(result.records[0].trace[0].accounts[0]), true);
+  assert.throws(() => {
+    result.records[0].trace[0].accounts[0].pubkey = "tampered";
+  }, TypeError);
+  assert.equal(result.records[0].trace[0].accounts[0].pubkey, "stable");
+});
