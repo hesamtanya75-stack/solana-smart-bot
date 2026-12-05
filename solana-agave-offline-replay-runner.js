@@ -5,6 +5,7 @@ export const PINNED_AGAVE_OFFLINE_REPLAY_COMMIT =
   "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87";
 
 const SHA256 = /^[a-f0-9]{64}$/;
+const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const MAX_TASKS = 10_000;
 const MAX_COLLECTOR_LIMITS = Object.freeze({
   maxTasks: 10_000,
@@ -123,8 +124,12 @@ export async function runAgaveOfflineHistoricalReplay({
       !Number.isSafeInteger(request.rootSlot) || request.rootSlot < 0 ||
       !Number.isSafeInteger(request.targetSlot) || request.targetSlot <= request.rootSlot ||
       !isValidSolanaPublicKey(request.genesisHash) ||
+      !SIGNATURE.test(request.targetSignature || "") ||
+      !Number.isSafeInteger(request.expectedTransactionIndex) || request.expectedTransactionIndex < 0 ||
+      !isValidSolanaPublicKey(request.expectedTargetBlockId) ||
+      !isValidSolanaPublicKey(request.expectedRecentBlockhash) ||
       !SHA256.test(request.expectedTargetBankHash || "")) {
-    return failure("Pinned Agave commit, cluster identity, replay range, or target bank hash is invalid");
+    return failure("Pinned Agave commit, cluster, exact target transaction, replay range, or bank identity is invalid");
   }
 
   const expectedTaskIds = normalizeTaskIds(request.expectedTaskIds);
@@ -199,8 +204,20 @@ export async function runAgaveOfflineHistoricalReplay({
       replay.slotReplayVerified !== true ||
       replay.bankHashVerified !== true ||
       replay.targetBankHash !== request.expectedTargetBankHash ||
-      !SHA256.test(replay.manifestDigest || "")) {
-    return failure("Scheduler drain, contiguous slot replay, manifest, or target bank-hash verification failed");
+      !SHA256.test(replay.manifestDigest || "") ||
+      !isRecord(replay.canonicalLedger) ||
+      replay.canonicalLedger.readOnly !== true ||
+      replay.canonicalLedger.rpcFallbackUsed !== false ||
+      replay.canonicalLedger.allAncestorSlotsComplete !== true ||
+      replay.canonicalLedger.interSlotChecksPassed !== true ||
+      replay.canonicalLedger.targetSlotComplete !== true ||
+      !isRecord(replay.canonicalLedger.targetTransaction) ||
+      replay.canonicalLedger.targetTransaction.slot !== request.targetSlot ||
+      replay.canonicalLedger.targetTransaction.signature !== request.targetSignature ||
+      replay.canonicalLedger.targetTransaction.transactionIndex !== request.expectedTransactionIndex ||
+      replay.canonicalLedger.targetTransaction.blockId !== request.expectedTargetBlockId ||
+      replay.canonicalLedger.targetTransaction.recentBlockhash !== request.expectedRecentBlockhash) {
+    return failure("Read-only canonical ledger replay, exact target transaction, complete ancestor slots, manifest, or bank-hash verification failed");
   }
 
   const capture = collector.finalize({
@@ -229,7 +246,21 @@ export async function runAgaveOfflineHistoricalReplay({
         provenanceDigest: snapshot.provenanceDigest
       }),
       manifestDigest: replay.manifestDigest,
-      targetBankHash: replay.targetBankHash
+      targetBankHash: replay.targetBankHash,
+      targetTransaction: Object.freeze({
+        slot: replay.canonicalLedger.targetTransaction.slot,
+        signature: replay.canonicalLedger.targetTransaction.signature,
+        transactionIndex: replay.canonicalLedger.targetTransaction.transactionIndex,
+        blockId: replay.canonicalLedger.targetTransaction.blockId,
+        recentBlockhash: replay.canonicalLedger.targetTransaction.recentBlockhash
+      }),
+      canonicalLedger: Object.freeze({
+        readOnly: true,
+        rpcFallbackUsed: false,
+        allAncestorSlotsComplete: true,
+        interSlotChecksPassed: true,
+        targetSlotComplete: true
+      })
     }),
     records: capture.records,
     producerAuthenticityVerified: false,
