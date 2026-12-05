@@ -68,11 +68,26 @@ export function inspectJupiterInnerInstructionPrograms({
            instruction.accounts.some(key => !isValidSolanaPublicKey(key))))) {
       return fail("Inner-instruction program or account metadata is malformed");
     }
+    let instructionData = null;
+    if (instruction.data !== undefined && instruction.data !== null) {
+      try {
+        instructionData = decodeBase58InstructionData(instruction.data);
+      } catch {
+        return fail("Inner-instruction data is malformed or exceeds the inspection bound");
+      }
+    }
     observed.push(Object.freeze({
       innerInstructionIndex: index,
       programId: instruction.programId,
       stackHeight: instruction.stackHeight ?? null,
-      accountCount: Array.isArray(instruction.accounts) ? instruction.accounts.length : null
+      accountCount: Array.isArray(instruction.accounts) ? instruction.accounts.length : null,
+      accountPubkeys: Array.isArray(instruction.accounts)
+        ? Object.freeze([...instruction.accounts]) : null,
+      dataLength: instructionData?.length ?? null,
+      dataDiscriminatorHex: instructionData && instructionData.length >= 8
+        ? Array.from(instructionData.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("")
+        : null,
+      dataInspection: instructionData ? "base58-decoded-diagnostic-only" : "unavailable"
     }));
   }
 
