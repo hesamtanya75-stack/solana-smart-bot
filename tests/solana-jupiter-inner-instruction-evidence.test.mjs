@@ -297,3 +297,40 @@ test("does not infer CPI parents when stack-height metadata is incomplete", () =
   assert.equal(result.observedInstructions[1].parentInnerInstructionIndex, null);
   assert.equal(result.routeCpiVerified, false);
 });
+
+test("fails closed for malformed, fractional, or out-of-range CPI stack heights", () => {
+  const invalidHeights = [0, 1, 1.5, 65, "3", Number.NaN, Number.POSITIVE_INFINITY];
+  for (const stackHeight of invalidHeights) {
+    const result = inspectJupiterInnerInstructionPrograms({
+      transaction: tx([{
+        index: jupiterOuterIndex,
+        instructions: [{ programId: raydium, stackHeight }]
+      }]),
+      outerInstructionIndex: jupiterOuterIndex,
+      routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+    });
+    assert.equal(result.ok, false, `stackHeight ${String(stackHeight)} must fail closed`);
+    assert.equal(result.routeCpiVerified, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("treats null stack-height metadata as unavailable without inferring a parent", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: tokenProgram, stackHeight: 2 },
+        { programId: raydium, stackHeight: null }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.stackHeightTreeStatus, "unavailable-incomplete-stack-height-metadata");
+  assert.equal(result.observedInstructions[0].parentType, null);
+  assert.equal(result.observedInstructions[1].parentType, null);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
