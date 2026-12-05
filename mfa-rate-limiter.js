@@ -3,6 +3,8 @@ const IP_WINDOW_MS = 15 * 60 * 1000;
 const CHALLENGE_WINDOW_MS = 5 * 60 * 1000;
 const WALLET_RECONCILE_MAX_REQUESTS = 10;
 const WALLET_RECONCILE_WINDOW_MS = 60 * 1000;
+const LIVE_ORDER_RECONCILE_MAX_REQUESTS = 10;
+const LIVE_ORDER_RECONCILE_WINDOW_MS = 60 * 1000;
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -43,6 +45,12 @@ export class MfaRateLimiter {
       if (url.pathname === "/wallet-reconcile-attempt") {
         validateHash(body.ipHash, "IP hash");
         const result = await this.reserveWalletReconcile(body.ipHash);
+        await this.scheduleCleanup();
+        return response(result);
+      }
+      if (url.pathname === "/live-order-reconcile-attempt") {
+        validateHash(body.ipHash, "IP hash");
+        const result = await this.reserveLiveOrderReconcile(body.ipHash);
         await this.scheduleCleanup();
         return response(result);
       }
@@ -141,6 +149,24 @@ export class MfaRateLimiter {
         ? { count: safeCount, expiresAt: current.expiresAt }
         : { count: 0, expiresAt: now + WALLET_RECONCILE_WINDOW_MS };
       if (entry.count >= WALLET_RECONCILE_MAX_REQUESTS) return { allowed: false };
+      await txn.put(key, { count: entry.count + 1, expiresAt: entry.expiresAt });
+      return { allowed: true };
+    });
+  }
+
+  async reserveLiveOrderReconcile(ipHash) {
+    validateHash(ipHash, "IP hash");
+    return this.storage.transaction(async txn => {
+      const now = Date.now();
+      const key = "auth:live-order-reconcile:" + ipHash;
+      const current = await txn.get(key);
+      const storedCount = Number(current?.count || 0);
+      const safeCount = Number.isSafeInteger(storedCount) && storedCount > 0
+        ? Math.min(storedCount, LIVE_ORDER_RECONCILE_MAX_REQUESTS) : 0;
+      const entry = current && current.expiresAt > now
+        ? { count: safeCount, expiresAt: current.expiresAt }
+        : { count: 0, expiresAt: now + LIVE_ORDER_RECONCILE_WINDOW_MS };
+      if (entry.count >= LIVE_ORDER_RECONCILE_MAX_REQUESTS) return { allowed: false };
       await txn.put(key, { count: entry.count + 1, expiresAt: entry.expiresAt });
       return { allowed: true };
     });
