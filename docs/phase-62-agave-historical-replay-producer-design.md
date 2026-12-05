@@ -260,3 +260,10 @@ Implementation consequence:
 5. Until the scheduler task-result boundary is extended and those tests pass at the pinned Agave commit, this repository must continue to classify the patch as instrumentation-only. No Worker validator result may be promoted to authenticated historical replay evidence.
 
 This section records source findings only; it does not claim the scheduler handoff or offline replay runner has been implemented. No RPC fallback, signing, transaction submission, deployment, Cloudflare resource/secret changes, or live-state migration is authorized.
+
+
+## 14. NoOp commit-result initialization defect found in patch review
+
+A focused review of every `CommittedTransaction` constructor in the patch found that the `ProcessedTransaction::NoOp` arm initialized `runtime_instruction_trace` but omitted the newly required `runtime_instruction_trace_capture_error` field. This would prevent the patched Agave source from compiling once the affected crate is compiled.
+
+The patch now initializes both fields to `None` for the NoOp path, matching the FeesOnly path. The Phase 62 patch contract test now explicitly inspects both non-executed constructors and asserts that both trace fields are initialized. This is a source-level correction only; it is not a claim that the Agave compile or runtime regression has passed. Exact-head CI must run against the resulting commit.
