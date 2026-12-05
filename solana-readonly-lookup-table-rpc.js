@@ -60,7 +60,7 @@ async function readBoundedText(response) {
     throw new Error("Solana RPC response exceeds the configured size limit");
   }
   const raw = await response.text();
-  if (typeof raw !== "string" || raw.length > MAX_RESPONSE_BYTES) {
+  if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_RESPONSE_BYTES) {
     throw new Error("Solana RPC response exceeds the configured size limit");
   }
   return raw;
