@@ -531,3 +531,27 @@ Exact-head CI is pending for the Phase 56 test/documentation commit. The Manual 
 
 ### Phase 56 disposition
 Keep the manifest and its verifiers offline and diagnostic-only. Do not change the simulator's fail-closed semantic gate. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet trading/signing/submission, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
+
+
+## Phase 57 — read-only account ownership, PDA derivation and on-chain program identity audit (2026-12-05)
+
+### A — Audit
+- Reviewed the finalized token-account and address-lookup-table RPC adapters, wallet reconciliation boundary, and pinned AMM IDL manifest.
+- Identified that the existing token-account resolver validates the SPL Token/Token-2022 program owner but does not itself bind parsed token authority and mint to independently expected values.
+- Confirmed the AMM manifest pins program IDs and immutable source artifacts but explicitly marks deployed on-chain reconciliation as not performed.
+- Identified the missing standalone PDA derivation and upgradeable-loader Program/ProgramData identity verification boundary.
+
+### B — Build
+- Added `solana-account-ownership-audit.js` with bounded deterministic PDA derivation, canonical associated-token-account derivation, and explicit token-account authority/mint/ATA comparison.
+- Added a read-only upgradeable-loader identity resolver checking configured cluster genesis hash, finalized program account owner/executable state, canonical ProgramData PDA, ProgramData owner/state, deployment slot, and optional expected upgrade authority.
+- ProgramData reads request only the first 46 bytes via `dataSlice`; no program bytecode is downloaded or executed.
+- Added regression tests for PDA seed/address mismatch, token authority/mint/ATA mismatch, wrong cluster, RPC envelope mismatch, wrong loader ownership, executable ProgramData, ProgramData PDA mismatch, slot regression, and upgrade-authority mismatch.
+- All outputs remain diagnostic-only, explicitly mark RPC evidence as non-cryptographic, and retain `execution: not-authorized`.
+
+### C — Confirm
+- Exact-head CI must be checked on the new commit SHA. Prior-head workflow results are not evidence for this phase.
+- On pull requests, the manual funded Devnet workflow runs only its unit/build validation jobs; `funded-devnet-lifecycle` and `require-explicit-confirmation` must remain skipped.
+- No funded Devnet lifecycle, signing, submission, Mainnet action, Production deployment, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is permitted.
+
+### Phase 57 disposition
+Keep account ownership, PDA derivation, and upgradeable program identity checks read-only and diagnostic-only. Provider-reported RPC account data is not cryptographic proof of provider honesty or deployed program bytecode. Do not connect these results to transaction signing or submission. Preserve Paper Trading and Dashboard. PR #133 remains Open/Draft and unmerged.

@@ -30,4 +30,4 @@ jobs:
         with:
           node-version: 22
       - name: Run signature reconciliation regression tests
-        run: node --test tests/solana-signature-reconciler.test.mjs
+        run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-signature-reconciler.test.mjs
