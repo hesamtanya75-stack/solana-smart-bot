@@ -186,7 +186,17 @@ index 0000000..0000000 100644
              loaded_transaction,
              programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
          }
-@@ -1830,2 +1918,3 @@
+@@ -1820,12 +1908,13 @@
+         let executed_tx = batch_processor.execute_loaded_transaction(
+             &mock_bank,
+             &sanitized_transaction,
+             &sysvar_cache,
+             loaded_transaction.clone(),
+             &mut ExecuteTimings::default(),
+             &mut TransactionErrorMetrics::default(),
+             &mut program_cache_for_tx_batch,
+             &processing_environment,
+             &processing_config,
          );
          assert!(executed_tx.execution_details.log_messages.is_some());
 +        assert!(executed_tx.runtime_instruction_trace.is_none());
@@ -249,7 +259,17 @@ index 0000000..0000000 100644
                          ),
 +                        runtime_instruction_trace: None,
                      }),
-@@ -4728,3 +4731,4 @@
+@@ -4718,13 +4721,14 @@
+                     ProcessedTransaction::NoOp(no_op_tx) => Ok(CommittedTransaction {
+                         status: Err(no_op_tx.validation_error),
+                         log_messages: None,
+                         inner_instructions: None,
+                         return_data: None,
+                         executed_units,
+                         fee_details: FeeDetails::default(),
+                         loaded_account_stats: TransactionLoadedAccountsStats {
+                             loaded_accounts_count: 0,
+                             loaded_accounts_data_size,
                          },
                          fee_payer_post_balance: no_op_tx.fee_payer_balance,
 +                        runtime_instruction_trace: None,
