@@ -565,3 +565,40 @@ test("batches finalized mint verification above the 100-account RPC limit", asyn
   assert.equal(result.slots.mint, 23);
   assert.equal(result.slots.maximum, 23);
 });
+
+test("rejects a mint batch whose finalized slot regresses behind the prior batch", async () => {
+  const entries = Array.from({ length: 101 }, (_, index) => ({
+    mint: testPublicKeyFromByte(index + 1),
+    accountAddress: testPublicKeyFromByte(index + 110)
+  }));
+  let mintBatchCalls = 0;
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => ({
+      context: { slot: 21 },
+      value: program === classicProgram
+        ? entries.map(entry => account(program, owner, entry.mint, "1", 0, entry.accountAddress))
+        : []
+    }),
+    getMultipleAccounts: async addresses => {
+      mintBatchCalls += 1;
+      return {
+        context: { slot: mintBatchCalls === 1 ? 23 : 22 },
+        value: addresses.map(() => ({
+          owner: classicProgram,
+          executable: false,
+          data: { program: "spl-token", parsed: { type: "mint", info: {
+            mintAuthority: null, supply: "10", decimals: 0,
+            isInitialized: true, freezeAuthority: null
+          } } }
+        }))
+      };
+    }
+  });
+
+  assert.equal(mintBatchCalls, 2);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /mint-state response is incomplete or stale/);
+  assert.equal(Object.hasOwn(result, "positions"), false);
+});
