@@ -258,7 +258,7 @@ export class LiveOrderLedger {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
       if (entry === undefined) return { ok: false, reason: "Order not found" };
-      if (!validStoredEntry(entry, orderId)) {
+      if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
         return { ok: false, reason: "Stored ledger record is invalid" };
       }
       if (entry.version !== expectedVersion) {
