@@ -283,3 +283,21 @@ The Agave Historical Replay Evidence workflow now runs the collector's regressio
 ### Collector memory-bound refinement
 
 The consumer now also enforces an aggregate frame budget across the entire replay capture (default 100,000 frames), in addition to per-task frame and task-count limits. It rejects malformed frame values before retaining them. Regression tests cover aggregate-budget exhaustion and malformed frames. This bounds the buffering stage across parallel completions; the offline runner must still apply a separate byte-level artifact size limit before serialization.
+
+
+## 16. Exact pinned scheduler result-channel audit (follow-up)
+
+Re-inspected the pinned Agave commit `1e809a7adad6b413f70c3e2171ab7a89b4fa9e87` after the first exact-head CI failure.
+
+The concrete handoff gap is now narrowed to the scheduler's task-result contract:
+- `unified-scheduler-pool::TaskHandler::handle` returns only `Result<TrackedCost>`.
+- `DefaultTaskHandler::handle` calls `execute_batch(...)` and maps the returned `Vec<TransactionCost>` to the first transaction's tracked cost, discarding all other result data at this boundary.
+- `ExecutedTask` stores only `task: Task` and `result: Result<TrackedCost>`.
+- The scheduler's accumulation path consumes that result for ordering/conflict handling; it is not a typed replay evidence channel.
+- `runtime::transaction_execution::execute_batch` currently chooses `ExecutionRecordingConfig::new_single_setting(transaction_status_sender.is_some())`; a dedicated replay-only capture option must be threaded separately and remain disabled by default.
+
+Therefore, adding a callback only in the ledger caller or reusing the optional transaction-status sender would not be sufficient. The next Agave patch must deliberately extend the task-handler completion payload and its internal channel/accumulation path to carry a typed `(OrderedTaskId, transaction identity, trace-or-capture-error)` record, with replay-only opt-in context. It must preserve the scheduler's existing tracked-cost/error behavior and avoid changing normal block-production or RPC semantics. No source patch is claimed for this scheduler handoff yet.
+
+## 17. CI failure triage
+
+The exact-head Agave Historical Replay Evidence run on `fabbddeaf8e3b8ce129faeb7d25b8cdf02036f77` reported 18 passing tests and 3 failures in the newly added collector tests. Two failures exposed that the aggregate frame counter had been declared but not incremented/enforced; the third was an assertion-message mismatch. Both implementation and assertion have since been corrected in later commits. The correction is pending a fresh Actions run on the new exact head; the failed earlier run remains failed and is not relabelled.
