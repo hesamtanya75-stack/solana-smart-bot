@@ -65,11 +65,11 @@ test("all Bank recording configurations explicitly disable runtime trace capture
 
 
 test("runtime test fixtures initialize trace fields and keep capture disabled", () => {
-  assert.match(patch, /diff --git a\\/runtime\\/src\\/account_saver\\.rs b\\/runtime\\/src\\/account_saver\\.rs/);
-  assert.match(patch, /diff --git a\\/runtime\\/src\\/bank\\/tests\\.rs b\\/runtime\\/src\\/bank\\/tests\\.rs/);
-  assert.equal((patch.match(/\\+\\s*runtime_instruction_trace: None,/g) ?? []).length >= 7, true);
-  assert.equal((patch.match(/\\+\\s*runtime_instruction_trace_capture_error: None,/g) ?? []).length >= 7, true);
-  assert.equal((patch.match(/\\+\\s*enable_runtime_instruction_trace_recording: false,/g) ?? []).length >= 6, true);
-  assert.match(applier, /"runtime\\/src\\/account_saver\\.rs"/);
-  assert.match(applier, /"runtime\\/src\\/bank\\/tests\\.rs"/);
+  assert.ok(patch.includes("diff --git a/runtime/src/account_saver.rs b/runtime/src/account_saver.rs"));
+  assert.ok(patch.includes("diff --git a/runtime/src/bank/tests.rs b/runtime/src/bank/tests.rs"));
+  assert.ok((patch.match(/\\+\\s*runtime_instruction_trace: None,/g) ?? []).length >= 7);
+  assert.ok((patch.match(/\\+\\s*runtime_instruction_trace_capture_error: None,/g) ?? []).length >= 7);
+  assert.ok((patch.match(/\\+\\s*enable_runtime_instruction_trace_recording: false,/g) ?? []).length >= 6);
+  assert.ok(applier.includes('"runtime/src/account_saver.rs"'));
+  assert.ok(applier.includes('"runtime/src/bank/tests.rs"'));
 });
