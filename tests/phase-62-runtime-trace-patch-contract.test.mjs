@@ -88,3 +88,18 @@ test("runtime trace remains an internal replay channel, not RPC status metadata"
   assert.match(patch, /runtime_instruction_trace: None/);
   assert.match(patch, /runtime_instruction_trace_capture_error: None/);
 });
+
+
+test("pinned scheduler completion sink is opt-in and carries the full-width task identity", () => {
+  assert.match(patch, /pub trait ReplayTransactionCompletionSink: Send \+ Sync \+ Debug/);
+  assert.match(patch, /pub fn new_with_replay_completion_sink/);
+  assert.match(patch, /replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>/);
+  assert.match(patch, /\.map\(\|sink\| \(sink, task_id\)\)/);
+  assert.match(patch, /sink\.record\(task_id, bank\.slot\(\), transaction\.as_ref\(\), commit_result\)\?/);
+});
+
+test("replay trace capture is enabled only when the dedicated completion sink is present", () => {
+  assert.match(patch, /recording_config\.enable_runtime_instruction_trace_recording =\s*replay_completion_sink\.is_some\(\)/);
+  assert.match(patch, /execute_batch_with_replay_completion_sink/);
+  assert.match(patch, /execute_batch_with_replay_completion_sink\([\s\S]*?None,/);
+});
