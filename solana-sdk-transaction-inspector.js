@@ -164,9 +164,9 @@ function decodeJupiterV6Route(data, accountKeys) {
   const discriminator = Buffer.from(data.subarray(0, 8)).toString("hex");
   const spec = JUPITER_V6_ROUTE_INSTRUCTIONS.get(discriminator);
   if (!spec) throw new Error("Jupiter v6 instruction discriminator is not in the pinned IDL allowlist");
-  if (accountKeys.length !== spec.accountCount ||
-      accountKeys[accountKeys.length - 1] !== JUPITER_V6_ROUTE_PROGRAM) {
-    throw new Error("Jupiter v6 route account layout does not match the pinned IDL");
+  if (accountKeys.length < spec.accountCount || accountKeys.length > MAX_ACCOUNTS ||
+      accountKeys[spec.accountCount - 1] !== JUPITER_V6_ROUTE_PROGRAM) {
+    throw new Error("Jupiter v6 route fixed account layout or remaining-account bound does not match the pinned IDL");
   }
   const tokenProgram = accountKeys[0];
   if (tokenProgram !== TOKEN_PROGRAM && tokenProgram !== TOKEN_2022_PROGRAM) {
@@ -235,7 +235,8 @@ function decodeJupiterV6Route(data, accountKeys) {
     ...args,
     tokenProgram,
     ...accountLayout,
-    tokenAccountStateVerification: "required"
+    tokenAccountStateVerification: "required",
+    remainingAccountKeys: Object.freeze(accountKeys.slice(spec.accountCount))
   });
 }
 
