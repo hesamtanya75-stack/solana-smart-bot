@@ -7,8 +7,9 @@
  * canonical ledger replay range and finalize only after replay verification.
  */
 
-const DEFAULT_MAX_TASKS = 100_000;
+const DEFAULT_MAX_TASKS = 10_000;
 const DEFAULT_MAX_FRAMES_PER_TASK = 320;
+const DEFAULT_MAX_TOTAL_FRAMES = 100_000;
 
 function normalizeTaskId(value) {
   if (typeof value === "bigint") {
@@ -42,11 +43,13 @@ function failed(reason) {
 export function createAgaveReplayCaptureCollector({
   expectedTaskIds,
   maxTasks = DEFAULT_MAX_TASKS,
-  maxFramesPerTask = DEFAULT_MAX_FRAMES_PER_TASK
+  maxFramesPerTask = DEFAULT_MAX_FRAMES_PER_TASK,
+  maxTotalFrames = DEFAULT_MAX_TOTAL_FRAMES
 } = {}) {
   if (!Array.isArray(expectedTaskIds) ||
       !Number.isSafeInteger(maxTasks) || maxTasks < 1 ||
       !Number.isSafeInteger(maxFramesPerTask) || maxFramesPerTask < 1 ||
+      !Number.isSafeInteger(maxTotalFrames) || maxTotalFrames < 1 ||
       expectedTaskIds.length < 1 || expectedTaskIds.length > maxTasks) {
     throw new TypeError("A bounded, non-empty canonical task ID list is required");
   }
@@ -67,6 +70,7 @@ export function createAgaveReplayCaptureCollector({
 
   const completed = new Map();
   let fatalReason = null;
+  let totalFrames = 0;
   let finalized = false;
 
   function record(completion) {
@@ -98,7 +102,8 @@ export function createAgaveReplayCaptureCollector({
     }
     if (!Array.isArray(completion.trace) ||
         completion.trace.length < 1 ||
-        completion.trace.length > maxFramesPerTask) {
+        completion.trace.length > maxFramesPerTask ||
+        completion.trace.some(frame => !frame || typeof frame !== "object" || Array.isArray(frame))) {
       fatalReason = "Runtime trace is missing, empty, or oversized";
       return failed(fatalReason);
     }
