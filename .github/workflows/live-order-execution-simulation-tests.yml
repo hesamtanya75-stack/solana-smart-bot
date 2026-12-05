@@ -41,6 +41,7 @@ on:
       - "tests/amm-idl-account-layout.test.mjs"
       - "tests/amm-cpi-layout-verifier.test.mjs"
       - "tests/amm-cpi-semantic-verifier.test.mjs"
+      - "agave-patches/phase-62-runtime-instruction-trace.patch"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
