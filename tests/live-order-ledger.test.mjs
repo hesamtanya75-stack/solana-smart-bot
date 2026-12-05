@@ -553,3 +553,29 @@ test("persisted order ID must match its Durable Object storage key", async () =>
   assert.match(transition.reason, /Stored ledger record is invalid/);
   assert.deepEqual(storage.data.get(key), corrupted);
 });
+
+test("persisted settlement proof scope tampering fails closed on ledger reads", async () => {
+  const storage = fakeStorage();
+  const ledger = new LiveOrderLedger(storage, {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "confirmed",
+      observedAt: 1_800_000_000_100,
+      slot: 99,
+      transaction: finalizedTransaction(signature)
+    })
+  });
+  await makeUncertain(ledger);
+  const confirmed = await ledger.reconcile(order.orderId, 4);
+  assert.equal(confirmed.ok, true);
+
+  const key = "live-order:" + order.orderId;
+  const persisted = storage.data.get(key);
+  persisted.record.settlementProof.swapInstructionVerified = true;
+  storage.data.set(key, persisted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+});
