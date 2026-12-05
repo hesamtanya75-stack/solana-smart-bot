@@ -338,13 +338,16 @@ function normalizeInstructions(message, accountKeys, signerPublicKeys) {
 
 async function verifyKnownTokenAccountState(instructions, {
   resolveTokenAccounts,
-  expectedRecipient
+  expectedRecipient,
+  expectedInputMint,
+  expectedOutputMint,
+  expectedInputAmountAtomic,
+  expectedMinimumOutputAtomic
 } = {}) {
   const relevant = instructions.filter(instruction =>
-    instruction.tokenTransfer?.kind === "transfer-checked"
+    instruction.tokenTransfer?.kind === "transfer-checked" || instruction.jupiterRoute
   );
-  if (relevant.length === 0) return Object.freeze([]);
-  if (typeof resolveTokenAccounts !== "function") {
+  if (relevant.length === 0 || typeof resolveTokenAccounts !== "function") {
     return Object.freeze([]);
   }
   let recipient;
@@ -370,23 +373,66 @@ async function verifyKnownTokenAccountState(instructions, {
       add(transfer.source, "token-account", program);
       add(transfer.destination, "token-account", program);
       add(transfer.mint, "mint", program);
+    } else {
+      const route = instruction.jupiterRoute;
+      add(route.sourceTokenAccount, "token-account", route.tokenProgram);
+      add(route.destinationTokenAccount, "token-account", route.tokenProgram);
+      add(route.sourceMint, "mint", route.tokenProgram);
+      add(route.destinationMint, "mint", route.tokenProgram);
     }
   }
-  const states = await resolveTokenAccounts(descriptors);
-  if (!Array.isArray(states) || states.length !== descriptors.length) {
-    throw new Error("Read-only token account resolver returned incomplete state");
-  }
-  const stateByKey = new Map();
-  states.forEach((state, index) => {
-    const descriptor = descriptors[index];
-    if (!state || state.address !== descriptor.address ||
-        state.kind !== descriptor.kind || state.tokenProgram !== descriptor.tokenProgram ||
-        !Number.isSafeInteger(state.slot) || state.slot < 0) {
-      throw new Error("Read-only token account resolver returned mismatched state");
+
+  const validateStates = (requested, states) => {
+    if (!Array.isArray(states) || states.length !== requested.length) {
+      throw new Error("Read-only token account resolver returned incomplete state");
     }
-    stateByKey.set(`${descriptor.kind}:${descriptor.tokenProgram}:${descriptor.address}`, state);
-  });
-  const get = (address, kind, program) => stateByKey.get(`${kind}:${program}:${address}`);
+    const result = new Map();
+    states.forEach((state, index) => {
+      const descriptor = requested[index];
+      if (!state || state.address !== descriptor.address ||
+          state.kind !== descriptor.kind || state.tokenProgram !== descriptor.tokenProgram ||
+          !Number.isSafeInteger(state.slot) || state.slot < 0) {
+        throw new Error("Read-only token account resolver returned mismatched state");
+      }
+      result.set(`${descriptor.kind}:${descriptor.tokenProgram}:${descriptor.address}`, state);
+    });
+    return result;
+  };
+  let stateByKey = validateStates(descriptors, await resolveTokenAccounts(descriptors));
+  const get = (address, kind, program, map = stateByKey) =>
+    map.get(`${kind}:${program}:${address}`);
+
+  // Jupiter's ordinary route variant does not carry sourceMint in its fixed
+  // account prefix. Discover it from the source token account, then re-read
+  // all relevant accounts and mints together at one finalized context slot.
+  const extraMints = [];
+  for (const instruction of relevant) {
+    if (!instruction.jupiterRoute) continue;
+    const route = instruction.jupiterRoute;
+    if (!route.sourceMint) {
+      const sourceState = get(route.sourceTokenAccount, "token-account", route.tokenProgram);
+      if (!sourceState?.mint) {
+        throw new Error("Jupiter source token account did not resolve a mint");
+      }
+      add(sourceState.mint, "mint", route.tokenProgram);
+    }
+  }
+  if (descriptors.length !== seen.size) {
+    throw new Error("Token account descriptor set is inconsistent");
+  }
+  // If a mint was discovered after the first read, repeat the full request
+  // so every owner/mint observation is bound to the same finalized slot.
+  for (const key of seen) {
+    if (!descriptors.some(item => `${item.kind}:${item.tokenProgram}:${item.address}` === key)) {
+      const [kind, tokenProgram, ...addressParts] = key.split(":");
+      extraMints.push({ kind, tokenProgram, address: addressParts.join(":") });
+    }
+  }
+  if (extraMints.length > 0) {
+    const finalDescriptors = [...descriptors, ...extraMints];
+    stateByKey = validateStates(finalDescriptors, await resolveTokenAccounts(finalDescriptors));
+  }
+
   const evidence = [];
   for (const instruction of relevant) {
     const program = instruction.programId;
@@ -412,7 +458,55 @@ async function verifyKnownTokenAccountState(instructions, {
         amountAtomic: transfer.amountAtomic,
         finalizedSlot: sourceState.slot
       }));
+      continue;
     }
+
+    const route = instruction.jupiterRoute;
+    const sourceState = get(route.sourceTokenAccount, "token-account", route.tokenProgram);
+    const destinationState = get(route.destinationTokenAccount, "token-account", route.tokenProgram);
+    const sourceMintAddress = route.sourceMint || sourceState?.mint;
+    const destinationMintAddress = route.destinationMint || destinationState?.mint;
+    const sourceMintState = get(sourceMintAddress, "mint", route.tokenProgram);
+    const destinationMintState = get(destinationMintAddress, "mint", route.tokenProgram);
+    if (!sourceState || !destinationState || !sourceMintState || !destinationMintState ||
+        sourceState.owner !== route.authority || destinationState.owner !== recipient ||
+        sourceState.mint !== sourceMintAddress || destinationState.mint !== destinationMintAddress ||
+        sourceMintState.initialized !== true || destinationMintState.initialized !== true ||
+        sourceState.slot !== destinationState.slot ||
+        sourceState.slot !== sourceMintState.slot ||
+        sourceState.slot !== destinationMintState.slot) {
+      throw new Error("Jupiter source/destination ownership, mint, or finalized-slot binding failed");
+    }
+    if ((expectedInputMint && sourceMintAddress !== expectedInputMint) ||
+        (expectedOutputMint && destinationMintAddress !== expectedOutputMint)) {
+      throw new Error("Jupiter source/destination mint does not match the immutable order binding");
+    }
+    let amountBinding = "incomplete";
+    if (route.inAmountAtomic !== null && route.quotedOutAmountAtomic !== null &&
+        expectedInputAmountAtomic && expectedMinimumOutputAtomic) {
+      if (route.inAmountAtomic !== expectedInputAmountAtomic ||
+          BigInt(route.quotedOutAmountAtomic) < BigInt(expectedMinimumOutputAtomic)) {
+        throw new Error("Jupiter exact-in amount or minimum-output binding failed");
+      }
+      amountBinding = "exact-in-bound";
+    } else if (route.outAmountAtomic !== null && route.quotedInAmountAtomic !== null &&
+        expectedInputAmountAtomic && expectedMinimumOutputAtomic) {
+      if (BigInt(route.outAmountAtomic) < BigInt(expectedMinimumOutputAtomic) ||
+          BigInt(route.quotedInAmountAtomic) > BigInt(expectedInputAmountAtomic)) {
+        throw new Error("Jupiter exact-out amount or maximum-input binding failed");
+      }
+      amountBinding = "exact-out-bound";
+    }
+    evidence.push(Object.freeze({
+      instructionIndex: instruction.index,
+      kind: "jupiter-route-boundary",
+      sourceOwner: sourceState.owner,
+      destinationOwner: destinationState.owner,
+      inputMint: sourceMintAddress,
+      outputMint: destinationMintAddress,
+      amountBinding,
+      finalizedSlot: sourceState.slot
+    }));
   }
   return Object.freeze(evidence);
 }
@@ -428,7 +522,11 @@ export async function inspectSolanaTransaction({
   transactionBase64,
   resolveAddressLookupTables,
   resolveTokenAccounts,
-  expectedRecipient
+  expectedRecipient,
+  expectedInputMint,
+  expectedOutputMint,
+  expectedInputAmountAtomic,
+  expectedMinimumOutputAtomic
 } = {}) {
   if (typeof transactionBase64 !== "string" || transactionBase64.length === 0 ||
       transactionBase64.length > 90_000 ||
@@ -506,7 +604,11 @@ export async function inspectSolanaTransaction({
   if (typeof resolveTokenAccounts === "function") {
     tokenAccountEvidence = await verifyKnownTokenAccountState(instructions, {
       resolveTokenAccounts,
-      expectedRecipient
+      expectedRecipient,
+      expectedInputMint,
+      expectedOutputMint,
+      expectedInputAmountAtomic,
+      expectedMinimumOutputAtomic
     });
   }
   const unsupportedInstructions = instructions
