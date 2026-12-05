@@ -158,7 +158,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
       const batch = mintEntries.slice(offset, offset + MAX_MINT_ACCOUNTS_PER_REQUEST);
       const response = await getMultipleAccounts(
         batch.map(item => item.mint),
-        { encoding: "jsonParsed", commitment: "finalized", minContextSlot: minimumMintSlot }
+        { encoding: "jsonParsed", commitment: "finalized", minContextSlot: mintSlot }
       );
       const responseSlot = positiveSlot(response?.context);
       if (responseSlot === null || responseSlot < mintSlot ||
