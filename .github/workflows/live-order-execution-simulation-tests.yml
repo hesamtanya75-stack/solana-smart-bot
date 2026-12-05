@@ -94,6 +94,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes clang libclang-dev llvm-dev
       - name: Compile patched SVM and Bank trace-propagation crates (no deployment)
-        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc --lib --tests --locked
+        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc -p solana-unified-scheduler-pool --lib --tests --locked
       - name: Run explicit opt-in runtime trace capture regression
         run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
