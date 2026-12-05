@@ -431,3 +431,12 @@ The finalized inner-instruction inspector now recognizes a deliberately narrow f
 The result is explicitly classified as pinned-layout-positional-match-unreconciled: the manifest's deployed on-chain parity has not been reconciled. Provider-parsed inner-instruction data does not expose per-CPI signer/writable privileges, so those are not claimed or verified. The helper still does not bind an AMM invocation to a specific Jupiter route hop, prove RPC-provider completeness, or authorize execution. routeCpiVerified and instructionDataVerified remain false; execution remains not-authorized.
 
 Regression coverage includes a matching Raydium CLMM swap discriminator and 10-account positional layout, wrong account-count rejection, and unknown-discriminator rejection. Exact-head CI is pending. PR #133 remains Open/Draft and unmerged. No signing, submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration is part of this work.
+
+
+## Phase 52 — nested CPI parent-tree diagnostics from stack height
+
+The read-only Jupiter inner-instruction inspector now derives a conservative parent relationship when every provider-parsed inner instruction includes a valid stackHeight. The first inner frame must be a direct child of the outer instruction (height 2); deeper frames may increase by only one level, and each nested frame must have an observed parent at the immediately preceding height. Returning to a shallower level prunes stale descendants. Impossible jumps or missing parents fail closed.
+
+If stack-height metadata is incomplete, the inspector does not guess parent relationships and reports unavailable-incomplete-stack-height-metadata. Derived parent indexes describe only the provider-parsed instruction nesting; they do not identify which Jupiter route hop caused a CPI, verify AMM semantics, prove provider completeness, or authorize execution. routeCpiVerified remains false and execution remains not-authorized.
+
+Regression tests cover sibling/nested calls, returning to a parent level, impossible depth jumps, a missing root frame, and incomplete metadata. Exact-head CI is pending. PR #133 remains Open/Draft and unmerged; no signing, submission, Mainnet activation, Production deployment, Cloudflare changes, or live-state migration is permitted.
