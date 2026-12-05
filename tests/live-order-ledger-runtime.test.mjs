@@ -761,3 +761,102 @@ test("Miniflare SQLite Durable Object rejects tampered confirmed settlement proo
     }
   }
 });
+
+
+test("Miniflare SQLite Durable Object preserves a reserved reconciliation attempt across RPC failure and runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-rpc-restart-"));
+  const runtimeName = "live-order-ledger-rpc-restart";
+  const orderId = "miniflare-rpc-restart-0001";
+  const signature = "S".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "fail"
+    }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("rpc-failure-restart-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: {
+        requestHash: "9".repeat(64),
+        record: uncertain.record,
+        version: 4
+      }
+    });
+    assert.equal(seeded.status, 200);
+
+    const failed = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(failed.status, 400);
+    assert.match((await failed.json()).reason, /reconciliation failed/i);
+
+    const afterFailureResponse = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const afterFailure = await afterFailureResponse.json();
+    assert.equal(afterFailure.record.status, "reconciliation_required");
+    assert.equal(afterFailure.version, 4);
+    assert.ok(Number.isSafeInteger(afterFailure.lastReconciliationAttemptAt));
+    const reservedAt = afterFailure.lastReconciliationAttemptAt;
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-recovery"
+    }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("rpc-failure-restart-order"));
+    const restoredResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const restored = await restoredResponse.json();
+    assert.equal(restored.record.status, "reconciliation_required");
+    assert.equal(restored.version, 4);
+    assert.equal(restored.lastReconciliationAttemptAt, reservedAt);
+
+    const recovered = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(recovered.status, 200);
+    const recoveredBody = await recovered.json();
+    assert.equal(recoveredBody.reconciliation.record.status, "failed");
+    assert.equal(recoveredBody.reconciliation.version, 5);
+
+    const finalResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const finalEntry = await finalResponse.json();
+    assert.equal(finalEntry.record.status, "failed");
+    assert.equal(finalEntry.record.reconciliationResult, "failed");
+    assert.equal(finalEntry.version, 5);
+    assert.equal(finalEntry.lastReconciliationAttemptAt, reservedAt);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
