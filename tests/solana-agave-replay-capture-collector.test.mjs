@@ -46,7 +46,7 @@ test("capture errors and empty traces fail closed", () => {
 
   const empty = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(empty.record({ ...completion("1"), trace: [] }).ok, false);
-  assert.match(empty.finalize(verified).reason, /missing, empty, oversized/);
+  assert.match(empty.finalize(verified).reason, /missing, empty, or oversized/);
 });
 
 test("no result is emitted before all canonical replay checks pass", () => {
