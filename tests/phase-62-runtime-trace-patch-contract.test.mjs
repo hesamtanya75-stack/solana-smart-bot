@@ -111,3 +111,20 @@ test("pinned Agave scheduler tests prove trace delivery and fail-closed callback
   assert.match(patch, /explicit replay opt-in must capture the live trace/);
   assert.match(patch, /Err\(TransactionError::AccountNotFound\)/);
 });
+
+test("canonical offline ledger adapter opens read-only and refuses an existing scheduler pool", () => {
+  assert.match(patch, /process_offline_ledger_from_root_with_replay_capture/);
+  assert.match(patch, /Blockstore::open_with_options\([\s\S]*?access_type: AccessType::ReadOnly/);
+  assert.match(patch, /if forks\.has_scheduler_pool\(\)/);
+  assert.match(patch, /forks\.install_scheduler_pool\(scheduler_pool\)/);
+  assert.match(applier, /"ledger\/src\/blockstore_processor\.rs"/);
+  assert.match(applier, /"runtime\/src\/bank_forks\.rs"/);
+});
+
+test("ledger capture export is finalized only after scheduler drain and bank hash verification", () => {
+  assert.match(patch, /sink\.finalize_slot_after_scheduler\(slot, &expected_task_ids\)/);
+  assert.match(patch, /expected_task_ids[\s\S]*?progress\.num_txs/);
+  assert.match(patch, /freeze_and_verify_bank_hash\(\)[\s\S]*?finalize_slot_after_scheduler/);
+  assert.match(patch, /sink\.exported_records\(\)/);
+  assert.match(patch, /ReplayCompletionCaptureFailed/);
+});
