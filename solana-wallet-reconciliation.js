@@ -114,7 +114,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
           !validateTokenAccountExtensions(info, expectedProgram) ||
           typeof amount !== "string" || amount.length > MAX_TOKEN_AMOUNT_DIGITS || !/^\d+$/.test(amount) ||
           !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
-        return { ok: false, reason: "Token account state, program, extensions, or parsed data failed validation; refusing partial wallet snapshot" };
+        return { ok: false, reason: "Token account parsing failed: state, program, extensions, or parsed data failed validation; refusing partial wallet snapshot" };
       }
       const atomic = BigInt(amount);
       if (atomic === 0n) continue;
