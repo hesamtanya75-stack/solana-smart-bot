@@ -408,3 +408,10 @@ The finalized Jupiter inner-instruction evidence helper now additionally decodes
 This does **not** verify the CPI discriminator against a deployed AMM program, prove IDL/on-chain parity, map route hops to CPI invocations, validate dynamic remaining-account slices, establish provider completeness, or authorize execution. The routeCpiVerified and instructionDataVerified fields remain false, and execution remains not-authorized. The caller-supplied AMM layout/semantic verifiers remain offline cross-checks and are not promoted to transaction-derived proof.
 
 Regression coverage includes valid base58 diagnostic decoding, malformed and oversized data rejection, exact outer-instruction isolation, duplicate/missing groups, ambiguous repeated AMM program observations, and unsupported AMM families. Validation is pending for the resulting exact PR head; no funded Devnet lifecycle, signing, submission, merge, or deployment is part of this phase.
+
+
+## Phase 52 diagnostic decoder regression and exact-head CI
+
+A regression in the new bounded inner-instruction data diagnostic was identified from exact-head CI: the helper referenced its base58 decoder before the decoder implementation had been added. The missing bounded decoder is now implemented. It accepts only bounded base58 strings, rejects invalid alphabet/oversized decoded payloads, and reports the decoded bytes solely as diagnostic metadata; it does not assert AMM instruction semantics.
+
+Exact-head validation on commit `fb4f737576899b2e9926c111601752e39dfb0aaf` completed successfully for all five GitHub Actions workflows: Live Order Reconciliation Tests, Live Order Execution Simulation Tests (including the new Jupiter inner-CPI diagnostic tests), Live Order Policy Tests, Worker State Initialization Tests, and Manual funded Devnet lifecycle. In the Manual Devnet workflow, `funded-devnet-lifecycle` and `require-explicit-confirmation` were skipped; validation/build/test jobs passed without a funded lifecycle. This is CI evidence only, not proof of live readiness or deployment.
