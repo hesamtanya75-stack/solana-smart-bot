@@ -11,8 +11,8 @@ const owner = new PublicKey("11111111111111111111111111111111");
 
 function tokenAccountData({ mintKey = mint, ownerKey = owner, amount = 1234n, state = 1 } = {}) {
   const bytes = Buffer.alloc(165);
-  mintKey.toBuffer().copy(bytes, 0);
-  ownerKey.toBuffer().copy(bytes, 32);
+  Buffer.from(mintKey.toBytes()).copy(bytes, 0);
+  Buffer.from(ownerKey.toBytes()).copy(bytes, 32);
   bytes.writeBigUInt64LE(amount, 64);
   bytes[108] = state;
   return bytes.toString("base64");
