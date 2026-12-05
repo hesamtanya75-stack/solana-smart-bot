@@ -418,6 +418,38 @@ test("pending reconciliation applies durable exponential backoff after each retr
   assert.equal(rpcCalls, 3);
 });
 
+test("reconciliation exponential backoff is capped at five minutes", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const expectedWaits = [10_000, 20_000, 40_000, 80_000, 160_000];
+  for (const waitMs of expectedWaits) {
+    const result = await ledger.reconcile(order.orderId, 4);
+    assert.equal(result.ok, true);
+    assert.equal(result.pending, true);
+    now += waitMs + 1;
+  }
+
+  const sixth = await ledger.reconcile(order.orderId, 4);
+  assert.equal(sixth.ok, true);
+  assert.equal(sixth.pending, true);
+  assert.equal(rpcCalls, 6);
+
+  const capped = await ledger.reconcile(order.orderId, 4);
+  assert.equal(capped.ok, false);
+  assert.equal(capped.rateLimited, true);
+  assert.equal(capped.retryAfterMs, 300_000);
+  assert.equal(rpcCalls, 6);
+});
+
 test("mismatched or malformed server evidence cannot finalize an order", async () => {
   for (const evidence of [
     { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
