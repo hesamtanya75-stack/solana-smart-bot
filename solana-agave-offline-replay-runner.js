@@ -33,22 +33,37 @@ function normalizeTaskIds(values) {
   if (!Array.isArray(values) || values.length < 1 || values.length > MAX_TASKS) {
     return null;
   }
-  const ids = [];
+  const refs = [];
   try {
     for (const value of values) {
-      const id = typeof value === "bigint" ? value.toString(10) : value;
+      const slotScoped = value !== null && typeof value === "object" && !Array.isArray(value);
+      const rawId = slotScoped ? value.taskId : value;
+      const id = typeof rawId === "bigint" ? rawId.toString(10) : rawId;
       if (typeof id !== "string" || !/^(0|[1-9][0-9]{0,38})$/.test(id)) return null;
       const parsed = BigInt(id);
       if (parsed < 0n || parsed > (1n << 128n) - 1n) return null;
-      ids.push(parsed.toString(10));
+      if (slotScoped) {
+        if (!Number.isSafeInteger(value.slot) || value.slot < 0) return null;
+        refs.push(Object.freeze({ slot: value.slot, taskId: parsed.toString(10) }));
+      } else {
+        refs.push(parsed.toString(10));
+      }
     }
   } catch {
     return null;
   }
-  for (let i = 1; i < ids.length; i += 1) {
-    if (BigInt(ids[i - 1]) >= BigInt(ids[i])) return null;
+  const slotScoped = typeof refs[0] === "object";
+  if (refs.some(ref => (typeof ref === "object") !== slotScoped)) return null;
+  for (let i = 1; i < refs.length; i += 1) {
+    const previous = refs[i - 1];
+    const current = refs[i];
+    const outOfOrder = slotScoped
+      ? current.slot < previous.slot ||
+        (current.slot === previous.slot && BigInt(current.taskId) <= BigInt(previous.taskId))
+      : BigInt(previous) >= BigInt(current);
+    if (outOfOrder) return null;
   }
-  return ids;
+  return refs;
 }
 
 function normalizeCollectorLimits(value, taskCount) {
