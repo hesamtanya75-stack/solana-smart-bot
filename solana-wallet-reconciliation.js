@@ -7,6 +7,7 @@ const PARSED_TOKEN_PROGRAMS = Object.freeze(["spl-token", "spl-token-2022"]);
 const ALLOWED_TOKEN_2022_ACCOUNT_EXTENSIONS = new Set(["immutableOwner"]);
 const MAX_TOKEN_AMOUNT_DIGITS = 40;
 const MAX_MINT_SUPPLY_DIGITS = 40;
+const MAX_MINT_ACCOUNTS_PER_REQUEST = 100;
 
 function validateMintAuthority(value) {
   return value === null || isValidSolanaPublicKey(value);
@@ -153,8 +154,8 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
   let mintSlot = minimumMintSlot;
   try {
     // Solana getMultipleAccounts accepts at most 100 addresses per request.
-    for (let offset = 0; offset < mintEntries.length; offset += 100) {
-      const batch = mintEntries.slice(offset, offset + 100);
+    for (let offset = 0; offset < mintEntries.length; offset += MAX_MINT_ACCOUNTS_PER_REQUEST) {
+      const batch = mintEntries.slice(offset, offset + MAX_MINT_ACCOUNTS_PER_REQUEST);
       const response = await getMultipleAccounts(
         batch.map(item => item.mint),
         { encoding: "jsonParsed", commitment: "finalized", minContextSlot: minimumMintSlot }
