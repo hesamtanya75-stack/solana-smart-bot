@@ -255,13 +255,43 @@ test("decodes Jupiter exact-out and token-ledger route variants with their disti
     })),
     data: exactOutData
   });
+  const exactOutRecipient = new PublicKey("SysvarRecentB1ockHashes11111111111111111111");
+  const exactOutResolver = async descriptors => descriptors.map(item => ({
+    address: item.address,
+    kind: item.kind,
+    tokenProgram: item.tokenProgram,
+    mint: item.kind === "token-account"
+      ? (item.address === source.toBase58() ? sourceMint.toBase58() : mint.toBase58())
+      : undefined,
+    owner: item.kind === "token-account"
+      ? (item.address === source.toBase58() ? payer.toBase58() : exactOutRecipient.toBase58())
+      : undefined,
+    initialized: item.kind === "mint" ? true : undefined,
+    slot: 888
+  }));
   const exactOutDecoded = await inspectSolanaTransaction({
-    transactionBase64: v0Base64(exactOut)
+    transactionBase64: v0Base64(exactOut),
+    resolveTokenAccounts: exactOutResolver,
+    expectedRecipient: exactOutRecipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "850",
+    expectedMinimumOutputAtomic: "650"
   });
   assert.equal(exactOutDecoded.instructions[0].jupiterRoute.instruction, "exact_out_route");
   assert.equal(exactOutDecoded.instructions[0].jupiterRoute.outAmountAtomic, "700");
   assert.equal(exactOutDecoded.instructions[0].jupiterRoute.quotedInAmountAtomic, "800");
   assert.equal(exactOutDecoded.instructions[0].jupiterRoute.sourceMint, sourceMint.toBase58());
+  assert.equal(exactOutDecoded.tokenAccountEvidence[0].amountBinding, "exact-out-bound");
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: v0Base64(exactOut),
+    resolveTokenAccounts: exactOutResolver,
+    expectedRecipient: exactOutRecipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "700",
+    expectedMinimumOutputAtomic: "650"
+  }), /exact-out amount or maximum-input binding failed/);
 
   const ledger = new PublicKey("SysvarStakeHistory1111111111111111111111111");
   const ledgerData = Buffer.alloc(8 + 1 + plan.length + 8 + 2 + 1);
