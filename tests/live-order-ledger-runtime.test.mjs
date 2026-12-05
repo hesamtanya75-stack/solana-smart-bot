@@ -861,3 +861,94 @@ test("Miniflare SQLite Durable Object preserves a reserved reconciliation attemp
     }
   }
 });
+
+
+test("Miniflare SQLite Durable Object preserves pending reconciliation cooldown across runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-pending-restart-"));
+  const runtimeName = "live-order-ledger-pending-restart";
+  const orderId = "miniflare-pending-restart-0001";
+  const signature = "P".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending"
+    }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("pending-restart-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: {
+        requestHash: "8".repeat(64),
+        record: uncertain.record,
+        version: 4
+      }
+    });
+    assert.equal(seeded.status, 200);
+
+    const pending = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(pending.status, 200);
+    const pendingBody = await pending.json();
+    assert.equal(pendingBody.reconciliation.pending, true);
+    assert.equal(pendingBody.reconciliation.version, 4);
+
+    const beforeRestartResponse = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const beforeRestart = await beforeRestartResponse.json();
+    assert.equal(beforeRestart.record.status, "reconciliation_required");
+    assert.equal(beforeRestart.version, 4);
+    assert.ok(Number.isSafeInteger(beforeRestart.lastReconciliationAttemptAt));
+    const reservedAt = beforeRestart.lastReconciliationAttemptAt;
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending"
+    }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("pending-restart-order"));
+
+    const throttled = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(throttled.status, 429);
+    assert.match((await throttled.json()).reason, /rate limited/i);
+
+    const afterRestartResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const afterRestart = await afterRestartResponse.json();
+    assert.equal(afterRestart.record.status, "reconciliation_required");
+    assert.equal(afterRestart.version, 4);
+    assert.equal(afterRestart.lastReconciliationAttemptAt, reservedAt);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
