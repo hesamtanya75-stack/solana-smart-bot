@@ -18,6 +18,7 @@ on:
       - "tests/amm-idl-account-layout.test.mjs"
       - "tests/amm-cpi-layout-verifier.test.mjs"
       - "tests/amm-cpi-semantic-verifier.test.mjs"
+      - "tests/amm-idl-layouts-integrity.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
@@ -55,4 +56,4 @@ jobs:
       - name: Install pinned Solana SDK decoder dependency
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
       - name: Run read-only execution simulation, Jupiter inner-CPI diagnostics, SDK inspector, and pinned AMM layout tests
-        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs
+        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/amm-idl-layouts-integrity.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs
