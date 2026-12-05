@@ -40,8 +40,6 @@ index 0000000..0000000 100644
      pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
  }
 
-
-
 diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
 index 0000000..0000000 100644
 --- a/svm/src/transaction_processor.rs
@@ -188,7 +186,6 @@ index 0000000..0000000 100644
              loaded_transaction,
              programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
          }
-
 @@ -1814,2 +1902,2 @@
          let mut processing_config = TransactionProcessingConfig::default();
          processing_config.recording_config.enable_log_recording = true;
@@ -208,9 +205,6 @@ index 0000000..0000000 100644
 +        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
 +        assert_eq!(frames.len(), 1);
      }
-
-
-
 
 diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
 index 0000000..0000000 100644
@@ -233,9 +227,6 @@ index 0000000..0000000 100644
 +    /// into ordinary transaction-status RPC metadata.
 +    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
  }
-
-
-
 
 diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
 index 0000000..0000000 100644
@@ -266,9 +257,6 @@ index 0000000..0000000 100644
                          fee_payer_post_balance: no_op_tx.fee_payer_balance,
 +                        runtime_instruction_trace: None,
                      }),
-
-
-
 
 diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
 index 0000000..0000000 100644
@@ -301,6 +289,3 @@ index 0000000..0000000 100644
              fee_payer_post_balance: Some(0),
 +            runtime_instruction_trace: None,
          });
-
-
-
