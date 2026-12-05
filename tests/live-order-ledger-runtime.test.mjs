@@ -923,6 +923,7 @@ test("Miniflare SQLite Durable Object preserves pending reconciliation cooldown 
     assert.equal(beforeRestart.record.status, "reconciliation_required");
     assert.equal(beforeRestart.version, 4);
     assert.ok(Number.isSafeInteger(beforeRestart.lastReconciliationAttemptAt));
+    assert.equal(beforeRestart.reconciliationAttemptCount, 1);
     const reservedAt = beforeRestart.lastReconciliationAttemptAt;
 
     await first.dispose();

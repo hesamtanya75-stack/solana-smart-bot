@@ -371,6 +371,53 @@ test("pending reconciliation is throttled per order until the cooldown expires",
   assert.equal(rpcCalls, 2);
 });
 
+test("pending reconciliation applies durable exponential backoff after each retry", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  assert.equal(first.pending, true);
+  let persisted = await ledger.get(order.orderId);
+  assert.equal(persisted.reconciliationAttemptCount, 1);
+  assert.equal(persisted.lastReconciliationAttemptAt, now);
+
+  const firstThrottle = await ledger.reconcile(order.orderId, 4);
+  assert.equal(firstThrottle.rateLimited, true);
+  assert.equal(firstThrottle.retryAfterMs, 10_000);
+  assert.equal(rpcCalls, 1);
+
+  now += 10_001;
+  const second = await ledger.reconcile(order.orderId, 4);
+  assert.equal(second.ok, true);
+  assert.equal(second.pending, true);
+  persisted = await ledger.get(order.orderId);
+  assert.equal(persisted.reconciliationAttemptCount, 2);
+  assert.equal(persisted.lastReconciliationAttemptAt, now);
+
+  const secondThrottle = await ledger.reconcile(order.orderId, 4);
+  assert.equal(secondThrottle.rateLimited, true);
+  assert.equal(secondThrottle.retryAfterMs, 20_000);
+  assert.equal(rpcCalls, 2);
+
+  now += 20_001;
+  const third = await ledger.reconcile(order.orderId, 4);
+  assert.equal(third.ok, true);
+  assert.equal(third.pending, true);
+  persisted = await ledger.get(order.orderId);
+  assert.equal(persisted.reconciliationAttemptCount, 3);
+  assert.equal(rpcCalls, 3);
+});
+
 test("mismatched or malformed server evidence cannot finalize an order", async () => {
   for (const evidence of [
     { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },

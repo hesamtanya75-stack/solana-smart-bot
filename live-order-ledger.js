@@ -11,14 +11,18 @@ const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const RECONCILIATION_COOLDOWN_MS = 10_000;
+const MAX_RECONCILIATION_COOLDOWN_MS = 300_000;
 function validStoredEntryShape(entry, expectedOrderId) {
-  const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt", "integrity"]);
+  const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt", "reconciliationAttemptCount", "integrity"]);
   return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
     Object.keys(entry).every(key => allowedFields.has(key)) &&
     typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
     Number.isSafeInteger(entry.version) && entry.version >= 1 &&
     (entry.lastReconciliationAttemptAt === undefined ||
       (Number.isSafeInteger(entry.lastReconciliationAttemptAt) && entry.lastReconciliationAttemptAt > 0)) &&
+    (entry.reconciliationAttemptCount === undefined ||
+      (Number.isSafeInteger(entry.reconciliationAttemptCount) && entry.reconciliationAttemptCount >= 1 &&
+       entry.lastReconciliationAttemptAt !== undefined)) &&
     typeof entry.record?.orderId === "string" &&
     (expectedOrderId === undefined || entry.record.orderId === expectedOrderId) &&
     validateOrderRecord(entry.record).ok;
@@ -205,17 +209,25 @@ export class LiveOrderLedger {
         return { ok: false, reason: "Reconciliation clock is invalid" };
       }
       const previousAttempt = entry.lastReconciliationAttemptAt;
-      const elapsed = previousAttempt === undefined ? this.reconciliationCooldownMs :
-        attemptedAt - previousAttempt;
-      if (previousAttempt !== undefined && elapsed < this.reconciliationCooldownMs) {
+      const previousAttemptCount = entry.reconciliationAttemptCount ?? (previousAttempt === undefined ? 0 : 1);
+      const cooldownMs = Math.min(
+        MAX_RECONCILIATION_COOLDOWN_MS,
+        this.reconciliationCooldownMs * 2 ** Math.min(previousAttemptCount, 30)
+      );
+      const elapsed = previousAttempt === undefined ? cooldownMs : attemptedAt - previousAttempt;
+      if (previousAttempt !== undefined && elapsed < cooldownMs) {
         return {
           ok: false,
           rateLimited: true,
-          retryAfterMs: Math.max(1, this.reconciliationCooldownMs - Math.max(0, elapsed)),
+          retryAfterMs: Math.max(1, cooldownMs - Math.max(0, elapsed)),
           reason: "Reconciliation is rate limited for this order"
         };
       }
-      const reserved = await sealLedgerEntry({ ...entry, lastReconciliationAttemptAt: attemptedAt }, this.integritySecret);
+      const reserved = await sealLedgerEntry({
+        ...entry,
+        lastReconciliationAttemptAt: attemptedAt,
+        reconciliationAttemptCount: previousAttemptCount + 1
+      }, this.integritySecret);
       await txn.put(key, reserved);
       return { ok: true };
     });
