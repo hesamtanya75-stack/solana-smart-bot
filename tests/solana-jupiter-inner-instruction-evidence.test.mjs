@@ -414,3 +414,132 @@ test("treats null stack-height metadata as unavailable without inferring a paren
   assert.equal(result.routeCpiVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("derives candidate-only route-hop mapping from ordered direct AMM CPI children", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: raydium, stackHeight: 2 },
+        { programId: tokenProgram, stackHeight: 3 },
+        { programId: raydium, stackHeight: 2 }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [
+      { hopIndex: 0, amm: "Raydium" },
+      { hopIndex: 1, amm: "Raydium" }
+    ]
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.routeHopAttribution, {
+    status: "sequential-direct-cpi-candidate-only",
+    sourceBinding: "caller-supplied-route-hop-metadata",
+    matches: [
+      {
+        hopIndex: 0,
+        amm: "Raydium",
+        innerInstructionIndex: 0,
+        programId: raydium,
+        status: "sequential-direct-cpi-candidate-only"
+      },
+      {
+        hopIndex: 1,
+        amm: "Raydium",
+        innerInstructionIndex: 2,
+        programId: raydium,
+        status: "sequential-direct-cpi-candidate-only"
+      }
+    ],
+    routeCpiVerified: false,
+    providerCompletenessVerified: false
+  });
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("does not use nested AMM CPIs as direct route-hop invocations", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: raydium, stackHeight: 2 },
+        { programId: meteoraDlmm, stackHeight: 3 }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routeHopAttribution.status, "sequential-direct-cpi-candidate-only");
+  assert.deepEqual(result.routeHopAttribution.matches.map(item => item.innerInstructionIndex), [0]);
+  assert.equal(result.routeCpiVerified, false);
+});
+
+test("fails closed when route-hop metadata cannot match direct AMM CPI order", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{ programId: meteoraDlmm, stackHeight: 2 }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routeHopAttribution.status, "direct-amm-invocation-order-or-program-mismatch");
+  assert.deepEqual(result.routeHopAttribution.matches, []);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("fails closed when direct AMM CPI count differs from route-hop count", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: raydium, stackHeight: 2 },
+        { programId: meteoraDlmm, stackHeight: 2 }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routeHopAttribution.status, "direct-amm-invocation-count-mismatch");
+  assert.deepEqual(result.routeHopAttribution.matches, []);
+  assert.equal(result.routeCpiVerified, false);
+});
+
+test("does not derive route-hop candidates from incomplete stack-height metadata", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: raydium, stackHeight: 2 },
+        { programId: tokenProgram }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routeHopAttribution.status, "unavailable-incomplete-stack-height-metadata");
+  assert.deepEqual(result.routeHopAttribution.matches, []);
+  assert.equal(result.routeCpiVerified, false);
+});
+
+test("does not map unsupported AMM route variants to observed CPIs", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{ programId: raydium, stackHeight: 2 }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "UnknownAmm" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routeHopAttribution.status, "unsupported-route-hop-program-family");
+  assert.deepEqual(result.routeHopAttribution.matches, []);
+  assert.equal(result.routeCpiVerified, false);
+});
