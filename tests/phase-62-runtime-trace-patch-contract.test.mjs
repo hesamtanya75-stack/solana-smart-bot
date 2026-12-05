@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const patch = await readFile(resolve(root, "agave-patches/phase-62-runtime-instruction-trace.patch"), "utf8");
+
+test("runtime trace capture failures are preserved instead of collapsed into None", () => {
+  assert.match(patch, /runtime_instruction_trace_capture_error/);
+  assert.match(patch, /Err\(error\) => \(None, Some\(format!\("\{error:\?\}"\)\)\)/);
+  assert.doesNotMatch(
+    patch,
+    /capture_runtime_instruction_trace\(&invoke_context\.transaction_context\)\.ok\(\)/
+  );
+});
+
+test("trace capture stays opt-in and disabled by default", () => {
+  assert.match(patch, /enable_runtime_instruction_trace_recording: false/);
+  assert.match(patch, /if config\.recording_config\.enable_runtime_instruction_trace_recording/);
+});
+
+test("capture failure diagnostics propagate through the internal Bank commit result", () => {
+  assert.match(patch, /runtime_instruction_trace_capture_error = executed_tx\.runtime_instruction_trace_capture_error/);
+  assert.match(patch, /runtime_instruction_trace_capture_error,/);
+  assert.match(patch, /runtime_instruction_trace_capture_error: None/);
+});
+
+test("the opt-in success regression requires a trace and no capture error", () => {
+  assert.match(patch, /runtime_instruction_trace\.expect\("explicit trace opt-in captures live frame"\)/);
+  assert.match(patch, /assert!\(executed_tx\.runtime_instruction_trace_capture_error\.is_none\(\)\)/);
+});
