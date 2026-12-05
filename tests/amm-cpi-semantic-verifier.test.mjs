@@ -79,3 +79,11 @@ test("does not upgrade semantic cross-check into execution authorization", () =>
   assert.equal(result.signingAuthorized, undefined);
   assert.equal(result.submissionAuthorized, undefined);
 });
+
+test("fails closed for Jupiter route CPI until its current instruction and dynamic account mapping are pinned", () => {
+  const input = fixture("raydiumClmm", "swap");
+  input.protocol = "jupiterAggregatorV6";
+  input.instruction = "shared_accounts_route_v2";
+  input.programId = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
+});
