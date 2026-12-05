@@ -227,6 +227,7 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
     address: accounts[9].toBase58(),
     role: "amm-hop-account-unclassified",
     hopIndex: null,
+    hopIndexes: [],
     mappingStatus: "unassigned"
   }]);
   assert.deepEqual(route.routeHops.map(hop => ({
