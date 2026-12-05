@@ -1186,14 +1186,14 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
          blockstore_meta::SlotMeta,
          entry_notifier_service::{EntryNotification, EntryNotifierSender, send_entry_notification},
          leader_schedule_cache::LeaderScheduleCache,
-@@ -47,10 +48,12 @@
+@@ -47,10 +48,13 @@
      solana_runtime::{
          bank::{Bank, BankId},
          bank_forks::BankForks,
          block_component_processor::BlockComponentProcessorError,
          commitment::VOTE_THRESHOLD_SIZE,
 -        installed_scheduler_pool::BankWithScheduler,
-+        installed_scheduler_pool::{BankWithScheduler, DefaultSchedulerPool},
++        installed_scheduler_pool::BankWithScheduler,
          leader_schedule_utils::leader_slot_index,
          runtime_config::RuntimeConfig,
          snapshot_controller::SnapshotController,
@@ -1203,6 +1203,7 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
              TransactionStatusSenderError,
          },
      },
++    solana_unified_scheduler_pool::DefaultSchedulerPool,
 @@ -72,7 +75,7 @@
          num::{NonZeroUsize, Saturating},
          ops::{Index, Range},
