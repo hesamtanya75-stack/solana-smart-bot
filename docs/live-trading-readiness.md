@@ -561,3 +561,10 @@ Keep account ownership, PDA derivation, and upgradeable program identity checks 
 - Corrected the program-identity test fixture to use the canonical Solana Mainnet Beta genesis hash `5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d`, rather than a syntactically valid but unrelated public key.
 - Official Solana cluster documentation identifies `https://api.mainnet-beta.solana.com` as the Mainnet Beta RPC endpoint and publishes this genesis hash.
 - This is a test-fixture correction only. It does not claim a live RPC request has been completed. Direct finalized RPC verification of the three AMM programs remains an explicit open confirmation item until independently observed from RPC.
+
+
+### Phase 57 — direct finalized Mainnet RPC audit job
+- Added `scripts/verify-mainnet-program-identities.mjs`, a strictly read-only integration audit for the three pinned AMM program IDs.
+- The script calls only `getGenesisHash` and finalized `getAccountInfo` through the existing bounded resolver. It records Program/ProgramData loader ownership, executable flags, canonical ProgramData PDA, deployment slot and upgrade authority.
+- Added this audit to the reconciliation GitHub Actions workflow. It uses the public Mainnet Beta RPC by default; an explicit `SOLANA_READONLY_RPC_URL` may override the endpoint. No wallet, signer, funded account, transaction, or secret is used.
+- The integration result is provider-reported evidence, not a cryptographic proof of bytecode/source equivalence. A network/provider failure must remain a failed audit, not be converted to a pass or silently skipped.
