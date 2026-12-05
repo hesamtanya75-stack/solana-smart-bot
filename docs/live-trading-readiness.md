@@ -440,3 +440,19 @@ The read-only Jupiter inner-instruction inspector now derives a conservative par
 If stack-height metadata is incomplete, the inspector does not guess parent relationships and reports unavailable-incomplete-stack-height-metadata. Derived parent indexes describe only the provider-parsed instruction nesting; they do not identify which Jupiter route hop caused a CPI, verify AMM semantics, prove provider completeness, or authorize execution. routeCpiVerified remains false and execution remains not-authorized.
 
 Regression tests cover sibling/nested calls, returning to a parent level, impossible depth jumps, a missing root frame, and incomplete metadata. Exact-head CI is pending. PR #133 remains Open/Draft and unmerged; no signing, submission, Mainnet activation, Production deployment, Cloudflare changes, or live-state migration is permitted.
+
+## Phase 53 — nested CPI stack-height boundary audit and regression hardening (2026-12-05)
+
+### A — Audit
+Reviewed the Phase 52 parent-tree derivation and its call boundary. Parent indexes are derived only from the exact outer Jupiter instruction group's inner-instruction order and complete provider-supplied stack heights. The implementation rejects a first frame other than height 2, depth jumps greater than one, missing intermediate parents, and explicit heights outside the supported range. If any height is absent or null, it reports the tree as unavailable rather than inferring relationships.
+
+The parent tree remains diagnostic metadata only. It is not joined to the serialized SDK transaction inspector, does not prove CPI-to-route-hop attribution, and does not establish provider completeness or deployed AMM semantics. No caller is allowed to promote this output into signing or submission authorization.
+
+### B — Build
+Added regression coverage for malformed, fractional, non-numeric, non-finite, and out-of-range stack heights, plus explicit null metadata. Every malformed explicit height must fail closed; null metadata must leave all parent relationships unavailable. Tests also assert that neither case can set route CPI verification or execution authorization.
+
+### C — Confirm
+Exact-head GitHub Actions validation is pending for the resulting commit. The CI result must match the final branch SHA; prior Phase 52 CI does not validate this change.
+
+### Phase 53 disposition
+Keep the inner-CPI tree read-only and diagnostic. Do not connect it to signing, submission, or live execution. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet activation, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Dashboard and Paper Trading remain protected.
