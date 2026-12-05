@@ -415,3 +415,10 @@ Regression coverage includes valid base58 diagnostic decoding, malformed and ove
 A regression in the new bounded inner-instruction data diagnostic was identified from exact-head CI: the helper referenced its base58 decoder before the decoder implementation had been added. The missing bounded decoder is now implemented. It accepts only bounded base58 strings, rejects invalid alphabet/oversized decoded payloads, and reports the decoded bytes solely as diagnostic metadata; it does not assert AMM instruction semantics.
 
 Exact-head validation on commit `fb4f737576899b2e9926c111601752e39dfb0aaf` completed successfully for all five GitHub Actions workflows: Live Order Reconciliation Tests, Live Order Execution Simulation Tests (including the new Jupiter inner-CPI diagnostic tests), Live Order Policy Tests, Worker State Initialization Tests, and Manual funded Devnet lifecycle. In the Manual Devnet workflow, `funded-devnet-lifecycle` and `require-explicit-confirmation` were skipped; validation/build/test jobs passed without a funded lifecycle. This is CI evidence only, not proof of live readiness or deployment.
+
+
+## Phase 52 — inner CPI stack-height validation hardening
+
+The read-only finalized inner-instruction inspector now rejects an explicitly supplied `stackHeight` below 2. Solana inner instructions represent CPI frames; a top-level height of 1 is inconsistent with their placement in `meta.innerInstructions`. Missing/null stack-height metadata remains unavailable rather than inferred. A regression test covers rejection of height 1 and confirms that the result remains unverified and not authorized.
+
+This hardening does not bind CPI calls to Jupiter route hops, verify AMM discriminators or account layouts, reconcile pinned IDLs with deployed program data, or prove RPC provider completeness. `routeCpiVerified` and `instructionDataVerified` remain false; execution remains `not-authorized`. Exact-head CI for the updated branch is pending. PR #133 remains Open/Draft; no merge, deployment, signing, submission, Mainnet activation, Cloudflare changes, or live-state migration is permitted.
