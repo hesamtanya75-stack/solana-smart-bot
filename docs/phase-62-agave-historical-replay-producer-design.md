@@ -4,7 +4,7 @@
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Agave source pin: `anza-xyz/agave@1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`
-- Status: design/source feasibility verified; schema-v2 structural validator and Agave instrumentation patch are present; the patch applies and compiles against the exact Agave pin; the historical replay runner is NOT present
+- Status: design/source feasibility verified; schema-v2 structural validator and Agave instrumentation patch are present; exact-head CI for the current patch is running; compile success for the current head is NOT yet confirmed; the historical replay runner is NOT present
 - Trust status: every artifact remains diagnostic/untrusted and non-authorizing
 
 ## 1. Decision and scope
