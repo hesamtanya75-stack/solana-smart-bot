@@ -229,6 +229,90 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
 });
 
 
+test("preserves Jupiter Whirlpool remaining-account slice declarations without treating them as verified", async () => {
+  const accounts = [
+    tokenProgram, payer, source, destination, jupiterV6,
+    mint, jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const data = Buffer.alloc(8 + 4 + 1 + 1 + 1 + 4 + 1 + 1 + 3 + 8 + 8 + 2 + 1);
+  let offset = 0;
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, offset);
+  offset += 8;
+  data.writeUInt32LE(1, offset); offset += 4;
+  data.writeUInt8(42, offset++); // WhirlpoolSwapV2
+  data.writeUInt8(1, offset++); // boolean field
+  data.writeUInt8(1, offset++); // Some(remaining-account slices)
+  data.writeUInt32LE(1, offset); offset += 4;
+  data.writeUInt8(0, offset++); // pinned remaining-account type variant
+  data.writeUInt8(2, offset++); // two accounts in this slice
+  data.writeUInt8(100, offset++);
+  data.writeUInt8(0, offset++);
+  data.writeUInt8(1, offset++);
+  data.writeBigUInt64LE(500n, offset); offset += 8;
+  data.writeBigUInt64LE(450n, offset); offset += 8;
+  data.writeUInt16LE(50, offset); offset += 2;
+  data.writeUInt8(0, offset++);
+  assert.equal(offset, data.length);
+
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: accounts.map((pubkey, index) => ({
+      pubkey, isSigner: index === 1, isWritable: index === 2 || index === 3
+    })),
+    data
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction)
+  });
+  const route = decoded.instructions[0].jupiterRoute;
+  assert.equal(route.routePlan[0].swap, "WhirlpoolSwapV2");
+  assert.deepEqual(route.routePlan[0].remainingAccountSlices, [
+    { accountType: 0, length: 2 }
+  ]);
+  assert.equal(route.routeHopVerification, "unverified");
+  assert.match(decoded.unsupportedInstructions[0].reason, /route fields decoded/);
+  assert.equal(decoded.semanticVerification, "incomplete");
+});
+
+test("rejects zero-length Jupiter remaining-account slices", async () => {
+  const accounts = [
+    tokenProgram, payer, source, destination, jupiterV6,
+    mint, jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const data = Buffer.alloc(8 + 4 + 1 + 1 + 1 + 4 + 1 + 1 + 3 + 8 + 8 + 2 + 1);
+  let offset = 0;
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, offset); offset += 8;
+  data.writeUInt32LE(1, offset); offset += 4;
+  data.writeUInt8(42, offset++);
+  data.writeUInt8(1, offset++);
+  data.writeUInt8(1, offset++);
+  data.writeUInt32LE(1, offset); offset += 4;
+  data.writeUInt8(0, offset++);
+  data.writeUInt8(0, offset++); // invalid empty slice
+  data.writeUInt8(100, offset++);
+  data.writeUInt8(0, offset++);
+  data.writeUInt8(1, offset++);
+  data.writeBigUInt64LE(500n, offset); offset += 8;
+  data.writeBigUInt64LE(450n, offset); offset += 8;
+  data.writeUInt16LE(50, offset); offset += 2;
+  data.writeUInt8(0, offset++);
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: accounts.map((pubkey, index) => ({
+      pubkey, isSigner: index === 1, isWritable: index === 2 || index === 3
+    })),
+    data
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction)
+  });
+  assert.equal(decoded.instructions[0].jupiterRoute, null);
+  assert.match(decoded.unsupportedInstructions[0].reason, /slice length must be positive/);
+  assert.equal(decoded.semanticVerification, "incomplete");
+});
+
 test("decodes Jupiter exact-out and token-ledger route variants with their distinct account layouts", async () => {
   const plan = Buffer.alloc(8);
   plan.writeUInt32LE(1, 0);
