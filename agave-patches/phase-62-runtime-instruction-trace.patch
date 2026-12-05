@@ -518,7 +518,7 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 -            TransactionBatchWithIndexes, TransactionStatusSender, check_block_cost_limits,
 -            execute_batch,
 +            ReplayTransactionCompletionSink, TransactionBatchWithIndexes, TransactionStatusSender,
-+            check_block_cost_limits, execute_batch, execute_batch_with_replay_completion_sink,
++            check_block_cost_limits, execute_batch_with_replay_completion_sink,
          },
      },
 @@ -160,6 +160,7 @@
