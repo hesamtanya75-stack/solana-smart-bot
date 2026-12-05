@@ -157,3 +157,39 @@ test("finalized replay frames are deeply immutable", () => {
   }, TypeError);
   assert.equal(result.records[0].trace[0].accounts[0].pubkey, "stable");
 });
+
+test("non-JSON trace frames fail closed without retaining partial task data", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(collector.record({
+    taskId: "1",
+    transactionIdentity: "sig-bigint",
+    trace: [{ value: 1n }]
+  }).ok, false);
+  assert.match(collector.finalize(verified).reason, /not safely JSON serializable/);
+
+  const circular = {};
+  circular.self = circular;
+  const second = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(second.record({
+    taskId: "1",
+    transactionIdentity: "sig-circular",
+    trace: [circular]
+  }).ok, false);
+  assert.match(second.finalize(verified).reason, /not safely JSON serializable/);
+});
+
+test("serialized frame byte limit accepts the exact configured boundary", () => {
+  const frame = { x: 1 };
+  const exactBytes = new TextEncoder().encode(JSON.stringify(frame)).byteLength;
+  const collector = createAgaveReplayCaptureCollector({
+    expectedTaskIds: ["1"],
+    maxFrameBytes: exactBytes,
+    maxTotalBytes: exactBytes
+  });
+  assert.equal(collector.record({
+    taskId: "1",
+    transactionIdentity: "sig-boundary",
+    trace: [frame]
+  }).ok, true);
+  assert.equal(collector.finalize(verified).ok, true);
+});
