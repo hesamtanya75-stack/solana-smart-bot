@@ -49,3 +49,19 @@ Phase 59 explicitly marks per-CPI signer/writable privilege evidence as unavaila
 Do not merge PR #133. Do not production-deploy. Do not enable Mainnet trading, signing, or submission. Do not modify Cloudflare, KV, Durable Objects, secrets, or live state. Keep `funded-devnet-lifecycle` and `require-explicit-confirmation` skipped. Preserve Paper Trading and Dashboard.
 
 Phase 60 is not complete by this audit document. Build and Confirm require implementation evidence and exact-final-SHA CI.
+
+
+## B — Build implementation (candidate-only)
+
+The inner-instruction inspector now derives a conservative sequential candidate map from AMM invocations that are direct children of the selected Jupiter outer instruction (`stackHeight === 2`).
+
+The helper:
+- requires complete, valid stack-height ancestry metadata;
+- excludes nested AMM calls (for example, an AMM's own token-program CPI) from the direct-hop sequence;
+- requires the number of recognized direct AMM invocations to equal the supplied route-hop count;
+- requires each direct AMM program ID to match the corresponding route-hop allowlist entry in sequence;
+- rejects unsupported route families, count mismatches, incomplete stack metadata, and order/program mismatches without emitting partial matches.
+
+Each returned mapping is explicitly labeled `sequential-direct-cpi-candidate-only`. The result records `sourceBinding: caller-supplied-route-hop-metadata`, `routeCpiVerified: false`, and `providerCompletenessVerified: false`. This is diagnostic candidate evidence, not proof that the caller's route plan is authentic, that the RPC provider returned complete metadata, or that every route hop has been reconciled. It does not establish CPI signer/writable privileges or authorize execution.
+
+Regression tests cover repeated same-program hops, nested AMM invocations, order/program mismatch, direct-invocation count mismatch, incomplete stack metadata, and unsupported AMM variants.
