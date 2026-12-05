@@ -9,7 +9,8 @@
         "commit": "e7e0c96fe77bcf6a020b84a44c47a722aac8e359",
         "path": "raydium_clmm/raydium_clmm.json",
         "blobSha": "5b941610311597c7da75a6bf0304f43345c9e179",
-        "metadataVersion": "0.1.0"
+        "metadataVersion": "0.1.0",
+        "onchainReconciliation": "not-performed; Raydium documentation says to diff the mirror against the on-chain IDL before trusting it"
       },
       "instructions": {
         "swap": {
@@ -187,7 +188,8 @@
         "commit": "1532e540db41ac405dbf4c5bb2ddfceaa1f98ff1",
         "path": "idls/dlmm.json",
         "blobSha": "6715f5cf19dffa8651a185ac0dd823218c6a2a75",
-        "metadataVersion": "0.12.0"
+        "metadataVersion": "0.12.0",
+        "onchainReconciliation": "not-performed; official SDK IDL snapshot is pinned, but deployed program data was not queried"
       },
       "instructions": {
         "swap": {
@@ -418,7 +420,8 @@
         "generatedInstructionBlobSha": "9ea67385b1abec9266d98048147ffa967c0544ee",
         "programAccountContextPath": "programs/whirlpool/src/instructions/v2/swap.rs",
         "programAccountContextBlobSha": "2284b67082c0e1e60bd67b2f96065a627066292a",
-        "idlReadmePath": "idl/README.md"
+        "idlReadmePath": "idl/README.md",
+        "onchainReconciliation": "not-performed; official generated SDK/source snapshot is pinned, but deployed program data was not queried"
       },
       "instructions": {
         "swap_v2": {
