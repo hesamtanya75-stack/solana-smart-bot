@@ -97,3 +97,5 @@ jobs:
         run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc -p solana-unified-scheduler-pool --lib --tests --locked
       - name: Run explicit opt-in runtime trace capture regression
         run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
+      - name: Run replay-only scheduler completion sink regressions
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-unified-scheduler-pool --lib test_replay_completion_sink --locked
