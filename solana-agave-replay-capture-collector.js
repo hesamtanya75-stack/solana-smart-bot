@@ -68,17 +68,40 @@ export function createAgaveReplayCaptureCollector({
     throw new TypeError("A bounded, non-empty canonical task ID list is required");
   }
 
-  const orderedIds = expectedTaskIds.map(normalizeTaskId);
-  if (orderedIds.some(id => id === null)) {
-    throw new TypeError("Every expected task ID must be a canonical u128 decimal value");
+  const orderedRefs = expectedTaskIds.map(value => {
+    if (typeof value === "string" || typeof value === "bigint") {
+      const taskId = normalizeTaskId(value);
+      return taskId === null ? null : { slot: null, taskId, key: taskId };
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        !Number.isSafeInteger(value.slot) || value.slot < 0) return null;
+    const taskId = normalizeTaskId(value.taskId);
+    return taskId === null ? null : {
+      slot: value.slot,
+      taskId,
+      key: `${value.slot}:${taskId}`
+    };
+  });
+  if (orderedRefs.some(ref => ref === null)) {
+    throw new TypeError("Expected task references must contain canonical u128 IDs and, when fork-scoped, a safe slot");
   }
-  const expected = new Set(orderedIds);
-  if (expected.size !== orderedIds.length) {
-    throw new TypeError("Expected task IDs must be unique");
+  const slotScoped = orderedRefs[0].slot !== null;
+  if (orderedRefs.some(ref => (ref.slot !== null) !== slotScoped)) {
+    throw new TypeError("Expected task references cannot mix global and slot-scoped identities");
   }
-  for (let i = 1; i < orderedIds.length; i += 1) {
-    if (BigInt(orderedIds[i - 1]) >= BigInt(orderedIds[i])) {
-      throw new TypeError("Expected task IDs must be in strictly increasing ledger order");
+  const expected = new Set(orderedRefs.map(ref => ref.key));
+  if (expected.size !== orderedRefs.length) {
+    throw new TypeError("Expected task references must be unique");
+  }
+  for (let i = 1; i < orderedRefs.length; i += 1) {
+    const previous = orderedRefs[i - 1];
+    const current = orderedRefs[i];
+    const outOfOrder = slotScoped
+      ? current.slot < previous.slot ||
+        (current.slot === previous.slot && BigInt(current.taskId) <= BigInt(previous.taskId))
+      : BigInt(current.taskId) <= BigInt(previous.taskId);
+    if (outOfOrder) {
+      throw new TypeError("Expected task references must be in strictly increasing canonical ledger order");
     }
   }
 
@@ -98,11 +121,17 @@ export function createAgaveReplayCaptureCollector({
     }
 
     const taskId = normalizeTaskId(completion.taskId);
-    if (taskId === null || !expected.has(taskId)) {
-      fatalReason = "Unexpected or malformed scheduler task ID";
+    const slot = slotScoped ? completion.slot : null;
+    if (taskId === null || (slotScoped && (!Number.isSafeInteger(slot) || slot < 0))) {
+      fatalReason = "Unexpected or malformed scheduler task reference";
       return failed(fatalReason);
     }
-    if (completed.has(taskId)) {
+    const key = slotScoped ? `${slot}:${taskId}` : taskId;
+    if (!expected.has(key)) {
+      fatalReason = "Unexpected or malformed scheduler task reference";
+      return failed(fatalReason);
+    }
+    if (completed.has(key)) {
       fatalReason = "Duplicate scheduler task completion";
       return failed(fatalReason);
     }
@@ -112,8 +141,9 @@ export function createAgaveReplayCaptureCollector({
       fatalReason = "Missing or malformed transaction identity";
       return failed(fatalReason);
     }
-    if (transactionIdentities.has(completion.transactionIdentity)) {
-      fatalReason = "Duplicate transaction identity across scheduler task completions";
+    const identityKey = slotScoped ? `${slot}:${completion.transactionIdentity}` : completion.transactionIdentity;
+    if (transactionIdentities.has(identityKey)) {
+      fatalReason = "Duplicate transaction identity within a scheduler slot";
       return failed(fatalReason);
     }
     if (completion.captureError !== undefined && completion.captureError !== null) {
@@ -159,8 +189,9 @@ export function createAgaveReplayCaptureCollector({
 
     totalFrames += completion.trace.length;
     totalBytes += serializedBytes;
-    transactionIdentities.add(completion.transactionIdentity);
-    completed.set(taskId, Object.freeze({
+    transactionIdentities.add(identityKey);
+    completed.set(key, Object.freeze({
+      ...(slotScoped ? { slot } : {}),
       taskId,
       transactionIdentity: completion.transactionIdentity,
       trace: Object.freeze(serializedFrames.map(frame => deepFreeze(frame)))
@@ -183,7 +214,7 @@ export function createAgaveReplayCaptureCollector({
       return failed("One or more expected scheduler task completions are missing");
     }
 
-    const records = orderedIds.map(id => completed.get(id));
+    const records = orderedRefs.map(ref => completed.get(ref.key));
     if (records.some(record => !record)) {
       return failed("Canonical scheduler completion ordering could not be established");
     }
