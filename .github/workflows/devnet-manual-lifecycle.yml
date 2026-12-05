@@ -11,6 +11,8 @@ on:
       - "package-lock.json"
       - "bounded-request-body.js"
       - "tests/bounded-request-body.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
   workflow_dispatch:
     inputs:
       confirmation:
@@ -36,7 +38,7 @@ jobs:
         with:
           node-version: 22
       - name: Install isolated Durable Objects test runtime
-        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta
+        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta @solana/web3.js@1.98.4
       - name: Generate temporary dependency lockfile for audit
         run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta
       - name: Apply non-breaking fixes to isolated test dependencies

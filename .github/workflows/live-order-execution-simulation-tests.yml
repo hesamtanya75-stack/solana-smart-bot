@@ -7,6 +7,8 @@ on:
     paths:
       - "solana-execution-simulator.js"
       - "tests/solana-execution-simulator.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
@@ -27,5 +29,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run read-only execution simulation tests
-        run: node --test tests/solana-execution-simulator.test.mjs
+      - name: Install pinned Solana SDK decoder dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@1.98.4
+      - name: Run read-only execution simulation and SDK inspector tests
+        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs

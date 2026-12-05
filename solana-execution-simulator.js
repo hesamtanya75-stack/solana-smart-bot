@@ -6,6 +6,7 @@
  * adapter to untrusted callers.
  */
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import { inspectSolanaTransaction } from "./solana-sdk-transaction-inspector.js";
 
 const ATOMIC = /^[1-9][0-9]{0,39}$/;
 const DEFAULT_MAX_BYTES = 64 * 1024;
@@ -60,6 +61,7 @@ export async function simulateUnsignedSwap({
   transactionBase64,
   expected,
   inspectUnsignedTransaction,
+  resolveAddressLookupTables,
   simulateRpc,
   maxTransactionBytes = DEFAULT_MAX_BYTES
 } = {}) {
@@ -71,17 +73,24 @@ export async function simulateUnsignedSwap({
     return fail("Transaction exceeds the configured byte limit");
   }
   if (!validExpected(expected)) return fail("Expected order binding is malformed");
-  if (typeof inspectUnsignedTransaction !== "function" || typeof simulateRpc !== "function") {
-    return fail("Trusted transaction inspection and read-only simulation adapters are required");
+  const inspect = typeof inspectUnsignedTransaction === "function"
+    ? inspectUnsignedTransaction
+    : bytes => inspectSolanaTransaction({
+      transactionBase64: bytes,
+      resolveAddressLookupTables
+    });
+  if (typeof simulateRpc !== "function") {
+    return fail("A read-only simulation RPC adapter is required");
   }
 
   let inspected;
   try {
-    inspected = await inspectUnsignedTransaction(transactionBase64);
+    inspected = await inspect(transactionBase64);
   } catch {
     return fail("Unsigned transaction could not be decoded safely");
   }
   if (!isRecord(inspected) ||
+      inspected.semanticVerification !== "complete" ||
       inspected.isSigned !== false ||
       inspected.nonZeroSignatureCount !== 0 ||
       inspected.requiredSignerCount !== 1 ||
@@ -101,7 +110,7 @@ export async function simulateUnsignedSwap({
       inspected.programIds.some(id => !isValidSolanaPublicKey(id) || !expected.allowedProgramIds.includes(id)) ||
       !Number.isSafeInteger(inspected.instructionCount) ||
       inspected.instructionCount < 1 || inspected.instructionCount > 64) {
-    return fail("Decoded transaction is signed, malformed, or mismatches the immutable order binding");
+    return fail("Decoded transaction is signed, malformed, semantically incomplete, or mismatches the immutable order binding");
   }
 
   let rpc;
