@@ -542,7 +542,7 @@ test("batches finalized mint verification above the 100-account RPC limit", asyn
       mintBatchCalls += 1;
       batchSizes.push(addresses.length);
       assert.equal(config.commitment, "finalized");
-      assert.equal(config.minContextSlot, 21);
+      assert.equal(config.minContextSlot, 21 + mintBatchCalls - 1);
       return {
         context: { slot: 21 + mintBatchCalls },
         value: addresses.map(() => ({
