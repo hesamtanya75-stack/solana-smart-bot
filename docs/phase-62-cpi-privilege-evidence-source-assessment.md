@@ -74,3 +74,74 @@ No production code, execution policy, deployment configuration, Cloudflare resou
 - C — Confirm: exact-head CI must be checked again after this documentation commit.
 
 PR #133 must remain Draft/Open/unmerged. Keep `funded-devnet-lifecycle` and `require-explicit-confirmation` skipped. Preserve Paper Trading and Dashboard.
+
+
+## Pinned runtime trace API feasibility — follow-up
+
+The Agave source was pinned to commit
+`1e809a7adad6b413f70c3e2171ab7a89b4fa9e87` for this follow-up. The
+following public runtime/context APIs were inspected at that exact commit:
+
+- `InvokeContext` exposes its active `transaction_context` as a public
+  mutable field while a transaction is being executed.
+- `TransactionContext::get_instruction_trace_length()` returns the
+  configured trace length (excluding the reserved next-instruction frame).
+- `TransactionContext::get_instruction_context_at_index_in_trace(index)`
+  returns an `InstructionContext` view for each captured frame.
+- `InstructionContext` exposes `get_index_in_trace()`,
+  `get_index_of_caller()`, `get_stack_height()`, `get_program_key()`,
+  `get_instruction_data()`, `get_number_of_instruction_accounts()`,
+  `get_key_of_instruction_account(index)`,
+  `is_instruction_account_signer(index)`,
+  `is_instruction_account_writable(index)`, and
+  `instruction_accounts()`.
+- The runtime's `verify_instruction_accounts` checks each callee account
+  against the caller frame and rejects signer/writable privilege escalation.
+
+This is stronger and more actionable than the initial source-only assessment:
+the runtime has an in-memory instruction trace and a public read interface
+that exposes the effective per-invocation account flags. A capture adapter
+can enumerate the trace while the `TransactionContext` is still alive and
+serialize the frame identity, caller relationship, program key, instruction
+data, ordered account keys, and per-account signer/writable flags.
+
+### Remaining integration boundary
+
+The APIs above do **not** prove that an arbitrary RPC-observed historical
+transaction was replayed under its exact historical bank state. The current
+bot repository is a Node.js/Cloudflare Worker project and does not contain an
+Agave Rust workspace or validator/bank replay integration. The next engineering
+step is therefore a separate, pinned Rust capture/replay component or a
+controlled Agave instrumentation build, not a JavaScript inference over RPC
+metadata.
+
+Before any artifact can be consumed as runtime evidence, the producer must
+demonstrate:
+1. exact cluster genesis hash, slot, blockhash, transaction signature and
+   transaction index binding;
+2. deterministic replay against the exact historical bank/accounts and
+   feature set, including the deployed program versions at that slot;
+3. complete instruction-trace capture, with no missing/duplicate/reordered
+   trace frames and exact caller/parent relationships;
+4. exact ordered account-key mapping and effective signer/writable flags
+   obtained from each runtime `InstructionContext`, not copied from the
+   outer message or provider response;
+5. a reproducible runtime build identity and cryptographic digest over the
+   capture artifact; and
+6. negative tests for missing frames, altered account order, changed flags,
+   wrong parent, wrong slot/blockhash/signature, runtime-build mismatch,
+   unavailable historical state, and incomplete provider observations.
+
+The artifact must remain non-authorizing until those producer guarantees,
+independent validation, deployed-program reconciliation, and provider
+completeness requirements are all satisfied. The Worker-side consumer must
+also verify a bounded schema and provenance signature, but a signature alone
+cannot turn an untrusted replay into historical truth.
+
+## Updated Phase 62 status
+
+- A — Audit: complete.
+- B — Build: runtime capture API surface identified and pinned; historical
+  replay/capture producer and its tests are not implemented. B remains
+  incomplete.
+- C — Confirm: this documentation update requires exact-head CI after commit.
