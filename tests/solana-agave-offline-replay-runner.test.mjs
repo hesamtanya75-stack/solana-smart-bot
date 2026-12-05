@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PINNED_AGAVE_OFFLINE_REPLAY_COMMIT,
+  runAgaveOfflineHistoricalReplay
+} from "../solana-agave-offline-replay-runner.js";
+
+const digest = "a".repeat(64);
+const request = {
+  agaveCommit: PINNED_AGAVE_OFFLINE_REPLAY_COMMIT,
+  genesisHash: "G".repeat(44),
+  rootSlot: 100,
+  targetSlot: 102,
+  expectedTargetBankHash: "b".repeat(64),
+  expectedTaskIds: ["4", "5"]
+};
+const runtime = {
+  commit: PINNED_AGAVE_OFFLINE_REPLAY_COMMIT,
+  binarySha256: digest,
+  featureSetDigest: "c".repeat(64)
+};
+const snapshot = {
+  rootSlot: 100,
+  genesisHash: request.genesisHash,
+  bankHash: "d".repeat(64),
+  provenanceDigest: "e".repeat(64)
+};
+const replayResult = {
+  manifestDigest: "f".repeat(64),
+  targetBankHash: request.expectedTargetBankHash,
+  schedulerDrained: true,
+  slotReplayVerified: true,
+  bankHashVerified: true
+};
+const completion = taskId => ({
+  taskId,
+  transactionIdentity: `signature-${taskId}`,
+  trace: [{ traceIndex: 0, programId: "program" }]
+});
+function adapter(overrides = {}) {
+  return {
+    mode: "offline",
+    async getRuntimeIdentity() { return runtime; },
+    async verifySnapshot() { return snapshot; },
+    async replayRange({ onTaskCompletion }) {
+      onTaskCompletion(completion("5"));
+      onTaskCompletion(completion("4"));
+      return replayResult;
+    },
+    ...overrides
+  };
+}
+
+test("offline runner emits out-of-order task completions in canonical order", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({ adapter: adapter(), request });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.records.map(record => record.taskId), ["4", "5"]);
+  assert.equal(result.replay.ancestorStartSlot, 101);
+  assert.equal(result.replay.ancestorEndSlot, 102);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("runner refuses adapters that are not explicitly offline", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({ mode: "live" }),
+    request
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /offline replay/i);
+});
+
+test("runner refuses an unpinned runtime binary", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async getRuntimeIdentity() { return { ...runtime, commit: "0".repeat(40) }; }
+    }),
+    request
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /identity/i);
+});
+
+test("runner fails closed when a task completion is missing", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange({ onTaskCompletion }) {
+        onTaskCompletion(completion("4"));
+        return replayResult;
+      }
+    }),
+    request
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /missing/i);
+});
+
+test("runner fails closed when the canonical bank hash differs", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange({ onTaskCompletion }) {
+        onTaskCompletion(completion("4"));
+        onTaskCompletion(completion("5"));
+        return { ...replayResult, targetBankHash: "0".repeat(64) };
+      }
+    }),
+    request
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /bank-hash/i);
+});
+
+test("runner propagates collector callback failures", async () => {
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange({ onTaskCompletion }) {
+        onTaskCompletion(completion("4"));
+        onTaskCompletion(completion("4"));
+        return replayResult;
+      }
+    }),
+    request
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicate/i);
+});
+
+test("runner refuses malformed task order and a different Agave pin", async () => {
+  const badOrder = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter(),
+    request: { ...request, expectedTaskIds: ["5", "4"] }
+  });
+  assert.equal(badOrder.ok, false);
+  const badPin = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter(),
+    request: { ...request, agaveCommit: "0".repeat(40) }
+  });
+  assert.equal(badPin.ok, false);
+});
