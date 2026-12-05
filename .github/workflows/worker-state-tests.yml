@@ -3,6 +3,8 @@ name: Worker state initialization tests
 on:
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - "worker.js"
       - "bounded-request-body.js"
       - "tests/bounded-request-body.test.mjs"

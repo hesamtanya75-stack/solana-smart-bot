@@ -22,6 +22,8 @@ on:
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - "tests/solana-readonly-lookup-table-rpc.test.mjs"
       - "solana-readonly-lookup-table-rpc.js"
       - "tests/solana-readonly-token-account-rpc.test.mjs"

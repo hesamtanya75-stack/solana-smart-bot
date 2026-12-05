@@ -3,6 +3,8 @@ name: Manual funded Devnet lifecycle
 on:
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - ".github/workflows/devnet-manual-lifecycle.yml"
       - ".github/workflows/cloudflare-closed-preview-cleanup.yml"
       - "scripts/devnet-preflight.mjs"

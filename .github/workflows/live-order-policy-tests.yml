@@ -50,6 +50,8 @@ on:
       - ".github/workflows/live-order-policy-tests.yml"
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - "docs/live-trading-readiness.md"
       - "tests/solana-readonly-lookup-table-rpc.test.mjs"
       - "solana-readonly-lookup-table-rpc.js"
