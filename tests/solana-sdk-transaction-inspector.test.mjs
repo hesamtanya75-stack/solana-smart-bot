@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AddressLookupTableAccount,
+  Keypair,
   PublicKey,
   SystemProgram,
   TransactionInstruction,
@@ -9,6 +10,7 @@ import {
   VersionedTransaction
 } from "@solana/web3.js";
 import { inspectSolanaTransaction } from "../solana-sdk-transaction-inspector.js";
+import { inspectBoundJupiterInnerInstructionPrograms } from "../solana-jupiter-inner-instruction-evidence.js";
 import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";
 
 const payer = new PublicKey("11111111111111111111111111111111");
@@ -722,4 +724,133 @@ test("fails closed when finalized token-account ownership or mint binding mismat
     resolveTokenAccounts: resolver,
     expectedRecipient: recipient.toBase58()
   }), /ownership, mint, decimals, or finalized-slot/);
+});
+
+
+function signedJupiterRouteBase64(keypair) {
+  const accounts = [
+    tokenProgram, keypair.publicKey, source, destination, jupiterV6,
+    mint, jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const data = Buffer.alloc(8 + 4 + 4 + 8 + 8 + 2 + 1);
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
+  data.writeUInt32LE(1, 8);
+  data.writeUInt8(7, 12);
+  data.writeUInt8(100, 13);
+  data.writeUInt8(0, 14);
+  data.writeUInt8(1, 15);
+  data.writeBigUInt64LE(123456n, 16);
+  data.writeBigUInt64LE(120000n, 24);
+  data.writeUInt16LE(50, 32);
+  data.writeUInt8(0, 34);
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: accounts.map((pubkey, index) => ({
+      pubkey,
+      isSigner: index === 1,
+      isWritable: index === 2 || index === 3
+    })),
+    data
+  });
+  const message = new TransactionMessage({
+    payerKey: keypair.publicKey,
+    recentBlockhash: blockhash,
+    instructions: [instruction]
+  }).compileToV0Message();
+  const transaction = new VersionedTransaction(message);
+  transaction.sign([keypair]);
+  return Buffer.from(transaction.serialize()).toString("base64");
+}
+
+test("mints opaque route-plan evidence from the exact signed Jupiter outer instruction", async () => {
+  const keypair = Keypair.fromSeed(new Uint8Array(32).fill(17));
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: signedJupiterRouteBase64(keypair)
+  });
+  const evidence = decoded.instructions[0].routePlanEvidence;
+  assert.ok(evidence);
+  assert.equal(decoded.transactionSignature, evidence.transactionSignature);
+  assert.equal(evidence.outerInstructionIndex, 0);
+  assert.equal(evidence.programId, jupiterV6.toBase58());
+  assert.deepEqual(evidence.routeHops.map(hop => hop.amm), ["Raydium"]);
+  assert.equal(Object.isFrozen(evidence), true);
+  assert.equal(Object.isFrozen(evidence.routeHops), true);
+});
+
+test("binds inner CPI inspection to opaque decoded route evidence and finalized transaction signature", async () => {
+  const keypair = Keypair.fromSeed(new Uint8Array(32).fill(18));
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: signedJupiterRouteBase64(keypair)
+  });
+  const evidence = decoded.instructions[0].routePlanEvidence;
+  const finalized = {
+    signatures: [decoded.transactionSignature],
+    meta: {
+      innerInstructions: [{
+        index: 0,
+        instructions: [{ programId: "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8", stackHeight: 2 }]
+      }]
+    }
+  };
+  const result = inspectBoundJupiterInnerInstructionPrograms({
+    transaction: finalized,
+    outerInstructionIndex: 0,
+    routePlanEvidence: evidence
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.routePlanBinding, "serialized-transaction-signature-matched-finalized-metadata");
+  assert.equal(result.routePlanInstructionDataBinding, "opaque-sdk-decoded-exact-outer-instruction");
+  assert.equal(result.routeHopAttribution.sourceBinding, "opaque-sdk-decoded-serialized-jupiter-outer-instruction");
+  assert.equal(result.routeHopAttribution.matches.length, 1);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.providerCompletenessVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects detached signatures, wrong outer indexes, and caller-forged route evidence", async () => {
+  const keypair = Keypair.fromSeed(new Uint8Array(32).fill(19));
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: signedJupiterRouteBase64(keypair)
+  });
+  const evidence = decoded.instructions[0].routePlanEvidence;
+  const finalized = {
+    signatures: [decoded.transactionSignature],
+    meta: { innerInstructions: [{ index: 0, instructions: [
+      { programId: "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8", stackHeight: 2 }
+    ] }] }
+  };
+  const wrongSignature = inspectBoundJupiterInnerInstructionPrograms({
+    transaction: { ...finalized, signatures: ["11111111111111111111111111111111"] },
+    outerInstructionIndex: 0,
+    routePlanEvidence: evidence
+  });
+  const wrongIndex = inspectBoundJupiterInnerInstructionPrograms({
+    transaction: finalized,
+    outerInstructionIndex: 1,
+    routePlanEvidence: evidence
+  });
+  const forged = inspectBoundJupiterInnerInstructionPrograms({
+    transaction: finalized,
+    outerInstructionIndex: 0,
+    routePlanEvidence: { ...evidence, routeHops: [{ hopIndex: 0, amm: "MeteoraDlmm" }] }
+  });
+  assert.equal(wrongSignature.ok, false);
+  assert.equal(wrongIndex.ok, false);
+  assert.equal(forged.ok, false);
+  assert.equal(wrongSignature.routeCpiVerified, false);
+  assert.equal(forged.execution, "not-authorized");
+});
+
+test("does not mint opaque route evidence for unsigned serialized Jupiter transactions", async () => {
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: [{ pubkey: payer, isSigner: true, isWritable: false }],
+    data: Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction)
+  });
+  assert.equal(decoded.transactionSignature, null);
+  assert.equal(decoded.instructions[0].routePlanEvidence, undefined);
 });
