@@ -416,3 +416,216 @@ diff --git a/runtime/src/bank/tests.rs b/runtime/src/bank/tests.rs
 @@ -9058,1 +9070,2 @@
                      enable_transaction_balance_recording: false,
 +                    enable_runtime_instruction_trace_recording: false,
+
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -1,5 +1,5 @@
+-    std::{borrow::Cow, sync::Arc, time::Instant},
++    std::{borrow::Cow, fmt::Debug, sync::Arc, time::Instant},
+     thiserror::Error,
+ };
+ 
+ type WorkSequence = u64;
++
++/// Opt-in, replay-only handoff for committed scheduler task results.
++/// Implementations must be bounded and fail closed; this is never an RPC/status channel.
++pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
++    fn record(
++        &self,
++        task_id: u128,
++        slot: Slot,
++        transaction: &SanitizedTransaction,
++        commit_result: &TransactionCommitResult,
++    ) -> TransactionResult<()>;
++}
+ 
+ #[derive(Debug)]
+ pub struct TransactionStatusBatch {
+@@ -103,14 +115,44 @@
+-pub fn execute_batch<'a>(
++pub fn execute_batch<'a>(
+     batch: &'a TransactionBatchWithIndexes<impl TransactionWithMeta>,
+     bank: &'a Arc<Bank>,
+     transaction_status_sender: Option<&'a TransactionStatusSender>,
+     timings: &'a mut ExecuteTimings,
+     log_messages_bytes_limit: Option<usize>,
+     prioritization_fee_cache: Option<&'a PrioritizationFeeCache>,
+ ) -> TransactionResult<Vec<TransactionCost>> {
++    execute_batch_with_replay_completion_sink(
++        batch,
++        bank,
++        transaction_status_sender,
++        timings,
++        log_messages_bytes_limit,
++        prioritization_fee_cache,
++        None,
++    )
++}
++
++pub fn execute_batch_with_replay_completion_sink<'a>(
++    batch: &'a TransactionBatchWithIndexes<impl TransactionWithMeta>,
++    bank: &'a Arc<Bank>,
++    transaction_status_sender: Option<&'a TransactionStatusSender>,
++    timings: &'a mut ExecuteTimings,
++    log_messages_bytes_limit: Option<usize>,
++    prioritization_fee_cache: Option<&'a PrioritizationFeeCache>,
++    replay_completion_sink: Option<(&'a dyn ReplayTransactionCompletionSink, u128)>,
++) -> TransactionResult<Vec<TransactionCost>> {
+     let TransactionBatchWithIndexes {
+         batch,
+         transaction_indexes,
+@@ -124,7 +166,12 @@
+         .bank()
+         .load_execute_and_commit_transactions_with_pre_commit_callback(
+             batch,
+-            ExecutionRecordingConfig::new_single_setting(transaction_status_sender.is_some()),
++            {
++                let mut recording_config =
++                    ExecutionRecordingConfig::new_single_setting(transaction_status_sender.is_some());
++                recording_config.enable_runtime_instruction_trace_recording =
++                    replay_completion_sink.is_some();
++                recording_config
++            },
+             timings,
+             log_messages_bytes_limit,
+             pre_commit_callback,
+         )?;
++
++    if let Some((sink, task_id)) = replay_completion_sink {
++        // The unified scheduler invokes this path with exactly one task/transaction.
++        // Keep the full-width u128 task identity; transaction indexes are cost/status metadata.
++        let transaction = batch
++            .sanitized_transactions()
++            .first()
++            .expect("scheduler completion sink requires one transaction")
++            .as_sanitized_transaction();
++        let commit_result = commit_results
++            .first()
++            .expect("scheduler completion sink requires one commit result");
++        sink.record(task_id, bank.slot(), transaction.as_ref(), commit_result)?;
++    }
+ 
+     let mut check_block_costs_elapsed = Measure::start("check_block_costs");
+ 
+diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.rs
+--- a/unified-scheduler-pool/src/lib.rs
++++ b/unified-scheduler-pool/src/lib.rs
+@@ -38,7 +38,7 @@
+         transaction_execution::{
+-            TransactionBatchWithIndexes, TransactionStatusSender, check_block_cost_limits,
+-            execute_batch,
++            ReplayTransactionCompletionSink, TransactionBatchWithIndexes, TransactionStatusSender,
++            check_block_cost_limits, execute_batch, execute_batch_with_replay_completion_sink,
+         },
+     },
+@@ -160,6 +160,7 @@
+     log_messages_bytes_limit: Option<usize>,
+     transaction_status_sender: Option<TransactionStatusSender>,
+     prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++    replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+ }
+ 
+ impl HandlerContext {
+@@ -177,6 +178,7 @@
+     log_messages_bytes_limit: Option<usize>,
+     transaction_status_sender: Option<TransactionStatusSender>,
+     prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++    replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+ }
+ 
+ impl CommonHandlerContext {
+@@ -182,6 +184,7 @@
+             log_messages_bytes_limit,
+             transaction_status_sender,
+             prioritization_fee_cache,
++            replay_completion_sink,
+         } = self;
+ 
+         HandlerContext {
+@@ -190,6 +193,7 @@
+             log_messages_bytes_limit,
+             transaction_status_sender,
+             prioritization_fee_cache,
++            replay_completion_sink,
+         }
+     }
+ }
+@@ -235,6 +239,7 @@
+         transaction_status_sender: Option<TransactionStatusSender>,
+         prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
+         handler_thread_arenas: Option<Arc<ArenaGroup>>,
+     ) -> Arc<Self> {
+         Self::do_new(
+             block_verification_handler_count,
+             log_messages_bytes_limit,
+             transaction_status_sender,
+             prioritization_fee_cache,
++            None,
+             handler_thread_arenas,
+             DEFAULT_POOL_CLEANER_INTERVAL,
+             DEFAULT_MAX_POOLING_DURATION,
+@@ -253,6 +258,32 @@
+         )
+     }
+ 
++    /// Creates an isolated scheduler pool with explicit replay-only completion capture.
++    /// Ordinary pools created with the existing constructor remain capture-disabled.
++    pub fn new_with_replay_completion_sink(
++        block_verification_handler_count: CountOrDefault,
++        log_messages_bytes_limit: Option<usize>,
++        transaction_status_sender: Option<TransactionStatusSender>,
++        prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++        handler_thread_arenas: Option<Arc<ArenaGroup>>,
++        replay_completion_sink: Arc<dyn ReplayTransactionCompletionSink>,
++    ) -> Arc<Self> {
++        Self::do_new(
++            block_verification_handler_count,
++            log_messages_bytes_limit,
++            transaction_status_sender,
++            prioritization_fee_cache,
++            Some(replay_completion_sink),
++            handler_thread_arenas,
++            DEFAULT_POOL_CLEANER_INTERVAL,
++            DEFAULT_MAX_POOLING_DURATION,
++            DEFAULT_MAX_USAGE_QUEUE_COUNT,
++            DEFAULT_TIMEOUT_DURATION,
++        )
++    }
++
+     #[cfg(feature = "dev-context-only-utils")]
+     pub fn new_for_verification(
+@@ -271,6 +302,7 @@
+         log_messages_bytes_limit: Option<usize>,
+         transaction_status_sender: Option<TransactionStatusSender>,
+         prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++        replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+         handler_thread_arenas: Option<Arc<ArenaGroup>>,
+         pool_cleaner_interval: Duration,
+@@ -446,6 +478,7 @@
+                 log_messages_bytes_limit,
+                 transaction_status_sender,
+                 prioritization_fee_cache,
++                replay_completion_sink,
+             },
+             block_verification_handler_count,
+@@ -649,7 +682,7 @@
+         prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
+     ) -> Result<TrackedCost>;
+ }
+@@ -680,7 +713,7 @@
+-        let result = execute_batch(
++        let result = execute_batch_with_replay_completion_sink(
+             &batch_with_indexes,
+             bank,
+             handler_context.transaction_status_sender.as_ref(),
+             timings,
+             handler_context.log_messages_bytes_limit,
+             handler_context.prioritization_fee_cache.as_deref(),
++            handler_context
++                .replay_completion_sink
++                .as_deref()
++                .map(|sink| (sink, task_id)),
+         )
+         .map(|tx_costs| tx_costs[0].tracked_cost());
