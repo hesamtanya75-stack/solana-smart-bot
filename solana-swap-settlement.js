@@ -162,7 +162,11 @@ export function verifyFinalizedSwapSettlement({ transaction, expected }) {
       outputMint: expected.outputMint,
       outputCreditAtomic: (outputAfter - outputBefore).toString(),
       feeLamports: transaction.meta.fee,
-      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven"
+      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
+      swapInstructionVerified: false,
+      providerCompletenessVerified: false,
+      accountOwnershipCryptographicallyVerified: false,
+      proofScope: "owner-mint balance deltas only; no swap-program execution or CPI-route verification"
     });
   } catch {
     return { ok: false, reason: "Finalized swap settlement verification failed closed" };
