@@ -169,3 +169,10 @@ test("offline replay adapter cannot publish statuses, notifications, snapshots, 
     /process_blockstore_from_root\([\s\S]*?&capture_opts,[\s\S]*?\n\+\s*None,[\s\S]*?\n\+\s*None,[\s\S]*?\n\+\s*None,/
   );
 });
+
+
+test("canonical ledger adapter adds scheduler pool as a normal ledger dependency", () => {
+  assert.match(patch, /diff --git a\\/ledger\\/Cargo\\.toml b\\/ledger\\/Cargo\\.toml/);
+  assert.match(patch, /\\+solana-unified-scheduler-pool = \\{ workspace = true, features = \\[\\"agave-unstable-api\\"\\] \\}/);
+  assert.match(applier, /"ledger\\/Cargo\\.toml"/);
+});
