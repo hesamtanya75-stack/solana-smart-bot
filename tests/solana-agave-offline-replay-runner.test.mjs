@@ -140,14 +140,21 @@ test("runner refuses malformed task order and a different Agave pin", async () =
 });
 
 
-test("collector limits cannot replace the canonical ledger task IDs", async () => {
+test("caller cannot replace the canonical ledger task IDs through collector limits", async () => {
+  let replayCalled = false;
   const result = await runAgaveOfflineHistoricalReplay({
-    adapter: adapter(),
+    adapter: adapter({
+      async replayRange(args) {
+        replayCalled = true;
+        return adapter().replayRange(args);
+      }
+    }),
     request,
     collectorLimits: { expectedTaskIds: ["4"] }
   });
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.records.map(record => record.taskId), ["4", "5"]);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /collector limits/i);
+  assert.equal(replayCalled, false);
 });
 
 test("runner rejects a malformed cluster genesis hash before adapter access", async () => {
