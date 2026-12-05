@@ -555,3 +555,9 @@ Keep the manifest and its verifiers offline and diagnostic-only. Do not change t
 
 ### Phase 57 disposition
 Keep account ownership, PDA derivation, and upgradeable program identity checks read-only and diagnostic-only. Provider-reported RPC account data is not cryptographic proof of provider honesty or deployed program bytecode. Do not connect these results to transaction signing or submission. Preserve Paper Trading and Dashboard. PR #133 remains Open/Draft and unmerged.
+
+
+### Phase 57 follow-up — Mainnet genesis fixture correction
+- Corrected the program-identity test fixture to use the canonical Solana Mainnet Beta genesis hash `5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d`, rather than a syntactically valid but unrelated public key.
+- Official Solana cluster documentation identifies `https://api.mainnet-beta.solana.com` as the Mainnet Beta RPC endpoint and publishes this genesis hash.
+- This is a test-fixture correction only. It does not claim a live RPC request has been completed. Direct finalized RPC verification of the three AMM programs remains an explicit open confirmation item until independently observed from RPC.
