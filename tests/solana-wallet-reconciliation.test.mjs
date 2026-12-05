@@ -21,7 +21,7 @@ async function reconcileWalletReadOnly(args) {
         byMint.set(info.mint, { owner: program, executable: false, data: {
           program: program === classicProgram ? "spl-token" : "spl-token-2022",
           parsed: { type: "mint", info: {
-            mintAuthority: null, supply: "1000000000", decimals: info.tokenAmount.decimals,
+            mintAuthority: null, supply: "9999999999999999999999999999999999999999", decimals: info.tokenAmount.decimals,
             isInitialized: true, freezeAuthority: null,
             ...(program === token2022Program ? { extensions: [] } : {})
           } }
@@ -229,7 +229,7 @@ test("marks validated token-account state and Token-2022 extension policy explic
     getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
     getTokenAccountsByOwner: async (_, program) => ({
       context: { slot: 20 },
-      value: [account(program, owner, mint, "10", 9, program === classicProgram ? owner : mint)]
+      value: [account(program, owner, program === classicProgram ? mint : "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "10", 9, program === classicProgram ? owner : "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")]
     })
   });
   assert.equal(result.ok, true);
