@@ -338,7 +338,7 @@ test("Miniflare SQLite Durable Object atomically reserves concurrent pending rec
   const results = await Promise.all(responses.map(response => response.json()));
   assert.equal(responses.filter(response => response.status === 200).length, 1, JSON.stringify(results));
   assert.equal(responses.filter(response => response.status === 429).length, 1, JSON.stringify(results));
-  assert.equal(results.filter(result => result.ok === true && result.pending === true).length, 1);
+  assert.equal(results.filter(result => result.ok === true && result.reconciliation?.pending === true).length, 1);
 
   const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
   assert.equal((await statsResponse.json()).reconciliationCalls, 1);
