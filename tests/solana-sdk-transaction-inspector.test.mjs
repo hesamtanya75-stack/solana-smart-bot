@@ -799,7 +799,7 @@ test("binds inner CPI inspection to opaque decoded route evidence and finalized 
     routePlanEvidence: evidence
   });
   assert.equal(result.ok, true);
-  assert.equal(result.routePlanBinding, "serialized-transaction-signature-matched-finalized-metadata");
+  assert.equal(result.routePlanBinding, "serialized-transaction-signature-matched-provider-metadata");
   assert.equal(result.routePlanInstructionDataBinding, "opaque-sdk-decoded-exact-outer-instruction");
   assert.equal(result.routeHopAttribution.sourceBinding, "opaque-sdk-decoded-serialized-jupiter-outer-instruction");
   assert.equal(result.routeHopAttribution.matches.length, 1);
