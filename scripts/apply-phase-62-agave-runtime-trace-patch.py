@@ -133,6 +133,18 @@ def main() -> None:
     patch_text = patch_path.read_text(encoding="utf-8")
     validate_trace_result_initializers(patch_text)
     sections = parse_patch(patch_text)
+
+    # A unified patch may contain multiple diff sections for the same path.
+    # Merge them before editing so every hunk is applied to one in-memory copy;
+    # otherwise a later section would reread the original file and overwrite
+    # the changes made by an earlier section for that same path.
+    sections_by_path = {}
+    for section in sections:
+        grouped = sections_by_path.setdefault(
+            section["path"], {"path": section["path"], "hunks": []}
+        )
+        grouped["hunks"].extend(section["hunks"])
+    sections = list(sections_by_path.values())
     total_hunks = 0
 
     for section in sections:
