@@ -4,7 +4,7 @@
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Agave source pin: `anza-xyz/agave@1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`
-- Status: design/source feasibility verified; schema-v2 structural validator and Agave instrumentation patch are present; exact-head CI is running; the Agave compile and runtime regression are NOT yet confirmed on the current head; the offline historical replay runner is NOT present
+- Status: schema-v2 structural validator, bounded replay collector, offline replay orchestration boundary, detached Ed25519 attestation verifier, and Agave instrumentation patch are present; the concrete pinned-Agave scheduler sink and canonical ledger replay adapter remain unimplemented; exact-head CI must be checked for each new commit
 - Trust status: every artifact remains diagnostic/untrusted and non-authorizing
 
 ## 1. Decision and scope
@@ -356,3 +356,12 @@ Remaining producer work is unchanged and blocking:
 4. run the pinned Agave compile and deterministic integration tests against that adapter.
 
 Until those items pass on the exact PR head, Phase 62 remains incomplete, producer authenticity and historical replay verification remain false, and execution remains `not-authorized`.
+
+
+## 20. Replay runner and attestation boundary hardening
+
+The offline replay runner now binds its collector to the canonical task-ID list supplied by the replay request. Caller-provided collector limits cannot replace that list. The runner also validates the cluster genesis hash as a Solana public key before invoking the adapter. Regression tests cover both conditions.
+
+The detached attestation verifier now rejects non-JSON JavaScript payload shapes that could make canonicalization ambiguous or execute accessor getters: symbol keys, hidden properties, sparse/extended arrays, and accessors are rejected. The supplied trust registry must contain Ed25519 public keys only; private PEM/KeyObject/JWK material is rejected. These checks harden the serialization and key-registry boundary but do not independently govern the trust registry or establish historical replay. A valid detached signature remains `producer-signature-valid-untrusted`, `historicalReplayVerified: false`, and `execution: not-authorized`.
+
+The regression workflow includes the runner and attestation test files. The exact-head results for the commits adding these changes must be checked separately; earlier CI is not reusable evidence.
