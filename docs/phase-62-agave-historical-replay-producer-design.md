@@ -4,7 +4,7 @@
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Agave source pin: `anza-xyz/agave@1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`
-- Status: design and source feasibility verified; schema-v2 structural validator and isolated regression workflow are present; Agave producer implementation is NOT present
+- Status: design/source feasibility verified; schema-v2 structural validator and Agave instrumentation patch are present; the patch applies and compiles against the exact Agave pin; the historical replay runner is NOT present
 - Trust status: every artifact remains diagnostic/untrusted and non-authorizing
 
 ## 1. Decision and scope
@@ -34,7 +34,7 @@ The runtime exposes the required in-memory trace while a transaction is executin
 - `InstructionContext` exposes trace index, caller index, stack height, program key, instruction bytes, ordered account keys, signer flags, and writable flags.
 - `solana-ledger::blockstore_processor` contains the canonical slot replay path, including `process_single_slot` and `process_blockstore_from_root`.
 
-The correct instrumentation point is in `svm/src/transaction_processor.rs`, inside `TransactionBatchProcessor::execute_loaded_transaction`, after `invoke_context.process_message(...)` has returned and before the invocation/transaction contexts are dropped or deconstructed. The hook must read the trace from the live `InvokeContext.transaction_context`; it must not reconstruct it from `inner_instructions` or RPC JSON.
+The correct instrumentation point is in `svm/src/transaction_processor.rs`, inside `TransactionBatchProcessor::execute_loaded_transaction`, after `invoke_context.process_message(...)` has returned and before the invocation/transaction contexts are dropped or deconstructed. The hook must read the trace from the live `InvokeContext.transaction_context`; it must not reconstruct it from `inner_instructions` or RPC JSON. This is now represented by `agave-patches/phase-62-runtime-instruction-trace.patch`. The patch adds typed runtime frame/account records to `ExecutedTransaction`, captures trace index, caller ancestry, stack height, program ID, instruction bytes, transaction-account index, and effective signer/writable flags, and stores `None` if capture fails. It reuses the existing CPI-recording opt-in to avoid adding trace-copy overhead to normal execution. A dedicated CI job applies the patch to the exact pinned Agave commit and compiles `solana-svm` with Rust `1.99.1`; this passed on commit `ab5e7f8ce1be26fc829d0be299b3db27219d1c6d`.
 
 ## 3. Historical bank resolver and replay contract
 
@@ -116,7 +116,7 @@ No RPC-derived trace fallback, current-program snapshot substitution, IDL-derive
 
 ## 7. Required independent tests
 
-The Agave-side test suite must use deterministic local ledger fixtures and a known historical bank state. It must test:
+The Agave-side test suite must use deterministic local ledger fixtures and a known historical bank state. The current patch compile check does not yet supply this suite. It must test:
 
 - a successful transaction with nested CPI frames and distinct signer/writable privileges;
 - PDA signer derivation and caller-to-callee privilege propagation;
@@ -145,5 +145,5 @@ The schema-v2 Worker-side structural validator has positive and negative fixture
 ## 9. Phase 62 status after this design checkpoint
 
 - A — Audit: complete.
-- B — Build: pinned Agave API feasibility and historical replay architecture are documented; schema-v2 Worker structural validation and an isolated regression workflow are implemented. The Agave instrumentation patch, offline historical-bank resolver/replay runner, independently governed attestation, and Agave producer integration tests are NOT implemented. B remains incomplete.
+- B — Build: pinned Agave API feasibility and historical replay architecture are documented; schema-v2 Worker structural validation and negative/positive regression tests are implemented; the Agave runtime instrumentation patch is implemented and compiles against the exact pinned `solana-svm` crate. The offline historical-bank resolver/replay runner, canonical ledger replay integration, independently governed attestation, and deterministic Agave producer/replay tests are NOT implemented. B remains incomplete.
 - C — Confirm: the exact latest SHA must have the isolated schema-v2 workflow complete successfully before this validator change can be counted as confirmed. Earlier SHA results must not be reused.
