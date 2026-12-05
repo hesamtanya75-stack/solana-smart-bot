@@ -70,7 +70,7 @@ function normalizeInstructions(message, accountKeys) {
     const program = programId.toBase58();
     let classification = "other";
     let tokenTransfer = null;
-    let unsupportedReason = null;
+    let unsupportedReason = "Program is not in the verified instruction allowlist";
 
     if (program === TOKEN_PROGRAM || program === TOKEN_2022_PROGRAM) {
       classification = program === TOKEN_PROGRAM ? "spl-token" : "token-2022";
@@ -85,6 +85,7 @@ function normalizeInstructions(message, accountKeys) {
           amountAtomic: readU64LE(data, 1),
           decimals: data[9]
         };
+        unsupportedReason = "Transfer fields decoded; token-account ownership and mint-state verification are still required";
       } else if (tag === 3 && data.length === 9 && accountIndexes.length >= 3) {
         tokenTransfer = {
           kind: "transfer",

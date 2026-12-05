@@ -68,7 +68,8 @@ test("SDK decodes legacy transactions and SPL Token checked transfers", async ()
   assert.equal(decoded.instructions[0].classification, "spl-token");
   assert.equal(decoded.instructions[0].tokenTransfer.mint, mint.toBase58());
   assert.equal(decoded.instructions[0].tokenTransfer.amountAtomic, "123456");
-  assert.equal(decoded.semanticVerification, "partial");
+  assert.match(decoded.instructions[0].unsupportedReason, /token-account ownership/);
+  assert.equal(decoded.semanticVerification, "incomplete");
 });
 
 test("SDK decodes v0 transactions and Token-2022 checked transfers", async () => {
@@ -80,6 +81,8 @@ test("SDK decodes v0 transactions and Token-2022 checked transfers", async () =>
   assert.equal(decoded.instructions[0].classification, "token-2022");
   assert.equal(decoded.instructions[0].tokenTransfer.decimals, 6);
   assert.equal(decoded.instructions[0].tokenTransfer.amountAtomic, "123456");
+  assert.match(decoded.instructions[0].unsupportedReason, /token-account ownership/);
+  assert.equal(decoded.semanticVerification, "incomplete");
 });
 
 test("identifies Jupiter v6 instructions but marks their payload semantically unverified", async () => {
