@@ -932,7 +932,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +            }
 +        };
 +        if transaction_signature.is_empty() || transaction_signature.len() > 256
-+            || state.records.len() >= self.max_tasks
++            || state.task_ids.len() >= self.max_tasks
 +            || trace.len() > self.max_frames.saturating_sub(state.frame_count)
 +            || state.task_ids.contains(&(slot, task_id))
 +            || state.signatures.contains(&(slot, transaction_signature.to_owned()))
