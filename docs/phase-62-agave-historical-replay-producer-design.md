@@ -306,3 +306,8 @@ The exact-head Agave Historical Replay Evidence run on `fabbddeaf8e3b8ce129faeb7
 ### Exact-head collector byte-budget follow-up
 
 The collector now enforces per-frame and aggregate serialized JSON byte limits, and deep-detaches accepted frame values through JSON serialization/parsing before retaining them. This closes the gap where a caller could mutate nested account arrays after recording and adds an explicit byte budget alongside the existing frame-count budgets. Tests cover both byte ceilings and mutation isolation. This is still consumer-side hardening only; it does not implement or authenticate the Agave producer.
+
+
+### Collector identity and immutability follow-up
+
+The bounded collector now rejects duplicate transaction identities even when they arrive under distinct ordered task IDs. Frames are deep-frozen after their bounded JSON round-trip, including nested account arrays and account records, so callers cannot mutate accepted data either before finalization or through the finalized result. Regression tests cover duplicate identities and nested post-finalization mutation. These controls harden the consumer boundary; they do not authenticate the scheduler or constitute a historical replay producer.
