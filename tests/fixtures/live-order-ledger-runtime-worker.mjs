@@ -84,7 +84,9 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           typeof body.entry !== "object" || Array.isArray(body.entry)) {
         return new Response("Invalid test seed", { status: 400 });
       }
-      const authenticated = await sealLedgerEntry(body.entry, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
+      const authenticated = body.entry.integrity
+        ? body.entry
+        : await sealLedgerEntry(body.entry, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
       await this.ctx.storage.put("live-order:" + body.orderId, authenticated);
       return new Response(JSON.stringify({ ok: true }), {
         headers: { "Content-Type": "application/json" }
