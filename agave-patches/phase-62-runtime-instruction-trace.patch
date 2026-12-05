@@ -1149,7 +1149,7 @@ diff --git a/runtime/src/bank_forks.rs b/runtime/src/bank_forks.rs
 +        self.scheduler_pool.is_some()
 +    }
  
-     /// Returns a receiver which is woken whenever a bank's scheduler session may have ended.
+     /// Returns a receiver which is woken whenever a bank's scheduler session may have ended, i.e.
  
 diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processor.rs
 --- a/ledger/src/blockstore_processor.rs
