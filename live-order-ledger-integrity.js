@@ -37,6 +37,8 @@ export async function sealLedgerEntry(entry, secret) {
 }
 export async function verifyLedgerEntry(entry, secret) {
   if (!entry || typeof entry !== "object" || !entry.integrity ||
+      typeof entry.integrity !== "object" || Array.isArray(entry.integrity) ||
+      Object.keys(entry.integrity).sort().join(",") !== "mac,version" ||
       entry.integrity.version !== 1) return false;
   const mac = hexToBytes(entry.integrity.mac);
   if (!mac) return false;
