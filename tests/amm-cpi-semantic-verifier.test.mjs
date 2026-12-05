@@ -107,3 +107,17 @@ test("fails closed for Jupiter route CPI until its current instruction and dynam
   input.programId = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
   assert.equal(verifyAmmCpiAccountSemantics(input).ok, false);
 });
+
+
+test("labels a successful semantic cross-check as caller-supplied evidence only", () => {
+  const result = verifyAmmCpiAccountSemantics(fixture("raydiumClmm", "swap"));
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "pinned-amm-idl-semantic-cross-check");
+  assert.equal(result.evidenceClass, "caller-supplied-instruction-and-role-map");
+  assert.equal(result.onchainReconciliation, "not-performed");
+  assert.equal(result.execution, "not-authorized");
+  for (const field of [
+    "routeCpiVerified", "instructionDataVerified", "providerCompletenessVerified",
+    "cryptographicallyVerified", "signingAuthorized", "submissionAuthorized"
+  ]) assert.equal(result[field], undefined, field + " must not be inferred from this helper");
+});
