@@ -8,6 +8,24 @@ import { reconcileFinalizedSignature } from "./solana-signature-reconciler.js";
 
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
 
+function parsePublicRpcUrl(value, label) {
+  let url;
+  try { url = new URL(value); } catch {
+    throw new TypeError(label + " RPC URL is invalid");
+  }
+  const host = url.hostname.toLowerCase();
+  const labels = host.split(".");
+  const isIpv4Literal = labels.length === 4 && labels.every(part => /^[0-9]+$/.test(part));
+  if (url.protocol !== "https:" || url.username || url.password ||
+      url.hash || url.port || !host.includes(".") || isIpv4Literal ||
+      host.startsWith("[") || host === "localhost" || host.endsWith(".localhost") ||
+      host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
+      host.endsWith(".test")) {
+    throw new TypeError(label + " RPC URL must be a public HTTPS endpoint");
+  }
+  return url;
+}
+
 async function readBoundedResponseText(response, maxBytes) {
   const reader = response?.body?.getReader?.();
   // Text-only adapters are used by injected unit-test fetch doubles. Native fetch
@@ -163,13 +181,7 @@ export async function fetchFinalizedSwapTransaction({
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000) {
     throw new TypeError("Finalized transaction fetch configuration is invalid");
   }
-  let url;
-  try { url = new URL(rpcUrl); } catch {
-    throw new TypeError("Finalized transaction RPC URL is invalid");
-  }
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) {
-    throw new TypeError("Finalized transaction RPC URL must be safe HTTPS");
-  }
+  const url = parsePublicRpcUrl(rpcUrl, "Finalized transaction");
   let response;
   try {
     response = await fetchImpl(url.toString(), {
@@ -225,14 +237,7 @@ export async function reconcileFinalizedSwapSettlement({
   if (typeof rpcUrl !== "string") {
     throw new TypeError("Finalized settlement RPC URL is invalid");
   }
-  let validatedUrl;
-  try { validatedUrl = new URL(rpcUrl); } catch {
-    throw new TypeError("Finalized settlement RPC URL is invalid");
-  }
-  if (validatedUrl.protocol !== "https:" || validatedUrl.username ||
-      validatedUrl.password || validatedUrl.hash) {
-    throw new TypeError("Finalized settlement RPC URL must be safe HTTPS");
-  }
+  const validatedUrl = parsePublicRpcUrl(rpcUrl, "Finalized settlement");
   const safeRpcUrl = validatedUrl.toString();
   const status = await reconcileFinalizedSignature({
     signature, rpcUrl: safeRpcUrl, fetchImpl, now, timeoutMs
