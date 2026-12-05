@@ -365,3 +365,6 @@ The offline replay runner now binds its collector to the canonical task-ID list 
 The detached attestation verifier now rejects non-JSON JavaScript payload shapes that could make canonicalization ambiguous or execute accessor getters: symbol keys, hidden properties, sparse/extended arrays, and accessors are rejected. The supplied trust registry must contain Ed25519 public keys only; private PEM/KeyObject/JWK material is rejected. These checks harden the serialization and key-registry boundary but do not independently govern the trust registry or establish historical replay. A valid detached signature remains `producer-signature-valid-untrusted`, `historicalReplayVerified: false`, and `execution: not-authorized`.
 
 The regression workflow includes the runner and attestation test files. The exact-head results for the commits adding these changes must be checked separately; earlier CI is not reusable evidence.
+
+
+The replay runner additionally rejects caller-supplied collector limits that exceed the collector's fixed resource ceilings, contain unknown/accessor/symbol fields, or cannot hold the canonical task set. Collector initialization exceptions are converted to an explicit unavailable result. Tests cover oversized byte limits and a task cap smaller than the required replay task list.
