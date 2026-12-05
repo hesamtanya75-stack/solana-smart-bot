@@ -764,7 +764,7 @@ function signedJupiterRouteBase64(keypair) {
 }
 
 test("mints opaque route-plan evidence from the exact signed Jupiter outer instruction", async () => {
-  const keypair = Keypair.fromSeed(new Uint8Array(32).fill(17));
+  const keypair = Keypair.generate();
   const decoded = await inspectSolanaTransaction({
     transactionBase64: signedJupiterRouteBase64(keypair)
   });
@@ -779,7 +779,7 @@ test("mints opaque route-plan evidence from the exact signed Jupiter outer instr
 });
 
 test("binds inner CPI inspection to opaque decoded route evidence and finalized transaction signature", async () => {
-  const keypair = Keypair.fromSeed(new Uint8Array(32).fill(18));
+  const keypair = Keypair.generate();
   const decoded = await inspectSolanaTransaction({
     transactionBase64: signedJupiterRouteBase64(keypair)
   });
@@ -809,7 +809,7 @@ test("binds inner CPI inspection to opaque decoded route evidence and finalized 
 });
 
 test("rejects detached signatures, wrong outer indexes, and caller-forged route evidence", async () => {
-  const keypair = Keypair.fromSeed(new Uint8Array(32).fill(19));
+  const keypair = Keypair.generate();
   const decoded = await inspectSolanaTransaction({
     transactionBase64: signedJupiterRouteBase64(keypair)
   });
