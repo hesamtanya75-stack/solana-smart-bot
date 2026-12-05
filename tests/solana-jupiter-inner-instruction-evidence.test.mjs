@@ -92,6 +92,20 @@ test("reports unsupported AMM families without treating unrelated CPIs as proof"
   assert.equal(result.routeCpiVerified, false);
 });
 
+test("rejects an inner instruction with an impossible top-level stack height", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{ programId: raydium, stackHeight: 1 }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
 test("rejects malformed inner instruction keys and route-hop ordering", () => {
   const malformed = inspectJupiterInnerInstructionPrograms({
     transaction: tx([{
