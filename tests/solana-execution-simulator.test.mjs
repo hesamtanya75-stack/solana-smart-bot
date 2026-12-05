@@ -115,22 +115,48 @@ test("requires trusted inspection and read-only RPC adapters", async () => {
 });
 
 
-test("uses the concrete SDK inspector by default and refuses incomplete semantic evidence before RPC", async () => {
+test("uses finalized token-account evidence by default but refuses incomplete swap semantics before RPC", async () => {
   const feePayer = new PublicKey(key);
+  const sourceAccount = new PublicKey("SysvarC1ock11111111111111111111111111111111");
+  const destinationAccount = new PublicKey("SysvarRent111111111111111111111111111111111");
+  const inputMint = new PublicKey(mintA);
+  const transferData = Buffer.alloc(10);
+  transferData[0] = 12;
+  transferData.writeBigUInt64LE(BigInt(expected.inputAmountAtomic), 1);
+  transferData[9] = 9;
   const message = new TransactionMessage({
     payerKey: feePayer,
     recentBlockhash: key,
     instructions: [new TransactionInstruction({
-      programId: new PublicKey(program),
-      keys: [{ pubkey: feePayer, isSigner: true, isWritable: false }],
-      data: Buffer.alloc(0)
+      programId: new PublicKey(mintB),
+      keys: [
+        { pubkey: sourceAccount, isSigner: false, isWritable: true },
+        { pubkey: inputMint, isSigner: false, isWritable: false },
+        { pubkey: destinationAccount, isSigner: false, isWritable: true },
+        { pubkey: feePayer, isSigner: true, isWritable: false }
+      ],
+      data: transferData
     })]
   }).compileToLegacyMessage();
   const transactionBase64 = Buffer.from(new VersionedTransaction(message).serialize()).toString("base64");
+  let resolverCalls = 0;
   let rpcCalls = 0;
   const result = await simulateUnsignedSwap({
     transactionBase64,
     expected,
+    resolveTokenAccounts: async descriptors => {
+      resolverCalls++;
+      return descriptors.map(item => ({
+        address: item.address,
+        kind: item.kind,
+        tokenProgram: item.tokenProgram,
+        mint: item.kind === "token-account" ? inputMint.toBase58() : undefined,
+        owner: feePayer.toBase58(),
+        decimals: item.kind === "mint" ? 9 : undefined,
+        initialized: item.kind === "mint" ? true : undefined,
+        slot: 900
+      }));
+    },
     simulateRpc: async () => {
       rpcCalls++;
       return { value: { err: null } };
@@ -138,5 +164,6 @@ test("uses the concrete SDK inspector by default and refuses incomplete semantic
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /semantically incomplete/);
+  assert.equal(resolverCalls, 1);
   assert.equal(rpcCalls, 0);
 });
