@@ -12,10 +12,10 @@ const request = {
   rootSlot: 100,
   targetSlot: 102,
   expectedTargetBankHash: "b".repeat(64),
-  targetSignature: "1".repeat(88),
+  targetSignature: "2".repeat(86),
   expectedTransactionIndex: 7,
   expectedTargetBlockId: "G".repeat(44),
-  expectedRecentBlockhash: "H".repeat(44),
+  expectedRecentBlockhash: "G".repeat(44),
   expectedTaskIds: ["4", "5"]
 };
 const runtime = {
