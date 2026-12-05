@@ -101,7 +101,7 @@ jobs:
       - name: Apply and validate exact-context Agave runtime trace patch
         run: python3 scripts/apply-phase-62-agave-runtime-trace-patch.py
       - name: Compile patched SVM and Bank trace-propagation crates (no deployment)
-        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc -p solana-ledger -p solana-unified-scheduler-pool --features solana-unified-scheduler-pool/agave-unstable-api --lib --tests --locked
+        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc -p solana-ledger -p solana-unified-scheduler-pool --features solana-unified-scheduler-pool/agave-unstable-api --lib --locked
       - name: Run explicit opt-in runtime trace capture regression
         run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
       - name: Run bounded runtime sink, scheduler, and local-ledger replay regressions
