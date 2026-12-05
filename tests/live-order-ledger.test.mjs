@@ -142,6 +142,24 @@ test("rejects reuse of an idempotency key for a different request", async () => 
 });
 
 
+test("ledger rechecks evidence expiry after HMAC sealing and before durable write", async () => {
+  const storage = fakeStorage();
+  const preparedAt = 1_800_000_000_000;
+  const expiresAt = preparedAt + 15_000;
+  const evidenceOrder = {
+    ...order,
+    createdAt: preparedAt,
+    evidenceDigest: "b".repeat(64),
+    evidencePreparedAt: preparedAt,
+    evidenceExpiresAt: expiresAt
+  };
+  const ledger = makeLedger(storage, { now: () => expiresAt });
+  const result = await ledger.create(evidenceOrder, hash);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /expired|clock changed/i);
+  assert.equal(await storage.get("live-order:" + order.orderId), undefined);
+});
+
 test("evidence reservation rejects a duplicate key with a changed evidence digest", async () => {
   const ledger = makeLedger(fakeStorage());
   const evidenceOrder = { ...order, evidenceDigest: "c".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
