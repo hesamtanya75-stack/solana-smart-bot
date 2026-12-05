@@ -48,7 +48,7 @@ function validSettlementProof(proof, record) {
     proof.swapInstructionVerified === false &&
     proof.providerCompletenessVerified === false &&
     proof.accountOwnershipCryptographicallyVerified === false &&
-    proof.proofScope === "owner/mint balance deltas only; no swap-program execution or CPI-route verification" &&
+    proof.proofScope === "owner-mint balance deltas only; no swap-program execution or CPI-route verification" &&
     proof.signature === record.signature &&
     proof.owner === record.settlementBinding?.owner &&
     proof.inputMint === record.settlementBinding?.inputMint &&
