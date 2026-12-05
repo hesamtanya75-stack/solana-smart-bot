@@ -28,7 +28,7 @@ export function createAgaveSchedulerCompletionSink({ collector } = {}) {
   let state = "accepting";
   let failure = null;
 
-  function recordCommittedTransaction({ taskId, signature, committedTransaction } = {}) {
+  function recordCommittedTransaction({ slot, taskId, signature, committedTransaction } = {}) {
     if (state !== "accepting") return reject(failure || "Scheduler completion sink is not accepting tasks");
     if (!committedTransaction || typeof committedTransaction !== "object" ||
         Array.isArray(committedTransaction)) {
@@ -62,6 +62,7 @@ export function createAgaveSchedulerCompletionSink({ collector } = {}) {
     }
 
     const recorded = collector.record({
+      ...(slot === undefined ? {} : { slot }),
       taskId,
       transactionIdentity: signature,
       trace,
