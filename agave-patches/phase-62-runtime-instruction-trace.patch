@@ -1,0 +1,162 @@
+diff --git a/svm/src/transaction_execution_result.rs b/svm/src/transaction_execution_result.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_execution_result.rs
++++ b/svm/src/transaction_execution_result.rs
+@@ -14,9 +14,29 @@ use {
+     std::{collections::HashMap, sync::Arc},
+ };
+ 
++/// One account meta as observed in the live Agave instruction context.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeInstructionAccount {
++    pub transaction_account_index: u16,
++    pub pubkey: Pubkey,
++    pub is_signer: bool,
++    pub is_writable: bool,
++}
++
++/// A single frame from the in-memory runtime instruction trace.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeInstructionFrame {
++    pub trace_index: usize,
++    pub caller_trace_index: Option<usize>,
++    pub top_level_instruction_index: usize,
++    pub stack_height: usize,
++    pub program_id: Pubkey,
++    pub instruction_data: Vec<u8>,
++    pub accounts: Vec<RuntimeInstructionAccount>,
++}
++
+ #[derive(Debug, Clone)]
+ pub struct ExecutedTransaction {
++    /// Present only when CPI recording was enabled and every trace accessor succeeded.
++    /// A missing trace is never evidence of an empty/valid transaction trace.
++    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
+     pub loaded_transaction: LoadedTransaction,
+     pub execution_details: TransactionExecutionDetails,
+     pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
+ }
+diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_processor.rs
++++ b/svm/src/transaction_processor.rs
+@@ -14,7 +14,7 @@ use {
+         transaction_error_metrics::TransactionErrorMetrics,
+         transaction_execution_result::{
+-            AccountsDeltas, ExecutedTransaction, TransactionExecutionDetails,
++            AccountsDeltas, ExecutedTransaction, RuntimeInstructionAccount,
++            RuntimeInstructionFrame, TransactionExecutionDetails,
+         },
+         transaction_processing_result::{ProcessedTransaction, TransactionProcessingResult},
+     },
+@@ -63,6 +63,58 @@ use {
+ /// A list of log messages emitted during a transaction
+ pub type TransactionLogMessages = Vec<String>;
+ 
++/// Copy the instruction trace while the live TransactionContext is still
++/// available. This deliberately does not use recorded inner-instruction data.
++fn capture_runtime_instruction_trace(
++    transaction_context: &TransactionContext,
++) -> Result<Vec<RuntimeInstructionFrame>, InstructionError> {
++    let trace_length = transaction_context.get_instruction_trace_length();
++    let mut frames: Vec<RuntimeInstructionFrame> = Vec::with_capacity(trace_length);
++    let mut next_top_level_instruction_index = 0usize;
++
++    for trace_index in 0..trace_length {
++        let instruction_context =
++            transaction_context.get_instruction_context_at_index_in_trace(trace_index)?;
++        let stack_height = instruction_context.get_stack_height();
++        let caller_trace_index = if stack_height == 1 {
++            None
++        } else {
++            Some(instruction_context.get_index_of_caller())
++        };
++
++        let top_level_instruction_index = if let Some(mut ancestor_index) = caller_trace_index {
++            loop {
++                if ancestor_index >= trace_index {
++                    return Err(InstructionError::CallDepth);
++                }
++                let ancestor = frames
++                    .get(ancestor_index)
++                    .ok_or(InstructionError::CallDepth)?;
++                if ancestor.stack_height == 1 {
++                    break ancestor.top_level_instruction_index;
++                }
++                ancestor_index = ancestor
++                    .caller_trace_index
++                    .ok_or(InstructionError::CallDepth)?;
++            }
++        } else {
++            let index = next_top_level_instruction_index;
++            next_top_level_instruction_index = next_top_level_instruction_index
++                .checked_add(1)
++                .ok_or(InstructionError::CallDepth)?;
++            index
++        };
++
++        let program_id = *instruction_context.get_program_key()?;
++        let instruction_data = instruction_context.get_instruction_data().to_vec();
++        let mut accounts = Vec::with_capacity(
++            instruction_context.get_number_of_instruction_accounts() as usize,
++        );
++        for account_index in 0..instruction_context.get_number_of_instruction_accounts() {
++            let transaction_account_index =
++                instruction_context.get_index_of_instruction_account_in_transaction(account_index)?;
++            let pubkey = *instruction_context.get_key_of_instruction_account(account_index)?;
++            let is_signer = instruction_context.is_instruction_account_signer(account_index)?;
++            let is_writable = instruction_context.is_instruction_account_writable(account_index)?;
++            accounts.push(RuntimeInstructionAccount {
++                transaction_account_index,
++                pubkey,
++                is_signer,
++                is_writable,
++            });
++        }
++
++        frames.push(RuntimeInstructionFrame {
++            trace_index,
++            caller_trace_index,
++            top_level_instruction_index,
++            stack_height,
++            program_id,
++            instruction_data,
++            accounts,
++        });
++    }
++
++    Ok(frames)
++}
++
+ /// The output of the transaction batch processor's
+ /// `load_and_execute_sanitized_transactions` method.
+ pub struct LoadAndExecuteSanitizedTransactionsOutput {
+@@ -1207,6 +1259,13 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
+             .map_err(|(index, err)| TransactionError::InstructionError(index, err));
+         process_message_time.stop();
+ 
++        // Reuse the existing CPI-recording opt-in so normal execution does not
++        // pay the trace-copy cost. A failed accessor produces None (fail closed).
++        let runtime_instruction_trace = if config.recording_config.enable_cpi_recording {
++            capture_runtime_instruction_trace(&invoke_context.transaction_context).ok()
++        } else {
++            None
++        };
++
+         drop(invoke_context);
+ 
+         execute_timings.execute_accessories.process_message_us += process_message_time.as_us();
+@@ -1281,6 +1340,7 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
+         ExecutedTransaction {
++            runtime_instruction_trace,
+             execution_details: TransactionExecutionDetails {
+                 status,
+                 log_messages,
+                 inner_instructions,
+                 return_data,
+                 executed_units,
+                 accounts_deltas,
+             },
+             loaded_transaction,
+             programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
+         }
