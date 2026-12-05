@@ -204,3 +204,36 @@ Branch HEAD `acf30ee8567b71aab0f7183c54006442b7123ac5` completed Live Order Poli
 ## Worker execution boundary regression
 
 The Worker routing regression suite now explicitly calls the authenticated `POST /api/live-order/execute` path with a deliberately invalid transaction payload and verifies that the route remains absent (404). The test also installs guarded getters for the live-order ledger and signer binding and verifies neither is accessed. This protects the current preparation-only boundary: evidence preparation and read-only reconciliation do not imply transaction execution capability. Any future execution route requires a separately reviewed authorization, signing, submission, and reconciliation design; this regression does not authorize or implement those capabilities.
+
+
+## Signing safety review — 2026-12-05 (PR #133)
+
+Reviewed the exact branch head `075e89f3107a24835bf4a8481c3ce538a32c43c0` across the Worker routes, wallet reconciliation, evidence attestation, live-order policy, lifecycle, Durable Object ledger, unsigned transaction simulator, and SDK transaction inspector.
+
+### Wallet and signing authority
+- Wallet reconciliation accepts a public owner address only; unexpected secret-like fields are rejected before RPC access. The operation is read-only and returns `execution: not-authorized`.
+- Worker routes `/api/live-order/sign`, `/api/live-order/execute`, `/api/live-order/submit`, and `/api/live-order/sell` remain unavailable (404).
+- Regression tests verify unavailable execution routes do not access the ledger, mutate Paper Trading state, or access the `SOLANA_SIGNER` binding.
+- No private-key ingestion, signing capability, transaction submission, or live execution route is implemented by this head.
+
+### Evidence is not authorization
+- The HMAC attestation binds the server-created evidence envelope to an order request; it does not authenticate Jupiter's upstream response.
+- Jupiter quote evidence remains `provider-response-unverified`. The policy gate explicitly rejects live authorization because no cryptographic quote verifier is wired into the execution boundary. Caller-controlled `trusted` flags or provenance strings cannot bypass this.
+- Evidence-only reservations remain `created` / `execution: not-authorized`; the ledger blocks evidence-bearing records from advancing into the execution lifecycle (other than explicit rejection).
+- Unsigned simulation is read-only and returns `execution: not-authorized`. The SDK inspector's semantic result remains incomplete for unsupported/unmapped instruction layouts, causing the simulator to fail closed.
+- Finalized settlement proof is provider-parsed transaction metadata balance deltas, not cryptographic proof of provider completeness, account ownership, or swap/CPI route execution. The proof explicitly carries `execution: not-authorized`.
+
+### Exact-head CI and external checks
+For exact head `075e89f3107a24835bf4a8481c3ce538a32c43c0`, these five GitHub Actions workflows completed successfully:
+- Live Order Reconciliation Tests (run 47466003594)
+- Manual funded Devnet lifecycle (run 47466003431)
+- Live Order Execution Simulation Tests (run 47466003493)
+- Worker state initialization tests (run 47466003663)
+- Live Order Policy Tests (run 47466003427)
+
+Important qualifications:
+- Within the Manual funded Devnet lifecycle workflow, both `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. The workflow's success does not mean a funded Devnet lifecycle was executed.
+- The combined commit status reports `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure** (external Deno Deploy status). This is not a GitHub Actions test failure. No deployment was attempted; this audit does not independently establish the present root cause of that external status.
+
+### Safety disposition
+Keep PR #133 Draft/Open and unmerged. Do not enable signing, transaction submission, Mainnet trading, or Production deployment. No Cloudflare resource, KV, Durable Object, secret, or live-state changes were made during this review. Dashboard and Paper Trading remain protected.
