@@ -210,7 +210,7 @@ export function createAgaveReplayCaptureCollector({
     if (schedulerDrained !== true || slotReplayVerified !== true || bankHashVerified !== true) {
       return failed("Scheduler drain, slot replay, and bank-hash verification are all required");
     }
-    if (completed.size !== orderedIds.length) {
+    if (completed.size !== orderedRefs.length) {
       return failed("One or more expected scheduler task completions are missing");
     }
 
