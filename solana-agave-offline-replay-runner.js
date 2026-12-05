@@ -1,4 +1,5 @@
 import { createAgaveReplayCaptureCollector } from "./solana-agave-replay-capture-collector.js";
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 
 export const PINNED_AGAVE_OFFLINE_REPLAY_COMMIT =
   "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87";
@@ -80,7 +81,7 @@ export async function runAgaveOfflineHistoricalReplay({
       request.agaveCommit !== PINNED_AGAVE_OFFLINE_REPLAY_COMMIT ||
       !Number.isSafeInteger(request.rootSlot) || request.rootSlot < 0 ||
       !Number.isSafeInteger(request.targetSlot) || request.targetSlot <= request.rootSlot ||
-      typeof request.genesisHash !== "string" || request.genesisHash.length < 32 ||
+      !isValidSolanaPublicKey(request.genesisHash) ||
       !SHA256.test(request.expectedTargetBankHash || "")) {
     return failure("Pinned Agave commit, cluster identity, replay range, or target bank hash is invalid");
   }
@@ -118,8 +119,8 @@ export async function runAgaveOfflineHistoricalReplay({
   }
 
   const collector = createAgaveReplayCaptureCollector({
-    expectedTaskIds,
-    ...collectorLimits
+    ...collectorLimits,
+    expectedTaskIds
   });
   let callbackFailure = null;
   const onTaskCompletion = completion => {
