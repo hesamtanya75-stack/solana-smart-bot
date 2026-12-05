@@ -112,3 +112,45 @@ test("rejects malformed inner instruction keys and route-hop ordering", () => {
   assert.equal(malformed.ok, false);
   assert.equal(unordered.ok, false);
 });
+
+
+test("decodes bounded inner CPI discriminator and account keys as diagnostic evidence only", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{
+        programId: raydium,
+        stackHeight: 2,
+        accounts: ["11111111111111111111111111111111", tokenProgram],
+        data: "11111111"
+      }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.observedInstructions[0].dataLength, 8);
+  assert.equal(result.observedInstructions[0].dataDiscriminatorHex, "0000000000000000");
+  assert.deepEqual(result.observedInstructions[0].accountPubkeys, [
+    "11111111111111111111111111111111", tokenProgram
+  ]);
+  assert.equal(result.observedInstructions[0].dataInspection, "base58-decoded-diagnostic-only");
+  assert.equal(result.instructionDataVerified, false);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("fails closed for malformed or oversized inner CPI instruction data", () => {
+  for (const data of ["0", "not-base58!", "1".repeat(8193)]) {
+    const result = inspectJupiterInnerInstructionPrograms({
+      transaction: tx([{
+        index: jupiterOuterIndex,
+        instructions: [{ programId: raydium, data }]
+      }]),
+      outerInstructionIndex: jupiterOuterIndex,
+      routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.routeCpiVerified, false);
+  }
+});
