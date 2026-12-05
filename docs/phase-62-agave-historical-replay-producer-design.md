@@ -278,3 +278,8 @@ The collector refuses finalization unless the caller confirms all three independ
 The Agave Historical Replay Evidence workflow now runs the collector's regression tests. These tests cover out-of-order completions, duplicate and missing IDs, capture errors, empty traces, failed finalization gates, and u128/order bounds.
 
 **Scope limitation:** this is the offline consumer/ordering boundary, not the Agave-side scheduler callback or a complete historical replay runner. The exact pinned Agave source still needs a replay-only opt-in context threaded into `DefaultTaskHandler::handle` / `execute_batch`, plus a typed completion sink carrying task ID, transaction identity, and trace/error. No current Agave scheduler result is yet wired into this collector. Do not represent the collector tests as proof of Agave historical replay or producer authenticity.
+
+
+### Collector memory-bound refinement
+
+The consumer now also enforces an aggregate frame budget across the entire replay capture (default 100,000 frames), in addition to per-task frame and task-count limits. It rejects malformed frame values before retaining them. Regression tests cover aggregate-budget exhaustion and malformed frames. This bounds the buffering stage across parallel completions; the offline runner must still apply a separate byte-level artifact size limit before serialization.
