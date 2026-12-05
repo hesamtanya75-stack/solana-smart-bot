@@ -263,3 +263,23 @@ The funded Devnet lifecycle and explicit-confirmation jobs were skipped; no fund
 
 ### Phase 47 disposition
 The current branch remains preparation-only. Do not add a signing, execution, submission, or live-sell route until quote authenticity, transaction semantic coverage, wallet authorization, signing boundary, and submission/reconciliation design have separate verified implementations. Keep PR #133 Draft/Open. No merge, Production deployment, Mainnet activation, Cloudflare resource or secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+## Phase 48 — durable reconciliation reservation and ledger integrity audit (2026-12-05)
+
+Audited the reconciliation reservation path and its regression coverage at exact head `1756d326460488e0e7036f1c47bf621c59b8f822`.
+
+### Verified behavior
+- A reconciliation attempt is reserved inside a Durable Object storage transaction before the signature/transaction RPC adapter is called.
+- The reservation is authenticated with the ledger HMAC and persists its attempt timestamp and count. Pending results and RPC errors do not silently erase the reservation.
+- Concurrent requests for the same unchanged order version are serialized by the storage transaction; after one reservation is written, another request inside the cooldown is rate-limited before calling the reconciler.
+- The cooldown grows exponentially and is capped at five minutes. A backwards-moving clock fails closed.
+- The ledger revalidates the authenticated entry and expected version/status/signature before committing a terminal reconciliation result.
+- Confirmed status requires finalized transaction evidence matching the immutable settlement binding and the finalized slot. The resulting proof remains explicitly provider-parsed and `execution: not-authorized`.
+- HMAC regression tests cover wrong secrets, canonical serialization, malformed integrity envelopes, tampered settlement proof fields, attempt timestamps/counts, and legacy records without integrity metadata. Invalid records fail closed on reads and duplicate creation.
+
+### Scope and remaining limitations
+These are code-level tests using the repository's Durable Object storage test harness; they do not establish live Cloudflare Preview runtime behavior or provider completeness. The settlement verifier still does not cryptographically establish account ownership or prove swap instruction/CPI-route execution. No signing or submission path is enabled.
+
+### Phase 48 disposition
+Keep reconciliation read-only and rate-limited. Do not bypass the HMAC requirement, migrate legacy state, relax the cooldown, or turn settlement evidence into execution authorization. Keep PR #133 Draft/Open and unmerged; no Production deployment, Mainnet activation, Cloudflare resource/secret changes, or live-state migration.
