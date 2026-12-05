@@ -174,6 +174,10 @@ def main() -> None:
             delta += len(new_lines) - len(old_lines)
             total_hunks += 1
 
+        # Git treats an extra empty final line as a whitespace error. Keep the
+        # conventional single terminating newline after applying patch hunks.
+        while lines and not lines[-1]:
+            lines.pop()
         target.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     subprocess.run(
