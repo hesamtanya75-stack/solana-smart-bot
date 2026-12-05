@@ -8,6 +8,7 @@
  */
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 import ammLayouts from "./amm-idl-layouts.json" with { type: "json" };
+import { isDecodedJupiterRoutePlanEvidence } from "./solana-sdk-transaction-inspector.js";
 
 const AMM_PROGRAMS = Object.freeze({
   Raydium: ["675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"],
@@ -343,6 +344,69 @@ export function inspectJupiterInnerInstructionPrograms({
     routeCpiVerified: false,
     hopAccountMapping: "not-performed",
     instructionDataVerified: false,
+    providerCompletenessVerified: false,
+    execution: "not-authorized"
+  });
+}
+
+
+/**
+ * Inspect CPI observations only against route hops minted by the SDK decoder
+ * from a serialized, signed Jupiter outer instruction. The finalized RPC
+ * metadata must carry the same transaction's first signature. This binds the
+ * supplied route plan to the serialized transaction; it does not authenticate
+ * RPC completeness, CPI privileges, or AMM execution semantics.
+ */
+export function inspectBoundJupiterInnerInstructionPrograms({
+  transaction,
+  outerInstructionIndex,
+  routePlanEvidence
+} = {}) {
+  const fail = reason => Object.freeze({
+    ok: false,
+    reason,
+    routePlanBinding: "unavailable",
+    routeCpiVerified: false,
+    providerCompletenessVerified: false,
+    execution: "not-authorized"
+  });
+  if (!isDecodedJupiterRoutePlanEvidence(routePlanEvidence) ||
+      !Number.isSafeInteger(outerInstructionIndex) ||
+      routePlanEvidence.outerInstructionIndex !== outerInstructionIndex ||
+      typeof routePlanEvidence.transactionSignature !== "string" ||
+      !Array.isArray(routePlanEvidence.routeHops) ||
+      routePlanEvidence.routeHops.length < 1 ||
+      routePlanEvidence.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") {
+    return fail("Opaque SDK-decoded Jupiter route-plan evidence is required for this exact outer instruction");
+  }
+  const signatures = transaction?.signatures;
+  if (!Array.isArray(signatures) || signatures.length < 1 ||
+      signatures[0] !== routePlanEvidence.transactionSignature) {
+    return fail("Finalized transaction signature does not match the serialized Jupiter transaction evidence");
+  }
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction,
+    outerInstructionIndex,
+    routeHops: routePlanEvidence.routeHops
+  });
+  if (!result.ok) return Object.freeze({
+    ...result,
+    routePlanBinding: "serialized-transaction-signature-matched-finalized-metadata",
+    routeCpiVerified: false,
+    providerCompletenessVerified: false,
+    execution: "not-authorized"
+  });
+  return Object.freeze({
+    ...result,
+    routeHopAttribution: Object.freeze({
+      ...result.routeHopAttribution,
+      sourceBinding: "opaque-sdk-decoded-serialized-jupiter-outer-instruction",
+      transactionSignature: routePlanEvidence.transactionSignature,
+      outerInstructionIndex
+    }),
+    routePlanBinding: "serialized-transaction-signature-matched-finalized-metadata",
+    routePlanInstructionDataBinding: "opaque-sdk-decoded-exact-outer-instruction",
+    routeCpiVerified: false,
     providerCompletenessVerified: false,
     execution: "not-authorized"
   });
