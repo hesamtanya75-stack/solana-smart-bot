@@ -5,6 +5,23 @@ import { inspectJupiterInnerInstructionPrograms } from "../solana-jupiter-inner-
 const jupiterOuterIndex = 2;
 const raydium = "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8";
 const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const raydiumClmm = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+const raydiumClmmSwapDiscriminator = [248, 198, 158, 145, 225, 117, 135, 200];
+
+function encodeBase58(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  let encoded = "";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    value /= 58n;
+    encoded = alphabet[remainder] + encoded;
+  }
+  let zeroes = 0;
+  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+  return "1".repeat(zeroes) + encoded;
+}
 
 function tx(innerInstructions, extra = {}) {
   return {
@@ -167,4 +184,51 @@ test("fails closed for malformed or oversized inner CPI instruction data", () =>
     assert.equal(result.ok, false);
     assert.equal(result.routeCpiVerified, false);
   }
+});
+
+test("maps fixed Raydium CLMM inner CPI accounts by pinned discriminator and positional layout only", () => {
+  const account = "11111111111111111111111111111111";
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{
+        programId: raydiumClmm,
+        stackHeight: 2,
+        accounts: Array(10).fill(account),
+        data: encodeBase58(raydiumClmmSwapDiscriminator)
+      }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "RaydiumClmm" }]
+  });
+  const layout = result.observedInstructions[0].pinnedAmmLayout;
+  assert.equal(result.ok, true);
+  assert.equal(layout.status, "pinned-layout-positional-match-unreconciled");
+  assert.equal(layout.protocol, "raydiumClmm");
+  assert.equal(layout.instruction, "swap");
+  assert.equal(layout.accountRoles.length, 10);
+  assert.equal(layout.accountRoles[0].role, "payer");
+  assert.equal(layout.accountRoles[9].role, "tick_array");
+  assert.equal(layout.privilegeVerification, "not-available-from-provider-parsed-inner-instruction");
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.instructionDataVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects Raydium CLMM CPI layout on account-count mismatch or unknown discriminator", () => {
+  const account = "11111111111111111111111111111111";
+  const inspect = (accounts, data) => inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{ programId: raydiumClmm, accounts, data }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "RaydiumClmm" }]
+  });
+  const wrongCount = inspect(Array(9).fill(account), encodeBase58(raydiumClmmSwapDiscriminator));
+  const unknownDiscriminator = inspect(Array(10).fill(account), "11111111");
+  assert.equal(wrongCount.observedInstructions[0].pinnedAmmLayout.status, "account-count-mismatch");
+  assert.equal(unknownDiscriminator.observedInstructions[0].pinnedAmmLayout.status, "unknown-discriminator");
+  assert.equal(wrongCount.routeCpiVerified, false);
+  assert.equal(unknownDiscriminator.execution, "not-authorized");
 });
