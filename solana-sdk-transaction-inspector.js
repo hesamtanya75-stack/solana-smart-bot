@@ -336,7 +336,7 @@ function normalizeInstructions(message, accountKeys, signerPublicKeys) {
 
 /**
  * Decode a serialized Solana legacy or v0 transaction with the official
- * web3.js v1 transaction/message decoder. No signing or RPC submission occurs.
+ * web3.js v3 transaction/message decoder. No signing or RPC submission occurs.
  *
  * Versioned transactions with address-table lookups require an explicit,
  * read-only resolver. Missing or incomplete lookup data fails closed.
@@ -379,7 +379,11 @@ export async function inspectSolanaTransaction({
         throw new Error("Versioned transaction address lookup tables require a trusted read-only resolver");
       }
       lookupAccounts = await resolveAddressLookupTables(
-        message.addressTableLookups.map(lookup => lookup.accountKey.toBase58())
+        message.addressTableLookups.map(lookup => ({
+          accountKey: lookup.accountKey.toBase58(),
+          writableIndexes: Array.from(lookup.writableIndexes),
+          readonlyIndexes: Array.from(lookup.readonlyIndexes)
+        }))
       );
       if (!Array.isArray(lookupAccounts) ||
           lookupAccounts.length !== message.addressTableLookups.length ||

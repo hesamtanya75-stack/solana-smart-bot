@@ -9,6 +9,7 @@ import {
   VersionedTransaction
 } from "@solana/web3.js";
 import { inspectSolanaTransaction } from "../solana-sdk-transaction-inspector.js";
+import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";
 
 const payer = new PublicKey("11111111111111111111111111111111");
 const source = new PublicKey("So11111111111111111111111111111111111111112");
@@ -269,4 +270,65 @@ test("decodes Jupiter exact-out and token-ledger route variants with their disti
   assert.equal(route.quotedOutAmountAtomic, "900");
   assert.equal(route.tokenLedger, ledger.toBase58());
   assert.equal(route.programSourceTokenAccount, ledgerAccounts[4].toBase58());
+});
+
+
+test("resolves v0 lookup tables through a read-only finalized RPC adapter", async () => {
+  const lookupKey = new PublicKey("AddressLookupTab1e1111111111111111111111111");
+  const tableAddress = source;
+  const tableState = new AddressLookupTableAccount({
+    key: lookupKey,
+    state: {
+      deactivationSlot: BigInt("18446744073709551615"),
+      lastExtendedSlot: 0n,
+      lastExtendedSlotStartIndex: 0,
+      authority: undefined,
+      addresses: [tableAddress]
+    }
+  });
+  const message = new TransactionMessage({
+    payerKey: payer,
+    recentBlockhash: blockhash,
+    instructions: [new TransactionInstruction({
+      programId: SystemProgram.programId,
+      keys: [{ pubkey: tableAddress, isSigner: false, isWritable: true }],
+      data: Buffer.alloc(0)
+    })]
+  }).compileToV0Message([tableState]);
+  const encoded = Buffer.from(new VersionedTransaction(message).serialize()).toString("base64");
+
+  const tableBytes = Buffer.alloc(56 + 32);
+  tableBytes.writeUInt32LE(1, 0);
+  tableBytes.writeBigUInt64LE(BigInt("18446744073709551615"), 4);
+  tableBytes.writeBigUInt64LE(0n, 12);
+  tableBytes.writeUInt8(0, 20);
+  tableBytes.writeUInt8(0, 21);
+  tableAddress.toBuffer().copy(tableBytes, 56);
+
+  const resolver = createReadOnlyAddressLookupTableResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => null },
+      text: async () => JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          context: { slot: 10 },
+          value: [{
+            executable: false,
+            owner: "AddressLookupTab1e1111111111111111111111111",
+            data: [tableBytes.toString("base64"), "base64"]
+          }]
+        }
+      })
+    })
+  });
+
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: encoded,
+    resolveAddressLookupTables: resolver
+  });
+  assert.equal(decoded.transactionVersion, 0);
+  assert.ok(decoded.accountKeys.includes(tableAddress.toBase58()));
 });
