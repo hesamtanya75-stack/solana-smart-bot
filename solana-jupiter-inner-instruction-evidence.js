@@ -73,6 +73,52 @@ function inspectPinnedAmmInstructionLayout(instruction) {
   });
 }
 
+function deriveInnerInstructionParents(instructions) {
+  if (!instructions.every(item => Number.isSafeInteger(item?.stackHeight))) {
+    return Object.freeze({
+      ok: true,
+      status: "unavailable-incomplete-stack-height-metadata",
+      parents: Object.freeze(instructions.map(() => null))
+    });
+  }
+  const parents = [];
+  const activeAtHeight = new Map();
+  let previousHeight = 1;
+  for (let index = 0; index < instructions.length; index++) {
+    const height = instructions[index].stackHeight;
+    if (height < 2 || height > 64 ||
+        (index === 0 && height !== 2) || height > previousHeight + 1) {
+      return Object.freeze({
+        ok: false,
+        status: "invalid-inner-instruction-stack-transition",
+        parents: Object.freeze([])
+      });
+    }
+    for (const activeHeight of [...activeAtHeight.keys()]) {
+      if (activeHeight >= height) activeAtHeight.delete(activeHeight);
+    }
+    const parentIndex = height === 2 ? null : activeAtHeight.get(height - 1);
+    if (height > 2 && !Number.isSafeInteger(parentIndex)) {
+      return Object.freeze({
+        ok: false,
+        status: "missing-parent-inner-instruction",
+        parents: Object.freeze([])
+      });
+    }
+    parents.push(Object.freeze({
+      parentType: height === 2 ? "outer-instruction" : "inner-instruction",
+      parentInnerInstructionIndex: height === 2 ? null : parentIndex
+    }));
+    activeAtHeight.set(height, index);
+    previousHeight = height;
+  }
+  return Object.freeze({
+    ok: true,
+    status: "derived-from-provider-stack-height",
+    parents: Object.freeze(parents)
+  });
+}
+
 function decodeBase58InstructionData(value) {
   if (typeof value !== "string" || value.length < 1 || value.length > 8192) {
     throw new Error("Inner-instruction data is not bounded base58");
@@ -133,6 +179,8 @@ export function inspectJupiterInnerInstructionPrograms({
   }
 
   const inner = matchingGroups[0].instructions;
+  const stackTree = deriveInnerInstructionParents(inner);
+  if (!stackTree.ok) return fail(stackTree.status);
   const observed = [];
   for (let index = 0; index < inner.length; index++) {
     const instruction = inner[index];
@@ -166,6 +214,8 @@ export function inspectJupiterInnerInstructionPrograms({
         ? Array.from(instructionData.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("")
         : null,
       dataInspection: instructionData ? "base58-decoded-diagnostic-only" : "unavailable",
+      parentType: stackTree.parents[index]?.parentType ?? null,
+      parentInnerInstructionIndex: stackTree.parents[index]?.parentInnerInstructionIndex ?? null,
       instructionData
     };
     const layoutEvidence = inspectPinnedAmmInstructionLayout(observation);
@@ -207,6 +257,7 @@ export function inspectJupiterInnerInstructionPrograms({
     evidenceClass: "provider-parsed-inner-instruction-program-id-presence",
     outerInstructionIndex,
     innerInstructionCount: observed.length,
+    stackHeightTreeStatus: stackTree.status,
     observedProgramIds,
     observedInstructions: Object.freeze(observed),
     routeHops: Object.freeze(hopResults),
