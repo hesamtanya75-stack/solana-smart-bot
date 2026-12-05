@@ -1068,6 +1068,20 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        incomplete.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
 +        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1, 2]).is_err());
 +    }
++
++    #[test]
++    fn bounded_sink_export_is_deterministically_ordered_by_slot_and_task_id() {
++        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        sink.record(9, 13, "signature-slot-13", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.record(4, 12, "signature-slot-12", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.finalize_slot_after_scheduler(13, &[9]).unwrap();
++        sink.finalize_slot_after_scheduler(12, &[4]).unwrap();
++        let records = sink.exported_records().unwrap();
++        assert_eq!(
++            records.iter().map(|record| (record.slot, record.task_id)).collect::<Vec<_>>(),
++            vec![(12, 4), (13, 9)]
++        );
++    }
 +}
 +
 
@@ -1114,7 +1128,9 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        if state.failed {
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
-+        Ok(state.exported_records.clone())
++        let mut records = state.exported_records.clone();
++        records.sort_unstable_by_key(|record| (record.slot, record.task_id));
++        Ok(records)
 +    }
  }
  
@@ -1284,3 +1300,109 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
      if let Some(slot_callback) = &opts.slot_callback {
          slot_callback(bank);
      }
+
+diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processor.rs
+--- a/ledger/src/blockstore_processor.rs
++++ b/ledger/src/blockstore_processor.rs
+@@ -6382,3 +6382,62 @@
+         assert_cache_contents(&root_bank, &abandoned.pubkey(), &[]);
+     }
++
++    #[test]
++    fn test_offline_ledger_replay_capture_exports_deterministic_local_ledger_trace() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            mint_keypair,
++            ..
++        } = create_genesis_config(10_000);
++        let (ledger_path, last_entry_hash) = create_new_tmp_ledger_auto_delete!(&genesis_config);
++        let blockstore = Blockstore::open(ledger_path.path()).unwrap();
++        let recipient = Pubkey::new_unique();
++        let transaction = system_transaction::transfer(
++            &mint_keypair,
++            &recipient,
++            1,
++            genesis_config.hash(),
++        );
++        let expected_signature = transaction.signatures[0].to_string();
++        fill_blockstore_slot_with_transactions(
++            &blockstore,
++            &genesis_config,
++            1,
++            0,
++            last_entry_hash,
++            vec![transaction],
++        );
++        let opts = ProcessOptions {
++            run_verification: true,
++            ..ProcessOptions::default()
++        };
++
++        let (bank_forks, _) = crate::bank_forks_utils::load_bank_forks_from_genesis(
++            &genesis_config,
++            &blockstore,
++            Vec::new(),
++            &opts,
++            None,
++            None,
++            None,
++            Arc::default(),
++        )
++        .unwrap();
++        let leader_schedule_cache =
++            LeaderScheduleCache::new_from_bank(&bank_forks.read().unwrap().root_bank());
++        let sink = Arc::new(
++            BoundedReplayTransactionCompletionSink::new(8, 128, 1_048_576).unwrap(),
++        );
++        let records = process_offline_ledger_from_root_with_replay_capture(
++            ledger_path.path(),
++            &bank_forks,
++            compute_shred_version(&genesis_config.hash(), None),
++            &leader_schedule_cache,
++            &opts,
++            None,
++            None,
++            None,
++            sink,
++        )
++        .unwrap();
++        assert_eq!(records.len(), 1);
++        assert_eq!(records[0].slot, 1);
++        assert_eq!(records[0].task_id, 0);
++        assert_eq!(records[0].transaction_signature, expected_signature);
++        assert!(!records[0].trace.is_empty());
++
++        let (second_bank_forks, _) = crate::bank_forks_utils::load_bank_forks_from_genesis(
++            &genesis_config,
++            &blockstore,
++            Vec::new(),
++            &opts,
++            None,
++            None,
++            None,
++            Arc::default(),
++        )
++        .unwrap();
++        let second_leader_schedule_cache =
++            LeaderScheduleCache::new_from_bank(&second_bank_forks.read().unwrap().root_bank());
++        let second_sink = Arc::new(
++            BoundedReplayTransactionCompletionSink::new(8, 128, 1_048_576).unwrap(),
++        );
++        let second_records = process_offline_ledger_from_root_with_replay_capture(
++            ledger_path.path(),
++            &second_bank_forks,
++            compute_shred_version(&genesis_config.hash(), None),
++            &second_leader_schedule_cache,
++            &opts,
++            None,
++            None,
++            None,
++            second_sink,
++        )
++        .unwrap();
++        assert_eq!(second_records.len(), 1);
++        assert_eq!(records[0].transaction_signature, second_records[0].transaction_signature);
++        assert_eq!(records[0].trace, second_records[0].trace);
++    }
+ }

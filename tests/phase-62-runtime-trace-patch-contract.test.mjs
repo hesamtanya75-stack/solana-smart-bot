@@ -128,3 +128,15 @@ test("ledger capture export is finalized only after scheduler drain and bank has
   assert.match(patch, /sink\.exported_records\(\)/);
   assert.match(patch, /ReplayCompletionCaptureFailed/);
 });
+
+
+test("bounded Rust sink export sorts by slot and task ID deterministically", () => {
+  assert.match(patch, /records\.sort_unstable_by_key\(\|record\| \(record\.slot, record\.task_id\)\)/);
+  assert.match(patch, /bounded_sink_export_is_deterministically_ordered_by_slot_and_task_id/);
+});
+
+test("canonical offline adapter is exercised against a deterministic local ledger twice", () => {
+  assert.match(patch, /test_offline_ledger_replay_capture_exports_deterministic_local_ledger_trace/);
+  assert.match(patch, /process_offline_ledger_from_root_with_replay_capture/);
+  assert.match(patch, /assert_eq!\(records\[0\]\.trace, second_records\[0\]\.trace\)/);
+});
