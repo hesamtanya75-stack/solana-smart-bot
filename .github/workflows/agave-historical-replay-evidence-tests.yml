@@ -10,6 +10,8 @@ on:
       - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
       - "solana-agave-replay-capture-collector.js"
       - "tests/solana-agave-replay-capture-collector.test.mjs"
+      - "solana-agave-scheduler-completion-sink.js"
+      - "tests/solana-agave-scheduler-completion-sink.test.mjs"
       - "solana-agave-offline-replay-runner.js"
       - "tests/solana-agave-offline-replay-runner.test.mjs"
       - "solana-agave-replay-attestation.js"
