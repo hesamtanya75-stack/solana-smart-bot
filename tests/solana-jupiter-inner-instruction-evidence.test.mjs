@@ -95,6 +95,48 @@ test("keeps repeated AMM program observations unbound to individual route hops",
   assert.equal(result.routeCpiVerified, false);
 });
 
+test("marks a single CPI ambiguous when multiple route hops share its program ID", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{ programId: raydium, stackHeight: 2 }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [
+      { hopIndex: 0, amm: "Raydium" },
+      { hopIndex: 1, amm: "Raydium" }
+    ]
+  });
+  assert.equal(result.ok, true);
+  for (const hop of result.routeHops) {
+    assert.deepEqual(hop.matchingInnerInstructionIndexes, [0]);
+    assert.deepEqual(hop.candidateRouteHopIndexes, hop.hopIndex === 0 ? [1] : [0]);
+    assert.equal(hop.status, "program-id-candidate-shared-across-route-hops");
+  }
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.hopAccountMapping, "not-performed");
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("detects overlapping route variants that share one deployed program ID", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [{ programId: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc", stackHeight: 2 }]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [
+      { hopIndex: 0, amm: "Whirlpool" },
+      { hopIndex: 1, amm: "WhirlpoolSwapV2" }
+    ]
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.routeHops.map(hop => hop.candidateRouteHopIndexes), [[1], [0]]);
+  assert.ok(result.routeHops.every(hop =>
+    hop.status === "program-id-candidate-shared-across-route-hops"));
+  assert.equal(result.routeCpiVerified, false);
+});
+
 test("reports unsupported AMM families without treating unrelated CPIs as proof", () => {
   const result = inspectJupiterInnerInstructionPrograms({
     transaction: tx([{
