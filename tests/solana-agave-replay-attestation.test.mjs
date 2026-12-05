@@ -96,3 +96,37 @@ test("non-JSON values and oversized payloads fail closed", () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /byte limit/);
 });
+
+
+test("canonicalization rejects accessors, symbol keys, and hidden properties", () => {
+  let getterCalled = false;
+  const accessorPayload = {};
+  Object.defineProperty(accessorPayload, "value", {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      return "must-not-run";
+    }
+  });
+  assert.throws(() => canonicalizeAgaveReplayPayload(accessorPayload), /accessors/);
+  assert.equal(getterCalled, false);
+
+  assert.throws(
+    () => canonicalizeAgaveReplayPayload({ value: 1, [Symbol("hidden")]: 2 }),
+    /symbol keys/
+  );
+  const hidden = { visible: 1 };
+  Object.defineProperty(hidden, "secret", { value: 2, enumerable: false });
+  assert.throws(() => canonicalizeAgaveReplayPayload(hidden), /hidden properties/);
+});
+
+test("trust registry rejects a private Ed25519 key", () => {
+  const privatePem = privateKey.export({ type: "pkcs8", format: "pem" });
+  const result = verifyAgaveReplayAttestation({
+    payload,
+    attestation: makeAttestation(),
+    trustedKeys: { "offline-fixture-v1": privatePem }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /public keys only/);
+});
