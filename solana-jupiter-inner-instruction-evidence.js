@@ -391,7 +391,7 @@ export function inspectBoundJupiterInnerInstructionPrograms({
   });
   if (!result.ok) return Object.freeze({
     ...result,
-    routePlanBinding: "serialized-transaction-signature-matched-finalized-metadata",
+    routePlanBinding: "serialized-transaction-signature-matched-provider-metadata",
     routeCpiVerified: false,
     providerCompletenessVerified: false,
     execution: "not-authorized"
@@ -404,7 +404,7 @@ export function inspectBoundJupiterInnerInstructionPrograms({
       transactionSignature: routePlanEvidence.transactionSignature,
       outerInstructionIndex
     }),
-    routePlanBinding: "serialized-transaction-signature-matched-finalized-metadata",
+    routePlanBinding: "serialized-transaction-signature-matched-provider-metadata",
     routePlanInstructionDataBinding: "opaque-sdk-decoded-exact-outer-instruction",
     routeCpiVerified: false,
     providerCompletenessVerified: false,
