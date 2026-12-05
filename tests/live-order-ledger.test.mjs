@@ -90,7 +90,14 @@ function finalizedTransaction(signature = "S".repeat(64), overrides = {}) {
   });
   return {
     slot: 99,
-    transaction: { signatures: [signature], message: { accountKeys: [owner, inputMint, outputMint] } },
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: owner, signer: true },
+        { pubkey: inputMint, signer: false },
+        { pubkey: outputMint, signer: false }
+      ] }
+    },
     meta: {
       err: null, fee: 5000,
       preTokenBalances: [row(1, inputMint, "5000", 9), row(2, outputMint, "100", 6)],
