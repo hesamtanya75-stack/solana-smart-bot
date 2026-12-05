@@ -59,6 +59,7 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
         })
       };
       this.ledger = new LiveOrderLedger(storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
         reconciliationCooldownMs: 0,
         reconcileSignature: async signature => {
           reconciliationCalls += 1;
