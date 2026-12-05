@@ -1443,7 +1443,7 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +        )
 +        .unwrap();
 +        let root_bank = root_bank_forks.read().unwrap().root_bank();
-+        let non_root_bank = Bank::new_from_parent(root_bank, Pubkey::new_unique(), 1);
++        let non_root_bank = Bank::new_from_parent(root_bank, SlotLeader::default(), 1);
 +        let non_root_forks = BankForks::new_rw_arc(non_root_bank);
 +        assert!(non_root_forks.read().unwrap().len() > 1);
 +        let leader_schedule_cache =
