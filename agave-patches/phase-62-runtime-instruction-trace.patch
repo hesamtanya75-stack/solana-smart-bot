@@ -610,10 +610,6 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +                replay_completion_sink,
              },
              block_verification_handler_count,
-@@ -649,7 +682,7 @@
-         prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
-     ) -> Result<TrackedCost>;
- }
 @@ -680,7 +713,7 @@
 -        let result = execute_batch(
 +        let result = execute_batch_with_replay_completion_sink(
