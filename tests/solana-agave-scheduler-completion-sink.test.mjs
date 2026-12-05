@@ -50,3 +50,25 @@ test("scheduler sink refuses finalization before drain and rejects duplicate fin
   assert.equal(sink.finalize({ schedulerDrained: false, slotReplayVerified: true, bankHashVerified: true }).ok, false);
   assert.equal(sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true }).ok, false);
 });
+
+
+test("scheduler sink forwards slot-qualified task identity for fork replay", () => {
+  const collector = createAgaveReplayCaptureCollector({
+    expectedTaskIds: [{ slot: 12, taskId: "7" }, { slot: 13, taskId: "7" }]
+  });
+  const sink = createAgaveSchedulerCompletionSink({ collector });
+  const committed = {
+    status: { ok: true },
+    runtime_instruction_trace: [{ traceIndex: 0, stackHeight: 1, programId: "program" }],
+    runtime_instruction_trace_capture_error: null
+  };
+  assert.equal(sink.recordCommittedTransaction({
+    slot: 13, taskId: "7", signature: "same-signature", committedTransaction: committed
+  }).ok, true);
+  assert.equal(sink.recordCommittedTransaction({
+    slot: 12, taskId: "7", signature: "same-signature", committedTransaction: committed
+  }).ok, true);
+  const result = sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.records.map(record => [record.slot, record.taskId]), [[12, "7"], [13, "7"]]);
+});
