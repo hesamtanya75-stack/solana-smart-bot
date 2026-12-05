@@ -79,10 +79,10 @@ jobs:
           persist-credentials: false
       - name: Verify patch applies cleanly
         working-directory: agave
-        run: git apply --check ../agave-patches/phase-62-runtime-instruction-trace.patch
+        run: git apply --recount --check ../agave-patches/phase-62-runtime-instruction-trace.patch
       - name: Apply runtime trace patch
         working-directory: agave
-        run: git apply ../agave-patches/phase-62-runtime-instruction-trace.patch
+        run: git apply --recount ../agave-patches/phase-62-runtime-instruction-trace.patch
       - name: Install pinned Agave Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Compile the patched SVM crate (no deployment)
