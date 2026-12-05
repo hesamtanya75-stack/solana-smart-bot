@@ -80,7 +80,11 @@ export async function simulateUnsignedSwap({
       transactionBase64: bytes,
       resolveAddressLookupTables,
       resolveTokenAccounts,
-      expectedRecipient: expected.recipient
+      expectedRecipient: expected.recipient,
+      expectedInputMint: expected.inputMint,
+      expectedOutputMint: expected.outputMint,
+      expectedInputAmountAtomic: expected.inputAmountAtomic,
+      expectedMinimumOutputAtomic: expected.minimumOutputAtomic
     });
   if (typeof simulateRpc !== "function") {
     return fail("A read-only simulation RPC adapter is required");
