@@ -334,3 +334,50 @@ The funded Devnet lifecycle and explicit-confirmation jobs were skipped; no fund
 Settlement evidence remains provider-parsed transaction metadata. The signer flag is a consistency check on the RPC response; it does not cryptographically prove provider completeness, token-account ownership, or swap-program/CPI-route execution. The verifier continues to report `execution: not-authorized`, `providerCompletenessVerified: false`, and `swapInstructionVerified: false`.
 
 Keep PR #133 Draft/Open and unmerged. Do not enable signing, transaction submission, Mainnet trading, or Production deployment. Do not modify Cloudflare resources, KV, Durable Objects, secrets, live state, Dashboard, or Paper Trading configuration. No migration or live transaction was performed.
+
+
+## Phase 51 — finalized token-account identity integrity (2026-12-05)
+
+Hardened the finalized settlement balance-delta verifier so token-balance rows are bound to the transaction's decoded account-key list.
+
+### Change and regression coverage
+- Each pre/post token-balance row must use an in-range account index that resolves to a valid Solana public key.
+- Duplicate balance account indexes, malformed account keys, invalid mint/owner keys, and malformed amount/decimal data fail closed.
+- When a token account index appears in both pre- and post-token balances, its mint and owner must remain identical. A mint or owner change at the same transaction account index is rejected.
+- Added regression coverage for pre/post mint or owner identity changes and invalid/out-of-range account indexes.
+- This is a consistency check over provider-parsed transaction metadata. It does not establish RPC-provider completeness, independently prove token-account ownership from on-chain account data, or verify the swap/CPI route.
+
+### Exact-head validation
+For exact head `08d363b67a715016263d0cd3ec4d302d6930dc49`, all five GitHub Actions workflows completed successfully:
+- Live Order Execution Simulation Tests — run 47469981886
+- Live Order Reconciliation Tests — run 47469981743
+- Manual funded Devnet lifecycle — run 47469981799
+- Live Order Policy Tests — run 47469981770
+- Worker state initialization tests — run 47469981771
+
+Within the Manual funded Devnet workflow, `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped; no funded Devnet lifecycle ran. The combined commit status separately reports the external Deno Deploy check as failed. No deployment was attempted.
+
+### Phase 51 disposition
+Keep settlement verification read-only and fail-closed. Keep PR #133 Draft/Open and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
+
+
+## Phase 52 — Jupiter route and CPI evidence audit (2026-12-05)
+
+Started a read-only audit of the Jupiter v6 transaction inspector, pinned AMM layout manifest, semantic/layout verifiers, and regression tests at exact head `08d363b67a715016263d0cd3ec4d302d6930dc49`.
+
+### Verified behavior
+- The SDK inspector recognizes a pinned subset of Jupiter v6 route instruction discriminators and decodes route-plan steps, amounts, slippage, fixed Jupiter account roles, and remaining-account candidates. Unknown route discriminators and malformed/trailing payload data fail closed.
+- Route-plan AMM names and hop indexes are decoded, but this does not identify the inner CPI instruction for each hop.
+- Remaining-account inspection only identifies an allowlisted AMM program ID when it appears unambiguously in the remaining-account list. It does not derive or verify the AMM account slice for a hop; hop account mappings remain `amm-layout-required` and route verification remains `unverified`.
+- The pinned AMM layout verifier checks a caller-supplied role/account array against a manifest. The semantic verifier additionally compares caller-supplied expected role keys and an instruction discriminator. Neither verifier discovers Jupiter CPI boundaries or proves that the supplied account slice is the actual inner instruction emitted by the finalized transaction.
+- The manifest pins upstream source commits and blob identifiers, but explicitly records that the layouts have not been reconciled against deployed on-chain program data.
+- The SDK inspector's tests intentionally preserve remaining-account slices as declared-but-unmapped and leave semantic verification incomplete. Token-account state checks are read-only and do not close the CPI evidence gap.
+
+### Findings and remaining requirements
+- Current evidence is sufficient only for bounded decoding and partial route/account inspection; it is not transaction-level proof of Jupiter hop execution or AMM CPI account semantics.
+- A future implementation must bind finalized transaction metadata's inner-instruction groups to the exact outer Jupiter instruction index, verify each inner program ID and instruction payload, map the exact account indexes (including loaded addresses) to a pinned per-AMM layout, and reject missing, ambiguous, unsupported, or inconsistent CPI evidence.
+- Any such implementation must separately validate the deployed program/layout version and preserve the provider-completeness limitation. Caller-provided account maps or untrusted labels must never be treated as proof.
+- Until that work is implemented and tested, the route/CPI result must remain unverified and must not authorize signing, submission, or live execution.
+
+### Phase 52 disposition
+This is an audit record, not a completed CPI verifier. Continue with a narrowly scoped, read-only inner-instruction evidence design and regression tests. Keep PR #133 Draft/Open and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare resource/secret changes, or live-state migration. Dashboard and Paper Trading remain protected.
