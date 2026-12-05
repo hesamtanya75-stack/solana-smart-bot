@@ -54,6 +54,11 @@ test("all pinned Agave integration-test recording configs initialize the new opt
 
 
 test("all Bank recording configurations explicitly disable runtime trace capture by default", () => {
-  assert.match(patch, /@@ -4058,6 \\+4058,7 @@[\\s\\S]*?\\+                    enable_runtime_instruction_trace_recording: false,[\\s\\S]*?enable_transaction_balance_recording: true,/);
-  assert.match(patch, /@@ -4875,6 \\+4875,7 @@[\\s\\S]*?\\+                enable_runtime_instruction_trace_recording: false,[\\s\\S]*?enable_transaction_balance_recording: false,/);
+  const simulationConfig = patch.split("@@ -4058,6 +4058,7 @@")[1]?.split("\n@@ ")[0] ?? "";
+  assert.ok(simulationConfig.includes("+                    enable_runtime_instruction_trace_recording: false,"));
+  assert.ok(simulationConfig.includes("enable_transaction_balance_recording: true,"));
+
+  const processingConfig = patch.split("@@ -4875,6 +4875,7 @@")[1]?.split("\n@@ ")[0] ?? "";
+  assert.ok(processingConfig.includes("+                enable_runtime_instruction_trace_recording: false,"));
+  assert.ok(processingConfig.includes("enable_transaction_balance_recording: false,"));
 });
