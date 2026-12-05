@@ -457,7 +457,7 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
   ];
   const plan = Buffer.alloc(4 + 4 * 2);
   plan.writeUInt32LE(2, 0);
-  plan.set([7, 50, 0, 1, 7, 50, 1, 2], 4);
+  plan.set([7, 100, 0, 1, 7, 100, 1, 2], 4);
   const data = Buffer.alloc(8 + plan.length + 8 + 8 + 2 + 1);
   Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
   plan.copy(data, 8);
@@ -568,10 +568,12 @@ test("validates Jupiter route DAG percentages independently for each input token
       { percent: 50, inputIndex: 0, outputIndex: 2 }
     ]
   ]) {
-    await assert.rejects(
-      inspectSolanaTransaction({ transactionBase64: makeTransaction(invalidSteps) }),
-      /percentages must total exactly 100/
-    );
+    const invalid = await inspectSolanaTransaction({
+      transactionBase64: makeTransaction(invalidSteps)
+    });
+    assert.equal(invalid.instructions[0].jupiterRoute, null);
+    assert.match(invalid.instructions[0].unsupportedReason, /percentages must total exactly 100/);
+    assert.equal(invalid.semanticVerification, "incomplete");
   }
 });
 
