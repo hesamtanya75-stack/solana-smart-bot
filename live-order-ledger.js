@@ -214,6 +214,14 @@ export class LiveOrderLedger {
         MAX_RECONCILIATION_COOLDOWN_MS,
         this.reconciliationCooldownMs * 2 ** Math.min(Math.max(0, previousAttemptCount - 1), 30)
       );
+      if (previousAttempt !== undefined && attemptedAt < previousAttempt) {
+        return {
+          ok: false,
+          rateLimited: true,
+          retryAfterMs: cooldownMs,
+          reason: "Reconciliation clock moved backwards; retry is blocked"
+        };
+      }
       const elapsed = previousAttempt === undefined ? cooldownMs : attemptedAt - previousAttempt;
       if (previousAttempt !== undefined && elapsed < cooldownMs) {
         return {

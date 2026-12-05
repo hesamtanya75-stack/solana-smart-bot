@@ -371,6 +371,43 @@ test("pending reconciliation is throttled per order until the cooldown expires",
   assert.equal(rpcCalls, 2);
 });
 
+test("reconciliation fails closed when the trusted clock moves backwards", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  const beforeRollback = await ledger.get(order.orderId);
+  assert.equal(beforeRollback.reconciliationAttemptCount, 1);
+  const reservedAt = beforeRollback.lastReconciliationAttemptAt;
+
+  now -= 60_000;
+  const rolledBack = await ledger.reconcile(order.orderId, 4);
+  assert.equal(rolledBack.ok, false);
+  assert.equal(rolledBack.rateLimited, true);
+  assert.match(rolledBack.reason, /clock moved backwards/i);
+  assert.equal(rolledBack.retryAfterMs, 10_000);
+
+  const afterRollback = await ledger.get(order.orderId);
+  assert.equal(afterRollback.reconciliationAttemptCount, 1);
+  assert.equal(afterRollback.lastReconciliationAttemptAt, reservedAt);
+  assert.equal(rpcCalls, 1);
+
+  now = reservedAt + 10_001;
+  const recovered = await ledger.reconcile(order.orderId, 4);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.pending, true);
+  assert.equal(rpcCalls, 2);
+});
+
 test("pending reconciliation applies durable exponential backoff after each retry", async () => {
   let now = 1_800_000_000_100;
   let rpcCalls = 0;
