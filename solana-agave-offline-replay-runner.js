@@ -6,6 +6,13 @@ export const PINNED_AGAVE_OFFLINE_REPLAY_COMMIT =
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const MAX_TASKS = 10_000;
+const MAX_COLLECTOR_LIMITS = Object.freeze({
+  maxTasks: 10_000,
+  maxFramesPerTask: 320,
+  maxTotalFrames: 100_000,
+  maxFrameBytes: 256 * 1024,
+  maxTotalBytes: 16 * 1024 * 1024
+});
 
 function failure(reason) {
   return Object.freeze({
@@ -42,6 +49,23 @@ function normalizeTaskIds(values) {
     if (BigInt(ids[i - 1]) >= BigInt(ids[i])) return null;
   }
   return ids;
+}
+
+function normalizeCollectorLimits(value, taskCount) {
+  if (!isRecord(value)) return null;
+  const keys = Reflect.ownKeys(value);
+  if (keys.some(key => typeof key !== "string" || !Object.prototype.hasOwnProperty.call(MAX_COLLECTOR_LIMITS, key))) return null;
+  const limits = {};
+  for (const key of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !Object.prototype.hasOwnProperty.call(descriptor, "value")) return null;
+    const limit = descriptor.value;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_COLLECTOR_LIMITS[key]) return null;
+    limits[key] = limit;
+  }
+  const maxTasks = limits.maxTasks ?? MAX_COLLECTOR_LIMITS.maxTasks;
+  if (taskCount > maxTasks) return null;
+  return limits;
 }
 
 /**
@@ -118,10 +142,20 @@ export async function runAgaveOfflineHistoricalReplay({
     return failure("Historical snapshot root, cluster, bank hash, or provenance is invalid");
   }
 
-  const collector = createAgaveReplayCaptureCollector({
-    ...collectorLimits,
-    expectedTaskIds
-  });
+  const safeCollectorLimits = normalizeCollectorLimits(collectorLimits, expectedTaskIds.length);
+  if (!safeCollectorLimits) {
+    return failure("Collector limits are malformed, exceed hard caps, or cannot contain the canonical task set");
+  }
+
+  let collector;
+  try {
+    collector = createAgaveReplayCaptureCollector({
+      ...safeCollectorLimits,
+      expectedTaskIds
+    });
+  } catch {
+    return failure("Bounded replay capture collector could not be initialized");
+  }
   let callbackFailure = null;
   const onTaskCompletion = completion => {
     if (callbackFailure) return callbackFailure;
