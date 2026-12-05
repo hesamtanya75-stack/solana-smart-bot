@@ -119,6 +119,58 @@ function deriveInnerInstructionParents(instructions) {
   });
 }
 
+
+/**
+ * Derive a sequential CPI-to-route-hop candidate mapping from direct Jupiter
+ * child invocations. This is deliberately candidate-only: routeHops are
+ * caller-supplied, provider completeness is not authenticated, and execution
+ * authorization is never produced.
+ */
+function deriveSequentialRouteHopCandidates(routeHops, observed, stackTree) {
+  const unavailable = status => Object.freeze({
+    status,
+    sourceBinding: "caller-supplied-route-hop-metadata",
+    matches: Object.freeze([]),
+    routeCpiVerified: false,
+    providerCompletenessVerified: false
+  });
+  if (stackTree.status !== "derived-from-provider-stack-height") {
+    return unavailable("unavailable-incomplete-stack-height-metadata");
+  }
+  const candidatesByHop = routeHops.map(hop => AMM_PROGRAMS[hop.amm] || []);
+  if (candidatesByHop.some(candidates => candidates.length === 0)) {
+    return unavailable("unsupported-route-hop-program-family");
+  }
+  const knownAmmProgramIds = new Set(Object.values(AMM_PROGRAMS).flat());
+  const directAmmInvocations = observed.filter(item =>
+    item.stackHeight === 2 && knownAmmProgramIds.has(item.programId)
+  );
+  if (directAmmInvocations.length !== routeHops.length) {
+    return unavailable("direct-amm-invocation-count-mismatch");
+  }
+  const matches = [];
+  for (let index = 0; index < routeHops.length; index++) {
+    const invocation = directAmmInvocations[index];
+    if (!candidatesByHop[index].includes(invocation.programId)) {
+      return unavailable("direct-amm-invocation-order-or-program-mismatch");
+    }
+    matches.push(Object.freeze({
+      hopIndex: routeHops[index].hopIndex,
+      amm: routeHops[index].amm,
+      innerInstructionIndex: invocation.innerInstructionIndex,
+      programId: invocation.programId,
+      status: "sequential-direct-cpi-candidate-only"
+    }));
+  }
+  return Object.freeze({
+    status: "sequential-direct-cpi-candidate-only",
+    sourceBinding: "caller-supplied-route-hop-metadata",
+    matches: Object.freeze(matches),
+    routeCpiVerified: false,
+    providerCompletenessVerified: false
+  });
+}
+
 function decodeBase58InstructionData(value) {
   if (typeof value !== "string" || value.length < 1 || value.length > 8192) {
     throw new Error("Inner-instruction data is not bounded base58");
@@ -275,6 +327,7 @@ export function inspectJupiterInnerInstructionPrograms({
     return fail("Jupiter route-hop metadata is malformed or out of order");
   }
 
+  const routeHopAttribution = deriveSequentialRouteHopCandidates(routeHops, observed, stackTree);
   const observedProgramIds = Object.freeze([...new Set(observed.map(item => item.programId))]);
   return Object.freeze({
     ok: true,
@@ -286,6 +339,7 @@ export function inspectJupiterInnerInstructionPrograms({
     observedProgramIds,
     observedInstructions: Object.freeze(observed),
     routeHops: Object.freeze(hopResults),
+    routeHopAttribution,
     routeCpiVerified: false,
     hopAccountMapping: "not-performed",
     instructionDataVerified: false,
