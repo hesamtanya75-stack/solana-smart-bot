@@ -39,6 +39,7 @@ index 0000000..0000000 100644
      pub execution_details: TransactionExecutionDetails,
      pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
  }
+
 diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
 index 0000000..0000000 100644
 --- a/svm/src/transaction_processor.rs
@@ -134,6 +135,28 @@ index 0000000..0000000 100644
  /// The output of the transaction batch processor's
  /// `load_and_execute_sanitized_transactions` method.
  pub struct LoadAndExecuteSanitizedTransactionsOutput {
+@@ -116,7 +116,9 @@
+ /// Configuration of the recording capabilities for transaction execution
+ #[derive(Copy, Clone, Default)]
+ pub struct ExecutionRecordingConfig {
+     pub enable_cpi_recording: bool,
++    /// Explicitly opt in to copying the live runtime trace for offline replay capture.
++    pub enable_runtime_instruction_trace_recording: bool,
+     pub enable_log_recording: bool,
+     pub enable_return_data_recording: bool,
+     pub enable_transaction_balance_recording: bool,
+@@ -125,10 +126,11 @@
+ impl ExecutionRecordingConfig {
+     pub fn new_single_setting(option: bool) -> Self {
+         ExecutionRecordingConfig {
+             enable_return_data_recording: option,
+             enable_log_recording: option,
+             enable_cpi_recording: option,
++            enable_runtime_instruction_trace_recording: false,
+             enable_transaction_balance_recording: option,
+         }
+     }
+ }
 @@ -1207,6 +1259,14 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
              .map_err(|(index, err)| TransactionError::InstructionError(index, err));
          process_message_time.stop();
@@ -164,6 +187,27 @@ index 0000000..0000000 100644
              programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
          }
 
+@@ -1814,2 +1815,2 @@
+         let mut processing_config = TransactionProcessingConfig::default();
+         processing_config.recording_config.enable_log_recording = true;
+@@ -1830,2 +1832,3 @@
+         );
+         assert!(executed_tx.execution_details.log_messages.is_some());
++        assert!(executed_tx.runtime_instruction_trace.is_none());
+@@ -1847,3 +1850,4 @@
+         processing_config.recording_config.enable_log_recording = false;
+         processing_config.recording_config.enable_cpi_recording = true;
++        processing_config.recording_config.enable_runtime_instruction_trace_recording = true;
+         processing_config.log_messages_bytes_limit = None;
+@@ -1863,4 +1867,6 @@
+ 
+         assert!(executed_tx.execution_details.log_messages.is_none());
+         assert!(executed_tx.execution_details.inner_instructions.is_some());
++        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
++        assert_eq!(frames.len(), 1);
+     }
+
+
 diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
 index 0000000..0000000 100644
 --- a/svm/src/transaction_commit_result.rs
@@ -185,6 +229,7 @@ index 0000000..0000000 100644
 +    /// into ordinary transaction-status RPC metadata.
 +    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
  }
+
 
 diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
 index 0000000..0000000 100644
@@ -216,51 +261,6 @@ index 0000000..0000000 100644
 +                        runtime_instruction_trace: None,
                      }),
 
-diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
-index 0000000..0000000 100644
---- a/svm/src/transaction_processor.rs
-+++ b/svm/src/transaction_processor.rs
-@@ -116,7 +116,9 @@
- /// Configuration of the recording capabilities for transaction execution
- #[derive(Copy, Clone, Default)]
- pub struct ExecutionRecordingConfig {
-     pub enable_cpi_recording: bool,
-+    /// Explicitly opt in to copying the live runtime trace for offline replay capture.
-+    pub enable_runtime_instruction_trace_recording: bool,
-     pub enable_log_recording: bool,
-     pub enable_return_data_recording: bool,
-     pub enable_transaction_balance_recording: bool,
-@@ -125,10 +126,11 @@
- impl ExecutionRecordingConfig {
-     pub fn new_single_setting(option: bool) -> Self {
-         ExecutionRecordingConfig {
-             enable_return_data_recording: option,
-             enable_log_recording: option,
-             enable_cpi_recording: option,
-+            enable_runtime_instruction_trace_recording: false,
-             enable_transaction_balance_recording: option,
-         }
-     }
- }
-@@ -1814,2 +1815,2 @@
-         let mut processing_config = TransactionProcessingConfig::default();
-         processing_config.recording_config.enable_log_recording = true;
-@@ -1830,2 +1832,3 @@
-         );
-         assert!(executed_tx.execution_details.log_messages.is_some());
-+        assert!(executed_tx.runtime_instruction_trace.is_none());
-@@ -1847,3 +1850,4 @@
-         processing_config.recording_config.enable_log_recording = false;
-         processing_config.recording_config.enable_cpi_recording = true;
-+        processing_config.recording_config.enable_runtime_instruction_trace_recording = true;
-         processing_config.log_messages_bytes_limit = None;
-@@ -1863,4 +1867,6 @@
- 
-         assert!(executed_tx.execution_details.log_messages.is_none());
-         assert!(executed_tx.execution_details.inner_instructions.is_some());
-+        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
-+        assert_eq!(frames.len(), 1);
-     }
 
 diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
 index 0000000..0000000 100644
@@ -293,3 +293,4 @@ index 0000000..0000000 100644
              fee_payer_post_balance: Some(0),
 +            runtime_instruction_trace: None,
          });
+
