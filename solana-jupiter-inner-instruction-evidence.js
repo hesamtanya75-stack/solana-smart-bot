@@ -234,15 +234,28 @@ export function inspectJupiterInnerInstructionPrograms({
     }
     const candidates = AMM_PROGRAMS[hop.amm] || [];
     const matches = observed.filter(item => candidates.includes(item.programId));
+    // Some route variants intentionally share one deployed program ID (for
+    // example Whirlpool and WhirlpoolSwapV2). A single observed CPI therefore
+    // cannot be attributed to one route hop merely because it is the only
+    // matching inner instruction. Report every overlapping route-hop candidate.
+    const candidateRouteHopIndexes = routeHops
+      .filter((otherHop, otherIndex) => {
+        if (otherIndex === index || !otherHop || typeof otherHop.amm !== "string") return false;
+        const otherCandidates = AMM_PROGRAMS[otherHop.amm] || [];
+        return candidates.some(programId => otherCandidates.includes(programId));
+      })
+      .map(otherHop => otherHop.hopIndex);
     return Object.freeze({
       hopIndex: hop.hopIndex,
       amm: hop.amm,
       candidateProgramIds: Object.freeze([...candidates]),
       matchingInnerInstructionIndexes: Object.freeze(matches.map(item => item.innerInstructionIndex)),
+      candidateRouteHopIndexes: Object.freeze(candidateRouteHopIndexes),
       status: candidates.length === 0 ? "unsupported-amm-family"
         : matches.length === 0 ? "program-id-not-observed"
-          : matches.length === 1 ? "program-id-observed-hop-unbound"
-            : "multiple-program-id-observations-hop-unbound"
+          : candidateRouteHopIndexes.length > 0 ? "program-id-candidate-shared-across-route-hops"
+            : matches.length === 1 ? "program-id-observed-hop-unbound"
+              : "multiple-program-id-observations-hop-unbound"
     });
   });
 
