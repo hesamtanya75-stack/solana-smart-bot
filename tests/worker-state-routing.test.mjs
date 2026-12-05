@@ -1796,3 +1796,41 @@ test("wallet reconciliation rejects oversized request streams before buffering o
   assert.match((await response.json()).error, /too large/i);
   assert.ok(touchedKvKeys.some(([operation, key]) => operation === "get" && key === "session:test-session"));
 });
+
+test("live-order execute endpoint remains absent and cannot touch signing or submission bindings", async () => {
+  const { env } = environment();
+  let ledgerAccesses = 0;
+  let outboundFetches = 0;
+  Object.defineProperty(env, "LIVE_ORDER_LEDGER", {
+    configurable: true,
+    get() {
+      ledgerAccesses++;
+      return {
+        idFromName: () => "unexpected",
+        get: () => ({
+          fetch: async () => {
+            outboundFetches++;
+            return new Response(JSON.stringify({ ok: true }));
+          }
+        })
+      };
+    }
+  });
+  Object.defineProperty(env, "SOLANA_SIGNER", {
+    configurable: true,
+    get() {
+      throw new Error("Signing binding must never be accessed by an absent execute route");
+    }
+  });
+  const response = await worker.fetch(
+    request("/api/live-order/execute", "POST", {
+      orderId: "live-execute-route-must-not-exist-0001",
+      transactionBase64: "AQ=="
+    }),
+    env
+  );
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "Not found" });
+  assert.equal(ledgerAccesses, 0);
+  assert.equal(outboundFetches, 0);
+});
