@@ -43,3 +43,18 @@ The current code keeps quote provenance unverified, route-hop verification unver
 Do not merge PR #133. Do not production-deploy. Do not enable Mainnet trading, signing, or submission. Do not modify Cloudflare, KV, Durable Objects, secrets, or live state. Keep `funded-devnet-lifecycle` and `require-explicit-confirmation` skipped. Preserve Paper Trading and Dashboard.
 
 Phase 61 is audit-only in this commit. Build and Confirm require implementation evidence and CI against the exact final SHA.
+
+## B — Build implementation (opaque decoded evidence)
+
+The SDK transaction inspector now mints a frozen, module-private WeakSet-tracked route-plan evidence object only when all of the following hold:
+- the serialized transaction decodes successfully;
+- the selected instruction is a supported Jupiter v6 route instruction whose discriminator and fixed account prefix pass the pinned decoder;
+- the serialized transaction contains a non-zero first signature.
+
+The opaque evidence binds the decoded route hops to the exact outer instruction index, Jupiter program ID, serialized instruction data, and first transaction signature. The inspector exposes the evidence on the decoded instruction as routePlanEvidence. Unsigned transactions do not receive this evidence.
+
+A new inspectBoundJupiterInnerInstructionPrograms entry point rejects ordinary caller-created route-hop objects and requires the opaque evidence minted by the SDK decoder. It requires the finalized provider transaction's first signature to match the serialized transaction signature and requires the exact outer instruction index to match. It then derives candidate-only CPI correlations from the evidence's decoded route hops, not from an independently supplied routeHops argument.
+
+Regression coverage verifies opaque evidence creation for a signed decoded Jupiter instruction, successful binding to matching finalized metadata, rejection of mismatched signatures, wrong outer indexes, caller-forged evidence, and absence of evidence for unsigned serialized transactions.
+
+This closes the detached route-plan/caller-input gap for this inspection path. It does not authenticate provider metadata completeness, independently verify the on-chain transaction bytes against an RPC node beyond matching the finalized signature, verify CPI signer/writable privileges, prove AMM deployed layouts, or authorize execution. routeCpiVerified and providerCompletenessVerified remain false; execution remains not-authorized.
