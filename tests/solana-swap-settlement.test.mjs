@@ -170,6 +170,20 @@ test("rejects unsafe RPC URLs, mismatched envelopes and oversized responses", as
     signature, rpcUrl: "https://user:pass@rpc.example.invalid",
     fetchImpl: async () => { throw new Error("must not call"); }
   }), /safe HTTPS/);
+  for (const rpcUrl of [
+    "https://localhost",
+    "https://127.0.0.1",
+    "https://rpc.example.invalid:8443",
+    "https://rpc.example.local",
+    "https://rpc.example.internal"
+  ]) {
+    let called = false;
+    await assert.rejects(fetchFinalizedSwapTransaction({
+      signature, rpcUrl,
+      fetchImpl: async () => { called = true; throw new Error("must not call"); }
+    }), /public HTTPS endpoint/);
+    assert.equal(called, false);
+  }
   await assert.rejects(fetchFinalizedSwapTransaction({
     signature, rpcUrl: "https://rpc.example.invalid",
     fetchImpl: async () => ({
@@ -246,6 +260,11 @@ test("validates settlement RPC URL before making the first status request", asyn
     "http://rpc.example.invalid",
     "https://user:pass@rpc.example.invalid",
     "https://rpc.example.invalid/#fragment",
+    "https://localhost",
+    "https://127.0.0.1",
+    "https://rpc.example.invalid:8443",
+    "https://rpc.example.local",
+    "https://rpc.example.internal",
     "not-a-url"
   ]) {
     let called = false;
