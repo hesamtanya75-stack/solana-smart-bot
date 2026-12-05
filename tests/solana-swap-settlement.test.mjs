@@ -42,6 +42,10 @@ test("verifies finalized BUY-side quote debit and minimum output credit", () => 
   assert.equal(result.outputCreditAtomic, "2500");
   assert.equal(result.slot, 900);
   assert.equal(result.execution, "not-authorized");
+  assert.equal(result.swapInstructionVerified, false);
+  assert.equal(result.providerCompletenessVerified, false);
+  assert.equal(result.accountOwnershipCryptographicallyVerified, false);
+  assert.match(result.proofScope, /no swap-program execution or CPI-route verification/);
 });
 
 test("verifies SELL-side token debit and quote-asset credit using the same directional binding", () => {
