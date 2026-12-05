@@ -123,6 +123,7 @@ export function inspectJupiterInnerInstructionPrograms({
     outerInstructionIndex,
     innerInstructionCount: observed.length,
     observedProgramIds,
+    observedInstructions: Object.freeze(observed),
     routeHops: Object.freeze(hopResults),
     routeCpiVerified: false,
     hopAccountMapping: "not-performed",
