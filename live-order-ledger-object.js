@@ -19,12 +19,15 @@ export class LiveOrderLedgerObject {
     this.ctx = ctx;
     this.env = env;
     const configuredRpc = resolveSolanaRpcEndpoints(env).endpoints.find(endpoint => !endpoint.fallback);
-    this.ledger = new LiveOrderLedger(ctx.storage, configuredRpc ? {
+    this.ledger = new LiveOrderLedger(ctx.storage, {
+      integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
+      ...(configuredRpc ? {
       reconcileSignature: signature => reconcileFinalizedSwapSettlement({
         signature,
         rpcUrl: configuredRpc.url
       })
-    } : undefined);
+    } : {})
+    });
   }
 
   async fetch(request) {
