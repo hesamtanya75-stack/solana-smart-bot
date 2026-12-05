@@ -41,7 +41,7 @@ test("every source reference is pinned to an immutable commit and artifact", () 
       protocol + " source version"
     );
     const blobShas = Object.entries(source)
-      .filter(([key]) => key.endsWith("blobSha"))
+      .filter(([key]) => key.toLowerCase().endsWith("blobsha"))
       .map(([, value]) => value);
     assert.ok(blobShas.length > 0, protocol + " source blob SHA");
     for (const blobSha of blobShas) assert.match(blobSha, SHA1, protocol + " blob SHA");
