@@ -308,6 +308,7 @@ index 0000000..0000000 100644
                          },
                          fee_payer_post_balance: no_op_tx.fee_payer_balance,
 +                        runtime_instruction_trace: None,
++                        runtime_instruction_trace_capture_error: None,
                      }),
 
 diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
