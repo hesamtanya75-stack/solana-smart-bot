@@ -14,6 +14,8 @@ on:
     paths:
       - "tests/solana-readonly-lookup-table-rpc.test.mjs"
       - "solana-readonly-lookup-table-rpc.js"
+      - "tests/solana-readonly-token-account-rpc.test.mjs"
+      - "solana-readonly-token-account-rpc.js"
       - "tests/solana-sdk-transaction-inspector.test.mjs"
       - "solana-sdk-transaction-inspector.js"
       - "solana-execution-simulator.js"
@@ -36,4 +38,4 @@ jobs:
       - name: Install pinned Solana SDK decoder dependency
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
       - name: Run read-only execution simulation and SDK inspector tests
-        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs
+        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs
