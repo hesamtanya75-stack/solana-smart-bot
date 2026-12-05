@@ -157,7 +157,8 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
     mint,
     jupiterV6,
     new PublicKey("SysvarRent111111111111111111111111111111111"),
-    jupiterV6
+    jupiterV6,
+    new PublicKey("SysvarRecentB1ockHashes11111111111111111111")
   ];
   const data = Buffer.alloc(8 + 4 + 4 + 8 + 8 + 2 + 1);
   Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
@@ -191,6 +192,7 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
   assert.equal(route.sourceTokenAccount, source.toBase58());
   assert.equal(route.destinationTokenAccount, destination.toBase58());
   assert.equal(route.destinationMint, mint.toBase58());
+  assert.deepEqual(route.remainingAccountKeys, [accounts[9].toBase58()]);
   assert.match(decoded.unsupportedInstructions[0].reason, /token-account state/);
   assert.equal(decoded.semanticVerification, "incomplete");
 });
