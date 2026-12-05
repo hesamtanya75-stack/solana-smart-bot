@@ -140,7 +140,7 @@ index 0000000..0000000 100644
  
 +        // Reuse the existing CPI-recording opt-in so normal execution does not
 +        // pay the trace-copy cost. A failed accessor produces None (fail closed).
-+        let runtime_instruction_trace = if config.recording_config.enable_cpi_recording {
++        let runtime_instruction_trace = if config.recording_config.enable_runtime_instruction_trace_recording {
 +            capture_runtime_instruction_trace(&invoke_context.transaction_context).ok()
 +        } else {
 +            None
@@ -163,3 +163,55 @@ index 0000000..0000000 100644
              loaded_transaction,
              programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
          }
+
+diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_commit_result.rs
++++ b/svm/src/transaction_commit_result.rs
+@@ -1,5 +1,8 @@
+ use {
+-    crate::transaction_execution_result::TransactionLoadedAccountsStats,
++    crate::transaction_execution_result::{
++        RuntimeInstructionFrame, TransactionLoadedAccountsStats,
++    },
+     solana_fee_structure::FeeDetails, solana_message::inner_instruction::InnerInstructionsList,
+     solana_transaction_context::transaction::TransactionReturnData,
+     solana_transaction_error::TransactionResult,
+@@ -11,6 +14,8 @@ pub struct CommittedTransaction {
+     pub fee_details: FeeDetails,
+     pub loaded_account_stats: TransactionLoadedAccountsStats,
+     pub fee_payer_post_balance: Option<u64>,
++    /// Runtime trace is an internal replay-capture channel; it is not serialized
++    /// into ordinary transaction-status RPC metadata.
++    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
+ }
+
+diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
+index 0000000..0000000 100644
+--- a/runtime/src/bank.rs
++++ b/runtime/src/bank.rs
+@@ -4671,6 +4671,7 @@ pub fn create_commit_results(
+                     ProcessedTransaction::Executed(executed_tx) => {
+                         let successful = executed_tx.was_successful();
++                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
+                         let execution_details = executed_tx.execution_details;
+@@ -4690,6 +4691,7 @@ pub fn create_commit_results(
+                             loaded_account_stats: TransactionLoadedAccountsStats {
+                                 loaded_accounts_count: loaded_accounts.len(),
+                                 loaded_accounts_data_size,
+                             },
+                             fee_payer_post_balance: Some(fee_payer_post_balance),
++                            runtime_instruction_trace,
+                         })
+                     }
+@@ -4710,6 +4712,7 @@ pub fn create_commit_results(
+                         fee_payer_post_balance: Some(
+                             fees_only_tx.rollback_accounts.fee_payer().1.lamports(),
+                         ),
++                        runtime_instruction_trace: None,
+                     }),
+@@ -4727,6 +4730,7 @@ pub fn create_commit_results(
+                         },
+                         fee_payer_post_balance: no_op_tx.fee_payer_balance,
++                        runtime_instruction_trace: None,
+                     }),
