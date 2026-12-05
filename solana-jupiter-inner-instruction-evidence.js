@@ -214,6 +214,18 @@ export function inspectJupiterInnerInstructionPrograms({
         ? Array.from(instructionData.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("")
         : null,
       dataInspection: instructionData ? "base58-decoded-diagnostic-only" : "unavailable",
+      // Parsed getTransaction inner instructions expose account keys, not the
+      // per-invocation AccountMeta signer/writable flags. Never trust similarly
+      // named provider extensions or infer CPI privileges from outer-message
+      // privileges, stack height, or the pinned IDL.
+      accountPrivilegeEvidence: Object.freeze({
+        status: "unavailable-from-provider-parsed-inner-instruction",
+        source: "provider-parsed-getTransaction-inner-instruction",
+        accountPrivileges: null,
+        signerPrivilegesVerified: false,
+        writablePrivilegesVerified: false,
+        reason: "Per-CPI signer/writable privileges are not present in this evidence source"
+      }),
       parentType: stackTree.parents[index]?.parentType ?? null,
       parentInnerInstructionIndex: stackTree.parents[index]?.parentInnerInstructionIndex ?? null,
       instructionData
