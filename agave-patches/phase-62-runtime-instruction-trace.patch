@@ -379,3 +379,40 @@ diff --git a/svm/tests/integration_test.rs b/svm/tests/integration_test.rs
                  enable_transaction_balance_recording: false,
              },
              drop_on_failure: test_entry.drop_on_failure,
+
+diff --git a/runtime/src/account_saver.rs b/runtime/src/account_saver.rs
+--- a/runtime/src/account_saver.rs
++++ b/runtime/src/account_saver.rs
+@@ -225,1 +225,3 @@
+                 programs_modified_by_tx: HashMap::new(),
++                runtime_instruction_trace: None,
++                runtime_instruction_trace_capture_error: None,
+
+diff --git a/runtime/src/bank/tests.rs b/runtime/src/bank/tests.rs
+--- a/runtime/src/bank/tests.rs
++++ b/runtime/src/bank/tests.rs
+@@ -270,1 +270,3 @@
+             programs_modified_by_tx: HashMap::new(),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -1956,1 +1958,3 @@
+             fee_payer_post_balance: Some(fee_payer_initial_balance - 5000),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -2022,1 +2026,3 @@
+             fee_payer_post_balance: Some(starting_balance - 5000),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -2095,1 +2101,3 @@
+             fee_payer_post_balance: Some(starting_balance - 5000 - transfer_amount),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -4770,1 +4778,2 @@
+             enable_transaction_balance_recording: true,
++            enable_runtime_instruction_trace_recording: false,
+@@ -8944,1 +8954,2 @@
+                 enable_transaction_balance_recording: false,
++                enable_runtime_instruction_trace_recording: false,
+@@ -9058,1 +9070,2 @@
+                     enable_transaction_balance_recording: false,
++                    enable_runtime_instruction_trace_recording: false,
