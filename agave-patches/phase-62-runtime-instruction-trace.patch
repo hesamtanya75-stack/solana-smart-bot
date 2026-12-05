@@ -32,7 +32,7 @@ index 0000000..0000000 100644
 +
  #[derive(Debug, Clone)]
  pub struct ExecutedTransaction {
-+    /// Present only when CPI recording was enabled and every trace accessor succeeded.
++    /// Present only when explicit runtime-trace recording was enabled and every accessor succeeded.
 +    /// A missing trace is never evidence of an empty/valid transaction trace.
 +    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
      pub loaded_transaction: LoadedTransaction,
@@ -138,8 +138,8 @@ index 0000000..0000000 100644
              .map_err(|(index, err)| TransactionError::InstructionError(index, err));
          process_message_time.stop();
  
-+        // Reuse the existing CPI-recording opt-in so normal execution does not
-+        // pay the trace-copy cost. A failed accessor produces None (fail closed).
++        // Capture only under the dedicated offline-replay opt-in; normal CPI recording
++        // and ordinary validator transaction-status recording do not enable this.
 +        let runtime_instruction_trace = if config.recording_config.enable_runtime_instruction_trace_recording {
 +            capture_runtime_instruction_trace(&invoke_context.transaction_context).ok()
 +        } else {
@@ -215,3 +215,49 @@ index 0000000..0000000 100644
                          fee_payer_post_balance: no_op_tx.fee_payer_balance,
 +                        runtime_instruction_trace: None,
                      }),
+
+diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_processor.rs
++++ b/svm/src/transaction_processor.rs
+@@ -116,7 +116,9 @@
+ /// Configuration of the recording capabilities for transaction execution
+ #[derive(Copy, Clone, Default)]
+ pub struct ExecutionRecordingConfig {
+     pub enable_cpi_recording: bool,
++    /// Explicitly opt in to copying the live runtime trace for offline replay capture.
++    pub enable_runtime_instruction_trace_recording: bool,
+     pub enable_log_recording: bool,
+     pub enable_return_data_recording: bool,
+     pub enable_transaction_balance_recording: bool,
+@@ -125,10 +126,11 @@
+ impl ExecutionRecordingConfig {
+     pub fn new_single_setting(option: bool) -> Self {
+         ExecutionRecordingConfig {
+             enable_return_data_recording: option,
+             enable_log_recording: option,
+             enable_cpi_recording: option,
++            enable_runtime_instruction_trace_recording: false,
+             enable_transaction_balance_recording: option,
+         }
+     }
+ }
+@@ -1814,2 +1815,2 @@
+         let mut processing_config = TransactionProcessingConfig::default();
+         processing_config.recording_config.enable_log_recording = true;
+@@ -1830,2 +1832,3 @@
+         );
+         assert!(executed_tx.execution_details.log_messages.is_some());
++        assert!(executed_tx.runtime_instruction_trace.is_none());
+@@ -1847,3 +1850,4 @@
+         processing_config.recording_config.enable_log_recording = false;
+         processing_config.recording_config.enable_cpi_recording = true;
++        processing_config.recording_config.enable_runtime_instruction_trace_recording = true;
+         processing_config.log_messages_bytes_limit = None;
+@@ -1863,4 +1867,6 @@
+ 
+         assert!(executed_tx.execution_details.log_messages.is_none());
+         assert!(executed_tx.execution_details.inner_instructions.is_some());
++        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
++        assert_eq!(frames.len(), 1);
+     }
