@@ -148,3 +148,11 @@ test("custom replay sinks fail closed unless they implement canonical slot final
     /fn finalize_slot_after_scheduler\([\s\S]*?\) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> \{[\s\S]*?Err\(solana_transaction_error::TransactionError::AccountNotFound\)/
   );
 });
+
+test("bounded replay sink validates a complete slot before consuming records and poisons failed exports", () => {
+  assert.match(
+    patch,
+    /let mut records: Vec<_> = state\.records\.iter\(\)[\s\S]*?records\.sort_unstable_by_key\(\|record\| record\.task_id\)[\s\S]*?state\.failed = true;[\s\S]*?state\.drained_slots\.insert\(slot\);[\s\S]*?state\.records\.retain\(\|record\| record\.slot != slot\)/
+  );
+  assert.match(patch, /assert!\(incomplete\.exported_records\(\)\.is_err\(\)\)/);
+});
