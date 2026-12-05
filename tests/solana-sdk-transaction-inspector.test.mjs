@@ -103,7 +103,7 @@ test("rejects v0 address lookup transactions without a trusted resolver", async 
     key: lookupKey,
     state: {
       deactivationSlot: BigInt("18446744073709551615"),
-      lastExtendedSlot: 0,
+      lastExtendedSlot: 0n,
       lastExtendedSlotStartIndex: 0,
       authority: undefined,
       addresses: [source]
