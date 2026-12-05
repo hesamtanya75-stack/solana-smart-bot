@@ -67,9 +67,9 @@ test("all Bank recording configurations explicitly disable runtime trace capture
 test("runtime test fixtures initialize trace fields and keep capture disabled", () => {
   assert.ok(patch.includes("diff --git a/runtime/src/account_saver.rs b/runtime/src/account_saver.rs"));
   assert.ok(patch.includes("diff --git a/runtime/src/bank/tests.rs b/runtime/src/bank/tests.rs"));
-  assert.ok((patch.match(/\\+\\s*runtime_instruction_trace: None,/g) ?? []).length >= 7);
-  assert.ok((patch.match(/\\+\\s*runtime_instruction_trace_capture_error: None,/g) ?? []).length >= 7);
-  assert.ok((patch.match(/\\+\\s*enable_runtime_instruction_trace_recording: false,/g) ?? []).length >= 6);
+  assert.ok(patch.split("runtime_instruction_trace: None,").length - 1 >= 9);
+  assert.ok(patch.split("runtime_instruction_trace_capture_error: None,").length - 1 >= 9);
+  assert.ok(patch.split("enable_runtime_instruction_trace_recording: false,").length - 1 >= 7);
   assert.ok(applier.includes('"runtime/src/account_saver.rs"'));
   assert.ok(applier.includes('"runtime/src/bank/tests.rs"'));
 });
