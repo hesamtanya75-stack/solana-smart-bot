@@ -10,6 +10,8 @@ on:
       - "tests/solana-execution-simulator.test.mjs"
       - "solana-sdk-transaction-inspector.js"
       - "tests/solana-sdk-transaction-inspector.test.mjs"
+      - "solana-jupiter-inner-instruction-evidence.js"
+      - "tests/solana-jupiter-inner-instruction-evidence.test.mjs"
       - "amm-idl-layouts.json"
       - "amm-cpi-layout-verifier.js"
       - "amm-cpi-semantic-verifier.js"
@@ -25,6 +27,8 @@ on:
       - "solana-readonly-token-account-rpc.js"
       - "tests/solana-sdk-transaction-inspector.test.mjs"
       - "solana-sdk-transaction-inspector.js"
+      - "tests/solana-jupiter-inner-instruction-evidence.test.mjs"
+      - "solana-jupiter-inner-instruction-evidence.js"
       - "solana-execution-simulator.js"
       - "tests/solana-execution-simulator.test.mjs"
       - "amm-idl-layouts.json"
@@ -50,5 +54,5 @@ jobs:
           node-version: "22"
       - name: Install pinned Solana SDK decoder dependency
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
-      - name: Run read-only execution simulation, SDK inspector, and pinned AMM layout tests
-        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs
+      - name: Run read-only execution simulation, Jupiter inner-CPI diagnostics, SDK inspector, and pinned AMM layout tests
+        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs
