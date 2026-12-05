@@ -4,7 +4,7 @@
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Agave source pin: `anza-xyz/agave@1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`
-- Status: design and source feasibility verified; producer implementation is NOT present
+- Status: design and source feasibility verified; schema-v2 structural validator and isolated regression workflow are present; Agave producer implementation is NOT present
 - Trust status: every artifact remains diagnostic/untrusted and non-authorizing
 
 ## 1. Decision and scope
@@ -87,7 +87,7 @@ Additional required capture fields:
 
 Do not overload a generic `transaction.blockhash` field with both the message recent blockhash and the slot's canonical block ID. The next artifact schema revision should name these independently (for example, `transaction.recentBlockhash` and `slot.blockId`) and bind both in the Worker validator.
 
-The current Worker validator schema v1 does not yet require transaction-account indexes, slot block ID as a separate field, snapshot provenance, replay manifest digest, or per-program deployment hashes. It must not accept a v1 artifact as authenticated historical evidence.
+The legacy Worker validator in `solana-runtime-cpi-trace-evidence.js` remains schema v1 and untrusted. A separate `solana-agave-historical-replay-evidence.js` schema-v2 validator now requires distinct slot block ID and transaction recent blockhash fields, snapshot provenance, a contiguous ancestor range, replay manifest/build/feature-set digests, historical program hashes, and transaction-account indexes. It preserves duplicate account metas while rejecting conflicting index-to-key mappings. Its success status is explicitly `historical-replay-structure-valid-untrusted`; it does not authenticate the producer or prove replay occurred.
 
 ## 5. Producer authentication and artifact format
 
@@ -130,7 +130,7 @@ The Agave-side test suite must use deterministic local ledger fixtures and a kno
 - altered artifact bytes, digest mismatch, invalid attestation, and unknown signer;
 - deterministic byte-for-byte artifact output across repeated runs.
 
-The Worker-side validator then needs matching schema-v2 positive and negative fixtures. Passing the Worker validator alone is not evidence that Agave replay occurred.
+The schema-v2 Worker-side structural validator has positive and negative fixtures in `tests/solana-agave-historical-replay-evidence.test.mjs`, with an isolated GitHub Actions workflow in `.github/workflows/agave-historical-replay-evidence-tests.yml`. These tests cover transaction identity, pinned build metadata, snapshot/replay range, program hashes, trace ancestry, duplicate account metas, account-index consistency, and fail-closed bounds. They do not replace the required Agave-side deterministic replay tests. Passing the Worker validator alone is not evidence that Agave replay occurred.
 
 ## 8. Safety boundary
 
@@ -145,5 +145,5 @@ The Worker-side validator then needs matching schema-v2 positive and negative fi
 ## 9. Phase 62 status after this design checkpoint
 
 - A — Audit: complete.
-- B — Build: pinned Agave API feasibility and the historical replay/capture architecture are documented. The Agave instrumentation patch, offline historical-bank resolver/replay runner, attestation, schema-v2 Worker validator, and producer integration tests are NOT implemented. B remains incomplete.
-- C — Confirm: must be rechecked for the exact commit that adds this document. Earlier SHA results must not be reused.
+- B — Build: pinned Agave API feasibility and historical replay architecture are documented; schema-v2 Worker structural validation and an isolated regression workflow are implemented. The Agave instrumentation patch, offline historical-bank resolver/replay runner, independently governed attestation, and Agave producer integration tests are NOT implemented. B remains incomplete.
+- C — Confirm: the exact latest SHA must have the isolated schema-v2 workflow complete successfully before this validator change can be counted as confirmed. Earlier SHA results must not be reused.
