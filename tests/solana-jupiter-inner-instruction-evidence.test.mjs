@@ -465,7 +465,7 @@ test("does not use nested AMM CPIs as direct route-hop invocations", () => {
       index: jupiterOuterIndex,
       instructions: [
         { programId: raydium, stackHeight: 2 },
-        { programId: meteoraDlmm, stackHeight: 3 }
+        { programId: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", stackHeight: 3 }
       ]
     }]),
     outerInstructionIndex: jupiterOuterIndex,
@@ -481,7 +481,7 @@ test("fails closed when route-hop metadata cannot match direct AMM CPI order", (
   const result = inspectJupiterInnerInstructionPrograms({
     transaction: tx([{
       index: jupiterOuterIndex,
-      instructions: [{ programId: meteoraDlmm, stackHeight: 2 }]
+      instructions: [{ programId: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", stackHeight: 2 }]
     }]),
     outerInstructionIndex: jupiterOuterIndex,
     routeHops: [{ hopIndex: 0, amm: "Raydium" }]
@@ -499,7 +499,7 @@ test("fails closed when direct AMM CPI count differs from route-hop count", () =
       index: jupiterOuterIndex,
       instructions: [
         { programId: raydium, stackHeight: 2 },
-        { programId: meteoraDlmm, stackHeight: 2 }
+        { programId: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", stackHeight: 2 }
       ]
     }]),
     outerInstructionIndex: jupiterOuterIndex,
