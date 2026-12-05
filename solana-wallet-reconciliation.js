@@ -161,7 +161,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
         { encoding: "jsonParsed", commitment: "finalized", minContextSlot: minimumMintSlot }
       );
       const responseSlot = positiveSlot(response?.context);
-      if (responseSlot === null || responseSlot < minimumMintSlot ||
+      if (responseSlot === null || responseSlot < mintSlot ||
           !Array.isArray(response?.value) || response.value.length !== batch.length) {
         return { ok: false, reason: "Finalized mint-state response is incomplete or stale; no wallet snapshot returned" };
       }
