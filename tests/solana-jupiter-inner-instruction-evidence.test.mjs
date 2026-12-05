@@ -232,3 +232,68 @@ test("rejects Raydium CLMM CPI layout on account-count mismatch or unknown discr
   assert.equal(wrongCount.routeCpiVerified, false);
   assert.equal(unknownDiscriminator.execution, "not-authorized");
 });
+
+
+test("derives nested CPI parent indexes from complete stack-height metadata", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: tokenProgram, stackHeight: 2 },
+        { programId: raydium, stackHeight: 3 },
+        { programId: tokenProgram, stackHeight: 3 },
+        { programId: raydium, stackHeight: 2 },
+        { programId: tokenProgram, stackHeight: 3 }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.stackHeightTreeStatus, "derived-from-provider-stack-height");
+  assert.equal(result.observedInstructions[0].parentType, "outer-instruction");
+  assert.equal(result.observedInstructions[0].parentInnerInstructionIndex, null);
+  assert.equal(result.observedInstructions[1].parentInnerInstructionIndex, 0);
+  assert.equal(result.observedInstructions[2].parentInnerInstructionIndex, 0);
+  assert.equal(result.observedInstructions[3].parentType, "outer-instruction");
+  assert.equal(result.observedInstructions[4].parentInnerInstructionIndex, 3);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects impossible nested CPI stack-height jumps and missing parents", () => {
+  const inspect = instructions => inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{ index: jupiterOuterIndex, instructions }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  const jump = inspect([
+    { programId: tokenProgram, stackHeight: 2 },
+    { programId: raydium, stackHeight: 4 }
+  ]);
+  const missingRoot = inspect([
+    { programId: raydium, stackHeight: 3 }
+  ]);
+  assert.equal(jump.ok, false);
+  assert.equal(missingRoot.ok, false);
+  assert.equal(jump.routeCpiVerified, false);
+});
+
+test("does not infer CPI parents when stack-height metadata is incomplete", () => {
+  const result = inspectJupiterInnerInstructionPrograms({
+    transaction: tx([{
+      index: jupiterOuterIndex,
+      instructions: [
+        { programId: tokenProgram, stackHeight: 2 },
+        { programId: raydium }
+      ]
+    }]),
+    outerInstructionIndex: jupiterOuterIndex,
+    routeHops: [{ hopIndex: 0, amm: "Raydium" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.stackHeightTreeStatus, "unavailable-incomplete-stack-height-metadata");
+  assert.equal(result.observedInstructions[0].parentType, null);
+  assert.equal(result.observedInstructions[1].parentInnerInstructionIndex, null);
+  assert.equal(result.routeCpiVerified, false);
+});
