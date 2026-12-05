@@ -25,6 +25,8 @@ ALLOWED_PATHS = {
     "runtime/src/transaction_execution.rs",
     "unified-scheduler-pool/src/lib.rs",
     "rpc/src/transaction_status_service.rs",
+    "ledger/src/blockstore_processor.rs",
+    "runtime/src/bank_forks.rs",
 }
 
 
