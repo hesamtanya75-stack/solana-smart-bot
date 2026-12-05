@@ -4,7 +4,7 @@
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Agave source pin: `anza-xyz/agave@1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`
-- Status: design/source feasibility verified; schema-v2 structural validator and Agave instrumentation patch are present; exact-head CI for the current patch is running; compile success for the current head is NOT yet confirmed; the historical replay runner is NOT present
+- Status: design/source feasibility verified; schema-v2 structural validator and Agave instrumentation patch are present; exact-head CI is running; the Agave compile and runtime regression are NOT yet confirmed on the current head; the offline historical replay runner is NOT present
 - Trust status: every artifact remains diagnostic/untrusted and non-authorizing
 
 ## 1. Decision and scope
@@ -145,7 +145,7 @@ The schema-v2 Worker-side structural validator has positive and negative fixture
 ## 9. Phase 62 status after this design checkpoint
 
 - A — Audit: complete.
-- B — Build: pinned Agave API feasibility and historical replay architecture are documented; schema-v2 Worker structural validation and negative/positive regression tests are implemented; the Agave runtime instrumentation patch is implemented and compiles against the exact pinned `solana-svm` crate. The offline historical-bank resolver/replay runner, canonical ledger replay integration, independently governed attestation, and deterministic Agave producer/replay tests are NOT implemented. B remains incomplete.
+- B — Build: pinned Agave API feasibility and historical replay architecture are documented; schema-v2 Worker structural validation and negative/positive regression tests are implemented; the Agave runtime instrumentation patch is present, with exact-head compile currently running and not yet confirmed. The offline historical-bank resolver/replay runner, canonical ledger replay export integration, independently governed attestation, and deterministic Agave producer/replay tests are NOT implemented. B remains incomplete.
 - C — Confirm: the exact latest SHA must have the isolated schema-v2 workflow complete successfully before this validator change can be counted as confirmed. Earlier SHA results must not be reused.
 ## 10. Replay-result propagation gap found during implementation review
 
@@ -154,13 +154,29 @@ The current instrumentation patch compiles, but compile success alone does not m
 At the pinned Agave source:
 - `TransactionBatchProcessor::execute_loaded_transaction` returns `ExecutedTransaction` with the optional runtime trace.
 - `load_and_execute_sanitized_transactions` wraps that value in `ProcessedTransaction::Executed`.
-- The Bank commit conversion in `Bank::create_commit_results` extracts `execution_details` and selected account/fee fields into `CommittedTransaction`, dropping the new `runtime_instruction_trace` field.
-- The public Bank transaction-processing/replay result therefore does not currently expose the trace to an offline replay runner. The simulation-result conversion also selects only the existing execution fields.
+- The current PR patch now explicitly copies `ExecutedTransaction.runtime_instruction_trace` into the internal `CommittedTransaction.runtime_instruction_trace` field in `Bank::create_commit_results`; FeesOnly and NoOp results set it to `None`.
+- This fixes the previously identified drop at the Bank commit-result conversion, but does not yet prove that the canonical `blockstore_processor` historical replay caller can receive and export the field. The patch does not yet add a dedicated offline capture callback/result at that caller boundary, and the simulation-result conversion still needs separate review.
 
-This is a blocking integration gap, not a cosmetic issue. Do not claim the current patch is a working historical evidence producer. The next Agave patch revision must add an explicit, opt-in trace export path from the processed transaction through the Bank/replay boundary, without adding the trace to ordinary RPC transaction-status metadata or enabling it during normal validator operation. Prefer a dedicated replay-capture result/callback that is enabled only by an offline runner; preserve exact transaction ordering and make trace absence explicit. Add a deterministic test proving the replay caller receives the same frame sequence captured from the live TransactionContext, and proving the default non-capture path exports no trace.
+This is a blocking integration gap, not a cosmetic issue. Do not claim the current patch is a working historical evidence producer. The next Agave patch revision must add an explicit, opt-in trace export path from the processed transaction through the Bank/replay boundary, without adding the trace to ordinary RPC transaction-status metadata or enabling it during normal validator operation. Next, add a dedicated replay-capture result/callback at the canonical ledger replay boundary, enabled only by an offline runner; preserve exact transaction ordering and make trace absence or capture failure explicit. Add a deterministic test proving the replay caller receives the same frame sequence captured from the live TransactionContext, and proving the default non-capture path exports no trace.
 
 Until that propagation path and a deterministic local-ledger replay test exist:
 - the instrumentation patch is compile-validated only;
 - the historical replay runner is not implemented;
 - no Agave runtime trace is available to the Worker as authenticated evidence;
 - all verification flags remain false and execution remains `not-authorized`.
+
+
+## 11. Follow-up: Bank commit-result propagation update
+
+The current PR patch was extended to carry the optional trace from `ExecutedTransaction` into the internal `CommittedTransaction` produced by `Bank::create_commit_results`. This is a concrete improvement over the earlier propagation-gap description: the Bank conversion no longer intentionally drops the field. FeesOnly and NoOp transaction results explicitly carry no trace.
+
+This is not yet end-to-end historical replay export. The current patch has not demonstrated that `solana-ledger::blockstore_processor` exposes the `CommittedTransaction` trace to a dedicated offline replay consumer, and it does not yet implement the capture callback/result at that boundary. The current exact-head workflow is still running the patched SVM/Bank/RPC compile; compile and runtime regression must both complete successfully on the exact head before being claimed.
+
+Required next steps:
+- confirm exact-head compilation of the patched `solana-svm`, `solana-runtime`, and `solana-rpc` crates;
+- add a replay-only capture handoff from the canonical ledger replay caller, without adding trace data to ordinary RPC transaction-status metadata;
+- prove with a deterministic local-ledger test that the replay consumer receives the same ordered frames captured from the live `TransactionContext`;
+- prove the default non-capture path exports no trace and every capture failure remains unavailable/fail-closed;
+- keep the Worker validator's success state untrusted and all authorization flags false until producer authentication and independent replay verification exist.
+
+No RPC fallback, signing, transaction submission, deployment, Cloudflare resource/secret changes, or live-state migration is part of this work.
