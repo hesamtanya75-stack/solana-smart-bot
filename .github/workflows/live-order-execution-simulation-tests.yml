@@ -30,6 +30,6 @@ jobs:
         with:
           node-version: "22"
       - name: Install pinned Solana SDK decoder dependency
-        run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@1.98.4
+        run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
       - name: Run read-only execution simulation and SDK inspector tests
         run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs

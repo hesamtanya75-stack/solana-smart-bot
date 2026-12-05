@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { simulateUnsignedSwap } from "../solana-execution-simulator.js";
-import { PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 
 const key = "11111111111111111111111111111111";
 const mintA = "So11111111111111111111111111111111111111112";
@@ -117,18 +117,16 @@ test("requires trusted inspection and read-only RPC adapters", async () => {
 
 test("uses the concrete SDK inspector by default and refuses incomplete semantic evidence before RPC", async () => {
   const feePayer = new PublicKey(key);
-  const transaction = new Transaction({
-    feePayer,
-    recentBlockhash: key
-  }).add(new TransactionInstruction({
-    programId: new PublicKey(program),
-    keys: [{ pubkey: feePayer, isSigner: true, isWritable: false }],
-    data: Buffer.alloc(0)
-  }));
-  const transactionBase64 = transaction.serialize({
-    requireAllSignatures: false,
-    verifySignatures: false
-  }).toString("base64");
+  const message = new TransactionMessage({
+    payerKey: feePayer,
+    recentBlockhash: key,
+    instructions: [new TransactionInstruction({
+      programId: new PublicKey(program),
+      keys: [{ pubkey: feePayer, isSigner: true, isWritable: false }],
+      data: Buffer.alloc(0)
+    })]
+  }).compileToLegacyMessage();
+  const transactionBase64 = Buffer.from(new VersionedTransaction(message).serialize()).toString("base64");
   let rpcCalls = 0;
   const result = await simulateUnsignedSwap({
     transactionBase64,

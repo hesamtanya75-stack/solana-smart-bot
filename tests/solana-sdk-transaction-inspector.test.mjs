@@ -2,21 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   AddressLookupTableAccount,
-  Keypair,
-  MessageV0,
   PublicKey,
   SystemProgram,
-  Transaction,
   TransactionInstruction,
   TransactionMessage,
   VersionedTransaction
 } from "@solana/web3.js";
 import { inspectSolanaTransaction } from "../solana-sdk-transaction-inspector.js";
 
-const payer = Keypair.generate().publicKey;
-const source = Keypair.generate().publicKey;
-const mint = Keypair.generate().publicKey;
-const destination = Keypair.generate().publicKey;
+const payer = new PublicKey("11111111111111111111111111111111");
+const source = new PublicKey("So11111111111111111111111111111111111111112");
+const mint = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const destination = new PublicKey("SysvarRent111111111111111111111111111111111");
 const authority = payer;
 const blockhash = "11111111111111111111111111111111";
 const tokenProgram = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
@@ -41,11 +38,12 @@ function checkedTransfer(programId) {
 }
 
 function legacyBase64(instruction) {
-  const transaction = new Transaction({
-    feePayer: payer,
-    recentBlockhash: blockhash
-  }).add(instruction);
-  return transaction.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+  const message = new TransactionMessage({
+    payerKey: payer,
+    recentBlockhash: blockhash,
+    instructions: [instruction]
+  }).compileToLegacyMessage();
+  return Buffer.from(new VersionedTransaction(message).serialize()).toString("base64");
 }
 
 function v0Base64(instruction) {
@@ -100,7 +98,7 @@ test("identifies Jupiter v6 instructions but marks their payload semantically un
 });
 
 test("rejects v0 address lookup transactions without a trusted resolver", async () => {
-  const lookupKey = Keypair.generate().publicKey;
+  const lookupKey = new PublicKey("AddressLookupTab1e1111111111111111111111111");
   const lookupTable = new AddressLookupTableAccount({
     key: lookupKey,
     state: {
@@ -127,4 +125,22 @@ test("rejects v0 address lookup transactions without a trusted resolver", async 
 test("rejects malformed serialized transaction bytes", async () => {
   await assert.rejects(inspectSolanaTransaction({ transactionBase64: "AQ==" }), /SDK could not deserialize|account-key|signer/);
   await assert.rejects(inspectSolanaTransaction({ transactionBase64: "not base64" }), /canonical base64/);
+});
+
+
+test("SDK decodes v1 transactions without treating them as v0 lookup-table messages", async () => {
+  const instruction = checkedTransfer(token2022Program);
+  const message = new TransactionMessage({
+    payerKey: payer,
+    recentBlockhash: blockhash,
+    instructions: [instruction]
+  }).compileToV1Message({
+    computeUnitLimit: 200000,
+    loadedAccountsDataSizeLimit: 65536
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: Buffer.from(new VersionedTransaction(message).serialize()).toString("base64")
+  });
+  assert.equal(decoded.transactionVersion, 1);
+  assert.equal(decoded.instructions[0].classification, "token-2022");
 });

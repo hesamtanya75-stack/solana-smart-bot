@@ -1,6 +1,5 @@
 import {
   AddressLookupTableAccount,
-  MessageV0,
   VersionedTransaction
 } from "@solana/web3.js";
 
@@ -49,17 +48,14 @@ function readU64LE(data, offset) {
 }
 
 function normalizeInstructions(message, accountKeys) {
-  const compiled = message instanceof MessageV0
-    ? message.compiledInstructions
-    : message.instructions;
+  const isLegacy = message.version === "legacy";
+  const compiled = isLegacy ? message.instructions : message.compiledInstructions;
   if (!Array.isArray(compiled) || compiled.length < 1 || compiled.length > MAX_INSTRUCTIONS) {
     throw new Error("Transaction instruction count is outside the supported bound");
   }
   return compiled.map((instruction, index) => {
     const programId = accountKeys[instruction.programIdIndex];
-    const rawAccountIndexes = message instanceof MessageV0
-      ? instruction.accountKeyIndexes
-      : instruction.accounts;
+    const rawAccountIndexes = isLegacy ? instruction.accounts : instruction.accountKeyIndexes;
     const accountIndexes = Array.from(rawAccountIndexes ?? []);
     if (!programId || !Array.isArray(accountIndexes) ||
         accountIndexes.some(accountIndex => !Number.isSafeInteger(accountIndex) ||
@@ -150,11 +146,16 @@ export async function inspectSolanaTransaction({
   }
 
   const message = transaction.message;
-  const isVersioned = message instanceof MessageV0;
+  const transactionVersion = transaction.version;
+  const isVersioned = transactionVersion !== "legacy";
+  const isV0 = transactionVersion === 0;
+  if (transactionVersion !== "legacy" && transactionVersion !== 0 && transactionVersion !== 1) {
+    throw new Error("Solana SDK returned an unsupported transaction version");
+  }
   let accountKeys;
   if (isVersioned) {
     let lookupAccounts;
-    if (message.addressTableLookups.length > 0) {
+    if (isV0 && message.addressTableLookups.length > 0) {
       if (typeof resolveAddressLookupTables !== "function") {
         throw new Error("Versioned transaction address lookup tables require a trusted read-only resolver");
       }
@@ -170,6 +171,9 @@ export async function inspectSolanaTransaction({
       }
       accountKeys = message.getAccountKeys({ addressLookupTableAccounts: lookupAccounts });
     } else {
+      if (isV0 && message.addressTableLookups.length > 0) {
+        throw new Error("Versioned v0 address lookup tables were not fully resolved");
+      }
       accountKeys = message.getAccountKeys();
     }
     accountKeys = Array.from({ length: accountKeys.length }, (_, index) => accountKeys.get(index));
@@ -199,7 +203,7 @@ export async function inspectSolanaTransaction({
     }));
 
   return Object.freeze({
-    transactionVersion: isVersioned ? 0 : "legacy",
+    transactionVersion,
     isSigned: nonZeroSignatureCount > 0,
     nonZeroSignatureCount,
     requiredSignerCount,
