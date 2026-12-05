@@ -46,7 +46,7 @@ test("capture errors and empty traces fail closed", () => {
 
   const empty = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(empty.record({ ...completion("1"), trace: [] }).ok, false);
-  assert.match(empty.finalize(verified).reason, /missing, empty, or oversized/);
+  assert.match(empty.finalize(verified).reason, /missing, empty, oversized/);
 });
 
 test("no result is emitted before all canonical replay checks pass", () => {
@@ -62,4 +62,33 @@ test("task IDs are unique, increasing, and bounded u128 values", () => {
   assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: ["2", "1"] }), /increasing/);
   assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: ["340282366920938463463374607431768211456"] }), /u128/);
   assert.throws(() => createAgaveReplayCaptureCollector({ expectedTaskIds: [] }), /bounded/);
+});
+
+test("aggregate trace frame memory is bounded across all tasks", () => {
+  const collector = createAgaveReplayCaptureCollector({
+    expectedTaskIds: ["1", "2"],
+    maxFramesPerTask: 3,
+    maxTotalFrames: 3
+  });
+  assert.equal(collector.record({
+    taskId: "1",
+    transactionIdentity: "sig-1",
+    trace: [{ traceIndex: 0 }, { traceIndex: 1 }]
+  }).ok, true);
+  assert.equal(collector.record({
+    taskId: "2",
+    transactionIdentity: "sig-2",
+    trace: [{ traceIndex: 0 }, { traceIndex: 1 }]
+  }).ok, false);
+  assert.match(collector.finalize(verified).reason, /Aggregate.*limit/);
+});
+
+test("malformed trace frames fail closed", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(collector.record({
+    taskId: "1",
+    transactionIdentity: "sig-1",
+    trace: [null]
+  }).ok, false);
+  assert.match(collector.finalize(verified).reason, /malformed frame/);
 });
