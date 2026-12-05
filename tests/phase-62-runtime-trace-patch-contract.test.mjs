@@ -156,3 +156,16 @@ test("bounded replay sink validates a complete slot before consuming records and
   );
   assert.match(patch, /assert!\(incomplete\.exported_records\(\)\.is_err\(\)\)/);
 });
+
+test("offline replay adapter cannot publish statuses, notifications, snapshots, or caller slot callbacks", () => {
+  const adapter = patch
+    .split("+pub fn process_offline_ledger_from_root_with_replay_capture(")[1]
+    ?.split("+pub(crate) fn process_blockstore_for_bank_0")[0] ?? "";
+  assert.ok(adapter, "canonical offline replay adapter exists");
+  assert.doesNotMatch(adapter, /transaction_status_sender: Option|entry_notification_sender: Option|snapshot_controller: Option/);
+  assert.match(adapter, /capture_opts\.slot_callback = None/);
+  assert.match(
+    adapter,
+    /process_blockstore_from_root\([\s\S]*?&capture_opts,[\s\S]*?\n\+\s*None,[\s\S]*?\n\+\s*None,[\s\S]*?\n\+\s*None,/
+  );
+});
