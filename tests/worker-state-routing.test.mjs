@@ -1014,6 +1014,15 @@ test("wallet reconciliation rate limiter atomically allows ten requests and reje
   assert.equal(authStorage.values.get("auth:wallet-reconcile:" + ipHash)?.count, 10);
 });
 
+test("live evidence preparation limiter atomically allows ten requests and rejects the eleventh", async () => {
+  const { authLimiter, authStorage } = environment();
+  const ipHash = createHash("sha256").update("192.0.2.48").digest("hex");
+  const results = await Promise.all(Array.from({ length: 12 }, () => authLimiter.reserveLiveOrderEvidence(ipHash)));
+  assert.equal(results.filter(result => result.allowed).length, 10);
+  assert.equal(results.filter(result => !result.allowed).length, 2);
+  assert.equal(authStorage.values.get("auth:live-order-evidence:" + ipHash)?.count, 10);
+});
+
 test("live-order reconciliation limiter atomically allows ten requests and rejects the eleventh", async () => {
   const { authLimiter, authStorage } = environment();
   const ipHash = createHash("sha256").update("192.0.2.46").digest("hex");
@@ -1195,6 +1204,70 @@ test("live evidence endpoint fails closed when server HMAC secret is absent", as
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /attestation is not configured/i);
   assert.equal((await coordinator.snapshot()).initialized, false);
+});
+
+test("live evidence endpoint rate limits before calling remote providers or ledger", async () => {
+  const { env } = environment();
+  env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  const expectedIpHash = createHash("sha256").update("unknown").digest("hex");
+  let limiterCalls = 0;
+  let providerCalls = 0;
+  let ledgerCalls = 0;
+  env.AUTH_RATE_LIMITER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (url, init) => {
+        limiterCalls += 1;
+        assert.equal(new URL(url).pathname, "/live-order-evidence-attempt");
+        assert.deepEqual(JSON.parse(init.body), { ipHash: expectedIpHash });
+        return new Response(JSON.stringify({ allowed: false }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+    })
+  };
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { ledgerCalls += 1; throw new Error("must not call"); } })
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { providerCalls += 1; throw new Error("providers must not be called"); };
+  try {
+    const response = await worker.fetch(request("/api/live-order/evidence", "POST", {
+      idempotencyKey: "evidence-test-key-1234",
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      amountAtomic: "1000000"
+    }), env);
+    assert.equal(response.status, 429);
+    assert.equal(limiterCalls, 1);
+    assert.equal(providerCalls, 0);
+    assert.equal(ledgerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("live evidence endpoint fails closed when its global rate limiter is unavailable", async () => {
+  const { env } = environment();
+  env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  delete env.AUTH_RATE_LIMITER;
+  let providerCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { providerCalls += 1; throw new Error("providers must not be called"); };
+  try {
+    const response = await worker.fetch(request("/api/live-order/evidence", "POST", {
+      idempotencyKey: "evidence-test-key-1234",
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      amountAtomic: "1000000"
+    }), env);
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /rate limiter unavailable/i);
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("live evidence endpoint rejects unexpected client evidence fields before provider access", async () => {
