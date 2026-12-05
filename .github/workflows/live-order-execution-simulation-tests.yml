@@ -20,6 +20,7 @@ on:
       - "tests/amm-cpi-semantic-verifier.test.mjs"
       - "tests/amm-idl-layouts-integrity.test.mjs"
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
