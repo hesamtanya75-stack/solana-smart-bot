@@ -180,3 +180,21 @@ Required next steps:
 - keep the Worker validator's success state untrusted and all authorization flags false until producer authentication and independent replay verification exist.
 
 No RPC fallback, signing, transaction submission, deployment, Cloudflare resource/secret changes, or live-state migration is part of this work.
+
+
+## 12. Exact pinned ledger replay handoff inspection
+
+A follow-up source inspection was performed against the exact pinned Agave commit `1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`, including `ledger/src/blockstore_processor.rs`.
+
+The canonical startup replay call chain is now grounded more precisely:
+- `process_single_slot` calls `confirm_full_slot`;
+- `confirm_full_slot` calls `confirm_slot`;
+- `confirm_slot` loads ordered `EntryBatch` components and calls `confirm_slot_entries`;
+- `confirm_slot_entries` validates and hashes the entries, assigns each transaction its slot-relative starting index, and calls `schedule_entries`;
+- `schedule_entries` validates account locks and submits ordered replay transactions through `BankWithScheduler::schedule_transaction_executions`, using ordered task IDs derived from the starting transaction index.
+
+This means the canonical replay caller does not synchronously receive a vector of `CommittedTransaction` values at `confirm_slot_entries`. The existing addition of `runtime_instruction_trace` to the Bank's internal `CommittedTransaction` type is therefore not, by itself, proof of an end-to-end trace handoff from the unified replay scheduler. The next implementation must trace the exact pinned scheduler execution/result path and add an explicit opt-in capture channel that preserves slot-relative transaction ordering and propagates capture errors. It must not infer success from task scheduling, ordinary transaction-status notifications, or the Bank commit-result field alone.
+
+The pinned `blockstore_processor` path also defers final tick registration until scheduled transactions finish, then verifies the bank hash in `process_single_slot`. Any offline producer must retain these canonical replay, completion, and bank-hash checks; it must not short-circuit them to obtain trace data.
+
+Status remains unchanged: historical replay producer and offline runner are not implemented; all evidence is diagnostic/untrusted; all verification flags remain false; execution remains `not-authorized`.
