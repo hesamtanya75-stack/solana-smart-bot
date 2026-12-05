@@ -389,3 +389,22 @@ The required implementation shape is now pinned to those source boundaries:
 5. After `wait_for_completed_scheduler()` has completed, the offline caller drains the sink exactly once, verifies scheduler success and the complete expected task set, then hands records to the canonical replay manifest/bank-hash verifier. Scheduler drain alone is not proof of canonical ledger replay or bank-hash verification.
 
 No scheduler completion sink or constructor has been added by this audit section. It records the exact source-level integration point and contract so that the next Rust patch can be narrowly applied and compiled at the pinned commit. Until that patch and deterministic Agave-side tests land, Phase 62 remains incomplete and no runtime replay producer is claimed.
+
+
+## 22. Verified commit-result handoff boundary at the pinned source
+
+A follow-up source inspection at the exact Agave pin verified the missing bridge between the SVM trace capture and the scheduler completion sink:
+
+- `svm/src/transaction_processor.rs` constructs `ExecutedTransaction` after the live instruction context has been inspected.
+- `svm/src/transaction_execution_result.rs` defines `ExecutedTransaction`; the current instrumentation patch adds the optional runtime trace and capture diagnostic there.
+- `runtime/src/bank.rs`, inside `do_load_execute_and_commit_transactions_with_pre_commit_callback`, converts `ProcessedTransaction::Executed(executed_tx)` into `CommittedTransaction`. The current conversion moves `executed_tx.execution_details` and the loaded-account fields, but does not yet move the newly captured trace or capture diagnostic.
+- `svm/src/transaction_commit_result.rs` defines `CommittedTransaction` and `TransactionCommitResult`. The current type has no runtime-trace fields.
+- `runtime/src/transaction_execution.rs::execute_batch` receives the resulting `Vec<TransactionCommitResult>`. It computes costs and updates the fee cache before the optional status sender consumes the vector. This is the correct downstream observation point for an opt-in completion sink, but it cannot receive the trace until the Bank conversion above propagates it.
+
+This establishes a concrete two-hop implementation requirement, not a completed implementation:
+
+1. Extend `CommittedTransaction` with the optional typed runtime trace and its separate capture-error diagnostic, and move both fields from `ExecutedTransaction` in the `ProcessedTransaction::Executed` arm in `runtime/src/bank.rs`. The fees-only and no-op arms must explicitly set both fields to `None`; those cases must not be represented as an empty successful trace.
+2. Add a replay-only completion sink path to the scheduler/execute-batch boundary. The sink must receive the full-width scheduler task ID and transaction signature alongside the exact corresponding commit result, preserve capture errors, reject duplicate task/transaction identities, and enforce hard task/frame/byte limits. Ordinary scheduler construction and normal transaction-status behavior must remain unchanged when the opt-in sink is absent.
+3. Add deterministic Rust tests covering successful trace propagation, trace-capture failure propagation, fees-only/no-op absence, sink overflow, duplicate identities, and scheduler drain after completion. The offline replay adapter must consume the sink only after scheduler completion and must verify the complete expected task set before producing any artifact.
+
+**Current status remains incomplete:** the existing patch captures trace data in `ExecutedTransaction` only. It does not yet propagate that data through `CommittedTransaction`, and no Scheduler Completion Sink exists. The current JavaScript evidence tests do not prove either Rust handoff. Do not mark Phase 62 complete until both Rust hops and the real pinned-ledger replay adapter are implemented and compiled/tested against this exact Agave commit.
