@@ -283,3 +283,28 @@ These are code-level tests using the repository's Durable Object storage test ha
 
 ### Phase 48 disposition
 Keep reconciliation read-only and rate-limited. Do not bypass the HMAC requirement, migrate legacy state, relax the cooldown, or turn settlement evidence into execution authorization. Keep PR #133 Draft/Open and unmerged; no Production deployment, Mainnet activation, Cloudflare resource/secret changes, or live-state migration.
+
+
+## Phase 49 — Dashboard, Paper Trading, and Preview isolation audit (2026-12-05)
+
+Audited the exact branch head `d15b0f25da3d5910bc10a6e1d52d8668a90f2e71` across Worker routing, dashboard response hardening, Paper Trading scheduler initialization, Preview configuration, and the corresponding regression tests.
+
+### Verified boundaries
+- The `/api/live-order/sell`, `/sign`, `/execute`, and `/submit` endpoints remain absent (404). Guarded test bindings confirm those requests do not access `SOLANA_SIGNER` or `LIVE_ORDER_LEDGER`, issue outbound ledger calls, or initialize/mutate Paper Trading state.
+- Health/version routes continue to identify the Worker as `paper-trading`; the scheduled cycle skips when server Paper Trading state has not been initialized, preserving the legacy-state detection boundary.
+- Dashboard HTML receives a fresh per-response CSP nonce for inline scripts, strict script policy without `unsafe-inline` or `unsafe-eval`, no-store caching, and baseline browser security headers. Dashboard inline scripts are syntax-checked, and wallet reconciliation remains public-address-only/read-only.
+- Preview configuration tests require distinct Preview KV state and the intended Preview Durable Object bindings. Preview smoke validation is read-only, restricted to the Preview host, rejects redirects away from that origin, and checks that repository internals are not publicly exposed.
+- Preview publishing requires explicit repository opt-in and credentials. A namespace-quota failure cannot be represented as a successful runtime validation; the workflow contains no Production deploy command.
+
+### Exact-head validation
+For exact head `d15b0f25da3d5910bc10a6e1d52d8668a90f2e71`, all five GitHub Actions workflows completed successfully:
+- Live Order Policy Tests
+- Worker state initialization tests
+- Manual funded Devnet lifecycle workflow
+- Live Order Reconciliation Tests
+- Live Order Execution Simulation Tests
+
+Within the Manual funded Devnet workflow, both `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped. No funded Devnet lifecycle ran. The combined commit status separately reports the external Deno Deploy check as failed; no deployment was attempted.
+
+### Phase 49 disposition
+Dashboard and Paper Trading boundaries remain protected. Keep PR #133 Draft/Open and unmerged. Do not enable signing, submission, Mainnet trading, or Production deployment. Do not modify Cloudflare resources, KV, Durable Object configuration, secrets, or live state. No migration or live transaction was performed.
