@@ -125,8 +125,10 @@ export function verifyFinalizedSwapSettlement({ transaction, expected }) {
     }
     const accountKeys = transaction.transaction.message.accountKeys;
     if (accountKeys.length < 1 || accountKeys.length > 256 ||
-        !accountKeys.some(key => parseAccountKey(key) === expected.owner)) {
-      return { ok: false, reason: "Expected wallet is not bound to the finalized transaction" };
+        !accountKeys.some(key =>
+          parseAccountKey(key) === expected.owner &&
+          key && typeof key === "object" && !Array.isArray(key) && key.signer === true)) {
+      return { ok: false, reason: "Expected wallet is not a verified transaction signer" };
     }
     const pre = aggregateOwnerMintBalances(transaction.meta.preTokenBalances, accountKeys.length, expected.owner);
     const post = aggregateOwnerMintBalances(transaction.meta.postTokenBalances, accountKeys.length, expected.owner);
