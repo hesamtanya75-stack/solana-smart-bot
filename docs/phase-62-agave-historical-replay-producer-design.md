@@ -316,3 +316,21 @@ The bounded collector now rejects duplicate transaction identities even when the
 ### Serialization-boundary regression coverage
 
 The collector regression suite additionally verifies that BigInt/circular frame payloads are rejected without retaining partial task data and that a frame exactly equal to the configured serialized-byte ceiling is accepted. This complements oversized-frame and aggregate-byte rejection tests, giving explicit boundary coverage for the canonical JSON copy stage.
+
+
+## 18. Narrowed scheduler capture integration design (source-audit follow-up)
+
+The pinned scheduler source was re-read to distinguish the generic task-result contract from the default replay handler's execution boundary. The generic `TaskHandler::handle` trait is used by multiple test and scheduler handler implementations; changing its return type would create a broad compatibility surface. The default handler, however, has a narrower point where the exact `task.task_id()`, the one-transaction batch, and the result of `execute_batch` are all available together.
+
+A lower-impact implementation candidate is therefore an explicit optional capture callback/sink carried by the scheduler's cloned `HandlerContext` and consumed only by `DefaultTaskHandler`. The callback must be absent by default. The default handler can pass the opt-in into `execute_batch`; the execution boundary can emit a typed completion containing the exact ordered task ID, transaction identity, and either the full immutable trace or an explicit capture error. This avoids changing the generic `TaskHandler::handle -> Result<TrackedCost>` contract, while still making the capture a result of actual execution rather than a scheduling notification. This is a design candidate, not an implemented patch.
+
+Before coding this path, the patch must verify all of the following against the pinned source:
+- the callback/sink type can live in a crate already depended on by both the runtime execution code and the unified scheduler, avoiding a dependency cycle;
+- the offline replay entrypoint can construct a scheduler pool with the sink enabled without changing normal validator pool constructors or defaults;
+- task IDs are preserved without lossy conversion (the existing handler currently converts its task ID for the transaction-index vector, so the capture identity must retain the original canonical u128 value);
+- each handler emits exactly one terminal completion for each expected task, including explicit unavailable/error outcomes for non-executed transactions and capture failures;
+- callback failure is propagated into the offline replay result and cannot be swallowed while preserving a successful bank replay result;
+- the sink is drained only after `wait_for_completed_scheduler` succeeds and after the canonical slot replay and bank-hash checks have completed;
+- bounded collection, duplicate/missing detection, and canonical-order output continue to be enforced by `solana-agave-replay-capture-collector.js`.
+
+The implementation must retain the existing scheduler cost/error semantics and must not use the transaction-status sender as the capture channel. Tests must cover both the default-disabled path and explicit replay-only opt-in, plus out-of-order completion, duplicate/missing IDs, callback failure, and deterministic ordered output. Until those code changes and pinned Agave tests exist, this section is architecture guidance only: the scheduler sink and offline runner remain unimplemented, all evidence remains untrusted, all verification flags remain false, and execution remains `not-authorized`.
