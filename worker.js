@@ -1033,6 +1033,16 @@ export default {
               !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) {
             return json({ error: "Invalid reconciliation request fields" }, 400);
           }
+          let reconcileLimit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            reconcileLimit = await authRateLimitRequest(env, "/live-order-reconcile-attempt", { ipHash });
+          } catch {
+            return json({ error: "Live-order reconciliation rate limiter unavailable; request denied" }, 503);
+          }
+          if (!reconcileLimit.allowed) {
+            return json({ error: "Too many live-order reconciliation requests; retry after the rate-limit window" }, 429);
+          }
           const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
           const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
           const response = await ledgerStub.fetch("https://live-order-ledger.internal/reconcile", {
