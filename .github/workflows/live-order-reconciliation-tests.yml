@@ -10,6 +10,7 @@ on:
       - .github/workflows/live-order-reconciliation-tests.yml
   pull_request:
     paths:
+      - "scripts/verify-mainnet-program-identities.mjs"
       - "tests/solana-account-ownership-audit.test.mjs"
       - "solana-account-ownership-audit.js"
       - solana-signature-reconciler.js
