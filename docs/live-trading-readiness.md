@@ -502,7 +502,32 @@ Added a regression test that exercises a successful offline AMM semantic cross-c
 No transaction signing, building, submission, or live execution code was added.
 
 ### C — Confirm
-Exact-head CI is pending for the Phase 55 test/documentation commit. All applicable workflow results must complete successfully on the final branch SHA. The manual funded Devnet workflow must remain unconfirmed/skipped; no funded lifecycle is requested.
+Exact-head GitHub Actions validation completed successfully for Phase 55 head `a8cf6f6b224ce2c3d4acda80a190c376cbcfab3e`: Live Order Reconciliation Tests, Live Order Execution Simulation Tests, Live Order Policy Tests, Worker state initialization tests, and Manual funded Devnet workflow all completed successfully. The manual workflow's `require-explicit-confirmation` and `funded-devnet-lifecycle` jobs were skipped; no funded lifecycle ran. The separate Deno Deploy combined status remains failed because the organization is suspended; no deployment was attempted.
 
 ### Phase 55 disposition
 Keep AMM layout and semantic helpers offline and diagnostic-only. Do not promote caller-supplied role maps or provider-parsed CPI observations into transaction-derived proof. Keep the simulator's `semanticVerification === complete` gate unchanged. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet activation, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
+
+
+## Phase 56 — pinned AMM IDL manifest integrity guard (2026-12-05)
+
+### A — Audit
+- Reviewed the three pinned AMM protocol entries (Raydium CLMM, Meteora DLMM, and Orca Whirlpool). Each source identifies an immutable upstream commit and artifact/blob reference, and each explicitly records `onchainReconciliation: not-performed`.
+- Confirmed that the manifest is documented as read-only offline regression data, not proof that Jupiter remaining accounts map to a CPI invocation.
+- Identified a maintenance gap: the verifier consumes this JSON manifest directly, but no dedicated test enforced the manifest's source pin formats, unique program IDs, discriminator shape/uniqueness, unique account roles, or explicit unreconciled status.
+
+### B — Build
+Added `tests/amm-idl-layouts-integrity.test.mjs` to enforce:
+- Read-only/not-proof manifest purpose and supported schema version
+- Canonical, unique Solana program IDs
+- Immutable 40-character source commit and blob SHA references, plus source artifact/version metadata
+- Exactly eight-byte instruction discriminators, unique within each protocol
+- Four-field account-role tuples with unique non-empty roles and boolean privilege/optional flags
+- Explicit `not-performed` on-chain reconciliation status for every protocol
+
+This is a static regression guard only. It does not fetch upstream sources, compare deployed program data, infer CPI boundaries, or authorize execution.
+
+### C — Confirm
+Exact-head CI is pending for the Phase 56 test/documentation commit. The Manual Devnet workflow must keep its explicit-confirmation and funded-lifecycle jobs skipped. No funded Devnet lifecycle is requested.
+
+### Phase 56 disposition
+Keep the manifest and its verifiers offline and diagnostic-only. Do not change the simulator's fail-closed semantic gate. PR #133 remains Open/Draft and unmerged. No Production deployment, Mainnet trading/signing/submission, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration. Preserve Dashboard and Paper Trading.
