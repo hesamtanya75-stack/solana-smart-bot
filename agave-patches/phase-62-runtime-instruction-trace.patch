@@ -204,6 +204,7 @@ index 0000000..0000000 100644
          assert!(executed_tx.execution_details.inner_instructions.is_some());
 +        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
 +        assert_eq!(frames.len(), 1);
++        assert!(executed_tx.runtime_instruction_trace_capture_error.is_none());
      }
 
 diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
@@ -315,6 +316,7 @@ index 0000000..0000000 100644
              },
              fee_payer_post_balance: Some(0),
 +            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
          });
 @@ -870,10 +871,11 @@
          let commit_result = Ok(CommittedTransaction {
@@ -327,4 +329,5 @@ index 0000000..0000000 100644
              loaded_account_stats: TransactionLoadedAccountsStats::default(),
              fee_payer_post_balance: Some(0),
 +            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
          });
