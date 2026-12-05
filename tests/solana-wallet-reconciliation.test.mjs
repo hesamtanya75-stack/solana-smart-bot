@@ -174,3 +174,18 @@ test("rejects invalid owner before making RPC calls", async () => {
   assert.equal(result.ok, false);
   assert.equal(calls, 0);
 });
+
+
+test("rejects malformed extension metadata on classic Token accounts", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 20 }, value: 99 }),
+    getTokenAccountsByOwner: async (_, program) => {
+      const row = account(program, owner, mint, "10", 9, mint);
+      if (program === classicProgram) row.account.data.parsed.info.extensions = { unknown: true };
+      return { context: { slot: 20 }, value: program === classicProgram ? [row] : [] };
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /state, program, extensions/);
+});
