@@ -7,6 +7,7 @@
  * prove provider completeness. It never authorizes signing or submission.
  */
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import ammLayouts from "./amm-idl-layouts.json" with { type: "json" };
 
 const AMM_PROGRAMS = Object.freeze({
   Raydium: ["675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"],
@@ -18,6 +19,59 @@ const AMM_PROGRAMS = Object.freeze({
 
 const MAX_INNER_INSTRUCTIONS = 256;
 const MAX_ROUTE_HOPS = 64;
+
+// Only layouts without optional/dynamic account slots are eligible for this
+// positional diagnostic. The pinned manifest is not reconciled to deployed code.
+const INNER_AMM_LAYOUTS = new Map([
+  ["CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK", "raydiumClmm"]
+]);
+
+function inspectPinnedAmmInstructionLayout(instruction) {
+  const protocol = INNER_AMM_LAYOUTS.get(instruction.programId);
+  if (!protocol) return Object.freeze({ status: "unsupported-program-layout" });
+  if (!instruction.instructionData || !Array.isArray(instruction.accountPubkeys)) {
+    return Object.freeze({ status: "instruction-data-or-accounts-unavailable" });
+  }
+  const protocolLayout = ammLayouts.protocols?.[protocol];
+  if (!protocolLayout || protocolLayout.programId !== instruction.programId) {
+    return Object.freeze({ status: "pinned-layout-unavailable" });
+  }
+  const matches = Object.entries(protocolLayout.instructions || {}).filter(([, definition]) =>
+    Array.isArray(definition.discriminator) && definition.discriminator.length === 8 &&
+    definition.discriminator.every((byte, index) => instruction.instructionData[index] === byte)
+  );
+  if (matches.length !== 1) {
+    return Object.freeze({ status: matches.length === 0 ? "unknown-discriminator" : "ambiguous-discriminator" });
+  }
+  const [instructionName, definition] = matches[0];
+  // Dynamic/optional account lists are intentionally not guessed from a flat
+  // RPC account array. This initial vertical slice supports fixed layouts only.
+  if (!Array.isArray(definition.accounts) ||
+      definition.accounts.some(account => !Array.isArray(account) || account[3] === true)) {
+    return Object.freeze({ status: "optional-or-dynamic-layout-not-supported" });
+  }
+  if (instruction.accountPubkeys.length !== definition.accounts.length) {
+    return Object.freeze({
+      status: "account-count-mismatch",
+      protocol,
+      instruction: instructionName,
+      expectedAccountCount: definition.accounts.length,
+      actualAccountCount: instruction.accountPubkeys.length
+    });
+  }
+  return Object.freeze({
+    status: "pinned-layout-positional-match-unreconciled",
+    protocol,
+    instruction: instructionName,
+    accountRoles: Object.freeze(definition.accounts.map(([role], index) => Object.freeze({
+      index,
+      role,
+      pubkey: instruction.accountPubkeys[index]
+    }))),
+    privilegeVerification: "not-available-from-provider-parsed-inner-instruction",
+    onchainReconciliation: protocolLayout.source?.onchainReconciliation || "not-performed"
+  });
+}
 
 function decodeBase58InstructionData(value) {
   if (typeof value !== "string" || value.length < 1 || value.length > 8192) {
@@ -100,7 +154,7 @@ export function inspectJupiterInnerInstructionPrograms({
         return fail("Inner-instruction data is malformed or exceeds the inspection bound");
       }
     }
-    observed.push(Object.freeze({
+    const observation = {
       innerInstructionIndex: index,
       programId: instruction.programId,
       stackHeight: instruction.stackHeight ?? null,
@@ -111,7 +165,14 @@ export function inspectJupiterInnerInstructionPrograms({
       dataDiscriminatorHex: instructionData && instructionData.length >= 8
         ? Array.from(instructionData.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("")
         : null,
-      dataInspection: instructionData ? "base58-decoded-diagnostic-only" : "unavailable"
+      dataInspection: instructionData ? "base58-decoded-diagnostic-only" : "unavailable",
+      instructionData
+    };
+    const layoutEvidence = inspectPinnedAmmInstructionLayout(observation);
+    observed.push(Object.freeze({
+      ...observation,
+      instructionData: undefined,
+      pinnedAmmLayout: layoutEvidence
     }));
   }
 
