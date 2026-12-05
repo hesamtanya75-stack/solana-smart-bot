@@ -6,7 +6,7 @@ const inputMint = "So11111111111111111111111111111111111111112";
 const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const amountAtomic = "100000000";
 const validBody = {
-  inAmount: amountAtomic, outAmount: "12000000", router: "metis",
+  inputMint, outputMint, inAmount: amountAtomic, outAmount: "12000000", router: "metis",
   requestId: "request-123", feeBps: 2, priceImpactPct: "0.01",
   transaction: null
 };
@@ -56,11 +56,35 @@ test("rejects mismatched mint or amount response", async () => {
   }), /does not match/);
 });
 
-test("rejects transaction-bearing response to maintain quote-only boundary", async () => {
+test("requires explicit response mints to match the quote request", async () => {
   await assert.rejects(fetchJupiterQuote({
     inputMint, outputMint, amountAtomic,
-    fetchImpl: async () => response({ ...validBody, transaction: "base64" })
-  }), /quote-only/);
+    fetchImpl: async () => {
+      const { inputMint: _inputMint, ...withoutInputMint } = validBody;
+      return response(withoutInputMint);
+    }
+  }), /does not match/);
+  await assert.rejects(fetchJupiterQuote({
+    inputMint, outputMint, amountAtomic,
+    fetchImpl: async () => {
+      const { outputMint: _outputMint, ...withoutOutputMint } = validBody;
+      return response(withoutOutputMint);
+    }
+  }), /does not match/);
+});
+
+test("rejects every non-null transaction field to maintain quote-only boundary", async () => {
+  for (const transaction of ["base64", "", false, {}]) {
+    await assert.rejects(fetchJupiterQuote({
+      inputMint, outputMint, amountAtomic,
+      fetchImpl: async () => response({ ...validBody, transaction })
+    }), /quote-only/);
+  }
+  const result = await fetchJupiterQuote({
+    inputMint, outputMint, amountAtomic,
+    fetchImpl: async () => response({ ...validBody, transaction: null })
+  });
+  assert.equal(result.evidenceClass, "provider-response-unverified");
 });
 
 test("fails closed on HTTP, JSON, and invalid input", async () => {
