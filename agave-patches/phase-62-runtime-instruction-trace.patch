@@ -40,11 +40,12 @@ index 0000000..0000000 100644
      pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
  }
 
+
 diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
 index 0000000..0000000 100644
 --- a/svm/src/transaction_processor.rs
 +++ b/svm/src/transaction_processor.rs
-@@ -14,6 +14,7 @@ use {
+@@ -14,6 +14,7 @@
          transaction_error_metrics::TransactionErrorMetrics,
          transaction_execution_result::{
 -            AccountsDeltas, ExecutedTransaction, TransactionExecutionDetails,
@@ -53,7 +54,7 @@ index 0000000..0000000 100644
          },
          transaction_processing_result::{ProcessedTransaction, TransactionProcessingResult},
      },
-@@ -63,6 +63,81 @@ use {
+@@ -63,6 +64,81 @@
  /// A list of log messages emitted during a transaction
  pub type TransactionLogMessages = Vec<String>;
  
@@ -135,7 +136,7 @@ index 0000000..0000000 100644
  /// The output of the transaction batch processor's
  /// `load_and_execute_sanitized_transactions` method.
  pub struct LoadAndExecuteSanitizedTransactionsOutput {
-@@ -116,7 +116,9 @@
+@@ -116,7 +192,9 @@
  /// Configuration of the recording capabilities for transaction execution
  #[derive(Copy, Clone, Default)]
  pub struct ExecutionRecordingConfig {
@@ -145,7 +146,7 @@ index 0000000..0000000 100644
      pub enable_log_recording: bool,
      pub enable_return_data_recording: bool,
      pub enable_transaction_balance_recording: bool,
-@@ -125,10 +126,11 @@
+@@ -125,10 +203,11 @@
  impl ExecutionRecordingConfig {
      pub fn new_single_setting(option: bool) -> Self {
          ExecutionRecordingConfig {
@@ -157,7 +158,7 @@ index 0000000..0000000 100644
          }
      }
  }
-@@ -1207,6 +1259,14 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
+@@ -1207,6 +1286,14 @@
              .map_err(|(index, err)| TransactionError::InstructionError(index, err));
          process_message_time.stop();
  
@@ -172,7 +173,7 @@ index 0000000..0000000 100644
          drop(invoke_context);
  
          execute_timings.execute_accessories.process_message_us += process_message_time.as_us();
-@@ -1281,12 +1340,13 @@ impl<FG: ForkGraph> TransactionBatchProcessor<FG> {
+@@ -1281,12 +1368,13 @@
          ExecutedTransaction {
 +            runtime_instruction_trace,
              execution_details: TransactionExecutionDetails {
@@ -187,25 +188,26 @@ index 0000000..0000000 100644
              programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
          }
 
-@@ -1814,2 +1815,2 @@
+@@ -1814,2 +1902,2 @@
          let mut processing_config = TransactionProcessingConfig::default();
          processing_config.recording_config.enable_log_recording = true;
-@@ -1830,2 +1832,3 @@
+@@ -1830,2 +1918,3 @@
          );
          assert!(executed_tx.execution_details.log_messages.is_some());
 +        assert!(executed_tx.runtime_instruction_trace.is_none());
-@@ -1847,3 +1850,4 @@
+@@ -1847,3 +1936,4 @@
          processing_config.recording_config.enable_log_recording = false;
          processing_config.recording_config.enable_cpi_recording = true;
 +        processing_config.recording_config.enable_runtime_instruction_trace_recording = true;
          processing_config.log_messages_bytes_limit = None;
-@@ -1863,4 +1867,6 @@
+@@ -1863,4 +1953,6 @@
  
          assert!(executed_tx.execution_details.log_messages.is_none());
          assert!(executed_tx.execution_details.inner_instructions.is_some());
 +        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
 +        assert_eq!(frames.len(), 1);
      }
+
 
 
 diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
@@ -221,7 +223,7 @@ index 0000000..0000000 100644
      solana_fee_structure::FeeDetails, solana_message::inner_instruction::InnerInstructionsList,
      solana_transaction_context::transaction::TransactionReturnData,
      solana_transaction_error::TransactionResult,
-@@ -11,4 +14,7 @@ pub struct CommittedTransaction {
+@@ -11,4 +13,7 @@
      pub fee_details: FeeDetails,
      pub loaded_account_stats: TransactionLoadedAccountsStats,
      pub fee_payer_post_balance: Option<u64>,
@@ -231,16 +233,17 @@ index 0000000..0000000 100644
  }
 
 
+
 diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
 index 0000000..0000000 100644
 --- a/runtime/src/bank.rs
 +++ b/runtime/src/bank.rs
-@@ -4671,3 +4671,4 @@ pub fn create_commit_results(
+@@ -4671,3 +4671,4 @@
                      ProcessedTransaction::Executed(executed_tx) => {
                          let successful = executed_tx.was_successful();
 +                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
                          let execution_details = executed_tx.execution_details;
-@@ -4690,7 +4691,8 @@ pub fn create_commit_results(
+@@ -4690,7 +4691,8 @@
                              loaded_account_stats: TransactionLoadedAccountsStats {
                                  loaded_accounts_count: loaded_accounts.len(),
                                  loaded_accounts_data_size,
@@ -249,17 +252,18 @@ index 0000000..0000000 100644
 +                            runtime_instruction_trace,
                          })
                      }
-@@ -4710,4 +4712,5 @@ pub fn create_commit_results(
+@@ -4710,4 +4712,5 @@
                          fee_payer_post_balance: Some(
                              fees_only_tx.rollback_accounts.fee_payer().1.lamports(),
                          ),
 +                        runtime_instruction_trace: None,
                      }),
-@@ -4727,3 +4730,4 @@ pub fn create_commit_results(
+@@ -4727,3 +4730,4 @@
                          },
                          fee_payer_post_balance: no_op_tx.fee_payer_balance,
 +                        runtime_instruction_trace: None,
                      }),
+
 
 
 diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
@@ -293,4 +297,5 @@ index 0000000..0000000 100644
              fee_payer_post_balance: Some(0),
 +            runtime_instruction_trace: None,
          });
+
 
