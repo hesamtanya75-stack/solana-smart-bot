@@ -727,7 +727,7 @@ test("fails closed when finalized token-account ownership or mint binding mismat
 });
 
 
-async function await signedJupiterRouteBase64(keypair) {
+async function signedJupiterRouteBase64(keypair) {
   const accounts = [
     tokenProgram, keypair.publicKey, source, destination, jupiterV6,
     mint, jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
@@ -766,7 +766,7 @@ async function await signedJupiterRouteBase64(keypair) {
 test("mints opaque route-plan evidence from the exact signed Jupiter outer instruction", async () => {
   const keypair = await Keypair.generate();
   const decoded = await inspectSolanaTransaction({
-    transactionBase64: signedJupiterRouteBase64(keypair)
+    transactionBase64: await signedJupiterRouteBase64(keypair)
   });
   const evidence = decoded.instructions[0].routePlanEvidence;
   assert.ok(evidence);
@@ -779,9 +779,9 @@ test("mints opaque route-plan evidence from the exact signed Jupiter outer instr
 });
 
 test("binds inner CPI inspection to opaque decoded route evidence and finalized transaction signature", async () => {
-  const keypair = Keypair.generate();
+  const keypair = await Keypair.generate();
   const decoded = await inspectSolanaTransaction({
-    transactionBase64: signedJupiterRouteBase64(keypair)
+    transactionBase64: await signedJupiterRouteBase64(keypair)
   });
   const evidence = decoded.instructions[0].routePlanEvidence;
   const finalized = {
@@ -809,9 +809,9 @@ test("binds inner CPI inspection to opaque decoded route evidence and finalized 
 });
 
 test("rejects detached signatures, wrong outer indexes, and caller-forged route evidence", async () => {
-  const keypair = Keypair.generate();
+  const keypair = await Keypair.generate();
   const decoded = await inspectSolanaTransaction({
-    transactionBase64: signedJupiterRouteBase64(keypair)
+    transactionBase64: await signedJupiterRouteBase64(keypair)
   });
   const evidence = decoded.instructions[0].routePlanEvidence;
   const finalized = {
