@@ -22,6 +22,8 @@ ALLOWED_PATHS = {
     "runtime/src/bank.rs",
     "runtime/src/account_saver.rs",
     "runtime/src/bank/tests.rs",
+    "runtime/src/transaction_execution.rs",
+    "unified-scheduler-pool/src/lib.rs",
     "rpc/src/transaction_status_service.rs",
 }
 
