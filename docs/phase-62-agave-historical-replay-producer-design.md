@@ -34,7 +34,7 @@ The runtime exposes the required in-memory trace while a transaction is executin
 - `InstructionContext` exposes trace index, caller index, stack height, program key, instruction bytes, ordered account keys, signer flags, and writable flags.
 - `solana-ledger::blockstore_processor` contains the canonical slot replay path, including `process_single_slot` and `process_blockstore_from_root`.
 
-The correct instrumentation point is in `svm/src/transaction_processor.rs`, inside `TransactionBatchProcessor::execute_loaded_transaction`, after `invoke_context.process_message(...)` has returned and before the invocation/transaction contexts are dropped or deconstructed. The hook must read the trace from the live `InvokeContext.transaction_context`; it must not reconstruct it from `inner_instructions` or RPC JSON. This is represented by `agave-patches/phase-62-runtime-instruction-trace.patch`. The patch adds typed runtime frame/account records to `ExecutedTransaction`, captures trace index, caller ancestry, stack height, program ID, instruction bytes, transaction-account index, and effective signer/writable flags. Capture is gated by the dedicated `enable_runtime_instruction_trace_recording` flag, which defaults to false and is independent of ordinary CPI recording. Capture errors are currently converted to `None`; therefore consumers must treat an absent trace as unavailable (not as an empty trace or proof of no CPI), and a later producer integration must preserve an explicit fail-closed capture outcome. The current exact-head CI run is still compiling the patched SVM/Bank/RPC crates; earlier successful compilation on a different commit is historical evidence only and does not confirm the current head.
+The correct instrumentation point is in `svm/src/transaction_processor.rs`, inside `TransactionBatchProcessor::execute_loaded_transaction`, after `invoke_context.process_message(...)` has returned and before the invocation/transaction contexts are dropped or deconstructed. The hook must read the trace from the live `InvokeContext.transaction_context`; it must not reconstruct it from `inner_instructions` or RPC JSON. This is represented by `agave-patches/phase-62-runtime-instruction-trace.patch`. The patch adds typed runtime frame/account records to `ExecutedTransaction`, captures trace index, caller ancestry, stack height, program ID, instruction bytes, transaction-account index, and effective signer/writable flags. Capture is gated by the dedicated `enable_runtime_instruction_trace_recording` flag, which defaults to false and is independent of ordinary CPI recording. Capture failures are now retained separately as `runtime_instruction_trace_capture_error` (debug-formatted diagnostic text) instead of being silently collapsed into `None`. The trace remains absent on capture failure, and every replay consumer must reject the capture when this diagnostic is present. This is an intermediate error-preservation improvement, not yet a scheduler-to-ledger fail-closed handoff. The current exact-head CI run is still compiling the patched SVM/Bank/RPC crates; earlier successful compilation on a different commit is historical evidence only and does not confirm the current head.
 
 ## 3. Historical bank resolver and replay contract
 
@@ -222,3 +222,18 @@ Required implementation design before claiming producer completion:
 - add tests for default-disabled behavior, explicit replay opt-in, parallel task completion arriving out of order, missing/duplicate task IDs, capture failure, and deterministic ordered artifact output.
 
 No implementation of this handoff is claimed by this documentation update. Historical replay producer and offline runner remain incomplete. All verification flags remain false and execution remains `not-authorized`.
+
+
+## 14. Capture-error preservation patch update
+
+Commit `04291bd4293810d779f81426dab50783f50a5a25` updates the pinned Agave instrumentation patch so a failure from `capture_runtime_instruction_trace` is no longer discarded by `.ok()`.
+
+The SVM execution result now carries both:
+- `runtime_instruction_trace`: present only when capture succeeds;
+- `runtime_instruction_trace_capture_error`: present when an explicitly enabled capture fails, retained as diagnostic text.
+
+The Bank's internal `CommittedTransaction` propagates the diagnostic field; non-executed FeesOnly/NoOp paths and RPC test fixtures initialize it to `None`. A successful opt-in regression also asserts that the capture-error field is absent. The field is internal and is not added to ordinary transaction-status RPC output.
+
+This change closes the silent-error-erasure defect at the SVM/Bank conversion boundary. It does **not** yet cause the canonical ledger replay caller to abort or export a capture result: the dedicated scheduler sink, task-ID keyed collection, post-session validation, offline runner, and deterministic replay tests remain outstanding. Until those are implemented, the diagnostic field is not independently consumable evidence and the producer remains incomplete/untrusted.
+
+The new patch commit is `04291bd4293810d779f81426dab50783f50a5a25`; all CI must be checked against the exact resulting branch head. No merge, deploy, signing, submission, Mainnet activation, Cloudflare/KV/DO/secret changes, or live-state migration was performed. PR #133 remains Draft/Open.
