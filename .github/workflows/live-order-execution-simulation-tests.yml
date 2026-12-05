@@ -1,5 +1,5 @@
 name: Live Order Execution Simulation Tests
-# Includes finalized read-only token account resolver regressions.
+# Includes read-only transaction decoding and pinned AMM IDL semantic regressions.
 
 on:
   push:
@@ -10,6 +10,12 @@ on:
       - "tests/solana-execution-simulator.test.mjs"
       - "solana-sdk-transaction-inspector.js"
       - "tests/solana-sdk-transaction-inspector.test.mjs"
+      - "amm-idl-layouts.json"
+      - "amm-cpi-layout-verifier.js"
+      - "amm-cpi-semantic-verifier.js"
+      - "tests/amm-idl-account-layout.test.mjs"
+      - "tests/amm-cpi-layout-verifier.test.mjs"
+      - "tests/amm-cpi-semantic-verifier.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
@@ -21,6 +27,12 @@ on:
       - "solana-sdk-transaction-inspector.js"
       - "solana-execution-simulator.js"
       - "tests/solana-execution-simulator.test.mjs"
+      - "amm-idl-layouts.json"
+      - "amm-cpi-layout-verifier.js"
+      - "amm-cpi-semantic-verifier.js"
+      - "tests/amm-idl-account-layout.test.mjs"
+      - "tests/amm-cpi-layout-verifier.test.mjs"
+      - "tests/amm-cpi-semantic-verifier.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
@@ -38,5 +50,5 @@ jobs:
           node-version: "22"
       - name: Install pinned Solana SDK decoder dependency
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
-      - name: Run read-only execution simulation and SDK inspector tests
-        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs
+      - name: Run read-only execution simulation, SDK inspector, and pinned AMM layout tests
+        run: node --test tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs
