@@ -9,7 +9,7 @@ import {
   VersionedTransaction
 } from "@solana/web3.js";
 import { inspectSolanaTransaction } from "../solana-sdk-transaction-inspector.js";
-import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";\nimport { createReadOnlyTokenAccountResolver } from "../solana-readonly-token-account-rpc.js";
+import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";
 
 const payer = new PublicKey("11111111111111111111111111111111");
 const source = new PublicKey("So11111111111111111111111111111111111111112");
