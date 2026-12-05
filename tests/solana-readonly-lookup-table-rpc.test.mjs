@@ -8,6 +8,7 @@ const addressA = new PublicKey("So11111111111111111111111111111111111111112");
 const addressB = new PublicKey("SysvarRent111111111111111111111111111111111");
 const owner = "AddressLookupTab1e1111111111111111111111111";
 const maxSlot = 0xffffffffffffffffn;
+const MAX_RESPONSE_BYTES = 256 * 1024;
 
 function encodeLookupTable({ addresses = [addressA, addressB], deactivationSlot = maxSlot,
   lastExtendedSlot = 9n, lastExtendedSlotStartIndex = 0 } = {}) {
