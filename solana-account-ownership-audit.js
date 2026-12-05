@@ -40,7 +40,7 @@ function readU64LE(bytes, offset) {
 }
 
 /** Deterministic local PDA derivation; it does not prove account existence or ownership. */
-export function deriveProgramDerivedAddress({ programId, seeds, expectedAddress } = {}) {
+export async function deriveProgramDerivedAddress({ programId, seeds, expectedAddress } = {}) {
   const program = canonicalKey(programId, "Program ID");
   // findProgramAddressSync appends the bump, so only 15 caller seeds fit Solana's 16-seed limit.
   if (!Array.isArray(seeds) || seeds.length < 1 || seeds.length > 15) {
@@ -52,7 +52,7 @@ export function deriveProgramDerivedAddress({ programId, seeds, expectedAddress 
     }
     return Buffer.from(seed);
   });
-  const [address, bump] = PublicKey.findProgramAddressSync(normalized, program);
+  const [address, bump] = await PublicKey.findProgramAddress(normalized, program);
   const derived = address.toBase58();
   if (expectedAddress !== undefined && canonicalKey(expectedAddress, "Expected PDA").toBase58() !== derived) {
     throw new Error("Derived PDA does not match the expected address");
@@ -64,7 +64,7 @@ export function deriveProgramDerivedAddress({ programId, seeds, expectedAddress 
   });
 }
 
-export function deriveAssociatedTokenAddress({ owner, mint, tokenProgram = TOKEN_PROGRAM } = {}) {
+export async function deriveAssociatedTokenAddress({ owner, mint, tokenProgram = TOKEN_PROGRAM } = {}) {
   const ownerKey = canonicalKey(owner, "Token authority");
   const mintKey = canonicalKey(mint, "Mint");
   const tokenProgramKey = canonicalKey(tokenProgram, "Token program");
@@ -75,7 +75,7 @@ export function deriveAssociatedTokenAddress({ owner, mint, tokenProgram = TOKEN
 }
 
 /** Compare parsed token-account authority/mint and, optionally, its canonical ATA PDA. */
-export function verifyTokenAccountOwnership({ account, expectedOwner, expectedMint, expectedAssociatedAddress } = {}) {
+export async function verifyTokenAccountOwnership({ account, expectedOwner, expectedMint, expectedAssociatedAddress } = {}) {
   if (!account || account.kind !== "token-account") throw new TypeError("A decoded token-account record is required");
   const owner = canonicalKey(expectedOwner, "Expected token authority").toBase58();
   const mint = canonicalKey(expectedMint, "Expected mint").toBase58();
@@ -88,7 +88,7 @@ export function verifyTokenAccountOwnership({ account, expectedOwner, expectedMi
   let associatedAddress = null;
   if (expectedAssociatedAddress !== undefined) {
     associatedAddress = canonicalKey(expectedAssociatedAddress, "Expected associated token account").toBase58();
-    const derived = deriveAssociatedTokenAddress({ owner, mint, tokenProgram }).address;
+    const derived = (await deriveAssociatedTokenAddress({ owner, mint, tokenProgram })).address;
     if (associatedAddress !== derived || address !== derived) {
       throw new Error("Observed token account does not match the derived associated token account PDA");
     }
@@ -182,7 +182,7 @@ export function createReadOnlyProgramIdentityResolver({
     }
 
     const programDataAddress = new PublicKey(programBytes.subarray(4, 36));
-    const [derivedProgramData] = PublicKey.findProgramAddressSync([program.toBytes()], loader);
+    const [derivedProgramData] = await PublicKey.findProgramAddress([program.toBytes()], loader);
     if (!programDataAddress.equals(derivedProgramData)) throw new Error("ProgramData address does not match the canonical upgradeable-loader PDA");
 
     const dataResult = await rpc("getAccountInfo", [

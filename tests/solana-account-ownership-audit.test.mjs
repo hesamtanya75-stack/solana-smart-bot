@@ -17,9 +17,9 @@ function accountResponse(id, value, slot = 100) {
   return new Response(JSON.stringify({ jsonrpc: "2.0", id, result: { context: { slot }, value } }));
 }
 function encode(bytes) { return Buffer.from(bytes).toString("base64"); }
-function fixture({ wrongProgramOwner = false, wrongDataOwner = false, executableData = false,
+async function fixture({ wrongProgramOwner = false, wrongDataOwner = false, executableData = false,
   wrongProgramData = false, authority = AUTHORITY, slot = 100, dataSlot = 101 } = {}) {
-  const [programData] = PublicKey.findProgramAddressSync([PROGRAM.toBytes()], new PublicKey(LOADER));
+  const [programData] = await PublicKey.findProgramAddress([PROGRAM.toBytes()], new PublicKey(LOADER));
   const programBytes = Buffer.alloc(36);
   programBytes.writeUInt32LE(2, 0);
   Buffer.from((wrongProgramData ? new PublicKey("11111111111111111111111111111111") : programData).toBytes()).copy(programBytes, 4);
@@ -50,55 +50,67 @@ function mockFetch(fx, { genesis = GENESIS, malformedId = false } = {}) {
   return { fetchImpl, calls };
 }
 
-test("derives deterministic PDA and checks an explicitly expected address", () => {
+test("derives deterministic PDA and checks an explicitly expected address", async () => {
   const seeds = [Buffer.from("vault"), PROGRAM.toBytes()];
-  const result = deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds });
-  const [expected, bump] = PublicKey.findProgramAddressSync(seeds, PROGRAM);
+  const result = await deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds });
+  const [expected, bump] = await PublicKey.findProgramAddress(seeds, PROGRAM);
   assert.equal(result.address, expected.toBase58());
   assert.equal(result.bump, bump);
   assert.equal(result.onchainAccountOwnershipVerified, false);
   assert.equal(result.execution, "not-authorized");
-  assert.throws(() => deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds, expectedAddress: "11111111111111111111111111111111" }), /does not match/);
+  await assert.rejects(deriveProgramDerivedAddress({
+    programId: PROGRAM.toBase58(), seeds, expectedAddress: "11111111111111111111111111111111"
+  }), /does not match/);
 });
 
-test("rejects malformed PDA seeds, more than 15 caller seeds and invalid expected keys", () => {
-  assert.throws(() => deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds: [] }));
-  assert.throws(() => deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds: [new Uint8Array(33)] }));
-  assert.throws(() => deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds: Array.from({ length: 16 }, () => new Uint8Array(1)) }));
-  assert.throws(() => deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds: [new Uint8Array(1)], expectedAddress: "not-a-key" }));
+test("rejects malformed PDA seeds, more than 15 caller seeds and invalid expected keys", async () => {
+  await assert.rejects(deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds: [] }));
+  await assert.rejects(deriveProgramDerivedAddress({ programId: PROGRAM.toBase58(), seeds: [new Uint8Array(33)] }));
+  await assert.rejects(deriveProgramDerivedAddress({
+    programId: PROGRAM.toBase58(), seeds: Array.from({ length: 16 }, () => new Uint8Array(1))
+  }));
+  await assert.rejects(deriveProgramDerivedAddress({
+    programId: PROGRAM.toBase58(), seeds: [new Uint8Array(1)], expectedAddress: "not-a-key"
+  }));
 });
 
-test("derives associated token account using owner, token program and mint seeds", () => {
-  const [expected] = PublicKey.findProgramAddressSync(
+test("derives associated token account using owner, token program and mint seeds", async () => {
+  const [expected] = await PublicKey.findProgramAddress(
     [AUTHORITY.toBytes(), TOKEN_PROGRAM.toBytes(), MINT.toBytes()],
     new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
   );
-  assert.equal(deriveAssociatedTokenAddress({
+  const result = await deriveAssociatedTokenAddress({
     owner: AUTHORITY.toBase58(), mint: MINT.toBase58(), tokenProgram: TOKEN_PROGRAM.toBase58()
-  }).address, expected.toBase58());
+  });
+  assert.equal(result.address, expected.toBase58());
 });
 
-test("checks parsed token-account authority, mint and optional associated PDA", () => {
-  const associated = deriveAssociatedTokenAddress({
+test("checks parsed token-account authority, mint and optional associated PDA", async () => {
+  const associated = (await deriveAssociatedTokenAddress({
     owner: AUTHORITY.toBase58(), mint: MINT.toBase58(), tokenProgram: TOKEN_PROGRAM.toBase58()
-  }).address;
+  })).address;
   const account = { kind: "token-account", address: associated, owner: AUTHORITY.toBase58(), mint: MINT.toBase58(), tokenProgram: TOKEN_PROGRAM.toBase58() };
-  const result = verifyTokenAccountOwnership({
+  const result = await verifyTokenAccountOwnership({
     account, expectedOwner: AUTHORITY.toBase58(), expectedMint: MINT.toBase58(), expectedAssociatedAddress: associated
   });
   assert.equal(result.ok, true);
   assert.equal(result.associatedAddress, associated);
   assert.equal(result.cryptographicProof, false);
   assert.equal(result.execution, "not-authorized");
-  assert.throws(() => verifyTokenAccountOwnership({ account, expectedOwner: PROGRAM.toBase58(), expectedMint: MINT.toBase58() }), /authority/);
-  assert.throws(() => verifyTokenAccountOwnership({ account, expectedOwner: AUTHORITY.toBase58(), expectedMint: PROGRAM.toBase58() }), /mint/);
-  assert.throws(() => verifyTokenAccountOwnership({
-    account, expectedOwner: AUTHORITY.toBase58(), expectedMint: MINT.toBase58(), expectedAssociatedAddress: PROGRAM.toBase58()
+  await assert.rejects(verifyTokenAccountOwnership({
+    account, expectedOwner: PROGRAM.toBase58(), expectedMint: MINT.toBase58()
+  }), /authority/);
+  await assert.rejects(verifyTokenAccountOwnership({
+    account, expectedOwner: AUTHORITY.toBase58(), expectedMint: PROGRAM.toBase58()
+  }), /mint/);
+  await assert.rejects(verifyTokenAccountOwnership({
+    account, expectedOwner: AUTHORITY.toBase58(), expectedMint: MINT.toBase58(),
+    expectedAssociatedAddress: PROGRAM.toBase58()
   }), /associated token account PDA/);
 });
 
 test("verifies finalized upgradeable program identity, cluster, loader, ProgramData PDA and authority", async () => {
-  const fx = fixture(), mock = mockFetch(fx);
+  const fx = await fixture(), mock = mockFetch(fx);
   const verify = createReadOnlyProgramIdentityResolver({
     rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: mock.fetchImpl
   });
@@ -115,7 +127,7 @@ test("verifies finalized upgradeable program identity, cluster, loader, ProgramD
 });
 
 test("recognizes immutable ProgramData authority", async () => {
-  const mock = mockFetch(fixture({ authority: null }));
+  const mock = mockFetch(await fixture({ authority: null }));
   const verify = createReadOnlyProgramIdentityResolver({
     rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: mock.fetchImpl
   });
@@ -125,31 +137,43 @@ test("recognizes immutable ProgramData authority", async () => {
 });
 
 test("fails closed for wrong cluster genesis hash and mismatched RPC envelope", async () => {
-  const wrong = mockFetch(fixture(), { genesis: "11111111111111111111111111111111" });
-  const verifyWrong = createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: wrong.fetchImpl });
+  const wrong = mockFetch(await fixture(), { genesis: "11111111111111111111111111111111" });
+  const verifyWrong = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: wrong.fetchImpl
+  });
   await assert.rejects(verifyWrong({ programId: PROGRAM.toBase58() }), /genesis hash/);
-  const bad = mockFetch(fixture(), { malformedId: true });
-  const verifyBad = createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: bad.fetchImpl });
+  const bad = mockFetch(await fixture(), { malformedId: true });
+  const verifyBad = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: bad.fetchImpl
+  });
   await assert.rejects(verifyBad({ programId: PROGRAM.toBase58() }), /response shape/);
 });
 
 test("fails closed for wrong program owner, wrong ProgramData owner and executable ProgramData", async () => {
   for (const options of [{ wrongProgramOwner: true }, { wrongDataOwner: true }, { executableData: true }]) {
-    const mock = mockFetch(fixture(options));
-    const verify = createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: mock.fetchImpl });
+    const mock = mockFetch(await fixture(options));
+    const verify = createReadOnlyProgramIdentityResolver({
+      rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: mock.fetchImpl
+    });
     await assert.rejects(verify({ programId: PROGRAM.toBase58() }));
   }
 });
 
 test("fails closed for wrong ProgramData PDA, slot regression and wrong upgrade authority", async () => {
-  const badPda = mockFetch(fixture({ wrongProgramData: true }));
-  const verifyPda = createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: badPda.fetchImpl });
+  const badPda = mockFetch(await fixture({ wrongProgramData: true }));
+  const verifyPda = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: badPda.fetchImpl
+  });
   await assert.rejects(verifyPda({ programId: PROGRAM.toBase58() }), /ProgramData address/);
-  const regression = mockFetch(fixture({ dataSlot: 99 }));
-  const verifySlot = createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: regression.fetchImpl });
+  const regression = mockFetch(await fixture({ dataSlot: 99 }));
+  const verifySlot = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: regression.fetchImpl
+  });
   await assert.rejects(verifySlot({ programId: PROGRAM.toBase58() }));
-  const wrongAuthority = mockFetch(fixture());
-  const verifyAuthority = createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: wrongAuthority.fetchImpl });
+  const wrongAuthority = mockFetch(await fixture());
+  const verifyAuthority = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: wrongAuthority.fetchImpl
+  });
   await assert.rejects(verifyAuthority({
     programId: PROGRAM.toBase58(), expectedUpgradeAuthority: "11111111111111111111111111111111"
   }), /upgrade authority/);
