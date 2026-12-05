@@ -15,6 +15,10 @@ const settlementProof = signature => ({
   evidenceClass: "provider-parsed-finalized-transaction-delta",
   attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
   execution: "not-authorized",
+  swapInstructionVerified: false,
+  providerCompletenessVerified: false,
+  accountOwnershipCryptographicallyVerified: false,
+  proofScope: "owner/mint balance deltas only; no swap-program execution or CPI-route verification",
   signature,
   owner: settlementBinding.owner,
   slot: 99,
@@ -157,4 +161,29 @@ test("settlement proofs reject unexpected fields instead of persisting unvalidat
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /settlement proof/i);
+});
+
+test("settlement proofs cannot overstate swap, provider, or account-ownership verification", () => {
+  const signature = "S".repeat(64);
+  const submitted = transitionOrder(
+    { ...base, status: "validated" },
+    "submitted",
+    { signature, settlementBinding }
+  ).record;
+  const uncertain = transitionOrder(submitted, "reconciliation_required").record;
+  const unsafeProofs = [
+    { ...settlementProof(signature), swapInstructionVerified: true },
+    { ...settlementProof(signature), providerCompletenessVerified: true },
+    { ...settlementProof(signature), accountOwnershipCryptographicallyVerified: true },
+    { ...settlementProof(signature), proofScope: "cryptographic swap proof" }
+  ];
+  for (const proof of unsafeProofs) {
+    const result = transitionOrder(uncertain, "confirmed", {
+      finalizedAt: 1_800_000_000_100,
+      reconciledAt: 1_800_000_000_100,
+      reconciliationResult: "confirmed",
+      settlementProof: proof
+    });
+    assert.equal(result.ok, false);
+  }
 });
