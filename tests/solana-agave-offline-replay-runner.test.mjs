@@ -12,6 +12,10 @@ const request = {
   rootSlot: 100,
   targetSlot: 102,
   expectedTargetBankHash: "b".repeat(64),
+  targetSignature: "1".repeat(88),
+  expectedTransactionIndex: 7,
+  expectedTargetBlockId: "G".repeat(44),
+  expectedRecentBlockhash: "H".repeat(44),
   expectedTaskIds: ["4", "5"]
 };
 const runtime = {
@@ -30,7 +34,21 @@ const replayResult = {
   targetBankHash: request.expectedTargetBankHash,
   schedulerDrained: true,
   slotReplayVerified: true,
-  bankHashVerified: true
+  bankHashVerified: true,
+  canonicalLedger: {
+    readOnly: true,
+    rpcFallbackUsed: false,
+    allAncestorSlotsComplete: true,
+    interSlotChecksPassed: true,
+    targetSlotComplete: true,
+    targetTransaction: {
+      slot: 102,
+      signature: request.targetSignature,
+      transactionIndex: 7,
+      blockId: request.expectedTargetBlockId,
+      recentBlockhash: request.expectedRecentBlockhash
+    }
+  }
 };
 const completion = taskId => ({
   taskId,
@@ -214,4 +232,73 @@ test("runner accepts fork-scoped canonical task references with reused task inde
   const result = await runAgaveOfflineHistoricalReplay({ adapter: slotAdapter, request: slotRequest });
   assert.equal(result.ok, true);
   assert.deepEqual(result.records.map(record => [record.slot, record.taskId]), [[101, "4"], [102, "4"]]);
+});
+
+
+test("runner requires the exact target signature, ordinal, slot block ID and recent blockhash", async () => {
+  for (const [field, value] of [
+    ["signature", "2".repeat(88)],
+    ["transactionIndex", 8],
+    ["blockId", "J".repeat(44)],
+    ["recentBlockhash", "K".repeat(44)]
+  ]) {
+    const result = await runAgaveOfflineHistoricalReplay({
+      adapter: adapter({
+        async replayRange({ onTaskCompletion }) {
+          onTaskCompletion(completion("4"));
+          onTaskCompletion(completion("5"));
+          return {
+            ...replayResult,
+            canonicalLedger: {
+              ...replayResult.canonicalLedger,
+              targetTransaction: {
+                ...replayResult.canonicalLedger.targetTransaction,
+                [field]: value
+              }
+            }
+          };
+        }
+      }),
+      request
+    });
+    assert.equal(result.ok, false, field);
+    assert.match(result.reason, /canonical ledger replay|exact target transaction/i);
+  }
+});
+
+test("runner rejects RPC fallback, incomplete ancestors and writable ledger access", async () => {
+  for (const change of [
+    { readOnly: false },
+    { rpcFallbackUsed: true },
+    { allAncestorSlotsComplete: false },
+    { interSlotChecksPassed: false },
+    { targetSlotComplete: false }
+  ]) {
+    const result = await runAgaveOfflineHistoricalReplay({
+      adapter: adapter({
+        async replayRange({ onTaskCompletion }) {
+          onTaskCompletion(completion("4"));
+          onTaskCompletion(completion("5"));
+          return { ...replayResult, canonicalLedger: { ...replayResult.canonicalLedger, ...change } };
+        }
+      }),
+      request
+    });
+    assert.equal(result.ok, false);
+  }
+});
+
+test("runner rejects a missing or malformed target transaction manifest before replay", async () => {
+  let replayCalled = false;
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange() {
+        replayCalled = true;
+        return replayResult;
+      }
+    }),
+    request: { ...request, targetSignature: "not-a-signature" }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(replayCalled, false);
 });
