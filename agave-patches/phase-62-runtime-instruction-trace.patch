@@ -504,7 +504,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        let commit_result = commit_results
 +            .first()
 +            .expect("scheduler completion sink requires one commit result");
-+        sink.record(task_id, bank.slot(), transaction.as_ref(), commit_result)?;
++        let transaction_signature = transaction.signature().to_string();\n+        sink.record(task_id, bank.slot(), &transaction_signature, commit_result)?;
 +    }
  
      let mut check_block_costs_elapsed = Measure::start("check_block_costs");
@@ -690,7 +690,7 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +            };
 +            self.0.lock().unwrap().push((
 +                task_id,
-+                transaction.signature().to_string(),
++                transaction_signature.to_owned(),
 +                has_trace,
 +                has_capture_error,
 +            ));
