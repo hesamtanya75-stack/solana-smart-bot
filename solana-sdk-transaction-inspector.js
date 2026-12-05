@@ -369,12 +369,6 @@ async function verifyKnownTokenAccountState(instructions, {
       add(transfer.source, "token-account", program);
       add(transfer.destination, "token-account", program);
       add(transfer.mint, "mint", program);
-    } else if (instruction.jupiterRoute) {
-      const route = instruction.jupiterRoute;
-      add(route.sourceTokenAccount, "token-account", route.tokenProgram);
-      add(route.destinationTokenAccount, "token-account", route.tokenProgram);
-      add(route.sourceMint, "mint", route.tokenProgram);
-      add(route.destinationMint, "mint", route.tokenProgram);
     }
   }
   const states = await resolveTokenAccounts(descriptors);
@@ -431,7 +425,9 @@ async function verifyKnownTokenAccountState(instructions, {
  */
 export async function inspectSolanaTransaction({
   transactionBase64,
-  resolveAddressLookupTables
+  resolveAddressLookupTables,
+  resolveTokenAccounts,
+  expectedRecipient
 } = {}) {
   if (typeof transactionBase64 !== "string" || transactionBase64.length === 0 ||
       transactionBase64.length > 90_000 ||
