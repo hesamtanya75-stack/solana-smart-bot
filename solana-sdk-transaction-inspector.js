@@ -47,6 +47,16 @@ const JUPITER_V6_ROUTE_INSTRUCTIONS = new Map([
   ["e6798f50779f6aaa", { name: "shared_accounts_route_with_token_ledger", accountCount: 14 }],
   ["b0d169a89a7d453e", { name: "shared_accounts_exact_out_route", accountCount: 13 }]
 ]);
+// Pinned mainnet program IDs for unambiguous Jupiter v6 AMM variants.
+// A match identifies the program account only; it does not verify CPI account
+// ordering, pool state, or the inner instruction itself.
+const JUPITER_AMM_PROGRAM_IDS = new Map([
+  ["Raydium", ["675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"]],
+  ["RaydiumClmm", ["CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"]],
+  ["MeteoraDlmm", ["LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo"]],
+  ["Whirlpool", ["whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"]],
+  ["WhirlpoolSwapV2", ["whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"]]
+]);
 const JUPITER_SWAP_VARIANTS = [
   ["Saber"], ["SaberAddDecimalsDeposit"], ["SaberAddDecimalsWithdraw"], ["TokenSwap"],
   ["Sencha"], ["Step"], ["Cropper"], ["Raydium"], ["Crema", ["bool"]],
@@ -295,33 +305,56 @@ function decodeJupiterV6Route(data, accountKeys) {
     });
   }));
   const remainingAccountKeys = Object.freeze(accountKeys.slice(spec.accountCount));
-  const remainingAccountMap = Object.freeze(remainingAccountKeys.map((address, offset) =>
-    Object.freeze({
-      accountIndex: spec.accountCount + offset,
+  const routeHopDrafts = routePlan.map((hop, hopIndex) => {
+    const ammProgramCandidates = JUPITER_AMM_PROGRAM_IDS.get(hop.swap) || [];
+    const programAccountIndexes = remainingAccountKeys
+      .map((address, offset) => ammProgramCandidates.includes(address)
+        ? spec.accountCount + offset : null)
+      .filter(index => index !== null);
+    return {
+      hopIndex,
+      amm: hop.swap,
+      inputTokenIndex: hop.inputIndex,
+      outputTokenIndex: hop.outputIndex,
+      percent: hop.percent,
+      inputPercentTotal: hop.inputPercentTotal,
+      ammProgramCandidates: Object.freeze([...ammProgramCandidates]),
+      observedProgramId: programAccountIndexes.length === 1
+        ? remainingAccountKeys[programAccountIndexes[0] - spec.accountCount] : null,
+      programAccountIndexes: Object.freeze(programAccountIndexes),
+      programAccountMapping: ammProgramCandidates.length === 0
+        ? "unsupported-amm-family"
+        : programAccountIndexes.length === 1 ? "program-id-matched"
+          : programAccountIndexes.length === 0 ? "program-id-not-found"
+            : "ambiguous-program-id",
+      remainingAccountSlices: Object.freeze(hop.remainingAccountSlices.map(slice =>
+        Object.freeze({
+          accountType: slice.accountType,
+          accountTypeName: slice.accountType === 0 ? "TransferHookA" : "TransferHookB",
+          length: slice.length,
+          accountKeys: null,
+          mappingStatus: "declared-but-unmapped"
+        })
+      )),
+      ammAccountIndexes: Object.freeze([]),
+      mappingStatus: "amm-layout-required"
+    };
+  });
+  const routeHops = Object.freeze(routeHopDrafts.map(hop => Object.freeze(hop)));
+  const remainingAccountMap = Object.freeze(remainingAccountKeys.map((address, offset) => {
+    const accountIndex = spec.accountCount + offset;
+    const hopIndexes = routeHopDrafts
+      .filter(hop => hop.programAccountIndexes.includes(accountIndex))
+      .map(hop => hop.hopIndex);
+    return Object.freeze({
+      accountIndex,
       address,
-      role: "amm-hop-account-unclassified",
-      hopIndex: null,
-      mappingStatus: "unassigned"
-    })
-  ));
-  const routeHops = Object.freeze(routePlan.map((hop, hopIndex) => Object.freeze({
-    hopIndex,
-    amm: hop.swap,
-    inputTokenIndex: hop.inputIndex,
-    outputTokenIndex: hop.outputIndex,
-    percent: hop.percent,
-    remainingAccountSlices: Object.freeze(hop.remainingAccountSlices.map(slice =>
-      Object.freeze({
-        accountType: slice.accountType,
-        accountTypeName: slice.accountType === 0 ? "TransferHookA" : "TransferHookB",
-        length: slice.length,
-        accountKeys: null,
-        mappingStatus: "declared-but-unmapped"
-      })
-    )),
-    ammAccountIndexes: Object.freeze([]),
-    mappingStatus: "amm-layout-required"
-  })));
+      role: hopIndexes.length > 0 ? "amm-program" : "amm-hop-account-unclassified",
+      hopIndex: hopIndexes.length === 1 ? hopIndexes[0] : null,
+      hopIndexes: Object.freeze(hopIndexes),
+      mappingStatus: hopIndexes.length > 0 ? "program-id-matched" : "unassigned"
+    });
+  }));
   return Object.freeze({
     ...args,
     tokenProgram,
@@ -339,6 +372,7 @@ function decodeJupiterV6Route(data, accountKeys) {
       status: "partial",
       fixedAccountPrefix: "mapped",
       routePlanHops: "mapped",
+      ammProgramIds: "allowlisted-program-id-match-only",
       ammRemainingAccounts: "unassigned-until-pinned-amm-layout"
     })
   });

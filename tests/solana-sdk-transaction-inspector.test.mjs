@@ -450,7 +450,7 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
     jupiterV6
   ];
   const remaining = [
-    new PublicKey("SysvarRecentB1ockHashes11111111111111111111"),
+    new PublicKey("675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"),
     new PublicKey("SysvarC1ock11111111111111111111111111111111"),
     new PublicKey("SysvarStakeHistory1111111111111111111111111")
   ];
@@ -486,9 +486,24 @@ test("maps multi-hop route steps and fixed accounts without guessing AMM account
     [1, "Raydium", 1, 2, 100, 100]
   ]);
   assert.deepEqual(route.remainingAccountMap.map(item => item.accountIndex), [9, 10, 11]);
-  assert.ok(route.remainingAccountMap.every(item =>
-    item.hopIndex === null && item.mappingStatus === "unassigned"
+  assert.deepEqual(route.remainingAccountMap[0], {
+    accountIndex: 9,
+    address: remaining[0].toBase58(),
+    role: "amm-program",
+    hopIndex: null,
+    hopIndexes: [0, 1],
+    mappingStatus: "program-id-matched"
+  });
+  assert.ok(route.remainingAccountMap.slice(1).every(item =>
+    item.hopIndex === null && item.hopIndexes.length === 0 &&
+    item.mappingStatus === "unassigned"
   ));
+  assert.deepEqual(route.routeHops.map(hop => hop.programAccountIndexes), [[9], [9]]);
+  assert.ok(route.routeHops.every(hop =>
+    hop.programAccountMapping === "program-id-matched" &&
+    hop.observedProgramId === remaining[0].toBase58()
+  ));
+  assert.equal(route.accountMapping.ammProgramIds, "allowlisted-program-id-match-only");
   assert.equal(route.accountMapping.ammRemainingAccounts, "unassigned-until-pinned-amm-layout");
   assert.equal(route.routeHopVerification, "unverified");
   assert.equal(decoded.semanticVerification, "incomplete");
@@ -557,6 +572,44 @@ test("validates Jupiter route DAG percentages independently for each input token
       /percentages must total exactly 100/
     );
   }
+});
+
+
+test("maps only allowlisted AMM program IDs and leaves unknown hop accounts unassigned", async () => {
+  const fixedAccounts = [
+    tokenProgram, payer, source, destination, jupiterV6, mint,
+    jupiterV6, new PublicKey("SysvarRent111111111111111111111111111111111"),
+    jupiterV6
+  ];
+  const meteoraProgram = new PublicKey("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
+  const unknown = new PublicKey("SysvarRecentB1ockHashes11111111111111111111");
+  const data = Buffer.alloc(8 + 4 + 4 + 8 + 8 + 2 + 1);
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(data, 0);
+  data.writeUInt32LE(1, 8);
+  data.set([38, 100, 0, 1], 12); // pinned Jupiter v6 MeteoraDlmm enum tag
+  data.writeBigUInt64LE(1000n, 16);
+  data.writeBigUInt64LE(900n, 24);
+  data.writeUInt16LE(50, 32);
+  data.writeUInt8(0, 34);
+  const instruction = new TransactionInstruction({
+    programId: jupiterV6,
+    keys: [...fixedAccounts, unknown, meteoraProgram].map((pubkey, index) => ({
+      pubkey, isSigner: index === 1, isWritable: index === 2 || index === 3 || index === 10
+    })),
+    data
+  });
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction)
+  });
+  const route = decoded.instructions[0].jupiterRoute;
+  assert.equal(route.routeHops[0].amm, "MeteoraDlmm");
+  assert.equal(route.routeHops[0].observedProgramId, meteoraProgram.toBase58());
+  assert.deepEqual(route.routeHops[0].programAccountIndexes, [10]);
+  assert.equal(route.remainingAccountMap[0].mappingStatus, "unassigned");
+  assert.equal(route.remainingAccountMap[1].role, "amm-program");
+  assert.equal(route.remainingAccountMap[1].hopIndex, 0);
+  assert.equal(route.routeHopVerification, "unverified");
+  assert.equal(decoded.semanticVerification, "incomplete");
 });
 
 test("resolves v0 lookup tables through a read-only finalized RPC adapter", async () => {
