@@ -167,3 +167,21 @@ test("uses finalized token-account evidence by default but refuses incomplete sw
   assert.equal(resolverCalls, 1);
   assert.equal(rpcCalls, 0);
 });
+
+
+test("refuses partial or missing semantic verification before RPC simulation", async () => {
+  for (const semanticVerification of ["partial", "incomplete", undefined]) {
+    const inspected = { ...decoded };
+    if (semanticVerification === undefined) delete inspected.semanticVerification;
+    else inspected.semanticVerification = semanticVerification;
+    let rpcCalls = 0;
+    const result = await simulateUnsignedSwap({
+      ...base,
+      inspectUnsignedTransaction: async () => inspected,
+      simulateRpc: async () => { rpcCalls++; return { value: { err: null } }; }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /semantically incomplete/);
+    assert.equal(rpcCalls, 0);
+  }
+});
