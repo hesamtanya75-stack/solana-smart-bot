@@ -1230,9 +1230,6 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +    shred_version: u16,
 +    leader_schedule_cache: &LeaderScheduleCache,
 +    opts: &ProcessOptions,
-+    transaction_status_sender: Option<&TransactionStatusSender>,
-+    entry_notification_sender: Option<&EntryNotifierSender>,
-+    snapshot_controller: Option<&SnapshotController>,
 +    sink: Arc<BoundedReplayTransactionCompletionSink>,
 +) -> result::Result<Vec<solana_runtime::transaction_execution::ReplayTransactionCompletionRecord>, BlockstoreProcessorError> {
 +    let blockstore = Blockstore::open_with_options(
@@ -1278,15 +1275,18 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +    capture_opts.allow_dead_slots = false;
 +    capture_opts.abort_on_invalid_block = true;
 +    capture_opts.replay_completion_sink = Some(sink.clone());
++    // Offline replay must not publish RPC statuses, entry notifications, snapshots,
++    // or caller-provided slot callbacks outside this isolated capture operation.
++    capture_opts.slot_callback = None;
 +    process_blockstore_from_root(
 +        &blockstore,
 +        bank_forks,
 +        shred_version,
 +        leader_schedule_cache,
 +        &capture_opts,
-+        transaction_status_sender,
-+        entry_notification_sender,
-+        snapshot_controller,
++        None,
++        None,
++        None,
 +    )?;
 +    sink.exported_records()
 +        .map_err(|_| BlockstoreProcessorError::ReplayCompletionCaptureFailed)
@@ -1381,9 +1381,6 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +            compute_shred_version(&genesis_config.hash(), None),
 +            &leader_schedule_cache,
 +            &opts,
-+            None,
-+            None,
-+            None,
 +            sink,
 +        )
 +        .unwrap();
@@ -1415,9 +1412,6 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +            compute_shred_version(&genesis_config.hash(), None),
 +            &second_leader_schedule_cache,
 +            &opts,
-+            None,
-+            None,
-+            None,
 +            second_sink,
 +        )
 +        .unwrap();
@@ -1463,9 +1457,6 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +            compute_shred_version(&genesis_config.hash(), None),
 +            &leader_schedule_cache,
 +            &opts,
-+            None,
-+            None,
-+            None,
 +            sink,
 +        );
 +        assert!(matches!(
