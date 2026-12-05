@@ -140,3 +140,11 @@ test("canonical offline adapter is exercised against a deterministic local ledge
   assert.match(patch, /process_offline_ledger_from_root_with_replay_capture/);
   assert.match(patch, /assert_eq!\(records\[0\]\.trace, second_records\[0\]\.trace\)/);
 });
+
+ 
+test("custom replay sinks fail closed unless they implement canonical slot finalization", () => {
+  assert.match(
+    patch,
+    /fn finalize_slot_after_scheduler\([\s\S]*?\) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> \{[\s\S]*?Err\(solana_transaction_error::TransactionError::AccountNotFound\)/
+  );
+});
