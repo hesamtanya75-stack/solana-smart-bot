@@ -10,6 +10,8 @@
 const DEFAULT_MAX_TASKS = 10_000;
 const DEFAULT_MAX_FRAMES_PER_TASK = 320;
 const DEFAULT_MAX_TOTAL_FRAMES = 100_000;
+const DEFAULT_MAX_FRAME_BYTES = 256 * 1024;
+const DEFAULT_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
 
 function normalizeTaskId(value) {
   if (typeof value === "bigint") {
@@ -44,12 +46,16 @@ export function createAgaveReplayCaptureCollector({
   expectedTaskIds,
   maxTasks = DEFAULT_MAX_TASKS,
   maxFramesPerTask = DEFAULT_MAX_FRAMES_PER_TASK,
-  maxTotalFrames = DEFAULT_MAX_TOTAL_FRAMES
+  maxTotalFrames = DEFAULT_MAX_TOTAL_FRAMES,
+  maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
+  maxTotalBytes = DEFAULT_MAX_TOTAL_BYTES
 } = {}) {
   if (!Array.isArray(expectedTaskIds) ||
       !Number.isSafeInteger(maxTasks) || maxTasks < 1 ||
       !Number.isSafeInteger(maxFramesPerTask) || maxFramesPerTask < 1 ||
       !Number.isSafeInteger(maxTotalFrames) || maxTotalFrames < 1 ||
+      !Number.isSafeInteger(maxFrameBytes) || maxFrameBytes < 1 ||
+      !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1 ||
       expectedTaskIds.length < 1 || expectedTaskIds.length > maxTasks) {
     throw new TypeError("A bounded, non-empty canonical task ID list is required");
   }
@@ -71,6 +77,7 @@ export function createAgaveReplayCaptureCollector({
   const completed = new Map();
   let fatalReason = null;
   let totalFrames = 0;
+  let totalBytes = 0;
   let finalized = false;
 
   function record(completion) {
@@ -115,15 +122,34 @@ export function createAgaveReplayCaptureCollector({
       return failed(fatalReason);
     }
 
+    let serializedFrames;
+    let serializedBytes = 0;
+    try {
+      serializedFrames = completion.trace.map(frame => {
+        const encoded = JSON.stringify(frame);
+        if (typeof encoded !== "string") throw new TypeError("Trace frame is not JSON serializable");
+        const byteLength = new TextEncoder().encode(encoded).byteLength;
+        if (byteLength > maxFrameBytes) throw new RangeError("Trace frame byte limit exceeded");
+        serializedBytes += byteLength;
+        return JSON.parse(encoded);
+      });
+    } catch (error) {
+      fatalReason = error instanceof RangeError
+        ? "Runtime trace frame byte limit exceeded"
+        : "Runtime trace frame is not safely JSON serializable";
+      return failed(fatalReason);
+    }
+    if (totalBytes + serializedBytes > maxTotalBytes) {
+      fatalReason = "Aggregate runtime trace byte limit exceeded";
+      return failed(fatalReason);
+    }
+
     totalFrames += completion.trace.length;
+    totalBytes += serializedBytes;
     completed.set(taskId, Object.freeze({
       taskId,
       transactionIdentity: completion.transactionIdentity,
-      trace: Object.freeze(completion.trace.map(frame =>
-        frame && typeof frame === "object" && !Array.isArray(frame)
-          ? Object.freeze({ ...frame })
-          : frame
-      ))
+      trace: Object.freeze(serializedFrames.map(frame => Object.freeze(frame)))
     }));
     return Object.freeze({ ok: true, taskId });
   }
