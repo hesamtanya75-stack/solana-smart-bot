@@ -47,7 +47,7 @@ async function evidence(binding, clock) {
 
 test("verified evidence creates one durable created-status reservation", async () => {
   const clock = 1_800_000_000_000;
-  const ledger = new LiveOrderLedger(storageMock());
+  const ledger = new LiveOrderLedger(storageMock(), { integritySecret: secret });
   const prepared = await evidence(base, clock);
   const result = await reservePreparedEvidence({
     binding: base, attestation: prepared.attestation, ledger, secret, now: () => clock + 2
@@ -64,7 +64,7 @@ test("verified evidence creates one durable created-status reservation", async (
 
 test("same request key and fingerprint return the existing record", async () => {
   const clock = 1_800_000_000_000;
-  const ledger = new LiveOrderLedger(storageMock());
+  const ledger = new LiveOrderLedger(storageMock(), { integritySecret: secret });
   const prepared = await evidence(base, clock);
   const args = { binding: base, attestation: prepared.attestation, ledger, secret, now: () => clock + 1 };
   assert.equal((await reservePreparedEvidence(args)).duplicate, false);
@@ -76,7 +76,7 @@ test("same request key and fingerprint return the existing record", async () => 
 
 test("same idempotency key with different request binding conflicts", async () => {
   const clock = 1_800_000_000_000;
-  const ledger = new LiveOrderLedger(storageMock());
+  const ledger = new LiveOrderLedger(storageMock(), { integritySecret: secret });
   const first = await evidence(base, clock);
   await reservePreparedEvidence({ binding: base, attestation: first.attestation, ledger, secret, now: () => clock + 1 });
   const altered = { ...base, amountAtomic: "125000001" };
@@ -113,7 +113,7 @@ test("reservation requires ledger and never invokes any execution capability", a
 
 test("evidence-only reservation cannot enter validated or submitted lifecycle", async () => {
   const clock = Date.now();
-  const ledger = new LiveOrderLedger(storageMock());
+  const ledger = new LiveOrderLedger(storageMock(), { integritySecret: secret });
   const prepared = await evidence(base, clock);
   const reservation = await reservePreparedEvidence({
     binding: base, attestation: prepared.attestation, ledger, secret, now: () => clock + 1
