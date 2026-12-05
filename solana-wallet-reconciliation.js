@@ -146,7 +146,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     tokenAccountCount: accountCount,
     tokenAccountStateVerified: true,
     token2022ExtensionPolicy: "immutableOwner only; unknown and transfer-behavior extensions rejected",
-    slots:
+    slots: {
       native: nativeSlot,
       classicToken: classicSlot,
       token2022: token2022Slot,
