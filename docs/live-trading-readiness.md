@@ -568,3 +568,22 @@ Keep account ownership, PDA derivation, and upgradeable program identity checks 
 - The script calls only `getGenesisHash` and finalized `getAccountInfo` through the existing bounded resolver. It records Program/ProgramData loader ownership, executable flags, canonical ProgramData PDA, deployment slot and upgrade authority.
 - Added this audit to the reconciliation GitHub Actions workflow. It uses the public Mainnet Beta RPC by default; an explicit `SOLANA_READONLY_RPC_URL` may override the endpoint. No wallet, signer, funded account, transaction, or secret is used.
 - The integration result is provider-reported evidence, not a cryptographic proof of bytecode/source equivalence. A network/provider failure must remain a failed audit, not be converted to a pass or silently skipped.
+
+
+## Phase 58 — CPI program-ID candidate ambiguity hardening (2026-12-05)
+
+### A — Audit
+- Reviewed the Jupiter route-hop diagnostic against provider-parsed inner instructions and stack-height parent metadata.
+- Found a specific ambiguity not surfaced in the per-hop status: one observed CPI program ID could be listed as a match for multiple route hops when the same AMM family repeats, or when distinct route variants share one deployed program ID (Whirlpool / WhirlpoolSwapV2).
+- The prior status could say `program-id-observed-hop-unbound` independently for each hop, which was technically unbound but did not expose the cross-hop candidate collision.
+
+### B — Build
+- Added `candidateRouteHopIndexes` to each diagnostic route-hop result. It lists other route hops whose allowlisted program-ID candidates overlap.
+- Added the explicit status `program-id-candidate-shared-across-route-hops` whenever an observed program ID could correspond to multiple route hops.
+- Added regression tests for repeated Raydium hops and the shared Whirlpool / WhirlpoolSwapV2 program ID.
+- This remains candidate-collision diagnostics only. It does not infer CPI-to-hop attribution from ordering or stack height, does not verify account groups, and leaves `routeCpiVerified: false`, `hopAccountMapping: not-performed`, and `execution: not-authorized`.
+
+### C — Confirm
+- Exact-head CI must run on the resulting commit SHA; no prior-head results are carried forward.
+- The execution-simulation workflow includes the inner-instruction evidence module and its tests. No signing, submission, funded Devnet lifecycle, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is part of this phase.
+- PR #133 must remain Open/Draft/unmerged. Preserve Paper Trading and Dashboard.
