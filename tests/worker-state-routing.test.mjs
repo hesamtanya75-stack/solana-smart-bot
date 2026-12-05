@@ -1014,6 +1014,15 @@ test("wallet reconciliation rate limiter atomically allows ten requests and reje
   assert.equal(authStorage.values.get("auth:wallet-reconcile:" + ipHash)?.count, 10);
 });
 
+test("live-order reconciliation limiter atomically allows ten requests and rejects the eleventh", async () => {
+  const { authLimiter, authStorage } = environment();
+  const ipHash = createHash("sha256").update("192.0.2.46").digest("hex");
+  const results = await Promise.all(Array.from({ length: 12 }, () => authLimiter.reserveLiveOrderReconcile(ipHash)));
+  assert.equal(results.filter(result => result.allowed).length, 10);
+  assert.equal(results.filter(result => !result.allowed).length, 2);
+  assert.equal(authStorage.values.get("auth:live-order-reconcile:" + ipHash)?.count, 10);
+});
+
 test("wallet reconciliation rate limiting fails closed before any RPC request", async () => {
   const { env, coordinator } = environment();
   let limiterCalls = 0;
@@ -1243,6 +1252,61 @@ test("live-order reconciliation requires an authenticated session and forwards o
   assert.equal(forwarded.url, "https://live-order-ledger.internal/reconcile");
   assert.deepEqual(forwarded.body, body);
   assert.equal(forwarded.init.method, "POST");
+});
+
+test("live-order reconciliation is throttled by IP before Durable Object access", async () => {
+  const { env } = environment();
+  let ledgerCalls = 0;
+  let limiterCalls = 0;
+  const expectedIpHash = createHash("sha256").update("192.0.2.47").digest("hex");
+  env.AUTH_RATE_LIMITER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (url, init) => {
+        limiterCalls += 1;
+        assert.equal(new URL(url).pathname, "/live-order-reconcile-attempt");
+        assert.deepEqual(JSON.parse(init.body), { ipHash: expectedIpHash });
+        return new Response(JSON.stringify({ allowed: false }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+    })
+  };
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { ledgerCalls += 1; throw new Error("must not call"); } })
+  };
+  const response = await worker.fetch(new Request(
+    "https://worker.test/api/live-order/reconcile",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-session",
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "192.0.2.47"
+      },
+      body: JSON.stringify({ orderId: "reconcile-order-1234", expectedVersion: 4 })
+    }
+  ), env);
+  assert.equal(response.status, 429);
+  assert.equal(limiterCalls, 1);
+  assert.equal(ledgerCalls, 0);
+});
+
+test("live-order reconciliation fails closed when its global rate limiter is unavailable", async () => {
+  const { env } = environment();
+  delete env.AUTH_RATE_LIMITER;
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { ledgerCalls += 1; throw new Error("must not call"); } })
+  };
+  const response = await worker.fetch(request("/api/live-order/reconcile", "POST", {
+    orderId: "reconcile-order-1234", expectedVersion: 4
+  }), env);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /rate limiter unavailable/i);
+  assert.equal(ledgerCalls, 0);
 });
 
 test("live-order reconciliation rejects extra fields before Durable Object access", async () => {
