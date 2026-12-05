@@ -1,0 +1,149 @@
+# Phase 62 — Pinned Agave Historical Replay Producer Design
+
+- Repository: `hesamtanya75-stack/solana-smart-bot`
+- PR: #133
+- Branch: `security/settlement-proof-ledger-enforcement`
+- Agave source pin: `anza-xyz/agave@1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`
+- Status: design and source feasibility verified; producer implementation is NOT present
+- Trust status: every artifact remains diagnostic/untrusted and non-authorizing
+
+## 1. Decision and scope
+
+The Worker-side `solana-runtime-cpi-trace-evidence.js` validator is only a bounded structural validator. It must never be described as a runtime capture or historical replay implementation.
+
+The producer must execute inside an instrumented build of the pinned Agave source tree. A standalone JavaScript adapter, an RPC reconstruction, a Geyser transaction callback alone, or a synthetic trace fixture is not an acceptable substitute.
+
+The current repository is a Node.js/Cloudflare Worker project and has no Rust workspace. Agave at the selected pin is a Rust 2024 workspace requiring Rust `1.99.1` and uses extensive path-linked workspace crates. Therefore the producer should be maintained as a small, reviewable Agave instrumentation patch/fork plus a separately versioned offline runner, not by adding an unverified thin Cargo dependency to the Worker runtime.
+
+## 2. Source feasibility verified at the exact pin
+
+The following source files were inspected at the pinned Agave commit:
+
+- `program-runtime/src/invoke_context.rs`
+- `transaction-context/src/transaction.rs`
+- `transaction-context/src/instruction.rs`
+- `svm/src/transaction_processor.rs`
+- `runtime/src/bank.rs`
+- `ledger/src/blockstore_processor.rs`
+
+The runtime exposes the required in-memory trace while a transaction is executing:
+
+- `InvokeContext.transaction_context` is public during execution.
+- `TransactionContext::get_instruction_trace_length()` excludes the reserved empty next-instruction frame.
+- `TransactionContext::get_instruction_context_at_index_in_trace(index)` returns each frame.
+- `InstructionContext` exposes trace index, caller index, stack height, program key, instruction bytes, ordered account keys, signer flags, and writable flags.
+- `solana-ledger::blockstore_processor` contains the canonical slot replay path, including `process_single_slot` and `process_blockstore_from_root`.
+
+The correct instrumentation point is in `svm/src/transaction_processor.rs`, inside `TransactionBatchProcessor::execute_loaded_transaction`, after `invoke_context.process_message(...)` has returned and before the invocation/transaction contexts are dropped or deconstructed. The hook must read the trace from the live `InvokeContext.transaction_context`; it must not reconstruct it from `inner_instructions` or RPC JSON.
+
+## 3. Historical bank resolver and replay contract
+
+The offline runner must accept an explicit, immutable replay input manifest. It must not discover a target from a public RPC response and then claim that response is the source of historical truth.
+
+Required inputs:
+
+1. Expected cluster genesis hash.
+2. Target slot, target transaction signature, and expected transaction index.
+3. A trusted Agave-compatible genesis configuration and/or a verified snapshot whose root slot is strictly earlier than the target slot.
+4. The complete canonical ledger data needed to replay every slot from that root through the target slot.
+5. The exact Agave commit, build flags, runtime feature set, and replay configuration.
+6. A read-only output directory and strict resource limits.
+
+Required replay procedure:
+
+1. Open ledger inputs read-only. Never open a primary/write Blockstore for this operation.
+2. Verify the genesis hash and snapshot identity/hash against the supplied trust manifest.
+3. Reject a snapshot at or after the target slot: it cannot reconstruct the target slot's pre-transaction bank state.
+4. Reconstruct the root bank from the verified snapshot (or genesis) and replay the canonical ledger in slot/entry/transaction order using Agave's replay path. Do not skip inter-slot checks, slot completeness checks, or bank-hash verification.
+5. Require every ancestor slot and the complete target slot. Missing shreds, missing entries, incomplete slots, dead slots, unverifiable bank hashes, unavailable account state, or feature-set ambiguity abort the run.
+6. During target-slot replay, identify the target transaction by exact signature and ordinal in the canonical block entries. Require exactly one match and require the ordinal to equal the caller-supplied expected transaction index.
+7. Capture the runtime trace only for that exact transaction. Require successful transaction execution and a complete trace for every executed top-level instruction. A failed or partially executed target transaction is not eligible for a positive evidence artifact.
+8. Verify the target slot's canonical block ID/hash and the replayed bank's expected frozen hash before finalizing the capture.
+9. Run all output checks offline. No RPC fallback is permitted for missing historical state or trace data.
+
+A snapshot is a replay starting point, not independent proof by itself. Its provenance and bank hash must be trusted and recorded. A snapshot at the target slot cannot establish the state immediately before a transaction within that slot.
+
+## 4. Runtime capture contract
+
+For each trace frame, capture values directly from the Agave `InstructionContext`:
+
+- `traceIndex` from `get_index_in_trace()`;
+- caller trace index from `get_index_of_caller()`, normalized to null only for a verified root frame;
+- `stackHeight` from `get_stack_height()`;
+- program ID from `get_program_key()`;
+- exact instruction bytes from `get_instruction_data()`;
+- each account's ordered public key from `get_key_of_instruction_account(i)`;
+- effective signer and writable flags from `is_instruction_account_signer(i)` and `is_instruction_account_writable(i)`.
+
+Additional required capture fields:
+
+- transaction-account index for each instruction account, preserving duplicate-account semantics and exact mapping;
+- top-level instruction index, derived only by walking verified parent relationships to the root and assigning roots in execution order;
+- the transaction's message recent blockhash, separately named from the canonical target slot block ID/hash;
+- target transaction signature, slot, canonical slot block ID/hash, transaction ordinal, and genesis hash;
+- Agave commit, binary/build digest, enabled feature set, and replay manifest digest;
+- snapshot root slot/hash and the verified ancestor range used for replay;
+- per-frame program account identity and the slot-specific executable/program-data code hash, where available.
+
+Do not overload a generic `transaction.blockhash` field with both the message recent blockhash and the slot's canonical block ID. The next artifact schema revision should name these independently (for example, `transaction.recentBlockhash` and `slot.blockId`) and bind both in the Worker validator.
+
+The current Worker validator schema v1 does not yet require transaction-account indexes, slot block ID as a separate field, snapshot provenance, replay manifest digest, or per-program deployment hashes. It must not accept a v1 artifact as authenticated historical evidence.
+
+## 5. Producer authentication and artifact format
+
+The producer should emit a canonical, bounded JSON payload and a detached attestation envelope. The payload digest must cover every identity, replay, feature-set, program-version, and trace field. Canonicalization must be deterministic and versioned.
+
+A plain SHA-256/BLAKE3 digest detects accidental changes but does not authenticate the producer. A self-signed key generated inside the same untrusted run is not producer authentication. Before the Worker can elevate any evidence state, the offline runner needs a separately provisioned, independently governed signing identity and a verifier-pinned trust policy. Key provisioning is deliberately outside this PR step; do not create or modify Cloudflare secrets.
+
+The artifact must include an explicit evidence class such as `agave-historical-replay-trace-untrusted` until producer authentication and independent replay verification are implemented. No boolean supplied by the artifact may self-assert that replay, privileges, provider completeness, or deployed-program reconciliation has been verified.
+
+## 6. Fail-closed conditions
+
+The producer must emit no positive artifact (or emit an explicit invalid diagnostic record) if any of these conditions occur:
+
+- genesis, slot, block ID, signature, transaction index, or recent blockhash mismatch;
+- snapshot provenance/hash mismatch or snapshot root not strictly before target slot;
+- missing/incomplete/corrupt ledger data, skipped slots, failed inter-slot verification, or bank hash mismatch;
+- target signature absent, duplicated, or found at an unexpected transaction index;
+- Agave commit/build/feature-set mismatch;
+- missing, duplicate, reordered, oversized, or malformed trace frames/accounts;
+- caller/stack ancestry mismatch or a missing top-level root;
+- account key/index mapping mismatch or privilege-field read failure;
+- program account or program-data version unavailable at the target slot;
+- resource limit, timeout, serialization, digest, or attestation failure.
+
+No RPC-derived trace fallback, current-program snapshot substitution, IDL-derived privilege inference, or guessed transaction index is allowed.
+
+## 7. Required independent tests
+
+The Agave-side test suite must use deterministic local ledger fixtures and a known historical bank state. It must test:
+
+- a successful transaction with nested CPI frames and distinct signer/writable privileges;
+- PDA signer derivation and caller-to-callee privilege propagation;
+- duplicate account metas and exact ordered index mapping;
+- missing/reordered/duplicated trace frames and broken parent links;
+- wrong genesis, target slot, block ID, recent blockhash, signature, and transaction ordinal;
+- missing historical snapshot/ledger data and unavailable account state;
+- wrong Agave build or feature-set identity;
+- changed executable program/program-data hash at the target slot;
+- failed transaction and partial trace capture;
+- altered artifact bytes, digest mismatch, invalid attestation, and unknown signer;
+- deterministic byte-for-byte artifact output across repeated runs.
+
+The Worker-side validator then needs matching schema-v2 positive and negative fixtures. Passing the Worker validator alone is not evidence that Agave replay occurred.
+
+## 8. Safety boundary
+
+- The runner is offline/read-only and has no transaction-signing or submission interface.
+- It must not connect to Mainnet RPC to fill missing historical data.
+- It must not write to Cloudflare, KV, Durable Objects, secrets, or live state.
+- It must not change Paper Trading or Dashboard behavior.
+- `signerPrivilegesVerified`, `writablePrivilegesVerified`, `routeCpiVerified`, `providerCompletenessVerified`, `historicalReplayVerified`, and `deployedProgramReconciliationVerified` remain false until independently verified.
+- `execution` remains `not-authorized`.
+- PR #133 remains Draft/Open/unmerged. `funded-devnet-lifecycle` and `require-explicit-confirmation` remain skipped.
+
+## 9. Phase 62 status after this design checkpoint
+
+- A — Audit: complete.
+- B — Build: pinned Agave API feasibility and the historical replay/capture architecture are documented. The Agave instrumentation patch, offline historical-bank resolver/replay runner, attestation, schema-v2 Worker validator, and producer integration tests are NOT implemented. B remains incomplete.
+- C — Confirm: must be rechecked for the exact commit that adds this document. Earlier SHA results must not be reused.
