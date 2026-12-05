@@ -5,6 +5,7 @@ on:
     paths:
       - "solana-agave-historical-replay-evidence.js"
       - "tests/solana-agave-historical-replay-evidence.test.mjs"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
       - ".github/workflows/agave-historical-replay-evidence-tests.yml"
 
 permissions:
