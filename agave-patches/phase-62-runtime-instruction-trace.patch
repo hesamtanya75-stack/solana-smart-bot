@@ -311,6 +311,27 @@ index 0000000..0000000 100644
 +                        runtime_instruction_trace_capture_error: None,
                      }),
 
+
+diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
+--- a/runtime/src/bank.rs
++++ b/runtime/src/bank.rs
+@@ -4058,6 +4058,7 @@
+                 recording_config: ExecutionRecordingConfig {
+                     enable_cpi_recording,
+                     enable_log_recording: true,
+                     enable_return_data_recording: true,
++                    enable_runtime_instruction_trace_recording: false,
+                     enable_transaction_balance_recording: true,
+                 },
+@@ -4875,6 +4875,7 @@
+             ExecutionRecordingConfig {
+                 enable_cpi_recording: false,
+                 enable_log_recording: true,
+                 enable_return_data_recording: true,
++                enable_runtime_instruction_trace_recording: false,
+                 enable_transaction_balance_recording: false,
+             },
+
 diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
 index 0000000..0000000 100644
 --- a/rpc/src/transaction_status_service.rs
