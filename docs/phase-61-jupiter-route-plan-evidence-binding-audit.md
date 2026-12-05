@@ -53,8 +53,12 @@ The SDK transaction inspector now mints a frozen, module-private WeakSet-tracked
 
 The opaque evidence binds the decoded route hops to the exact outer instruction index, Jupiter program ID, serialized instruction data, and first transaction signature. The inspector exposes the evidence on the decoded instruction as routePlanEvidence. Unsigned transactions do not receive this evidence.
 
-A new inspectBoundJupiterInnerInstructionPrograms entry point rejects ordinary caller-created route-hop objects and requires the opaque evidence minted by the SDK decoder. It requires the finalized provider transaction's first signature to match the serialized transaction signature and requires the exact outer instruction index to match. It then derives candidate-only CPI correlations from the evidence's decoded route hops, not from an independently supplied routeHops argument.
+A new inspectBoundJupiterInnerInstructionPrograms entry point rejects ordinary caller-created route-hop objects and requires the opaque evidence minted by the SDK decoder. It requires the provider transaction's first signature to match the serialized transaction signature and requires the exact outer instruction index to match. It then derives candidate-only CPI correlations from the evidence's decoded route hops, not from an independently supplied routeHops argument.
 
-Regression coverage verifies opaque evidence creation for a signed decoded Jupiter instruction, successful binding to matching finalized metadata, rejection of mismatched signatures, wrong outer indexes, caller-forged evidence, and absence of evidence for unsigned serialized transactions.
+Regression coverage verifies opaque evidence creation for a signed decoded Jupiter instruction, successful binding to matching provider metadata, rejection of mismatched signatures, wrong outer indexes, caller-forged evidence, and absence of evidence for unsigned serialized transactions.
 
 This closes the detached route-plan/caller-input gap for this inspection path. It does not authenticate provider metadata completeness, independently verify the on-chain transaction bytes against an RPC node beyond matching the finalized signature, verify CPI signer/writable privileges, prove AMM deployed layouts, or authorize execution. routeCpiVerified and providerCompletenessVerified remain false; execution remains not-authorized.
+
+### Provenance qualification
+
+The binding function checks equality between the opaque decoder-produced transaction signature and the signature field supplied with provider metadata. It does not itself prove that the provider response is authentic, finalized, successful, or complete. Callers must retain those distinctions; this evidence path is a transaction-correlation guard, not a finality oracle.
