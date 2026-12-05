@@ -103,6 +103,16 @@ export class LiveOrderLedger {
         settlementBinding: record.settlementBinding ? { ...record.settlementBinding } : undefined
       }, version: 1 };
       const authenticated = await sealLedgerEntry(entry, this.integritySecret);
+      // HMAC generation is asynchronous and may cross the evidence expiry
+      // boundary. Re-check the trusted ledger clock immediately before the
+      // transaction stages its durable write.
+      if (record.evidenceExpiresAt !== undefined) {
+        const persistenceTime = this.now();
+        if (!Number.isSafeInteger(persistenceTime) || persistenceTime <= 0 ||
+            persistenceTime < record.createdAt || persistenceTime >= record.evidenceExpiresAt) {
+          return { ok: false, reason: "Evidence expired or ledger clock changed before durable persistence" };
+        }
+      }
       await txn.put(key, authenticated);
       return { ok: true, duplicate: false, record: copyEntry(entry).record, version: entry.version };
     });
