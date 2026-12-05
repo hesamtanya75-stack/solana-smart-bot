@@ -298,7 +298,7 @@ test("does not infer CPI parents when stack-height metadata is incomplete", () =
   assert.equal(result.routeCpiVerified, false);
 });
 
-test("fails closed for malformed, fractional, or out-of-range CPI stack heights", () => {
+test("Phase 53 fails closed for malformed, fractional, or out-of-range CPI stack heights", () => {
   const invalidHeights = [0, 1, 1.5, 65, "3", Number.NaN, Number.POSITIVE_INFINITY];
   for (const stackHeight of invalidHeights) {
     const result = inspectJupiterInnerInstructionPrograms({
