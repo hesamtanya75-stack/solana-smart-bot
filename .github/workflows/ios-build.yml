@@ -46,3 +46,12 @@ jobs:
             -configuration Release \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Build Release for iOS device SDK without signing
+        run: |
+          xcodebuild \
+            -project ios/SolanaSmartBot.xcodeproj \
+            -scheme SolanaSmartBot \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            build
