@@ -159,3 +159,20 @@ test("malformed expected bindings fail closed", () => {
   });
   assert.equal(result.ok, false);
 });
+
+test("attestation accessors and non-plain objects are rejected without invoking getters", () => {
+  let invoked = false;
+  const attestation = {};
+  for (const [key, value] of Object.entries(attest(makeManifest()))) {
+    Object.defineProperty(attestation, key, {
+      enumerable: true,
+      get() {
+        invoked = true;
+        return value;
+      }
+    });
+  }
+  const result = verify(makeManifest(), { attestation });
+  assert.equal(result.ok, false);
+  assert.equal(invoked, false);
+});
