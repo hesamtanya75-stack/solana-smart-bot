@@ -82,3 +82,14 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 
 - Keep all related pull requests open and in Draft.
 - Do not merge, production deploy, enable Mainnet trading/signing/submission, or change Cloudflare resources, secrets, KV, Durable Objects, or live state.
+
+
+## Exact-head verification — PR #134
+
+- [x] PR #134 head `c51f3ef5f0e2f519ba90051e9f64e31dc0da0e39` is Open and Draft; it is not merged.
+- [x] iOS Build Validation run [#47593736595](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593736595) passed on that exact head: Swift core unit tests, Simulator Debug/Release builds, and device SDK Release build all succeeded without signing.
+- [x] Live Order Policy Tests run [#47593736618](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593736618) passed on that exact head.
+- [x] Worker state initialization tests run [#47593736650](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593736650) passed on that exact head.
+- [x] Stacked PR #133 head `2bfda1226783d67178dc92d50d0905a2147eac5a` is Open and Draft; its seven pull-request workflows completed successfully: Agave Historical Replay Evidence Tests, Cloudflare Worker Preview, Worker state initialization tests, Live Order Reconciliation Tests, Live Order Policy Tests, Manual funded Devnet lifecycle, and Live Order Execution Simulation Tests. In the manual workflow, explicit confirmation and funded lifecycle jobs were skipped; no funded lifecycle ran. Worker build validation was non-deploying.
+- [ ] The external Deno deployment status check currently reports failure on both PR heads. It is separate from GitHub Actions CI and is not counted as a test result; no deployment was attempted by this verification.
+- [ ] Re-run applicable exact-head CI after this checklist documentation commit; the successful runs above validate the pre-update PR #134 head, not the new documentation commit.
