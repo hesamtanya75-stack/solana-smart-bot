@@ -21,6 +21,8 @@ on:
       - "solana-agave-replay-attestation.js"
       - "tests/solana-agave-replay-attestation.test.mjs"
       - "solana-agave-trust-registry.js"
+      - "solana-agave-replay-attestation.js"
+      - "tests/solana-agave-replay-attestation.test.mjs"
       - "solana-agave-artifact-attestation.js"
       - "tests/solana-agave-artifact-attestation.test.mjs"
       - "tests/solana-agave-trust-registry.test.mjs"
