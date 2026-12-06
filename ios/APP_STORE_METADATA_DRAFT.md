@@ -33,9 +33,9 @@ An internet connection and a configured compatible service are required.
 
 ## Keywords draft
 
-Solana,paper trading,crypto dashboard,trading simulator,portfolio
+crypto,simulator,portfolio,account,activity,automation
 
-Review keyword relevance and character limits in App Store Connect before use.
+Preflight: name 16/30 characters; subtitle 23/30; promotional text 65/170; description 949/4,000; keywords 56/100 ASCII bytes. The keyword list omits terms already present in the app name and subtitle. Re-check in App Store Connect before submission.
 
 ## Screenshot plan
 
