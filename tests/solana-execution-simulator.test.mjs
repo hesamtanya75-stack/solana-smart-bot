@@ -45,6 +45,45 @@ test("simulates a matching unsigned transaction without authorizing execution", 
   assert.equal(configSeen.commitment, "processed");
 });
 
+
+test("simulates a direction-reversed unsigned SELL binding without authorizing execution", async () => {
+  const sellExpected = {
+    ...expected,
+    inputMint: expected.outputMint,
+    outputMint: expected.inputMint,
+    inputAmountAtomic: "900000",
+    minimumOutputAtomic: "1000000000"
+  };
+  const sellDecoded = {
+    ...decoded,
+    inputMint: sellExpected.inputMint,
+    outputMint: sellExpected.outputMint,
+    inputAmountAtomic: sellExpected.inputAmountAtomic,
+    minimumOutputAtomic: sellExpected.minimumOutputAtomic
+  };
+  let rpcCalls = 0;
+  const result = await simulateUnsignedSwap({
+    ...base,
+    expected: sellExpected,
+    inspectUnsignedTransaction: async () => sellDecoded,
+    simulateRpc: async (_bytes, config) => {
+      rpcCalls++;
+      assert.equal(config.sigVerify, false);
+      assert.equal(config.commitment, "processed");
+      return { value: { err: null, unitsConsumed: 23456, logs: ["sell simulation ok"] } };
+    }
+  });
+  assert.equal(rpcCalls, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.inputMint, sellExpected.inputMint);
+  assert.equal(result.outputMint, sellExpected.outputMint);
+  assert.equal(result.inputAmountAtomic, "900000");
+  assert.equal(result.minimumOutputAtomic, "1000000000");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
 test("rejects a transaction marked signed before RPC simulation", async () => {
   let rpcCalls = 0;
   const result = await simulateUnsignedSwap({
