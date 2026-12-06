@@ -19,7 +19,7 @@ const expected = {
   transactionAccountKeys: [key],
   outerInstructionProgramId: key,
   outerInstructionDataBase64: "",
-  outerInstructionAccountIndexes: [0]
+  outerInstructionAccountIndexes: [0, 0]
 };
 
 function artifact() {
@@ -228,7 +228,7 @@ test("binds the runtime root to the exact compiled outer instruction, preserving
   });
   const duplicateExpected = {
     ...expected,
-    outerInstructionAccountIndexes: [0, 0]
+    outerInstructionAccountIndexes: [0, 0, 0]
   };
   assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: valid, expected: duplicateExpected }).ok, true);
 
@@ -246,12 +246,10 @@ test("binds the runtime root to the exact compiled outer instruction, preserving
 
   const secondKey = "So11111111111111111111111111111111111111112";
   const ordered = artifact();
-  ordered.capture.frames[0].accounts.push({
-    pubkey: secondKey,
-    transactionAccountIndex: 1,
-    isSigner: false,
-    isWritable: true
-  });
+  ordered.capture.frames[0].accounts = [
+    { pubkey: key, transactionAccountIndex: 0, isSigner: true, isWritable: true },
+    { pubkey: secondKey, transactionAccountIndex: 1, isSigner: false, isWritable: true }
+  ];
   const orderedExpected = {
     ...expected,
     transactionAccountKeys: [key, secondKey],
