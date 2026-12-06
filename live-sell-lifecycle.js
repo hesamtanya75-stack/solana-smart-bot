@@ -155,5 +155,5 @@ export async function reconcileObservedLiveSell(record, {
   });
   return confirmed.ok
     ? { ok: true, outcome: "confirmed", record: confirmed.record, proof, execution: "not-authorized" }
-    : { ...confirmed, execution: "not-authorized" };
+    : { ok: false, outcome: "unverified", reason: confirmed.reason, record, execution: "not-authorized" };
 }
