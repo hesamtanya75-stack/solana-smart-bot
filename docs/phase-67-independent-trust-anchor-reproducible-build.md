@@ -114,3 +114,10 @@ Not implemented by this phase:
 - production trust activation or any execution authorization.
 
 No keys or secrets are provisioned. No Cloudflare/KV/Durable Object configuration or live state is changed. No signing, transaction submission, funded Devnet lifecycle, Mainnet activation, merge, or Production deployment is performed. PR #133 remains Open/Draft/unmerged and execution remains `not-authorized`.
+
+## H — Artifact-attestation composition follow-up
+
+The artifact verifier now accepts optional `reproducibleBuildEvidence`. When supplied, it checks the two-build structural record against the replay artifact's exact `runtime.binarySha256` before accepting the artifact/registry/producer signature composition. A mismatched or malformed rebuild record fails the artifact-attestation path closed. The result exposes only `rebuildDigestsMatch` and `artifactBinaryBound`; `buildProvenanceVerified` and `producerAuthenticityVerified` remain false.
+
+Regression tests cover both a matching artifact-bound rebuild record and a mismatched second-build binary digest. Omitting rebuild evidence remains explicitly distinguishable as `not-supplied` internally and does not promote any trust flag. This composition does not authenticate the two builder IDs or their provenance.
+
