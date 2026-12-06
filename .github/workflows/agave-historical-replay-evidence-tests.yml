@@ -15,7 +15,7 @@ on:
       - "solana-agave-replay-capture-collector.js"
       - "tests/solana-agave-replay-capture-collector.test.mjs"
       - "solana-agave-scheduler-completion-sink.js"
-      - "tests/solana-agave-scheduler-completion-sink.test.mjs tests/solana-independent-trust-provider-contract.test.mjs"
+      - "tests/solana-agave-scheduler-completion-sink.test.mjs"
       - "solana-agave-offline-replay-runner.js"
       - "tests/solana-agave-offline-replay-runner.test.mjs"
       - "solana-agave-replay-attestation.js"
@@ -50,4 +50,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run bounded historical replay evidence tests
-        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-offline-replay-runner.test.mjs tests/solana-agave-replay-attestation.test.mjs tests/solana-agave-trust-registry.test.mjs tests/solana-agave-artifact-attestation.test.mjs tests/solana-agave-reproducible-build-evidence.test.mjs tests/solana-agave-scheduler-completion-sink.test.mjs
+        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-offline-replay-runner.test.mjs tests/solana-agave-replay-attestation.test.mjs tests/solana-agave-trust-registry.test.mjs tests/solana-agave-artifact-attestation.test.mjs tests/solana-agave-reproducible-build-evidence.test.mjs tests/solana-agave-scheduler-completion-sink.test.mjs tests/solana-independent-trust-provider-contract.test.mjs
