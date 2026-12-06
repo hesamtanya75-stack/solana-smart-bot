@@ -1,0 +1,1093 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import { Miniflare } from "miniflare";
+import { transitionOrder } from "../live-order-lifecycle.js";
+import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
+import { sealLedgerEntry } from "../live-order-ledger-integrity.js";
+
+const secret = "miniflare-runtime-test-secret-at-least-32-characters";
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(testDir, "..");
+const workerPath = path.join(testDir, "fixtures", "live-order-ledger-runtime-worker.mjs");
+const mainModule = path.relative(repoRoot, workerPath).split(path.sep).join("/");
+const binding = {
+  idempotencyKey: "miniflare-runtime-reservation-0001",
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  amountAtomic: "10000000"
+};
+
+function collectRuntimeModules(directory = repoRoot, modules = {}) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if ([".git", ".wrangler", "node_modules", ".github"].includes(entry.name)) continue;
+      collectRuntimeModules(path.join(directory, entry.name), modules);
+      continue;
+    }
+    if (!entry.isFile() || !/\.(?:js|mjs)$/.test(entry.name)) continue;
+    const absolutePath = path.join(directory, entry.name);
+    const moduleName = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
+    modules[moduleName] = {
+      type: "esm",
+      contents: fs.readFileSync(absolutePath, "utf8")
+    };
+  }
+  return modules;
+}
+
+function createRuntime(name, vars = {}, outboundService, resourcePersistencePath) {
+  const env = {
+    LIVE_ORDER_LEDGER: {
+      type: "durable-object",
+      worker: name,
+      exportName: "TestableLiveOrderLedgerObject"
+    },
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: {
+      type: "text",
+      value: vars.LIVE_ORDER_EVIDENCE_HMAC_SECRET ?? secret
+    }
+  };
+  if (vars.SOLANA_RPC_URL) {
+    env.SOLANA_RPC_URL = { type: "text", value: vars.SOLANA_RPC_URL };
+  }
+  if (vars.LIVE_ORDER_RUNTIME_TEST_RECONCILER) {
+    env.LIVE_ORDER_RUNTIME_TEST_RECONCILER = {
+      type: "text",
+      value: vars.LIVE_ORDER_RUNTIME_TEST_RECONCILER
+    };
+  }
+  const config = {
+    name,
+    compatibilityDate: "2026-08-06",
+    manifest: {
+      mainModule,
+      modulesRoot: repoRoot,
+      modules: Object.fromEntries(
+        Object.entries(collectRuntimeModules()).map(([key, value]) => [
+          key,
+          { type: "esm", contents: value.contents }
+        ])
+      )
+    },
+    env,
+    exports: {
+      TestableLiveOrderLedgerObject: {
+        type: "durable-object",
+        storage: "sqlite"
+      }
+    }
+  };
+  const worker = { config };
+  if (outboundService) {
+    worker.dev = {
+      outboundService: {
+        type: "fetcher",
+        handler: outboundService
+      }
+    };
+  }
+  return new Miniflare({ workers: [worker], ...(resourcePersistencePath ? { resourcePersistencePath } : {}) });
+}
+
+async function createAttestation(requestBinding) {
+  const now = Date.now();
+  const result = await prepareLiveOrderEvidence({
+    binding: requestBinding,
+    secret,
+    now: () => now,
+    inspectRisk: async mint => ({
+      ok: true, mint, rugScore: 100, largestPct: 10, topTenPct: 25
+    }),
+    fetchQuote: async quote => ({
+      provider: "jupiter-swap-v2",
+      inputMint: quote.inputMint,
+      outputMint: quote.outputMint,
+      inputAmountAtomic: quote.amountAtomic,
+      outputAmountAtomic: "800000",
+      fetchedAt: now,
+      evidenceClass: "provider-response-unverified"
+    })
+  });
+  assert.ok(result.attestation);
+  return result.attestation;
+}
+
+function post(path, body) {
+  return [
+    `https://ledger-runtime.internal${path}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }
+  ];
+}
+
+function send(stub, path, body) {
+  const [url, init] = post(path, body);
+  return stub.fetch(url, init);
+}
+
+test("Miniflare SQLite Durable Object serializes concurrent evidence reservations", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-tests", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("miniflare-runtime-evidence-ledger"));
+  const attestation = await createAttestation(binding);
+  const payload = { binding, attestation };
+
+  const responses = await Promise.all([
+    send(stub, "/reserve-evidence", payload),
+    send(stub, "/reserve-evidence", payload)
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+
+  assert.deepEqual(
+    responses.map(response => response.status).sort(),
+    [200, 200]
+  );
+  assert.deepEqual(
+    results.map(result => result.reservation.duplicate).sort(),
+    [false, true]
+  );
+  assert.deepEqual(
+    results.map(result => result.reservation.version),
+    [1, 1]
+  );
+  assert.ok(results.every(result => result.reservation.execution === "not-authorized"));
+
+  const conflictingBinding = { ...binding, amountAtomic: "10000001" };
+  const conflict = await send(stub, "/reserve-evidence", {
+    binding: conflictingBinding,
+    attestation: await createAttestation(conflictingBinding)
+  });
+  assert.equal(conflict.status, 409);
+});
+
+test("rejects forged evidence before creating a durable reservation", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-forged-evidence", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("forged-evidence-reservation"));
+  const attestation = await createAttestation(binding);
+  const forged = {
+    ...attestation,
+    payload: {
+      ...attestation.payload,
+      risk: { ...attestation.payload.risk, riskSource: "caller-supplied-risk" }
+    }
+  };
+
+  const response = await send(stub, "/reserve-evidence", { binding, attestation: forged });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).ok, false);
+
+  const stored = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(binding.idempotencyKey)}`
+  );
+  assert.equal(await stored.json(), null);
+});
+
+test("Miniflare SQLite Durable Object fails closed when RPC reconciliation is not configured", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-no-rpc", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("miniflare-runtime-no-rpc"));
+  const response = await send(stub, "/reconcile", {
+    orderId: "miniflare-reconcile-order-0001",
+    expectedVersion: 1
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 503);
+  assert.match(body.reason, /not configured/i);
+});
+
+test("Miniflare SQLite Durable Object commits concurrent finalized reconciliations at most once", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-reconciliation-race", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const id = namespace.idFromName("miniflare-runtime-reconciliation-race");
+  const stub = namespace.get(id);
+  const orderId = "miniflare-runtime-reconcile-race-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = {
+    orderId,
+    status: "created",
+    createdAt: Date.now()
+  };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "a".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const payload = { orderId, expectedVersion: 4 };
+  const responses = await Promise.all([
+    send(stub, "/reconcile", payload),
+    send(stub, "/reconcile", payload)
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  const stats = await statsResponse.json();
+  assert.equal(
+    responses.filter(response => response.status === 200).length,
+    1,
+    JSON.stringify({ results, stats })
+  );
+  assert.equal(
+    responses.filter(response => [400, 409, 429].includes(response.status)).length,
+    1,
+    JSON.stringify({ results, stats })
+  );
+  assert.equal(results.filter(result => result.ok === true).length, 1);
+  assert.equal(stats.reconciliationCalls, 1);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.record.status, "failed");
+  assert.equal(stored.record.reconciliationResult, "failed");
+  assert.equal(stored.version, 5);
+});
+
+
+test("Miniflare SQLite Durable Object atomically reserves concurrent pending reconciliations once", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-pending-race", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("miniflare-runtime-pending-race"));
+  const orderId = "miniflare-runtime-pending-race-0001";
+  const signature = "P".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "b".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const responses = await Promise.all([
+    send(stub, "/reconcile", { orderId, expectedVersion: 4 }),
+    send(stub, "/reconcile", { orderId, expectedVersion: 4 })
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.equal(responses.filter(response => response.status === 200).length, 1, JSON.stringify(results));
+  assert.equal(responses.filter(response => response.status === 429).length, 1, JSON.stringify(results));
+  assert.equal(results.filter(result => result.ok === true && result.reconciliation?.pending === true).length, 1);
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  assert.equal((await statsResponse.json()).reconciliationCalls, 1);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.version, 4);
+  assert.equal(stored.reconciliationAttemptCount, 1);
+  assert.ok(Number.isSafeInteger(stored.lastReconciliationAttemptAt));
+});
+
+
+test("Miniflare SQLite Durable Object preserves pending reconciliation reservation across runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-pending-restart-"));
+  const runtimeName = "live-order-ledger-pending-restart";
+  const orderId = "miniflare-pending-restart-0001";
+  const signature = "R".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", { signature, settlementBinding });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("pending-restart-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: { requestHash: "c".repeat(64), record: uncertain.record, version: 4 }
+    });
+    assert.equal(seeded.status, 200);
+
+    const initial = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(initial.status, 200);
+    const initialBody = await initial.json();
+    assert.equal(initialBody.reconciliation.pending, true);
+    const reservedResponse = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const reserved = await reservedResponse.json();
+    assert.equal(reserved.reconciliationAttemptCount, 1);
+    assert.ok(Number.isSafeInteger(reserved.lastReconciliationAttemptAt));
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending" }, undefined, persistencePath);
+    const restartedNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restartedStub = restartedNamespace.get(restartedNamespace.idFromName("pending-restart-order"));
+    const retried = await send(restartedStub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(retried.status, 429);
+    assert.equal((await retried.json()).rateLimited, true);
+
+    const statsResponse = await restartedStub.fetch("https://ledger-runtime.internal/__test/stats");
+    assert.equal((await statsResponse.json()).reconciliationCalls, 0);
+    const persistedResponse = await restartedStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const persisted = await persistedResponse.json();
+    assert.equal(persisted.record.status, "reconciliation_required");
+    assert.equal(persisted.version, 4);
+    assert.equal(persisted.reconciliationAttemptCount, 1);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+test("Miniflare SQLite Durable Object restores confirmed settlement proof after runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-persistence-"));
+  const runtimeName = "live-order-ledger-persistence-restart";
+  const orderId = "miniflare-persist-settlement-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const confirmed = {
+    orderId,
+    status: "confirmed",
+    createdAt: 1_800_000_000_000,
+    signature,
+    finalizedAt: 1_800_000_000_100,
+    reconciledAt: 1_800_000_000_100,
+    reconciliationResult: "confirmed",
+    settlementBinding,
+    settlementProof: {
+      ok: true,
+      mode: "finalized-swap-settlement-verification",
+      evidenceClass: "provider-parsed-finalized-transaction-delta",
+      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
+      execution: "not-authorized",
+      signature,
+      owner: settlementBinding.owner,
+      slot: 99,
+      inputMint: settlementBinding.inputMint,
+      inputDebitAtomic: "1000",
+      outputMint: settlementBinding.outputMint,
+      outputCreditAtomic: "2500",
+      feeLamports: 5000
+    }
+  };
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("persistent-settlement-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: { requestHash: "a".repeat(64), record: confirmed, version: 5 }
+    });
+    assert.equal(seeded.status, 200);
+    const beforeRestart = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    assert.equal((await beforeRestart.json()).record.settlementProof.outputCreditAtomic, "2500");
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("persistent-settlement-order"));
+    const afterRestart = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    assert.equal(afterRestart.status, 200);
+    const restored = await afterRestart.json();
+    assert.equal(restored.record.status, "confirmed");
+    assert.equal(restored.record.settlementProof.signature, signature);
+    assert.equal(restored.record.settlementProof.slot, 99);
+    assert.equal(restored.record.settlementProof.outputCreditAtomic, "2500");
+    assert.equal(restored.version, 5);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+test("Miniflare SQLite Durable Object leaves uncertain orders unchanged on RPC timeout", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-rpc-failure", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "fail"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const id = namespace.idFromName("miniflare-runtime-rpc-failure");
+  const stub = namespace.get(id);
+  const orderId = "miniflare-runtime-rpc-failure-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature, settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "b".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const response = await send(stub, "/reconcile", {
+    orderId,
+    expectedVersion: 4
+  });
+  const body = await response.json();
+  assert.equal(response.status, 400);
+  assert.match(body.reason, /reconciliation failed/i);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.version, 4);
+});
+
+
+test("Miniflare SQLite Durable Object fails closed on corrupted persisted ledger records", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-corrupted-storage", {
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const orderId = "miniflare-corrupted-storage-0001";
+  const stub = namespace.get(namespace.idFromName("corrupted-persisted-order"));
+  const corruptedEntry = {
+    requestHash: "c".repeat(64),
+    record: {
+      orderId,
+      status: "created",
+      createdAt: Date.now(),
+      untrustedNestedOverride: { status: "confirmed" }
+    },
+    version: 1
+  };
+  const seeded = await send(stub, "/__test/seed", { orderId, entry: corruptedEntry });
+  assert.equal(seeded.status, 200);
+
+  const response = await send(stub, "/reconcile", { orderId, expectedVersion: 1 });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /failed closed/i);
+
+  const storedResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const stored = await storedResponse.json();
+  assert.deepEqual(stored, { ...corruptedEntry, integrity: stored.integrity });
+  assert.equal(stored.integrity.version, 1);
+  assert.match(stored.integrity.mac, /^[a-f0-9]{64}$/);
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  assert.equal((await statsResponse.json()).reconciliationCalls, 0);
+});
+
+test("Miniflare SQLite Durable Object atomically recovers after a settlement transaction abort", async t => {
+  const mf = createRuntime("live-order-ledger-runtime-atomic-recovery", {
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-fail-once"
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const orderId = "miniflare-atomic-recovery-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const stub = namespace.get(namespace.idFromName("atomic-recovery-order"));
+  const seeded = await send(stub, "/__test/seed", {
+    orderId,
+    entry: {
+      requestHash: "d".repeat(64),
+      record: uncertain.record,
+      version: 4
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const payload = { orderId, expectedVersion: 4 };
+  const aborted = await send(stub, "/reconcile", payload);
+  assert.equal(aborted.status, 503);
+  assert.match((await aborted.json()).error, /failed closed/i);
+
+  const afterAbortResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const afterAbort = await afterAbortResponse.json();
+  assert.equal(afterAbort.record.status, "reconciliation_required");
+  assert.equal(afterAbort.record.reconciliationResult, undefined);
+  assert.equal(afterAbort.record.settlementProof, undefined);
+  assert.equal(afterAbort.version, 4);
+
+  const recovered = await send(stub, "/reconcile", payload);
+  assert.equal(recovered.status, 200);
+  const recoveredBody = await recovered.json();
+  assert.equal(recoveredBody.reconciliation.record.status, "failed");
+  assert.equal(recoveredBody.reconciliation.version, 5);
+
+  const finalResponse = await stub.fetch(
+    `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+  );
+  const finalEntry = await finalResponse.json();
+  assert.equal(finalEntry.record.status, "failed");
+  assert.equal(finalEntry.record.reconciliationResult, "failed");
+  assert.equal(finalEntry.version, 5);
+
+  const statsResponse = await stub.fetch("https://ledger-runtime.internal/__test/stats");
+  assert.equal((await statsResponse.json()).reconciliationCalls, 2);
+});
+
+
+test("Miniflare SQLite Durable Object rejects corrupted ledger records after runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-corrupt-restart-"));
+  const runtimeName = "live-order-ledger-corrupt-restart";
+  const orderId = "miniflare-corrupt-restart-0001";
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("corrupted-restart-order"));
+    const corruptedEntry = {
+      requestHash: "e".repeat(64),
+      record: {
+        orderId,
+        status: "created",
+        createdAt: Date.now(),
+        forgedSettlement: { status: "confirmed", execution: "authorized" }
+      },
+      version: 1
+    };
+    const seeded = await send(stub, "/__test/seed", { orderId, entry: corruptedEntry });
+    assert.equal(seeded.status, 200);
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("corrupted-restart-order"));
+    const response = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 1 });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /failed closed/i);
+
+    const storedResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const restoredEntry = await storedResponse.json();
+    assert.deepEqual(restoredEntry, { ...corruptedEntry, integrity: restoredEntry.integrity });
+    assert.equal(restoredEntry.integrity.version, 1);
+    assert.match(restoredEntry.integrity.mac, /^[a-f0-9]{64}$/);
+    const statsResponse = await restoredStub.fetch("https://ledger-runtime.internal/__test/stats");
+    assert.equal((await statsResponse.json()).reconciliationCalls, 0);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+test("Miniflare SQLite Durable Object recovers an aborted atomic settlement commit after runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-atomic-restart-"));
+  const runtimeName = "live-order-ledger-atomic-restart";
+  const orderId = "miniflare-atomic-restart-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", { signature, settlementBinding });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-fail-once" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("atomic-restart-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: { requestHash: "f".repeat(64), record: uncertain.record, version: 4 }
+    });
+    assert.equal(seeded.status, 200);
+
+    const aborted = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(aborted.status, 503);
+    assert.match((await aborted.json()).error, /failed closed/i);
+    const afterAbortResponse = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const afterAbort = await afterAbortResponse.json();
+    assert.equal(afterAbort.record.status, "reconciliation_required");
+    assert.equal(afterAbort.record.reconciliationResult, undefined);
+    assert.equal(afterAbort.record.settlementProof, undefined);
+    assert.equal(afterAbort.version, 4);
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-recovery" }, undefined, persistencePath);
+    const restartedNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restartedStub = restartedNamespace.get(restartedNamespace.idFromName("atomic-restart-order"));
+    const recovered = await send(restartedStub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(recovered.status, 200);
+    const recoveredBody = await recovered.json();
+    assert.equal(recoveredBody.reconciliation.record.status, "failed");
+    assert.equal(recoveredBody.reconciliation.version, 5);
+
+    const finalResponse = await restartedStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const finalEntry = await finalResponse.json();
+    assert.equal(finalEntry.record.status, "failed");
+    assert.equal(finalEntry.record.reconciliationResult, "failed");
+    assert.equal(finalEntry.version, 5);
+    const statsResponse = await restartedStub.fetch("https://ledger-runtime.internal/__test/stats");
+    assert.equal((await statsResponse.json()).reconciliationCalls, 1);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+
+test("Miniflare SQLite Durable Object rejects tampered confirmed settlement proof after restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-proof-tamper-"));
+  const runtimeName = "live-order-ledger-proof-tamper";
+  const orderId = "miniflare-proof-tamper-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const confirmed = {
+    orderId,
+    status: "confirmed",
+    createdAt: 1_800_000_000_000,
+    signature,
+    finalizedAt: 1_800_000_000_100,
+    reconciledAt: 1_800_000_000_100,
+    reconciliationResult: "confirmed",
+    settlementBinding,
+    settlementProof: {
+      ok: true,
+      mode: "finalized-swap-settlement-verification",
+      evidenceClass: "provider-parsed-finalized-transaction-delta",
+      attribution: "transaction metadata balance deltas; provider completeness is not cryptographically proven",
+      execution: "not-authorized",
+      signature,
+      owner: settlementBinding.owner,
+      slot: 99,
+      inputMint: settlementBinding.inputMint,
+      inputDebitAtomic: "1000",
+      outputMint: settlementBinding.outputMint,
+      outputCreditAtomic: "2500",
+      feeLamports: 5000
+    }
+  };
+  const authenticatedOriginal = await sealLedgerEntry({
+    requestHash: "9".repeat(64),
+    record: confirmed,
+    version: 5
+  }, secret);
+  const tampered = {
+    requestHash: "9".repeat(64),
+    record: {
+      ...confirmed,
+      settlementProof: { ...confirmed.settlementProof, outputCreditAtomic: "1999" }
+    },
+    version: 5,
+    integrity: authenticatedOriginal.integrity
+  };
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("tampered-confirmed-proof"));
+    const seeded = await send(stub, "/__test/seed", { orderId, entry: tampered });
+    assert.equal(seeded.status, 200);
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, { LIVE_ORDER_RUNTIME_TEST_RECONCILER: "1" }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("tampered-confirmed-proof"));
+    const response = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 5 });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /failed closed/i);
+
+    const storedResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    assert.deepEqual(await storedResponse.json(), tampered);
+    const statsResponse = await restoredStub.fetch("https://ledger-runtime.internal/__test/stats");
+    assert.equal((await statsResponse.json()).reconciliationCalls, 0);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+
+test("Miniflare SQLite Durable Object preserves a reserved reconciliation attempt across RPC failure and runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-rpc-restart-"));
+  const runtimeName = "live-order-ledger-rpc-restart";
+  const orderId = "miniflare-rpc-restart-0001";
+  const signature = "z".repeat(87);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "fail"
+    }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("rpc-failure-restart-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: {
+        requestHash: "9".repeat(64),
+        record: uncertain.record,
+        version: 4
+      }
+    });
+    assert.equal(seeded.status, 200);
+
+    const failed = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(failed.status, 400);
+    assert.match((await failed.json()).reason, /reconciliation failed/i);
+
+    const afterFailureResponse = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const afterFailure = await afterFailureResponse.json();
+    assert.equal(afterFailure.record.status, "reconciliation_required");
+    assert.equal(afterFailure.version, 4);
+    assert.ok(Number.isSafeInteger(afterFailure.lastReconciliationAttemptAt));
+    const reservedAt = afterFailure.lastReconciliationAttemptAt;
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-recovery"
+    }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("rpc-failure-restart-order"));
+    const restoredResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const restored = await restoredResponse.json();
+    assert.equal(restored.record.status, "reconciliation_required");
+    assert.equal(restored.version, 4);
+    assert.equal(restored.lastReconciliationAttemptAt, reservedAt);
+
+    const recovered = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(recovered.status, 200);
+    const recoveredBody = await recovered.json();
+    assert.equal(recoveredBody.reconciliation.record.status, "failed");
+    assert.equal(recoveredBody.reconciliation.version, 5);
+
+    const finalResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const finalEntry = await finalResponse.json();
+    assert.equal(finalEntry.record.status, "failed");
+    assert.equal(finalEntry.record.reconciliationResult, "failed");
+    assert.equal(finalEntry.version, 5);
+    assert.ok(Number.isSafeInteger(finalEntry.lastReconciliationAttemptAt));
+    assert.ok(finalEntry.lastReconciliationAttemptAt > reservedAt);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+
+test("Miniflare SQLite Durable Object preserves pending reconciliation cooldown across runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-pending-restart-"));
+  const runtimeName = "live-order-ledger-pending-restart";
+  const orderId = "miniflare-pending-restart-0001";
+  const signature = "P".repeat(64);
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000"
+  };
+  const created = { orderId, status: "created", createdAt: Date.now() };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = transitionOrder(submitted.record, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending"
+    }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("pending-restart-order"));
+    const seeded = await send(stub, "/__test/seed", {
+      orderId,
+      entry: {
+        requestHash: "8".repeat(64),
+        record: uncertain.record,
+        version: 4
+      }
+    });
+    assert.equal(seeded.status, 200);
+
+    const pending = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(pending.status, 200);
+    const pendingBody = await pending.json();
+    assert.equal(pendingBody.reconciliation.pending, true);
+    assert.equal(pendingBody.reconciliation.version, 4);
+
+    const beforeRestartResponse = await stub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const beforeRestart = await beforeRestartResponse.json();
+    assert.equal(beforeRestart.record.status, "reconciliation_required");
+    assert.equal(beforeRestart.version, 4);
+    assert.ok(Number.isSafeInteger(beforeRestart.lastReconciliationAttemptAt));
+    assert.equal(beforeRestart.reconciliationAttemptCount, 1);
+    const reservedAt = beforeRestart.lastReconciliationAttemptAt;
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "pending"
+    }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("pending-restart-order"));
+
+    const throttled = await send(restoredStub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(throttled.status, 429);
+    assert.match((await throttled.json()).reason, /rate limited/i);
+
+    const afterRestartResponse = await restoredStub.fetch(
+      `https://ledger-runtime.internal/__test/read?orderId=${encodeURIComponent(orderId)}`
+    );
+    const afterRestart = await afterRestartResponse.json();
+    assert.equal(afterRestart.record.status, "reconciliation_required");
+    assert.equal(afterRestart.version, 4);
+    assert.equal(afterRestart.lastReconciliationAttemptAt, reservedAt);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});

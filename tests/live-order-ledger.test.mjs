@@ -1,6 +1,52 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveOrderLedger } from "../live-order-ledger.js";
+import { sealLedgerEntry, verifyLedgerEntry } from "../live-order-ledger-integrity.js";
+import { reconcileFinalizedSwapSettlement } from "../solana-swap-settlement.js";
+import { createLiveSellLifecycleRecord } from "../live-sell-lifecycle.js";
+import { WRAPPED_SOL_MINT } from "../live-sell-order-spec.js";
+
+const TEST_INTEGRITY_SECRET = "unit-test-ledger-integrity-secret-at-least-32-bytes";
+function makeLedger(storage, options = {}) {
+  return new LiveOrderLedger(storage, { integritySecret: TEST_INTEGRITY_SECRET, ...options });
+}
+
+test("ledger integrity HMAC is canonical, secret-bound, and rejects tampering", async () => {
+  const entry = {
+    requestHash: "a".repeat(64),
+    record: { orderId: "integrity-canonical-order-0001", status: "created", createdAt: 1_800_000_000_000 },
+    version: 1
+  };
+  const sealed = await sealLedgerEntry(entry, TEST_INTEGRITY_SECRET);
+  assert.equal(await verifyLedgerEntry(sealed, TEST_INTEGRITY_SECRET), true);
+
+  const reordered = {
+    version: 1,
+    record: { createdAt: 1_800_000_000_000, status: "created", orderId: "integrity-canonical-order-0001" },
+    requestHash: "a".repeat(64),
+    integrity: sealed.integrity
+  };
+  assert.equal(await verifyLedgerEntry(reordered, TEST_INTEGRITY_SECRET), true);
+  assert.equal(await verifyLedgerEntry(sealed, TEST_INTEGRITY_SECRET + "-wrong"), false);
+
+  const tampered = structuredClone(sealed);
+  tampered.record.createdAt += 1;
+  assert.equal(await verifyLedgerEntry(tampered, TEST_INTEGRITY_SECRET), false);
+
+  const malformedEnvelope = {
+    ...sealed,
+    integrity: { ...sealed.integrity, algorithm: "HMAC-SHA256" }
+  };
+  assert.equal(await verifyLedgerEntry(malformedEnvelope, TEST_INTEGRITY_SECRET), false);
+  assert.equal(await verifyLedgerEntry(sealed, "short-secret"), false);
+});
+
+test("ledger creation fails closed without an integrity secret and writes nothing", async () => {
+  const storage = fakeStorage();
+  const ledger = new LiveOrderLedger(storage);
+  await assert.rejects(ledger.create(order, hash), /integrity authentication is not configured/i);
+  assert.equal(storage.data.size, 0);
+});
 
 function fakeStorage() {
   const data = new Map();
@@ -30,6 +76,38 @@ function fakeStorage() {
 }
 const order = { orderId: "ledger-order-123456", status: "created", createdAt: 1_800_000_000_000 };
 const hash = "a".repeat(64);
+const settlementBinding = {
+  owner: "11111111111111111111111111111111",
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  inputAmountAtomic: "1000",
+  minimumOutputAtomic: "2000"
+};
+function finalizedTransaction(signature = "z".repeat(87), overrides = {}) {
+  const owner = settlementBinding.owner;
+  const inputMint = settlementBinding.inputMint;
+  const outputMint = settlementBinding.outputMint;
+  const row = (accountIndex, mint, amount, decimals) => ({
+    accountIndex, mint, owner, uiTokenAmount: { amount, decimals }
+  });
+  return {
+    slot: 99,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: owner, signer: true },
+        { pubkey: inputMint, signer: false },
+        { pubkey: outputMint, signer: false }
+      ] }
+    },
+    meta: {
+      err: null, fee: 5000,
+      preTokenBalances: [row(1, inputMint, "5000", 9), row(2, outputMint, "100", 6)],
+      postTokenBalances: [row(1, inputMint, "4000", 9), row(2, outputMint, "2600", 6)]
+    },
+    ...overrides
+  };
+}
 
 test("mock transaction discards staged writes when callback throws", async () => {
   const storage = fakeStorage();
@@ -41,7 +119,7 @@ test("mock transaction discards staged writes when callback throws", async () =>
 });
 
 test("returned ledger records are defensive copies", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   const created = await ledger.create(order, hash);
   created.record.status = "confirmed";
   const fetched = await ledger.get(order.orderId);
@@ -52,7 +130,7 @@ test("returned ledger records are defensive copies", async () => {
 });
 
 test("idempotency fingerprint comparison is case-insensitive hex", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash.toUpperCase());
   const result = await ledger.create(order, hash.toLowerCase());
   assert.equal(result.ok, true);
@@ -60,21 +138,39 @@ test("idempotency fingerprint comparison is case-insensitive hex", async () => {
 });
 
 test("create is idempotent for same key and request fingerprint", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   assert.equal((await ledger.create(order, hash)).duplicate, false);
   assert.equal((await ledger.create(order, hash)).duplicate, true);
 });
 
 test("rejects reuse of an idempotency key for a different request", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   const result = await ledger.create(order, "b".repeat(64));
   assert.equal(result.conflict, true);
 });
 
 
+test("ledger rechecks evidence expiry after HMAC sealing and before durable write", async () => {
+  const storage = fakeStorage();
+  const preparedAt = 1_800_000_000_000;
+  const expiresAt = preparedAt + 15_000;
+  const evidenceOrder = {
+    ...order,
+    createdAt: preparedAt,
+    evidenceDigest: "b".repeat(64),
+    evidencePreparedAt: preparedAt,
+    evidenceExpiresAt: expiresAt
+  };
+  const ledger = makeLedger(storage, { now: () => expiresAt });
+  const result = await ledger.create(evidenceOrder, hash);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /expired|clock changed/i);
+  assert.equal(await storage.get("live-order:" + order.orderId), undefined);
+});
+
 test("evidence reservation rejects a duplicate key with a changed evidence digest", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage(), { now: () => 1_800_000_000_001 });
   const evidenceOrder = { ...order, evidenceDigest: "c".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
   assert.equal((await ledger.create(evidenceOrder, hash)).duplicate, false);
   const changedEvidence = { ...evidenceOrder, evidenceDigest: "d".repeat(64) };
@@ -87,22 +183,36 @@ test("evidence reservation rejects a duplicate key with a changed evidence diges
 
 test("idempotency cannot collide between evidence and non-evidence reservations", async () => {
   const evidence = { ...order, evidenceDigest: "e".repeat(64), evidencePreparedAt: 1_800_000_000_000, evidenceExpiresAt: 1_800_000_015_000 };
-  const evidenceFirst = new LiveOrderLedger(fakeStorage());
+  const evidenceFirst = makeLedger(fakeStorage(), { now: () => 1_800_000_000_001 });
   await evidenceFirst.create(evidence, hash);
   const missingEvidence = await evidenceFirst.create(order, hash);
   assert.equal(missingEvidence.ok, false);
   assert.equal(missingEvidence.conflict, true);
   assert.match(missingEvidence.reason, /different evidence/);
 
-  const plainFirst = new LiveOrderLedger(fakeStorage());
+  const plainFirst = makeLedger(fakeStorage(), { now: () => 1_800_000_000_001 });
   await plainFirst.create(order, hash);
   const addedEvidence = await plainFirst.create(evidence, hash);
   assert.equal(addedEvidence.ok, false);
   assert.equal(addedEvidence.conflict, true);
   assert.match(addedEvidence.reason, /different evidence/);
 });
+test("idempotency cannot replace an existing settlement binding", async () => {
+  const ledger = makeLedger(fakeStorage());
+  const first = await ledger.create({ ...order, settlementBinding }, hash);
+  assert.equal(first.ok, true);
+  const changed = await ledger.create({
+    ...order,
+    settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
+  }, hash);
+  assert.equal(changed.ok, false);
+  assert.equal(changed.conflict, true);
+  assert.match(changed.reason, /different settlement binding/);
+  assert.equal((await ledger.get(order.orderId)).record.settlementBinding.minimumOutputAtomic, "2000");
+});
+
 test("serial transaction mock permits only one concurrent create for a key", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   const results = await Promise.all([
     ledger.create(order, hash),
     ledger.create(order, hash),
@@ -114,7 +224,7 @@ test("serial transaction mock permits only one concurrent create for a key", asy
 });
 
 test("uses version checks for state changes and rejects stale versions", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   const validated = await ledger.transition(order.orderId, 1, "validated");
   assert.equal(validated.ok, true);
@@ -124,7 +234,7 @@ test("uses version checks for state changes and rejects stale versions", async (
 });
 
 test("concurrent compare-and-swap transitions cannot both consume one version", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   const results = await Promise.all([
     ledger.transition(order.orderId, 1, "validated"),
@@ -136,24 +246,24 @@ test("concurrent compare-and-swap transitions cannot both consume one version", 
 });
 
 test("does not permit uncertain orders to be blindly resubmitted", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   await ledger.transition(order.orderId, 1, "validated");
-  const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "S".repeat(64) });
+  const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "z".repeat(87), settlementBinding });
   assert.equal(sent.ok, true);
   assert.equal((await ledger.get(order.orderId)).record.status, "submitted");
 });
 
 
-async function makeUncertain(ledger, id = order.orderId) {
+async function makeUncertain(ledger, id = order.orderId, binding = settlementBinding) {
   await ledger.create({ ...order, orderId: id }, hash);
   await ledger.transition(id, 1, "validated");
-  await ledger.transition(id, 2, "submitted", { signature: "S".repeat(64) });
+  await ledger.transition(id, 2, "submitted", { signature: "z".repeat(87), settlementBinding: binding });
   return ledger.transition(id, 3, "reconciliation_required");
 }
 
 test("ledger rejects caller-supplied terminal reconciliation metadata", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage());
+  const ledger = makeLedger(fakeStorage());
   await makeUncertain(ledger);
   const forged = await ledger.transition(order.orderId, 4, "confirmed", {
     finalizedAt: 1_800_000_000_100,
@@ -166,15 +276,15 @@ test("ledger rejects caller-supplied terminal reconciliation metadata", async ()
 
 test("server reconciler binds finalized evidence to stored signature before terminal commit", async () => {
   let observedSignature;
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async signature => {
       observedSignature = signature;
-      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 };
+      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, transaction: finalizedTransaction(signature) };
     }
   });
   await makeUncertain(ledger);
   const reconciled = await ledger.reconcile(order.orderId, 4);
-  assert.equal(observedSignature, "S".repeat(64));
+  assert.equal(observedSignature, "z".repeat(87));
   assert.equal(reconciled.ok, true);
   assert.equal(reconciled.record.status, "confirmed");
   assert.equal(reconciled.record.signature, observedSignature);
@@ -183,24 +293,220 @@ test("server reconciler binds finalized evidence to stored signature before term
   assert.equal(reconciled.version, 5);
 });
 
-test("pending reconciliation leaves uncertain order untouched", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage(), {
-    reconcileSignature: async signature => ({ signature, outcome: "pending", observedAt: 1_800_000_000_100 })
+test("confirmed settlement proof survives ledger re-instantiation and remains immutable", async () => {
+  const storage = fakeStorage();
+  const firstLedger = makeLedger(storage, {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "confirmed",
+      observedAt: 1_800_000_000_100,
+      slot: 99,
+      transaction: finalizedTransaction(signature)
+    })
+  });
+  await makeUncertain(firstLedger);
+  const confirmed = await firstLedger.reconcile(order.orderId, 4);
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.record.status, "confirmed");
+  assert.equal(confirmed.record.settlementProof?.signature, "z".repeat(87));
+
+  // A new ledger adapter instance represents a Durable Object reconstruction
+  // over the same persistent storage after an isolate/object restart.
+  const recoveredLedger = makeLedger(storage);
+  const recovered = await recoveredLedger.get(order.orderId);
+  assert.equal(recovered.record.status, "confirmed");
+  assert.equal(recovered.record.settlementProof?.slot, 99);
+  assert.equal(recovered.record.settlementProof?.inputDebitAtomic, settlementBinding.inputAmountAtomic);
+  assert.equal(recovered.record.settlementProof?.outputCreditAtomic, "2500");
+
+  recovered.record.settlementProof.outputCreditAtomic = "1";
+  const recoveredAgain = await makeLedger(storage).get(order.orderId);
+  assert.equal(recoveredAgain.record.settlementProof.outputCreditAtomic, "2500");
+  assert.equal(recoveredAgain.version, 5);
+});
+
+test("confirmed reconciliation refuses missing, altered, or mismatched settlement deltas", async () => {
+  const wrongDebit = finalizedTransaction("z".repeat(87), {
+    meta: {
+      err: null, fee: 5000,
+      preTokenBalances: [
+        { accountIndex: 1, mint: settlementBinding.inputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "5000", decimals: 9 } },
+        { accountIndex: 2, mint: settlementBinding.outputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "100", decimals: 6 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: settlementBinding.inputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "3999", decimals: 9 } },
+        { accountIndex: 2, mint: settlementBinding.outputMint, owner: settlementBinding.owner, uiTokenAmount: { amount: "2600", decimals: 6 } }
+      ]
+    }
+  });
+  for (const transaction of [undefined, wrongDebit]) {
+    const ledger = makeLedger(fakeStorage(), {
+      reconcileSignature: async signature => ({
+        signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99, transaction
+      })
+    });
+    await makeUncertain(ledger);
+    const result = await ledger.reconcile(order.orderId, 4);
+    assert.equal(result.ok, false);
+    assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
+  }
+});
+
+test("pending reconciliation is throttled per order until the cooldown expires", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
   });
   await makeUncertain(ledger);
-  const pending = await ledger.reconcile(order.orderId, 4);
-  assert.equal(pending.ok, true);
-  assert.equal(pending.pending, true);
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  assert.equal(first.pending, true);
+  const throttled = await ledger.reconcile(order.orderId, 4);
+  assert.equal(throttled.ok, false);
+  assert.equal(throttled.rateLimited, true);
+  assert.ok(throttled.retryAfterMs > 0);
+  assert.equal(rpcCalls, 1);
   assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
+
+  now += 10_001;
+  const retried = await ledger.reconcile(order.orderId, 4);
+  assert.equal(retried.ok, true);
+  assert.equal(retried.pending, true);
+  assert.equal(rpcCalls, 2);
+});
+
+test("reconciliation fails closed when the trusted clock moves backwards", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  const beforeRollback = await ledger.get(order.orderId);
+  assert.equal(beforeRollback.reconciliationAttemptCount, 1);
+  const reservedAt = beforeRollback.lastReconciliationAttemptAt;
+
+  now -= 60_000;
+  const rolledBack = await ledger.reconcile(order.orderId, 4);
+  assert.equal(rolledBack.ok, false);
+  assert.equal(rolledBack.rateLimited, true);
+  assert.match(rolledBack.reason, /clock moved backwards/i);
+  assert.equal(rolledBack.retryAfterMs, 10_000);
+
+  const afterRollback = await ledger.get(order.orderId);
+  assert.equal(afterRollback.reconciliationAttemptCount, 1);
+  assert.equal(afterRollback.lastReconciliationAttemptAt, reservedAt);
+  assert.equal(rpcCalls, 1);
+
+  now = reservedAt + 10_001;
+  const recovered = await ledger.reconcile(order.orderId, 4);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.pending, true);
+  assert.equal(rpcCalls, 2);
+});
+
+test("pending reconciliation applies durable exponential backoff after each retry", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  assert.equal(first.pending, true);
+  let persisted = await ledger.get(order.orderId);
+  assert.equal(persisted.reconciliationAttemptCount, 1);
+  assert.equal(persisted.lastReconciliationAttemptAt, now);
+
+  const firstThrottle = await ledger.reconcile(order.orderId, 4);
+  assert.equal(firstThrottle.rateLimited, true);
+  assert.equal(firstThrottle.retryAfterMs, 10_000);
+  assert.equal(rpcCalls, 1);
+
+  now += 10_001;
+  const second = await ledger.reconcile(order.orderId, 4);
+  assert.equal(second.ok, true);
+  assert.equal(second.pending, true);
+  persisted = await ledger.get(order.orderId);
+  assert.equal(persisted.reconciliationAttemptCount, 2);
+  assert.equal(persisted.lastReconciliationAttemptAt, now);
+
+  const secondThrottle = await ledger.reconcile(order.orderId, 4);
+  assert.equal(secondThrottle.rateLimited, true);
+  assert.equal(secondThrottle.retryAfterMs, 20_000);
+  assert.equal(rpcCalls, 2);
+
+  now += 20_001;
+  const third = await ledger.reconcile(order.orderId, 4);
+  assert.equal(third.ok, true);
+  assert.equal(third.pending, true);
+  persisted = await ledger.get(order.orderId);
+  assert.equal(persisted.reconciliationAttemptCount, 3);
+  assert.equal(rpcCalls, 3);
+});
+
+test("reconciliation exponential backoff is capped at five minutes", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const expectedWaits = [10_000, 20_000, 40_000, 80_000, 160_000];
+  for (const waitMs of expectedWaits) {
+    const result = await ledger.reconcile(order.orderId, 4);
+    assert.equal(result.ok, true);
+    assert.equal(result.pending, true);
+    now += waitMs + 1;
+  }
+
+  const sixth = await ledger.reconcile(order.orderId, 4);
+  assert.equal(sixth.ok, true);
+  assert.equal(sixth.pending, true);
+  assert.equal(rpcCalls, 6);
+
+  const capped = await ledger.reconcile(order.orderId, 4);
+  assert.equal(capped.ok, false);
+  assert.equal(capped.rateLimited, true);
+  assert.equal(capped.retryAfterMs, 300_000);
+  assert.equal(rpcCalls, 6);
 });
 
 test("mismatched or malformed server evidence cannot finalize an order", async () => {
   for (const evidence of [
     { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100 },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0 }
+    { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100 },
+    { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0, transaction: finalizedTransaction() },
+    { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 },
+    { signature: "z".repeat(87), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99 },
+    { signature: "z".repeat(87), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: [] },
+    { signature: "z".repeat(87), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: {} }
   ]) {
-    const ledger = new LiveOrderLedger(fakeStorage(), { reconcileSignature: async () => evidence });
+    const ledger = makeLedger(fakeStorage(), { reconcileSignature: async () => evidence });
     await makeUncertain(ledger);
     assert.equal((await ledger.reconcile(order.orderId, 4)).ok, false);
     assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
@@ -208,11 +514,560 @@ test("mismatched or malformed server evidence cannot finalize an order", async (
 });
 
 test("RPC reconciliation failure and stale version fail closed", async () => {
-  const ledger = new LiveOrderLedger(fakeStorage(), {
+  const ledger = makeLedger(fakeStorage(), {
     reconcileSignature: async () => { throw new Error("private RPC error"); }
   });
   await makeUncertain(ledger);
   assert.equal((await ledger.reconcile(order.orderId, 3)).conflict, true);
   assert.equal((await ledger.reconcile(order.orderId, 4)).ok, false);
   assert.equal((await ledger.get(order.orderId)).record.status, "reconciliation_required");
+});
+
+
+test("finalized failed signature records failure without fabricating settlement proof", async () => {
+  const ledger = makeLedger(fakeStorage(), {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "failed",
+      observedAt: 1_800_000_000_200,
+      slot: 100,
+      chainError: { InstructionError: [0, "Custom"] }
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "failed");
+  assert.equal(result.record.reconciliationResult, "failed");
+  assert.equal(result.record.reconciledAt, 1_800_000_000_200);
+  assert.equal(result.record.settlementProof, undefined);
+  assert.equal(result.version, 5);
+});
+
+test("failed signature evidence cannot be relabeled confirmed", async () => {
+  const ledger = makeLedger(fakeStorage(), {
+    reconcileSignature: async signature => ({
+      signature, outcome: "failed", observedAt: 1_800_000_000_200,
+      slot: 100, chainError: "InstructionError"
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.record.status, "failed");
+  assert.equal((await ledger.get(order.orderId)).record.status, "failed");
+  assert.equal((await ledger.get(order.orderId)).record.settlementProof, undefined);
+});
+
+
+test("reconciliation recovers after a transaction abort without losing the uncertain order", async () => {
+  const base = fakeStorage();
+  let failNextCommit = false;
+  const storage = {
+    get: key => base.get(key),
+    transaction: fn => base.transaction(async txn => {
+      const result = await fn(txn);
+      if (failNextCommit) {
+        failNextCommit = false;
+        throw new Error("simulated crash before transaction commit");
+      }
+      return result;
+    })
+  };
+  let rpcCalls = 0;
+  let now = 1_800_000_000_000;
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      if (rpcCalls === 1) failNextCommit = true;
+      return {
+        signature,
+        outcome: "confirmed",
+        observedAt: 1_800_000_000_350,
+        slot: 99,
+        transaction: finalizedTransaction(signature)
+      };
+    }
+  });
+  await makeUncertain(ledger);
+
+  await assert.rejects(
+    ledger.reconcile(order.orderId, 4),
+    /simulated crash before transaction commit/
+  );
+  const afterAbort = await ledger.get(order.orderId);
+  assert.equal(afterAbort.record.status, "reconciliation_required");
+  assert.equal(afterAbort.version, 4);
+
+  now += 10_001;
+  const recovered = await ledger.reconcile(order.orderId, 4);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.record.status, "confirmed");
+  assert.equal(recovered.version, 5);
+  assert.equal(rpcCalls, 2);
+});
+
+test("concurrent reconciliation requests share one per-order RPC cooldown", async () => {
+  let arrivals = 0;
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => 1_800_000_000_300,
+    reconcileSignature: async signature => {
+      arrivals += 1;
+      return {
+        signature,
+        outcome: "confirmed",
+        observedAt: 1_800_000_000_300,
+        slot: 99,
+        transaction: finalizedTransaction(signature)
+      };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const results = await Promise.all([
+    ledger.reconcile(order.orderId, 4),
+    ledger.reconcile(order.orderId, 4)
+  ]);
+
+  assert.equal(arrivals, 1);
+  assert.equal(results.filter(result => result.ok).length, 1);
+  const stored = await ledger.get(order.orderId);
+  assert.equal(stored.record.status, "confirmed");
+  assert.equal(stored.version, 5);
+});
+
+
+test("end-to-end finalized RPC evidence is verified before the ledger commits confirmed", async () => {
+  const rpcCalls = [];
+  const ledger = makeLedger(fakeStorage(), {
+    reconcileSignature: async signature => reconcileFinalizedSwapSettlement({
+      signature,
+      rpcUrl: "https://rpc.example.invalid",
+      now: () => 1_800_000_000_400,
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        rpcCalls.push(request.method);
+        if (request.method === "getSignatureStatuses") {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            text: async () => JSON.stringify({
+              jsonrpc: "2.0",
+              id: "signature-reconcile",
+              result: { value: [{ slot: 99, confirmationStatus: "finalized", err: null }] }
+            })
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({
+            jsonrpc: "2.0",
+            id: "finalized-swap-settlement",
+            result: finalizedTransaction(signature)
+          })
+        };
+      }
+    })
+  });
+
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.deepEqual(rpcCalls, ["getSignatureStatuses", "getTransaction"]);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.settlementProof.signature, "z".repeat(87));
+  assert.equal(result.record.settlementProof.inputDebitAtomic, settlementBinding.inputAmountAtomic);
+  assert.equal(result.record.settlementProof.outputCreditAtomic, "2500");
+  assert.equal(result.record.settlementProof.execution, "not-authorized");
+  assert.equal(result.version, 5);
+});
+
+
+test("end-to-end SELL settlement reverses token direction and commits only finalized balance deltas", async () => {
+  const sellBinding = {
+    ...settlementBinding,
+    inputMint: settlementBinding.outputMint,
+    outputMint: settlementBinding.inputMint,
+    inputAmountAtomic: "2500",
+    minimumOutputAtomic: "900"
+  };
+  const sellOrder = { ...order, orderId: "ledger-sell-order-123456" };
+  const sellTransaction = signature => ({
+    slot: 99,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: sellBinding.owner, signer: true },
+        { pubkey: sellBinding.inputMint, signer: false },
+        { pubkey: sellBinding.outputMint, signer: false }
+      ] }
+    },
+    meta: {
+      err: null,
+      fee: 5000,
+      preTokenBalances: [
+        { accountIndex: 1, mint: sellBinding.inputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "5000", decimals: 6 } },
+        { accountIndex: 2, mint: sellBinding.outputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "100", decimals: 9 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: sellBinding.inputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "2500", decimals: 6 } },
+        { accountIndex: 2, mint: sellBinding.outputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "1100", decimals: 9 } }
+      ]
+    }
+  });
+  const rpcCalls = [];
+  const ledger = makeLedger(fakeStorage(), {
+    reconcileSignature: async signature => reconcileFinalizedSwapSettlement({
+      signature,
+      rpcUrl: "https://rpc.example.invalid",
+      now: () => 1_800_000_000_400,
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        rpcCalls.push(request.method);
+        const result = request.method === "getSignatureStatuses"
+          ? { value: [{ slot: 99, confirmationStatus: "finalized", err: null }] }
+          : sellTransaction(signature);
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({
+            jsonrpc: "2.0",
+            id: request.method === "getSignatureStatuses" ? "signature-reconcile" : "finalized-swap-settlement",
+            result
+          })
+        };
+      }
+    })
+  });
+  await makeUncertain(ledger, sellOrder.orderId, sellBinding);
+  const result = await ledger.reconcile(sellOrder.orderId, 4);
+  assert.deepEqual(rpcCalls, ["getSignatureStatuses", "getTransaction"]);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.settlementProof.inputMint, sellBinding.inputMint);
+  assert.equal(result.record.settlementProof.outputMint, sellBinding.outputMint);
+  assert.equal(result.record.settlementProof.inputDebitAtomic, "2500");
+  assert.equal(result.record.settlementProof.outputCreditAtomic, "1000");
+  assert.equal(result.record.settlementProof.execution, "not-authorized");
+  assert.equal(result.version, 5);
+});
+
+
+test("stored ledger corruption fails closed on reads and idempotent duplicate creation", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const corrupted = storage.data.get(key);
+  corrupted.record.untrustedNestedOverride = { status: "confirmed" };
+  storage.data.set(key, corrupted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+});
+
+
+test("fails closed when a persisted ledger entry contains unsupported top-level fields", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = `live-order:${order.orderId}`;
+  const original = storage.data.get(key);
+  const corrupted = { ...original, unexpectedExecutionFlag: true };
+  storage.data.set(key, corrupted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const transition = await ledger.transition(order.orderId, 1, "validated");
+  assert.equal(transition.ok, false);
+  assert.match(transition.reason, /invalid/i);
+  assert.deepEqual(storage.data.get(key), corrupted);
+});
+
+test("persisted order ID must match its Durable Object storage key", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const original = storage.data.get(key);
+  const corrupted = {
+    ...original,
+    record: { ...original.record, orderId: "different-ledger-order-123" }
+  };
+  storage.data.set(key, corrupted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+  const transition = await ledger.transition(order.orderId, 1, "validated");
+  assert.equal(transition.ok, false);
+  assert.match(transition.reason, /Stored ledger record is invalid/);
+  assert.deepEqual(storage.data.get(key), corrupted);
+});
+
+test("persisted settlement proof scope tampering fails closed on ledger reads", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "confirmed",
+      observedAt: 1_800_000_000_100,
+      slot: 99,
+      transaction: finalizedTransaction(signature)
+    })
+  });
+  await makeUncertain(ledger);
+  const confirmed = await ledger.reconcile(order.orderId, 4);
+  assert.equal(confirmed.ok, true);
+
+  const key = "live-order:" + order.orderId;
+  // Persistence is immutable to callers; clone the stored value to model
+  // corruption below the ledger API at the storage boundary.
+  const persisted = structuredClone(storage.data.get(key));
+  persisted.record.settlementProof.swapInstructionVerified = true;
+  storage.data.set(key, persisted);
+
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+});
+
+
+test("HMAC detects semantically valid settlement proof and ledger metadata tampering", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    reconcileSignature: async signature => ({
+      signature, outcome: "confirmed", observedAt: 1_800_000_000_100,
+      slot: 99, transaction: finalizedTransaction(signature)
+    })
+  });
+  await makeUncertain(ledger);
+  assert.equal((await ledger.reconcile(order.orderId, 4)).ok, true);
+  const key = "live-order:" + order.orderId;
+  const original = structuredClone(storage.data.get(key));
+
+  for (const mutate of [
+    entry => { entry.record.settlementProof.outputCreditAtomic = "2501"; },
+    entry => { entry.record.settlementProof.slot = 100; },
+    entry => { entry.record.settlementProof.feeLamports = 1; },
+    entry => { entry.lastReconciliationAttemptAt = 1_800_000_000_999; },
+    entry => { entry.reconciliationAttemptCount = 99; },
+    entry => { delete entry.reconciliationAttemptCount; }
+  ]) {
+    const corrupted = structuredClone(original);
+    mutate(corrupted);
+    storage.data.set(key, corrupted);
+    await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+    const duplicate = await ledger.create(order, hash);
+    assert.equal(duplicate.ok, false);
+    assert.match(duplicate.reason, /Stored ledger record is invalid/);
+  }
+});
+
+
+test("authenticated reconciliation metadata must satisfy strict shape invariants", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const original = structuredClone(storage.data.get(key));
+
+  const malformedEntries = [
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: 0 },
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: -1 },
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: 1.5 },
+    { ...original, reconciliationAttemptCount: 1 },
+    { ...original, lastReconciliationAttemptAt: 0, reconciliationAttemptCount: 1 },
+    { ...original, lastReconciliationAttemptAt: 1_800_000_000_100, reconciliationAttemptCount: 1, extra: true }
+  ];
+
+  for (const malformed of malformedEntries) {
+    const { integrity: _integrity, ...payload } = malformed;
+    const authenticatedMalformed = await sealLedgerEntry(payload, TEST_INTEGRITY_SECRET);
+    storage.data.set(key, authenticatedMalformed);
+    await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  }
+
+  storage.data.set(key, original);
+  assert.equal((await ledger.get(order.orderId)).record.status, "created");
+});
+
+test("legacy persisted entries without an integrity MAC fail closed without migration", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const legacy = structuredClone(storage.data.get(key));
+  delete legacy.integrity;
+  storage.data.set(key, legacy);
+  await assert.rejects(ledger.get(order.orderId), /integrity validation/);
+  const duplicate = await ledger.create(order, hash);
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.reason, /Stored ledger record is invalid/);
+  assert.deepEqual(storage.data.get(key), legacy);
+});
+
+
+test("sell lifecycle record persists and reconciles through the durable ledger with its exact settlement and fee binding", async () => {
+  const now = 1_800_000_000_100;
+  const owner = "11111111111111111111111111111111";
+  const tokenMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const signature = "1".repeat(64);
+  const sellSpec = {
+    side: "sell",
+    owner,
+    tokenMint,
+    tokenDecimals: 6,
+    tokenAmountAtomic: "1250000",
+    outputMint: WRAPPED_SOL_MINT,
+    minimumOutputLamports: "9000000",
+    maxFeeLamports: "50000",
+    estimatedFeeLamports: "12000",
+    idempotencyKey: "sell-ledger-order-123456",
+    quote: {
+      provider: "jupiter-swap-v2",
+      evidenceClass: "provider-response-unverified",
+      inputMint: tokenMint,
+      outputMint: WRAPPED_SOL_MINT,
+      inputAmountAtomic: "1250000",
+      outputAmountLamports: "9500000",
+      fetchedAt: now - 1000
+    }
+  };
+  const created = createLiveSellLifecycleRecord(sellSpec, now);
+  assert.equal(created.ok, true);
+
+  const transaction = {
+    slot: 123,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: owner, signer: true },
+        "SysvarRent111111111111111111111111111111111",
+        "SysvarC1ock11111111111111111111111111111111"
+      ] }
+    },
+    meta: {
+      err: null,
+      fee: 5000,
+      preTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "1250000", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "0", decimals: 9 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "0", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "9500000", decimals: 9 } }
+      ]
+    }
+  };
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async observedSignature => ({
+      signature: observedSignature,
+      outcome: "confirmed",
+      observedAt: now,
+      slot: 123,
+      transaction
+    })
+  });
+
+  const persisted = await ledger.create(created.record, "f".repeat(64));
+  assert.equal(persisted.ok, true);
+  assert.equal(persisted.record.settlementBinding.maxFeeLamports, "50000");
+
+  const validated = await ledger.transition(created.record.orderId, persisted.version, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = await ledger.transition(created.record.orderId, validated.version, "submitted", {
+    signature,
+    settlementBinding: created.record.settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = await ledger.transition(created.record.orderId, submitted.version, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const reconciled = await ledger.reconcile(created.record.orderId, uncertain.version);
+  assert.equal(reconciled.ok, true);
+  assert.equal(reconciled.pending, false);
+  assert.equal(reconciled.record.status, "confirmed");
+  assert.equal(reconciled.record.settlementProof.inputDebitAtomic, "1250000");
+  assert.equal(reconciled.record.settlementProof.outputCreditAtomic, "9500000");
+  assert.equal(reconciled.record.settlementProof.feeLamports, 5000);
+  assert.equal(reconciled.record.settlementBinding.maxFeeLamports, "50000");
+  assert.equal(reconciled.record.settlementProof.execution, "not-authorized");
+  assert.equal((await ledger.get(created.record.orderId)).record.status, "confirmed");
+});
+
+
+test("durable sell ledger keeps an uncertain order when finalized fee exceeds its immutable ceiling", async () => {
+  const now = 1_800_000_000_100;
+  const owner = "11111111111111111111111111111111";
+  const tokenMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const signature = "2".repeat(64);
+  const sellSpec = {
+    side: "sell", owner, tokenMint, tokenDecimals: 6,
+    tokenAmountAtomic: "1250000", outputMint: WRAPPED_SOL_MINT,
+    minimumOutputLamports: "9000000", maxFeeLamports: "50000",
+    estimatedFeeLamports: "12000", idempotencyKey: "sell-fee-ceiling-order-12345",
+    quote: {
+      provider: "jupiter-swap-v2", evidenceClass: "provider-response-unverified",
+      inputMint: tokenMint, outputMint: WRAPPED_SOL_MINT,
+      inputAmountAtomic: "1250000", outputAmountLamports: "9500000",
+      fetchedAt: now - 1000
+    }
+  };
+  const created = createLiveSellLifecycleRecord(sellSpec, now);
+  assert.equal(created.ok, true);
+  const transaction = {
+    slot: 124,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: owner, signer: true },
+        "SysvarRent111111111111111111111111111111111",
+        "SysvarC1ock11111111111111111111111111111111"
+      ] }
+    },
+    meta: {
+      err: null, fee: 50001,
+      preTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "1250000", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "0", decimals: 9 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "0", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "9500000", decimals: 9 } }
+      ]
+    }
+  };
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async observedSignature => ({
+      signature: observedSignature, outcome: "confirmed",
+      observedAt: now, slot: 124, transaction
+    })
+  });
+  const persisted = await ledger.create(created.record, "e".repeat(64));
+  const validated = await ledger.transition(created.record.orderId, persisted.version, "validated");
+  const submitted = await ledger.transition(created.record.orderId, validated.version, "submitted", {
+    signature, settlementBinding: created.record.settlementBinding
+  });
+  const uncertain = await ledger.transition(created.record.orderId, submitted.version, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const reconciled = await ledger.reconcile(created.record.orderId, uncertain.version);
+  assert.equal(reconciled.ok, false);
+  assert.match(reconciled.reason, /settlement proof/i);
+  const stored = await ledger.get(created.record.orderId);
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.record.settlementBinding.maxFeeLamports, "50000");
+  assert.equal(stored.record.settlementProof, undefined);
 });

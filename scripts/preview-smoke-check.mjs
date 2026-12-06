@@ -44,6 +44,59 @@ if (asset.ok !== true || asset.status !== 200 ||
   throw new Error("/asset-check did not confirm the expected dashboard asset");
 }
 
+const dashboardResponse = await fetch(new URL("/", preview), {
+  redirect: "manual",
+  signal: AbortSignal.timeout(15000)
+});
+if (dashboardResponse.status >= 300 && dashboardResponse.status < 400) {
+  throw new Error("dashboard: refusing to follow redirect from the Preview origin");
+}
+if (!dashboardResponse.ok ||
+    !String(dashboardResponse.headers.get("content-type") || "").toLowerCase().includes("text/html")) {
+  throw new Error("dashboard: expected an HTTP 200 HTML response");
+}
+const csp = dashboardResponse.headers.get("content-security-policy") || "";
+const scriptSrc = csp.split(";").map(value => value.trim()).find(value => value.startsWith("script-src "));
+const nonceMatch = scriptSrc?.match(/^script-src 'self' 'nonce-([a-f0-9]{32})'$/);
+if (!nonceMatch || /unsafe-inline|unsafe-eval/.test(scriptSrc)) {
+  throw new Error("dashboard CSP does not enforce a nonce-only script policy");
+}
+const requiredConnectOrigins = [
+  "https://solana.drpc.org",
+  "https://api.mainnet-beta.solana.com",
+  "https://solana-rpc.publicnode.com",
+  "https://api.dexscreener.com",
+  "https://api.rugcheck.xyz"
+];
+const connectSrc = csp.split(";").map(value => value.trim()).find(value => value.startsWith("connect-src "));
+if (!connectSrc || !connectSrc.startsWith("connect-src 'self' ") ||
+    !requiredConnectOrigins.every(origin => connectSrc.split(/\s+/).includes(origin)) ||
+    /connect-src[^;]*https:\s*;/.test(csp)) {
+  throw new Error("dashboard CSP connect-src is missing a required API origin or is overly broad");
+}
+const dashboardHtml = await dashboardResponse.text();
+const scriptTags = [...dashboardHtml.matchAll(/<script\b([^>]*)>/gi)].map(match => match[1]);
+const inlineScripts = scriptTags.filter(attributes => !/\bsrc\s*=/i.test(attributes));
+if (inlineScripts.length === 0 ||
+    inlineScripts.some(attributes => !attributes.includes('nonce="' + nonceMatch[1] + '"'))) {
+  throw new Error("dashboard inline scripts are missing the response CSP nonce");
+}
+if (/<[a-z][^>]*\bon[a-z]+\s*=/i.test(dashboardHtml)) {
+  throw new Error("dashboard contains an inline event-handler attribute blocked by strict CSP");
+}
+for (const [header, expected] of [
+  ["x-frame-options", "DENY"],
+  ["x-content-type-options", "nosniff"],
+  ["referrer-policy", "strict-origin-when-cross-origin"]
+]) {
+  if (dashboardResponse.headers.get(header) !== expected) {
+    throw new Error("dashboard security header mismatch: " + header);
+  }
+}
+if (!/no-store/.test(dashboardResponse.headers.get("cache-control") || "")) {
+  throw new Error("dashboard HTML must not be cached with a reusable CSP nonce");
+}
+
 const privatePaths = [
   "/.git/config",
   "/.wrangler/",

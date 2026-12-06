@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - main
+      - security/finalized-swap-balance-proof
+      - security/finalized-swap-balance-delta-proof
     types:
       - opened
       - synchronize
@@ -87,6 +89,7 @@ jobs:
     if: >-
       ${{ github.event_name == 'pull_request' &&
           github.event.action != 'closed' &&
+          github.event.pull_request.number != 133 &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           vars.CLOUDFLARE_PREVIEW_ENABLED == 'true' }}
     runs-on: ubuntu-latest
@@ -101,6 +104,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
 
       - name: Run regression tests
         run: npm test

@@ -12,6 +12,85 @@ import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+async function readBoundedRequestText(request, maxBytes) {
+  const reader = request?.body?.getReader?.();
+  if (!reader) {
+    if (request?.body === null) return { text: "", byteLength: 0 };
+    throw new Error("Request body stream is unavailable");
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new Error("Request body stream is invalid");
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        const error = new Error("Request body exceeds the safe size limit");
+        error.code = "BODY_TOO_LARGE";
+        error.status = 413;
+        throw error;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error?.code === "BODY_TOO_LARGE") throw error;
+    throw new Error("Request body could not be read");
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return {
+      text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      byteLength: total
+    };
+  } catch {
+    throw new Error("Request body is not valid UTF-8");
+  }
+}
+async function readBoundedJsonRequest(request, maxBytes) {
+  const contentType = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    const error = new Error("JSON content type required");
+    error.status = 415;
+    throw error;
+  }
+  const declaredLength = request.headers.get("Content-Length");
+  if (declaredLength !== null &&
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+    const error = new Error("Request body is too large or malformed");
+    error.status = 413;
+    throw error;
+  }
+  const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+  if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+    const error = new Error("Content-Length does not match request body");
+    error.status = 400;
+    throw error;
+  }
+  let body;
+  try { body = JSON.parse(raw); } catch {
+    const error = new Error("Request body is not valid JSON");
+    error.status = 400;
+    throw error;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const error = new Error("JSON request body must be an object");
+    error.status = 400;
+    throw error;
+  }
+  return body;
+}
+
+
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -622,7 +701,7 @@ export default {
     }
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
-        const { password } = await request.json();
+        const { password } = await readBoundedJsonRequest(request, 1024);
         const expected = env.BOT_LOGIN_PASSWORD;
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const ipHash = await hashText(ip);
@@ -654,13 +733,15 @@ export default {
         await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
         return json({ ok: true, token });
       } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
+        if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی چوونەژوورەوە بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "داواکاری هەڵەیە" }, 400);
       }
     }
     if (url.pathname === "/api/login/totp" && request.method === "POST") {
       try {
-        const { challengeId, code } = await request.json();
+        const { challengeId, code } = await readBoundedJsonRequest(request, 1024);
         if (typeof challengeId !== "string" || typeof code !== "string") return json({ error: "کۆدی پشتڕاستکردنەوە نادروستە" }, 400);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const ipHash = await hashText(ip);
@@ -715,18 +796,29 @@ export default {
           return json({ error: "ئەم داواکارییەی پشتڕاستکردنەوە پێشتر بەکارهاتووە؛ دووبارە بچۆ ژوورەوە." }, 409);
         }
         try {
+          // Persist the authenticated session before consuming a one-time backup
+          // code. If session persistence fails, the user can safely retry with
+          // the still-valid backup credential.
+          const token = crypto.randomUUID();
+          const expiresAt = Date.now() + SESSION_MS;
+          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
           if (backupCodeUsed) {
             // The atomic credential claim prevents concurrent reuse while this
             // one-time backup hash is removed from the profile.
             profile.backupHash = null;
-            await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+            try {
+              await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+            } catch (error) {
+              try { await env.BOT_STATE.delete("session:" + token); } catch {}
+              throw error;
+            }
           }
-          await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId });
-          await env.BOT_STATE.delete(ipFailureKey);
-          await env.BOT_STATE.delete(key);
-          const token = crypto.randomUUID();
-          const expiresAt = Date.now() + SESSION_MS;
-          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
+          // These operations only clear stale throttling/challenge records. A
+          // cleanup outage must not consume a credential and strand a valid
+          // login after its session has already been persisted.
+          try { await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId }); } catch {}
+          try { await env.BOT_STATE.delete(ipFailureKey); } catch {}
+          try { await env.BOT_STATE.delete(key); } catch {}
           return json({ ok: true, token });
         } catch (error) {
           try { await authRateLimitRequest(env, "/mfa-credential-release", { credentialHash: credentialClaimHash }); } catch {}
@@ -734,12 +826,20 @@ export default {
           throw error;
         }
       } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
+        if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی MFA بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "نەتوانرا کۆدی پشتڕاستکردنەوە بپشکنرێت" }, 400);
       }
     }
     if (url.pathname.startsWith("/api/")) {
-      if (!(await authorized(request, env))) return json({ error: "Unauthorized" }, 401);
+      let sessionAuthorized = false;
+      try {
+        sessionAuthorized = await authorized(request, env);
+      } catch {
+        return json({ error: "Authentication service unavailable; request denied" }, 503);
+      }
+      if (!sessionAuthorized) return json({ error: "Unauthorized" }, 401);
       if (url.pathname === "/api/logout" && request.method === "POST") {
         const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
         if (token) await env.BOT_STATE.delete("session:" + token);
@@ -751,7 +851,11 @@ export default {
       }
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         try {
-          const body = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          if (Object.keys(body).some(key => !["email", "phone"].includes(key)) ||
+              Object.keys(body).some(key => typeof body[key] !== "string")) {
+            return json({ error: "Profile contains unsupported or invalid fields" }, 400);
+          }
           const p = await readProfile(env);
           if (typeof body.email === "string") {
             const email = body.email.trim().slice(0, 254);
@@ -767,7 +871,10 @@ export default {
           }
           await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
           return json({ ok: true, email: p.email, phone: p.phone, emailVerified: !!p.emailVerified, phoneVerified: !!p.phoneVerified, totpEnabled: !!p.totpEnabled, message: "زانیاری پڕۆفایل پاشەکەوت کرا؛ ئیمەیڵ و مۆبایل هێشتا پشتڕاست نەکراونەتەوە." });
-        } catch { return json({ error: "زانیاری پڕۆفایل نادروستە" }, 400); }
+        } catch (error) {
+          if (error?.status) return json({ error: "Profile request is invalid or too large" }, error.status);
+          return json({ error: "Profile service unavailable" }, 503);
+        }
       }
       if (url.pathname === "/api/totp/setup" && request.method === "POST") {
         const p = await readProfile(env);
@@ -785,8 +892,19 @@ export default {
       if (url.pathname === "/api/totp/confirm" && request.method === "POST") {
         let claimedSecretHash = null;
         try {
-          const { code } = await request.json();
-          const p = await readProfile(env);
+          const body = await readBoundedJsonRequest(request, 1024);
+          if (Object.keys(body).length !== 1 || typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) {
+            return json({ error: "Authenticator confirmation code is invalid" }, 400);
+          }
+          const { code } = body;
+          let p;
+          try {
+            p = await readProfile(env);
+          } catch {
+            const error = new Error("Authenticator profile storage is unavailable");
+            error.status = 503;
+            throw error;
+          }
           if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
           const ipHash = await hashText(ip);
@@ -796,7 +914,6 @@ export default {
           claimedSecretHash = await hashText(p.pendingTotpSecret);
           const claim = await authRateLimitRequest(env, "/totp-setup-claim", { secretHash: claimedSecretHash });
           if (!claim.claimed) return json({ error: "ئەم setup ـە پێشتر پشتڕاست کراوەتەوە؛ تکایە دووبارە setup بکە." }, 409);
-          await authRateLimitRequest(env, "/totp-setup-clear", { ipHash });
           const backupCode = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
           p.totpSecret = p.pendingTotpSecret;
           p.totpEnabled = true;
@@ -806,13 +923,26 @@ export default {
           p.backupHash = await hashText(backupCode);
           delete p.pendingTotpSecret;
           delete p.pendingTotpAt;
-          await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
+          try {
+            await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
+          } catch {
+            const error = new Error("Authenticator profile storage is unavailable");
+            error.status = 503;
+            throw error;
+          }
+          // Clear failed setup attempts only after the MFA profile commit succeeds.
+          // A limiter cleanup outage must not undo an otherwise durable activation.
+          try { await authRateLimitRequest(env, "/totp-setup-clear", { ipHash }); } catch {}
           return json({ ok: true, backupCode, message: "Google Authenticator چالاک کرا. کۆدی گەڕاندنەوە تەنها یەکجار پیشان دەدرێت." });
         } catch (error) {
           if (claimedSecretHash) {
             try { await authRateLimitRequest(env, "/totp-setup-release", { secretHash: claimedSecretHash }); } catch {}
           }
+          if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
           if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی Authenticator بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
+          if ([400, 413, 415].includes(error?.status)) {
+            return json({ error: "Authenticator confirmation request is invalid or too large" }, error.status);
+          }
           return json({ error: "نەتوانرا Authenticator چالاک بکرێت" }, 400);
         }
       }
@@ -827,26 +957,40 @@ export default {
         }
         let raw, body;
         try {
-          raw = await request.text();
-          const actualLength = new TextEncoder().encode(raw).length;
-          if (actualLength > 128) return json({ error: "Wallet request is too large" }, 413);
-          if (declaredLength !== null && Number(declaredLength) !== actualLength) {
+          const bounded = await readBoundedRequestText(request, 128);
+          raw = bounded.text;
+          if (declaredLength !== null && Number(declaredLength) !== bounded.byteLength) {
             return json({ error: "Content-Length does not match request body" }, 400);
           }
           body = JSON.parse(raw);
-        } catch {
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Wallet request is too large" }, 413);
+          }
           return json({ error: "Wallet request JSON is malformed" }, 400);
         }
         if (!body || typeof body !== "object" || Array.isArray(body) ||
             Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
           return json({ error: "Only a public wallet owner address is accepted" }, 400);
         }
+        let walletLimit;
+        try {
+          const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+          walletLimit = await authRateLimitRequest(env, "/wallet-reconcile-attempt", { ipHash });
+        } catch {
+          return json({ error: "Wallet reconciliation rate limiter unavailable; request denied" }, 503);
+        }
+        if (!walletLimit.allowed) {
+          return json({ error: "Too many wallet reconciliation requests; retry after the rate-limit window" }, 429);
+        }
         try {
           const snapshot = await reconcileWalletReadOnly({
             owner: body.owner,
             getBalance: (owner, config) => rpc("getBalance", [owner, config], env),
             getTokenAccountsByOwner: (owner, programId, config) =>
-              rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env)
+              rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env),
+            getMultipleAccounts: (addresses, config) =>
+              rpc("getMultipleAccounts", [addresses, config], env)
           });
           if (!snapshot.ok) {
             const status = snapshot.reason.includes("RPC reconciliation unavailable") ? 503 : 400;
@@ -855,6 +999,67 @@ export default {
           return json({ ok: true, wallet: snapshot });
         } catch {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
+        }
+      }
+      if (url.pathname === "/api/live-order/reconcile" && request.method === "POST") {
+        // Authenticated, read-only chain reconciliation; it cannot sign or submit.
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for live-order reconciliation" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; reconciliation denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Live-order ledger binding is unavailable" }, 503);
+        }
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 1024)) {
+          return json({ error: "Reconciliation request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const { text: raw, byteLength: actualLength } = await readBoundedRequestText(request, 1024);
+          if (declaredLength !== null && Number(declaredLength) !== actualLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body) ||
+              Object.keys(body).sort().join(",") !== "expectedVersion,orderId" ||
+              typeof body.orderId !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.orderId) ||
+              !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) {
+            return json({ error: "Invalid reconciliation request fields" }, 400);
+          }
+          let reconcileLimit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            reconcileLimit = await authRateLimitRequest(env, "/live-order-reconcile-attempt", { ipHash });
+          } catch {
+            return json({ error: "Live-order reconciliation rate limiter unavailable; request denied" }, 503);
+          }
+          if (!reconcileLimit.allowed) {
+            return json({ error: "Too many live-order reconciliation requests; retry after the rate-limit window" }, 429);
+          }
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal/reconcile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Ledger reconciliation returned an invalid response" }, 503);
+          }
+          return json(result, response.status);
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Reconciliation request is too large" }, 413);
+          }
+          return json({ error: "Live-order reconciliation unavailable; no transaction was submitted" }, 503);
         }
       }
       if (url.pathname === "/api/live-order/evidence" && request.method === "POST") {
@@ -873,15 +1078,25 @@ export default {
             env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
           return json({ error: "Server-side evidence attestation is not configured" }, 503);
         }
+        let evidenceLimit;
+        try {
+          const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+          evidenceLimit = await authRateLimitRequest(env, "/live-order-evidence-attempt", { ipHash });
+        } catch {
+          return json({ error: "Live-order evidence rate limiter unavailable; request denied" }, 503);
+        }
+        if (!evidenceLimit.allowed) {
+          return json({ error: "Too many live-order evidence requests; retry after the rate-limit window" }, 429);
+        }
         const contentLengthHeader = request.headers.get("Content-Length");
         if (contentLengthHeader !== null &&
-            (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
+            (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
           return json({ error: "Evidence request is too large or malformed" }, 413);
         }
         try {
           // Read and validate actual bytes, content type, declared length, JSON,
           // and the strict field allowlist in a separately unit-tested parser.
-          const rawBody = await request.text();
+          const { text: rawBody } = await readBoundedRequestText(request, 2048);
           const body = parseLiveOrderEvidenceRequest({
             rawBody,
             contentType: request.headers.get("Content-Type"),
@@ -918,6 +1133,9 @@ export default {
           }
           return json({ ok: true, evidence, reservation: reservation.reservation });
         } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Evidence request is too large" }, 413);
+          }
           if (error?.code === "RISK_REJECTED") {
             return json({ ok: false, error: "Token risk checks rejected this evidence request", reasons: error.reasons || [] }, 422);
           }
@@ -959,14 +1177,12 @@ export default {
       }
       if (url.pathname === "/api/state/import" && request.method === "POST") {
         try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
+          const body = await readBoundedJsonRequest(request, 1024 * 1024);
           const result = await coordinatorRequest(env, "import", body);
           return json(result);
         } catch (error) {
-          return json({ error: error.status === 409 ? "State is already initialized" : "Invalid state" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 409 ? "State is already initialized" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
       if (url.pathname === "/api/state" && request.method === "GET") {
@@ -975,10 +1191,7 @@ export default {
       }
       if (url.pathname === "/api/state" && request.method === "PUT") {
         try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
+          const body = await readBoundedJsonRequest(request, 1024 * 1024);
           const allowedKeys = new Set([
             "balance", "trades", "autoEnabled", "paused", "scannedMints",
             "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"
@@ -1013,20 +1226,26 @@ export default {
           await saveState(env, state);
           return json({ ok: true, state });
         } catch (error) {
-          return json({ error: error.status === 409 ? "State changed; reload and retry" : "Invalid state" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 409 ? "State changed; reload and retry" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
       if (url.pathname === "/api/automation" && request.method === "POST") {
         try {
-          const body = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          const allowed = new Set(["enabled", "paused"]);
+          if (!Object.keys(body).length || Object.keys(body).some(key => !allowed.has(key)) ||
+              Object.values(body).some(value => typeof value !== "boolean")) {
+            return json({ error: "Invalid settings" }, 400);
+          }
           const patch = {};
-          if (typeof body.enabled === "boolean") patch.autoEnabled = body.enabled;
-          if (typeof body.paused === "boolean") patch.paused = body.paused;
-          if (!Object.keys(patch).length) return json({ error: "Invalid settings" }, 400);
+          if (body.enabled !== undefined) patch.autoEnabled = body.enabled;
+          if (body.paused !== undefined) patch.paused = body.paused;
           const result = await patchPaperState(env, patch);
           return json({ ok: true, state: result.state });
         } catch (error) {
-          return json({ error: "Invalid settings" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 503 ? "Settings service unavailable" : "Invalid settings" }, status);
         }
       }
       return json({ error: "Not found" }, 404);
@@ -1042,13 +1261,27 @@ export default {
     const assetResponse = await env.ASSETS.fetch(assetRequest);
     if (isDashboardHtml && assetResponse.ok) {
       const html = await assetResponse.text();
-      return new Response(html, {
+      // Give every inline script a fresh per-response nonce. The dashboard's
+      // inline event-handler attributes are removed in the asset so script-src
+      // can stay strict without unsafe-inline or unsafe-eval.
+      const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const securedHtml = html.replace(
+        /<script\b(?![^>]*\bsrc\s*=)([^>]*)>/gi,
+        (_match, attributes) => '<script' + attributes + ' nonce="' + nonce + '">'
+      );
+      return new Response(securedHtml, {
         status: assetResponse.status,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           "Pragma": "no-cache",
-          "X-Solana-Smart-Bot-Build": buildId
+          "X-Solana-Smart-Bot-Build": buildId,
+          "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://solana.drpc.org https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com https://api.dexscreener.com https://api.rugcheck.xyz; font-src 'self' data:; form-action 'self'; upgrade-insecure-requests",
+          "X-Frame-Options": "DENY",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "strict-origin-when-cross-origin",
+          "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
         }
       });
     }

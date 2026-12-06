@@ -50,11 +50,18 @@ export function validateLiveOrderPolicy(order, policy, now = Date.now()) {
       (Number.isSafeInteger(policy?.maxOpenPositions) && order.openPositions >= policy.maxOpenPositions)) {
     errors.push("Open-position limit reached or position count is invalid");
   }
+  const riskSummary = order.riskEvidence?.riskSummary;
   if (!isRecord(order.riskEvidence) || order.riskEvidence.passed !== true ||
-      !Number.isFinite(order.riskEvidence.checkedAt) ||
+      order.riskEvidence.mint !== order.outputMint ||
+      order.riskEvidence.riskSource !== "worker-inspectMint" ||
+      !isRecord(riskSummary) ||
+      !Number.isFinite(riskSummary.rugScore) || riskSummary.rugScore < 0 || riskSummary.rugScore > 2500 ||
+      !Number.isFinite(riskSummary.largestHolderPct) || riskSummary.largestHolderPct < 0 || riskSummary.largestHolderPct > 30 ||
+      !Number.isFinite(riskSummary.topTenHolderPct) || riskSummary.topTenHolderPct < 0 || riskSummary.topTenHolderPct > 50 ||
+      !Number.isSafeInteger(order.riskEvidence.checkedAt) ||
       now - order.riskEvidence.checkedAt < 0 ||
       now - order.riskEvidence.checkedAt > 30_000) {
-    errors.push("Risk evidence is missing, failed, future-dated, or stale");
+    errors.push("Risk evidence is missing, failed, mismatched, unsafe, future-dated, or stale");
   }
   if (!isRecord(order.quote) || order.quote.trusted !== true ||
       order.quote.evidenceClass !== "provider-response-authenticated" ||
@@ -63,6 +70,12 @@ export function validateLiveOrderPolicy(order, policy, now = Date.now()) {
       now - order.quote.checkedAt > 15_000) {
     errors.push("Trusted quote is missing, untrusted, future-dated, or stale");
   }
+  // A caller-controlled boolean/string is not an authenticity proof. The current
+  // Jupiter adapter deliberately returns provider-response-unverified evidence, and
+  // the HMAC evidence envelope binds that data to a request but does not verify a
+  // provider-signed quote. Until a verifier is wired into this policy boundary,
+  // no quote may authorize a live order.
+  errors.push("Quote authenticity has no cryptographic verifier at the execution boundary");
   if (!Number.isSafeInteger(order?.quote?.slippageBps) || order.quote.slippageBps < 0 ||
       (Number.isFinite(policy?.maxSlippageBps) && order.quote.slippageBps > policy.maxSlippageBps)) {
     errors.push("Quoted slippage exceeds or has no valid slippage ceiling");

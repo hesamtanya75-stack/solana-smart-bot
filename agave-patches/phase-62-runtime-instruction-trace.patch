@@ -1,0 +1,1477 @@
+diff --git a/svm/src/transaction_execution_result.rs b/svm/src/transaction_execution_result.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_execution_result.rs
++++ b/svm/src/transaction_execution_result.rs
+@@ -11,12 +11,38 @@
+ #[derive(Debug, Default, Clone, PartialEq)]
+ pub struct TransactionLoadedAccountsStats {
+     pub loaded_accounts_data_size: u32,
+     pub loaded_accounts_count: usize,
+ }
+ 
++/// One account meta as observed in the live Agave instruction context.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeInstructionAccount {
++    pub transaction_account_index: u16,
++    pub pubkey: Pubkey,
++    pub is_signer: bool,
++    pub is_writable: bool,
++}
++
++/// A single frame from the in-memory runtime instruction trace.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeInstructionFrame {
++    pub trace_index: usize,
++    pub caller_trace_index: Option<usize>,
++    pub top_level_instruction_index: usize,
++    pub stack_height: usize,
++    pub program_id: Pubkey,
++    pub instruction_data: Vec<u8>,
++    pub accounts: Vec<RuntimeInstructionAccount>,
++}
++
+ #[derive(Debug, Clone)]
+ pub struct ExecutedTransaction {
++    /// Present only when explicit runtime-trace recording was enabled and every accessor succeeded.
++    /// A missing trace is never evidence of an empty/valid transaction trace.
++    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
++    /// Diagnostic capture failure; replay consumers must reject evidence when present.
++    pub runtime_instruction_trace_capture_error: Option<String>,
+     pub loaded_transaction: LoadedTransaction,
+     pub execution_details: TransactionExecutionDetails,
+     pub programs_modified_by_tx: HashMap<Pubkey, Arc<ProgramCacheEntry>>,
+ }
+
+diff --git a/svm/src/transaction_processor.rs b/svm/src/transaction_processor.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_processor.rs
++++ b/svm/src/transaction_processor.rs
+@@ -18,6 +18,7 @@
+         transaction_error_metrics::TransactionErrorMetrics,
+         transaction_execution_result::{
+-            AccountsDeltas, ExecutedTransaction, TransactionExecutionDetails,
++            AccountsDeltas, ExecutedTransaction, RuntimeInstructionAccount,
++            RuntimeInstructionFrame, TransactionExecutionDetails,
+         },
+         transaction_processing_result::{ProcessedTransaction, TransactionProcessingResult},
+     },
+@@ -85,6 +86,81 @@
+ /// A list of log messages emitted during a transaction
+ pub type TransactionLogMessages = Vec<String>;
+ 
++/// Copy the instruction trace while the live TransactionContext is still
++/// available. This deliberately does not use recorded inner-instruction data.
++fn capture_runtime_instruction_trace(
++    transaction_context: &TransactionContext,
++) -> Result<Vec<RuntimeInstructionFrame>, InstructionError> {
++    let trace_length = transaction_context.get_instruction_trace_length();
++    let mut frames: Vec<RuntimeInstructionFrame> = Vec::with_capacity(trace_length);
++    let mut next_top_level_instruction_index = 0usize;
++
++    for trace_index in 0..trace_length {
++        let instruction_context =
++            transaction_context.get_instruction_context_at_index_in_trace(trace_index)?;
++        let stack_height = instruction_context.get_stack_height();
++        let caller_trace_index = if stack_height == 1 {
++            None
++        } else {
++            Some(instruction_context.get_index_of_caller())
++        };
++
++        let top_level_instruction_index = if let Some(mut ancestor_index) = caller_trace_index {
++            loop {
++                if ancestor_index >= trace_index {
++                    return Err(InstructionError::CallDepth);
++                }
++                let ancestor = frames
++                    .get(ancestor_index)
++                    .ok_or(InstructionError::CallDepth)?;
++                if ancestor.stack_height == 1 {
++                    break ancestor.top_level_instruction_index;
++                }
++                ancestor_index = ancestor
++                    .caller_trace_index
++                    .ok_or(InstructionError::CallDepth)?;
++            }
++        } else {
++            let index = next_top_level_instruction_index;
++            next_top_level_instruction_index = next_top_level_instruction_index
++                .checked_add(1)
++                .ok_or(InstructionError::CallDepth)?;
++            index
++        };
++
++        let program_id = *instruction_context.get_program_key()?;
++        let instruction_data = instruction_context.get_instruction_data().to_vec();
++        let mut accounts = Vec::with_capacity(
++            instruction_context.get_number_of_instruction_accounts() as usize,
++        );
++        for account_index in 0..instruction_context.get_number_of_instruction_accounts() {
++            let transaction_account_index =
++                instruction_context.get_index_of_instruction_account_in_transaction(account_index)?;
++            let pubkey = *instruction_context.get_key_of_instruction_account(account_index)?;
++            let is_signer = instruction_context.is_instruction_account_signer(account_index)?;
++            let is_writable = instruction_context.is_instruction_account_writable(account_index)?;
++            accounts.push(RuntimeInstructionAccount {
++                transaction_account_index,
++                pubkey,
++                is_signer,
++                is_writable,
++            });
++        }
++
++        frames.push(RuntimeInstructionFrame {
++            trace_index,
++            caller_trace_index,
++            top_level_instruction_index,
++            stack_height,
++            program_id,
++            instruction_data,
++            accounts,
++        });
++    }
++
++    Ok(frames)
++}
++
+ /// The output of the transaction batch processor's
+ /// `load_and_execute_sanitized_transactions` method.
+ pub struct LoadAndExecuteSanitizedTransactionsOutput {
+@@ -116,7 +192,9 @@
+ /// Configuration of the recording capabilities for transaction execution
+ #[derive(Copy, Clone, Default)]
+ pub struct ExecutionRecordingConfig {
+     pub enable_cpi_recording: bool,
++    /// Explicitly opt in to copying the live runtime trace for offline replay capture.
++    pub enable_runtime_instruction_trace_recording: bool,
+     pub enable_log_recording: bool,
+     pub enable_return_data_recording: bool,
+     pub enable_transaction_balance_recording: bool,
+@@ -125,10 +203,11 @@
+ impl ExecutionRecordingConfig {
+     pub fn new_single_setting(option: bool) -> Self {
+         ExecutionRecordingConfig {
+             enable_return_data_recording: option,
+             enable_log_recording: option,
+             enable_cpi_recording: option,
++            enable_runtime_instruction_trace_recording: false,
+             enable_transaction_balance_recording: option,
+         }
+     }
+ }
+@@ -1179,6 +1258,18 @@
+             .map_err(|(index, err)| TransactionError::InstructionError(index, err));
+         process_message_time.stop();
+ 
++        // Capture only under the dedicated offline-replay opt-in; normal CPI recording
++        // and ordinary validator transaction-status recording do not enable this.
++        let (runtime_instruction_trace, runtime_instruction_trace_capture_error) =
++            if config.recording_config.enable_runtime_instruction_trace_recording {
++                match capture_runtime_instruction_trace(&invoke_context.transaction_context) {
++                    Ok(frames) => (Some(frames), None),
++                    Err(error) => (None, Some(format!("{error:?}"))),
++                }
++            } else {
++                (None, None)
++            };
++
+         drop(invoke_context);
+ 
+         execute_timings.execute_accessories.process_message_us += process_message_time.as_us();
+@@ -1283,12 +1370,14 @@
+         ExecutedTransaction {
++            runtime_instruction_trace,
++            runtime_instruction_trace_capture_error,
+             execution_details: TransactionExecutionDetails {
+                 status,
+                 log_messages,
+                 inner_instructions,
+                 return_data,
+                 executed_units,
+                 accounts_deltas,
+             },
+             loaded_transaction,
+             programs_modified_by_tx: program_cache_for_tx_batch.drain_modified_entries(),
+         }
+@@ -1814,5 +1902,6 @@
+         let mut processing_config = TransactionProcessingConfig::default();
+         processing_config.recording_config.enable_log_recording = true;
++        assert!(!processing_config.recording_config.enable_runtime_instruction_trace_recording);
+ 
+         let mock_bank = MockBankCallback::default();
+         let sysvar_cache = batch_processor.sysvar_cache();
+@@ -1849,3 +1938,4 @@
+         processing_config.recording_config.enable_log_recording = false;
+         processing_config.recording_config.enable_cpi_recording = true;
++        processing_config.recording_config.enable_runtime_instruction_trace_recording = true;
+         processing_config.log_messages_bytes_limit = None;
+@@ -1864,4 +1954,7 @@
+ 
+         assert!(executed_tx.execution_details.log_messages.is_none());
+         assert!(executed_tx.execution_details.inner_instructions.is_some());
++        let frames = executed_tx.runtime_instruction_trace.expect("explicit trace opt-in captures live frame");
++        assert_eq!(frames.len(), 1);
++        assert!(executed_tx.runtime_instruction_trace_capture_error.is_none());
+     }
+
+diff --git a/svm/src/transaction_commit_result.rs b/svm/src/transaction_commit_result.rs
+index 0000000..0000000 100644
+--- a/svm/src/transaction_commit_result.rs
++++ b/svm/src/transaction_commit_result.rs
+@@ -1,5 +1,7 @@
+ use {
+-    crate::transaction_execution_result::TransactionLoadedAccountsStats,
++    crate::transaction_execution_result::{
++        RuntimeInstructionFrame, TransactionLoadedAccountsStats,
++    },
+     solana_fee_structure::FeeDetails, solana_message::inner_instruction::InnerInstructionsList,
+     solana_transaction_context::transaction::TransactionReturnData,
+     solana_transaction_error::TransactionResult,
+@@ -18,4 +20,9 @@
+     pub fee_details: FeeDetails,
+     pub loaded_account_stats: TransactionLoadedAccountsStats,
+     pub fee_payer_post_balance: Option<u64>,
++    /// Runtime trace is an internal replay-capture channel; it is not serialized
++    /// into ordinary transaction-status RPC metadata.
++    pub runtime_instruction_trace: Option<Vec<RuntimeInstructionFrame>>,
++    /// Internal diagnostic only; never serialize into ordinary transaction-status RPC.
++    pub runtime_instruction_trace_capture_error: Option<String>,
+ }
+
+diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
+index 0000000..0000000 100644
+--- a/runtime/src/bank.rs
++++ b/runtime/src/bank.rs
+@@ -4672,59 +4672,66 @@
+                     ProcessedTransaction::Executed(executed_tx) => {
+                         let successful = executed_tx.was_successful();
++                        let runtime_instruction_trace = executed_tx.runtime_instruction_trace;
++                        let runtime_instruction_trace_capture_error = executed_tx.runtime_instruction_trace_capture_error;
+                         let execution_details = executed_tx.execution_details;
+                         let LoadedTransaction {
+                             accounts: loaded_accounts,
+                             fee_details,
+                             rollback_accounts,
+                             ..
+                         } = executed_tx.loaded_transaction;
+ 
+                         // Rollback value is used for failure.
+                         let fee_payer_post_balance = if successful {
+                             loaded_accounts[0].1.lamports()
+                         } else {
+                             rollback_accounts.fee_payer().1.lamports()
+                         };
+ 
+                         Ok(CommittedTransaction {
+                             status: execution_details.status,
+                             log_messages: execution_details.log_messages,
+                             inner_instructions: execution_details.inner_instructions,
+                             return_data: execution_details.return_data,
+                             executed_units,
+                             fee_details,
+                             loaded_account_stats: TransactionLoadedAccountsStats {
+                                 loaded_accounts_count: loaded_accounts.len(),
+                                 loaded_accounts_data_size,
+                             },
+                             fee_payer_post_balance: Some(fee_payer_post_balance),
++                            runtime_instruction_trace,
++                            runtime_instruction_trace_capture_error,
+                         })
+                     }
+                     ProcessedTransaction::FeesOnly(fees_only_tx) => Ok(CommittedTransaction {
+                         status: Err(fees_only_tx.load_error),
+                         log_messages: None,
+                         inner_instructions: None,
+                         return_data: None,
+                         executed_units,
+                         fee_details: fees_only_tx.fee_details,
+                         loaded_account_stats: TransactionLoadedAccountsStats {
+                             loaded_accounts_count: fees_only_tx.rollback_accounts.count(),
+                             loaded_accounts_data_size,
+                         },
+                         fee_payer_post_balance: Some(
+                             fees_only_tx.rollback_accounts.fee_payer().1.lamports(),
+                         ),
++                        runtime_instruction_trace: None,
++                        runtime_instruction_trace_capture_error: None,
+                     }),
+                     ProcessedTransaction::NoOp(no_op_tx) => Ok(CommittedTransaction {
+                         status: Err(no_op_tx.validation_error),
+                         log_messages: None,
+                         inner_instructions: None,
+                         return_data: None,
+                         executed_units,
+                         fee_details: FeeDetails::default(),
+                         loaded_account_stats: TransactionLoadedAccountsStats {
+                             loaded_accounts_count: 0,
+                             loaded_accounts_data_size,
+                         },
+                         fee_payer_post_balance: no_op_tx.fee_payer_balance,
++                        runtime_instruction_trace: None,
++                        runtime_instruction_trace_capture_error: None,
+                     }),
+
+
+diff --git a/runtime/src/bank.rs b/runtime/src/bank.rs
+--- a/runtime/src/bank.rs
++++ b/runtime/src/bank.rs
+@@ -4058,6 +4058,7 @@
+                 recording_config: ExecutionRecordingConfig {
+                     enable_cpi_recording,
+                     enable_log_recording: true,
+                     enable_return_data_recording: true,
++                    enable_runtime_instruction_trace_recording: false,
+                     enable_transaction_balance_recording: true,
+                 },
+@@ -4875,6 +4875,7 @@
+             ExecutionRecordingConfig {
+                 enable_cpi_recording: false,
+                 enable_log_recording: true,
+                 enable_return_data_recording: true,
++                enable_runtime_instruction_trace_recording: false,
+                 enable_transaction_balance_recording: false,
+             },
+
+diff --git a/rpc/src/transaction_status_service.rs b/rpc/src/transaction_status_service.rs
+index 0000000..0000000 100644
+--- a/rpc/src/transaction_status_service.rs
++++ b/rpc/src/transaction_status_service.rs
+@@ -730,13 +730,15 @@
+         let commit_result = Ok(CommittedTransaction {
+             status: Ok(()),
+             log_messages: None,
+             inner_instructions: None,
+             return_data: None,
+             executed_units: 0,
+             fee_details: FeeDetails::default(),
+             loaded_account_stats: TransactionLoadedAccountsStats {
+                 loaded_accounts_data_size: 4096,
+                 loaded_accounts_count: 1,
+             },
+             fee_payer_post_balance: Some(0),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+         });
+@@ -870,10 +871,12 @@
+         let commit_result = Ok(CommittedTransaction {
+             status: Ok(()),
+             log_messages: None,
+             inner_instructions: None,
+             return_data: None,
+             executed_units: 0,
+             fee_details: FeeDetails::default(),
+             loaded_account_stats: TransactionLoadedAccountsStats::default(),
+             fee_payer_post_balance: Some(0),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+         });
+
+diff --git a/svm/tests/integration_test.rs b/svm/tests/integration_test.rs
+--- a/svm/tests/integration_test.rs
++++ b/svm/tests/integration_test.rs
+@@ -156,7 +156,8 @@
+         let processing_config = TransactionProcessingConfig {
+             recording_config: ExecutionRecordingConfig {
+                 enable_log_recording: true,
+                 enable_return_data_recording: true,
+                 enable_cpi_recording: false,
++                enable_runtime_instruction_trace_recording: false,
+                 enable_transaction_balance_recording: false,
+             },
+             drop_on_failure: test_entry.drop_on_failure,
+
+diff --git a/runtime/src/account_saver.rs b/runtime/src/account_saver.rs
+--- a/runtime/src/account_saver.rs
++++ b/runtime/src/account_saver.rs
+@@ -225,1 +225,3 @@
+                 programs_modified_by_tx: HashMap::new(),
++                runtime_instruction_trace: None,
++                runtime_instruction_trace_capture_error: None,
+
+diff --git a/runtime/src/bank/tests.rs b/runtime/src/bank/tests.rs
+--- a/runtime/src/bank/tests.rs
++++ b/runtime/src/bank/tests.rs
+@@ -270,1 +270,3 @@
+             programs_modified_by_tx: HashMap::new(),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -1956,1 +1958,3 @@
+             fee_payer_post_balance: Some(fee_payer_initial_balance - 5000),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -2022,1 +2026,3 @@
+             fee_payer_post_balance: Some(starting_balance - 5000),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -2095,1 +2101,3 @@
+             fee_payer_post_balance: Some(starting_balance - 5000 - transfer_amount),
++            runtime_instruction_trace: None,
++            runtime_instruction_trace_capture_error: None,
+@@ -4770,1 +4778,2 @@
+             enable_transaction_balance_recording: true,
++            enable_runtime_instruction_trace_recording: false,
+@@ -8944,1 +8954,2 @@
+                 enable_transaction_balance_recording: false,
++                enable_runtime_instruction_trace_recording: false,
+@@ -9058,1 +9070,2 @@
+                     enable_transaction_balance_recording: false,
++                    enable_runtime_instruction_trace_recording: false,
+
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -1,5 +1,5 @@
+-    std::{borrow::Cow, sync::Arc, time::Instant},
++    std::{borrow::Cow, fmt::Debug, sync::Arc, time::Instant},
+     thiserror::Error,
+ };
+ 
+ type WorkSequence = u64;
++
++/// Opt-in, replay-only handoff for committed scheduler task results.
++/// Implementations must be bounded and fail closed; this is never an RPC/status channel.
++pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
++    fn record(
++        &self,
++        task_id: u128,
++        slot: Slot,
++        transaction_signature: &str,
++        commit_result: &TransactionCommitResult,
++    ) -> TransactionResult<()>;
++}
+ 
+ #[derive(Debug)]
+ pub struct TransactionStatusBatch {
+@@ -103,14 +115,44 @@
+-pub fn execute_batch<'a>(
++pub fn execute_batch<'a>(
+     batch: &'a TransactionBatchWithIndexes<impl TransactionWithMeta>,
+     bank: &'a Arc<Bank>,
+     transaction_status_sender: Option<&'a TransactionStatusSender>,
+     timings: &'a mut ExecuteTimings,
+     log_messages_bytes_limit: Option<usize>,
+     prioritization_fee_cache: Option<&'a PrioritizationFeeCache>,
+ ) -> TransactionResult<Vec<TransactionCost>> {
++    execute_batch_with_replay_completion_sink(
++        batch,
++        bank,
++        transaction_status_sender,
++        timings,
++        log_messages_bytes_limit,
++        prioritization_fee_cache,
++        None,
++    )
++}
++
++pub fn execute_batch_with_replay_completion_sink<'a>(
++    batch: &'a TransactionBatchWithIndexes<impl TransactionWithMeta>,
++    bank: &'a Arc<Bank>,
++    transaction_status_sender: Option<&'a TransactionStatusSender>,
++    timings: &'a mut ExecuteTimings,
++    log_messages_bytes_limit: Option<usize>,
++    prioritization_fee_cache: Option<&'a PrioritizationFeeCache>,
++    replay_completion_sink: Option<(&'a dyn ReplayTransactionCompletionSink, u128)>,
++) -> TransactionResult<Vec<TransactionCost>> {
+     let TransactionBatchWithIndexes {
+         batch,
+         transaction_indexes,
+@@ -124,7 +166,12 @@
+         .bank()
+         .load_execute_and_commit_transactions_with_pre_commit_callback(
+             batch,
+-            ExecutionRecordingConfig::new_single_setting(transaction_status_sender.is_some()),
++            {
++                let mut recording_config =
++                    ExecutionRecordingConfig::new_single_setting(transaction_status_sender.is_some());
++                recording_config.enable_runtime_instruction_trace_recording =
++                    replay_completion_sink.is_some();
++                recording_config
++            },
+             timings,
+             log_messages_bytes_limit,
+             pre_commit_callback,
+         )?;
++
++    if let Some((sink, task_id)) = replay_completion_sink {
++        // The unified scheduler invokes this path with exactly one task/transaction.
++        // Keep the full-width u128 task identity; transaction indexes are cost/status metadata.
++        let transaction = batch
++            .sanitized_transactions()
++            .first()
++            .expect("scheduler completion sink requires one transaction")
++            .as_sanitized_transaction();
++        let commit_result = commit_results
++            .first()
++            .expect("scheduler completion sink requires one commit result");
++        let transaction_signature = transaction.signature().to_string();
++        sink.record(task_id, bank.slot(), &transaction_signature, commit_result)?;
++    }
+ 
+     let mut check_block_costs_elapsed = Measure::start("check_block_costs");
+ 
+diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.rs
+--- a/unified-scheduler-pool/src/lib.rs
++++ b/unified-scheduler-pool/src/lib.rs
+@@ -38,7 +38,7 @@
+         transaction_execution::{
+-            TransactionBatchWithIndexes, TransactionStatusSender, check_block_cost_limits,
+-            execute_batch,
++            ReplayTransactionCompletionSink, TransactionBatchWithIndexes, TransactionStatusSender,
++            check_block_cost_limits, execute_batch_with_replay_completion_sink,
+         },
+     },
+@@ -160,6 +160,7 @@
+     log_messages_bytes_limit: Option<usize>,
+     transaction_status_sender: Option<TransactionStatusSender>,
+     prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++    replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+ }
+ 
+ impl HandlerContext {
+@@ -177,6 +178,7 @@
+     log_messages_bytes_limit: Option<usize>,
+     transaction_status_sender: Option<TransactionStatusSender>,
+     prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++    replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+ }
+ 
+ impl CommonHandlerContext {
+@@ -182,6 +184,7 @@
+             log_messages_bytes_limit,
+             transaction_status_sender,
+             prioritization_fee_cache,
++            replay_completion_sink,
+         } = self;
+ 
+         HandlerContext {
+@@ -190,6 +193,7 @@
+             log_messages_bytes_limit,
+             transaction_status_sender,
+             prioritization_fee_cache,
++            replay_completion_sink,
+         }
+     }
+ }
+@@ -235,6 +239,7 @@
+         transaction_status_sender: Option<TransactionStatusSender>,
+         prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
+         handler_thread_arenas: Option<Arc<ArenaGroup>>,
+     ) -> Arc<Self> {
+         Self::do_new(
+             block_verification_handler_count,
+             log_messages_bytes_limit,
+             transaction_status_sender,
+             prioritization_fee_cache,
++            None,
+             handler_thread_arenas,
+             DEFAULT_POOL_CLEANER_INTERVAL,
+             DEFAULT_MAX_POOLING_DURATION,
+@@ -253,6 +258,32 @@
+         )
+     }
+ 
++    /// Creates an isolated scheduler pool with explicit replay-only completion capture.
++    /// Ordinary pools created with the existing constructor remain capture-disabled.
++    pub fn new_with_replay_completion_sink(
++        block_verification_handler_count: CountOrDefault,
++        log_messages_bytes_limit: Option<usize>,
++        transaction_status_sender: Option<TransactionStatusSender>,
++        prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++        handler_thread_arenas: Option<Arc<ArenaGroup>>,
++        replay_completion_sink: Arc<dyn ReplayTransactionCompletionSink>,
++    ) -> Arc<Self> {
++        Self::do_new(
++            block_verification_handler_count,
++            log_messages_bytes_limit,
++            transaction_status_sender,
++            prioritization_fee_cache,
++            Some(replay_completion_sink),
++            handler_thread_arenas,
++            DEFAULT_POOL_CLEANER_INTERVAL,
++            DEFAULT_MAX_POOLING_DURATION,
++            DEFAULT_MAX_USAGE_QUEUE_COUNT,
++            DEFAULT_TIMEOUT_DURATION,
++        )
++    }
++
+     #[cfg(feature = "dev-context-only-utils")]
+     pub fn new_for_verification(
+@@ -271,6 +302,7 @@
+         log_messages_bytes_limit: Option<usize>,
+         transaction_status_sender: Option<TransactionStatusSender>,
+         prioritization_fee_cache: Option<Arc<PrioritizationFeeCache>>,
++        replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+         handler_thread_arenas: Option<Arc<ArenaGroup>>,
+         pool_cleaner_interval: Duration,
+@@ -446,6 +478,7 @@
+                 log_messages_bytes_limit,
+                 transaction_status_sender,
+                 prioritization_fee_cache,
++                replay_completion_sink,
+             },
+             block_verification_handler_count,
+@@ -680,7 +713,7 @@
+-        let result = execute_batch(
++        let result = execute_batch_with_replay_completion_sink(
+             &batch_with_indexes,
+             bank,
+             handler_context.transaction_status_sender.as_ref(),
+             timings,
+             handler_context.log_messages_bytes_limit,
+             handler_context.prioritization_fee_cache.as_deref(),
++            handler_context
++                .replay_completion_sink
++                .as_deref()
++                .map(|sink| (sink, task_id)),
+         )
+         .map(|tx_costs| tx_costs[0].tracked_cost());
+
+
+diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.rs
+--- a/unified-scheduler-pool/src/lib.rs
++++ b/unified-scheduler-pool/src/lib.rs
+@@ -2311,8 +2311,9 @@
+                 transaction_status_sender,
+                 prioritization_fee_cache,
++                None,
+                 None,
+                 pool_cleaner_interval,
+                 max_pooling_duration,
+                 max_usage_queue_count,
+                 timeout_duration,
+
+
+diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.rs
+--- a/unified-scheduler-pool/src/lib.rs
++++ b/unified-scheduler-pool/src/lib.rs
+@@ -2257,7 +2257,9 @@
+         std::{
+             assert_matches,
+             num::Saturating,
+-            sync::{Arc, RwLock},
++            sync::{Arc, Mutex, RwLock},
+             thread::JoinHandle,
+         },
++        solana_svm::transaction_commit_result::TransactionCommitResult,
+         test_case::test_case,
+     };
+@@ -4140,7 +4142,68 @@
+     fn test_default_handler_count() {
+         for (detected, expected) in [(32, 8), (4, 1), (2, 1)] {
+             assert_eq!(
+                 DefaultSchedulerPool::calculate_default_handler_count(Some(detected)),
+                 expected
+             );
+         }
+         assert_eq!(
+             DefaultSchedulerPool::calculate_default_handler_count(None),
+             4
+         );
+     }
++
++    #[derive(Debug, Default)]
++    struct RecordingReplayCompletionSink(Mutex<Vec<(u128, String, bool, bool)>>);
++
++    impl ReplayTransactionCompletionSink for RecordingReplayCompletionSink {
++        fn record(
++            &self,
++            task_id: u128,
++            _slot: Slot,
++            transaction_signature: &str,
++            commit_result: &TransactionCommitResult,
++        ) -> solana_transaction_error::TransactionResult<()> {
++            let (has_trace, has_capture_error) = match commit_result {
++                Ok(committed) => (
++                    committed.runtime_instruction_trace.is_some(),
++                    committed.runtime_instruction_trace_capture_error.is_some(),
++                ),
++                Err(_) => (false, true),
++            };
++            self.0.lock().unwrap().push((
++                task_id,
++                transaction_signature.to_owned(),
++                has_trace,
++                has_capture_error,
++            ));
++            Ok(())
++        }
++    }
++
++    #[derive(Debug)]
++    struct FailingReplayCompletionSink;
++
++    impl ReplayTransactionCompletionSink for FailingReplayCompletionSink {
++        fn record(
++            &self,
++            _task_id: u128,
++            _slot: Slot,
++            _transaction_signature: &str,
++            _commit_result: &TransactionCommitResult,
++        ) -> solana_transaction_error::TransactionResult<()> {
++            Err(TransactionError::AccountNotFound)
++        }
++    }
++
++    #[test]
++    fn test_replay_completion_sink_receives_exact_task_id_and_live_trace() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            mint_keypair,
++            ..
++        } = create_genesis_config(10_000);
++        let transaction = ReplayTransaction::from(system_transaction::transfer(
++            &mint_keypair,
++            &solana_pubkey::new_rand(),
++            2,
++            genesis_config.hash(),
++        ));
++        let bank = Arc::new(Bank::new_for_tests(&genesis_config));
++        let sink = Arc::new(RecordingReplayCompletionSink::default());
++        let pool = DefaultSchedulerPool::new_with_replay_completion_sink(
++            None,
++            None,
++            None,
++            None,
++            None,
++            sink.clone(),
++        );
++        let scheduler = pool.take_scheduler(SchedulingContext::new(bank.clone())).unwrap();
++        let bank = BankWithScheduler::new(bank, Some(scheduler));
++        bank.schedule_transaction_executions([(transaction, 7)].into_iter())
++            .unwrap();
++        assert_matches!(bank.wait_for_completed_scheduler(), Some((Ok(()), _)));
++
++        let records = sink.0.lock().unwrap();
++        assert_eq!(records.len(), 1);
++        assert_eq!(records[0].0, 7);
++        assert!(!records[0].1.is_empty());
++        assert!(records[0].2, "explicit replay opt-in must capture the live trace");
++        assert!(!records[0].3, "successful capture must not carry a capture error");
++    }
++
++    #[test]
++    fn test_replay_completion_sink_failure_aborts_scheduler_result() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            mint_keypair,
++            ..
++        } = create_genesis_config(10_000);
++        let transaction = ReplayTransaction::from(system_transaction::transfer(
++            &mint_keypair,
++            &solana_pubkey::new_rand(),
++            2,
++            genesis_config.hash(),
++        ));
++        let bank = Arc::new(Bank::new_for_tests(&genesis_config));
++        let pool = DefaultSchedulerPool::new_with_replay_completion_sink(
++            None,
++            None,
++            None,
++            None,
++            None,
++            Arc::new(FailingReplayCompletionSink),
++        );
++        let scheduler = pool.take_scheduler(SchedulingContext::new(bank.clone())).unwrap();
++        let bank = BankWithScheduler::new(bank, Some(scheduler));
++        bank.schedule_transaction_executions([(transaction, 9)].into_iter())
++            .unwrap();
++        assert_matches!(
++            bank.wait_for_completed_scheduler(),
++            Some((Err(TransactionError::AccountNotFound), _))
++        );
++    }
+ }
+
+
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -1,1 +1,1 @@
+-    std::{borrow::Cow, fmt::Debug, sync::Arc, time::Instant},
++    std::{borrow::Cow, collections::HashSet, fmt::Debug, mem::size_of, sync::{Arc, Mutex}, time::Instant},
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -30,6 +30,142 @@
+ pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
+     fn record(
+         &self,
+         task_id: u128,
+         slot: Slot,
+         transaction_signature: &str,
+         commit_result: &TransactionCommitResult,
+     ) -> TransactionResult<()>;
+ }
++
++const MAX_REPLAY_SINK_TASKS: usize = 10_000;
++const MAX_REPLAY_SINK_FRAMES: usize = 100_000;
++const MAX_REPLAY_SINK_BYTES: usize = 16 * 1024 * 1024;
++
++#[derive(Clone, Debug)]
++pub struct ReplayTransactionCompletionRecord {
++    pub task_id: u128,
++    pub slot: Slot,
++    pub transaction_signature: String,
++    pub trace: Vec<solana_svm::transaction_execution_result::RuntimeInstructionFrame>,
++}
++
++#[derive(Debug, Default)]
++struct BoundedReplayCompletionState {
++    task_ids: HashSet<(Slot, u128)>,
++    signatures: HashSet<(Slot, String)>,
++    drained_slots: HashSet<Slot>,
++    records: Vec<ReplayTransactionCompletionRecord>,
++    frame_count: usize,
++    byte_count: usize,
++    failed: bool,
++}
++
++/// In-memory bounded sink for one offline replay scheduler invocation.
++/// It is deliberately not wired into ordinary validator/RPC transaction status.
++#[derive(Debug)]
++pub struct BoundedReplayTransactionCompletionSink {
++    max_tasks: usize,
++    max_frames: usize,
++    max_bytes: usize,
++    state: Mutex<BoundedReplayCompletionState>,
++}
++
++impl BoundedReplayTransactionCompletionSink {
++    pub fn new(max_tasks: usize, max_frames: usize, max_bytes: usize) -> TransactionResult<Self> {
++        if max_tasks == 0 || max_tasks > MAX_REPLAY_SINK_TASKS
++            || max_frames == 0 || max_frames > MAX_REPLAY_SINK_FRAMES
++            || max_bytes == 0 || max_bytes > MAX_REPLAY_SINK_BYTES
++        {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        Ok(Self {
++            max_tasks,
++            max_frames,
++            max_bytes,
++            state: Mutex::new(BoundedReplayCompletionState::default()),
++        })
++    }
++
++    /// Drain exactly once, and only after the caller confirms scheduler completion.
++    /// Expected task IDs must be strictly increasing and must match the full set.
++    pub fn drain_slot_after_scheduler(
++        &self,
++        slot: Slot,
++        scheduler_drained: bool,
++        expected_task_ids: &[u128],
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        let mut state = self.state.lock()
++            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
++        if state.drained_slots.contains(&slot) {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        if state.failed {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        if !scheduler_drained || expected_task_ids.len() > self.max_tasks {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        if expected_task_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let mut records: Vec<_> = state.records.iter()
++            .filter(|record| record.slot == slot)
++            .cloned()
++            .collect();
++        records.sort_unstable_by_key(|record| record.task_id);
++        if records.len() != expected_task_ids.len()
++            || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
++        {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        Ok(records)
++    }
++}
++
++impl ReplayTransactionCompletionSink for BoundedReplayTransactionCompletionSink {
++    fn record(
++        &self,
++        task_id: u128,
++        slot: Slot,
++        transaction_signature: &str,
++        commit_result: &TransactionCommitResult,
++    ) -> TransactionResult<()> {
++        let mut state = self.state.lock()
++            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
++        if state.failed || state.drained_slots.contains(&slot) {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let committed = match commit_result {
++            Ok(committed) => committed,
++            Err(error) => {
++                state.failed = true;
++                return Err(error.clone());
++            }
++        };
++        if let Err(error) = &committed.status {
++            state.failed = true;
++            return Err(error.clone());
++        }
++        if committed.runtime_instruction_trace_capture_error.is_some() {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let trace = match committed.runtime_instruction_trace.as_ref() {
++            Some(trace) if !trace.is_empty() => trace,
++            _ => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++        };
++        if transaction_signature.is_empty() || transaction_signature.len() > 256
++            || state.task_ids.len() >= self.max_tasks
++            || trace.len() > self.max_frames.saturating_sub(state.frame_count)
++            || state.task_ids.contains(&(slot, task_id))
++            || state.signatures.contains(&(slot, transaction_signature.to_owned()))
++        {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let trace_bytes = trace.iter().try_fold(0usize, |total, frame| {
++            let accounts_bytes = frame.accounts.len()
++                .checked_mul(size_of::<solana_svm::transaction_execution_result::RuntimeInstructionAccount>())?;
++            let frame_bytes = size_of::<solana_svm::transaction_execution_result::RuntimeInstructionFrame>()
++                .checked_add(frame.instruction_data.len())?
++                .checked_add(accounts_bytes)?;
++            total.checked_add(frame_bytes)
++        });
++        let record_bytes = match trace_bytes.and_then(|bytes| bytes.checked_add(transaction_signature.len())) {
++            Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
++            _ => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++        };
++        state.task_ids.insert((slot, task_id));
++        state.signatures.insert((slot, transaction_signature.to_owned()));
++        state.frame_count += trace.len();
++        state.byte_count += record_bytes;
++        state.records.push(ReplayTransactionCompletionRecord {
++            task_id,
++            slot,
++            transaction_signature: transaction_signature.to_owned(),
++            trace: trace.clone(),
++        });
++        Ok(())
++    }
++}
+
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -639,1 +639,82 @@
+ }
++
++#[cfg(test)]
++mod replay_completion_sink_tests {
++    use super::*;
++    use solana_svm::{
++        transaction_commit_result::CommittedTransaction,
++        transaction_execution_result::{RuntimeInstructionFrame, TransactionLoadedAccountsStats},
++    };
++    use solana_pubkey::Pubkey;
++
++    fn frame() -> RuntimeInstructionFrame {
++        RuntimeInstructionFrame {
++            trace_index: 0,
++            caller_trace_index: None,
++            top_level_instruction_index: 0,
++            stack_height: 1,
++            program_id: Pubkey::new_unique(),
++            instruction_data: vec![1, 2, 3],
++            accounts: vec![],
++        }
++    }
++
++    fn committed(trace: Option<Vec<RuntimeInstructionFrame>>, capture_error: Option<String>) -> TransactionCommitResult {
++        Ok(CommittedTransaction {
++            status: Ok(()),
++            log_messages: None,
++            inner_instructions: None,
++            return_data: None,
++            executed_units: 1,
++            fee_details: solana_fee_structure::FeeDetails::default(),
++            loaded_account_stats: TransactionLoadedAccountsStats::default(),
++            fee_payer_post_balance: Some(0),
++            runtime_instruction_trace: trace,
++            runtime_instruction_trace_capture_error: capture_error,
++        })
++    }
++
++    #[test]
++    fn bounded_sink_records_and_drains_exact_canonical_task_set_once() {
++        let sink = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        sink.record(9, 12, "signature-9", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.record(4, 12, "signature-4", &committed(Some(vec![frame()]), None)).unwrap();
++        let records = sink.drain_slot_after_scheduler(12, true, &[4, 9]).unwrap();
++        assert_eq!(records.iter().map(|record| record.task_id).collect::<Vec<_>>(), vec![4, 9]);
++        assert!(sink.drain_slot_after_scheduler(12, true, &[4, 9]).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_rejects_duplicate_task_and_signature_identities() {
++        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        sink.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(sink.record(1, 12, "signature-2", &committed(Some(vec![frame()]), None)).is_err());
++        assert!(sink.drain_slot_after_scheduler(12, true, &[1]).is_err());
++
++        let second = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        second.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(second.record(2, 12, "signature-1", &committed(Some(vec![frame()]), None)).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_fails_closed_on_frame_overflow_and_capture_error() {
++        let overflow = BoundedReplayTransactionCompletionSink::new(2, 1, 4096).unwrap();
++        assert!(overflow.record(1, 12, "signature-1", &committed(Some(vec![frame(), frame()]), None)).is_err());
++        assert!(overflow.drain_slot_after_scheduler(12, true, &[1]).is_err());
++
++        let capture = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        assert!(capture.record(1, 12, "signature-1", &committed(None, Some("trace read failed".into()))).is_err());
++        assert!(capture.drain_slot_after_scheduler(12, true, &[1]).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_scopes_task_identity_and_drain_to_each_fork_slot() {
++        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        sink.record(1, 12, "signature-slot-12", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.record(1, 13, "signature-slot-13", &committed(Some(vec![frame()]), None)).unwrap();
++        let slot_12 = sink.drain_slot_after_scheduler(12, true, &[1]).unwrap();
++        let slot_13 = sink.drain_slot_after_scheduler(13, true, &[1]).unwrap();
++        assert_eq!(slot_12.len(), 1);
++        assert_eq!(slot_13.len(), 1);
++        assert_eq!(slot_12[0].slot, 12);
++        assert_eq!(slot_13[0].slot, 13);
++    }
++
++    #[test]
++    fn bounded_sink_requires_scheduler_drain_and_complete_expected_set() {
++        let sink = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        sink.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(sink.drain_slot_after_scheduler(12, false, &[1]).is_err());
++
++        let incomplete = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
++        incomplete.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1, 2]).is_err());
++        assert!(incomplete.exported_records().is_err());
++        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1]).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_export_is_deterministically_ordered_by_slot_and_task_id() {
++        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        sink.record(9, 13, "signature-slot-13", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.record(4, 12, "signature-slot-12", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.finalize_slot_after_scheduler(13, &[9]).unwrap();
++        sink.finalize_slot_after_scheduler(12, &[4]).unwrap();
++        let records = sink.exported_records().unwrap();
++        assert_eq!(
++            records.iter().map(|record| (record.slot, record.task_id)).collect::<Vec<_>>(),
++            vec![(12, 4), (13, 9)]
++        );
++    }
++}
++
+
+diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_execution.rs
+--- a/runtime/src/transaction_execution.rs
++++ b/runtime/src/transaction_execution.rs
+@@ -30,14 +30,20 @@
+ pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
+     fn record(
+         &self,
+         task_id: u128,
+         slot: Slot,
+         transaction_signature: &str,
+         commit_result: &TransactionCommitResult,
+     ) -> TransactionResult<()>;
++
++    fn finalize_slot_after_scheduler(
++        &self,
++        slot: Slot,
++        expected_task_ids: &[u128],
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        // Sinks that do not implement canonical slot finalization fail closed.
++        Err(solana_transaction_error::TransactionError::AccountNotFound)
++    }
+ }
+ 
+ const MAX_REPLAY_SINK_TASKS: usize = 10_000;
+@@ -52,6 +58,7 @@
+     drained_slots: HashSet<Slot>,
+     records: Vec<ReplayTransactionCompletionRecord>,
++    exported_records: Vec<ReplayTransactionCompletionRecord>,
+     frame_count: usize,
+@@ -88,6 +95,9 @@
+         if records.len() != expected_task_ids.len()
+             || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
+         {
+             state.failed = true;
+             return Err(solana_transaction_error::TransactionError::AccountNotFound);
+         }
++        state.drained_slots.insert(slot);
++        state.records.retain(|record| record.slot != slot);
++        state.exported_records.extend(records.iter().cloned());
+         Ok(records)
+     }
++
++    /// Returns the complete ordered in-memory export after canonical replay succeeds.
++    pub fn exported_records(&self) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        let state = self.state.lock()
++            .map_err(|_| solana_transaction_error::TransactionError::AccountNotFound)?;
++        if state.failed {
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
++        let mut records = state.exported_records.clone();
++        records.sort_unstable_by_key(|record| (record.slot, record.task_id));
++        Ok(records)
++    }
+ }
+ 
+ impl ReplayTransactionCompletionSink for BoundedReplayTransactionCompletionSink {
++    fn finalize_slot_after_scheduler(
++        &self,
++        slot: Slot,
++        expected_task_ids: &[u128],
++    ) -> TransactionResult<Vec<ReplayTransactionCompletionRecord>> {
++        self.drain_slot_after_scheduler(slot, true, expected_task_ids)
++    }
++
+     fn record(
+         &self,
+         task_id: u128,
+
+diff --git a/runtime/src/bank_forks.rs b/runtime/src/bank_forks.rs
+--- a/runtime/src/bank_forks.rs
++++ b/runtime/src/bank_forks.rs
+@@ -300,7 +300,12 @@
+     pub fn install_scheduler_pool(&mut self, pool: InstalledSchedulerPoolArc) {
+         info!("Installed new scheduler_pool into bank_forks: {pool:?}");
+         pool.register_session_completion_notifier(self.session_completion_sender.clone());
+         assert!(
+             self.scheduler_pool.replace(pool).is_none(),
+             "Reinstalling scheduler pool isn't supported"
+         );
+     }
++
++    /// Reports whether a scheduler pool is already installed without changing BankForks.
++    pub fn has_scheduler_pool(&self) -> bool {
++        self.scheduler_pool.is_some()
++    }
+ 
+     /// Returns a receiver which is woken whenever a bank's scheduler session may have ended, i.e.
+diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processor.rs
+--- a/ledger/src/blockstore_processor.rs
++++ b/ledger/src/blockstore_processor.rs
+@@ -6,10 +6,11 @@
+     crate::{
+         block_error::BlockError,
+         blockstore::{Blockstore, BlockstoreError},
++        blockstore_options::{AccessType, BlockstoreOptions},
+         blockstore_meta::SlotMeta,
+         entry_notifier_service::{EntryNotification, EntryNotifierSender, send_entry_notification},
+         leader_schedule_cache::LeaderScheduleCache,
+@@ -47,10 +48,13 @@
+     solana_runtime::{
+         bank::{Bank, BankId},
+         bank_forks::BankForks,
+         block_component_processor::BlockComponentProcessorError,
+         commitment::VOTE_THRESHOLD_SIZE,
+-        installed_scheduler_pool::BankWithScheduler,
++        installed_scheduler_pool::BankWithScheduler,
+         leader_schedule_utils::leader_slot_index,
+         runtime_config::RuntimeConfig,
+         snapshot_controller::SnapshotController,
+         transaction_execution::{
++            BoundedReplayTransactionCompletionSink, ReplayTransactionCompletionSink,
+             TransactionHistoryPurgeInput, TransactionHistoryPurgeSource, TransactionStatusSender,
+             TransactionStatusSenderError,
+         },
+     },
++    solana_unified_scheduler_pool::DefaultSchedulerPool,
+@@ -72,7 +75,7 @@
+         num::{NonZeroUsize, Saturating},
+         ops::{Index, Range},
+-        path::PathBuf,
++        path::{Path, PathBuf},
+@@ -308,6 +311,9 @@
+     #[error("failed to purge transaction history for slot {0}: {1}")]
+     FailedToPurgeTransactionHistory(Slot, #[source] BlockstoreError),
++
++    #[error("offline replay completion capture failed closed")]
++    ReplayCompletionCaptureFailed,
+ }
+@@ -341,6 +347,8 @@
+     pub abort_on_invalid_block: bool,
+     pub no_block_cost_limits: bool,
++    /// Present only for the canonical offline replay adapter; never used by ordinary RPC paths.
++    pub replay_completion_sink: Option<Arc<dyn ReplayTransactionCompletionSink>>,
+ }
+ 
++/// Canonical, read-only ledger replay with a bounded runtime-instruction completion export.
++/// The caller must provide a verified root bank and exact-pinned Agave runtime build.
++pub fn process_offline_ledger_from_root_with_replay_capture(
++    ledger_path: &Path,
++    bank_forks: &RwLock<BankForks>,
++    shred_version: u16,
++    leader_schedule_cache: &LeaderScheduleCache,
++    opts: &ProcessOptions,
++    sink: Arc<BoundedReplayTransactionCompletionSink>,
++) -> result::Result<Vec<solana_runtime::transaction_execution::ReplayTransactionCompletionRecord>, BlockstoreProcessorError> {
++    let blockstore = Blockstore::open_with_options(
++        ledger_path,
++        BlockstoreOptions {
++            access_type: AccessType::ReadOnly,
++            ..BlockstoreOptions::default()
++        },
++    )?;
++    if blockstore.is_primary_access() {
++        return Err(BlockstoreProcessorError::ReplayCompletionCaptureFailed);
++    }
++    {
++        let forks = bank_forks.read().unwrap();
++        let root_bank = forks.root_bank();
++        // process_blockstore_from_root asserts a singleton, parentless root. Check
++        // that contract here and return a controlled error instead of panicking.
++        if forks.len() != 1 || root_bank.parent().is_some() ||
++            forks.get(root_bank.slot()).is_none()
++        {
++            return Err(BlockstoreProcessorError::ReplayCompletionCaptureFailed);
++        }
++    }
++    {
++        let mut forks = bank_forks.write().unwrap();
++        if forks.has_scheduler_pool() {
++            return Err(BlockstoreProcessorError::ReplayCompletionCaptureFailed);
++        }
++        let scheduler_pool = DefaultSchedulerPool::new_with_replay_completion_sink(
++            None,
++            None,
++            None,
++            None,
++            None,
++            sink.clone(),
++        );
++        forks.install_scheduler_pool(scheduler_pool);
++    }
++
++    let mut capture_opts = opts.clone();
++    capture_opts.run_verification = true;
++    capture_opts.skip_inter_slot_verification = false;
++    capture_opts.allow_dead_slots = false;
++    capture_opts.abort_on_invalid_block = true;
++    capture_opts.replay_completion_sink = Some(sink.clone());
++    // Offline replay must not publish RPC statuses, entry notifications, snapshots,
++    // or caller-provided slot callbacks outside this isolated capture operation.
++    capture_opts.slot_callback = None;
++    process_blockstore_from_root(
++        &blockstore,
++        bank_forks,
++        shred_version,
++        leader_schedule_cache,
++        &capture_opts,
++        None,
++        None,
++        None,
++    )?;
++    sink.exported_records()
++        .map_err(|_| BlockstoreProcessorError::ReplayCompletionCaptureFailed)
++}
++
+ pub(crate) fn process_blockstore_for_bank_0(
+@@ -2510,17 +2568,25 @@
+     bank.set_block_id(Some(block_id));
+     let verify_result = bank.freeze_and_verify_bank_hash(); // all banks handled by this routine are created from complete slots
+ 
+     if let Err((expected_hash, computed_hash)) = verify_result {
+         warn!(
+             "slot {slot} failed to freeze, bank hash mismatch expected {expected_hash} computed \
+              {computed_hash}"
+         );
+         mark_dead_if_primary_access(blockstore, slot);
+         return Err(BlockstoreProcessorError::BankHashMismatch(
+             slot,
+             expected_hash,
+             computed_hash,
+         ));
+     }
+ 
++    if let Some(sink) = &opts.replay_completion_sink {
++        let expected_task_ids: Vec<u128> =
++            (0..progress.num_txs).map(|task_id| task_id as u128).collect();
++        sink.finalize_slot_after_scheduler(slot, &expected_task_ids)
++            .map_err(|_| BlockstoreProcessorError::ReplayCompletionCaptureFailed)?;
++    }
++
+     if let Some(slot_callback) = &opts.slot_callback {
+         slot_callback(bank);
+     }
+
+diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processor.rs
+--- a/ledger/src/blockstore_processor.rs
++++ b/ledger/src/blockstore_processor.rs
+@@ -6382,3 +6382,62 @@
+         assert_cache_contents(&root_bank, &abandoned.pubkey(), &[]);
+     }
++
++    #[test]
++    fn test_offline_ledger_replay_capture_exports_deterministic_local_ledger_trace() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            mint_keypair,
++            ..
++        } = create_tower_genesis_config(10_000);
++        let (ledger_path, last_entry_hash) = create_new_tmp_ledger_auto_delete!(&genesis_config);
++        let blockstore = Blockstore::open(ledger_path.path()).unwrap();
++        let recipient = Pubkey::new_unique();
++        let transaction = system_transaction::transfer(
++            &mint_keypair,
++            &recipient,
++            1,
++            genesis_config.hash(),
++        );
++        let expected_signature = transaction.signatures[0].to_string();
++        fill_blockstore_slot_with_transactions(
++            &blockstore,
++            &genesis_config,
++            1,
++            0,
++            last_entry_hash,
++            vec![transaction],
++        );
++        let opts = ProcessOptions {
++            run_verification: true,
++            ..ProcessOptions::default()
++        };
++
++        let (bank_forks, _) = crate::bank_forks_utils::load_bank_forks_from_genesis(
++            &genesis_config,
++            &blockstore,
++            Vec::new(),
++            &opts,
++            None,
++            None,
++            None,
++            Arc::default(),
++        )
++        .unwrap();
++        let leader_schedule_cache =
++            LeaderScheduleCache::new_from_bank(&bank_forks.read().unwrap().root_bank());
++        let sink = Arc::new(
++            BoundedReplayTransactionCompletionSink::new(8, 128, 1_048_576).unwrap(),
++        );
++        let records = process_offline_ledger_from_root_with_replay_capture(
++            ledger_path.path(),
++            &bank_forks,
++            compute_shred_version(&genesis_config.hash(), None),
++            &leader_schedule_cache,
++            &opts,
++            sink,
++        )
++        .unwrap();
++        assert_eq!(records.len(), 1);
++        assert_eq!(records[0].slot, 1);
++        assert_eq!(records[0].task_id, 0);
++        assert_eq!(records[0].transaction_signature, expected_signature);
++        assert!(!records[0].trace.is_empty());
++
++        let (second_bank_forks, _) = crate::bank_forks_utils::load_bank_forks_from_genesis(
++            &genesis_config,
++            &blockstore,
++            Vec::new(),
++            &opts,
++            None,
++            None,
++            None,
++            Arc::default(),
++        )
++        .unwrap();
++        let second_leader_schedule_cache =
++            LeaderScheduleCache::new_from_bank(&second_bank_forks.read().unwrap().root_bank());
++        let second_sink = Arc::new(
++            BoundedReplayTransactionCompletionSink::new(8, 128, 1_048_576).unwrap(),
++        );
++        let second_records = process_offline_ledger_from_root_with_replay_capture(
++            ledger_path.path(),
++            &second_bank_forks,
++            compute_shred_version(&genesis_config.hash(), None),
++            &second_leader_schedule_cache,
++            &opts,
++            second_sink,
++        )
++        .unwrap();
++        assert_eq!(second_records.len(), 1);
++        assert_eq!(records[0].transaction_signature, second_records[0].transaction_signature);
++        assert_eq!(records[0].trace, second_records[0].trace);
++    }
++
++    #[test]
++    fn test_offline_ledger_replay_capture_rejects_non_root_bank_forks() {
++        agave_logger::setup();
++        let GenesisConfigInfo {
++            genesis_config,
++            ..
++        } = create_genesis_config(10_000);
++        let (ledger_path, _) = create_new_tmp_ledger_auto_delete!(&genesis_config);
++        let blockstore = Blockstore::open(ledger_path.path()).unwrap();
++        let opts = ProcessOptions::default();
++        let (root_bank_forks, _) = crate::bank_forks_utils::load_bank_forks_from_genesis(
++            &genesis_config,
++            &blockstore,
++            Vec::new(),
++            &opts,
++            None,
++            None,
++            None,
++            Arc::default(),
++        )
++        .unwrap();
++        let root_bank = root_bank_forks.read().unwrap().root_bank();
++        let non_root_bank = Bank::new_from_parent(root_bank, SlotLeader::default(), 1);
++        let non_root_forks = BankForks::new_rw_arc(non_root_bank);
++        assert!(non_root_forks.read().unwrap().len() > 1);
++        let leader_schedule_cache =
++            LeaderScheduleCache::new_from_bank(&non_root_forks.read().unwrap().root_bank());
++        let sink = Arc::new(
++            BoundedReplayTransactionCompletionSink::new(8, 128, 1_048_576).unwrap(),
++        );
++
++        let result = process_offline_ledger_from_root_with_replay_capture(
++            ledger_path.path(),
++            &non_root_forks,
++            compute_shred_version(&genesis_config.hash(), None),
++            &leader_schedule_cache,
++            &opts,
++            sink,
++        );
++        assert!(matches!(
++            result,
++            Err(BlockstoreProcessorError::ReplayCompletionCaptureFailed)
++        ));
++        assert!(!non_root_forks.read().unwrap().has_scheduler_pool());
++    }
+ }
+
+diff --git a/ledger/Cargo.toml b/ledger/Cargo.toml
+--- a/ledger/Cargo.toml
++++ b/ledger/Cargo.toml
+@@ -82,6 +82,7 @@
+ solana-runtime = { workspace = true }
++solana-unified-scheduler-pool = { workspace = true, features = ["agave-unstable-api"] }
+ solana-runtime-transaction = { workspace = true }

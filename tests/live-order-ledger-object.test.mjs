@@ -90,3 +90,79 @@ test("Durable Object rejects malformed payloads and missing secret", async () =>
   assert.equal((await configured.fetch(request([]))).status, 400);
   assert.equal((await configured.fetch(request({}, { "Content-Type": "text/plain" }))).status, 415);
 });
+
+
+test("Durable Object validates reconciliation payload and fails closed without configured RPC", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const malformed = await object.fetch(new Request(
+    "https://do.internal/reconcile",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
+  ));
+  assert.equal(malformed.status, 400);
+  assert.deepEqual(await malformed.json(), { error: "Invalid reconciliation payload" });
+
+  const valid = await object.fetch(new Request(
+    "https://do.internal/reconcile",
+    {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId: "reconcile-order-1234", expectedVersion: 1 })
+    }
+  ));
+  assert.equal(valid.status, 503);
+  assert.match((await valid.json()).reason, /not configured/i);
+});
+
+
+test("Durable Object rejects malformed, oversized, or mismatched reservation Content-Length before parsing", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const payload = JSON.stringify({ binding, attestation: await attested() });
+  const make = headers => new Request("https://do.internal/reserve-evidence", {
+    method: "POST", headers, body: payload
+  });
+
+  const malformed = await object.fetch(make({
+    "Content-Type": "application/json", "Content-Length": "not-a-number"
+  }));
+  assert.equal(malformed.status, 413);
+
+  const oversized = await object.fetch(make({
+    "Content-Type": "application/json", "Content-Length": "8193"
+  }));
+  assert.equal(oversized.status, 413);
+
+  const mismatch = await object.fetch(make({
+    "Content-Type": "application/json", "Content-Length": "1"
+  }));
+  assert.equal(mismatch.status, 400);
+  assert.deepEqual(await mismatch.json(), {
+    error: "Content-Length does not match request body"
+  });
+
+  const wrongType = await object.fetch(make({
+    "Content-Type": "text/plain"
+  }));
+  assert.equal(wrongType.status, 415);
+});
+
+
+test("Durable Object exposes no signing, execution, sell, or submission endpoints", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  for (const route of ["/sign", "/execute", "/sell", "/submit", "/build-transaction"]) {
+    const response = await object.fetch(new Request(
+      "https://do.internal" + route,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
+    ));
+    assert.equal(response.status, 404, route + " must remain unavailable");
+    assert.deepEqual(await response.json(), { error: "Not found" });
+  }
+  for (const route of ["/reconcile", "/reserve-evidence"]) {
+    const response = await object.fetch(new Request("https://do.internal" + route));
+    assert.equal(response.status, 404, "GET " + route + " must remain unavailable");
+  }
+});

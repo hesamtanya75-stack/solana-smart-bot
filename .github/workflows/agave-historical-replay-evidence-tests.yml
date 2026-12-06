@@ -1,0 +1,54 @@
+name: Agave Historical Replay Evidence Tests
+
+on:
+  pull_request:
+    paths:
+      - "solana-agave-historical-replay-evidence.js"
+      - "solana-runtime-cpi-trace-evidence.js"
+      - "tests/solana-runtime-cpi-trace-evidence.test.mjs"
+      - "docs/phase-64-runtime-cpi-privilege-evidence-audit.md"
+      - "tests/solana-agave-historical-replay-evidence.test.mjs"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "docs/phase-63-producer-authenticity-trust-root-audit.md"
+      - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
+      - "solana-agave-replay-capture-collector.js"
+      - "tests/solana-agave-replay-capture-collector.test.mjs"
+      - "solana-agave-scheduler-completion-sink.js"
+      - "tests/solana-agave-scheduler-completion-sink.test.mjs"
+      - "solana-agave-offline-replay-runner.js"
+      - "tests/solana-agave-offline-replay-runner.test.mjs"
+      - "solana-agave-replay-attestation.js"
+      - "tests/solana-agave-replay-attestation.test.mjs"
+      - "solana-agave-trust-registry.js"
+      - "solana-agave-artifact-attestation.js"
+      - "solana-agave-reproducible-build-evidence.js"
+      - "tests/solana-agave-reproducible-build-evidence.test.mjs"
+      - "tests/solana-agave-artifact-attestation.test.mjs"
+      - "tests/solana-agave-trust-registry.test.mjs"
+      - "docs/phase-66-root-signed-producer-registry.md"
+      - "docs/phase-67-independent-trust-anchor-reproducible-build.md"
+      - "solana-independent-trust-provider-contract.js"
+      - "tests/solana-independent-trust-provider-contract.test.mjs"
+      - "docs/phase-80-independent-trust-provider-contract.md"
+      - "docs/phase-80-authenticated-provider-envelope-design.md"
+      - "docs/live-trading-readiness.md"
+      - ".github/workflows/agave-historical-replay-evidence-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  historical-replay-evidence-tests:
+    name: Fail-closed historical replay evidence v2 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run bounded historical replay evidence tests
+        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-offline-replay-runner.test.mjs tests/solana-agave-replay-attestation.test.mjs tests/solana-agave-trust-registry.test.mjs tests/solana-agave-artifact-attestation.test.mjs tests/solana-agave-reproducible-build-evidence.test.mjs tests/solana-agave-scheduler-completion-sink.test.mjs tests/solana-independent-trust-provider-contract.test.mjs

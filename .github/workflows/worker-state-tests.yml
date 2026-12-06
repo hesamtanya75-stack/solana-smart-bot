@@ -3,7 +3,11 @@ name: Worker state initialization tests
 on:
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - "worker.js"
+      - "bounded-request-body.js"
+      - "tests/bounded-request-body.test.mjs"
       - "index.html"
       - "paper-state-coordinator.js"
       - "mfa-rate-limiter.js"
@@ -13,6 +17,7 @@ on:
       - "tests/worker-state-initialization.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
+      - "tests/live-order-ledger-runtime.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
@@ -38,6 +43,7 @@ on:
       - "tests/worker-state-initialization.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
+      - "tests/live-order-ledger-runtime.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
@@ -53,14 +59,19 @@ on:
 jobs:
   worker-state-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+      - name: Install pinned local Durable Object runtime test dependency
+        run: npm install --no-package-lock --no-audit --no-fund
       - name: Run Worker state regression tests
         run: npm test
       - name: Check Deno-to-Cloudflare migration helper syntax
         run: node --check scripts/migrate-deno-state.mjs
+      - name: Check Preview smoke helper syntax
+        run: node --check scripts/preview-smoke-check.mjs
       - name: Validate Cloudflare Worker and Durable Object build
         run: npm run build:check
