@@ -147,3 +147,16 @@ No merge, deployment, signing, archive, TestFlight, App Store submission, Cloudf
 - [ ] Privacy policy/operator/provider verification and publication, account ownership/deletion model, physical-device tests, screenshots from a tested build, Apple Developer team/bundle registration, signing, archive, TestFlight, and App Store submission remain outstanding.
 
 PR #134 remains Open/Draft/unmerged. No merge, production deployment, signing, archive, TestFlight, App Store submission, Cloudflare/KV/Durable Object/secret/live-state mutation, or Mainnet trading/signing/submission was performed.
+
+
+## Exact-head verification — PR #134 (2026-12-06, privacy draft update)
+
+Verified source head: `eb321e66a132095dab81d9e80f963b612e3a08e7`. All three GitHub Actions workflows below completed successfully on that exact SHA:
+
+- [x] iOS Build Validation run [#47597654434](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47597654434): Swift core unit tests, Simulator Debug/Release builds, and device SDK Release build passed with code signing disabled.
+- [x] Worker State Initialization Tests run [#47597654380](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47597654380): Worker state regression tests, helper syntax checks, and Wrangler Worker/Durable Object build validation passed.
+- [x] Live Order Policy Tests run [#47597654454](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47597654454): fail-closed order policy tests and non-deploying Wrangler configuration dry run passed.
+- [ ] This checklist documentation update creates a new commit. Re-run applicable exact-head CI against the resulting SHA; the results above validate `eb321e66a132095dab81d9e80f963b612e3a08e7` only.
+- [ ] Privacy policy operator/legal verification and public publication, account ownership/deletion design, physical-device validation, screenshots from a tested build, Apple Developer team/bundle registration, signing, archive, TestFlight, and App Store submission remain outstanding.
+
+PR #134 remains Open/Draft/unmerged. No merge, production deployment, Apple signing/archive/TestFlight/App Store submission, Cloudflare resource/state change, or Mainnet trading/signing/submission was performed.
