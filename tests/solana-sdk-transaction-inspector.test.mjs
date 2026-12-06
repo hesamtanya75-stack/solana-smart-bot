@@ -69,6 +69,13 @@ test("SDK decodes legacy transactions and SPL Token checked transfers", async ()
   assert.equal(decoded.instructions[0].classification, "spl-token");
   assert.equal(decoded.instructions[0].tokenTransfer.mint, mint.toBase58());
   assert.equal(decoded.instructions[0].tokenTransfer.amountAtomic, "123456");
+  const privileges = decoded.accountKeyPrivileges;
+  assert.equal(privileges.find(item => item.pubkey === payer.toBase58()).isSigner, true);
+  assert.equal(privileges.find(item => item.pubkey === source.toBase58()).isWritable, true);
+  assert.equal(privileges.find(item => item.pubkey === mint.toBase58()).isWritable, false);
+  assert.equal(decoded.instructions[0].accountMetas[0].pubkey, source.toBase58());
+  assert.equal(decoded.instructions[0].accountMetas[0].isWritable, true);
+  assert.equal(decoded.instructions[0].accountMetas[0].privilegeScope, "message-effective-not-cpi-invocation");
   assert.match(decoded.instructions[0].unsupportedReason, /token-account ownership/);
   assert.equal(decoded.semanticVerification, "incomplete");
 });
@@ -211,6 +218,17 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
     }
   });
   const route = decoded.instructions[0].jupiterRoute;
+  const groups = decoded.instructions[0].jupiterAccountGroups;
+  assert.equal(groups.status, "fixed-prefix-roles-mapped-amm-account-groups-unassigned");
+  assert.equal(groups.authorities[0].role, "authority");
+  assert.equal(groups.tokenAccounts.some(item => item.role === "sourceTokenAccount"), true);
+  assert.equal(groups.mints.some(item => item.role === "destinationMint"), true);
+  assert.equal(groups.programs.some(item => item.role === "tokenProgram"), true);
+  assert.equal(groups.remainingAccounts.length, 1);
+  assert.equal(groups.remainingAccounts[0].cpiGroup, "unassigned-amm-account");
+  assert.equal(groups.signerPrivilegesVerified, false);
+  assert.equal(groups.writablePrivilegesVerified, false);
+  assert.equal(groups.routeCpiVerified, false);
   assert.equal(route.instruction, "route");
   assert.equal(route.inAmountAtomic, "123456");
   assert.equal(route.quotedOutAmountAtomic, "120000");
@@ -675,6 +693,10 @@ test("resolves v0 lookup tables through a read-only finalized RPC adapter", asyn
   });
   assert.equal(decoded.transactionVersion, 0);
   assert.ok(decoded.accountKeys.includes(tableAddress.toBase58()));
+  const loadedPrivilege = decoded.accountKeyPrivileges.find(item => item.pubkey === tableAddress.toBase58());
+  assert.equal(loadedPrivilege.isWritable, true);
+  assert.equal(loadedPrivilege.isSigner, false);
+  assert.equal(loadedPrivilege.privilegeScope, "message-effective-not-cpi-invocation");
 });
 
 
