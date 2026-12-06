@@ -156,7 +156,8 @@ function verify(overrides = {}) {
     registryAttestation: overrides.registryAttestation || makeRootAttestation(manifest),
     rootPublicKey: overrides.rootPublicKey || rootPublicPem,
     minimumRegistryVersion: overrides.minimumRegistryVersion ?? 7,
-    nowUnixSeconds: overrides.nowUnixSeconds ?? now
+    nowUnixSeconds: overrides.nowUnixSeconds ?? now,
+    reproducibleBuildEvidence: overrides.reproducibleBuildEvidence
   });
 }
 
