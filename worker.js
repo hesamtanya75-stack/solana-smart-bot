@@ -1185,6 +1185,16 @@ export default {
           return json({ error: status === 409 ? "State is already initialized" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
+      if (url.pathname === "/api/state/summary" && request.method === "GET") {
+        const state = (await readStoredState(env)) || cleanState(null);
+        return json({
+          balance: state.balance,
+          tradeCount: state.trades.length,
+          autoEnabled: state.autoEnabled,
+          paused: state.paused,
+          updatedAt: state.updatedAt ?? null
+        });
+      }
       if (url.pathname === "/api/state" && request.method === "GET") {
         const state = await readStoredState(env);
         return json(state || cleanState(null));

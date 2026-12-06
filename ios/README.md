@@ -6,7 +6,7 @@ This is a native SwiftUI iOS client foundation, not a web-view wrapper.
 
 - Password login and the existing optional TOTP/backup-code challenge.
 - Session token stored in the iOS Keychain with device-only accessibility.
-- Read-only Paper Trading summary from the authenticated `GET /api/state` endpoint.
+- Data-minimized read-only Paper Trading summary from the authenticated `GET /api/state/summary` endpoint; trade rows and token-scan details are not transferred to the iOS client.
 - Server logout through `POST /api/logout`.
 - HTTPS-only API origin validation.
 - No wallet private keys, seed phrases, signing, transaction submission, swap execution, Mainnet controls, or Paper Trading state mutation.

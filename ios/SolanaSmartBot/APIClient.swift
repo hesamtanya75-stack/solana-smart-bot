@@ -97,18 +97,33 @@ final class APIClient {
     }
 
     func paperState(token: String) async throws -> PaperTradingSummary {
-        let data = try await send(path: "api/state", method: "GET", body: nil, token: token)
+        // Fetch only the aggregate dashboard fields; never download trade rows
+        // or token-scan details into the iOS client.
+        let data = try await send(path: "api/state/summary", method: "GET", body: nil, token: token)
         let object = try decodeObject(data)
-        guard let balance = object["balance"] as? NSNumber, balance.doubleValue.isFinite,
-              CFGetTypeID(balance) != CFBooleanGetTypeID(),
-              let trades = object["trades"] as? [Any] else {
+        guard
+            let balance = object["balance"] as? NSNumber,
+            balance.doubleValue.isFinite,
+            balance.doubleValue >= 0,
+            CFGetTypeID(balance) != CFBooleanGetTypeID(),
+            let tradeCountValue = object["tradeCount"] as? NSNumber,
+            CFGetTypeID(tradeCountValue) != CFBooleanGetTypeID(),
+            tradeCountValue.doubleValue.isFinite,
+            tradeCountValue.doubleValue >= 0,
+            tradeCountValue.doubleValue <= 500,
+            tradeCountValue.doubleValue == Double(tradeCountValue.intValue),
+            let autoEnabledValue = object["autoEnabled"] as? NSNumber,
+            CFGetTypeID(autoEnabledValue) == CFBooleanGetTypeID(),
+            let pausedValue = object["paused"] as? NSNumber,
+            CFGetTypeID(pausedValue) == CFBooleanGetTypeID()
+        else {
             throw APIClientError.invalidResponse
         }
         return PaperTradingSummary(
             balance: balance.doubleValue,
-            tradeCount: trades.count,
-            autoEnabled: object["autoEnabled"] as? Bool ?? false,
-            paused: object["paused"] as? Bool ?? true,
+            tradeCount: tradeCountValue.intValue,
+            autoEnabled: autoEnabledValue.boolValue,
+            paused: pausedValue.boolValue,
             updatedAt: object["updatedAt"] as? String
         )
     }

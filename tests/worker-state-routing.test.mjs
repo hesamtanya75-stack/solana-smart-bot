@@ -105,6 +105,34 @@ test("Worker state API initializes and reads paper state only through the Durabl
   assert.equal((await coordinator.snapshot()).state.balance, 88);
   assert.ok(!touchedKvKeys.some(([, key]) => key === "bot_state"));
 });
+ 
+test("iOS summary endpoint returns aggregate fields without exposing trade or scan records", async () => {
+  const { env, coordinator, touchedKvKeys } = environment();
+  await coordinator.importOnce({
+    balance: 88,
+    trades: [{ signature: "private-trade-1" }, { signature: "private-trade-2" }],
+    autoEnabled: true,
+    paused: false,
+    scannedMints: ["private-scanned-mint"],
+    deferredMints: ["private-deferred-mint"],
+    lastRunAt: "2026-12-06T00:00:00.000Z",
+    lastMessage: "private internal message",
+    lastScanReport: [{ token: "private-scan-report" }],
+    updatedAt: "2026-12-06T00:01:00.000Z"
+  });
+  const response = await worker.fetch(request("/api/state/summary"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body, {
+    balance: 88,
+    tradeCount: 2,
+    autoEnabled: true,
+    paused: false,
+    updatedAt: "2026-12-06T00:01:00.000Z"
+  });
+  assert.doesNotMatch(JSON.stringify(body), /private-trade|private-scanned|private-deferred|private internal|private-scan/);
+  assert.ok(!touchedKvKeys.some(([, key]) => key === "bot_state"));
+});
 
 test("automation settings use atomic Durable Object patches", async () => {
   const { env, coordinator, touchedKvKeys } = environment();
@@ -292,12 +320,14 @@ test("unauthenticated requests cannot read or initialize paper state", async () 
   const { env, coordinator } = environment();
   env.BOT_STATE.get = async () => null;
   const read = await worker.fetch(new Request("https://worker.test/api/state"), env);
+  const summary = await worker.fetch(new Request("https://worker.test/api/state/summary"), env);
   const write = await worker.fetch(new Request("https://worker.test/api/state", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ balance: 1 })
   }), env);
   assert.equal(read.status, 401);
+  assert.equal(summary.status, 401);
   assert.equal(write.status, 401);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
