@@ -28,6 +28,8 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
+      - name: Run iOS core unit tests
+        run: swift test --package-path ios
       - name: Build Debug for iOS Simulator without signing
         run: |
           xcodebuild \
