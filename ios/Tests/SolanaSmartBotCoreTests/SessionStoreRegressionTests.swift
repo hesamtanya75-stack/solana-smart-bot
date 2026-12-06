@@ -24,6 +24,7 @@ final class SessionStoreRegressionTests: XCTestCase {
         await store.signIn(password: "password")
         XCTAssertTrue(store.needsMFA)
         XCTAssertFalse(store.isAuthenticated)
+        XCTAssertNil(keychain.savedToken, "A challenge response must not persist a session token before MFA succeeds.")
 
         await store.verifyMFA(code: "123456")
         XCTAssertFalse(store.needsMFA)
