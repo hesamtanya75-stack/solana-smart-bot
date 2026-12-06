@@ -28,3 +28,5 @@ An App Store release is not ready yet. Remaining release work includes simulator
 ## Release readiness
 
 Track the remaining App Store requirements in [APP_STORE_RELEASE_CHECKLIST.md](./APP_STORE_RELEASE_CHECKLIST.md). The checklist distinguishes verified client behavior from backend, Apple account, privacy, and physical-device items that still require confirmation.
+
+- Draft App Store listing copy and screenshot plan: [APP_STORE_METADATA_DRAFT.md](./APP_STORE_METADATA_DRAFT.md). This is working copy only and must be reviewed before App Store Connect submission.
