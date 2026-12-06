@@ -15,6 +15,7 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 - Current audited head: `126b60ed73b34fd85795a224b97196fce6d309f8`.
 - On this exact head, Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, and Live Order Execution Simulation Tests completed successfully.
 - The Agave evidence job reported 144 tests passed and 0 failed, including the 10 Phase 80 structural-contract tests.
+- On exact head `dc69328d083b930debcaf11d919906ca594359e0`, the Live Order Execution Simulation workflow completed successfully: pinned Agave patch application, compile, runtime trace capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture all passed; unsigned simulation passed.
 - The pinned Agave runtime trace patch applied and compiled successfully; opt-in trace capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions all passed.
 - The unsigned transaction simulation job passed.
 - The Manual funded Devnet lifecycle workflow's validation/test jobs passed, but its explicit-confirmation and funded-lifecycle jobs were skipped. This is not a funded Devnet execution.
@@ -65,6 +66,6 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 **Phase 80 — Independent trust-provider contract remains partial.** The structural snapshot validator and its 10 focused tests are committed. The exact-head Agave workflow passed 144 tests, but no independently authenticated provider identity/transport, trusted clock, or external policy provenance has been supplied. Phase 81 — Durable anti-rollback registry remains blocked until the independent provider boundary is evidenced.
 
-**Phase 85 — Historical replay producer integration has advanced but is not complete.** The pinned Agave runtime trace patch applied and compiled, and the opt-in capture, Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions passed on the audited head. A real offline ledger replay with independently trusted producer provenance is still required before claiming completion.
+**Phase 85 — Pinned Agave offline replay integration is complete at the code-and-regression level on exact head `dc69328d083b930debcaf11d919906ca594359e0`.** The pinned runtime trace patch applied and compiled; opt-in capture, bounded Runtime Sink, Scheduler completion sink, and the deterministic Local Ledger replay capture regression all passed. The local integration test replays a temporary ledger twice and compares the ordered trace frames. This closes the repository-local replay integration deliverable. It does **not** authenticate externally sourced historical ledgers, snapshot provenance, producer identity, trusted time, or independent build provenance; those remain explicit gaps in Phases 80–84 and 99. Execution remains `not-authorized`.
 
 The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
