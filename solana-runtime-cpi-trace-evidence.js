@@ -89,8 +89,17 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
   if (!Array.isArray(expected.transactionAccountKeys) ||
       expected.transactionAccountKeys.length < 1 ||
       expected.transactionAccountKeys.length > 256 ||
-      expected.transactionAccountKeys.some(key => !isValidSolanaPublicKey(key))) {
-    return fail("Canonical SDK-decoded transaction account keys are missing or malformed");
+      expected.transactionAccountKeys.some(key => !isValidSolanaPublicKey(key)) ||
+      new Set(expected.transactionAccountKeys).size !== expected.transactionAccountKeys.length) {
+    return fail("Canonical SDK-decoded transaction account keys are missing, malformed, or duplicated");
+  }
+  if (!isValidSolanaPublicKey(expected.outerInstructionProgramId) ||
+      !isCanonicalBase64(expected.outerInstructionDataBase64) ||
+      !Array.isArray(expected.outerInstructionAccountIndexes) ||
+      expected.outerInstructionAccountIndexes.length > 256 ||
+      expected.outerInstructionAccountIndexes.some(index =>
+        !Number.isSafeInteger(index) || index < 0 || index >= expected.transactionAccountKeys.length)) {
+    return fail("Canonical compiled outer-instruction metadata is missing or malformed");
   }
 
   const frames = capture.frames;
@@ -158,6 +167,15 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
 
   if (!rootsByOuterIndex.has(expected.outerInstructionIndex)) {
     return fail("Expected outer instruction is absent from the runtime trace");
+  }
+  const rootFrame = frames.find(frame => frame.stackHeight === 1 &&
+    frame.topLevelInstructionIndex === expected.outerInstructionIndex);
+  if (!rootFrame || rootFrame.programId !== expected.outerInstructionProgramId ||
+      rootFrame.instructionDataBase64 !== expected.outerInstructionDataBase64 ||
+      rootFrame.accounts.length !== expected.outerInstructionAccountIndexes.length ||
+      rootFrame.accounts.some((account, index) =>
+        account.transactionAccountIndex !== expected.outerInstructionAccountIndexes[index])) {
+    return fail("Runtime root program, data, or ordered duplicate-preserving account indexes do not match the compiled outer instruction");
   }
 
   return Object.freeze({
