@@ -302,3 +302,47 @@ test("runner rejects a missing or malformed target transaction manifest before r
   assert.equal(result.ok, false);
   assert.equal(replayCalled, false);
 });
+
+
+test("public runner contains hostile top-level input getters", async () => {
+  const hostile = Object.defineProperty({}, "adapter", {
+    enumerable: true,
+    get() { throw new Error("hostile top-level getter"); }
+  });
+  const result = await runAgaveOfflineHistoricalReplay(hostile);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /hostile object/i);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("public runner contains hostile adapter Proxy traps", async () => {
+  const hostileAdapter = new Proxy({}, {
+    get() { throw new Error("hostile adapter trap"); }
+  });
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: hostileAdapter,
+    request
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /hostile object/i);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("public runner contains hostile request Proxy traps", async () => {
+  const hostileRequest = new Proxy({}, {
+    get() { throw new Error("hostile request trap"); }
+  });
+  const result = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter(),
+    request: hostileRequest
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /hostile object/i);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
