@@ -9,6 +9,7 @@
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 import ammLayouts from "./amm-idl-layouts.json" with { type: "json" };
 import { isDecodedJupiterRoutePlanEvidence } from "./solana-sdk-transaction-inspector.js";
+import { validateAgaveRuntimeCpiTraceArtifact } from "./solana-runtime-cpi-trace-evidence.js";
 
 const AMM_PROGRAMS = Object.freeze({
   Raydium: ["675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"],
@@ -431,6 +432,158 @@ export function inspectBoundJupiterInnerInstructionPrograms({
     routePlanInstructionDataBinding: "opaque-sdk-decoded-exact-outer-instruction",
     routeCpiVerified: false,
     providerCompletenessVerified: false,
+    execution: "not-authorized"
+  });
+}
+
+
+/**
+ * Bind direct Jupiter CPI frames to the opaque decoded route plan and expose
+ * pinned AMM account-role groups as untrusted candidates only. Runtime trace
+ * artifacts are structurally checked and transaction-bound, but their producer
+ * is not authenticated; this helper never verifies CPI privileges or execution.
+ */
+export function inspectBoundJupiterRuntimeCpiFrames({
+  artifact,
+  expected,
+  routePlanEvidence
+} = {}) {
+  const fail = reason => Object.freeze({
+    ok: false,
+    status: "runtime-cpi-route-binding-unavailable",
+    reason,
+    routeCpiVerified: false,
+    providerCompletenessVerified: false,
+    signerPrivilegesVerified: false,
+    writablePrivilegesVerified: false,
+    producerAuthenticityVerified: false,
+    hopAccountMapping: "not-performed",
+    execution: "not-authorized"
+  });
+
+  if (!isDecodedJupiterRoutePlanEvidence(routePlanEvidence) ||
+      !Array.isArray(routePlanEvidence.routeHops) ||
+      routePlanEvidence.routeHops.length < 1 ||
+      routePlanEvidence.programId !== "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" ||
+      expected?.signature !== routePlanEvidence.transactionSignature ||
+      expected?.outerInstructionIndex !== routePlanEvidence.outerInstructionIndex ||
+      expected?.outerInstructionProgramId !== routePlanEvidence.programId ||
+      expected?.outerInstructionDataBase64 !== routePlanEvidence.instructionDataBase64) {
+    return fail("Opaque route-plan evidence and exact expected outer-instruction binding are required");
+  }
+
+  const validation = validateAgaveRuntimeCpiTraceArtifact({ artifact, expected });
+  if (!validation.ok) return fail("Runtime trace structure or transaction binding failed: " + validation.reason);
+
+  const frames = artifact.capture.frames;
+  const root = frames.find(frame =>
+    frame.stackHeight === 1 &&
+    frame.topLevelInstructionIndex === routePlanEvidence.outerInstructionIndex
+  );
+  if (!root || root.programId !== routePlanEvidence.programId ||
+      root.instructionDataBase64 !== routePlanEvidence.instructionDataBase64) {
+    return fail("Runtime root does not match the opaque Jupiter outer instruction");
+  }
+
+  const knownAmmProgramIds = new Set(Object.values(AMM_PROGRAMS).flat());
+  const directAmmFrames = frames.filter(frame =>
+    frame.callerTraceIndex === root.traceIndex &&
+    frame.stackHeight === 2 &&
+    frame.topLevelInstructionIndex === routePlanEvidence.outerInstructionIndex &&
+    knownAmmProgramIds.has(frame.programId)
+  );
+  const hops = routePlanEvidence.routeHops;
+  if (directAmmFrames.length !== hops.length) {
+    return fail("Direct AMM CPI frame count does not match the decoded Jupiter route-hop count");
+  }
+
+  const mapped = [];
+  for (let index = 0; index < hops.length; index += 1) {
+    const hop = hops[index];
+    const frame = directAmmFrames[index];
+    if (!hop || hop.hopIndex !== index ||
+        !Array.isArray(hop.ammProgramCandidates) ||
+        !hop.ammProgramCandidates.includes(frame.programId) ||
+        !Array.isArray(hop.programAccountIndexes) ||
+        hop.programAccountIndexes.length !== 1) {
+      return fail("Route hop does not have one exact outer remaining-account program candidate");
+    }
+    const instructionAccountIndex = hop.programAccountIndexes[0];
+    const transactionAccountIndex = expected.outerInstructionAccountIndexes[instructionAccountIndex];
+    const expectedProgramId = expected.transactionAccountKeys[transactionAccountIndex];
+    if (!Number.isSafeInteger(transactionAccountIndex) ||
+        expectedProgramId !== frame.programId) {
+      return fail("Route-hop program account does not match its direct runtime CPI frame");
+    }
+
+    let instructionData;
+    try {
+      if (typeof frame.instructionDataBase64 !== "string" ||
+          frame.instructionDataBase64.length > 5464 ||
+          frame.instructionDataBase64.length % 4 !== 0 ||
+          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(frame.instructionDataBase64)) {
+        throw new Error("invalid base64");
+      }
+      const raw = atob(frame.instructionDataBase64);
+      instructionData = Uint8Array.from(raw, character => character.charCodeAt(0));
+    } catch {
+      return fail("Runtime CPI instruction data is not canonical bounded base64");
+    }
+
+    const accountPubkeys = frame.accounts.map(account => account.pubkey);
+    const layout = inspectPinnedAmmInstructionLayout({
+      programId: frame.programId,
+      instructionData,
+      accountPubkeys
+    });
+    const accountRoles = Array.isArray(layout.accountRoles)
+      ? Object.freeze(layout.accountRoles.map(role => {
+          const runtimeAccount = frame.accounts[role.index];
+          return Object.freeze({
+            ...role,
+            transactionAccountIndex: runtimeAccount.transactionAccountIndex,
+            isSigner: runtimeAccount.isSigner,
+            isWritable: runtimeAccount.isWritable,
+            privilegeEvidence: "untrusted-runtime-observation"
+          });
+        }))
+      : Object.freeze([]);
+
+    mapped.push(Object.freeze({
+      hopIndex: hop.hopIndex,
+      amm: hop.amm,
+      programId: frame.programId,
+      outerProgramAccountIndex: instructionAccountIndex,
+      runtimeTraceIndex: frame.traceIndex,
+      callerTraceIndex: frame.callerTraceIndex,
+      stackHeight: frame.stackHeight,
+      status: "ordered-direct-runtime-cpi-candidate-only",
+      accountGroupEvidence: Object.freeze({
+        status: layout.status,
+        protocol: layout.protocol ?? null,
+        instruction: layout.instruction ?? null,
+        accountRoles,
+        onchainReconciliation: layout.onchainReconciliation ?? "not-performed",
+        privilegeVerification: "untrusted-runtime-observation-not-verified"
+      })
+    }));
+  }
+
+  return Object.freeze({
+    ok: true,
+    status: "route-plan-bound-runtime-cpi-candidates-untrusted",
+    routePlanBinding: "opaque-sdk-decoded-serialized-jupiter-outer-instruction",
+    runtimeTraceBinding: "transaction-identity-and-outer-instruction-structure-matched",
+    traceArtifactTrust: "untrusted-producer",
+    cpiFrameBinding: "ordered-direct-child-candidates",
+    hopAccountMapping: "pinned-layout-account-role-candidates-only",
+    matches: Object.freeze(mapped),
+    routeCpiVerified: false,
+    providerCompletenessVerified: false,
+    signerPrivilegesVerified: false,
+    writablePrivilegesVerified: false,
+    producerAuthenticityVerified: false,
+    historicalReplayVerified: false,
     execution: "not-authorized"
   });
 }
