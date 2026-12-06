@@ -104,6 +104,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Run regression tests
         run: npm test
 
