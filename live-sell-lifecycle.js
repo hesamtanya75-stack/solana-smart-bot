@@ -28,7 +28,8 @@ export function createLiveSellLifecycleRecord(spec, now = Date.now()) {
       inputMint: validated.tokenMint,
       outputMint: WRAPPED_SOL_MINT,
       inputAmountAtomic: validated.tokenAmountAtomic,
-      minimumOutputAtomic: validated.minimumOutputLamports
+      minimumOutputAtomic: validated.minimumOutputLamports,
+      maxFeeLamports: validated.maxFeeLamports
     }
   };
   const check = validateLiveSellLifecycleRecord(record);
