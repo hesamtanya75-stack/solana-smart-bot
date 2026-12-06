@@ -176,3 +176,19 @@ Verified source head: `0084b80e3e17e8401fd13575ea593f9eb897779a`.
 - [ ] Privacy policy operator/legal verification and publication, account ownership/deletion design, physical-device validation, tested-build screenshots, Apple Developer team/bundle registration, signing, archive, TestFlight, and App Store submission remain outstanding.
 
 PR #134 remains Open/Draft/unmerged. No merge, production deployment, Apple signing/archive/TestFlight/App Store submission, Cloudflare resource/state change, or Mainnet trading/signing/submission was performed.
+
+
+## Exact-head verification — PR #134 (2026-12-06, checklist evidence update)
+
+Verified source head: `8cf9d63a899bfcf8ce0448f46c1b0d9a95e3c3c1`.
+
+- [x] iOS Build Validation run [#47598068393](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47598068393) completed successfully on this exact SHA.
+- [x] Swift core unit tests passed.
+- [x] iOS Simulator Debug build passed without signing.
+- [x] iOS Simulator Release build passed without signing.
+- [x] iOS device SDK Release build passed without signing.
+- [ ] This checklist-only update creates a new commit; applicable CI must run against the resulting SHA. The results above validate `8cf9d63a899bfcf8ce0448f46c1b0d9a95e3c3c1` only.
+- [ ] The external Deno deployment status context reports failure separately; it is not a GitHub Actions test and no deployment was attempted.
+- [ ] Physical-device execution, approved privacy-policy publication, account deletion workflow/design, tested-build screenshots, Apple Developer team/bundle verification, signing, archive, TestFlight, and App Store submission remain outstanding.
+
+PR #134 remains Open/Draft/unmerged. No merge, production deployment, Apple signing/archive/TestFlight/App Store submission, Cloudflare resource/state change, or Mainnet trading/signing/submission was performed.
