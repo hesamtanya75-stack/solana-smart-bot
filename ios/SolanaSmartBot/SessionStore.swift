@@ -78,7 +78,12 @@ final class SessionStore: ObservableObject {
                 self.token = nil
                 summary = nil
                 isAuthenticated = false
-                KeychainStore.deleteToken()
+                do {
+                    try KeychainStore.deleteToken()
+                } catch {
+                    errorMessage = "Session لە سێرڤەر ڕەتکرایەوە، بەڵام سڕینەوەی Token لە Keychain سەرکەوتوو نەبوو. \(error.localizedDescription)"
+                    return
+                }
             }
             errorMessage = error.localizedDescription
         }
@@ -89,22 +94,34 @@ final class SessionStore: ObservableObject {
         isLoading = true
         defer { isLoading = false }
 
-        // Clear device access immediately, even if the service is unreachable.
-        // Server-side revocation is attempted separately and may still need retry.
+        // Drop in-memory access immediately. Report any failure to remove the
+        // persistent credential instead of silently claiming a complete sign-out.
         let tokenToRevoke = token
         token = nil
         summary = nil
         isAuthenticated = false
         challengeID = nil
-        KeychainStore.deleteToken()
         errorMessage = nil
 
+        var localDeletionMessage: String?
+        do {
+            try KeychainStore.deleteToken()
+        } catch {
+            localDeletionMessage = "سڕینەوەی Token لە Keychain سەرکەوتوو نەبوو؛ لەوانەیە دوای داخستن و کردنەوەی ئەپ هێشتا هەبێت. \(error.localizedDescription)"
+        }
+
+        var serverRevocationMessage: String?
         do {
             if let tokenToRevoke, let client {
                 try await client.logout(token: tokenToRevoke)
             }
         } catch {
-            errorMessage = "لە ئامێرەکە چوونەدەرەوە سەرکەوتوو بوو، بەڵام پشتڕاستکردنەوەی هەڵوەشاندنەوەی session لە سێرڤەر سەرکەوتوو نەبوو. \(error.localizedDescription)"
+            serverRevocationMessage = "هەڵوەشاندنەوەی session لە سێرڤەر پشتڕاست نەکرایەوە. \(error.localizedDescription)"
+        }
+
+        let messages = [localDeletionMessage, serverRevocationMessage].compactMap { $0 }
+        if !messages.isEmpty {
+            errorMessage = messages.joined(separator: " ")
         }
     }
 
