@@ -21,7 +21,7 @@ The exported `parseTrustProviderPolicySnapshotBytes` boundary now accepts only n
 
 The returned snapshot is a frozen copy. Unknown fields, accessors, throwing Proxy reflection traps, duplicate approvals, malformed fingerprints, digest mutation, wrong scope, expired policy, revocation, emergency deny, and lower policy/registry/sequence floors fail closed. Ordinary property getters are not invoked because values are copied from own data descriptors. JavaScript cannot reliably identify every benign Proxy: reflection operations such as `getPrototypeOf`, `ownKeys`, and `getOwnPropertyDescriptor` can execute Proxy traps. The exported boundary catches thrown traps, but it is not a sandbox for arbitrary caller-created objects.
 
-Regression coverage now comprises the 10 structural-contract tests plus 4 byte-parser tests for bounded input, malformed UTF-8/JSON, non-canonical/duplicate-key JSON, and non-object JSON. The new exact-head CI result must be checked before claiming these additional tests pass.
+Regression coverage now comprises the 10 structural-contract tests plus 5 byte-parser tests for bounded input, malformed UTF-8/JSON, non-canonical/duplicate-key JSON, and non-object JSON. The new exact-head CI result must be checked before claiming these additional tests pass.
 
 **Critical limitation:** a SHA-256 digest is integrity framing, not provider authentication. All expected bindings and the comparison time are still caller inputs. The parser does not authenticate TLS/provider identity, a response signature, root custody, trusted time, external monotonic state, quorum approvals, or revocation. The contract deliberately reports:
 
@@ -39,7 +39,7 @@ No network adapter, provider credential, root key, secret, external registry, tr
 
 On prior exact PR head `126b60ed73b34fd85795a224b97196fce6d309f8`, the Agave Historical Replay Evidence workflow completed successfully with **144 tests passed, 0 failed**, including the original 10 Phase 80 structural-contract tests. That result predates the bounded byte parser and is not validation of the new parser tests.
 
-The parser and its 4 focused regressions were added in the current PR work. Exact-head GitHub Actions must complete on the resulting commit before these new tests can be counted as passing. The external Deno Deploy status remains a separate failure and is not a unit-test result.
+The parser and its 5 focused regressions were added in the current PR work. Exact-head GitHub Actions must complete on the resulting commit before these new tests can be counted as passing. The external Deno Deploy status remains a separate failure and is not a unit-test result.
 
 Phase 80 remains partial and blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Phase 81 must not be treated as implemented until this dependency is satisfied. Unit tests of this structural and parsing contract cannot satisfy that dependency.
 
