@@ -105,8 +105,11 @@ function aggregateOwnerMintBalances(rows, accountKeys, owner) {
   return { balances, accountIdentities };
 }
 
-export function verifyFinalizedSwapSettlement({ transaction, expected }) {
+export function verifyFinalizedSwapSettlement(input) {
   try {
+    // Keep destructuring inside the fail-closed boundary: a hostile Proxy can
+    // throw from its get trap before a destructured parameter enters the body.
+    const { transaction, expected } = input ?? {};
     if (!expected || typeof expected !== "object" || Array.isArray(expected) ||
         typeof expected.signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(expected.signature) ||
         !isValidSolanaPublicKey(expected.owner) ||
