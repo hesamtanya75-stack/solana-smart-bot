@@ -31,6 +31,8 @@ final class APIClient {
             let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
             url.scheme?.lowercased() == "https",
             url.host != nil,
+            url.user == nil,
+            url.password == nil,
             url.query == nil,
             url.fragment == nil,
             url.path.isEmpty || url.path == "/"
