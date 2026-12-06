@@ -6,6 +6,7 @@ on:
       - "solana-agave-historical-replay-evidence.js"
       - "tests/solana-agave-historical-replay-evidence.test.mjs"
       - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "docs/phase-63-producer-authenticity-trust-root-audit.md"
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
       - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
       - "solana-agave-replay-capture-collector.js"
