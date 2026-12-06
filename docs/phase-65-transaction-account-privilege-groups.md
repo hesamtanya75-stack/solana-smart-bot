@@ -18,10 +18,11 @@ Status: **bounded transaction-message evidence added; CPI privilege and AMM grou
 - Added an explicit remaining-account collection and route-hop program-candidate records. AMM account indexes remain empty and unassigned until a pinned layout can safely establish their boundaries.
 - Added regression assertions for signer/writable message privileges, v0 loaded writable account privileges, Jupiter fixed-role groups, and fail-closed privilege flags.
 - Bound runtime and historical-replay trace account indexes to the canonical SDK-decoded transaction account-key list; out-of-range indexes and mismatched index-to-key claims now fail closed.
+- Bound each selected runtime root frame to the exact compiled outer instruction: program ID, canonical instruction data, and ordered account indexes must match. Duplicate account positions are preserved and compared rather than collapsed; duplicate canonical transaction keys are rejected.
 
 ## C — Confirm / limits
 
 - The new tests are committed on the Phase 65 head and must be validated by GitHub Actions on that exact SHA.
-- The transaction-key binding checks index-to-public-key identity against the SDK-decoded message; it does not authenticate the runtime trace producer, prove historical replay, prove provider completeness, or establish effective CPI privileges.
+- The transaction-key and outer-root bindings check index-to-public-key identity and exact root instruction metadata against caller-supplied SDK-decoded values; they do not authenticate the runtime trace producer, prove historical replay, prove provider completeness, or establish effective CPI privileges.
 - `signerPrivilegesVerified`, `writablePrivilegesVerified`, and `routeCpiVerified` remain false. Jupiter AMM remaining-account groups remain unassigned. Execution remains `not-authorized`.
 - No signing, transaction submission, Mainnet activation, Production deployment, merge, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is permitted. PR #133 remains Open/Draft.
