@@ -17,11 +17,11 @@ Added:
 
 The structural validator checks a strict versioned snapshot envelope containing provider and provider-key identifiers/fingerprints, policy version, root-key identifier/fingerprint and signing purpose, registry floor, monotonic sequence, activation/expiry, revocation and emergency-deny state, environment/cluster scope, quorum-policy version, approval record identifiers, and a canonical response digest.
 
-The exported `parseTrustProviderPolicySnapshotBytes` boundary now accepts only non-empty `Uint8Array` input up to 64 KiB, decodes UTF-8 in fatal mode, parses a JSON object, and requires byte text to match the canonical JSON representation. This rejects malformed UTF-8/JSON, oversized input, non-object JSON, non-canonical encodings, and duplicate-key ambiguity before the structural validator receives a fresh JSON-parsed plain object. It is deliberately a byte parser, not an HTTP client or authenticated transport.
+The exported `parseTrustProviderPolicySnapshotBytes` boundary accepts only non-empty `Uint8Array` input up to 64 KiB, decodes UTF-8 in fatal mode, parses a JSON object, and requires byte text to match the canonical JSON representation. This rejects malformed UTF-8/JSON, oversized input, non-object JSON, non-canonical encodings, and duplicate-key ambiguity before the structural validator receives a fresh JSON-parsed plain object. It is deliberately a byte parser, not an HTTP client or authenticated transport.
 
 The returned snapshot is a frozen copy. Unknown fields, accessors, throwing Proxy reflection traps, duplicate approvals, malformed fingerprints, digest mutation, wrong scope, expired policy, revocation, emergency deny, and lower policy/registry/sequence floors fail closed. Ordinary property getters are not invoked because values are copied from own data descriptors. JavaScript cannot reliably identify every benign Proxy: reflection operations such as `getPrototypeOf`, `ownKeys`, and `getOwnPropertyDescriptor` can execute Proxy traps. The exported boundary catches thrown traps, but it is not a sandbox for arbitrary caller-created objects.
 
-Regression coverage now comprises the 10 structural-contract tests plus 5 byte-parser tests for bounded input, malformed UTF-8/JSON, non-canonical/duplicate-key JSON, and non-object JSON. The new exact-head CI result must be checked before claiming these additional tests pass.
+Regression coverage comprises 10 structural-contract tests plus 5 byte-parser tests for bounded input, malformed UTF-8/JSON, non-canonical/duplicate-key JSON, and non-object JSON.
 
 **Critical limitation:** a SHA-256 digest is integrity framing, not provider authentication. All expected bindings and the comparison time are still caller inputs. The parser does not authenticate TLS/provider identity, a response signature, root custody, trusted time, external monotonic state, quorum approvals, or revocation. The contract deliberately reports:
 
@@ -37,12 +37,19 @@ No network adapter, provider credential, root key, secret, external registry, tr
 
 ## C — Confirm
 
-On prior exact PR head `126b60ed73b34fd85795a224b97196fce6d309f8`, the Agave Historical Replay Evidence workflow completed successfully with **144 tests passed, 0 failed**, including the original 10 Phase 80 structural-contract tests. That result predates the bounded byte parser and is not validation of the new parser tests.
+On exact PR head `d2d0ad0250ae0370dc2da9f952c52d42405c27bb`:
 
-The parser and its 5 focused regressions were added in the current PR work. Exact-head GitHub Actions must complete on the resulting commit before these new tests can be counted as passing. The external Deno Deploy status remains a separate failure and is not a unit-test result.
+- Agave Historical Replay Evidence Tests: **success, 152 passed, 0 failed**. All 10 structural-contract tests and all 5 byte-parser tests passed.
+- Live Order Execution Simulation Tests: **success**. The pinned Agave runtime trace patch applied and compiled; unsigned simulation, opt-in trace capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture checks passed.
+- Live Order Reconciliation Tests: **success**.
+- Live Order Policy Tests: **success**.
+- Worker state initialization tests: **success**.
+- Manual funded Devnet lifecycle workflow: **success**, but explicit confirmation and funded-lifecycle jobs were both **skipped**; no funded Devnet lifecycle ran.
+- Cloudflare Worker Preview: **skipped** by the safety guard.
+- The combined commit status still reports the external Deno Deploy context as **failure**. It is separate from GitHub Actions; no deployment was attempted.
 
-Phase 80 remains partial and blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Phase 81 must not be treated as implemented until this dependency is satisfied. Unit tests of this structural and parsing contract cannot satisfy that dependency.
+Phase 80 remains partial and blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Phase 81 must not be treated as implemented until this dependency is satisfied. Passing structural/parser tests cannot satisfy that external trust dependency.
 
 ## Safety
 
-PR #133 remains Open/Draft/unmerged. No merge, deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare/KV/Durable Object/secret mutation, or live-state migration is part of this work. The funded Devnet confirmation and lifecycle jobs were skipped; Cloudflare Preview was skipped. The external Deno Deploy status remains failed and separate from GitHub Actions. Paper Trading and Dashboard are untouched.
+PR #133 remains Open/Draft/unmerged. No merge, deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare/KV/Durable Object/secret mutation, or live-state migration is part of this work. Paper Trading and Dashboard are untouched.
