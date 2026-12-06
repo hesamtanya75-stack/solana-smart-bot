@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { canonicalizeAgaveReplayPayload } from "./solana-agave-replay-attestation.js";
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -32,6 +33,20 @@ function fail(reason) {
     historicalReplayVerified: false,
     execution: "not-authorized"
   });
+}
+
+function validApprovalIds(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length < 1 || value.length > MAX_APPROVALS) return false;
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== value.length + 1 || !keys.includes("length")) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!descriptor || !descriptor.enumerable ||
+        !Object.prototype.hasOwnProperty.call(descriptor, "value") ||
+        typeof descriptor.value !== "string" || !IDENTIFIER.test(descriptor.value)) return false;
+  }
+  return new Set(value).size === value.length;
 }
 
 function freezeSnapshot(snapshot) {
@@ -69,7 +84,7 @@ function validateSnapshotInternal({ snapshot, expected } = {}) {
       !IDENTIFIER.test(expected.providerId || "") ||
       !IDENTIFIER.test(expected.approvedSigningPurpose || "") ||
       !IDENTIFIER.test(expected.environment || "") ||
-      typeof expected.clusterGenesisHash !== "string" ||
+      typeof expected.clusterGenesisHash !== "string" || !isValidSolanaPublicKey(expected.clusterGenesisHash) ||
       !Number.isSafeInteger(expected.minimumPolicyVersion) || expected.minimumPolicyVersion < 1 ||
       !Number.isSafeInteger(expected.minimumRegistryVersion) || expected.minimumRegistryVersion < 1 ||
       !Number.isSafeInteger(expected.minimumAntiRollbackSequence) || expected.minimumAntiRollbackSequence < 1 ||
@@ -91,10 +106,7 @@ function validateSnapshotInternal({ snapshot, expected } = {}) {
       !Number.isSafeInteger(snapshot.activatedAt) || snapshot.activatedAt < 0 ||
       !Number.isSafeInteger(snapshot.expiresAt) || snapshot.expiresAt <= snapshot.activatedAt ||
       typeof snapshot.revoked !== "boolean" || typeof snapshot.emergencyDeny !== "boolean" ||
-      !Array.isArray(snapshot.approvalRecordIds) ||
-      snapshot.approvalRecordIds.length < 1 || snapshot.approvalRecordIds.length > MAX_APPROVALS ||
-      !snapshot.approvalRecordIds.every(id => typeof id === "string" && IDENTIFIER.test(id)) ||
-      new Set(snapshot.approvalRecordIds).size !== snapshot.approvalRecordIds.length ||
+      !validApprovalIds(snapshot.approvalRecordIds) ||
       !SHA256.test(snapshot.responseDigest || "")) {
     return fail("Provider policy snapshot fields or bounds are invalid");
   }
@@ -102,7 +114,8 @@ function validateSnapshotInternal({ snapshot, expected } = {}) {
   if (snapshot.providerId !== expected.providerId ||
       snapshot.approvedSigningPurpose !== expected.approvedSigningPurpose ||
       snapshot.environment !== expected.environment ||
-      snapshot.clusterGenesisHash !== expected.clusterGenesisHash) {
+      snapshot.clusterGenesisHash !== expected.clusterGenesisHash ||
+      !isValidSolanaPublicKey(snapshot.clusterGenesisHash)) {
     return fail("Provider identity, signing purpose, environment, or cluster binding mismatch");
   }
   if (snapshot.policyVersion < expected.minimumPolicyVersion ||
