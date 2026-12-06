@@ -6,7 +6,7 @@ import {
   advanceLiveSellLifecycle,
   observeExternalLiveSellSubmission,
   reconcileObservedLiveSell
-} from "./live-sell-lifecycle.js";
+} from "../live-sell-lifecycle.js";
 
 const nowMs = 1_800_000_000_000;
 const owner = "11111111111111111111111111111111";
