@@ -93,3 +93,16 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [x] Stacked PR #133 head `2bfda1226783d67178dc92d50d0905a2147eac5a` is Open and Draft; its seven pull-request workflows completed successfully: Agave Historical Replay Evidence Tests, Cloudflare Worker Preview, Worker state initialization tests, Live Order Reconciliation Tests, Live Order Policy Tests, Manual funded Devnet lifecycle, and Live Order Execution Simulation Tests. In the manual workflow, explicit confirmation and funded lifecycle jobs were skipped; no funded lifecycle ran. Worker build validation was non-deploying.
 - [ ] The external Deno deployment status check currently reports failure on both PR heads. It is separate from GitHub Actions CI and is not counted as a test result; no deployment was attempted by this verification.
 - [ ] Re-run applicable exact-head CI after this checklist documentation commit; the successful runs above validate the pre-update PR #134 head, not the new documentation commit.
+
+
+## Latest stacked-branch synchronization and metadata preflight
+
+- [x] PR #133 remains Open/Draft/unmerged at `2bfda1226783d67178dc92d50d0905a2147eac5a`; all seven GitHub Actions pull-request workflows on that exact SHA completed successfully. The Manual funded Devnet workflow completed with explicit-confirmation and funded-lifecycle jobs skipped; no funded lifecycle was run.
+- [x] PR #134 was synchronized with the latest PR #133 head using a two-parent branch synchronization commit. No pull request was merged. Synchronization commit: `3a9379ff33c6256528f800cf7513451f57028f4d`.
+- [x] Verified PR #134 base is `security/settlement-proof-ledger-enforcement` at `2bfda1226783d67178dc92d50d0905a2147eac5a`; compare reports PR #134 is ahead by its iOS changes and behind by zero commits.
+- [x] Updated App Store keyword draft to avoid repeating words already in the app name/subtitle. Current draft preflight: name 16/30 characters; subtitle 23/30; promotional text 65/170; description 949/4,000; keywords 54/100 ASCII bytes. Re-check in App Store Connect before submission.
+- [ ] Current PR #134 head after metadata updates: `beec014f26139420beb7b1d4400b4dd28f93d576`. Exact-head iOS CI and relevant PR workflows must complete successfully before this head is considered validated. Older SHA results do not count.
+- [ ] External Deno deployment status remains a separate failed status check; no deployment was attempted and it is not a GitHub Actions test result.
+- [ ] Privacy policy remains a draft pending operator/legal verification, processor inventory, actual retention/deletion practices, and publication at a public HTTPS URL.
+- [ ] App icon is integrated as a 1024×1024 universal asset according to the asset catalog; final visual/brand approval remains pending. Store screenshots have not been captured from a final tested build.
+- [ ] Physical-device testing, Apple signing/provisioning, archive, TestFlight, and App Store submission remain unperformed and require separate explicit approval.
