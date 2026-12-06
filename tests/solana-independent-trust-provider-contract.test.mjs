@@ -228,3 +228,26 @@ test("Proxy get traps are never invoked while copying snapshot and expected poli
   assert.deepEqual(result.snapshot.approvalRecordIds, rawSnapshot.approvalRecordIds);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("throwing reflection traps on snapshot, expected bindings, or approval IDs fail closed", () => {
+  const trap = () => { throw new Error("untrusted reflection trap"); };
+  const hostileSnapshot = new Proxy(makeSnapshot(), { ownKeys: trap });
+  const hostileExpected = new Proxy({ ...expected }, { ownKeys: trap });
+  const hostileApprovals = makeSnapshot();
+  hostileApprovals.approvalRecordIds = new Proxy(
+    hostileApprovals.approvalRecordIds,
+    { ownKeys: trap }
+  );
+
+  for (const result of [
+    validateTrustProviderPolicySnapshot({ snapshot: hostileSnapshot, expected }),
+    validateTrustProviderPolicySnapshot({ snapshot: makeSnapshot(), expected: hostileExpected }),
+    validateTrustProviderPolicySnapshot({ snapshot: hostileApprovals, expected })
+  ]) {
+    assert.equal(result.ok, false);
+    assert.equal(result.providerIdentityAuthenticated, false);
+    assert.equal(result.policyAuthenticityVerified, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
