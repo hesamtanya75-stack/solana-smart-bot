@@ -28,6 +28,9 @@ on:
       - "tests/solana-agave-trust-registry.test.mjs"
       - "docs/phase-66-root-signed-producer-registry.md"
       - "docs/phase-67-independent-trust-anchor-reproducible-build.md"
+      - "solana-independent-trust-provider-contract.js"
+      - "tests/solana-independent-trust-provider-contract.test.mjs"
+      - "docs/phase-80-independent-trust-provider-contract.md"
       - "docs/live-trading-readiness.md"
       - ".github/workflows/agave-historical-replay-evidence-tests.yml"
 
