@@ -154,6 +154,14 @@ test("private keys and malformed envelope fields are rejected", () => {
   assert.equal(result.ok, false);
 });
 
+test("oversized root signature strings are rejected before base64 decoding", () => {
+  const manifest = makeManifest();
+  const attestation = { ...attest(manifest), signatureBase64: "A".repeat(1_000_000) };
+  const result = verify(manifest, { attestation });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /attestation envelope is malformed/i);
+});
+
 test("malformed expected bindings fail closed", () => {
   const result = verify(makeManifest(), {
     expected: { ...expected, minimumRegistryVersion: 0 }
