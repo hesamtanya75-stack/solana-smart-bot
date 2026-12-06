@@ -73,17 +73,17 @@ test("dashboard asset remains compatible with the strict nonce-based script CSP"
   // Ignore script source text: strings and JavaScript identifiers are not HTML
   // event-handler attributes. The browser parses attributes only in markup.
   const markup = html
-    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, "")
-    .replace(/<!--[\\s\\S]*?-->/g, "");
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
 
   assert.doesNotMatch(
     markup,
-    /(?:^|\\s)on[a-z][a-z0-9:_-]*\\s*=/i,
+    /(?:^|\s)on[a-z][a-z0-9:_-]*\s*=/i,
     "dashboard markup must not add inline event handlers that require unsafe-inline"
   );
   assert.doesNotMatch(
     markup,
-    /\\b(?:href|src|action|formaction)\\s*=\\s*(["'])\\s*javascript:/i,
+    /\b(?:href|src|action|formaction)\s*=\s*(["'])\s*javascript:/i,
     "dashboard navigation and form attributes must not use javascript: URLs"
   );
 });
