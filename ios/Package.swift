@@ -14,11 +14,13 @@ let package = Package(
             exclude: [
                 "Info.plist",
                 "SolanaSmartBotApp.swift",
-                "KeychainStore.swift",
-                "SessionStore.swift",
                 "Views.swift"
             ],
-            sources: ["APIClient.swift"]
+            sources: [
+                "APIClient.swift",
+                "KeychainStore.swift",
+                "SessionStore.swift"
+            ]
         ),
         .testTarget(
             name: "SolanaSmartBotCoreTests",

@@ -1,6 +1,15 @@
 import Foundation
 import Combine
 
+protocol SessionAPI {
+    func login(password: String) async throws -> LoginResponse
+    func verifyMFA(challengeID: String, code: String) async throws -> String
+    func paperState(token: String) async throws -> PaperTradingSummary
+    func logout(token: String) async throws
+}
+
+extension APIClient: SessionAPI {}
+
 @MainActor
 final class SessionStore: ObservableObject {
     @Published private(set) var summary: PaperTradingSummary?
@@ -10,12 +19,18 @@ final class SessionStore: ObservableObject {
     @Published var errorMessage: String?
 
     private var token: String?
-    private var client: APIClient?
+    private var client: SessionAPI?
+    private let keychain: SessionTokenStore
 
-    init() {
+    init(client injectedClient: SessionAPI? = nil, keychain: SessionTokenStore = KeychainStore()) {
+        self.keychain = keychain
         do {
-            client = try APIClient()
-            if let saved = try KeychainStore.readToken(), !saved.isEmpty {
+            if let injectedClient {
+                client = injectedClient
+            } else {
+                client = try APIClient()
+            }
+            if let saved = try keychain.readToken(), !saved.isEmpty {
                 token = saved
                 Task { await refresh() }
             }
@@ -73,17 +88,13 @@ final class SessionStore: ObservableObject {
             summary = try await client.paperState(token: token)
             isAuthenticated = true
         } catch {
-            // Never leave an old dashboard snapshot visible after a failed refresh.
-            // Keep the authenticated shell for recoverable transport/server errors,
-            // but require a fresh successful response before showing any figures.
             summary = nil
             if let apiError = error as? APIClientError,
                case .server(status: 401, message: _) = apiError {
                 self.token = nil
-                summary = nil
                 isAuthenticated = false
                 do {
-                    try KeychainStore.deleteToken()
+                    try keychain.deleteToken()
                 } catch {
                     errorMessage = "Session لە سێرڤەر ڕەتکرایەوە، بەڵام سڕینەوەی Token لە Keychain سەرکەوتوو نەبوو. \(error.localizedDescription)"
                     return
@@ -98,8 +109,6 @@ final class SessionStore: ObservableObject {
         isLoading = true
         defer { isLoading = false }
 
-        // Drop in-memory access immediately. Report any failure to remove the
-        // persistent credential instead of silently claiming a complete sign-out.
         let tokenToRevoke = token
         token = nil
         summary = nil
@@ -109,7 +118,7 @@ final class SessionStore: ObservableObject {
 
         var localDeletionMessage: String?
         do {
-            try KeychainStore.deleteToken()
+            try keychain.deleteToken()
         } catch {
             localDeletionMessage = "سڕینەوەی Token لە Keychain سەرکەوتوو نەبوو؛ لەوانەیە دوای داخستن و کردنەوەی ئەپ هێشتا هەبێت. \(error.localizedDescription)"
         }
@@ -132,7 +141,7 @@ final class SessionStore: ObservableObject {
     private func establishSession(_ newToken: String) async throws {
         guard let client else { throw APIClientError.invalidConfiguration }
         let fetchedSummary = try await client.paperState(token: newToken)
-        try KeychainStore.saveToken(newToken)
+        try keychain.saveToken(newToken)
         token = newToken
         summary = fetchedSummary
         isAuthenticated = true
