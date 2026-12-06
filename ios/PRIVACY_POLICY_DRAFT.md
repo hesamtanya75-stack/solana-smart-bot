@@ -24,6 +24,18 @@ Based on the current iOS implementation, the app sends the following information
 
 The app's current source configures an ephemeral network session, disables its URL cache and cookie storage, and requests that responses not be cached. These client settings do not establish what the service or its infrastructure logs or retains.
 
+## 2A. Additional backend data identified in source review — verification required
+
+A repository review of the Worker source identified additional categories that the service operator must verify against the deployed configuration and actual operations before publication:
+
+- **Account profile data:** the backend profile record can contain an email address, phone number, their verification flags, and whether TOTP is enabled.
+- **Authentication and MFA records:** the backend stores session records containing an expiry time and authentication-version value; MFA challenge records contain a creation time and attempt count. The MFA configuration record can contain a TOTP secret and a backup-code hash.
+- **Security/rate-limit metadata:** the login and TOTP failure counters use IP-address-derived keys in the backend state store. Separate rate-limit requests use a SHA-256 hash of the connecting IP address. This means IP-related security metadata is processed; the operator must confirm exact fields, access, and retention.
+- **Paper Trading information:** the backend state can contain simulated balance, trades, automation and pause flags, scanned/deferred token identifiers, scan reports, and timestamps. The iOS client currently requests a read-only summary, but the backend stores a broader Paper Trading state.
+- **Storage implementation in source:** the Worker source uses a key-value binding for sessions, profile and related authentication/security records, and a Durable Object coordinator for Paper Trading state. This describes source-level architecture only; confirm the deployed environment and all processors before publication.
+
+These source observations do not establish production logging, analytics, crash reporting, third-party disclosures, geographic storage, or actual retention/deletion behavior. Those items remain unverified and must not be guessed.
+
 ## 3. Purposes of processing
 
 The above information is used to authenticate the account, complete MFA, maintain and revoke the app session, retrieve the requested Paper Trading summary, protect the service, and provide support where applicable.
@@ -71,9 +83,9 @@ The operator may update this notice when the app or service changes. The publish
 ## Release gate — remove this section from the public version
 
 - [ ] Confirm the legal operator, contact details, effective date, and public HTTPS URL.
-- [ ] Review backend login, MFA, session, state, and logout handlers.
+- [x] Review repository source for backend login, MFA, session, state, and logout handlers; production behavior and deployment configuration still require operator verification.
 - [ ] Inventory hosting, infrastructure, observability, analytics, crash-reporting, and support processors.
-- [ ] Confirm actual IP/request logging, data categories, purposes, retention, deletion, and international transfers.
+- [ ] Confirm actual IP/request logging, data categories, purposes, retention, deletion, and international transfers against deployed settings and provider contracts.
 - [ ] Confirm account deletion/access/correction mechanisms and response times.
 - [ ] Complete Apple's App Privacy answers from verified practices across the app and all third-party partners.
 - [ ] Obtain legal/privacy review and publish the final notice before App Store submission.
