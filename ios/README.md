@@ -28,6 +28,7 @@ An App Store release is not ready yet. Remaining release work includes simulator
 ## Release readiness
 
 - [APP_STORE_RELEASE_CHECKLIST.md](./APP_STORE_RELEASE_CHECKLIST.md) tracks release gates and known blockers.
+- [ACCOUNT_DELETION_DESIGN.md](./ACCOUNT_DELETION_DESIGN.md) documents the current shared-data ownership blocker and a non-destructive deletion lifecycle; no deletion endpoint is implemented.
 - [PHYSICAL_DEVICE_TEST_PLAN.md](./PHYSICAL_DEVICE_TEST_PLAN.md) defines the gated physical-device test cases; execution requires separate explicit approval for signing and provisioning.
 - [APP_STORE_METADATA_DRAFT.md](./APP_STORE_METADATA_DRAFT.md) contains working App Store listing copy and a screenshot plan; it is not approved for submission.
 - [PRIVACY_POLICY_DRAFT.md](./PRIVACY_POLICY_DRAFT.md) is an internal draft only. It must be reconciled with verified backend/provider practices and approved before public publication.
