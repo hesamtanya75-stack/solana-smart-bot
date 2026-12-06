@@ -5,6 +5,7 @@ import {
 } from "./solana-agave-replay-attestation.js";
 import { validateAgaveHistoricalReplayArtifact } from "./solana-agave-historical-replay-evidence.js";
 import { verifyAgaveProducerRegistry } from "./solana-agave-trust-registry.js";
+import { validateAgaveReproducibleBuildEvidence } from "./solana-agave-reproducible-build-evidence.js";
 
 const MAX_CANONICAL_ARTIFACT_BYTES = 4 * 1024 * 1024;
 
@@ -18,6 +19,9 @@ function fail(reason, details = {}) {
     registrySignatureVerified: details.registrySignatureVerified === true,
     producerSignatureVerified: false,
     producerAuthenticityVerified: false,
+    rebuildDigestsMatch: false,
+    artifactBinaryBound: false,
+    buildProvenanceVerified: false,
     historicalReplayVerified: false,
     signerPrivilegesVerified: false,
     writablePrivilegesVerified: false,
@@ -51,7 +55,8 @@ export function verifyAgaveReplayArtifactAttestation({
   registryAttestation,
   rootPublicKey,
   minimumRegistryVersion,
-  nowUnixSeconds
+  nowUnixSeconds,
+  reproducibleBuildEvidence
 } = {}) {
   let detachedArtifact;
   let detachedExpected;
@@ -70,6 +75,28 @@ export function verifyAgaveReplayArtifactAttestation({
     expected: detachedExpected.value
   });
   if (!structure.ok) return fail("Replay artifact structure or transaction binding failed: " + structure.reason);
+
+  let buildEvidence = Object.freeze({
+    ok: false,
+    status: "not-supplied",
+    rebuildsByteIdentical: false,
+    artifactBinaryBound: false,
+    buildProvenanceVerified: false
+  });
+  if (reproducibleBuildEvidence !== undefined) {
+    buildEvidence = validateAgaveReproducibleBuildEvidence({
+      evidence: reproducibleBuildEvidence,
+      artifactBinarySha256: detachedArtifact.value.runtime.binarySha256
+    });
+    if (!buildEvidence.ok) {
+      return fail("Reproducible build evidence did not bind to the replay artifact: " + buildEvidence.reason, {
+        artifactDigest,
+        artifactStructureVerified: true,
+        rebuildDigestsMatch: false,
+        artifactBinaryBound: false
+      });
+    }
+  }
 
   const keyId = detachedProducerAttestation.value?.keyId;
   const registry = verifyAgaveProducerRegistry({
@@ -130,6 +157,9 @@ export function verifyAgaveReplayArtifactAttestation({
     registrySignatureVerified: true,
     producerSignatureVerified: true,
     producerAuthenticityVerified: false,
+    rebuildDigestsMatch: buildEvidence.rebuildsByteIdentical === true,
+    artifactBinaryBound: buildEvidence.artifactBinaryBound === true,
+    buildProvenanceVerified: false,
     historicalReplayVerified: false,
     signerPrivilegesVerified: false,
     writablePrivilegesVerified: false,
