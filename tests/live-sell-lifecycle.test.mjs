@@ -52,7 +52,7 @@ function response(payload) {
   });
 }
 
-function finalizedFetch({ debit = "1250000", credit = "9500000", chainError = null, status = "finalized" } = {}) {
+function finalizedFetch({ debit = "1250000", credit = "9500000", feeLamports = 5000, chainError = null, status = "finalized" } = {}) {
   return async (_url, options) => {
     const request = JSON.parse(options.body);
     if (request.method === "getSignatureStatuses") {
@@ -84,7 +84,7 @@ function finalizedFetch({ debit = "1250000", credit = "9500000", chainError = nu
         },
         meta: {
           err: null,
-          fee: 5000,
+          fee: feeLamports,
           preTokenBalances: [
             { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "1250000", decimals: 6 } },
             { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "0", decimals: 9 } }
@@ -181,6 +181,19 @@ test("mismatched finalized debit or insufficient proceeds never confirms", async
   assert.equal(result.ok, false);
   assert.equal(result.outcome, "unverified");
   assert.equal(result.record.status, "reconciliation_required");
+});
+
+
+test("actual finalized transaction fee above the sell ceiling cannot confirm", async () => {
+  const observed = observeExternalLiveSellSubmission(preparedRecord(), { signature, observedAt: nowMs });
+  const result = await reconcileObservedLiveSell(observed.record, {
+    rpcUrl: "https://rpc.example.com",
+    fetchImpl: finalizedFetch({ feeLamports: 50001 }),
+    now: () => nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.record.status, "reconciliation_required");
+  assert.equal(result.execution, "not-authorized");
 });
 
 test("RPC errors fail closed without changing lifecycle state", async () => {
