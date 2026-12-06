@@ -89,6 +89,7 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
 
   const frames = capture.frames;
   const rootsByOuterIndex = new Set();
+  const transactionAccounts = new Map();
   let nextRootInstructionIndex = 0;
   for (let index = 0; index < frames.length; index += 1) {
     const frame = frames[index];
@@ -130,10 +131,18 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
     for (const account of frame.accounts) {
       if (!account || typeof account !== "object" || Array.isArray(account) ||
           !isValidSolanaPublicKey(account.pubkey) ||
+          !Number.isSafeInteger(account.transactionAccountIndex) ||
+          account.transactionAccountIndex < 0 ||
+          account.transactionAccountIndex > MAX_TRANSACTION_ACCOUNT_INDEX ||
           typeof account.isSigner !== "boolean" ||
           typeof account.isWritable !== "boolean") {
-        return fail("Runtime account key or effective privilege fields are malformed");
+        return fail("Runtime account key, transaction index, or effective privilege fields are malformed");
       }
+      const priorKey = transactionAccounts.get(account.transactionAccountIndex);
+      if (priorKey !== undefined && priorKey !== account.pubkey) {
+        return fail("A transaction account index maps to conflicting public keys");
+      }
+      transactionAccounts.set(account.transactionAccountIndex, account.pubkey);
     }
   }
 
