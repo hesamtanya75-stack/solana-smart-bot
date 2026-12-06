@@ -290,6 +290,13 @@ test("maps fixed Raydium CLMM inner CPI accounts by pinned discriminator and pos
   assert.equal(layout.accountRoles[0].role, "payer");
   assert.equal(layout.accountRoles[9].role, "tick_array");
   assert.equal(layout.privilegeVerification, "not-available-from-provider-parsed-inner-instruction");
+  const candidate = result.routeHopAttribution.matches[0];
+  assert.equal(candidate.status, "sequential-direct-cpi-candidate-only");
+  assert.equal(candidate.accountLayoutEvidence.status, "pinned-layout-positional-match-unreconciled");
+  assert.equal(candidate.accountLayoutEvidence.protocol, "raydiumClmm");
+  assert.equal(candidate.accountLayoutEvidence.accountRoles[0].role, "payer");
+  assert.equal(candidate.accountLayoutEvidence.onchainReconciliation, "not-performed");
+  assert.equal(candidate.accountLayoutEvidence.privilegeVerification, "not-available-from-provider-parsed-inner-instruction");
   assert.equal(result.routeCpiVerified, false);
   assert.equal(result.instructionDataVerified, false);
   assert.equal(result.execution, "not-authorized");
