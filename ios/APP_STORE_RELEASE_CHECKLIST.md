@@ -7,7 +7,7 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [ ] Confirm the final app name and trademark/brand usage.
 - [ ] Confirm the bundle identifier is registered to the intended Apple Developer team. The current value, `com.solanasmartbot.ios`, is a placeholder until verified.
 - [ ] Confirm the minimum supported iOS version and supported iPhone/iPad layouts.
-- [ ] Export and integrate the approved 1024×1024 app icon into a valid Xcode AppIcon asset catalog; the current SVG is a design concept only.
+- [x] Export a 1024×1024 PNG and integrate it into `Assets.xcassets/AppIcon.appiconset`, wired to the Xcode `AppIcon` build setting. Product/brand approval of the artwork is still pending.
 - [ ] Capture current screenshots from the actual release build on supported device sizes.
 - [ ] Verify version and build numbers for the intended TestFlight release.
 
@@ -43,7 +43,7 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 
 - API origin is intentionally blank and must remain blank until the approved endpoint is confirmed.
 - Bundle identifier ownership/team registration has not been verified.
-- An SVG icon concept and an internal privacy-policy draft now exist, but neither is an App Store-ready deliverable: the icon still needs PNG export and asset-catalog integration, and the policy needs backend/legal verification and public publication.
+- The 1024×1024 PNG app icon is integrated into the Xcode asset catalog; final product/brand approval and visual review are still pending. The privacy-policy draft still needs backend/legal verification and public publication.
 - Screenshots, App Store Connect privacy disclosures, physical-device testing, Apple Developer signing, TestFlight, and App Review have not been completed.
 
 ## Safety constraints
