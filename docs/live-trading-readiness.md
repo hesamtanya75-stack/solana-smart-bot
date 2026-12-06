@@ -634,3 +634,30 @@ Phase 64 safety: PR #133 remains Open/Draft and unmerged. No signing, submission
 - CI must be checked against the exact Phase 65 head. No prior-SHA result is evidence for a later commit.
 
 Phase 65 safety: PR #133 remains Open/Draft and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration.
+
+
+## Phase 67 — exact-head evidence and structural rebuild contract (2026-12-06)
+
+### A — Audit / boundary
+- Continued the Phase 67 trust-anchor and reproducible-build work. The root public key, registry rollback floor, and verification time remain caller-supplied; no independently governed trust provider or persistent anti-rollback store exists.
+- Structural two-build digest comparison is implemented, but builder identifiers and records are still caller-provided and unauthenticated. This does not establish reproducible producer builds, signed provenance, producer identity, or authenticity.
+
+### B — Build
+- Added `solana-agave-reproducible-build-evidence.js` and `tests/solana-agave-reproducible-build-evidence.test.mjs`.
+- The validator requires two distinct builder IDs, source/material binding, immutable workflow revision identifiers, byte-identical output digest/size, and exact binding to the replay artifact runtime binary digest.
+- Added the validator and regression test to the focused Agave evidence workflow and documented its explicitly untrusted status in Phase 67.
+
+### C — Exact-head confirmation
+- Exact tested head: `232c65c0b98c8a761a4a3396f286bac1bd3e3840`.
+- GitHub Actions succeeded on this exact SHA for Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, Cloudflare Worker Preview, Manual funded Devnet lifecycle validation, and Live Order Execution Simulation Tests.
+- The Agave workflow executed the bounded historical replay evidence test command including `tests/solana-agave-reproducible-build-evidence.test.mjs`.
+- The Live Order Execution Simulation workflow completed exact pinned Agave patch validation, SVM/Bank compile, explicit runtime trace capture regression, bounded Runtime Sink tests, Scheduler completion sink test, Local Ledger replay capture test, and read-only unsigned transaction simulation.
+- The Cloudflare workflow completed isolated Preview publication and read-only runtime/public-asset boundary verification. This was not a Production deployment.
+- In the manual Devnet workflow, `validate-workflow`, `test`, and `validate-new-worker` passed; `funded-devnet-lifecycle` and `require-explicit-confirmation` were skipped. No funded Devnet lifecycle ran.
+- Combined commit status still reports the external Deno deployment check as failed. It is separate from GitHub Actions; no Deno deployment was attempted.
+
+### Phase 67 disposition
+- Exact-head GitHub Actions are green for the seven workflows listed above. Do not reinterpret the external Deno deployment status as a unit-test failure or as a successful deployment.
+- Structural rebuild comparison remains untrusted. Independent trust-anchor governance, persistent anti-rollback policy, authenticated builders, signed build provenance, and independently executed reproducible builds remain outstanding.
+- Keep producer authenticity, historical replay trust, signer/writable privilege verification, route CPI verification, and execution authorization false. Keep `execution: not-authorized`.
+- PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, manual Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration.
