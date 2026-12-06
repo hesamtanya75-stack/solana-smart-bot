@@ -120,6 +120,17 @@ test("canonicalization rejects accessors, symbol keys, and hidden properties", (
   assert.throws(() => canonicalizeAgaveReplayPayload(hidden), /hidden properties/);
 });
 
+test("oversized detached signature strings are rejected before base64 decoding", () => {
+  const attestation = { ...makeAttestation(), signatureBase64: "A".repeat(1_000_000) };
+  const result = verifyAgaveReplayAttestation({
+    payload,
+    attestation,
+    trustedKeys: { "offline-fixture-v1": publicPem }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /envelope fields are invalid/);
+});
+
 test("trust registry rejects a private Ed25519 key", () => {
   const privatePem = privateKey.export({ type: "pkcs8", format: "pem" });
   const result = verifyAgaveReplayAttestation({
