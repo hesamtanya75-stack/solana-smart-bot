@@ -36,7 +36,7 @@ function boundedText(value, max = 512) {
  * Check the structural consistency of two independent build records.
  * This does NOT authenticate builders or provenance signatures.
  */
-export function validateAgaveReproducibleBuildEvidence({ evidence, artifactBinarySha256 } = {}) {
+function validateAgaveReproducibleBuildEvidenceInternal({ evidence, artifactBinarySha256 } = {}) {
   const topKeys = ["schemaVersion", "source", "builders"];
   if (!exactObject(evidence, topKeys) || evidence.schemaVersion !== 1 ||
       !exactObject(evidence.source, [
@@ -105,4 +105,16 @@ export function validateAgaveReproducibleBuildEvidence({ evidence, artifactBinar
     producerAuthenticityVerified: false,
     execution: "not-authorized"
   });
+}
+
+/**
+ * Treat hostile Proxy traps and reflective inspection failures as invalid evidence.
+ * No untrusted object inspection error may escape the fail-closed verifier.
+ */
+export function validateAgaveReproducibleBuildEvidence(input = {}) {
+  try {
+    return validateAgaveReproducibleBuildEvidenceInternal(input);
+  } catch {
+    return fail("Build evidence inspection failed on an unsupported or hostile object");
+  }
 }
