@@ -1,0 +1,193 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { validateTrustProviderPolicySnapshot } from "../solana-independent-trust-provider-contract.js";
+import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
+
+const expected = Object.freeze({
+  providerId: "independent-trust-provider",
+  approvedSigningPurpose: "agave-historical-replay-producer",
+  environment: "isolated-preview",
+  clusterGenesisHash: "11111111111111111111111111111111",
+  minimumPolicyVersion: 3,
+  minimumRegistryVersion: 7,
+  minimumAntiRollbackSequence: 12,
+  nowUnixSeconds: 1_800_000_000
+});
+
+function makeSnapshot(overrides = {}) {
+  const unsigned = {
+    schemaVersion: 1,
+    providerId: "independent-trust-provider",
+    providerKeyId: "provider-key-2026-01",
+    providerKeyFingerprint: "a".repeat(64),
+    policyVersion: 3,
+    rootKeyId: "agave-root-01",
+    rootPublicKeyFingerprint: "b".repeat(64),
+    approvedSigningPurpose: "agave-historical-replay-producer",
+    registryVersionFloor: 7,
+    antiRollbackSequence: 12,
+    activatedAt: expected.nowUnixSeconds - 100,
+    expiresAt: expected.nowUnixSeconds + 100,
+    revoked: false,
+    emergencyDeny: false,
+    environment: "isolated-preview",
+    clusterGenesisHash: expected.clusterGenesisHash,
+    quorumApprovalPolicyVersion: "quorum-v2",
+    approvalRecordIds: ["approval-2026-001", "approval-2026-002"],
+    ...overrides
+  };
+  const responseDigest = createHash("sha256")
+    .update(canonicalizeAgaveReplayPayload(unsigned), "utf8")
+    .digest("hex");
+  return { ...unsigned, responseDigest };
+}
+
+test("valid snapshot is only structurally valid and remains explicitly untrusted", () => {
+  const result = validateTrustProviderPolicySnapshot({
+    snapshot: makeSnapshot(),
+    expected
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "policy-snapshot-structurally-valid-untrusted");
+  assert.equal(result.policySnapshotStructurallyValid, true);
+  assert.equal(result.providerIdentityAuthenticated, false);
+  assert.equal(result.policyAuthenticityVerified, false);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.antiRollbackStateVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("returned snapshot is a frozen copy and approval identifiers are immutable", () => {
+  const input = makeSnapshot();
+  const result = validateTrustProviderPolicySnapshot({ snapshot: input, expected });
+  assert.equal(result.ok, true);
+  assert.notEqual(result.snapshot, input);
+  assert.equal(Object.isFrozen(result.snapshot), true);
+  assert.equal(Object.isFrozen(result.snapshot.approvalRecordIds), true);
+  assert.throws(() => result.snapshot.approvalRecordIds.push("late-approval"));
+  assert.equal(input.approvalRecordIds.length, 2);
+});
+
+test("provider, purpose, environment, and cluster substitution fail closed", () => {
+  for (const patch of [
+    { providerId: "attacker-provider" },
+    { approvedSigningPurpose: "dashboard-session" },
+    { environment: "production" },
+    { clusterGenesisHash: "SysvarRent111111111111111111111111111111111" }
+  ]) {
+    const result = validateTrustProviderPolicySnapshot({
+      snapshot: makeSnapshot(patch),
+      expected
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.providerIdentityAuthenticated, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("policy, registry, and anti-rollback floors cannot move backwards", () => {
+  for (const patch of [
+    { policyVersion: 2 },
+    { registryVersionFloor: 6 },
+    { antiRollbackSequence: 11 }
+  ]) {
+    const result = validateTrustProviderPolicySnapshot({
+      snapshot: makeSnapshot(patch),
+      expected
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /below the requested floor/);
+  }
+});
+
+test("revocation and emergency deny always fail closed", () => {
+  for (const patch of [{ revoked: true }, { emergencyDeny: true }]) {
+    const result = validateTrustProviderPolicySnapshot({
+      snapshot: makeSnapshot(patch),
+      expected
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /revoked or emergency-denied/);
+  }
+});
+
+test("expired and not-yet-active policy snapshots fail closed", () => {
+  for (const patch of [
+    { activatedAt: expected.nowUnixSeconds + 1 },
+    { expiresAt: expected.nowUnixSeconds }
+  ]) {
+    const result = validateTrustProviderPolicySnapshot({
+      snapshot: makeSnapshot(patch),
+      expected
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /validity window/);
+  }
+});
+
+test("snapshot digest mutation and unsupported fields fail closed", () => {
+  const valid = makeSnapshot();
+  const changed = { ...valid, rootKeyId: "substituted-root" };
+  assert.match(validateTrustProviderPolicySnapshot({
+    snapshot: changed,
+    expected
+  }).reason, /digest mismatch/);
+
+  const extra = { ...valid, trusted: true };
+  assert.match(validateTrustProviderPolicySnapshot({
+    snapshot: extra,
+    expected
+  }).reason, /schema is malformed/);
+});
+
+test("duplicate approval identifiers and malformed fingerprints fail closed", () => {
+  for (const patch of [
+    { approvalRecordIds: ["same-approval", "same-approval"] },
+    { providerKeyFingerprint: "not-a-sha256-fingerprint" },
+    { rootPublicKeyFingerprint: "not-a-sha256-fingerprint" }
+  ]) {
+    const result = validateTrustProviderPolicySnapshot({
+      snapshot: makeSnapshot(patch),
+      expected
+    });
+    assert.equal(result.ok, false);
+  }
+});
+
+test("accessor-backed inputs are rejected without invoking getters", () => {
+  let invoked = false;
+  const snapshot = makeSnapshot();
+  Object.defineProperty(snapshot, "providerId", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      invoked = true;
+      return "independent-trust-provider";
+    }
+  });
+  const result = validateTrustProviderPolicySnapshot({ snapshot, expected });
+  assert.equal(result.ok, false);
+  assert.equal(invoked, false);
+});
+
+test("hostile Proxy reflection traps are contained and fail closed", () => {
+  const hostile = new Proxy({}, {
+    getPrototypeOf() {
+      throw new Error("prototype trap");
+    },
+    ownKeys() {
+      throw new Error("ownKeys trap");
+    }
+  });
+  const result = validateTrustProviderPolicySnapshot({
+    snapshot: hostile,
+    expected
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /hostile or unsupported input/);
+  assert.equal(result.providerIdentityAuthenticated, false);
+  assert.equal(result.execution, "not-authorized");
+});
