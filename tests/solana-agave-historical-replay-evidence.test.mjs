@@ -193,6 +193,31 @@ test("rejects missing, reordered, malformed, or oversized runtime frames", () =>
   assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: oversized, expected }).ok, false);
 });
 
+test("enforces CPI account propagation and writable bounds without rejecting invoke_signed PDA signers", () => {
+  const secondKey = "So11111111111111111111111111111111111111112";
+  const missingParentAccount = artifact();
+  missingParentAccount.capture.frames[1].accounts[0] = {
+    pubkey: secondKey,
+    transactionAccountIndex: 1,
+    isSigner: false,
+    isWritable: false
+  };
+  const withSecondKey = { ...expected, transactionAccountKeys: [key, secondKey] };
+  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: missingParentAccount, expected: withSecondKey }).ok, false);
+
+  const writableEscalation = artifact();
+  writableEscalation.capture.frames[0].accounts.forEach(account => { account.isWritable = false; });
+  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: writableEscalation, expected }).ok, false);
+
+  const pdaSigner = artifact();
+  pdaSigner.capture.frames[0].accounts.forEach(account => { account.isSigner = false; });
+  pdaSigner.capture.frames[1].accounts[0].isSigner = true;
+  const pdaResult = validateAgaveHistoricalReplayArtifact({ artifact: pdaSigner, expected });
+  assert.equal(pdaResult.ok, true);
+  assert.equal(pdaResult.signerPrivilegesVerified, false);
+  assert.equal(pdaResult.execution, "not-authorized");
+});
+
 test("binds the runtime root to the exact compiled outer instruction, preserving duplicate account positions", () => {
   const valid = artifact();
   valid.capture.frames[0].accounts.push({
