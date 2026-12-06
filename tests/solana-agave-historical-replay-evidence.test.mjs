@@ -168,7 +168,10 @@ test("preserves duplicate account metas but rejects conflicting transaction-inde
     isSigner: false,
     isWritable: false
   });
-  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: duplicateMeta, expected }).ok, true);
+  assert.equal(validateAgaveHistoricalReplayArtifact({
+    artifact: duplicateMeta,
+    expected: { ...expected, outerInstructionAccountIndexes: [0, 0, 0] }
+  }).ok, true);
 
   const conflict = artifact();
   conflict.capture.frames[1].accounts[0].pubkey = "So11111111111111111111111111111111111111112";
