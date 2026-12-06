@@ -661,3 +661,11 @@ Phase 65 safety: PR #133 remains Open/Draft and unmerged. No signing, transactio
 - Structural rebuild comparison remains untrusted. Independent trust-anchor governance, persistent anti-rollback policy, authenticated builders, signed build provenance, and independently executed reproducible builds remain outstanding.
 - Keep producer authenticity, historical replay trust, signer/writable privilege verification, route CPI verification, and execution authorization false. Keep `execution: not-authorized`.
 - PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, manual Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration.
+
+
+### Phase 67 follow-up — bind rebuild digests into artifact attestation
+- Extended `verifyAgaveReplayArtifactAttestation` with optional `reproducibleBuildEvidence`.
+- When supplied, the two-build structural evidence must match the replay artifact's exact `runtime.binarySha256`; malformed or mismatched evidence fails the composed artifact-attestation path closed.
+- Added regressions for matching binary digest binding and mismatched independent-build output.
+- The result may expose `rebuildDigestsMatch` and `artifactBinaryBound` only. `buildProvenanceVerified`, `producerAuthenticityVerified`, `historicalReplayVerified`, privilege flags, and execution authorization remain false. Builder identities and provenance signatures are still unauthenticated.
+- The Agave evidence workflow already includes the artifact-attestation source and test paths, plus the reproducible-build validator/test. Exact-head CI is required for this new code SHA; no prior-head result is reused.
