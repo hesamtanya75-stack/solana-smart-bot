@@ -1,6 +1,12 @@
 name: iOS Build Validation
 
 on:
+  push:
+    branches:
+      - "ios/app-store-foundation"
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
   pull_request:
     paths:
       - "ios/**"
