@@ -31,6 +31,7 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [x] Exact-head Worker State Tests passed for commit `38473c8fb94c71cd2fb5d3fb9633f0ce17f88ee0` (run [#47593340263](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593340263)).
 - [x] Exact-head Live Order Policy Tests passed for commit `38473c8fb94c71cd2fb5d3fb9633f0ce17f88ee0` (run [#47593340505](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593340505)).
 - [x] Exact-head iOS Build Validation passed for commit `38473c8fb94c71cd2fb5d3fb9633f0ce17f88ee0` (run [#47593340278](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593340278)); Swift unit tests, Simulator Debug/Release, and device SDK Release all passed without signing.
+- [x] Exact-head iOS Build Validation passed for commit `43376b6b56504229ffcebfbf7e340f0a09693f3b` (run [#82](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593504618)); Swift core unit tests, Simulator Debug/Release, and device SDK Release all passed without signing.
 - [ ] Re-run applicable exact-head CI after this checklist update; the successful runs above validate commit `38473c8fb94c71cd2fb5d3fb9633f0ce17f88ee0`, not the new documentation commit.
 
 ## Build and identity
