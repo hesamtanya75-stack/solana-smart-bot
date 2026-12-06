@@ -19,7 +19,7 @@
     A20000000000000000000007 /* SolanaSmartBot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SolanaSmartBot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 
     A30000000000000000000001 = {isa = PBXGroup; children = (A30000000000000000000002 /* Sources */, A30000000000000000000003 /* Products */,); sourceTree = "<group>"; };
-    A30000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004, A20000000000000000000005, A20000000000000000000006,); path = ios/SolanaSmartBot; sourceTree = "<group>"; };
+    A30000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004, A20000000000000000000005, A20000000000000000000006,); path = SolanaSmartBot; sourceTree = "<group>"; };
     A30000000000000000000003 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000007,); name = Products; sourceTree = "<group>"; };
 
     A40000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000005,); runOnlyForDeploymentPostprocessing = 0; };
@@ -47,7 +47,7 @@
       CODE_SIGN_STYLE = Automatic;
       CURRENT_PROJECT_VERSION = 1;
       GENERATE_INFOPLIST_FILE = NO;
-      INFOPLIST_FILE = ios/SolanaSmartBot/Info.plist;
+      INFOPLIST_FILE = SolanaSmartBot/Info.plist;
       IPHONEOS_DEPLOYMENT_TARGET = 17.0;
       PRODUCT_BUNDLE_IDENTIFIER = com.solanasmartbot.ios;
       PRODUCT_NAME = "$(TARGET_NAME)";
