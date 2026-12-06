@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { LiveOrderLedger } from "../live-order-ledger.js";
 import { sealLedgerEntry, verifyLedgerEntry } from "../live-order-ledger-integrity.js";
 import { reconcileFinalizedSwapSettlement } from "../solana-swap-settlement.js";
+import { createLiveSellLifecycleRecord } from "../live-sell-lifecycle.js";
+import { WRAPPED_SOL_MINT } from "../live-sell-order-spec.js";
 
 const TEST_INTEGRITY_SECRET = "unit-test-ledger-integrity-secret-at-least-32-bytes";
 function makeLedger(storage, options = {}) {
@@ -910,4 +912,95 @@ test("legacy persisted entries without an integrity MAC fail closed without migr
   assert.equal(duplicate.ok, false);
   assert.match(duplicate.reason, /Stored ledger record is invalid/);
   assert.deepEqual(storage.data.get(key), legacy);
+});
+
+
+test("sell lifecycle record persists and reconciles through the durable ledger with its exact settlement and fee binding", async () => {
+  const now = 1_800_000_000_100;
+  const owner = "11111111111111111111111111111111";
+  const tokenMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const signature = "1".repeat(64);
+  const sellSpec = {
+    side: "sell",
+    owner,
+    tokenMint,
+    tokenDecimals: 6,
+    tokenAmountAtomic: "1250000",
+    outputMint: WRAPPED_SOL_MINT,
+    minimumOutputLamports: "9000000",
+    maxFeeLamports: "50000",
+    estimatedFeeLamports: "12000",
+    idempotencyKey: "sell-ledger-order-123456",
+    quote: {
+      provider: "jupiter-swap-v2",
+      evidenceClass: "provider-response-unverified",
+      inputMint: tokenMint,
+      outputMint: WRAPPED_SOL_MINT,
+      inputAmountAtomic: "1250000",
+      outputAmountLamports: "9500000",
+      fetchedAt: now - 1000
+    }
+  };
+  const created = createLiveSellLifecycleRecord(sellSpec, now);
+  assert.equal(created.ok, true);
+
+  const transaction = {
+    slot: 123,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: owner, signer: true },
+        "SysvarRent111111111111111111111111111111111",
+        "SysvarC1ock11111111111111111111111111111111"
+      ] }
+    },
+    meta: {
+      err: null,
+      fee: 5000,
+      preTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "1250000", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "0", decimals: 9 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "0", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "9500000", decimals: 9 } }
+      ]
+    }
+  };
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async observedSignature => ({
+      signature: observedSignature,
+      outcome: "confirmed",
+      observedAt: now,
+      slot: 123,
+      transaction
+    })
+  });
+
+  const persisted = await ledger.create(created.record, "f".repeat(64));
+  assert.equal(persisted.ok, true);
+  assert.equal(persisted.record.settlementBinding.maxFeeLamports, "50000");
+
+  const validated = await ledger.transition(created.record.orderId, persisted.version, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = await ledger.transition(created.record.orderId, validated.version, "submitted", {
+    signature,
+    settlementBinding: created.record.settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  const uncertain = await ledger.transition(created.record.orderId, submitted.version, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const reconciled = await ledger.reconcile(created.record.orderId, uncertain.version);
+  assert.equal(reconciled.ok, true);
+  assert.equal(reconciled.pending, false);
+  assert.equal(reconciled.record.status, "confirmed");
+  assert.equal(reconciled.record.settlementProof.inputDebitAtomic, "1250000");
+  assert.equal(reconciled.record.settlementProof.outputCreditAtomic, "9500000");
+  assert.equal(reconciled.record.settlementProof.feeLamports, 5000);
+  assert.equal(reconciled.record.settlementBinding.maxFeeLamports, "50000");
+  assert.equal(reconciled.record.settlementProof.execution, "not-authorized");
+  assert.equal((await ledger.get(created.record.orderId)).record.status, "confirmed");
 });
