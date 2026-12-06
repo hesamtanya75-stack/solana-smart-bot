@@ -87,13 +87,34 @@ function canonicalJson(value, limits = {}) {
   return encode(value, 0);
 }
 
-function resolveTrustedKey(trustedKeys, keyId) {
-  if (trustedKeys instanceof Map) return trustedKeys.get(keyId);
-  if (trustedKeys && typeof trustedKeys === "object" &&
-      Object.prototype.hasOwnProperty.call(trustedKeys, keyId)) {
-    return trustedKeys[keyId];
+function exactDataObject(value, expectedKeys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return null;
+  const ownKeys = Reflect.ownKeys(value);
+  if (ownKeys.length !== expectedKeys.length ||
+      ownKeys.some(key => typeof key !== "string" || !expectedKeys.includes(key))) return null;
+  const output = Object.create(null);
+  for (const key of expectedKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable ||
+        !Object.prototype.hasOwnProperty.call(descriptor, "value")) return null;
+    output[key] = descriptor.value;
   }
-  return undefined;
+  return output;
+}
+
+function resolveTrustedKey(trustedKeys, keyId) {
+  if (trustedKeys instanceof Map) return Map.prototype.get.call(trustedKeys, keyId);
+  if (!trustedKeys || typeof trustedKeys !== "object" || Array.isArray(trustedKeys)) {
+    return undefined;
+  }
+  const prototype = Object.getPrototypeOf(trustedKeys);
+  if (prototype !== Object.prototype && prototype !== null) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(trustedKeys, keyId);
+  if (!descriptor || !descriptor.enumerable ||
+      !Object.prototype.hasOwnProperty.call(descriptor, "value")) return undefined;
+  return descriptor.value;
 }
 
 /**
@@ -113,23 +134,18 @@ function verifyAgaveReplayAttestationInternal({
       maxPayloadBytes > DEFAULT_MAX_PAYLOAD_BYTES) {
     return fail("Invalid attestation payload byte limit");
   }
-  if (!attestation || typeof attestation !== "object" || Array.isArray(attestation)) {
-    return fail("Attestation envelope is missing or malformed");
-  }
-
   const allowedFields = ["algorithm", "keyId", "payloadSha256", "schemaVersion", "signatureBase64"];
-  const actualFields = Object.keys(attestation).sort();
-  if (actualFields.length !== allowedFields.length ||
-      actualFields.some((field, index) => field !== allowedFields[index])) {
-    return fail("Attestation envelope has missing or unsupported fields");
+  const envelope = exactDataObject(attestation, allowedFields);
+  if (!envelope) {
+    return fail("Attestation envelope is missing, accessor-backed, or has unsupported fields");
   }
-  if (attestation.schemaVersion !== 1 || attestation.algorithm !== "Ed25519" ||
-      typeof attestation.keyId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(attestation.keyId) ||
-      typeof attestation.payloadSha256 !== "string" ||
-      !/^[a-f0-9]{64}$/.test(attestation.payloadSha256) ||
-      typeof attestation.signatureBase64 !== "string" ||
-      attestation.signatureBase64.length !== 88 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(attestation.signatureBase64)) {
+  if (envelope.schemaVersion !== 1 || envelope.algorithm !== "Ed25519" ||
+      typeof envelope.keyId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(envelope.keyId) ||
+      typeof envelope.payloadSha256 !== "string" ||
+      !/^[a-f0-9]{64}$/.test(envelope.payloadSha256) ||
+      typeof envelope.signatureBase64 !== "string" ||
+      envelope.signatureBase64.length !== 88 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(envelope.signatureBase64)) {
     return fail("Attestation envelope fields are invalid");
   }
 
@@ -142,14 +158,14 @@ function verifyAgaveReplayAttestationInternal({
   if (bytes.byteLength > maxPayloadBytes) return fail("Canonical payload byte limit exceeded");
 
   const digest = createHash("sha256").update(bytes).digest("hex");
-  if (digest !== attestation.payloadSha256) return fail("Payload digest mismatch");
+  if (digest !== envelope.payloadSha256) return fail("Payload digest mismatch");
 
-  const signature = Buffer.from(attestation.signatureBase64, "base64");
-  if (signature.toString("base64") !== attestation.signatureBase64 || signature.byteLength !== 64) {
+  const signature = Buffer.from(envelope.signatureBase64, "base64");
+  if (signature.toString("base64") !== envelope.signatureBase64 || signature.byteLength !== 64) {
     return fail("Ed25519 signature encoding is invalid");
   }
 
-  const trustedKey = resolveTrustedKey(trustedKeys, attestation.keyId);
+  const trustedKey = resolveTrustedKey(trustedKeys, envelope.keyId);
   if (!trustedKey) return fail("Attestation key ID is not in the supplied trust registry");
 
   try {
@@ -172,7 +188,7 @@ function verifyAgaveReplayAttestationInternal({
   return Object.freeze({
     ok: true,
     status: "producer-signature-valid-untrusted",
-    keyId: attestation.keyId,
+    keyId: envelope.keyId,
     payloadSha256: digest,
     signatureVerified: true,
     producerAuthenticityVerified: false,
