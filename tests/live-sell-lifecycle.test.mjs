@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { WRAPPED_SOL_MINT } from "./live-sell-order-spec.js";
+import { WRAPPED_SOL_MINT } from "../live-sell-order-spec.js";
 import {
   createLiveSellLifecycleRecord,
   advanceLiveSellLifecycle,
