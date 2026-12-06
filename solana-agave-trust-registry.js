@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { canonicalizeAgaveReplayPayload } from "./solana-agave-replay-attestation.js";
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const KEY_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -21,9 +22,16 @@ function fail(reason) {
 
 function exactKeys(value, expected) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
   const keys = Reflect.ownKeys(value);
   return keys.length === expected.length &&
-    keys.every(key => typeof key === "string" && expected.includes(key)) &&
+    keys.every(key => {
+      if (typeof key !== "string" || !expected.includes(key)) return false;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return Boolean(descriptor && descriptor.enumerable &&
+        Object.prototype.hasOwnProperty.call(descriptor, "value"));
+    }) &&
     expected.every(key => Object.prototype.hasOwnProperty.call(value, key));
 }
 
@@ -108,6 +116,7 @@ export function verifyAgaveProducerRegistry({
       typeof expected.keyId !== "string" || !KEY_ID.test(expected.keyId) ||
       expected.role !== "historical-replay-producer" ||
       typeof expected.clusterGenesisHash !== "string" || !GENESIS.test(expected.clusterGenesisHash) ||
+      !isValidSolanaPublicKey(expected.clusterGenesisHash) ||
       expected.artifactSchemaVersion !== 2 ||
       typeof expected.agaveCommit !== "string" || !AGAVE_COMMIT.test(expected.agaveCommit) ||
       typeof expected.binarySha256 !== "string" || !SHA256.test(expected.binarySha256)) {
@@ -132,6 +141,7 @@ export function verifyAgaveProducerRegistry({
         typeof entry.publicKeyPem !== "string" ||
         entry.role !== "historical-replay-producer" ||
         typeof entry.clusterGenesisHash !== "string" || !GENESIS.test(entry.clusterGenesisHash) ||
+        !isValidSolanaPublicKey(entry.clusterGenesisHash) ||
         entry.artifactSchemaVersion !== 2 ||
         typeof entry.agaveCommit !== "string" || !AGAVE_COMMIT.test(entry.agaveCommit) ||
         typeof entry.binarySha256 !== "string" || !SHA256.test(entry.binarySha256) ||
