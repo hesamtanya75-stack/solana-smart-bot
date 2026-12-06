@@ -31,6 +31,32 @@ final class SessionStoreRegressionTests: XCTestCase {
         XCTAssertEqual(keychain.savedToken, "mfa-session-token")
     }
 
+    func testLoginResponseWithoutTokenOrChallengeFailsClosed() async {
+        let api = StubSessionAPI(loginResult: LoginResponse(token: nil, challengeID: nil))
+        let keychain = StubTokenStore()
+        let store = SessionStore(client: api, keychain: keychain)
+
+        await store.signIn(password: "password")
+
+        XCTAssertFalse(store.isAuthenticated)
+        XCTAssertFalse(store.needsMFA)
+        XCTAssertNil(keychain.savedToken)
+        XCTAssertNotNil(store.errorMessage)
+    }
+
+    func testLoginResponseWithBothTokenAndChallengeFailsClosed() async {
+        let api = StubSessionAPI(loginResult: LoginResponse(token: "unexpected-token", challengeID: "challenge-1"))
+        let keychain = StubTokenStore()
+        let store = SessionStore(client: api, keychain: keychain)
+
+        await store.signIn(password: "password")
+
+        XCTAssertFalse(store.isAuthenticated)
+        XCTAssertFalse(store.needsMFA)
+        XCTAssertNil(keychain.savedToken)
+        XCTAssertNotNil(store.errorMessage)
+    }
+
     func testRefreshFailureClearsPreviouslyDisplayedSummary() async {
         let api = StubSessionAPI(loginResult: LoginResponse(token: "session-token", challengeID: nil))
         let keychain = StubTokenStore()
