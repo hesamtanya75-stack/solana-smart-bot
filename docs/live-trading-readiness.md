@@ -622,3 +622,15 @@ Treat caller-supplied public keys as untrusted test/configuration input until an
 - Keep `signerPrivilegesVerified`, `writablePrivilegesVerified`, `routeCpiVerified`, `producerAuthenticityVerified`, and `historicalReplayVerified` false. Keep `execution: not-authorized`.
 
 Phase 64 safety: PR #133 remains Open/Draft and unmerged. No signing, submission, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration.
+
+
+## Phase 65 — transaction account keys, lookup tables, signer/writable privileges, and Jupiter account groups (2026-12-06)
+
+- Added per-transaction-account signer/writable evidence from the SDK-decoded message after lookup-table resolution, with explicit `compiled-transaction-message` source and message-only privilege scope.
+- Added ordered per-instruction account-meta records preserving instruction-local positions, resolved transaction indexes, and duplicate account references.
+- Added Jupiter fixed-prefix account groups for authorities, token accounts, mints, programs, fee accounts, and ledger accounts. Remaining AMM accounts and route-hop AMM account groups remain explicitly unassigned pending pinned layouts.
+- Added regression coverage for legacy message privileges, v0 loaded writable lookup addresses, and Jupiter account-group boundaries. Phase 65 documentation: `docs/phase-65-transaction-account-privilege-groups.md`.
+- Do not treat message-level privileges as effective CPI invocation privileges. Keep `signerPrivilegesVerified`, `writablePrivilegesVerified`, and `routeCpiVerified` false; producer authenticity and historical replay remain unverified; `execution: not-authorized`.
+- CI must be checked against the exact Phase 65 head. No prior-SHA result is evidence for a later commit.
+
+Phase 65 safety: PR #133 remains Open/Draft and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration.
