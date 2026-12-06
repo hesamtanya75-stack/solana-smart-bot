@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { validateTrustProviderPolicySnapshot } from "../solana-independent-trust-provider-contract.js";
+import {
+  validateTrustProviderPolicySnapshot,
+  parseTrustProviderPolicySnapshotBytes
+} from "../solana-independent-trust-provider-contract.js";
 import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
 
 const expected = Object.freeze({
@@ -250,4 +253,69 @@ test("throwing reflection traps on snapshot, expected bindings, or approval IDs 
     assert.equal(result.policyAuthenticityVerified, false);
     assert.equal(result.execution, "not-authorized");
   }
+});
+
+test("bounded canonical UTF-8 JSON snapshot bytes validate without gaining trust", () => {
+  const snapshot = makeSnapshot();
+  const body = new TextEncoder().encode(canonicalizeAgaveReplayPayload(snapshot));
+  const result = parseTrustProviderPolicySnapshotBytes({ body, expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "policy-snapshot-structurally-valid-untrusted");
+  assert.equal(result.providerIdentityAuthenticated, false);
+  assert.equal(result.policyAuthenticityVerified, false);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.antiRollbackStateVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("snapshot byte parser rejects non-byte, empty, and oversized bodies", () => {
+  for (const body of [
+    "not bytes",
+    new Uint8Array(),
+    new Uint8Array(64 * 1024 + 1)
+  ]) {
+    const result = parseTrustProviderPolicySnapshotBytes({ body, expected });
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("snapshot byte parser rejects malformed JSON and invalid UTF-8", () => {
+  for (const body of [
+    new TextEncoder().encode("{"),
+    Uint8Array.from([0xc3, 0x28])
+  ]) {
+    const result = parseTrustProviderPolicySnapshotBytes({ body, expected });
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("snapshot byte parser rejects non-canonical JSON and duplicate keys", () => {
+  const canonical = canonicalizeAgaveReplayPayload(makeSnapshot());
+  const nonCanonical = new TextEncoder().encode(` ${canonical}`);
+  const duplicateKeyJson = canonical.replace(
+    '"providerId":"independent-trust-provider"',
+    '"providerId":"attacker","providerId":"independent-trust-provider"'
+  );
+
+  for (const body of [
+    nonCanonical,
+    new TextEncoder().encode(duplicateKeyJson)
+  ]) {
+    const result = parseTrustProviderPolicySnapshotBytes({ body, expected });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /canonical and unambiguous/);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("snapshot byte parser rejects JSON values other than an object", () => {
+  const result = parseTrustProviderPolicySnapshotBytes({
+    body: new TextEncoder().encode("[]"),
+    expected
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /must be an object/);
+  assert.equal(result.execution, "not-authorized");
 });
