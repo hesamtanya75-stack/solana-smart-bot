@@ -18,7 +18,13 @@ Added `solana-agave-trust-registry.js` and negative tests. The verifier checks:
 
 Malformed, unknown, duplicate, revoked, expired, wrong-role, wrong-cluster, wrong-schema, wrong-build, rollback, and signature/digest mismatch cases fail closed.
 
-## C — Security limits
+## C — Artifact-bound signature orchestration
+
+Added `solana-agave-artifact-attestation.js`. It canonicalizes and detaches the full replay artifact, validates its schema and expected transaction binding first, hashes the complete canonical artifact, verifies the root-signed registry policy, then verifies a producer signature over the artifact digest plus the exact registry version, registry digest, and producer key ID. This prevents an attestation from being replayed against a modified artifact or a different signed registry version. The verifier rejects accessor-backed inputs and enforces a 4 MiB canonical artifact bound. Its result is integrity-only: all authenticity/replay/privilege flags remain false and execution remains `not-authorized`.
+
+Added regressions for valid signature composition, artifact mutation, transaction mismatch, registry-version substitution, caller-selected root key, and accessor-backed artifact inputs.
+
+## D — Security limits
 
 The root public key and minimum registry version are still supplied by the caller. A caller who controls both can create a self-consistent registry and signature. Therefore a successful result is only `registry-signature-valid-policy-match-untrusted`; it does not set `producerAuthenticityVerified`, `historicalReplayVerified`, privilege verification, or execution authorization.
 
