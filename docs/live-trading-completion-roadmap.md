@@ -12,7 +12,7 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 - PR #133 is Open and Draft, unmerged.
 - Current branch: `security/settlement-proof-ledger-enforcement`.
-- Current audited head: `126b60ed73b34fd85795a224b97196fce6d309f8`.
+- Current audited head: `3fbaf25a6dc75d5c04e2c7b3ccda7e631b07fff7`.
 - On this exact head, Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, and Live Order Execution Simulation Tests completed successfully.
 - The Agave evidence job reported 144 tests passed and 0 failed, including the 10 Phase 80 structural-contract tests.
 - On exact head `dc69328d083b930debcaf11d919906ca594359e0`, the Live Order Execution Simulation workflow completed successfully: pinned Agave patch application, compile, runtime trace capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture all passed; unsigned simulation passed.
@@ -22,6 +22,8 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 - Cloudflare Worker Preview was skipped by the safety guard.
 - The external Deno Deploy combined status is failed; it is separate from GitHub Actions test results and no deployment is claimed.
 - The independent trust provider, trusted time, durable anti-rollback governance, authenticated producer/builder provenance, and independent reproducible builds are not established.
+- On exact head `3fbaf25a6dc75d5c04e2c7b3ccda7e631b07fff7`, Agave Historical Replay, Live Order Reconciliation, Live Order Policy, Worker state initialization, and Live Order Execution Simulation workflows completed successfully. The Agave job applied and compiled the pinned SVM/Bank trace patch and passed opt-in capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions. Unsigned transaction simulation also passed.
+- The exact-head Manual funded Devnet workflow completed its test/build/workflow-validation jobs; explicit confirmation and funded lifecycle jobs were skipped, so no funded Devnet lifecycle ran. Cloudflare Worker Preview was skipped. The external Deno Deploy combined status remains failed and separate from GitHub Actions; no deployment was attempted.
 - Jupiter quote provenance remains `provider-response-unverified`.
 - CPI privilege, route-hop attribution, producer authenticity, and historical replay authenticity remain unverified where the evidence sources are incomplete.
 - Live sell specification/lifecycle work is isolated and mock-only; it is not wired to Worker routes, the Durable Object ledger, Dashboard, or scheduler.
@@ -64,7 +66,7 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 ## Current position
 
-**Phase 80 — Independent trust-provider contract remains partial.** The structural snapshot validator and its 10 focused tests are committed. The exact-head Agave workflow passed 144 tests, but no independently authenticated provider identity/transport, trusted clock, or external policy provenance has been supplied. Phase 81 — Durable anti-rollback registry remains blocked until the independent provider boundary is evidenced.
+**Phase 80 — Independent trust-provider contract remains partial.** The structural snapshot validator and its focused regression suite are committed. The latest hardening copies snapshot and expected-policy data through own data descriptors, avoids invoking ordinary getters, and tests that Proxy `get` traps are not invoked. Throwing reflection-trap regressions fail closed. This does not make arbitrary Proxy objects safe: JavaScript reflection can invoke Proxy traps, and the future provider adapter must parse bounded authenticated JSON into fresh plain data. No independently authenticated provider identity/transport, trusted clock, or external policy provenance has been supplied. Phase 81 — Durable anti-rollback registry remains blocked until an independently administered provider and external durable monotonic-state service are supplied and reviewed. Do not substitute Worker KV, Durable Objects, repository constants, CI variables, or mock storage as the trust authority.
 
 **Phase 85 — Pinned Agave offline replay integration is complete at the code-and-regression level on exact head `dc69328d083b930debcaf11d919906ca594359e0`.** The pinned runtime trace patch applied and compiled; opt-in capture, bounded Runtime Sink, Scheduler completion sink, and the deterministic Local Ledger replay capture regression all passed. The local integration test replays a temporary ledger twice and compares the ordered trace frames. This closes the repository-local replay integration deliverable. It does **not** authenticate externally sourced historical ledgers, snapshot provenance, producer identity, trusted time, or independent build provenance; those remain explicit gaps in Phases 80–84 and 99. Execution remains `not-authorized`.
 
