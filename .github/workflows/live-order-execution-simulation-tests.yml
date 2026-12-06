@@ -1,5 +1,6 @@
 name: Live Order Execution Simulation Tests
 # Includes read-only transaction decoding, pinned AMM IDL semantics, and untrusted runtime CPI privilege-binding regressions.
+# PR path trigger intentionally includes this workflow so expanded evidence tests run on exact heads.
 
 on:
   push:
