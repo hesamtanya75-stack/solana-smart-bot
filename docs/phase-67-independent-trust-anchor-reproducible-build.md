@@ -86,6 +86,17 @@ On every failure, all producer authenticity, historical replay, signer privilege
 - artifact binary digest mismatch fails the final binding;
 - unavailable policy/provenance dependencies never degrade to permissive verification.
 
+## G — Structural independent-rebuild evidence validator
+
+A bounded structural validator now checks a versioned two-build evidence record without claiming builder authentication. It requires:
+- exact source repository, source commit, pinned Agave commit, patch-set digest, lockfile digest, dependency-material digest, toolchain digest, target, and build-parameter digest;
+- exactly two records with distinct builder identifiers and immutable workflow revision commits;
+- matching source commit and resolved-material manifest digest across both builds;
+- byte-identical output SHA-256 and output byte length;
+- exact equality between the reproduced output digest and the replay artifact runtime binary digest.
+
+The validator rejects malformed/accessor-backed records and never reports signed provenance or producer authenticity as verified. Its success status is only `rebuild-digests-match-untrusted`; independent builder identity signatures, policy verification, and trust-anchor governance remain unimplemented. Regression tests cover builder reuse, source/material substitution, output mismatch, artifact digest mismatch, malformed records, and accessor rejection.
+
 ## F — Current implementation status
 
 Implemented before this phase:
@@ -98,7 +109,8 @@ Not implemented by this phase:
 - independent trust-anchor provider or persistent anti-rollback storage;
 - root-key custody, quorum approval, rotation, recovery, or audit service;
 - signed build provenance verification;
-- independently executed reproducible build pipeline;
+- independently executed reproducible build pipeline with authenticated builders and signed provenance;
+- structural two-build digest comparison only (implemented; explicitly untrusted);
 - production trust activation or any execution authorization.
 
 No keys or secrets are provisioned. No Cloudflare/KV/Durable Object configuration or live state is changed. No signing, transaction submission, funded Devnet lifecycle, Mainnet activation, merge, or Production deployment is performed. PR #133 remains Open/Draft/unmerged and execution remains `not-authorized`.
