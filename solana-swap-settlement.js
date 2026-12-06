@@ -196,8 +196,10 @@ export function verifyFinalizedSwapSettlement(input) {
 export async function fetchFinalizedSwapTransaction({
   signature, rpcUrl, fetchImpl = fetch, timeoutMs = 7000
 }) {
-  if (!isValidSolanaSignature(signature) ||
-      typeof rpcUrl !== "string" || typeof fetchImpl !== "function" ||
+  if (!isValidSolanaSignature(signature)) {
+    throw new TypeError("A valid Solana transaction signature is required");
+  }
+  if (typeof rpcUrl !== "string" || typeof fetchImpl !== "function" ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000) {
     throw new TypeError("Finalized transaction fetch configuration is invalid");
   }
