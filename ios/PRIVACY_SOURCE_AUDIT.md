@@ -2,7 +2,7 @@
 
 **Status:** Internal engineering audit only. Not a public privacy policy, legal opinion, or confirmation of deployed production behavior.
 
-**Reviewed commit:** `92261aa6caf037087ba946da47cef181c33809d7`
+**Reviewed source commit:** `92261aa6caf037087ba946da47cef181c33809d7`
 **Scope:** Native iOS client, `worker.js`, and `mfa-rate-limiter.js`.
 
 ## Confirmed from repository source
@@ -40,17 +40,17 @@
 ## Release blockers requiring operator verification
 
 1. Identify the legal service operator and approved privacy contact.
-2. Inventory Cloudflare and any other hosting, monitoring, analytics, crash-reporting, support, and third-party processors actually enabled in the deployed environment.
+2. Inventory hosting, monitoring, analytics, crash-reporting, support, and third-party processors actually enabled in the deployed environment.
 3. Verify production logging, IP/request metadata, access controls, geographic processing, backup behavior, and actual retention periods from provider configuration and contracts.
-4. Define and verify account access, correction, and deletion procedures. Decide whether a self-service deletion flow is required; do not describe sign-out as account deletion.
-5. Decide how expired pending TOTP setup secrets are cleaned up and verify the deployed behavior.
+4. Define and verify account access, correction, and deletion procedures. Do not describe sign-out as account deletion.
+5. Decide how expired pending TOTP setup secrets are cleaned up and verify deployed behavior.
 6. Verify how long profile, active TOTP secret, backup-code hash, and Paper Trading state remain after logout, credential rotation, or an account-deletion request.
 7. Reconcile these findings with Apple's App Privacy answers and the final public privacy policy before submission.
 
 ## Explicit non-claims
 
 - Source TTLs are not a complete data-retention policy.
-- The repository does not establish Cloudflare/provider log retention or all third-party disclosures.
-- No claim is made that production uses exactly this commit or configuration.
+- The repository does not establish provider log retention or all third-party disclosures.
+- No claim is made that production uses exactly this source commit or configuration.
 - This audit does not authorize changing live data, Cloudflare resources, secrets, bindings, or deployment configuration.
 - This audit does not authorize Apple signing, archive, TestFlight, or App Store submission.

@@ -1,0 +1,315 @@
+/**
+ * Durable-object-storage adapter for an isolated live-order ledger.
+ * Not bound to the Worker and not used to submit transactions.
+ * Caller must supply a stable SHA-256 request fingerprint (hex).
+ */
+import { transitionOrder, validateOrderRecord } from "./live-order-lifecycle.js";
+import { verifyFinalizedSwapSettlement } from "./solana-swap-settlement.js";
+import { sealLedgerEntry, verifyLedgerEntry } from "./live-order-ledger-integrity.js";
+
+const PREFIX = "live-order:";
+const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
+const HASH_PATTERN = /^[a-f0-9]{64}$/i;
+const RECONCILIATION_COOLDOWN_MS = 10_000;
+const MAX_RECONCILIATION_COOLDOWN_MS = 300_000;
+function validStoredEntryShape(entry, expectedOrderId) {
+  const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt", "reconciliationAttemptCount", "integrity"]);
+  return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
+    Object.keys(entry).every(key => allowedFields.has(key)) &&
+    typeof entry.requestHash === "string" && HASH_PATTERN.test(entry.requestHash) &&
+    Number.isSafeInteger(entry.version) && entry.version >= 1 &&
+    (entry.lastReconciliationAttemptAt === undefined ||
+      (Number.isSafeInteger(entry.lastReconciliationAttemptAt) && entry.lastReconciliationAttemptAt > 0)) &&
+    (entry.reconciliationAttemptCount === undefined ||
+      (Number.isSafeInteger(entry.reconciliationAttemptCount) && entry.reconciliationAttemptCount >= 1 &&
+       entry.lastReconciliationAttemptAt !== undefined)) &&
+    typeof entry.record?.orderId === "string" &&
+    (expectedOrderId === undefined || entry.record.orderId === expectedOrderId) &&
+    validateOrderRecord(entry.record).ok;
+}
+async function validStoredEntry(entry, expectedOrderId, secret) {
+  return validStoredEntryShape(entry, expectedOrderId) && await verifyLedgerEntry(entry, secret);
+}
+
+const copyEntry = entry => entry === undefined ? undefined : {
+  ...entry,
+  record: entry.record ? {
+    ...entry.record,
+    settlementBinding: entry.record.settlementBinding ? { ...entry.record.settlementBinding } : undefined,
+    settlementProof: entry.record.settlementProof ? { ...entry.record.settlementProof } : undefined
+  } : entry.record
+};
+
+export class LiveOrderLedger {
+  constructor(storage, {
+    reconcileSignature,
+    integritySecret,
+    now = Date.now,
+    reconciliationCooldownMs = RECONCILIATION_COOLDOWN_MS
+  } = {}) {
+    if (!storage || typeof storage.transaction !== "function") {
+      throw new TypeError("Transactional Durable Object storage is required");
+    }
+    if (reconcileSignature !== undefined && typeof reconcileSignature !== "function") {
+      throw new TypeError("A server-side signature reconciler must be a function");
+    }
+    if (typeof now !== "function" || !Number.isSafeInteger(reconciliationCooldownMs) ||
+        reconciliationCooldownMs < 0 || reconciliationCooldownMs > 300_000) {
+      throw new TypeError("Reconciliation rate-limit configuration is invalid");
+    }
+    this.storage = storage;
+    this.reconcileSignature = reconcileSignature;
+    this.integritySecret = integritySecret;
+    this.now = now;
+    this.reconciliationCooldownMs = reconciliationCooldownMs;
+  }
+
+  async create(record, requestHash) {
+    if (!validateOrderRecord(record).ok || record.status !== "created") {
+      throw new TypeError("Only a valid created order may enter the ledger");
+    }
+    if (typeof requestHash !== "string" || !HASH_PATTERN.test(requestHash)) {
+      throw new TypeError("A SHA-256 request fingerprint is required");
+    }
+    const normalizedHash = requestHash.toLowerCase();
+    return this.storage.transaction(async txn => {
+      const key = PREFIX + record.orderId;
+      const existing = await txn.get(key);
+      if (existing !== undefined) {
+        if (!(await validStoredEntry(existing, record.orderId, this.integritySecret))) {
+          return { ok: false, reason: "Stored ledger record is invalid" };
+        }
+        if (existing.requestHash !== normalizedHash) {
+          return { ok: false, conflict: true, reason: "Idempotency key reused with different request" };
+        }
+        // Evidence reservations are immutable: matching request parameters do not authorize replacing a prior quote/risk snapshot.
+        const existingEvidenceDigest = existing.record?.evidenceDigest;
+        const incomingEvidenceDigest = record.evidenceDigest;
+        if ((existingEvidenceDigest !== undefined || incomingEvidenceDigest !== undefined) &&
+            existingEvidenceDigest !== incomingEvidenceDigest) {
+          return { ok: false, conflict: true, reason: "Idempotency key reused with different evidence" };
+        }
+        const oldBinding = existing.record?.settlementBinding;
+        const newBinding = record.settlementBinding;
+        if ((oldBinding !== undefined || newBinding !== undefined) &&
+            (!oldBinding || !newBinding ||
+             oldBinding.owner !== newBinding.owner ||
+             oldBinding.inputMint !== newBinding.inputMint ||
+             oldBinding.outputMint !== newBinding.outputMint ||
+             oldBinding.inputAmountAtomic !== newBinding.inputAmountAtomic ||
+             oldBinding.minimumOutputAtomic !== newBinding.minimumOutputAtomic)) {
+          return { ok: false, conflict: true, reason: "Idempotency key reused with different settlement binding" };
+        }
+        return { ok: true, duplicate: true, record: copyEntry(existing).record, version: existing.version };
+      }
+      const entry = { requestHash: normalizedHash, record: {
+        ...record,
+        settlementBinding: record.settlementBinding ? { ...record.settlementBinding } : undefined
+      }, version: 1 };
+      const authenticated = await sealLedgerEntry(entry, this.integritySecret);
+      // HMAC generation is asynchronous and may cross the evidence expiry
+      // boundary. Re-check the trusted ledger clock immediately before the
+      // transaction stages its durable write.
+      if (record.evidenceExpiresAt !== undefined) {
+        const persistenceTime = this.now();
+        if (!Number.isSafeInteger(persistenceTime) || persistenceTime <= 0 ||
+            persistenceTime < record.createdAt || persistenceTime >= record.evidenceExpiresAt) {
+          return { ok: false, reason: "Evidence expired or ledger clock changed before durable persistence" };
+        }
+      }
+      await txn.put(key, authenticated);
+      return { ok: true, duplicate: false, record: copyEntry(entry).record, version: entry.version };
+    });
+  }
+
+  async get(orderId) {
+    if (typeof orderId !== "string" || !KEY_PATTERN.test(orderId)) return null;
+    const entry = await this.storage.get(PREFIX + orderId);
+    if (entry === undefined) return null;
+    if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
+      throw new Error("Stored ledger record failed integrity validation");
+    }
+    return copyEntry(entry);
+  }
+
+  async transition(orderId, expectedVersion, nextStatus, metadata = {}) {
+    // Terminal states must pass through the server-side RPC reconciliation method.
+    if (["confirmed", "failed"].includes(nextStatus)) {
+      return { ok: false, reason: "Terminal status requires server-side signature reconciliation" };
+    }
+    if (typeof orderId !== "string" || !KEY_PATTERN.test(orderId) ||
+        !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      return { ok: false, reason: "Invalid order ID or expected version" };
+    }
+    return this.storage.transaction(async txn => {
+      const key = PREFIX + orderId;
+      const entry = await txn.get(key);
+      if (entry === undefined) return { ok: false, reason: "Order not found" };
+      if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
+        return { ok: false, reason: "Stored ledger record is invalid" };
+      }
+      if (entry.version !== expectedVersion) {
+        return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
+      }
+      if (entry.record.evidenceDigest && nextStatus !== "rejected") {
+        return { ok: false, reason: "Evidence-only reservation cannot advance to an execution lifecycle" };
+      }
+      const result = transitionOrder(entry.record, nextStatus, metadata);
+      if (!result.ok) return result;
+      const updated = { ...entry, record: {
+        ...result.record,
+        settlementBinding: result.record.settlementBinding ? { ...result.record.settlementBinding } : undefined
+      }, version: entry.version + 1 };
+      const authenticated = await sealLedgerEntry(updated, this.integritySecret);
+      await txn.put(key, authenticated);
+      return { ok: true, record: copyEntry(updated).record, version: updated.version };
+    });
+  }
+
+  async reconcile(orderId, expectedVersion) {
+    if (!this.reconcileSignature) {
+      return { ok: false, reason: "Server-side signature reconciler is not configured" };
+    }
+    if (typeof orderId !== "string" || !KEY_PATTERN.test(orderId) ||
+        !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      return { ok: false, reason: "Invalid order ID or expected version" };
+    }
+    const current = await this.get(orderId);
+    if (!current) return { ok: false, reason: "Order not found" };
+    if (current.version !== expectedVersion) {
+      return { ok: false, conflict: true, reason: "Order version conflict", version: current.version };
+    }
+    if (current.record.status !== "reconciliation_required" ||
+        typeof current.record.signature !== "string") {
+      return { ok: false, reason: "Only a submitted uncertain order can be reconciled" };
+    }
+
+    if (!current.record.settlementBinding) {
+      return { ok: false, reason: "Settlement binding is required before an order can be confirmed" };
+    }
+
+    // Atomically reserve one reconciliation attempt per order. The reservation
+    // survives RPC errors and pending results, preventing authenticated callers
+    // from repeatedly consuming provider quota for an unchanged order version.
+    const reservation = await this.storage.transaction(async txn => {
+      const key = PREFIX + orderId;
+      const entry = await txn.get(key);
+      if (entry === undefined || !(await validStoredEntry(entry, orderId, this.integritySecret))) {
+        return { ok: false, reason: "Stored ledger record is invalid" };
+      }
+      if (entry.version !== expectedVersion) {
+        return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
+      }
+      if (entry.record.status !== "reconciliation_required" ||
+          entry.record.signature !== current.record.signature) {
+        return { ok: false, conflict: true, reason: "Order changed before reconciliation" };
+      }
+      const attemptedAt = this.now();
+      if (!Number.isSafeInteger(attemptedAt) || attemptedAt <= 0) {
+        return { ok: false, reason: "Reconciliation clock is invalid" };
+      }
+      const previousAttempt = entry.lastReconciliationAttemptAt;
+      const previousAttemptCount = entry.reconciliationAttemptCount ?? (previousAttempt === undefined ? 0 : 1);
+      const cooldownMs = Math.min(
+        MAX_RECONCILIATION_COOLDOWN_MS,
+        this.reconciliationCooldownMs * 2 ** Math.min(Math.max(0, previousAttemptCount - 1), 30)
+      );
+      if (previousAttempt !== undefined && attemptedAt < previousAttempt) {
+        return {
+          ok: false,
+          rateLimited: true,
+          retryAfterMs: cooldownMs,
+          reason: "Reconciliation clock moved backwards; retry is blocked"
+        };
+      }
+      const elapsed = previousAttempt === undefined ? cooldownMs : attemptedAt - previousAttempt;
+      if (previousAttempt !== undefined && elapsed < cooldownMs) {
+        return {
+          ok: false,
+          rateLimited: true,
+          retryAfterMs: Math.max(1, cooldownMs - Math.max(0, elapsed)),
+          reason: "Reconciliation is rate limited for this order"
+        };
+      }
+      const reserved = await sealLedgerEntry({
+        ...entry,
+        lastReconciliationAttemptAt: attemptedAt,
+        reconciliationAttemptCount: previousAttemptCount + 1
+      }, this.integritySecret);
+      await txn.put(key, reserved);
+      return { ok: true };
+    });
+    if (!reservation.ok) return reservation;
+
+    let evidence;
+    try {
+      evidence = await this.reconcileSignature(current.record.signature, {
+        settlementBinding: { ...current.record.settlementBinding }
+      });
+    } catch {
+      return { ok: false, reason: "Server-side signature reconciliation failed" };
+    }
+    if (!evidence || evidence.signature !== current.record.signature ||
+        !["pending", "confirmed", "failed"].includes(evidence.outcome) ||
+        !Number.isSafeInteger(evidence.observedAt) || evidence.observedAt <= 0) {
+      return { ok: false, reason: "Reconciliation evidence is invalid or mismatched" };
+    }
+    if (evidence.outcome === "pending") {
+      return { ok: true, pending: true, version: current.version };
+    }
+    if (evidence.outcome === "failed" &&
+        !(typeof evidence.chainError === "string" && evidence.chainError.length > 0) &&
+        !(evidence.chainError && typeof evidence.chainError === "object" &&
+          !Array.isArray(evidence.chainError) && Object.keys(evidence.chainError).length > 0)) {
+      return { ok: false, reason: "Failed reconciliation must include a valid finalized chain error" };
+    }
+    if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1) {
+      return { ok: false, reason: "Finalized reconciliation must include a valid slot" };
+    }
+
+    let settlementProof;
+    if (evidence.outcome === "confirmed") {
+      if (!evidence.transaction) {
+        return { ok: false, reason: "Confirmed order requires finalized transaction settlement evidence" };
+      }
+      settlementProof = verifyFinalizedSwapSettlement({
+        transaction: evidence.transaction,
+        expected: {
+          ...current.record.settlementBinding,
+          signature: current.record.signature
+        }
+      });
+      if (!settlementProof.ok || settlementProof.slot !== evidence.slot) {
+        return { ok: false, reason: "Finalized settlement proof does not match the order or reconciled slot" };
+      }
+    }
+
+    return this.storage.transaction(async txn => {
+      const key = PREFIX + orderId;
+      const entry = await txn.get(key);
+      if (entry === undefined) return { ok: false, reason: "Order not found" };
+      if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
+        return { ok: false, reason: "Stored ledger record is invalid" };
+      }
+      if (entry.version !== expectedVersion) {
+        return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
+      }
+      if (entry.record.status !== "reconciliation_required" ||
+          entry.record.signature !== evidence.signature) {
+        return { ok: false, conflict: true, reason: "Order changed during reconciliation" };
+      }
+      const terminal = evidence.outcome;
+      const result = transitionOrder(entry.record, terminal, {
+        finalizedAt: evidence.observedAt,
+        reconciledAt: evidence.observedAt,
+        reconciliationResult: terminal,
+        ...(terminal === "confirmed" ? { settlementProof } : {})
+      });
+      if (!result.ok) return result;
+      const updated = { ...entry, record: result.record, version: entry.version + 1 };
+      const authenticated = await sealLedgerEntry(updated, this.integritySecret);
+      await txn.put(key, authenticated);
+      return { ok: true, pending: false, record: copyEntry(updated).record, version: updated.version };
+    });
+  }
+}

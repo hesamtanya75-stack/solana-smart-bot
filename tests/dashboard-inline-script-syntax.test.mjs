@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+test("dashboard inline scripts parse as valid JavaScript", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)[<][/]script\s*>/gi)]
+    .map(match => match[1].trim())
+    .filter(Boolean);
+
+  assert.match(
+    html,
+    /row\("Token Program",safe\(programOwner\|\|"داتا نییە"\)\)/,
+    "RPC-supplied token program identifiers must be HTML-escaped before innerHTML rendering"
+  );
+  assert.match(
+    html,
+    /foundExtensions\.map\(safe\)\.join/,
+    "RPC-supplied Token-2022 extension names must be HTML-escaped before innerHTML rendering"
+  );
+  assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
+  assert.match(
+    html,
+    /id="walletOwnerInput"[\s\S]*id="walletCheckButton"[\s\S]*id="walletSnapshot"/,
+    "dashboard must expose the public-address-only read-only wallet panel"
+  );
+  assert.match(
+    html,
+    /serverRequest\("\/api\/wallet\/reconcile",\s*\{\s*method:\s*"POST",\s*body:\s*JSON\.stringify\(\{\s*owner\s*\}\)/,
+    "wallet panel must send only the public owner address to the read-only reconciliation endpoint"
+  );
+  assert.match(
+    html,
+    /wallet\.execution !== "not-authorized"/,
+    "wallet UI must refuse responses that do not explicitly deny execution authorization"
+  );
+  assert.match(
+    html,
+    /content\.textContent = value/,
+    "RPC-derived wallet values must be rendered as text, not interpolated HTML"
+  );
+  assert.match(
+    html,
+    /response\.status === 401[\s\S]*?!path\.startsWith\("\/api\/login"\)[\s\S]*?path !== "\/api\/totp\/confirm"/,
+    "an incorrect TOTP setup code must not be treated as an expired admin session"
+  );
+  const mfaConfirmStart = html.indexOf('document.getElementById("totpConfirm").onclick');
+  const mfaConfirmEnd = html.indexOf('})();', mfaConfirmStart);
+  const mfaConfirmHandler = html.slice(mfaConfirmStart, mfaConfirmEnd);
+  assert.ok(mfaConfirmStart >= 0 && mfaConfirmEnd > mfaConfirmStart, "expected the MFA setup confirmation handler");
+  assert.ok(
+    mfaConfirmHandler.indexOf('document.getElementById("totpBackupCode").textContent=p.backupCode') <
+      mfaConfirmHandler.indexOf('localStorage.removeItem("solanaBotSession")'),
+    "show the one-time backup code before invalidating the setup session"
+  );
+  assert.match(
+    html,
+    /if\(!serverModeReady\)\s*\{\s*serverLogin\.style\.display="flex"/,
+    "closing the admin profile after MFA activation must reopen the login panel"
+  );
+  for (const [index, source] of scripts.entries()) {
+    assert.doesNotThrow(
+      () => new vm.Script(source, { filename: "index.html:inline-script-" + (index + 1) }),
+      "inline script " + (index + 1) + " should parse"
+    );
+  }
+});

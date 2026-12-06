@@ -1,0 +1,197 @@
+name: Manual funded Devnet lifecycle
+
+on:
+  pull_request:
+    paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
+      - ".github/workflows/devnet-manual-lifecycle.yml"
+      - ".github/workflows/cloudflare-closed-preview-cleanup.yml"
+      - "scripts/devnet-preflight.mjs"
+      - "scripts/devnet-signed-lifecycle.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - "bounded-request-body.js"
+      - "tests/bounded-request-body.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type DEVNET_ONLY to run the ephemeral-key Devnet transfer test"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the live-trading preparation branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated Durable Objects test runtime
+        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta @solana/web3.js@3.2.1
+      - name: Generate temporary dependency lockfile for audit
+        run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta
+      - name: Apply non-breaking fixes to isolated test dependencies
+        run: npm audit fix --ignore-scripts --no-fund || true
+      - name: Enforce dependency audit for isolated test runtime
+        run: |
+          npm audit --json > npm-audit.json || audit_exit=$?
+          AUDIT_EXIT="${audit_exit:-0}" node --input-type=commonjs <<'NODE'
+          const fs = require("node:fs");
+          let audit;
+          try {
+            audit = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          } catch {
+            console.error("npm audit did not produce valid JSON.");
+            process.exit(1);
+          }
+          const vulnerabilities = Object.entries(audit.vulnerabilities || {});
+          for (const [name, vulnerability] of vulnerabilities) {
+            console.log(JSON.stringify({ name, severity: vulnerability.severity, range: vulnerability.range }));
+          }
+          if (vulnerabilities.length || process.env.AUDIT_EXIT !== "0") {
+            console.error("Dependency audit failed.");
+            process.exit(1);
+          }
+          console.log("No dependency vulnerabilities reported by npm audit.");
+          NODE
+      - name: Run safety and Durable Objects runtime tests
+        run: npm test
+
+  validate-new-worker:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the live-trading preparation branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify Wrangler targets the active Worker
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+          if (config.name !== "solana-smart-bot-new") throw new Error("Unexpected Worker name");
+          if (config.main !== "worker.js") throw new Error("Unexpected Worker entry point");
+          if (!Array.isArray(config.assets?.run_worker_first) || !config.assets.run_worker_first.includes("/asset-check")) {
+            throw new Error("Static asset Worker-first route allowlist is missing");
+          }
+          if (!config.kv_namespaces?.some(binding => binding.binding === "BOT_STATE" && binding.id)) {
+            throw new Error("BOT_STATE KV binding is missing");
+          }
+          const requiredBindings = [["PAPER_STATE_COORDINATOR", "PaperStateCoordinator"], ["LIVE_ORDER_LEDGER", "LiveOrderLedgerObject"], ["AUTH_RATE_LIMITER", "MfaRateLimiter"]];
+          for (const [name, className] of requiredBindings) {
+            if (config.durable_objects?.bindings?.filter(binding => binding.name === name && binding.class_name === className).length !== 1) {
+              throw new Error(`${name} Durable Object binding is missing or duplicated`);
+            }
+          }
+          const migration = (config.migrations || []).find(item => item.tag === "v1");
+          const expectedClasses = ["PaperStateCoordinator", "LiveOrderLedgerObject", "MfaRateLimiter"];
+          if (!migration || expectedClasses.some(name => !migration.new_sqlite_classes?.includes(name))) {
+            throw new Error("Expected v1 SQLite Durable Object migration is missing");
+          }
+          console.log("Worker configuration and Durable Object migrations validated.");
+          NODE
+      - name: Build Worker without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc
+
+  validate-workflow:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the live-trading preparation branch for tests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install isolated test dependencies
+        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261201.0-beta @solana/web3.js@3.2.1
+
+      - name: Run unit and Durable Objects runtime tests
+        run: npm test
+
+      - name: Check Devnet lifecycle scripts when present in this PR
+        run: |
+          for file in scripts/devnet-preflight.mjs scripts/devnet-signed-lifecycle.mjs; do
+            if [ -f "$file" ]; then
+              node --check "$file"
+            else
+              echo "Skipping $file: not present in this PR checkout."
+            fi
+          done
+
+  funded-devnet-lifecycle:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEVNET_ONLY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
+      DEVNET_MANUAL_FUNDING: '1'
+    steps:
+      - name: Check out the live-trading preparation branch
+        uses: actions/checkout@v4
+        with:
+          ref: phantom-wallet-settlement-foundation
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install isolated Devnet test dependencies
+        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261201.0-beta @solana/web3.js@1.98.4
+
+      - name: Run unit and Durable Objects runtime tests
+        run: npm test
+
+      - name: Verify Devnet cluster identity and read-only RPC methods
+        run: node scripts/devnet-preflight.mjs
+
+      - name: Verify ephemeral signing and submit a manually funded Devnet test transfer
+        run: node scripts/devnet-signed-lifecycle.mjs
+
+      - name: Report safety boundary
+        if: always()
+        run: |
+          {
+            echo "### Manual Devnet lifecycle"
+            echo ""
+            echo "- Cluster: Devnet only (genesis hash is checked before signing)"
+            echo "- Wallet: ephemeral CI keypair; no Phantom secret or user private key"
+            echo "- Mainnet: not accessed"
+            echo "- Swap: not executed"
+            echo "- Transfer: 0.001 SOL on Devnet only, after manual funding is detected"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  require-explicit-confirmation:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation != 'DEVNET_ONLY' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail closed when explicit confirmation is missing
+        run: |
+          echo "::error::Confirmation must equal DEVNET_ONLY. No signing or transaction submission was attempted."
+          exit 1
