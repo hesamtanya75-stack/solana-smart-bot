@@ -3,7 +3,7 @@
 ## Purpose and counting rule
 
 This roadmap decomposes the remaining work visible in the repository at PR #133 head
-`cec8a79f03cccd149ceb931aa75c8ee789dc859d` into **20 estimated completion phases (80–99)**.
+`85cb76a4262b228d553d1497458bfb5e470531d4` into **20 estimated completion phases (80–99)**.
 
 This is a planning estimate, not a promise that exactly 20 code changes will suffice. A phase is complete only when its implementation/design deliverable, regression evidence, and exact-head validation are present. External governance, provider, RPC, or security-review dependencies may add work.
 
@@ -61,4 +61,4 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 ## Current position
 
-The next planned work package is **Phase 80 — Independent trust-provider contract**. The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
+The current work package is **Phase 80 — Independent trust-provider contract (partial)**. The structural snapshot validator and its 10 focused tests are committed; the Agave evidence workflow passed 144 tests on the exact head. Phase 80 is NOT complete because no independently authenticated provider identity/transport, trusted clock, or external policy provenance has been supplied. Phase 81 — Durable anti-rollback registry remains blocked until the independent provider boundary is evidenced. The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
