@@ -238,3 +238,23 @@ test("accessor-backed trusted-key lookup is rejected without invoking getters", 
   assert.equal(result.signatureVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+test("Map trusted-key lookup ignores a caller-overridden get method", () => {
+  let overriddenGetCalled = false;
+  const trustedKeys = new Map([["offline-fixture-v1", publicPem]]);
+  trustedKeys.get = () => {
+    overriddenGetCalled = true;
+    throw new Error("caller-overridden Map#get");
+  };
+  const result = verifyAgaveReplayAttestation({
+    payload,
+    attestation: makeAttestation(),
+    trustedKeys
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(overriddenGetCalled, false);
+});
