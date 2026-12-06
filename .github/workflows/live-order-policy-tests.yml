@@ -70,6 +70,8 @@ on:
       - "live-order-policy.js"
       - "live-sell-order-spec.js"
       - "tests/live-sell-order-spec.test.mjs"
+      - "live-sell-lifecycle.js"
+      - "tests/live-sell-lifecycle.test.mjs"
       - "live-order-units.js"
       - "live-order-lifecycle.js"
       - "live-order-ledger.js"
