@@ -199,6 +199,18 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
           expected.transactionAccountKeys[account.transactionAccountIndex] !== account.pubkey) {
         return invalid("Runtime account index or public key does not match the SDK-decoded transaction account list");
       }
+
+    if (frame.stackHeight > 1) {
+      const parent = capture.frames[frame.callerTraceIndex];
+      const parentMetas = parent.accounts.filter(meta =>
+        meta.transactionAccountIndex === account.transactionAccountIndex);
+      if (parentMetas.length === 0) {
+        return invalid("CPI account index is not present in its caller instruction account list");
+      }
+      if (account.isWritable && !parentMetas.some(meta => meta.isWritable)) {
+        return invalid("CPI writable privilege exceeds the caller instruction account privileges");
+      }
+    }
       const priorKey = transactionAccounts.get(account.transactionAccountIndex);
       if (priorKey !== undefined && priorKey !== account.pubkey) {
         return invalid("A transaction account index maps to conflicting public keys");
