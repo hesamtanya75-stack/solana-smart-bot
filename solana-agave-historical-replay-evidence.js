@@ -105,6 +105,12 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
       expected.outerInstructionIndex < 0 || expected.outerInstructionIndex >= 64) {
     return invalid("Expected outer instruction index is invalid");
   }
+  if (!Array.isArray(expected.transactionAccountKeys) ||
+      expected.transactionAccountKeys.length < 1 ||
+      expected.transactionAccountKeys.length > 256 ||
+      expected.transactionAccountKeys.some(key => !isValidSolanaPublicKey(key))) {
+    return invalid("Canonical SDK-decoded transaction account keys are missing or malformed");
+  }
 
   if (!Array.isArray(programVersions) || programVersions.length < 1 ||
       programVersions.length > MAX_PROGRAM_VERSIONS) {
@@ -179,6 +185,10 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
           typeof account.isSigner !== "boolean" ||
           typeof account.isWritable !== "boolean") {
         return invalid("Instruction account key, transaction index, or privilege is malformed");
+      }
+      if (account.transactionAccountIndex >= expected.transactionAccountKeys.length ||
+          expected.transactionAccountKeys[account.transactionAccountIndex] !== account.pubkey) {
+        return invalid("Runtime account index or public key does not match the SDK-decoded transaction account list");
       }
       const priorKey = transactionAccounts.get(account.transactionAccountIndex);
       if (priorKey !== undefined && priorKey !== account.pubkey) {
