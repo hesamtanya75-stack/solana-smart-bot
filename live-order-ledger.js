@@ -97,7 +97,8 @@ export class LiveOrderLedger {
              oldBinding.inputMint !== newBinding.inputMint ||
              oldBinding.outputMint !== newBinding.outputMint ||
              oldBinding.inputAmountAtomic !== newBinding.inputAmountAtomic ||
-             oldBinding.minimumOutputAtomic !== newBinding.minimumOutputAtomic)) {
+             oldBinding.minimumOutputAtomic !== newBinding.minimumOutputAtomic ||
+             (oldBinding.maxFeeLamports ?? null) !== (newBinding.maxFeeLamports ?? null))) {
           return { ok: false, conflict: true, reason: "Idempotency key reused with different settlement binding" };
         }
         return { ok: true, duplicate: true, record: copyEntry(existing).record, version: existing.version };
