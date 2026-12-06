@@ -9,6 +9,7 @@ import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
 import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
+import { isPendingTotpValid, withoutPendingTotp } from "./pending-totp.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -905,7 +906,28 @@ export default {
             error.status = 503;
             throw error;
           }
-          if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
+          if (!isPendingTotpValid(p, Date.now())) {
+            if (p.pendingTotpSecret !== undefined || p.pendingTotpAt !== undefined) {
+              // Re-read before cleanup to avoid overwriting a newer setup already
+              // visible in KV. KV has no compare-and-swap, so this narrows but
+              // cannot eliminate a race between the re-read and the subsequent write.
+              let latestProfile;
+              try {
+                latestProfile = await readProfile(env);
+              } catch {
+                return json({ error: "Authenticator profile storage is unavailable" }, 503);
+              }
+              if (Object.is(latestProfile.pendingTotpSecret, p.pendingTotpSecret) &&
+                  Object.is(latestProfile.pendingTotpAt, p.pendingTotpAt)) {
+                try {
+                  await env.BOT_STATE.put("admin_profile", JSON.stringify(withoutPendingTotp(latestProfile)));
+                } catch {
+                  return json({ error: "Authenticator profile cleanup is unavailable" }, 503);
+                }
+              }
+            }
+            return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
+          }
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
           const ipHash = await hashText(ip);
           const setupLimit = await authRateLimitRequest(env, "/totp-setup-attempt", { ipHash });
@@ -1184,6 +1206,16 @@ export default {
           const status = error.status || 503;
           return json({ error: status === 409 ? "State is already initialized" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
+      }
+      if (url.pathname === "/api/state/summary" && request.method === "GET") {
+        const state = (await readStoredState(env)) || cleanState(null);
+        return json({
+          balance: state.balance,
+          tradeCount: state.trades.length,
+          autoEnabled: state.autoEnabled,
+          paused: state.paused,
+          updatedAt: state.updatedAt ?? null
+        });
       }
       if (url.pathname === "/api/state" && request.method === "GET") {
         const state = await readStoredState(env);
