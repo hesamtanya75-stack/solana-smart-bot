@@ -2,7 +2,7 @@
 
 **Status:** Internal engineering audit only. Not a public privacy policy, legal opinion, or confirmation of deployed production behavior.
 
-**Reviewed source commit:** `4cf0aef632fa1a961e3e99634b7f814c4c81caae`
+**Initial reviewed source commit:** `4cf0aef632fa1a961e3e99634b7f814c4c81caae`
 **Scope:** Native iOS client, `worker.js`, and `mfa-rate-limiter.js`.
 
 ## Confirmed from repository source
@@ -88,3 +88,20 @@ This follow-up supersedes the earlier source snapshot and was performed against 
 - Keep `PRIVACY_POLICY_DRAFT.md` unpublished. Its operator identity, contact, provider/processor inventory, actual production logging, geographic processing, retention, deletion procedure, and legal review remain unverified.
 - App Store metadata and screenshot plan are drafts; the physical-device test plan is prepared but not executed.
 - No Apple signing, provisioning, archive, TestFlight, App Store submission, production API configuration, or deployment was performed.
+
+
+## Follow-up implementation — 2026-12-06
+
+Pending TOTP cleanup was implemented in source after the exact-head review:
+
+- Added `pending-totp.js` with strict timestamp validation: a non-empty secret, safe integer timestamp, timestamp not in the future, and age no greater than ten minutes are all required.
+- The TOTP confirmation route now fails closed for expired or malformed pending setup data and removes only `pendingTotpSecret` / `pendingTotpAt`. Active TOTP secret, backup-code hash, and unrelated profile fields are preserved.
+- Before cleanup, the route re-reads the profile and clears only if the pending secret and timestamp still match the originally read values. This avoids overwriting a newer setup already visible at re-read time. **Workers KV has no compare-and-swap operation; a narrow race between re-read and write cannot be eliminated by this implementation and remains a design limitation.**
+- A KV read/write failure returns 503. If there are no pending fields, the route does not perform a no-op profile write.
+- Added unit and route regression coverage for fresh/expired/missing/malformed/future timestamps, idempotent cleanup, preservation of active MFA credentials, cleanup persistence failure, and a newer setup visible during the re-read.
+
+The implementation and tests are source changes only. They have not been deployed and have not modified any Cloudflare KV, Durable Object, secret, or live profile.
+
+### Remaining account-deletion blocker
+
+Account deletion remains intentionally unimplemented. The reviewed application has a single admin profile and separately stored Paper Trading state; the repository does not establish per-user ownership or a complete inventory of every account-linked record, backups, provider logs, or retention exceptions. Adding a destructive endpoint without that model could erase shared state or leave personal data behind. The safe next step is a documented data-ownership/deletion design and tests using isolated synthetic storage, followed by operator/legal confirmation. No live data or shared Paper Trading state may be deleted as part of this work.
