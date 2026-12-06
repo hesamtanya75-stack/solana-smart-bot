@@ -119,8 +119,22 @@ struct DashboardView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    } else {
+                    } else if session.isLoading {
                         ProgressView("بارکردنی دۆخ…")
+                            .frame(maxWidth: .infinity, minHeight: 120)
+                    } else {
+                        VStack(spacing: 10) {
+                            Label("پوختەی داشبۆرد بەردەست نییە", systemImage: "exclamationmark.triangle")
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                            Text("تکایە پەیوەندی و خزمەتگوزاری بپشکنە و دووبارە هەوڵ بدە.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                        .padding()
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                     }
 
                     if let error = session.errorMessage {
