@@ -121,3 +121,8 @@ The artifact verifier now accepts optional `reproducibleBuildEvidence`. When sup
 
 Regression tests cover both a matching artifact-bound rebuild record and a mismatched second-build binary digest. Omitting rebuild evidence remains explicitly distinguishable as `not-supplied` internally and does not promote any trust flag. This composition does not authenticate the two builder IDs or their provenance.
 
+## I — Public artifact verifier hostile-input boundary
+
+The composed artifact-attestation verifier now accepts its public input as an ordinary parameter and invokes the destructuring/internal verifier only inside a catch boundary. This matters because destructuring a caller-supplied Proxy can trigger a throwing property-access trap before the verifier body starts; catching only the nested canonicalization and registry helpers does not protect that public entry point.
+
+A regression supplies a top-level Proxy whose property getter throws and asserts the public verifier returns an invalid artifact-attestation result, keeps all trust/provenance/replay flags false, and leaves execution `not-authorized`. This is exception containment only; it does not authenticate the root key, builder identities, producer, replay, or any execution path.
