@@ -15,7 +15,7 @@ final class SessionStore: ObservableObject {
     init() {
         do {
             client = try APIClient()
-            if let saved = KeychainStore.readToken(), !saved.isEmpty {
+            if let saved = try KeychainStore.readToken(), !saved.isEmpty {
                 token = saved
                 Task { await refresh() }
             }
@@ -73,6 +73,10 @@ final class SessionStore: ObservableObject {
             summary = try await client.paperState(token: token)
             isAuthenticated = true
         } catch {
+            // Never leave an old dashboard snapshot visible after a failed refresh.
+            // Keep the authenticated shell for recoverable transport/server errors,
+            // but require a fresh successful response before showing any figures.
+            summary = nil
             if let apiError = error as? APIClientError,
                case .server(status: 401, message: _) = apiError {
                 self.token = nil
