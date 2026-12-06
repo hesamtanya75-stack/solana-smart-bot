@@ -35,6 +35,10 @@ Regression coverage comprises 10 structural-contract tests plus 5 byte-parser te
 
 No network adapter, provider credential, root key, secret, external registry, trusted clock, or persistent state was created. The validator must not be called with arbitrary objects originating directly from untrusted application callers.
 
+## Provider authentication design gate
+
+The companion protocol specification is `docs/phase-80-authenticated-provider-envelope-design.md`. It defines the required detached signed envelope, domain-separated canonical signature payload, independently authenticated transport identity, verifier-owned nonce/audience, trusted-time checks, external atomic monotonic floor, revocation handling, verification order, and public test-vector requirements. It is a design contract only: no provider adapter or trust bootstrap is implemented, and no trust dimension is promoted by this document.
+
 ## C — Confirm
 
 On exact PR head `d2d0ad0250ae0370dc2da9f952c52d42405c27bb`:
