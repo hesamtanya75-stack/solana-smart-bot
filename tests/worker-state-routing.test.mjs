@@ -110,14 +110,17 @@ test("iOS summary endpoint returns aggregate fields without exposing trade or sc
   const { env, coordinator, touchedKvKeys } = environment();
   await coordinator.importOnce({
     balance: 88,
-    trades: [{ signature: "private-trade-1" }, { signature: "private-trade-2" }],
+    trades: [
+      { mint: "private-trade-mint-1", buyPrice: 1, tokens: 2 },
+      { mint: "private-trade-mint-2", buyPrice: 2, tokens: 3 }
+    ],
     autoEnabled: true,
     paused: false,
     scannedMints: ["private-scanned-mint"],
-    deferredMints: ["private-deferred-mint"],
+    deferredMints: [{ mint: "private-deferred-mint", retryAt: Date.now() + 60_000 }],
     lastRunAt: "2026-12-06T00:00:00.000Z",
     lastMessage: "private internal message",
-    lastScanReport: [{ token: "private-scan-report" }],
+    lastScanReport: [{ mint: "private-scan-report", status: "private-status" }],
     updatedAt: "2026-12-06T00:01:00.000Z"
   });
   const response = await worker.fetch(request("/api/state/summary"), env);
