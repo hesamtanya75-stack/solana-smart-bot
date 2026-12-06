@@ -60,7 +60,7 @@
       CODE_SIGN_STYLE = Automatic;
       CURRENT_PROJECT_VERSION = 1;
       GENERATE_INFOPLIST_FILE = NO;
-      INFOPLIST_FILE = ios/SolanaSmartBot/Info.plist;
+      INFOPLIST_FILE = SolanaSmartBot/Info.plist;
       IPHONEOS_DEPLOYMENT_TARGET = 17.0;
       PRODUCT_BUNDLE_IDENTIFIER = com.solanasmartbot.ios;
       PRODUCT_NAME = "$(TARGET_NAME)";
