@@ -77,7 +77,8 @@ test("root-signed registry policy match remains untrusted and non-authorizing", 
 
 test("manifest tampering fails digest verification", () => {
   const manifest = makeManifest();
-  const result = verify({ ...manifest, registryVersion: 8 });
+  const tampered = { ...manifest, registryVersion: 8 };
+  const result = verify(tampered, { attestation: attest(manifest) });
   assert.equal(result.ok, false);
   assert.match(result.reason, /digest mismatch/);
 });
