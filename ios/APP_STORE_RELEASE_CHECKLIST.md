@@ -133,3 +133,17 @@ The current PR head has moved since the above CI runs. Re-run and record CI only
 - [ ] Re-run exact-head CI after this checklist-only commit; the results above validate the prior SHA, not the resulting documentation commit.
 
 No merge, deployment, signing, archive, TestFlight, App Store submission, Cloudflare resource/state change, or Mainnet capability change was performed.
+
+## Latest exact-head verification — PR #134 (2026-12-06, login/MFA hardening)
+
+- [x] Login handling now requires exactly one non-empty next step: an MFA challenge or a session token. Missing, empty, or simultaneous values fail closed in SessionStore.swift.
+- [x] Regression tests cover login responses with neither value and with both values; neither case authenticates or stores a Keychain token.
+- [x] MFA regression test asserts no session token is stored before MFA verification succeeds.
+- [x] Exact-head iOS Build Validation passed on e8c9b8fe62bc6bb12893bd2b8f5212b266b1ded4 (run [#47596945347](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47596945347)): Swift core tests, Simulator Debug/Release, and device SDK Release all passed with signing disabled.
+- [x] Exact-head Worker State Initialization Tests passed on the same SHA (run [#47596945362](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47596945362)).
+- [x] Exact-head Live Order Policy Tests passed on the same SHA (run [#47596945361](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47596945361)).
+- [ ] The separate external Deno deployment status context remains failed; it is not a GitHub Actions test workflow and no deployment was attempted.
+- [ ] Re-run applicable exact-head CI after this checklist update. The results above certify e8c9b8fe62bc6bb12893bd2b8f5212b266b1ded4, not the new documentation commit.
+- [ ] Privacy policy/operator/provider verification and publication, account ownership/deletion model, physical-device tests, screenshots from a tested build, Apple Developer team/bundle registration, signing, archive, TestFlight, and App Store submission remain outstanding.
+
+PR #134 remains Open/Draft/unmerged. No merge, production deployment, signing, archive, TestFlight, App Store submission, Cloudflare/KV/Durable Object/secret/live-state mutation, or Mainnet trading/signing/submission was performed.
