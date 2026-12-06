@@ -6,6 +6,11 @@ const SHA256 = /^[a-f0-9]{64}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const MAX_APPROVALS = 16;
 
+// This helper avoids ordinary property reads and accessor invocation. Reflection on a
+// Proxy can still execute its getPrototypeOf/ownKeys/getOwnPropertyDescriptor traps;
+// the exported boundary catches thrown traps, but JavaScript has no general reliable
+// Proxy detector. Callers must pass JSON-parsed plain data from the authenticated
+// provider boundary, never arbitrary objects supplied by an untrusted caller.
 function copyExactPlainObject(value, expected) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const prototype = Object.getPrototypeOf(value);
