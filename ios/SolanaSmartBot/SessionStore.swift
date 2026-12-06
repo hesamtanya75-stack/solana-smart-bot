@@ -88,15 +88,23 @@ final class SessionStore: ObservableObject {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
+
+        // Clear device access immediately, even if the service is unreachable.
+        // Server-side revocation is attempted separately and may still need retry.
+        let tokenToRevoke = token
+        token = nil
+        summary = nil
+        isAuthenticated = false
+        challengeID = nil
+        KeychainStore.deleteToken()
+        errorMessage = nil
+
         do {
-            if let token, let client { try await client.logout(token: token) }
-            self.token = nil
-            summary = nil
-            isAuthenticated = false
-            KeychainStore.deleteToken()
-            errorMessage = nil
+            if let tokenToRevoke, let client {
+                try await client.logout(token: tokenToRevoke)
+            }
         } catch {
-            errorMessage = "چوونەدەرەوە پشتڕاست نەکراوە. پەیوەندی بپشکنە و دووبارە هەوڵ بدە. \(error.localizedDescription)"
+            errorMessage = "لە ئامێرەکە چوونەدەرەوە سەرکەوتوو بوو، بەڵام پشتڕاستکردنەوەی هەڵوەشاندنەوەی session لە سێرڤەر سەرکەوتوو نەبوو. \(error.localizedDescription)"
         }
     }
 
