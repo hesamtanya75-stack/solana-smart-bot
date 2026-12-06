@@ -38,4 +38,37 @@ final class APIOriginValidationTests: XCTestCase {
     func testRejectsURLWithoutHost() {
         XCTAssertThrowsError(try APIClient.validatedBaseURL(raw: "https:///"))
     }
+
+    func testAcceptsJSONContentTypeWithCharsetAndBoundedLength() throws {
+        XCTAssertNoThrow(try APIClient.validateResponseMetadata(
+            contentType: "application/json; charset=utf-8",
+            contentLength: "128"
+        ))
+    }
+
+    func testRejectsMissingOrNonJSONContentType() {
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(contentType: nil, contentLength: "10"))
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(contentType: "text/html", contentLength: "10"))
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(contentType: "application/problem+json", contentLength: "10"))
+    }
+
+    func testRejectsOversizedOrMalformedContentLength() {
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(
+            contentType: "application/json",
+            contentLength: String(APIClient.maximumResponseBytes + 1)
+        ))
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(contentType: "application/json", contentLength: "-1"))
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(contentType: "application/json", contentLength: "12x"))
+        XCTAssertThrowsError(try APIClient.validateResponseMetadata(contentType: "application/json", contentLength: ""))
+    }
+
+    func testStreamedBodyAcceptsExactLimitAndRejectsNextByte() throws {
+        var body = Data()
+        for _ in 0..<APIClient.maximumResponseBytes {
+            try APIClient.appendResponseByte(0x20, to: &body)
+        }
+        XCTAssertEqual(body.count, APIClient.maximumResponseBytes)
+        XCTAssertThrowsError(try APIClient.appendResponseByte(0x20, to: &body))
+        XCTAssertEqual(body.count, APIClient.maximumResponseBytes, "The over-limit byte must not be appended.")
+    }
 }
