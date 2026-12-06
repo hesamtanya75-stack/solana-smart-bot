@@ -1336,7 +1336,7 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +            genesis_config,
 +            mint_keypair,
 +            ..
-+        } = create_genesis_config(10_000);
++        } = create_tower_genesis_config(10_000);
 +        let (ledger_path, last_entry_hash) = create_new_tmp_ledger_auto_delete!(&genesis_config);
 +        let blockstore = Blockstore::open(ledger_path.path()).unwrap();
 +        let recipient = Pubkey::new_unique();
