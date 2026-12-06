@@ -124,7 +124,7 @@ function normalizeCollectorLimits(value, taskCount) {
  * fork-aware adapters must include slot on every completion. The collector checks
  * duplicates, omissions, canonical ordering, identity uniqueness, and memory limits.
  */
-export async function runAgaveOfflineHistoricalReplay({
+async function runAgaveOfflineHistoricalReplayInternal({
   adapter,
   request,
   collectorLimits = {}
@@ -283,4 +283,18 @@ export async function runAgaveOfflineHistoricalReplay({
     historicalReplayVerified: false,
     execution: "not-authorized"
   });
+}
+
+
+/**
+ * Public hostile-input boundary. Destructuring and adapter/request inspection
+ * happen inside the guarded internal call so throwing Proxy traps and getters
+ * fail closed instead of escaping as rejected promises.
+ */
+export async function runAgaveOfflineHistoricalReplay(input = {}) {
+  try {
+    return await runAgaveOfflineHistoricalReplayInternal(input);
+  } catch {
+    return failure("Offline replay input inspection failed on an unsupported or hostile object");
+  }
 }
