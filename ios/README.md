@@ -23,11 +23,12 @@ The repository does not currently establish a verified production API hostname, 
 
 Open `SolanaSmartBot.xcodeproj` in Xcode on macOS, set the API origin in the target's Build Settings, select an iOS Simulator, and build the `SolanaSmartBot` scheme.
 
-An App Store release is not ready yet. Remaining release work includes simulator/device validation, final app icon asset-catalog integration and screenshots, privacy disclosures, accessibility/localization review, an approved production API origin, Apple Developer signing, and TestFlight/App Review. No archive is uploaded and no release is submitted by CI.
+An App Store release is not ready yet. Remaining release work includes simulator/device validation, final app icon product/brand approval, visual review, and screenshots, privacy disclosures, accessibility/localization review, an approved production API origin, Apple Developer signing, and TestFlight/App Review. No archive is uploaded and no release is submitted by CI.
 
 ## Release readiness
 
 - [APP_STORE_RELEASE_CHECKLIST.md](./APP_STORE_RELEASE_CHECKLIST.md) tracks release gates and known blockers.
 - [APP_STORE_METADATA_DRAFT.md](./APP_STORE_METADATA_DRAFT.md) contains working App Store listing copy and a screenshot plan; it is not approved for submission.
 - [PRIVACY_POLICY_DRAFT.md](./PRIVACY_POLICY_DRAFT.md) is an internal draft only. It must be reconciled with verified backend/provider practices and approved before public publication.
-- [Design/AppIcon-Concept.svg](./Design/AppIcon-Concept.svg) is the editable icon design concept, not yet an integrated AppIcon asset catalog or final App Store PNG.
+- `SolanaSmartBot/Assets.xcassets/AppIcon.appiconset/AppIcon.png` is the integrated 1024×1024 App Store icon source and is wired to the Xcode `AppIcon` build setting. Product/brand approval and visual review are still pending.
+- [Design/AppIcon-Concept.svg](./Design/AppIcon-Concept.svg) is the editable icon design concept; it should be treated as the artwork reference until the product owner approves the final icon.
