@@ -33,8 +33,10 @@ No network adapter, provider credential, root key, secret, external registry, tr
 
 ## C — Confirm
 
-The Agave Historical Replay Evidence workflow ran on exact PR head `85cb76a4262b228d553d1497458bfb5e470531d4`; its job completed successfully with **144 tests passed, 0 failed**, including all 10 new trust-provider contract tests. This validates the structural contract only. The phase remains partial and blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Phase 81 must not be treated as implemented until this dependency is satisfied. Unit tests of this structural contract cannot satisfy that dependency.
+On exact PR head `126b60ed73b34fd85795a224b97196fce6d309f8`, the Agave Historical Replay Evidence workflow completed successfully with **144 tests passed, 0 failed**, including the 10 Phase 80 structural-contract tests. This validates the structural contract only. The same exact-head workflow's pinned Agave runtime trace patch applied and compiled successfully, with the opt-in trace capture, Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions passing.
+
+The phase remains partial and blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Phase 81 must not be treated as implemented until this dependency is satisfied. Unit tests of this structural contract cannot satisfy that dependency.
 
 ## Safety
 
-PR #133 remains Open/Draft/unmerged. No merge, deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare/KV/Durable Object/secret mutation, or live-state migration is part of this work. Paper Trading and Dashboard are untouched.
+PR #133 remains Open/Draft/unmerged. No merge, deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare/KV/Durable Object/secret mutation, or live-state migration is part of this work. The funded Devnet confirmation and lifecycle jobs were skipped; Cloudflare Preview was skipped. The external Deno Deploy status remains failed and separate from GitHub Actions. Paper Trading and Dashboard are untouched.
