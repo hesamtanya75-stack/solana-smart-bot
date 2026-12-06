@@ -569,6 +569,9 @@ function normalizeInstructions(message, accountKeys, signerPublicKeys, accountKe
       }
     }
 
+    // These metas describe message-effective privileges only. Runtime CPI
+    // invocation privileges are independently captured and compared by the
+    // untrusted Agave trace evidence validator; never infer CPI privileges here.
     return Object.freeze({
       index,
       programId: program,
