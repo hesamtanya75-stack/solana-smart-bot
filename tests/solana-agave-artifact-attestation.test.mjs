@@ -319,3 +319,60 @@ test("hostile top-level Proxy input fails closed without escaping artifact attes
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("caller-controlled root, registry floor, and clock never promote forged producer evidence", () => {
+  const attackerRoot = generateKeyPairSync("ed25519");
+  const attackerProducer = generateKeyPairSync("ed25519");
+  const artifact = makeArtifact();
+  const manifest = makeRegistry();
+  manifest.registryVersion = 1;
+  manifest.entries[0].publicKeyPem =
+    attackerProducer.publicKey.export({ type: "spki", format: "pem" });
+
+  const registryAttestation = makeRootAttestation(manifest, attackerRoot.privateKey);
+  const artifactDigest = createHash("sha256")
+    .update(canonicalizeAgaveReplayPayload(artifact))
+    .digest("hex");
+  const registryDigest = createHash("sha256")
+    .update(canonicalizeAgaveReplayPayload(manifest))
+    .digest("hex");
+  const signedPayload = {
+    schemaVersion: 1,
+    evidenceType: "solana-agave-historical-replay-artifact",
+    artifactDigest,
+    registryVersion: manifest.registryVersion,
+    registryDigest,
+    producerKeyId: "replay-prod-01"
+  };
+  const payloadBytes = Buffer.from(canonicalizeAgaveReplayPayload(signedPayload));
+  const producerAttestation = {
+    schemaVersion: 1,
+    algorithm: "Ed25519",
+    keyId: "replay-prod-01",
+    payloadSha256: createHash("sha256").update(payloadBytes).digest("hex"),
+    signatureBase64: sign(null, payloadBytes, attackerProducer.privateKey).toString("base64")
+  };
+
+  const result = verify({
+    artifact,
+    registryManifest: manifest,
+    registryAttestation,
+    producerAttestation,
+    rootPublicKey: attackerRoot.publicKey.export({ type: "spki", format: "pem" }),
+    minimumRegistryVersion: 1,
+    nowUnixSeconds: now
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.registrySignatureVerified, true);
+  assert.equal(result.producerSignatureVerified, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.buildProvenanceVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.routeCpiVerified, false);
+  assert.equal(result.deployedProgramReconciliationVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
