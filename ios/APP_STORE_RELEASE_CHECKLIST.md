@@ -2,6 +2,15 @@
 
 This checklist is a release gate, not evidence that the app is ready to submit. Keep the iOS client read-only and fail-closed until each item is verified.
 
+## Build and CI verification
+
+- [x] Swift core unit tests passed on commit `909b70771d4674e2835eb868970baecab87aa2fb`.
+- [x] iOS Simulator Debug build passed without signing on the same commit.
+- [x] iOS Simulator Release build passed without signing on the same commit.
+- [x] iOS device SDK Release build passed without signing on the same commit.
+- [x] GitHub Actions run [#63](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47591444446) completed successfully for that exact commit.
+- [ ] Physical-device validation, Apple signing, archive, and TestFlight remain separate release gates and have not been performed.
+
 ## Build and identity
 
 - [ ] Confirm the final app name and trademark/brand usage.
