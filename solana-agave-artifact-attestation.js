@@ -14,7 +14,7 @@ function fail(reason, details = {}) {
     status: "producer-artifact-attestation-unverified",
     reason,
     ...details,
-    artifactStructureVerified: false,
+    artifactStructureVerified: details.artifactStructureVerified === true,
     registrySignatureVerified: details.registrySignatureVerified === true,
     producerSignatureVerified: false,
     producerAuthenticityVerified: false,
