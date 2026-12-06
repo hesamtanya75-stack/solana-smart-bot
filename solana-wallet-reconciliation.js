@@ -57,6 +57,28 @@ export function isValidSolanaPublicKey(value) {
   return bytes === 32;
 }
 
+
+/**
+ * A Solana transaction signature is a Base58 encoding of exactly 64 bytes.
+ * Character and encoded-string length checks alone do not establish that.
+ */
+export function isValidSolanaSignature(value) {
+  if (typeof value !== "string" || value.length < 64 || value.length > 88) return false;
+  let number = 0n;
+  for (const char of value) {
+    const digit = BASE58.indexOf(char);
+    if (digit < 0) return false;
+    number = number * 58n + BigInt(digit);
+  }
+  let bytes = 0;
+  while (number > 0n) { bytes++; number >>= 8n; }
+  for (const char of value) {
+    if (char !== "1") break;
+    bytes++;
+  }
+  return bytes === 64;
+}
+
 function formatAtomic(amount, decimals) {
   const value = BigInt(amount);
   const scale = 10n ** BigInt(decimals);

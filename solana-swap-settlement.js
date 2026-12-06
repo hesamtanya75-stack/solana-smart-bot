@@ -3,7 +3,7 @@
  * This is provider-parsed evidence, not cryptographic proof of provider completeness.
  * It does not sign, submit, or authorize a transaction.
  */
-import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import { isValidSolanaPublicKey, isValidSolanaSignature } from "./solana-wallet-reconciliation.js";
 import { reconcileFinalizedSignature } from "./solana-signature-reconciler.js";
 
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
@@ -111,7 +111,7 @@ export function verifyFinalizedSwapSettlement(input) {
     // throw from its get trap before a destructured parameter enters the body.
     const { transaction, expected } = input ?? {};
     if (!expected || typeof expected !== "object" || Array.isArray(expected) ||
-        typeof expected.signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(expected.signature) ||
+        !isValidSolanaSignature(expected.signature) ||
         !isValidSolanaPublicKey(expected.owner) ||
         !isValidSolanaPublicKey(expected.inputMint) ||
         !isValidSolanaPublicKey(expected.outputMint) ||
@@ -196,7 +196,7 @@ export function verifyFinalizedSwapSettlement(input) {
 export async function fetchFinalizedSwapTransaction({
   signature, rpcUrl, fetchImpl = fetch, timeoutMs = 7000
 }) {
-  if (typeof signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature) ||
+  if (!isValidSolanaSignature(signature) ||
       typeof rpcUrl !== "string" || typeof fetchImpl !== "function" ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000) {
     throw new TypeError("Finalized transaction fetch configuration is invalid");

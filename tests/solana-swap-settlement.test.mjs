@@ -5,7 +5,7 @@ import { fetchFinalizedSwapTransaction, reconcileFinalizedSwapSettlement, verify
 const owner = "11111111111111111111111111111111";
 const inputMint = "So11111111111111111111111111111111111111112";
 const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-const signature = "S".repeat(64);
+const signature = "z".repeat(87);
 const accountKeys = [
   { pubkey: owner, signer: true },
   { pubkey: inputMint, signer: false },
@@ -38,6 +38,22 @@ const expected = {
   inputAmountAtomic: "1000",
   minimumOutputAtomic: "2000"
 };
+
+test("rejects Base58 signature strings that do not decode to exactly 64 bytes", async () => {
+  for (const invalidSignature of ["S".repeat(64), "z".repeat(86), "z".repeat(88)]) {
+    assert.equal(verifyFinalizedSwapSettlement({
+      transaction: transaction(),
+      expected: { ...expected, signature: invalidSignature }
+    }).ok, false);
+    let called = false;
+    await assert.rejects(fetchFinalizedSwapTransaction({
+      signature: invalidSignature,
+      rpcUrl: "https://rpc.example.invalid",
+      fetchImpl: async () => { called = true; throw new Error("must not call"); }
+    }), /signature/i);
+    assert.equal(called, false);
+  }
+});
 
 test("verifies finalized BUY-side quote debit and minimum output credit", () => {
   const result = verifyFinalizedSwapSettlement({ transaction: transaction(), expected });

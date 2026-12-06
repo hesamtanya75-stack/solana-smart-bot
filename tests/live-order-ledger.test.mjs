@@ -81,7 +81,7 @@ const settlementBinding = {
   inputAmountAtomic: "1000",
   minimumOutputAtomic: "2000"
 };
-function finalizedTransaction(signature = "S".repeat(64), overrides = {}) {
+function finalizedTransaction(signature = "z".repeat(87), overrides = {}) {
   const owner = settlementBinding.owner;
   const inputMint = settlementBinding.inputMint;
   const outputMint = settlementBinding.outputMint;
@@ -247,7 +247,7 @@ test("does not permit uncertain orders to be blindly resubmitted", async () => {
   const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
   await ledger.transition(order.orderId, 1, "validated");
-  const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "S".repeat(64), settlementBinding });
+  const sent = await ledger.transition(order.orderId, 2, "submitted", { signature: "z".repeat(87), settlementBinding });
   assert.equal(sent.ok, true);
   assert.equal((await ledger.get(order.orderId)).record.status, "submitted");
 });
@@ -256,7 +256,7 @@ test("does not permit uncertain orders to be blindly resubmitted", async () => {
 async function makeUncertain(ledger, id = order.orderId, binding = settlementBinding) {
   await ledger.create({ ...order, orderId: id }, hash);
   await ledger.transition(id, 1, "validated");
-  await ledger.transition(id, 2, "submitted", { signature: "S".repeat(64), settlementBinding: binding });
+  await ledger.transition(id, 2, "submitted", { signature: "z".repeat(87), settlementBinding: binding });
   return ledger.transition(id, 3, "reconciliation_required");
 }
 
@@ -282,7 +282,7 @@ test("server reconciler binds finalized evidence to stored signature before term
   });
   await makeUncertain(ledger);
   const reconciled = await ledger.reconcile(order.orderId, 4);
-  assert.equal(observedSignature, "S".repeat(64));
+  assert.equal(observedSignature, "z".repeat(87));
   assert.equal(reconciled.ok, true);
   assert.equal(reconciled.record.status, "confirmed");
   assert.equal(reconciled.record.signature, observedSignature);
@@ -306,7 +306,7 @@ test("confirmed settlement proof survives ledger re-instantiation and remains im
   const confirmed = await firstLedger.reconcile(order.orderId, 4);
   assert.equal(confirmed.ok, true);
   assert.equal(confirmed.record.status, "confirmed");
-  assert.equal(confirmed.record.settlementProof?.signature, "S".repeat(64));
+  assert.equal(confirmed.record.settlementProof?.signature, "z".repeat(87));
 
   // A new ledger adapter instance represents a Durable Object reconstruction
   // over the same persistent storage after an isolate/object restart.
@@ -324,7 +324,7 @@ test("confirmed settlement proof survives ledger re-instantiation and remains im
 });
 
 test("confirmed reconciliation refuses missing, altered, or mismatched settlement deltas", async () => {
-  const wrongDebit = finalizedTransaction("S".repeat(64), {
+  const wrongDebit = finalizedTransaction("z".repeat(87), {
     meta: {
       err: null, fee: 5000,
       preTokenBalances: [
@@ -497,12 +497,12 @@ test("reconciliation exponential backoff is capped at five minutes", async () =>
 test("mismatched or malformed server evidence cannot finalize an order", async () => {
   for (const evidence of [
     { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100 },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0, transaction: finalizedTransaction() },
-    { signature: "S".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 },
-    { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99 },
-    { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: [] },
-    { signature: "S".repeat(64), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: {} }
+    { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100 },
+    { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0, transaction: finalizedTransaction() },
+    { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 },
+    { signature: "z".repeat(87), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99 },
+    { signature: "z".repeat(87), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: [] },
+    { signature: "z".repeat(87), outcome: "failed", observedAt: 1_800_000_000_100, slot: 99, chainError: {} }
   ]) {
     const ledger = makeLedger(fakeStorage(), { reconcileSignature: async () => evidence });
     await makeUncertain(ledger);
@@ -676,7 +676,7 @@ test("end-to-end finalized RPC evidence is verified before the ledger commits co
   assert.deepEqual(rpcCalls, ["getSignatureStatuses", "getTransaction"]);
   assert.equal(result.ok, true);
   assert.equal(result.record.status, "confirmed");
-  assert.equal(result.record.settlementProof.signature, "S".repeat(64));
+  assert.equal(result.record.settlementProof.signature, "z".repeat(87));
   assert.equal(result.record.settlementProof.inputDebitAtomic, settlementBinding.inputAmountAtomic);
   assert.equal(result.record.settlementProof.outputCreditAtomic, "2500");
   assert.equal(result.record.settlementProof.execution, "not-authorized");

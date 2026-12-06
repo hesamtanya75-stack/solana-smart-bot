@@ -1,9 +1,9 @@
+import { isValidSolanaSignature } from "./solana-wallet-reconciliation.js";
+
 /**
  * Read-only finalized-signature reconciler.
  * Injects RPC URL/fetch for tests; never signs, sends, or retries transactions.
  */
-const SIGNATURE_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
-
 async function readBoundedResponseText(response, maxBytes) {
   const reader = response?.body?.getReader?.();
   // Text-only adapters are used by injected unit-test fetch doubles. Native fetch
@@ -48,7 +48,7 @@ async function readBoundedResponseText(response, maxBytes) {
 export async function reconcileFinalizedSignature({
   signature, rpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
 }) {
-  if (typeof signature !== "string" || !SIGNATURE_PATTERN.test(signature)) {
+  if (typeof signature !== "string" || !isValidSolanaSignature(signature)) {
     throw new TypeError("A valid Solana transaction signature is required");
   }
   if (typeof rpcUrl !== "string" || typeof fetchImpl !== "function" ||

@@ -227,7 +227,7 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
   const id = namespace.idFromName("miniflare-runtime-reconciliation-race");
   const stub = namespace.get(id);
   const orderId = "miniflare-runtime-reconcile-race-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -434,7 +434,7 @@ test("Miniflare SQLite Durable Object restores confirmed settlement proof after 
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-persistence-"));
   const runtimeName = "live-order-ledger-persistence-restart";
   const orderId = "miniflare-persist-settlement-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -522,7 +522,7 @@ test("Miniflare SQLite Durable Object leaves uncertain orders unchanged on RPC t
   const id = namespace.idFromName("miniflare-runtime-rpc-failure");
   const stub = namespace.get(id);
   const orderId = "miniflare-runtime-rpc-failure-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -613,7 +613,7 @@ test("Miniflare SQLite Durable Object atomically recovers after a settlement tra
 
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const orderId = "miniflare-atomic-recovery-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -735,7 +735,7 @@ test("Miniflare SQLite Durable Object recovers an aborted atomic settlement comm
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-atomic-restart-"));
   const runtimeName = "live-order-ledger-atomic-restart";
   const orderId = "miniflare-atomic-restart-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -815,7 +815,7 @@ test("Miniflare SQLite Durable Object rejects tampered confirmed settlement proo
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-proof-tamper-"));
   const runtimeName = "live-order-ledger-proof-tamper";
   const orderId = "miniflare-proof-tamper-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -905,7 +905,7 @@ test("Miniflare SQLite Durable Object preserves a reserved reconciliation attemp
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-rpc-restart-"));
   const runtimeName = "live-order-ledger-rpc-restart";
   const orderId = "miniflare-rpc-restart-0001";
-  const signature = "S".repeat(64);
+  const signature = "z".repeat(87);
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",

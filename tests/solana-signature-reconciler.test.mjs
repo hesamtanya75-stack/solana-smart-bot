@@ -2,10 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reconcileFinalizedSignature } from "../solana-signature-reconciler.js";
 
-const signature = "S".repeat(64);
+const signature = "z".repeat(87);
 const rpcUrl = "https://rpc.example.invalid";
 const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
 const result = value => ({ jsonrpc: "2.0", id: "signature-reconcile", result: { value: [value] } });
+
+test("requires Base58 signatures to decode to exactly 64 bytes before RPC access", async () => {
+  for (const invalidSignature of ["S".repeat(64), "z".repeat(86), "z".repeat(88)]) {
+    let called = false;
+    await assert.rejects(reconcileFinalizedSignature({
+      signature: invalidSignature, rpcUrl,
+      fetchImpl: async () => { called = true; return ok(result(null)); }
+    }), /signature/i);
+    assert.equal(called, false);
+  }
+});
 
 test("rejects unsafe RPC endpoints before making a network request", async () => {
   for (const unsafeUrl of [
