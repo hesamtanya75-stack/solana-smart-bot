@@ -17,7 +17,10 @@ const expected = {
   transactionAccountKeys: [key],
   outerInstructionProgramId: key,
   outerInstructionDataBase64: "",
-  outerInstructionAccountIndexes: [0]
+  outerInstructionAccountIndexes: [0],
+  outerInstructionAccountPrivileges: [
+    { transactionAccountIndex: 0, pubkey: key, isSigner: true, isWritable: true }
+  ]
 };
 
 function artifact() {
@@ -63,6 +66,8 @@ test("accepts a bounded trace structure bound to the expected transaction", () =
   assert.equal(result.ok, true);
   assert.equal(result.status, "runtime-trace-structure-valid-untrusted");
   assert.equal(result.frameCount, 2);
+  assert.equal(result.outerInstructionPrivilegesBound, true);
+  assert.equal(result.cpiWritablePrivilegesBound, true);
   assert.equal(result.signerPrivilegesVerified, false);
   assert.equal(result.writablePrivilegesVerified, false);
   assert.equal(result.producerAuthenticityVerified, false);
@@ -183,7 +188,11 @@ test("binds the runtime root to the exact compiled outer instruction, preserving
   });
   const duplicateExpected = {
     ...expected,
-    outerInstructionAccountIndexes: [0, 0]
+    outerInstructionAccountIndexes: [0, 0],
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: true, isWritable: true },
+      { transactionAccountIndex: 0, pubkey: key, isSigner: true, isWritable: true }
+    ]
   };
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: valid, expected: duplicateExpected }).ok, true);
 
@@ -210,7 +219,11 @@ test("binds the runtime root to the exact compiled outer instruction, preserving
   const orderedExpected = {
     ...expected,
     transactionAccountKeys: [key, secondKey],
-    outerInstructionAccountIndexes: [0, 1]
+    outerInstructionAccountIndexes: [0, 1],
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: true, isWritable: true },
+      { transactionAccountIndex: 1, pubkey: secondKey, isSigner: false, isWritable: true }
+    ]
   };
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: ordered, expected: orderedExpected }).ok, true);
   ordered.capture.frames[0].accounts.reverse();
@@ -274,4 +287,33 @@ test("requires bounded u16 transaction account indexes and stable index-to-key i
   const boundary = artifact();
   boundary.capture.frames[1].accounts[0].transactionAccountIndex = 65535;
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: boundary, expected }).ok, false);
+});
+
+
+test("binds top-level signer and writable flags to the compiled transaction instruction", () => {
+  for (const change of [
+    { isSigner: false, isWritable: true },
+    { isSigner: true, isWritable: false }
+  ]) {
+    const changed = artifact();
+    Object.assign(changed.capture.frames[0].accounts[0], change);
+    const result = validateAgaveRuntimeCpiTraceArtifact({ artifact: changed, expected });
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+
+  const missing = { ...expected };
+  delete missing.outerInstructionAccountPrivileges;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact(), expected: missing }).ok, false);
+
+  const accessor = {
+    transactionAccountIndex: 0,
+    pubkey: key,
+    isSigner: true,
+    get isWritable() { throw new Error("must not invoke accessor"); }
+  };
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({
+    artifact: artifact(),
+    expected: { ...expected, outerInstructionAccountPrivileges: [accessor] }
+  }).ok, false);
 });
