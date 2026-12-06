@@ -222,6 +222,7 @@ test("caller-selected root key still cannot establish producer authenticity", ()
 test("malformed and accessor-backed artifact inputs fail closed without invoking getters", () => {
   let invoked = false;
   const artifact = makeArtifact();
+  const producerAttestation = makeProducerAttestation(artifact, makeRegistry());
   Object.defineProperty(artifact, "extra", {
     enumerable: true,
     get() {
@@ -229,7 +230,7 @@ test("malformed and accessor-backed artifact inputs fail closed without invoking
       return true;
     }
   });
-  const result = verify({ artifact });
+  const result = verify({ artifact, producerAttestation });
   assert.equal(result.ok, false);
   assert.equal(invoked, false);
 });
