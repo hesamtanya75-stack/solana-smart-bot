@@ -25,6 +25,8 @@ struct LoginResponse {
 final class APIClient {
     private let baseURL: URL
     private let session: URLSession
+    // Retain the delegate for the lifetime of the session.
+    private let redirectDelegate: RejectRedirectsDelegate
 
     init() throws {
         guard
@@ -49,7 +51,12 @@ final class APIClient {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        self.session = URLSession(configuration: configuration)
+
+        // Never forward credentials through an HTTP redirect. The API origin
+        // must answer the requested endpoint directly; 3xx responses fail closed.
+        let delegate = RejectRedirectsDelegate()
+        self.redirectDelegate = delegate
+        self.session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 
     func login(password: String) async throws -> LoginResponse {
@@ -87,6 +94,7 @@ final class APIClient {
         let data = try await send(path: "api/state", method: "GET", body: nil, token: token)
         let object = try decodeObject(data)
         guard let balance = object["balance"] as? NSNumber, balance.doubleValue.isFinite,
+              CFGetTypeID(balance) != CFBooleanGetTypeID(),
               let trades = object["trades"] as? [Any] else {
             throw APIClientError.invalidResponse
         }
@@ -134,6 +142,18 @@ final class APIClient {
             throw APIClientError.invalidResponse
         }
         return object
+    }
+}
+
+private final class RejectRedirectsDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }
 
