@@ -917,8 +917,8 @@ export default {
               } catch {
                 return json({ error: "Authenticator profile storage is unavailable" }, 503);
               }
-              if (latestProfile.pendingTotpSecret === p.pendingTotpSecret &&
-                  latestProfile.pendingTotpAt === p.pendingTotpAt) {
+              if (Object.is(latestProfile.pendingTotpSecret, p.pendingTotpSecret) &&
+                  Object.is(latestProfile.pendingTotpAt, p.pendingTotpAt)) {
                 try {
                   await env.BOT_STATE.put("admin_profile", JSON.stringify(withoutPendingTotp(latestProfile)));
                 } catch {
