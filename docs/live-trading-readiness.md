@@ -702,3 +702,30 @@ Reconciliation is read-only: it checks signature finality, fetches the finalized
 The Phase 77 sell specification test was missing from the policy workflow command and its path filter had been malformed. The workflow now includes the Phase 77 specification test and Phase 78 lifecycle/reconciliation mock tests in both relevant path filters and the dedicated test command.
 
 This phase is an isolated library and mock-test boundary only. It is not wired to Worker routes, the Durable Object ledger, the dashboard, or the scheduler; it does not persist lifecycle state or perform transaction construction, signing, submission, retry, Mainnet activity, or funded Devnet activity. `Execution = not-authorized`. GitHub Actions and exact-head validation are required before considering this phase complete.
+
+
+
+## Phase 79 — exact-head Agave runtime trace and settlement CI confirmation (2026-12-06)
+
+### A — Analyze
+- Rechecked PR #133 and all GitHub Actions runs against exact head `28fccdc186af4db1ed10f7d871fe61f970854fe1`.
+- Confirmed the sell lifecycle and durable ledger fee-ceiling regressions remain in the policy/reconciliation suites. Settlement proof continues to be provider-parsed metadata, not cryptographic proof of provider completeness, account ownership, or swap/CPI execution.
+
+### B — Build
+- No runtime, Worker, ledger, signing, or execution code was changed in this phase.
+- Recorded the completed exact-head validation evidence here so the Agave runtime-trace gate is not left marked pending.
+
+### C — Confirm — exact head `28fccdc186af4db1ed10f7d871fe61f970854fe1`
+- Live Order Policy Tests — run `47627899259`: success; 354 tests passed, 0 failed.
+- Live Order Reconciliation Tests — run `47627899216`: success.
+- Worker state initialization tests — run `47627899529`: success.
+- Agave Historical Replay Evidence Tests — run `47627899214`: success.
+- Live Order Execution Simulation Tests — run `47627899286`: success. Pinned Agave patch validation and compilation, explicit opt-in runtime trace capture, Runtime Sink, Scheduler completion sink, Local Ledger replay capture, and unsigned transaction simulation all passed.
+- Manual funded Devnet lifecycle — run `47627899218`: workflow success; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were skipped. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — run `47627899205`: skipped by the PR safety guard; no Preview publication or Production deployment is claimed.
+- Combined commit status separately reports the external Deno Deploy context as failed. It is not a GitHub Actions test failure; no deployment was attempted.
+
+### Phase 79 disposition
+- The six GitHub Actions validation workflows that ran to completion passed on the exact head; the Cloudflare Preview workflow was intentionally skipped.
+- Keep PR #133 Open/Draft and unmerged. Keep `Execution = not-authorized`.
+- Do not enable signing, transaction submission, Mainnet trading, funded Devnet operations, Production deployment, Cloudflare resource/secret/state changes, or live-state migration.
