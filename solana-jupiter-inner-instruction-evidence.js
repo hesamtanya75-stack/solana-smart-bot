@@ -328,7 +328,30 @@ export function inspectJupiterInnerInstructionPrograms({
     return fail("Jupiter route-hop metadata is malformed or out of order");
   }
 
-  const routeHopAttribution = deriveSequentialRouteHopCandidates(routeHops, observed, stackTree);
+  const rawRouteHopAttribution = deriveSequentialRouteHopCandidates(routeHops, observed, stackTree);
+  // Attach the pinned-layout diagnostic to the exact observed CPI selected by
+  // the candidate correlation. This is not route-hop proof: the candidate
+  // remains unverified and the layout snapshot is not reconciled to deployed
+  // program code or effective runtime privileges.
+  const observedByIndex = new Map(observed.map(item => [item.innerInstructionIndex, item]));
+  const routeHopAttribution = Object.freeze({
+    ...rawRouteHopAttribution,
+    matches: Object.freeze(rawRouteHopAttribution.matches.map(match => {
+      const invocation = observedByIndex.get(match.innerInstructionIndex);
+      const layout = invocation?.pinnedAmmLayout;
+      return Object.freeze({
+        ...match,
+        accountLayoutEvidence: Object.freeze({
+          status: layout?.status ?? "unavailable",
+          protocol: layout?.protocol ?? null,
+          instruction: layout?.instruction ?? null,
+          accountRoles: layout?.accountRoles ?? Object.freeze([]),
+          onchainReconciliation: layout?.onchainReconciliation ?? "not-performed",
+          privilegeVerification: layout?.privilegeVerification ?? "not-available"
+        })
+      });
+    }))
+  });
   const observedProgramIds = Object.freeze([...new Set(observed.map(item => item.programId))]);
   return Object.freeze({
     ok: true,
