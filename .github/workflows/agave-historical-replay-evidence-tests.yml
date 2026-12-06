@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "solana-agave-historical-replay-evidence.js"
+      - "solana-runtime-cpi-trace-evidence.js"
+      - "tests/solana-runtime-cpi-trace-evidence.test.mjs"
+      - "docs/phase-64-runtime-cpi-privilege-evidence-audit.md"
       - "tests/solana-agave-historical-replay-evidence.test.mjs"
       - "docs/phase-62-agave-historical-replay-producer-design.md"
       - "docs/phase-63-producer-authenticity-trust-root-audit.md"
@@ -35,4 +38,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run bounded historical replay evidence tests
-        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-offline-replay-runner.test.mjs tests/solana-agave-replay-attestation.test.mjs tests/solana-agave-scheduler-completion-sink.test.mjs
+        run: node --test tests/solana-agave-historical-replay-evidence.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs tests/phase-62-runtime-trace-patch-contract.test.mjs tests/solana-agave-replay-capture-collector.test.mjs tests/solana-agave-offline-replay-runner.test.mjs tests/solana-agave-replay-attestation.test.mjs tests/solana-agave-scheduler-completion-sink.test.mjs
