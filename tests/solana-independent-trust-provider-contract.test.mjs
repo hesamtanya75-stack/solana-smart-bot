@@ -191,3 +191,40 @@ test("hostile Proxy reflection traps are contained and fail closed", () => {
   assert.equal(result.providerIdentityAuthenticated, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("Proxy get traps are never invoked while copying snapshot and expected policy data", () => {
+  let snapshotReads = 0;
+  let expectedReads = 0;
+  let approvalReads = 0;
+  const rawSnapshot = makeSnapshot();
+  const approvalProxy = new Proxy(rawSnapshot.approvalRecordIds, {
+    get(target, property, receiver) {
+      approvalReads += 1;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const snapshotProxy = new Proxy({ ...rawSnapshot, approvalRecordIds: approvalProxy }, {
+    get(target, property, receiver) {
+      snapshotReads += 1;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  const expectedProxy = new Proxy({ ...expected }, {
+    get(target, property, receiver) {
+      expectedReads += 1;
+      return Reflect.get(target, property, receiver);
+    }
+  });
+
+  const result = validateTrustProviderPolicySnapshot({
+    snapshot: snapshotProxy,
+    expected: expectedProxy
+  });
+  assert.equal(result.ok, true);
+  assert.equal(snapshotReads, 0);
+  assert.equal(expectedReads, 0);
+  assert.equal(approvalReads, 0);
+  assert.deepEqual(result.snapshot.approvalRecordIds, rawSnapshot.approvalRecordIds);
+  assert.equal(result.execution, "not-authorized");
+});
