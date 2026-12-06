@@ -1,0 +1,161 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { verifyAgaveProducerRegistry } from "../solana-agave-trust-registry.js";
+import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
+
+const root = generateKeyPairSync("ed25519");
+const producer = generateKeyPairSync("ed25519");
+const rootPublicPem = root.publicKey.export({ type: "spki", format: "pem" });
+const producerPublicPem = producer.publicKey.export({ type: "spki", format: "pem" });
+const now = 1_800_000_000;
+const genesis = "11111111111111111111111111111111";
+const commit = "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87";
+const binarySha256 = "a".repeat(64);
+
+function makeManifest(overrides = {}) {
+  return {
+    schemaVersion: 1,
+    registryVersion: 7,
+    issuedAt: now - 100,
+    expiresAt: now + 100,
+    entries: [{
+      keyId: "replay-prod-01",
+      publicKeyPem: producerPublicPem,
+      role: "historical-replay-producer",
+      clusterGenesisHash: genesis,
+      artifactSchemaVersion: 2,
+      agaveCommit: commit,
+      binarySha256,
+      notBefore: now - 50,
+      notAfter: now + 50,
+      revoked: false
+    }],
+    ...overrides
+  };
+}
+
+function attest(manifest, privateKey = root.privateKey) {
+  const bytes = Buffer.from(canonicalizeAgaveReplayPayload(manifest));
+  return {
+    schemaVersion: 1,
+    algorithm: "Ed25519",
+    payloadSha256: createHash("sha256").update(bytes).digest("hex"),
+    signatureBase64: sign(null, bytes, privateKey).toString("base64")
+  };
+}
+
+const expected = {
+  minimumRegistryVersion: 7,
+  nowUnixSeconds: now,
+  keyId: "replay-prod-01",
+  role: "historical-replay-producer",
+  clusterGenesisHash: genesis,
+  artifactSchemaVersion: 2,
+  agaveCommit: commit,
+  binarySha256
+};
+
+function verify(manifest = makeManifest(), options = {}) {
+  return verifyAgaveProducerRegistry({
+    manifest,
+    attestation: options.attestation || attest(manifest),
+    rootPublicKey: options.rootPublicKey || rootPublicPem,
+    expected: options.expected || expected
+  });
+}
+
+test("root-signed registry policy match remains untrusted and non-authorizing", () => {
+  const result = verify();
+  assert.equal(result.ok, true);
+  assert.equal(result.registrySignatureVerified, true);
+  assert.equal(result.producerKeyPolicyMatched, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("manifest tampering fails digest verification", () => {
+  const manifest = makeManifest();
+  const result = verify({ ...manifest, registryVersion: 8 });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /digest mismatch/);
+});
+
+test("a caller-selected root key cannot be promoted to a governed trust root", () => {
+  const attacker = generateKeyPairSync("ed25519");
+  const attackerPublicPem = attacker.publicKey.export({ type: "spki", format: "pem" });
+  const manifest = makeManifest();
+  const result = verify(manifest, {
+    rootPublicKey: attackerPublicPem,
+    attestation: attest(manifest, attacker.privateKey)
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.registrySignatureVerified, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("registry rollback below the minimum version fails closed", () => {
+  const manifest = makeManifest({ registryVersion: 6 });
+  const result = verify(manifest, { expected: { ...expected, minimumRegistryVersion: 7 } });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /anti-rollback floor/);
+});
+
+test("expired registry and producer keys fail closed", () => {
+  const expiredManifest = makeManifest({ expiresAt: now });
+  assert.match(verify(expiredManifest).reason, /not currently valid/);
+  const manifest = makeManifest({
+    entries: [{ ...makeManifest().entries[0], notAfter: now }]
+  });
+  assert.match(verify(manifest).reason, /validity interval/);
+});
+
+test("revoked keys fail closed", () => {
+  const manifest = makeManifest({
+    entries: [{ ...makeManifest().entries[0], revoked: true }]
+  });
+  assert.match(verify(manifest).reason, /revoked/);
+});
+
+test("wrong role, cluster, schema, or build binding fails closed", () => {
+  for (const patch of [
+    { role: "dashboard-client" },
+    { clusterGenesisHash: "SysvarRent111111111111111111111111111111111" },
+    { artifactSchemaVersion: 3 },
+    { binarySha256: "b".repeat(64) }
+  ]) {
+    const manifest = makeManifest({
+      entries: [{ ...makeManifest().entries[0], ...patch }]
+    });
+    assert.equal(verify(manifest).ok, false);
+  }
+});
+
+test("unknown and duplicate key IDs fail closed", () => {
+  assert.match(verify(makeManifest(), {
+    expected: { ...expected, keyId: "missing-key" }
+  }).reason, /absent/);
+  const first = makeManifest().entries[0];
+  const manifest = makeManifest({ entries: [first, { ...first }] });
+  assert.match(verify(manifest).reason, /duplicate/);
+});
+
+test("private keys and malformed envelope fields are rejected", () => {
+  const manifest = makeManifest({
+    entries: [{ ...makeManifest().entries[0],
+      publicKeyPem: root.privateKey.export({ type: "pkcs8", format: "pem" }) }]
+  });
+  assert.match(verify(manifest).reason, /malformed/);
+  const good = makeManifest();
+  const result = verify(good, { attestation: { ...attest(good), trusted: true } });
+  assert.equal(result.ok, false);
+});
+
+test("malformed expected bindings fail closed", () => {
+  const result = verify(makeManifest(), {
+    expected: { ...expected, minimumRegistryVersion: 0 }
+  });
+  assert.equal(result.ok, false);
+});
