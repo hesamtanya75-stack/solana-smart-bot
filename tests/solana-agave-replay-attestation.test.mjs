@@ -192,3 +192,49 @@ test("hostile Proxy reflection traps fail closed without escaping replay attesta
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+test("accessor-backed attestation envelope is rejected without invoking getters", () => {
+  let getterCalled = false;
+  const attestation = { ...makeAttestation() };
+  const keyId = attestation.keyId;
+  Object.defineProperty(attestation, "keyId", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      getterCalled = true;
+      return keyId;
+    }
+  });
+  const result = verifyAgaveReplayAttestation({
+    payload,
+    attestation,
+    trustedKeys: { "offline-fixture-v1": publicPem }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /accessor-backed/i);
+  assert.equal(getterCalled, false);
+  assert.equal(result.signatureVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("accessor-backed trusted-key lookup is rejected without invoking getters", () => {
+  let getterCalled = false;
+  const trustedKeys = {};
+  Object.defineProperty(trustedKeys, "offline-fixture-v1", {
+    enumerable: true,
+    get() {
+      getterCalled = true;
+      return publicPem;
+    }
+  });
+  const result = verifyAgaveReplayAttestation({
+    payload,
+    attestation: makeAttestation(),
+    trustedKeys
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /not in the supplied trust registry/);
+  assert.equal(getterCalled, false);
+  assert.equal(result.signatureVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
