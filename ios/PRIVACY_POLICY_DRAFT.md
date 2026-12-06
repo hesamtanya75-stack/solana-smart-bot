@@ -1,0 +1,81 @@
+# Privacy Policy — Draft for Review
+
+> **NOT PUBLISHED — NOT APPROVED FOR APP STORE SUBMISSION.** This working draft describes the iOS client behavior visible in this repository only. It must be reconciled with the production service, hosting/observability providers, legal entity, and actual retention/deletion practices before publication. Replace every bracketed placeholder.
+
+**Effective date:** [DATE]  
+**Service operator:** [LEGAL ENTITY / DEVELOPER NAME]  
+**Privacy contact:** [PRIVACY CONTACT EMAIL]  
+**Public policy URL:** [HTTPS URL TO BE PUBLISHED]
+
+## 1. Scope and service
+
+Solana Smart Bot for iOS is a native client for viewing simulated Paper Trading information. The current iOS client is designed to display a read-only summary. It does not provide wallet-key storage, transaction signing, swap execution, transaction submission, or Mainnet trading controls.
+
+This notice covers the iOS app. The service operator must add any other products, websites, or integrations that share the same account or backend data.
+
+## 2. Information processed
+
+Based on the current iOS implementation, the app sends the following information to the configured service:
+
+- **Account credentials:** the password entered at sign-in is sent to the service over HTTPS for authentication. The iOS client does not intentionally save the password.
+- **Multi-factor authentication data:** an authenticator or backup code entered by the user is sent to the service to complete an MFA challenge.
+- **Session credential:** after successful authentication, the service returns a short-lived session token. The app stores that token in the iOS Keychain using device-only, when-unlocked accessibility and sends it as a Bearer credential for authenticated requests. The token is removed from Keychain when an unauthorized session is detected or logout succeeds.
+- **Paper Trading summary:** the app requests the authenticated state endpoint and displays the simulated balance, trade count, automation status, paused status, and optional update timestamp.
+
+The app's current source configures an ephemeral network session, disables its URL cache and cookie storage, and requests that responses not be cached. These client settings do not establish what the service or its infrastructure logs or retains.
+
+## 3. Purposes of processing
+
+The above information is used to authenticate the account, complete MFA, maintain and revoke the app session, retrieve the requested Paper Trading summary, protect the service, and provide support where applicable.
+
+The service operator must confirm whether information is also used for analytics, fraud prevention, security monitoring, service improvement, legal compliance, or any other purpose, and update this notice accordingly.
+
+## 4. Sharing and service providers
+
+The iOS source alone does not establish which backend, hosting, infrastructure, monitoring, or support providers receive or process account information, request metadata, or Paper Trading data.
+
+**Before publication, list each relevant service provider and its role, identify any disclosures or transfers, and confirm that appropriate contractual and privacy protections apply.** Do not publish a claim that data is never shared until this review is complete.
+
+## 5. Retention and deletion
+
+The app stores the session token locally in the device Keychain until logout, an unauthorized-session response, or another token-removal event. The client does not determine how long the backend retains account records, authentication events, MFA records, Paper Trading data, IP addresses, or infrastructure logs.
+
+**The service operator must specify actual retention periods or criteria, the account-deletion process, what data is deleted or retained after a request, and any legally required exceptions.**
+
+To request access, correction, or deletion, contact: [PRIVACY CONTACT EMAIL OR VERIFIED REQUEST URL]. This contact and process must be operational before publication.
+
+## 6. Security
+
+The app requires an HTTPS API origin, uses an ephemeral URL session, avoids persistent URL caching/cookies, and stores the session token in the device-only Keychain. No security measure is perfect. The service operator must separately document backend access controls, encryption, monitoring, incident response, and retention safeguards.
+
+## 7. Children
+
+[CONFIRM THE SERVICE'S MINIMUM AGE AND WHETHER THE SERVICE IS DIRECTED TO CHILDREN. DO NOT PUBLISH UNTIL REVIEWED.]
+
+## 8. International processing
+
+[IDENTIFY COUNTRIES/REGIONS WHERE THE OPERATOR AND PROCESSORS STORE OR ACCESS PERSONAL INFORMATION, AND DESCRIBE APPLICABLE TRANSFER SAFEGUARDS.]
+
+## 9. Changes to this notice
+
+The operator may update this notice when the app or service changes. The published version should show its effective date and explain material changes where required.
+
+## 10. Contact
+
+[LEGAL ENTITY / DEVELOPER NAME]  
+[POSTAL ADDRESS, IF REQUIRED]  
+[PRIVACY CONTACT EMAIL]
+
+---
+
+## Release gate — remove this section from the public version
+
+- [ ] Confirm the legal operator, contact details, effective date, and public HTTPS URL.
+- [ ] Review backend login, MFA, session, state, and logout handlers.
+- [ ] Inventory hosting, infrastructure, observability, analytics, crash-reporting, and support processors.
+- [ ] Confirm actual IP/request logging, data categories, purposes, retention, deletion, and international transfers.
+- [ ] Confirm account deletion/access/correction mechanisms and response times.
+- [ ] Complete Apple's App Privacy answers from verified practices across the app and all third-party partners.
+- [ ] Obtain legal/privacy review and publish the final notice before App Store submission.
+
+Apple requires a public privacy policy URL and accurate App Privacy disclosures; the policy must explain collection, use, sharing, retention, and deletion practices. This draft is not a substitute for that verification.
