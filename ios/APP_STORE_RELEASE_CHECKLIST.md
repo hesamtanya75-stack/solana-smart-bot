@@ -106,3 +106,18 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [ ] Privacy policy remains a draft pending operator/legal verification, processor inventory, actual retention/deletion practices, and publication at a public HTTPS URL.
 - [ ] App icon is integrated as a 1024×1024 universal asset according to the asset catalog; final visual/brand approval remains pending. Store screenshots have not been captured from a final tested build.
 - [ ] Physical-device testing, Apple signing/provisioning, archive, TestFlight, and App Store submission remain unperformed and require separate explicit approval.
+
+
+## Latest exact-head verification — PR #134 (2026-12-06)
+
+Source head reviewed: `ecd8f2a1ba1f7835c6f045814111082cf0d29abb`. The following GitHub Actions results are for that exact source SHA:
+
+- [x] Worker State Initialization Tests passed (run [#47595794934](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47595794934)); regression tests, helper syntax checks, and Wrangler Worker/Durable Object dry-run build all succeeded.
+- [x] Live Order Policy Tests passed (run [#47595794926](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47595794926)).
+- [ ] iOS Build Validation run [#47595794920](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47595794920) was queued at the time of this review. Do not mark Swift tests, Simulator Debug/Release, or device SDK Release as passed for this SHA until the job actually completes.
+- [x] Pending TOTP expiry and malformed-timestamp cleanup added with regression tests; active TOTP credentials and unrelated profile fields are preserved.
+- [x] Account deletion remains blocked by the current shared profile and singleton Paper Trading state model. See [ACCOUNT_DELETION_DESIGN.md](./ACCOUNT_DELETION_DESIGN.md). This is a design gate only; no deletion endpoint or destructive operation was added.
+- [ ] Privacy policy, provider/retention inventory, support contact, legal review, and public HTTPS publication remain outstanding.
+- [ ] Physical-device validation, Apple Developer team verification, signing, archive, TestFlight, screenshots from a tested build, and App Store submission remain outstanding.
+
+The current PR head has moved since the above CI runs. Re-run and record CI only against the exact resulting head SHA after this documentation update. Earlier SHA results must not be reused as evidence for a later commit.
