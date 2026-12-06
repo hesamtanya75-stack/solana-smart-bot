@@ -9,6 +9,7 @@ import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
 import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
+import { isPendingTotpValid, withoutPendingTotp } from "./pending-totp.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -905,7 +906,26 @@ export default {
             error.status = 503;
             throw error;
           }
-          if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
+          if (!isPendingTotpValid(p, Date.now())) {
+            // Re-read before cleanup so a newer setup is not overwritten by this
+            // stale confirmation request. KV has no compare-and-swap primitive;
+            // only clear when the pending secret and timestamp still match.
+            let latestProfile;
+            try {
+              latestProfile = await readProfile(env);
+            } catch {
+              return json({ error: "Authenticator profile storage is unavailable" }, 503);
+            }
+            if (latestProfile.pendingTotpSecret === p.pendingTotpSecret &&
+                latestProfile.pendingTotpAt === p.pendingTotpAt) {
+              try {
+                await env.BOT_STATE.put("admin_profile", JSON.stringify(withoutPendingTotp(latestProfile)));
+              } catch {
+                return json({ error: "Authenticator profile cleanup is unavailable" }, 503);
+              }
+            }
+            return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
+          }
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
           const ipHash = await hashText(ip);
           const setupLimit = await authRateLimitRequest(env, "/totp-setup-attempt", { ipHash });
