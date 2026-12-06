@@ -1876,3 +1876,122 @@ test("live-order execute endpoint remains absent and cannot touch signing or sub
   assert.equal(ledgerAccesses, 0);
   assert.equal(outboundFetches, 0);
 });
+
+
+test("expired pending TOTP is removed without touching active MFA credentials", async () => {
+  const { env, authStorage } = environment();
+  const now = Date.now();
+  const values = new Map([
+    ["session:test-session", { expiresAt: now + 60_000, authVersion: 3 }],
+    ["admin_profile", {
+      email: "admin@example.test",
+      authVersion: 3,
+      totpEnabled: true,
+      totpSecret: "active-secret",
+      backupHash: "active-backup-hash",
+      pendingTotpSecret: "expired-pending-secret",
+      pendingTotpAt: now - 10 * 60 * 1000 - 1
+    }]
+  ]);
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    if (value === undefined) return null;
+    return type === "json" && typeof value === "string" ? JSON.parse(value) : value;
+  };
+  env.BOT_STATE.put = async (key, value) => { values.set(key, JSON.parse(value)); };
+
+  const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+  assert.equal(response.status, 400);
+  const profile = values.get("admin_profile");
+  assert.equal(profile.totpEnabled, true);
+  assert.equal(profile.totpSecret, "active-secret");
+  assert.equal(profile.backupHash, "active-backup-hash");
+  assert.equal(profile.email, "admin@example.test");
+  assert.equal("pendingTotpSecret" in profile, false);
+  assert.equal("pendingTotpAt" in profile, false);
+  assert.equal(authStorage.values.size, 0, "expired setup must not consume rate-limit attempts or claims");
+});
+
+test("malformed pending TOTP timestamps fail closed and are cleaned", async () => {
+  for (const pendingTotpAt of [undefined, "not-a-timestamp", null, NaN, Infinity, Date.now() + 60_000]) {
+    const { env } = environment();
+    const profile = {
+      authVersion: 0,
+      totpEnabled: false,
+      pendingTotpSecret: "pending-secret",
+      pendingTotpAt
+    };
+    const values = new Map([
+      ["session:test-session", { expiresAt: Date.now() + 60_000, authVersion: 0 }],
+      ["admin_profile", profile]
+    ]);
+    env.BOT_STATE.get = async (key, type) => {
+      const value = values.get(key);
+      if (value === undefined) return null;
+      return type === "json" && typeof value === "string" ? JSON.parse(value) : value;
+    };
+    env.BOT_STATE.put = async (key, value) => { values.set(key, JSON.parse(value)); };
+    const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+    assert.equal(response.status, 400);
+    assert.equal("pendingTotpSecret" in values.get("admin_profile"), false);
+    assert.equal("pendingTotpAt" in values.get("admin_profile"), false);
+  }
+});
+
+test("expired pending TOTP cleanup fails closed when profile persistence is unavailable", async () => {
+  const { env } = environment();
+  const profile = {
+    authVersion: 0,
+    totpEnabled: false,
+    pendingTotpSecret: "expired-secret",
+    pendingTotpAt: Date.now() - 10 * 60 * 1000 - 1
+  };
+  env.BOT_STATE.get = async (key, type) => {
+    if (key === "session:test-session") {
+      const session = { expiresAt: Date.now() + 60_000, authVersion: 0 };
+      return type === "json" ? session : JSON.stringify(session);
+    }
+    if (key === "admin_profile") return structuredClone(profile);
+    return null;
+  };
+  let writes = 0;
+  env.BOT_STATE.put = async () => { writes += 1; throw new Error("simulated KV write failure"); };
+  const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+  assert.equal(response.status, 503);
+  assert.equal(writes, 1);
+});
+
+test("expired TOTP confirmation does not overwrite a newer pending setup", async () => {
+  const { env } = environment();
+  const now = Date.now();
+  const expired = {
+    authVersion: 0,
+    totpEnabled: false,
+    pendingTotpSecret: "old-expired-secret",
+    pendingTotpAt: now - 10 * 60 * 1000 - 1
+  };
+  const newer = {
+    ...expired,
+    pendingTotpSecret: "new-pending-secret",
+    pendingTotpAt: now
+  };
+  let profileReads = 0;
+  env.BOT_STATE.get = async (key, type) => {
+    if (key === "session:test-session") {
+      const session = { expiresAt: now + 60_000, authVersion: 0 };
+      return type === "json" ? session : JSON.stringify(session);
+    }
+    if (key === "admin_profile") {
+      profileReads += 1;
+      const selected = profileReads <= 2 ? expired : newer;
+      return structuredClone(selected);
+    }
+    return null;
+  };
+  let writes = 0;
+  env.BOT_STATE.put = async () => { writes += 1; };
+  const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+  assert.equal(response.status, 400);
+  assert.equal(profileReads, 3);
+  assert.equal(writes, 0, "a newer pending setup must not be overwritten by stale cleanup");
+});
