@@ -175,6 +175,7 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
       if (!isRecord(account) || !isValidSolanaPublicKey(account.pubkey) ||
           !Number.isSafeInteger(account.transactionAccountIndex) ||
           account.transactionAccountIndex < 0 ||
+          account.transactionAccountIndex > MAX_TRANSACTION_ACCOUNT_INDEX ||
           typeof account.isSigner !== "boolean" ||
           typeof account.isWritable !== "boolean") {
         return invalid("Instruction account key, transaction index, or privilege is malformed");
