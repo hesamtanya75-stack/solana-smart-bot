@@ -145,6 +145,17 @@ test("rejects a trace that omits the expected outer instruction", () => {
   }).ok, false);
 });
 
+test("rejects runtime trace keys detached from or missing the canonical SDK account list", () => {
+  const detached = artifact();
+  const otherKey = "So11111111111111111111111111111111111111112";
+  detached.capture.frames[0].accounts[0].pubkey = otherKey;
+  detached.capture.frames[1].accounts[0].pubkey = otherKey;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: detached, expected }).ok, false);
+
+  const { transactionAccountKeys, ...missingBinding } = expected;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact(), expected: missingBinding }).ok, false);
+});
+
 test("fails closed for missing artifact or expected transaction binding", () => {
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: null, expected }).ok, false);
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact() }).ok, false);
