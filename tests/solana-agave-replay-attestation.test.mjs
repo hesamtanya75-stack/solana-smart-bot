@@ -130,3 +130,31 @@ test("trust registry rejects a private Ed25519 key", () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /public keys only/);
 });
+
+test("self-asserted producer and replay claims remain untrusted even with a valid caller-supplied key", () => {
+  const attacker = generateKeyPairSync("ed25519");
+  const attackerPublicPem = attacker.publicKey.export({ type: "spki", format: "pem" });
+  const forgedClaims = {
+    ...payload,
+    producerAuthenticityVerified: true,
+    historicalReplayVerified: true,
+    signerPrivilegesVerified: true,
+    writablePrivilegesVerified: true,
+    routeCpiVerified: true,
+    execution: "authorized"
+  };
+  const result = verifyAgaveReplayAttestation({
+    payload: forgedClaims,
+    attestation: makeAttestation(forgedClaims, attacker.privateKey, "caller-selected-key"),
+    trustedKeys: { "caller-selected-key": attackerPublicPem }
+  });
+
+  // This only proves that the supplied key matches the supplied signature.
+  // The caller-controlled key and payload cannot promote any trust or execution claim.
+  assert.equal(result.ok, true);
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.status, "producer-signature-valid-untrusted");
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
