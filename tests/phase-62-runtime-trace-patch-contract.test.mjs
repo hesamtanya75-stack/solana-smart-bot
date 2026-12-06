@@ -186,3 +186,9 @@ test("Agave replay regression commands enable only package-owned Cargo features"
   assert.equal(workflow.includes("-p solana-runtime --features solana-unified-scheduler-pool/agave-unstable-api"), false);
   assert.equal(workflow.includes("-p solana-ledger --features solana-unified-scheduler-pool/agave-unstable-api"), false);
 });
+
+test("canonical local-ledger replay regression uses the Tower genesis fixture", () => {
+  const replayTest = patch.split("fn test_offline_ledger_replay_capture_exports_deterministic_local_ledger_trace()")[1]?.split("fn test_offline_ledger_replay_capture_rejects_non_root_bank_forks()")[0] ?? "";
+  assert.match(replayTest, /create_tower_genesis_config\(10_000\)/);
+  assert.doesNotMatch(replayTest, /create_genesis_config\(10_000\)/);
+});
