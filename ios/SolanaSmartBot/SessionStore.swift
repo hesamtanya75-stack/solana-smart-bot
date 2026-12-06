@@ -49,10 +49,23 @@ final class SessionStore: ObservableObject {
         do {
             guard let client else { throw APIClientError.invalidConfiguration }
             let result = try await client.login(password: password)
-            if let challenge = result.challengeID {
+            let challenge = result.challengeID?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sessionToken = result.token?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasChallenge = challenge.map { !$0.isEmpty } ?? false
+            let hasToken = sessionToken.map { !$0.isEmpty } ?? false
+
+            // A login response must contain exactly one valid next step:
+            // either an MFA challenge or a session token, never both/neither.
+            guard hasChallenge != hasToken else {
+                throw APIClientError.invalidResponse
+            }
+
+            if hasChallenge, let challenge {
                 challengeID = challenge
-            } else if let token = result.token {
-                try await establishSession(token)
+            } else if let sessionToken {
+                try await establishSession(sessionToken)
+            } else {
+                throw APIClientError.invalidResponse
             }
         } catch {
             errorMessage = error.localizedDescription
