@@ -33,7 +33,7 @@ No network adapter, provider credential, root key, secret, external registry, tr
 
 ## C — Confirm
 
-The focused Agave evidence workflow must run the new contract test on the exact resulting PR head. The phase remains blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Unit tests of this structural contract cannot satisfy that dependency.
+The Agave Historical Replay Evidence workflow ran on exact PR head `85cb76a4262b228d553d1497458bfb5e470531d4`; its job completed successfully with **144 tests passed, 0 failed**, including all 10 new trust-provider contract tests. This validates the structural contract only. The phase remains partial and blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Phase 81 must not be treated as implemented until this dependency is satisfied. Unit tests of this structural contract cannot satisfy that dependency.
 
 ## Safety
 
