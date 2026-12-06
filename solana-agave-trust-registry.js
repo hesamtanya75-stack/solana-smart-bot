@@ -109,7 +109,10 @@ export function verifyAgaveProducerRegistry({
     return fail("Registry root public key could not verify the manifest");
   }
 
-  if (!expected || typeof expected !== "object" ||
+  if (!exactKeys(expected, [
+        "minimumRegistryVersion", "nowUnixSeconds", "keyId", "role",
+        "clusterGenesisHash", "artifactSchemaVersion", "agaveCommit", "binarySha256"
+      ]) ||
       !Number.isSafeInteger(expected.minimumRegistryVersion) ||
       expected.minimumRegistryVersion < 1 ||
       !Number.isSafeInteger(expected.nowUnixSeconds) || expected.nowUnixSeconds < 0 ||
