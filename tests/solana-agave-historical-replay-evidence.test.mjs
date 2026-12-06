@@ -190,6 +190,18 @@ test("rejects missing, reordered, malformed, or oversized runtime frames", () =>
   assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: oversized, expected }).ok, false);
 });
 
+test("rejects replay trace keys detached from or missing the canonical SDK account list", () => {
+  const detached = artifact();
+  const otherKey = "So11111111111111111111111111111111111111112";
+  for (const frame of detached.capture.frames) {
+    for (const account of frame.accounts) account.pubkey = otherKey;
+  }
+  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: detached, expected }).ok, false);
+
+  const { transactionAccountKeys, ...missingBinding } = expected;
+  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: artifact(), expected: missingBinding }).ok, false);
+});
+
 test("fails closed for absent input and absent expected outer instruction", () => {
   assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: null, expected }).ok, false);
   assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: artifact() }).ok, false);
