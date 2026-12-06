@@ -1004,3 +1004,70 @@ test("sell lifecycle record persists and reconciles through the durable ledger w
   assert.equal(reconciled.record.settlementProof.execution, "not-authorized");
   assert.equal((await ledger.get(created.record.orderId)).record.status, "confirmed");
 });
+
+
+test("durable sell ledger keeps an uncertain order when finalized fee exceeds its immutable ceiling", async () => {
+  const now = 1_800_000_000_100;
+  const owner = "11111111111111111111111111111111";
+  const tokenMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const signature = "2".repeat(64);
+  const sellSpec = {
+    side: "sell", owner, tokenMint, tokenDecimals: 6,
+    tokenAmountAtomic: "1250000", outputMint: WRAPPED_SOL_MINT,
+    minimumOutputLamports: "9000000", maxFeeLamports: "50000",
+    estimatedFeeLamports: "12000", idempotencyKey: "sell-fee-ceiling-order-12345",
+    quote: {
+      provider: "jupiter-swap-v2", evidenceClass: "provider-response-unverified",
+      inputMint: tokenMint, outputMint: WRAPPED_SOL_MINT,
+      inputAmountAtomic: "1250000", outputAmountLamports: "9500000",
+      fetchedAt: now - 1000
+    }
+  };
+  const created = createLiveSellLifecycleRecord(sellSpec, now);
+  assert.equal(created.ok, true);
+  const transaction = {
+    slot: 124,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: owner, signer: true },
+        "SysvarRent111111111111111111111111111111111",
+        "SysvarC1ock11111111111111111111111111111111"
+      ] }
+    },
+    meta: {
+      err: null, fee: 50001,
+      preTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "1250000", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "0", decimals: 9 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: tokenMint, owner, uiTokenAmount: { amount: "0", decimals: 6 } },
+        { accountIndex: 2, mint: WRAPPED_SOL_MINT, owner, uiTokenAmount: { amount: "9500000", decimals: 9 } }
+      ]
+    }
+  };
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async observedSignature => ({
+      signature: observedSignature, outcome: "confirmed",
+      observedAt: now, slot: 124, transaction
+    })
+  });
+  const persisted = await ledger.create(created.record, "e".repeat(64));
+  const validated = await ledger.transition(created.record.orderId, persisted.version, "validated");
+  const submitted = await ledger.transition(created.record.orderId, validated.version, "submitted", {
+    signature, settlementBinding: created.record.settlementBinding
+  });
+  const uncertain = await ledger.transition(created.record.orderId, submitted.version, "reconciliation_required");
+  assert.equal(uncertain.ok, true);
+
+  const reconciled = await ledger.reconcile(created.record.orderId, uncertain.version);
+  assert.equal(reconciled.ok, false);
+  assert.match(reconciled.reason, /settlement proof/i);
+  const stored = await ledger.get(created.record.orderId);
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.record.settlementBinding.maxFeeLamports, "50000");
+  assert.equal(stored.record.settlementProof, undefined);
+});
