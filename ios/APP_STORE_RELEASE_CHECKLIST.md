@@ -7,7 +7,7 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [ ] Confirm the final app name and trademark/brand usage.
 - [ ] Confirm the bundle identifier is registered to the intended Apple Developer team. The current value, `com.solanasmartbot.ios`, is a placeholder until verified.
 - [ ] Confirm the minimum supported iOS version and supported iPhone/iPad layouts.
-- [ ] Add the final AppIcon asset catalog and verify all required icon renditions.
+- [ ] Export and integrate the approved 1024×1024 app icon into a valid Xcode AppIcon asset catalog; the current SVG is a design concept only.
 - [ ] Capture current screenshots from the actual release build on supported device sizes.
 - [ ] Verify version and build numbers for the intended TestFlight release.
 
@@ -23,9 +23,10 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 
 ## Privacy and App Store disclosures
 
-- [ ] Document the actual data flow for password authentication, MFA challenges, session tokens, and the Paper Trading summary.
+- [ ] Reconcile `PRIVACY_POLICY_DRAFT.md` with the actual backend login, MFA, session, state, and logout handlers.
 - [ ] Confirm what the Worker and any hosting/observability providers log, retain, and share; do not infer this from the iOS client alone.
-- [ ] Publish a privacy policy that accurately describes server processing, retention, deletion/contact methods, and any third-party processors.
+- [ ] Complete and approve a public privacy policy covering collection, use, sharing, retention, deletion/contact methods, and third-party processors.
+- [ ] Publish the approved privacy policy at a stable public HTTPS URL.
 - [ ] Complete App Store Connect privacy answers from verified backend behavior and Apple's current definitions.
 - [ ] Decide whether account deletion is required and implement/verify an in-app path if applicable to the account model.
 - [ ] Confirm age rating, export-compliance answers, content rights, support URL, and privacy-policy URL.
@@ -42,8 +43,8 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 
 - API origin is intentionally blank and must remain blank until the approved endpoint is confirmed.
 - Bundle identifier ownership/team registration has not been verified.
-- Final app icon, screenshots, privacy policy, and App Store Connect disclosures are not yet complete.
-- Physical-device testing, Apple Developer signing, TestFlight, and App Review have not been completed.
+- An SVG icon concept and an internal privacy-policy draft now exist, but neither is an App Store-ready deliverable: the icon still needs PNG export and asset-catalog integration, and the policy needs backend/legal verification and public publication.
+- Screenshots, App Store Connect privacy disclosures, physical-device testing, Apple Developer signing, TestFlight, and App Review have not been completed.
 
 ## Safety constraints
 
