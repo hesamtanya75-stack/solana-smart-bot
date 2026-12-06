@@ -1,0 +1,27 @@
+name: iOS Build Validation
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator-build:
+    name: Native iOS simulator build (no signing)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Build for iOS Simulator without signing
+        run: |
+          xcodebuild             -project ios/SolanaSmartBot.xcodeproj             -scheme SolanaSmartBot             -sdk iphonesimulator             -configuration Debug             CODE_SIGNING_ALLOWED=NO             build

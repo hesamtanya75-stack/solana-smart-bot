@@ -1,0 +1,110 @@
+import Foundation
+import Combine
+
+@MainActor
+final class SessionStore: ObservableObject {
+    @Published private(set) var summary: PaperTradingSummary?
+    @Published private(set) var isAuthenticated = false
+    @Published private(set) var isLoading = false
+    @Published private(set) var challengeID: String?
+    @Published var errorMessage: String?
+
+    private var token: String?
+    private var client: APIClient?
+
+    init() {
+        do {
+            client = try APIClient()
+            if let saved = KeychainStore.readToken(), !saved.isEmpty {
+                token = saved
+                Task { await refresh() }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    var needsMFA: Bool { challengeID != nil }
+
+    func signIn(password: String) async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            guard let client else { throw APIClientError.invalidConfiguration }
+            let result = try await client.login(password: password)
+            if let challenge = result.challengeID {
+                challengeID = challenge
+            } else if let token = result.token {
+                try await establishSession(token)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func verifyMFA(code: String) async {
+        guard !isLoading, let challengeID else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            guard let client else { throw APIClientError.invalidConfiguration }
+            let newToken = try await client.verifyMFA(challengeID: challengeID, code: code)
+            self.challengeID = nil
+            try await establishSession(newToken)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func cancelMFA() {
+        challengeID = nil
+        errorMessage = nil
+    }
+
+    func refresh() async {
+        guard !isLoading, let token, let client else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            summary = try await client.paperState(token: token)
+            isAuthenticated = true
+        } catch {
+            if case APIClientError.server(status: 401, message: _) = error {
+                self.token = nil
+                summary = nil
+                isAuthenticated = false
+                KeychainStore.deleteToken()
+            }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func signOut() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            if let token, let client { try await client.logout(token: token) }
+            self.token = nil
+            summary = nil
+            isAuthenticated = false
+            KeychainStore.deleteToken()
+            errorMessage = nil
+        } catch {
+            errorMessage = "چوونەدەرەوە پشتڕاست نەکراوە. پەیوەندی بپشکنە و دووبارە هەوڵ بدە. \(error.localizedDescription)"
+        }
+    }
+
+    private func establishSession(_ newToken: String) async throws {
+        guard let client else { throw APIClientError.invalidConfiguration }
+        try KeychainStore.saveToken(newToken)
+        token = newToken
+        summary = try await client.paperState(token: newToken)
+        isAuthenticated = true
+        errorMessage = nil
+    }
+}

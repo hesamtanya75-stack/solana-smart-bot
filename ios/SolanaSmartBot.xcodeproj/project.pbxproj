@@ -1,0 +1,75 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    A10000000000000000000001 /* SolanaSmartBotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* SolanaSmartBotApp.swift */; };
+    A10000000000000000000002 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* APIClient.swift */; };
+    A10000000000000000000003 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* KeychainStore.swift */; };
+    A10000000000000000000004 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SessionStore.swift */; };
+    A10000000000000000000005 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Views.swift */; };
+
+    A20000000000000000000001 /* SolanaSmartBotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSmartBotApp.swift; sourceTree = "<group>"; };
+    A20000000000000000000002 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+    A20000000000000000000003 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+    A20000000000000000000004 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+    A20000000000000000000005 /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
+    A20000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+    A20000000000000000000007 /* SolanaSmartBot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SolanaSmartBot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+
+    A30000000000000000000001 = {isa = PBXGroup; children = (A30000000000000000000002 /* Sources */, A30000000000000000000003 /* Products */,); sourceTree = "<group>"; };
+    A30000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004, A20000000000000000000005, A20000000000000000000006,); path = SolanaSmartBot; sourceTree = "<group>"; };
+    A30000000000000000000003 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000007,); name = Products; sourceTree = "<group>"; };
+
+    A40000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000005,); runOnlyForDeploymentPostprocessing = 0; };
+    A40000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    A40000000000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+
+    A50000000000000000000001 /* SolanaSmartBot */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = A60000000000000000000002;
+      buildPhases = (A40000000000000000000001, A40000000000000000000002, A40000000000000000000003,);
+      buildRules = ();
+      dependencies = ();
+      name = SolanaSmartBot;
+      productName = SolanaSmartBot;
+      productReference = A20000000000000000000007;
+      productType = "com.apple.product-type.application";
+    };
+
+    A60000000000000000000001 /* Project configs */ = {isa = XCConfigurationList; buildConfigurations = (A70000000000000000000001, A70000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    A60000000000000000000002 /* Target configs */ = {isa = XCConfigurationList; buildConfigurations = (A70000000000000000000003, A70000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+
+    A70000000000000000000001 /* Project Debug */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+    A70000000000000000000002 /* Project Release */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+    A70000000000000000000003 /* Target Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+      CODE_SIGN_STYLE = Automatic;
+      CURRENT_PROJECT_VERSION = 1;
+      GENERATE_INFOPLIST_FILE = NO;
+      INFOPLIST_FILE = ios/SolanaSmartBot/Info.plist;
+      IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+      PRODUCT_BUNDLE_IDENTIFIER = com.solanasmartbot.ios;
+      PRODUCT_NAME = "$(TARGET_NAME)";
+      SDKROOT = iphoneos;
+      SOLANA_BOT_API_BASE_URL = "";
+      SWIFT_VERSION = 5.0;
+      TARGETED_DEVICE_FAMILY = "1,2";
+    }; name = Debug; };
+    A70000000000000000000004 /* Target Release */ = {isa = XCBuildConfiguration; buildSettings = {
+      CODE_SIGN_STYLE = Automatic;
+      CURRENT_PROJECT_VERSION = 1;
+      GENERATE_INFOPLIST_FILE = NO;
+      INFOPLIST_FILE = ios/SolanaSmartBot/Info.plist;
+      IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+      PRODUCT_BUNDLE_IDENTIFIER = com.solanasmartbot.ios;
+      PRODUCT_NAME = "$(TARGET_NAME)";
+      SDKROOT = iphoneos;
+      SOLANA_BOT_API_BASE_URL = "";
+      SWIFT_VERSION = 5.0;
+      TARGETED_DEVICE_FAMILY = "1,2";
+    }; name = Release; };
+  };
+  rootObject = A80000000000000000000001;
+  A80000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = A60000000000000000000001; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A30000000000000000000001; productRefGroup = A30000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (A50000000000000000000001,); };
+}
