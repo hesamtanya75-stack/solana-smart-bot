@@ -28,6 +28,27 @@ function isCanonicalBase64(value) {
   }
 }
 
+function isExactPrivilegeBinding(value, expectedIndex, expectedPubkey) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  const keys = Reflect.ownKeys(value);
+  const expectedKeys = ["transactionAccountIndex", "pubkey", "isSigner", "isWritable"];
+  if (keys.length !== expectedKeys.length ||
+      keys.some(key => typeof key !== "string" || !expectedKeys.includes(key))) return false;
+  const fields = Object.create(null);
+  for (const key of expectedKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable ||
+        !Object.prototype.hasOwnProperty.call(descriptor, "value")) return false;
+    fields[key] = descriptor.value;
+  }
+  return fields.transactionAccountIndex === expectedIndex &&
+    fields.pubkey === expectedPubkey &&
+    typeof fields.isSigner === "boolean" &&
+    typeof fields.isWritable === "boolean";
+}
+
 function fail(reason) {
   return Object.freeze({
     ok: false,
@@ -98,8 +119,16 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
       !Array.isArray(expected.outerInstructionAccountIndexes) ||
       expected.outerInstructionAccountIndexes.length > 256 ||
       expected.outerInstructionAccountIndexes.some(index =>
-        !Number.isSafeInteger(index) || index < 0 || index >= expected.transactionAccountKeys.length)) {
-    return fail("Canonical compiled outer-instruction metadata is missing or malformed");
+        !Number.isSafeInteger(index) || index < 0 || index >= expected.transactionAccountKeys.length) ||
+      !Array.isArray(expected.outerInstructionAccountPrivileges) ||
+      expected.outerInstructionAccountPrivileges.length !== expected.outerInstructionAccountIndexes.length ||
+      expected.outerInstructionAccountPrivileges.some((privilege, index) =>
+        !isExactPrivilegeBinding(
+          privilege,
+          expected.outerInstructionAccountIndexes[index],
+          expected.transactionAccountKeys[expected.outerInstructionAccountIndexes[index]]
+        ))) {
+    return fail("Canonical compiled outer-instruction metadata or exact account privilege bindings are missing or malformed");
   }
 
   const frames = capture.frames;
@@ -186,8 +215,11 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
       rootFrame.instructionDataBase64 !== expected.outerInstructionDataBase64 ||
       rootFrame.accounts.length !== expected.outerInstructionAccountIndexes.length ||
       rootFrame.accounts.some((account, index) =>
-        account.transactionAccountIndex !== expected.outerInstructionAccountIndexes[index])) {
-    return fail("Runtime root program, data, or ordered duplicate-preserving account indexes do not match the compiled outer instruction");
+        account.transactionAccountIndex !== expected.outerInstructionAccountIndexes[index] ||
+        account.pubkey !== expected.outerInstructionAccountPrivileges[index].pubkey ||
+        account.isSigner !== expected.outerInstructionAccountPrivileges[index].isSigner ||
+        account.isWritable !== expected.outerInstructionAccountPrivileges[index].isWritable)) {
+    return fail("Runtime root program, data, ordered account indexes, or signer/writable privileges do not match the compiled outer instruction");
   }
 
   return Object.freeze({
@@ -196,6 +228,8 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
     evidenceClass: artifact.evidenceClass,
     frameCount: frames.length,
     outerInstructionIndex: expected.outerInstructionIndex,
+    outerInstructionPrivilegesBound: true,
+    cpiWritablePrivilegesBound: true,
     signerPrivilegesVerified: false,
     writablePrivilegesVerified: false,
     routeCpiVerified: false,
