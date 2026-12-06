@@ -120,7 +120,7 @@ test("iOS summary endpoint returns aggregate fields without exposing trade or sc
     deferredMints: [{ mint: "private-deferred-mint", retryAt: Date.now() + 60_000 }],
     lastRunAt: "2026-12-06T00:00:00.000Z",
     lastMessage: "private internal message",
-    lastScanReport: [{ mint: "private-scan-report", status: "private-status" }],
+    lastScanReport: [{ mint: "private-scan-report", status: "private-status", reasons: [] }],
     updatedAt: "2026-12-06T00:01:00.000Z"
   });
   const response = await worker.fetch(request("/api/state/summary"), env);
