@@ -126,3 +126,9 @@ Regression tests cover both a matching artifact-bound rebuild record and a misma
 The composed artifact-attestation verifier now accepts its public input as an ordinary parameter and invokes the destructuring/internal verifier only inside a catch boundary. This matters because destructuring a caller-supplied Proxy can trigger a throwing property-access trap before the verifier body starts; catching only the nested canonicalization and registry helpers does not protect that public entry point.
 
 A regression supplies a top-level Proxy whose property getter throws and asserts the public verifier returns an invalid artifact-attestation result, keeps all trust/provenance/replay flags false, and leaves execution `not-authorized`. This is exception containment only; it does not authenticate the root key, builder identities, producer, replay, or any execution path.
+
+## J — Descriptor-safe detached attestation inputs
+
+The detached Ed25519 verifier now requires the attestation envelope to be an exact plain data object with the five supported own fields. It reads values from property descriptors rather than evaluating getters. Plain-object trusted-key maps are also resolved through own data descriptors; Map lookups use the intrinsic Map.prototype.get method rather than a caller-overridden instance method.
+
+Regression tests supply accessor-backed envelope and trusted-key properties and assert the getters are never invoked, signature verification remains false, and execution remains not-authorized. This prevents input inspection from triggering caller-defined getter behavior; it does not establish independent trust in the supplied key registry.
