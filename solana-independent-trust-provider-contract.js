@@ -5,6 +5,7 @@ import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 const SHA256 = /^[a-f0-9]{64}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const MAX_APPROVALS = 16;
+const MAX_POLICY_SNAPSHOT_BYTES = 64 * 1024;
 
 // This helper avoids ordinary property reads and accessor invocation. Reflection on a
 // Proxy can still execute its getPrototypeOf/ownKeys/getOwnPropertyDescriptor traps;
@@ -196,5 +197,42 @@ export function validateTrustProviderPolicySnapshot(input = {}) {
     return validateSnapshotInternal(input);
   } catch {
     return fail("Provider policy snapshot inspection failed on hostile or unsupported input");
+  }
+}
+
+/**
+ * Decode a bounded, canonical UTF-8 JSON snapshot before structural validation.
+ * This is a parsing boundary only: it does not authenticate transport/provider
+ * identity, establish trusted time, or prove external anti-rollback state.
+ */
+export function parseTrustProviderPolicySnapshotBytes({ body, expected } = {}) {
+  try {
+    if (!(body instanceof Uint8Array)) {
+      return fail("Provider policy snapshot body must be UTF-8 bytes");
+    }
+    if (body.byteLength < 1 || body.byteLength > MAX_POLICY_SNAPSHOT_BYTES) {
+      return fail("Provider policy snapshot body is empty or exceeds the byte limit");
+    }
+
+    const bytes = Uint8Array.from(body);
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    const snapshot = JSON.parse(text);
+    if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+      return fail("Provider policy snapshot JSON must be an object");
+    }
+
+    let canonical;
+    try {
+      canonical = canonicalizeAgaveReplayPayload(snapshot);
+    } catch {
+      return fail("Provider policy snapshot JSON cannot be canonically encoded");
+    }
+    if (canonical !== text) {
+      return fail("Provider policy snapshot JSON must be canonical and unambiguous");
+    }
+
+    return validateTrustProviderPolicySnapshot({ snapshot, expected });
+  } catch {
+    return fail("Provider policy snapshot body is malformed UTF-8 or JSON");
   }
 }
