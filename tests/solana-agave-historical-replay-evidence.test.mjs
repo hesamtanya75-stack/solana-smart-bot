@@ -15,7 +15,8 @@ const expected = {
   signature,
   recentBlockhash: key,
   transactionIndex: 2,
-  outerInstructionIndex: 0
+  outerInstructionIndex: 0,
+  transactionAccountKeys: [key]
 };
 
 function artifact() {
@@ -208,5 +209,5 @@ test("rejects transaction account indexes outside the Agave u16 range", () => {
 
   const boundary = artifact();
   boundary.capture.frames[1].accounts[0].transactionAccountIndex = 65535;
-  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: boundary, expected }).ok, true);
+  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: boundary, expected }).ok, false);
 });
