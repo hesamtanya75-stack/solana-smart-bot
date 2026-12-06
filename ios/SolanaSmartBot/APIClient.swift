@@ -185,7 +185,7 @@ final class APIClient {
 
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
-        Self.validateResponseMetadata(
+        try Self.validateResponseMetadata(
             contentType: http.value(forHTTPHeaderField: "Content-Type"),
             contentLength: http.value(forHTTPHeaderField: "Content-Length")
         )
