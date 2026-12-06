@@ -669,3 +669,18 @@ Phase 65 safety: PR #133 remains Open/Draft and unmerged. No signing, transactio
 - Added regressions for matching binary digest binding and mismatched independent-build output.
 - The result may expose `rebuildDigestsMatch` and `artifactBinaryBound` only. `buildProvenanceVerified`, `producerAuthenticityVerified`, `historicalReplayVerified`, privilege flags, and execution authorization remain false. Builder identities and provenance signatures are still unauthenticated.
 - The Agave evidence workflow already includes the artifact-attestation source and test paths, plus the reproducible-build validator/test. Exact-head CI is required for this new code SHA; no prior-head result is reused.
+
+## Phase 68 — settlement verifier public hostile-input boundary (2026-12-06)
+
+### A — Audit
+- The finalized swap settlement verifier used destructured function parameters. A caller-controlled top-level Proxy can throw during parameter destructuring before the verifier's internal catch block begins.
+- Although the exception would not create a positive settlement result, it escaped the verifier's documented fail-closed result contract and could interrupt a reconciliation caller.
+
+### B — Build
+- Changed the public verifier to accept one input parameter and destructure it only inside the existing catch boundary.
+- Added regressions for a hostile top-level Proxy and an accessor-backed expected binding. Both must return an invalid result without granting settlement, trust, or execution authority.
+
+### C — Safety boundary
+- This is exception containment only. Provider-parsed transaction metadata remains untrusted evidence; provider completeness, account ownership, swap instruction/CPI execution, and independent transaction provenance are not cryptographically verified.
+- Execution remains not-authorized. No signer, transaction submission, funded Devnet lifecycle, Mainnet activation, merge, Production deployment, Cloudflare resource/secret mutation, or live-state migration is enabled.
+- PR #133 remains Open/Draft/unmerged. Exact-head CI must run on the resulting commit SHA; previous SHA results are not reused.
