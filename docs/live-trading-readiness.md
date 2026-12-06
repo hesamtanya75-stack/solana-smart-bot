@@ -684,3 +684,10 @@ Phase 65 safety: PR #133 remains Open/Draft and unmerged. No signing, transactio
 - This is exception containment only. Provider-parsed transaction metadata remains untrusted evidence; provider completeness, account ownership, swap instruction/CPI execution, and independent transaction provenance are not cryptographically verified.
 - Execution remains not-authorized. No signer, transaction submission, funded Devnet lifecycle, Mainnet activation, merge, Production deployment, Cloudflare resource/secret mutation, or live-state migration is enabled.
 - PR #133 remains Open/Draft/unmerged. Exact-head CI must run on the resulting commit SHA; previous SHA results are not reused.
+
+
+## Non-authorizing live sell order specification
+
+The isolated `live-sell-order-spec.js` module validates a future token-to-wrapped-SOL sell intent using exact atomic-unit strings, token decimals, wallet and mint addresses, a positive minimum SOL output, an explicit fee ceiling, a bounded idempotency key, and a fresh quote bound to the exact token mint and amount. The quote remains classified as `provider-response-unverified`; no provider authenticity is inferred. A successful validation result explicitly returns `execution: "not-authorized"`, `authorization: false`, `transactionBuilt: false`, `signed: false`, and `submitted: false`.
+
+This module is a pure specification boundary for mock/unit tests only. It has no RPC, wallet, signer, transaction builder, storage, or submission dependency and is not wired into the Worker, scheduler, paper trading, or Durable Object. The new `tests/live-sell-order-spec.test.mjs` suite covers malformed amounts, mint/owner binding, minimum proceeds, fee limits, quote freshness, idempotency, unexpected fields, and fail-closed behavior. Passing these tests does not implement or authorize a live sell.
