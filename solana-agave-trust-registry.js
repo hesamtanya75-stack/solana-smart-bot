@@ -68,6 +68,7 @@ export function verifyAgaveProducerRegistry({
   ]) || attestation.schemaVersion !== 1 || attestation.algorithm !== "Ed25519" ||
       !SHA256.test(attestation.payloadSha256 || "") ||
       typeof attestation.signatureBase64 !== "string" ||
+      attestation.signatureBase64.length !== 88 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(attestation.signatureBase64)) {
     return fail("Root registry attestation envelope is malformed");
   }
