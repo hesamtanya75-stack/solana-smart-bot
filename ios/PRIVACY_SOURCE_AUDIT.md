@@ -2,7 +2,7 @@
 
 **Status:** Internal engineering audit only. Not a public privacy policy, legal opinion, or confirmation of deployed production behavior.
 
-**Reviewed source commit:** `92261aa6caf037087ba946da47cef181c33809d7`
+**Reviewed source commit:** `4cf0aef632fa1a961e3e99634b7f814c4c81caae`
 **Scope:** Native iOS client, `worker.js`, and `mfa-rate-limiter.js`.
 
 ## Confirmed from repository source
@@ -54,3 +54,37 @@
 - No claim is made that production uses exactly this source commit or configuration.
 - This audit does not authorize changing live data, Cloudflare resources, secrets, bindings, or deployment configuration.
 - This audit does not authorize Apple signing, archive, TestFlight, or App Store submission.
+
+
+## Exact-head follow-up — 2026-12-06
+
+This follow-up supersedes the earlier source snapshot and was performed against PR #134 head `4cf0aef632fa1a961e3e99634b7f814c4c81caae`. It is still a repository-source audit only; no deployed Worker, Cloudflare account, KV, Durable Object, secret, or live state was accessed.
+
+### Re-verified iOS client behavior
+
+- `APIClient.swift` accepts only an HTTPS origin with a host and no credentials, query, fragment, or non-root path; it uses an ephemeral URLSession, disables URL cache/cookies, sends no-store requests, and rejects redirects.
+- The client sends the password only to `POST /api/login`, and MFA code/challenge only to `POST /api/login/totp`. It requests only `GET /api/state/summary` for dashboard data and calls `POST /api/logout` for session revocation.
+- `SessionStore.swift` stores only the returned session token through the token-store abstraction; refresh failure clears the displayed summary. A 401 clears authentication state and attempts Keychain deletion. Sign-out attempts local token deletion and server revocation independently, and reports failures rather than claiming success.
+- `KeychainStore.swift` uses `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; missing items are distinct from other Keychain read errors, and failed read/write/delete operations are surfaced.
+- Added Swift regression tests cover login/MFA token persistence, refresh failure, unauthorized-session cleanup, sign-out revocation, Keychain missing/error/malformed-token behavior. These are deterministic stub tests and do not access a real user's Keychain or backend account.
+
+### Account deletion — confirmed gap
+
+- The current Worker route inventory includes login, MFA login, logout, profile read/update, TOTP setup/confirmation, wallet/live-order read-only endpoints, state summary/state, and automation routes.
+- There is no self-service account-deletion route in the reviewed Worker source, and the iOS app has no account-deletion UI.
+- Logout deletes only the current `session:<token>` KV entry. It does not delete the profile, active TOTP secret, backup-code hash, or Paper Trading state.
+- Therefore account deletion is **not implemented or verified**. Do not describe logout as account deletion. A complete deletion design must identify and coordinate every account-owned record across KV and the Paper State Coordinator, define authorization/re-authentication and confirmation, handle retries/idempotency and partial failures, and specify audit/retention exceptions. This work must be separately designed and tested without touching live data; no destructive endpoint was added in this audit.
+
+### Pending TOTP secret — confirmed cleanup gap
+
+- `POST /api/totp/setup` writes `pendingTotpSecret` and `pendingTotpAt` into the profile record.
+- `POST /api/totp/confirm` rejects a missing or older-than-ten-minutes pending secret, but the expired branch returns an error without deleting either pending field.
+- Successful confirmation promotes the pending secret to the active TOTP secret and deletes both pending fields. No independent expiry cleanup was found in the reviewed route set.
+- Consequently, the ten-minute check limits confirmation eligibility but does **not** remove the expired secret from the stored profile. It can remain at rest until another successful setup/confirmation or an explicit profile cleanup.
+- Recommended safe follow-up is a narrowly scoped, idempotent cleanup of only expired pending TOTP fields, with deterministic tests for fresh, expired, missing-timestamp, malformed-timestamp, concurrent confirmation, and storage-failure cases. Do not delete active TOTP credentials or alter deployed records as part of this source-only audit.
+
+### Privacy publication decision
+
+- Keep `PRIVACY_POLICY_DRAFT.md` unpublished. Its operator identity, contact, provider/processor inventory, actual production logging, geographic processing, retention, deletion procedure, and legal review remain unverified.
+- App Store metadata and screenshot plan are drafts; the physical-device test plan is prepared but not executed.
+- No Apple signing, provisioning, archive, TestFlight, App Store submission, production API configuration, or deployment was performed.
