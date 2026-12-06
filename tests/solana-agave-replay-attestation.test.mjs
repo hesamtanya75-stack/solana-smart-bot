@@ -169,3 +169,26 @@ test("self-asserted producer and replay claims remain untrusted even with a vali
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("hostile Proxy reflection traps fail closed without escaping replay attestation verification", () => {
+  const hostile = new Proxy({}, {
+    ownKeys() {
+      throw new Error("ownKeys trap");
+    },
+    getPrototypeOf() {
+      throw new Error("prototype trap");
+    }
+  });
+  const result = verifyAgaveReplayAttestation({
+    payload,
+    attestation: hostile,
+    trustedKeys: { "offline-fixture-v1": publicPem }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /inspection failed/i);
+  assert.equal(result.signatureVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
