@@ -73,7 +73,8 @@ final class SessionStore: ObservableObject {
             summary = try await client.paperState(token: token)
             isAuthenticated = true
         } catch {
-            if case APIClientError.server(status: 401, message: _) = error {
+            if let apiError = error as? APIClientError,
+               case .server(status: 401, message: _) = apiError {
                 self.token = nil
                 summary = nil
                 isAuthenticated = false

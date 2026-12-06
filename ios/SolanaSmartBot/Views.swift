@@ -35,7 +35,6 @@ struct LoginView: View {
             if session.needsMFA {
                 SecureField("کۆدی Authenticator یان Backup Code", text: $code)
                     .textContentType(.oneTimeCode)
-                    .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
                 Button {
                     Task { await session.verifyMFA(code: code.trimmingCharacters(in: .whitespaces)) }
@@ -50,7 +49,9 @@ struct LoginView: View {
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
                 Button {
-                    Task { await session.signIn(password: password) }
+                    let submittedPassword = password
+                    password = ""
+                    Task { await session.signIn(password: submittedPassword) }
                 } label: {
                     actionLabel("چوونەژوورەوە")
                 }
