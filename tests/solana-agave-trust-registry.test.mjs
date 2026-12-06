@@ -201,3 +201,27 @@ test("expected policy bindings reject accessor properties", () => {
   assert.equal(result.ok, false);
   assert.equal(invoked, false);
 });
+
+
+test("hostile Proxy reflection traps fail closed without escaping the trust registry verifier", () => {
+  const hostile = new Proxy({}, {
+    getPrototypeOf() {
+      throw new Error("prototype trap");
+    },
+    ownKeys() {
+      throw new Error("ownKeys trap");
+    }
+  });
+  const result = verifyAgaveProducerRegistry({
+    manifest: hostile,
+    attestation: attest(makeManifest()),
+    rootPublicKey: rootPublicPem,
+    expected
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /inspection failed/i);
+  assert.equal(result.registrySignatureVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
