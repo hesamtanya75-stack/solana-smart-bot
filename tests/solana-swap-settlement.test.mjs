@@ -353,3 +353,28 @@ test("refuses finalized transaction details from a different slot", async () => 
     }
   }), /slot does not match/);
 });
+
+test("public settlement verifier contains a hostile top-level Proxy without throwing", () => {
+  const hostile = new Proxy({}, {
+    get() { throw new Error("hostile settlement input getter"); }
+  });
+  const result = verifyFinalizedSwapSettlement(hostile);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /failed closed/i);
+  assert.equal(result.execution, undefined);
+});
+
+test("settlement verifier contains accessor-backed expected bindings without granting authority", () => {
+  let invoked = false;
+  const hostileExpected = new Proxy({}, {
+    get() {
+      invoked = true;
+      throw new Error("hostile expected binding getter");
+    }
+  });
+  const result = verifyFinalizedSwapSettlement({ transaction: transaction(), expected: hostileExpected });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /failed closed/i);
+  assert.equal(invoked, true);
+  assert.equal(result.execution, undefined);
+});
