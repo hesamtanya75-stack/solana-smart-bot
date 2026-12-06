@@ -424,7 +424,7 @@ function readU64LE(data, offset) {
   return value.toString();
 }
 
-function normalizeInstructions(message, accountKeys, signerPublicKeys) {
+function normalizeInstructions(message, accountKeys, signerPublicKeys, accountKeyPrivileges) {
   const isLegacy = message.version === "legacy";
   const compiled = isLegacy ? message.instructions : message.compiledInstructions;
   if (!Array.isArray(compiled) || compiled.length < 1 || compiled.length > MAX_INSTRUCTIONS) {
@@ -500,6 +500,17 @@ function normalizeInstructions(message, accountKeys, signerPublicKeys) {
       programId: program,
       classification,
       accountKeys: Object.freeze(accountIndexes.map(accountIndex => accountKeys[accountIndex].toBase58())),
+      accountMetas: Object.freeze(accountIndexes.map((transactionAccountIndex, instructionAccountIndex) =>
+        Object.freeze({
+          instructionAccountIndex,
+          transactionAccountIndex,
+          pubkey: accountKeys[transactionAccountIndex].toBase58(),
+          isSigner: accountKeyPrivileges[transactionAccountIndex].isSigner,
+          isWritable: accountKeyPrivileges[transactionAccountIndex].isWritable,
+          privilegeSource: "compiled-transaction-message",
+          privilegeScope: "message-effective-not-cpi-invocation"
+        })
+      )),
       dataBase64: Buffer.from(data).toString("base64"),
       tokenTransfer: tokenTransfer ? Object.freeze(tokenTransfer) : null,
       jupiterRoute,
@@ -757,11 +768,38 @@ export async function inspectSolanaTransaction({
       requiredSignerCount > accountKeys.length || transaction.signatures.length !== requiredSignerCount) {
     throw new Error("Decoded transaction signer header is invalid");
   }
-  const signerPublicKeys = accountKeys.slice(0, requiredSignerCount).map(key => key.toBase58());
+  const accountKeyPrivileges = accountKeys.map((key, index) => {
+    let isSigner;
+    let isWritable;
+    try {
+      isSigner = message.isAccountSigner(index);
+      isWritable = message.isAccountWritable(index);
+    } catch {
+      throw new Error("Solana SDK could not derive effective transaction-message account privileges");
+    }
+    if (typeof isSigner !== "boolean" || typeof isWritable !== "boolean" ||
+        (isSigner && index >= requiredSignerCount)) {
+      throw new Error("Solana SDK returned invalid transaction-message account privileges");
+    }
+    return Object.freeze({
+      transactionAccountIndex: index,
+      pubkey: key.toBase58(),
+      isSigner,
+      isWritable,
+      privilegeSource: "compiled-transaction-message",
+      privilegeScope: "message-effective-not-cpi-invocation"
+    });
+  });
+  const signerPublicKeys = accountKeyPrivileges
+    .filter(account => account.isSigner)
+    .map(account => account.pubkey);
+  if (signerPublicKeys.length !== requiredSignerCount) {
+    throw new Error("Transaction message signer privileges do not match the required signer header");
+  }
   const nonZeroSignatureCount = transaction.signatures.filter(nonZero).length;
   const transactionSignature = transaction.signatures.length > 0 && nonZero(transaction.signatures[0])
     ? encodeBase58Bytes(transaction.signatures[0]) : null;
-  const instructions = normalizeInstructions(message, accountKeys, signerPublicKeys).map(instruction => {
+  const instructions = normalizeInstructions(message, accountKeys, signerPublicKeys, accountKeyPrivileges).map(instruction => {
     if (!instruction.jupiterRoute || !transactionSignature) return instruction;
     const routePlanEvidence = Object.freeze({
       transactionSignature,
@@ -802,6 +840,7 @@ export async function inspectSolanaTransaction({
     recentBlockhash: message.recentBlockhash,
     transactionSignature,
     accountKeys: Object.freeze(accountKeys.map(key => key.toBase58())),
+    accountKeyPrivileges: Object.freeze(accountKeyPrivileges),
     instructionCount: instructions.length,
     programIds: Object.freeze([...new Set(instructions.map(instruction => instruction.programId))]),
     instructions: Object.freeze(instructions),
