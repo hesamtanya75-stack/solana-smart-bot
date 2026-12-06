@@ -24,6 +24,10 @@ struct LoginResponse {
 }
 
 final class APIClient {
+    // Dashboard/login/logout responses are small JSON envelopes. Bound the
+    // streamed body so a faulty or compromised API origin cannot make the app
+    // buffer an unbounded response before JSON parsing.
+    static let maximumResponseBytes = 16 * 1024
     private let baseURL: URL
     private let session: URLSession
     // Retain the delegate for the lifetime of the session.
@@ -44,6 +48,36 @@ final class APIClient {
             throw APIClientError.invalidConfiguration
         }
         return url
+    }
+
+    // Validate metadata before consuming the body, but never rely on
+    // Content-Length alone: the streamed byte counter below is authoritative.
+    static func validateResponseMetadata(contentType: String?, contentLength: String?) throws {
+        guard let contentType else { throw APIClientError.invalidResponse }
+        let mediaType = contentType.split(separator: ";", maxSplits: 1)
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard mediaType == "application/json" else {
+            throw APIClientError.invalidResponse
+        }
+
+        if let contentLength {
+            let value = contentLength.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty,
+                  value.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
+                  let length = Int(value),
+                  length <= maximumResponseBytes else {
+                throw APIClientError.invalidResponse
+            }
+        }
+    }
+
+    static func appendResponseByte(_ byte: UInt8, to data: inout Data) throws {
+        guard data.count < maximumResponseBytes else {
+            throw APIClientError.invalidResponse
+        }
+        data.append(byte)
     }
 
     init() throws {
@@ -149,8 +183,18 @@ final class APIClient {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
+        Self.validateResponseMetadata(
+            contentType: http.value(forHTTPHeaderField: "Content-Type"),
+            contentLength: http.value(forHTTPHeaderField: "Content-Length")
+        )
+
+        var data = Data()
+        for try await byte in bytes {
+            try Self.appendResponseByte(byte, to: &data)
+        }
+
         guard (200..<300).contains(http.statusCode) else {
             let message = (try? decodeObject(data)["error"] as? String) ?? ""
             throw APIClientError.server(status: http.statusCode, message: message)
