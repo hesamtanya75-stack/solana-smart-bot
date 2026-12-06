@@ -18,9 +18,9 @@ permissions:
 
 jobs:
   ios-simulator-build:
-    name: Native iOS simulator build (no signing)
+    name: Native iOS simulator builds (Debug and Release, no signing)
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,6 +28,21 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
-      - name: Build for iOS Simulator without signing
+      - name: Build Debug for iOS Simulator without signing
         run: |
-          xcodebuild             -project ios/SolanaSmartBot.xcodeproj             -scheme SolanaSmartBot             -sdk iphonesimulator             -configuration Debug             CODE_SIGNING_ALLOWED=NO             build
+          xcodebuild \
+            -project ios/SolanaSmartBot.xcodeproj \
+            -scheme SolanaSmartBot \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Build Release for iOS Simulator without signing
+        run: |
+          xcodebuild \
+            -project ios/SolanaSmartBot.xcodeproj \
+            -scheme SolanaSmartBot \
+            -sdk iphonesimulator \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            build
