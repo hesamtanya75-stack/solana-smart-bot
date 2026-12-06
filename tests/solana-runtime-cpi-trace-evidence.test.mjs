@@ -174,6 +174,23 @@ test("binds the runtime root to the exact compiled outer instruction, preserving
   wrongData.capture.frames[0].instructionDataBase64 = "AQ==";
   assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongData, expected }).ok, false);
 
+  const secondKey = "So11111111111111111111111111111111111111112";
+  const ordered = artifact();
+  ordered.capture.frames[0].accounts.push({
+    pubkey: secondKey,
+    transactionAccountIndex: 1,
+    isSigner: false,
+    isWritable: true
+  });
+  const orderedExpected = {
+    ...expected,
+    transactionAccountKeys: [key, secondKey],
+    outerInstructionAccountIndexes: [0, 1]
+  };
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: ordered, expected: orderedExpected }).ok, true);
+  ordered.capture.frames[0].accounts.reverse();
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: ordered, expected: orderedExpected }).ok, false);
+
   const duplicatedTransactionKeys = {
     ...expected,
     transactionAccountKeys: [key, key]
