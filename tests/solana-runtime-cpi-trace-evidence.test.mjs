@@ -42,7 +42,7 @@ function artifact() {
           stackHeight: 1,
           programId: key,
           instructionDataBase64: "",
-          accounts: [{ pubkey: key, transactionAccountIndex: 0, isSigner: true, isWritable: false }]
+          accounts: [{ pubkey: key, transactionAccountIndex: 0, isSigner: true, isWritable: true }]
         },
         {
           traceIndex: 1,
@@ -146,6 +146,31 @@ test("rejects a trace that omits the expected outer instruction", () => {
     artifact: value,
     expected: { ...expected, outerInstructionIndex: 0 }
   }).ok, false);
+});
+
+test("enforces CPI account propagation and writable bounds without rejecting invoke_signed PDA signers", () => {
+  const secondKey = "So11111111111111111111111111111111111111112";
+  const missingParentAccount = artifact();
+  missingParentAccount.capture.frames[1].accounts[0] = {
+    pubkey: secondKey,
+    transactionAccountIndex: 1,
+    isSigner: false,
+    isWritable: false
+  };
+  const withSecondKey = { ...expected, transactionAccountKeys: [key, secondKey] };
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: missingParentAccount, expected: withSecondKey }).ok, false);
+
+  const writableEscalation = artifact();
+  writableEscalation.capture.frames[0].accounts[0].isWritable = false;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: writableEscalation, expected }).ok, false);
+
+  const pdaSigner = artifact();
+  pdaSigner.capture.frames[0].accounts[0].isSigner = false;
+  pdaSigner.capture.frames[1].accounts[0].isSigner = true;
+  const pdaResult = validateAgaveRuntimeCpiTraceArtifact({ artifact: pdaSigner, expected });
+  assert.equal(pdaResult.ok, true);
+  assert.equal(pdaResult.signerPrivilegesVerified, false);
+  assert.equal(pdaResult.execution, "not-authorized");
 });
 
 test("binds the runtime root to the exact compiled outer instruction, preserving duplicate account positions", () => {
