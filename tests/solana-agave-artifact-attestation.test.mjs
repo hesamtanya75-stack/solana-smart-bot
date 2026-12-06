@@ -1,0 +1,235 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { verifyAgaveReplayArtifactAttestation } from "../solana-agave-artifact-attestation.js";
+import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
+import { PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT } from "../solana-agave-historical-replay-evidence.js";
+
+const root = generateKeyPairSync("ed25519");
+const producer = generateKeyPairSync("ed25519");
+const rootPublicPem = root.publicKey.export({ type: "spki", format: "pem" });
+const producerPublicPem = producer.publicKey.export({ type: "spki", format: "pem" });
+const now = 1_800_000_000;
+const genesis = "11111111111111111111111111111111";
+const blockId = "SysvarRent111111111111111111111111111111111";
+const blockhash = "SysvarC1ock11111111111111111111111111111111";
+const program = "11111111111111111111111111111111";
+const account = "SysvarRent111111111111111111111111111111111";
+const digest = "a".repeat(64);
+const signature = "1".repeat(88);
+
+function makeArtifact() {
+  return {
+    schemaVersion: 2,
+    evidenceClass: "agave-historical-replay-trace-untrusted",
+    cluster: { genesisHash: genesis },
+    slot: { number: 42, blockId },
+    transaction: {
+      signature,
+      recentBlockhash: blockhash,
+      slot: 42,
+      transactionIndex: 3
+    },
+    runtime: {
+      name: "agave",
+      commit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      binarySha256: digest,
+      featureSetDigest: digest
+    },
+    replay: {
+      complete: true,
+      manifestDigest: digest,
+      ancestorStartSlot: 11,
+      ancestorEndSlot: 42,
+      snapshot: {
+        rootSlot: 10,
+        bankHash: digest,
+        provenanceDigest: digest
+      },
+      targetBankHash: digest
+    },
+    programVersions: [{
+      programId: program,
+      deploymentSlot: 1,
+      executableSha256: digest,
+      programDataSha256: null
+    }],
+    capture: {
+      complete: true,
+      frames: [{
+        traceIndex: 0,
+        topLevelInstructionIndex: 0,
+        stackHeight: 1,
+        callerTraceIndex: null,
+        programId: program,
+        instructionDataBase64: "",
+        accounts: [{
+          pubkey: account,
+          transactionAccountIndex: 0,
+          isSigner: false,
+          isWritable: false
+        }]
+      }]
+    }
+  };
+}
+
+const expectedTransaction = {
+  genesisHash: genesis,
+  slot: 42,
+  blockId,
+  signature,
+  recentBlockhash: blockhash,
+  transactionIndex: 3,
+  outerInstructionIndex: 0,
+  transactionAccountKeys: [account],
+  outerInstructionProgramId: program,
+  outerInstructionDataBase64: "",
+  outerInstructionAccountIndexes: [0]
+};
+
+function makeRegistry() {
+  return {
+    schemaVersion: 1,
+    registryVersion: 7,
+    issuedAt: now - 100,
+    expiresAt: now + 100,
+    entries: [{
+      keyId: "replay-prod-01",
+      publicKeyPem: producerPublicPem,
+      role: "historical-replay-producer",
+      clusterGenesisHash: genesis,
+      artifactSchemaVersion: 2,
+      agaveCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      binarySha256: digest,
+      notBefore: now - 50,
+      notAfter: now + 50,
+      revoked: false
+    }]
+  };
+}
+
+function makeRootAttestation(manifest, privateKey = root.privateKey) {
+  const bytes = Buffer.from(canonicalizeAgaveReplayPayload(manifest));
+  return {
+    schemaVersion: 1,
+    algorithm: "Ed25519",
+    payloadSha256: createHash("sha256").update(bytes).digest("hex"),
+    signatureBase64: sign(null, bytes, privateKey).toString("base64")
+  };
+}
+
+function makeProducerAttestation(artifact, manifest, privateKey = producer.privateKey) {
+  const artifactDigest = createHash("sha256")
+    .update(canonicalizeAgaveReplayPayload(artifact))
+    .digest("hex");
+  const registryDigest = createHash("sha256")
+    .update(canonicalizeAgaveReplayPayload(manifest))
+    .digest("hex");
+  const payload = {
+    schemaVersion: 1,
+    evidenceType: "solana-agave-historical-replay-artifact",
+    artifactDigest,
+    registryVersion: manifest.registryVersion,
+    registryDigest,
+    producerKeyId: "replay-prod-01"
+  };
+  const bytes = Buffer.from(canonicalizeAgaveReplayPayload(payload));
+  return {
+    schemaVersion: 1,
+    algorithm: "Ed25519",
+    keyId: "replay-prod-01",
+    payloadSha256: createHash("sha256").update(bytes).digest("hex"),
+    signatureBase64: sign(null, bytes, privateKey).toString("base64")
+  };
+}
+
+function verify(overrides = {}) {
+  const artifact = overrides.artifact || makeArtifact();
+  const manifest = overrides.registryManifest || makeRegistry();
+  return verifyAgaveReplayArtifactAttestation({
+    artifact,
+    expectedTransaction: overrides.expectedTransaction || expectedTransaction,
+    producerAttestation: overrides.producerAttestation ||
+      makeProducerAttestation(artifact, manifest),
+    registryManifest: manifest,
+    registryAttestation: overrides.registryAttestation || makeRootAttestation(manifest),
+    rootPublicKey: overrides.rootPublicKey || rootPublicPem,
+    minimumRegistryVersion: overrides.minimumRegistryVersion ?? 7,
+    nowUnixSeconds: overrides.nowUnixSeconds ?? now
+  });
+}
+
+test("valid artifact and signed registry produce integrity-only, non-authorizing evidence", () => {
+  const result = verify();
+  assert.equal(result.ok, true);
+  assert.equal(result.artifactStructureVerified, true);
+  assert.equal(result.registrySignatureVerified, true);
+  assert.equal(result.producerSignatureVerified, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("artifact mutation after signing fails producer digest verification", () => {
+  const artifact = makeArtifact();
+  const producerAttestation = makeProducerAttestation(artifact, makeRegistry());
+  const mutated = { ...artifact, replay: { ...artifact.replay, targetBankHash: "b".repeat(64) } };
+  const result = verify({ artifact: mutated, producerAttestation });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /signature|digest/i);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("transaction identity mismatch fails before signature acceptance", () => {
+  const result = verify({
+    expectedTransaction: { ...expectedTransaction, slot: 43 }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /structure or transaction binding/);
+});
+
+test("producer signature cannot be replayed under another registry version", () => {
+  const artifact = makeArtifact();
+  const manifest = makeRegistry();
+  const producerAttestation = makeProducerAttestation(artifact, manifest);
+  const rotated = { ...manifest, registryVersion: 8 };
+  const result = verify({
+    registryManifest: rotated,
+    registryAttestation: makeRootAttestation(rotated),
+    producerAttestation
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /signature|digest/i);
+});
+
+test("caller-selected root key still cannot establish producer authenticity", () => {
+  const attacker = generateKeyPairSync("ed25519");
+  const manifest = makeRegistry();
+  const result = verify({
+    registryManifest: manifest,
+    registryAttestation: makeRootAttestation(manifest, attacker.privateKey),
+    rootPublicKey: attacker.publicKey.export({ type: "spki", format: "pem" })
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.registrySignatureVerified, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("malformed and accessor-backed artifact inputs fail closed without invoking getters", () => {
+  let invoked = false;
+  const artifact = makeArtifact();
+  Object.defineProperty(artifact, "extra", {
+    enumerable: true,
+    get() {
+      invoked = true;
+      return true;
+    }
+  });
+  const result = verify({ artifact });
+  assert.equal(result.ok, false);
+  assert.equal(invoked, false);
+});
