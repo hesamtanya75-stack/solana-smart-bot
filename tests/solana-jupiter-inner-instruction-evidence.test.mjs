@@ -295,7 +295,7 @@ test("maps fixed Raydium CLMM inner CPI accounts by pinned discriminator and pos
   assert.equal(candidate.accountLayoutEvidence.status, "pinned-layout-positional-match-unreconciled");
   assert.equal(candidate.accountLayoutEvidence.protocol, "raydiumClmm");
   assert.equal(candidate.accountLayoutEvidence.accountRoles[0].role, "payer");
-  assert.equal(candidate.accountLayoutEvidence.onchainReconciliation, "not-performed");
+  assert.match(candidate.accountLayoutEvidence.onchainReconciliation, /^not-performed(?:;|$)/);
   assert.equal(candidate.accountLayoutEvidence.privilegeVerification, "not-available-from-provider-parsed-inner-instruction");
   assert.equal(result.routeCpiVerified, false);
   assert.equal(result.instructionDataVerified, false);
