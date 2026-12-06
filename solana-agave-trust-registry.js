@@ -6,6 +6,8 @@ const SHA256 = /^[a-f0-9]{64}$/;
 const KEY_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const GENESIS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const AGAVE_COMMIT = /^[a-f0-9]{40}$/;
+const MAX_REGISTRY_BYTES = 1024 * 1024;
+const MAX_PUBLIC_KEY_PEM_BYTES = 1024;
 
 function fail(reason) {
   return Object.freeze({
@@ -37,7 +39,8 @@ function exactKeys(value, expected) {
 
 function validEd25519PublicKey(value) {
   try {
-    if (typeof value === "string" && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value)) return false;
+    if (typeof value === "string" && (value.length > MAX_PUBLIC_KEY_PEM_BYTES ||
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value))) return false;
     if (value && typeof value === "object" &&
         (value.type === "private" || value.d !== undefined)) return false;
     const key = createPublicKey(value);
@@ -91,6 +94,9 @@ export function verifyAgaveProducerRegistry({
   } catch {
     return fail("Registry manifest is not canonical JSON");
   }
+  if (bytes.byteLength > MAX_REGISTRY_BYTES) {
+    return fail("Registry manifest exceeds the canonical byte limit");
+  }
   const digest = createHash("sha256").update(bytes).digest("hex");
   if (digest !== attestation.payloadSha256) {
     return fail("Registry manifest digest mismatch");
@@ -141,7 +147,7 @@ export function verifyAgaveProducerRegistry({
       "artifactSchemaVersion", "agaveCommit", "binarySha256",
       "notBefore", "notAfter", "revoked"
     ]) || typeof entry.keyId !== "string" || !KEY_ID.test(entry.keyId) ||
-        typeof entry.publicKeyPem !== "string" ||
+        typeof entry.publicKeyPem !== "string" || entry.publicKeyPem.length > MAX_PUBLIC_KEY_PEM_BYTES ||
         entry.role !== "historical-replay-producer" ||
         typeof entry.clusterGenesisHash !== "string" || !GENESIS.test(entry.clusterGenesisHash) ||
         !isValidSolanaPublicKey(entry.clusterGenesisHash) ||
