@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   canonicalizeAgaveReplayPayload,
   verifyAgaveReplayAttestation
@@ -63,7 +64,7 @@ export function verifyAgaveReplayArtifactAttestation({
     return fail("Artifact, expected binding, or producer attestation is not bounded canonical JSON");
   }
 
-  const artifactDigest = (awaitlessSha256(detachedArtifact.bytes));
+  const artifactDigest = createHash("sha256").update(detachedArtifact.bytes).digest("hex");
   const structure = validateAgaveHistoricalReplayArtifact({
     artifact: detachedArtifact.value,
     expected: detachedExpected.value
@@ -138,12 +139,3 @@ export function verifyAgaveReplayArtifactAttestation({
   });
 }
 
-function awaitlessSha256(bytes) {
-  return createHashSha256(bytes);
-}
-
-import { createHash } from "node:crypto";
-
-function createHashSha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
