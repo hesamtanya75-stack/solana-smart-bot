@@ -197,3 +197,16 @@ test("fails closed for absent input and absent expected outer instruction", () =
     expected: { ...expected, outerInstructionIndex: 1 }
   }).ok, false);
 });
+
+
+test("rejects transaction account indexes outside the Agave u16 range", () => {
+  for (const invalidIndex of [-1, 65536, 1.5, Number.NaN]) {
+    const value = artifact();
+    value.capture.frames[1].accounts[0].transactionAccountIndex = invalidIndex;
+    assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: value, expected }).ok, false);
+  }
+
+  const boundary = artifact();
+  boundary.capture.frames[1].accounts[0].transactionAccountIndex = 65535;
+  assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: boundary, expected }).ok, true);
+});
