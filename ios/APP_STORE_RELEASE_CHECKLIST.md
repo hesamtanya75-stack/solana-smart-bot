@@ -22,6 +22,13 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [x] Add Dynamic Type scaling for the login mark and dashboard metric values; group summary/status cards for VoiceOver reading (manual accessibility validation remains pending).
 - [ ] Physical-device validation, Apple signing, archive, and TestFlight remain separate release gates and have not been performed.
 
+## Latest verified source configuration
+
+- The current Xcode project configuration targets iOS 17.0 and the universal iPhone/iPad device family; the configured supported orientation is portrait only. Confirm these technical settings match the product's intended minimum OS and device/orientation support before release.
+- The current project bundle identifier is `com.solanasmartbot.ios`; Apple Developer team ownership and registration remain unverified.
+- [x] Exact-head Worker State Tests, Live Order Policy Tests, and iOS Build Validation all passed for commit `63f3cbe8b7b887842d41c00e024c90323611c21e` (PR workflow runs #47593092785, #47593092772, and #47593092827).
+- [ ] Re-run exact-head CI after this checklist update; the successful runs above validate the prior commit only.
+
 ## Build and identity
 
 - [ ] Confirm the final app name and trademark/brand usage.
