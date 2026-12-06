@@ -13,7 +13,8 @@ const expected = {
   slot: 123,
   blockhash: key,
   transactionIndex: 2,
-  outerInstructionIndex: 0
+  outerInstructionIndex: 0,
+  transactionAccountKeys: [key]
 };
 
 function artifact() {
@@ -183,5 +184,5 @@ test("requires bounded u16 transaction account indexes and stable index-to-key i
 
   const boundary = artifact();
   boundary.capture.frames[1].accounts[0].transactionAccountIndex = 65535;
-  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: boundary, expected }).ok, true);
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: boundary, expected }).ok, false);
 });
