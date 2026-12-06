@@ -112,7 +112,6 @@ test("never includes API key in provider error messages", async () => {
   });
 });
 
-
 test("rejects a response that explicitly substitutes the input mint", async () => {
   await assert.rejects(fetchJupiterQuote({
     inputMint, outputMint, amountAtomic,
@@ -129,6 +128,29 @@ test("keeps provenance unverified even when the response is well-formed", async 
   assert.equal(Object.hasOwn(result, "trusted"), false);
 });
 
+test("does not promote provider-supplied signatures, attestations, or trust claims", async () => {
+  const spoofedClaims = {
+    signature: "provider-signature-shaped-but-unverified",
+    providerSignature: "provider-signature-shaped-but-unverified",
+    witnessSignature: "witness-signature-shaped-but-unverified",
+    attestation: { algorithm: "ed25519", keyId: "caller-selected", value: "not-verified" },
+    trustRoot: "caller-selected",
+    providerVerified: true,
+    witnessVerified: true,
+    trusted: true,
+    evidenceClass: "provider-verified"
+  };
+  const result = await fetchJupiterQuote({
+    inputMint, outputMint, amountAtomic,
+    fetchImpl: async () => response({ ...validBody, ...spoofedClaims })
+  });
+  assert.equal(result.evidenceClass, "provider-response-unverified");
+  assert.equal(Object.hasOwn(result, "trusted"), false);
+  assert.equal(Object.hasOwn(result, "providerVerified"), false);
+  assert.equal(Object.hasOwn(result, "witnessVerified"), false);
+  assert.equal(Object.hasOwn(result, "signature"), false);
+  assert.equal(Object.hasOwn(result, "attestation"), false);
+});
 
 test("bounds declared and actual Jupiter quote response size before JSON parsing", async () => {
   await assert.rejects(fetchJupiterQuote({
