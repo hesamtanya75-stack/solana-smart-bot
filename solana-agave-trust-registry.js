@@ -57,7 +57,7 @@ function validEd25519PublicKey(value) {
  * injected by the caller and this module cannot prove its out-of-band custody,
  * pinning, or governance. Never promote this result to producer authenticity.
  */
-export function verifyAgaveProducerRegistry({
+function verifyAgaveProducerRegistryInternal({
   manifest,
   attestation,
   rootPublicKey,
@@ -192,4 +192,17 @@ export function verifyAgaveProducerRegistry({
     historicalReplayVerified: false,
     execution: "not-authorized"
   });
+}
+
+
+/**
+ * Treat hostile Proxy reflection traps and inspection failures as invalid registry input.
+ * The verifier must fail closed instead of allowing untrusted object traps to escape.
+ */
+export function verifyAgaveProducerRegistry(input = {}) {
+  try {
+    return verifyAgaveProducerRegistryInternal(input);
+  } catch {
+    return fail("Trust registry inspection failed on an unsupported or hostile object");
+  }
 }
