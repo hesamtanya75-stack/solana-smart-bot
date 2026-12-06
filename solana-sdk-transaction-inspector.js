@@ -424,6 +424,80 @@ function readU64LE(data, offset) {
   return value.toString();
 }
 
+function buildJupiterAccountGroups(route, accountMetas) {
+  const fixed = route.fixedAccountMap
+    .filter(item => item.address !== null)
+    .map(item => {
+      const meta = accountMetas[item.accountIndex];
+      if (!meta || meta.pubkey !== item.address) {
+        throw new Error("Jupiter fixed account role does not match the compiled instruction account key");
+      }
+      return Object.freeze({
+        accountIndex: item.accountIndex,
+        role: item.role,
+        ...meta
+      });
+    });
+  const byRoles = roles => Object.freeze(fixed.filter(item => roles.includes(item.role)));
+  const remaining = Object.freeze(route.remainingAccountMap.map(item => {
+    const meta = accountMetas[item.accountIndex];
+    if (!meta || meta.pubkey !== item.address) {
+      throw new Error("Jupiter remaining account does not match the compiled instruction account key");
+    }
+    return Object.freeze({
+      accountIndex: item.accountIndex,
+      address: item.address,
+      role: item.role,
+      hopIndexes: item.hopIndexes,
+      mappingStatus: item.mappingStatus,
+      ...meta,
+      cpiGroup: "unassigned-amm-account"
+    });
+  }));
+  const routeHopProgramCandidates = Object.freeze(route.routeHops.map(hop =>
+    Object.freeze({
+      hopIndex: hop.hopIndex,
+      amm: hop.amm,
+      mappingStatus: hop.programAccountMapping,
+      programAccounts: Object.freeze(hop.programAccountIndexes.map(accountIndex => {
+        const meta = accountMetas[accountIndex];
+        if (!meta || meta.pubkey !== route.remainingAccountKeys[accountIndex - route.fixedAccountMap.length]) {
+          throw new Error("Jupiter AMM program candidate does not match its compiled account key");
+        }
+        return meta;
+      })),
+      ammAccountIndexes: Object.freeze([]),
+      ammAccountGroupStatus: "unassigned-until-pinned-amm-layout"
+    })
+  ));
+  return Object.freeze({
+    status: "fixed-prefix-roles-mapped-amm-account-groups-unassigned",
+    privilegeScope: "transaction-message-not-cpi-invocation",
+    authorities: byRoles(["authority", "programAuthority"]),
+    tokenAccounts: byRoles([
+      "sourceTokenAccount", "destinationTokenAccount",
+      "programSourceTokenAccount", "programDestinationTokenAccount",
+      "optionalDestinationTokenAccount"
+    ]),
+    mints: byRoles(["sourceMint", "destinationMint"]),
+    programs: byRoles(["tokenProgram", "token2022Program", "eventAuthority", "jupiterProgram"]),
+    feeAccounts: byRoles(["platformFeeAccount"]),
+    ledgerAccounts: byRoles(["tokenLedger"]),
+    unclassifiedFixedAccounts: Object.freeze(fixed.filter(item =>
+      !["authority", "programAuthority", "sourceTokenAccount", "destinationTokenAccount",
+        "programSourceTokenAccount", "programDestinationTokenAccount",
+        "optionalDestinationTokenAccount", "sourceMint", "destinationMint",
+        "tokenProgram", "token2022Program", "eventAuthority", "jupiterProgram",
+        "platformFeeAccount", "tokenLedger"].includes(item.role)
+    )),
+    remainingAccounts: remaining,
+    routeHopProgramCandidates,
+    signerPrivilegesVerified: false,
+    writablePrivilegesVerified: false,
+    routeCpiVerified: false
+  });
+}
+
 function normalizeInstructions(message, accountKeys, signerPublicKeys, accountKeyPrivileges) {
   const isLegacy = message.version === "legacy";
   const compiled = isLegacy ? message.instructions : message.compiledInstructions;
@@ -514,6 +588,19 @@ function normalizeInstructions(message, accountKeys, signerPublicKeys, accountKe
       dataBase64: Buffer.from(data).toString("base64"),
       tokenTransfer: tokenTransfer ? Object.freeze(tokenTransfer) : null,
       jupiterRoute,
+      jupiterAccountGroups: jupiterRoute
+        ? buildJupiterAccountGroups(jupiterRoute, accountIndexes.map((transactionAccountIndex, instructionAccountIndex) =>
+            Object.freeze({
+              instructionAccountIndex,
+              transactionAccountIndex,
+              pubkey: accountKeys[transactionAccountIndex].toBase58(),
+              isSigner: accountKeyPrivileges[transactionAccountIndex].isSigner,
+              isWritable: accountKeyPrivileges[transactionAccountIndex].isWritable,
+              privilegeSource: "compiled-transaction-message",
+              privilegeScope: "message-effective-not-cpi-invocation"
+            })
+          ))
+        : null,
       unsupportedReason
     });
   });
