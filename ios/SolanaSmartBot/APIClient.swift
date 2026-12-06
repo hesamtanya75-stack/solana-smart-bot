@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 enum APIClientError: LocalizedError {
     case invalidConfiguration
