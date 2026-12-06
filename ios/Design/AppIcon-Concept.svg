@@ -1,23 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#071b3c"/>
-      <stop offset="0.55" stop-color="#03091f"/>
-      <stop offset="1" stop-color="#10052d"/>
+      <stop offset="0" stop-color="#071b3c"/><stop offset="0.55" stop-color="#03091f"/><stop offset="1" stop-color="#10052d"/>
     </linearGradient>
     <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#28f4e8"/>
-      <stop offset="0.5" stop-color="#00a9f4"/>
-      <stop offset="1" stop-color="#3346d9"/>
+      <stop offset="0" stop-color="#28f4e8"/><stop offset="0.5" stop-color="#00a9f4"/><stop offset="1" stop-color="#3346d9"/>
     </linearGradient>
     <linearGradient id="violet" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#d94cff"/>
-      <stop offset="0.52" stop-color="#416bff"/>
-      <stop offset="1" stop-color="#a64dff"/>
+      <stop offset="0" stop-color="#d94cff"/><stop offset="0.52" stop-color="#416bff"/><stop offset="1" stop-color="#a64dff"/>
     </linearGradient>
     <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="18" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      <feGaussianBlur stdDeviation="18" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
   <rect width="1024" height="1024" fill="url(#bg)"/>
@@ -26,8 +19,6 @@
     <path d="M190 665 L345 510 Q370 485 410 485 H645" stroke="url(#violet)" stroke-width="86"/>
     <path d="M834 664 L679 819 Q654 844 614 844 H199" stroke="url(#cyan)" stroke-width="86"/>
   </g>
-  <path d="M512 390 L642 445 V550 C642 649 581 714 512 755 C443 714 382 649 382 550 V445 Z"
-        fill="#06152f" stroke="url(#violet)" stroke-width="22" stroke-linejoin="round"/>
-  <path d="M448 548 L493 593 L581 499" fill="none" stroke="#e7ffff" stroke-width=" thirty" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M512 390 L642 445 V550 C642 649 581 714 512 755 C443 714 382 649 382 550 V445 Z" fill="#06152f" stroke="url(#violet)" stroke-width="22" stroke-linejoin="round"/>
   <path d="M448 548 L493 593 L581 499" fill="none" stroke="#e7ffff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
