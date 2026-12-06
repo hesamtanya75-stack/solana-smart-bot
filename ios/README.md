@@ -23,10 +23,11 @@ The repository does not currently establish a verified production API hostname, 
 
 Open `SolanaSmartBot.xcodeproj` in Xcode on macOS, set the API origin in the target's Build Settings, select an iOS Simulator, and build the `SolanaSmartBot` scheme.
 
-An App Store release is not ready yet. Remaining release work includes simulator/device validation, app icon and screenshots, privacy disclosures, accessibility/localization review, an approved production API origin, Apple Developer signing, and TestFlight/App Review. No archive is uploaded and no release is submitted by CI.
+An App Store release is not ready yet. Remaining release work includes simulator/device validation, final app icon asset-catalog integration and screenshots, privacy disclosures, accessibility/localization review, an approved production API origin, Apple Developer signing, and TestFlight/App Review. No archive is uploaded and no release is submitted by CI.
 
 ## Release readiness
 
-Track the remaining App Store requirements in [APP_STORE_RELEASE_CHECKLIST.md](./APP_STORE_RELEASE_CHECKLIST.md). The checklist distinguishes verified client behavior from backend, Apple account, privacy, and physical-device items that still require confirmation.
-
-- Draft App Store listing copy and screenshot plan: [APP_STORE_METADATA_DRAFT.md](./APP_STORE_METADATA_DRAFT.md). This is working copy only and must be reviewed before App Store Connect submission.
+- [APP_STORE_RELEASE_CHECKLIST.md](./APP_STORE_RELEASE_CHECKLIST.md) tracks release gates and known blockers.
+- [APP_STORE_METADATA_DRAFT.md](./APP_STORE_METADATA_DRAFT.md) contains working App Store listing copy and a screenshot plan; it is not approved for submission.
+- [PRIVACY_POLICY_DRAFT.md](./PRIVACY_POLICY_DRAFT.md) is an internal draft only. It must be reconciled with verified backend/provider practices and approved before public publication.
+- [Design/AppIcon-Concept.svg](./Design/AppIcon-Concept.svg) is the editable icon design concept, not yet an integrated AppIcon asset catalog or final App Store PNG.
