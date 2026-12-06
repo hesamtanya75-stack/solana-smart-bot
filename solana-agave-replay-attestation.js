@@ -103,7 +103,7 @@ function resolveTrustedKey(trustedKeys, keyId) {
  * deliberately does not claim that a valid signature proves historical replay,
  * producer isolation, or authorization to execute.
  */
-export function verifyAgaveReplayAttestation({
+function verifyAgaveReplayAttestationInternal({
   payload,
   attestation,
   trustedKeys,
@@ -182,3 +182,16 @@ export function verifyAgaveReplayAttestation({
 }
 
 export { canonicalJson as canonicalizeAgaveReplayPayload };
+
+
+/**
+ * Catch hostile Proxy reflection traps and unexpected inspection failures at the
+ * public verifier boundary. Untrusted attestation input must fail closed.
+ */
+export function verifyAgaveReplayAttestation(input = {}) {
+  try {
+    return verifyAgaveReplayAttestationInternal(input);
+  } catch {
+    return fail("Replay attestation inspection failed on an unsupported or hostile object");
+  }
+}
