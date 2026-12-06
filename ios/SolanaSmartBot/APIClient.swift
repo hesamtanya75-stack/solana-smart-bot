@@ -29,9 +29,9 @@ final class APIClient {
     // Retain the delegate for the lifetime of the session.
     private let redirectDelegate: RejectRedirectsDelegate
 
-    init() throws {
+    static func validatedBaseURL(raw: String?) throws -> URL {
         guard
-            let raw = Bundle.main.object(forInfoDictionaryKey: "SOLANA_BOT_API_BASE_URL") as? String,
+            let raw,
             let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
             url.scheme?.lowercased() == "https",
             url.host != nil,
@@ -43,7 +43,12 @@ final class APIClient {
         else {
             throw APIClientError.invalidConfiguration
         }
-        self.baseURL = url
+        return url
+    }
+
+    init() throws {
+        let raw = Bundle.main.object(forInfoDictionaryKey: "SOLANA_BOT_API_BASE_URL") as? String
+        self.baseURL = try Self.validatedBaseURL(raw: raw)
 
         // The API authenticates with a short-lived Bearer token in Keychain.
         // Avoid persisting cookies or cached authenticated responses on disk.
