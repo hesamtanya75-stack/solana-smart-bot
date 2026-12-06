@@ -436,3 +436,19 @@ The canonical offline ledger adapter is now present in the pinned Agave patch. I
 A Rust local-ledger integration regression has now been added. It creates a temporary ledger containing a known transfer, invokes the public offline adapter twice with fresh BankForks and bounded sinks, checks the slot/task/signature and non-empty trace, and compares the trace frames across runs for deterministic replay. The runtime sink also sorts the final export by `(slot, task_id)` and has a regression for out-of-order slot finalization. Missing task completion and capture failure remain fail-closed through the bounded sink tests.
 
 **Status — exact-head confirmed:** the canonical adapter, deterministic local-ledger test, and deterministic export ordering are implemented in the pinned Agave patch. On exact head 001944f0654f84aa3f9e2b70fbaa703a395c9ff0, Agave compilation, explicit runtime trace capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture all passed. The local-ledger regression replayed the same temporary ledger twice and verified identical ordered trace frames. This confirms the code path and regression on this head; it does not prove external historical-ledger provenance, snapshot authenticity, producer identity, or trusted build provenance. All authorization flags remain false and execution remains `not-authorized`.
+
+
+## 24. Exact-head confirmation — local-ledger replay integration regression
+
+On PR #133 exact head `dc69328d083b930debcaf11d919906ca594359e0`, GitHub Actions run `47633889663` completed successfully. Its `agave-runtime-instrumentation-patch` job `146032429627` passed all of the following on the pinned Agave commit `1e809a7adad6b413f70c3e2171ab7a89b4fa9e87`:
+
+- Exact-context patch application and validation.
+- Patched SVM, Bank, RPC, Ledger, and unified scheduler crate compilation.
+- Explicit opt-in runtime trace capture regression.
+- Bounded Runtime Sink regressions.
+- Scheduler completion sink regression.
+- Local Ledger replay capture regression.
+
+The local-ledger test creates a temporary ledger containing a known transfer, replays it through the canonical offline ledger adapter twice using fresh bank forks and bounded sinks, verifies the slot/task/signature and non-empty trace, and compares the trace frames across runs for deterministic output. The separate unsigned transaction simulation job also passed. The entire workflow completed successfully.
+
+**Scope:** Phase 85's pinned Agave offline replay integration and repository-local deterministic regression are complete at this exact head. This is not external historical-ledger provenance, independent producer authentication, trusted snapshot/time evidence, or independent reproducible-build proof. Those remain unverified. The adapter is offline/read-only and does not sign or submit transactions. All authorization flags remain false and execution remains `not-authorized`.
