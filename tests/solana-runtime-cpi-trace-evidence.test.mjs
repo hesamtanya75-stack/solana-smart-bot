@@ -172,7 +172,13 @@ test("enforces CPI account propagation and writable bounds without rejecting inv
   const pdaSigner = artifact();
   pdaSigner.capture.frames[0].accounts[0].isSigner = false;
   pdaSigner.capture.frames[1].accounts[0].isSigner = true;
-  const pdaResult = validateAgaveRuntimeCpiTraceArtifact({ artifact: pdaSigner, expected });
+  const pdaExpected = {
+    ...expected,
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: false, isWritable: true }
+    ]
+  };
+  const pdaResult = validateAgaveRuntimeCpiTraceArtifact({ artifact: pdaSigner, expected: pdaExpected });
   assert.equal(pdaResult.ok, true);
   assert.equal(pdaResult.signerPrivilegesVerified, false);
   assert.equal(pdaResult.execution, "not-authorized");
@@ -183,8 +189,8 @@ test("binds the runtime root to the exact compiled outer instruction, preserving
   valid.capture.frames[0].accounts.push({
     pubkey: key,
     transactionAccountIndex: 0,
-    isSigner: false,
-    isWritable: false
+    isSigner: true,
+    isWritable: true
   });
   const duplicateExpected = {
     ...expected,
