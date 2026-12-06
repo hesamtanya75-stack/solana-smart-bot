@@ -253,10 +253,10 @@ test("does not permit uncertain orders to be blindly resubmitted", async () => {
 });
 
 
-async function makeUncertain(ledger, id = order.orderId) {
+async function makeUncertain(ledger, id = order.orderId, binding = settlementBinding) {
   await ledger.create({ ...order, orderId: id }, hash);
   await ledger.transition(id, 1, "validated");
-  await ledger.transition(id, 2, "submitted", { signature: "S".repeat(64), settlementBinding });
+  await ledger.transition(id, 2, "submitted", { signature: "S".repeat(64), settlementBinding: binding });
   return ledger.transition(id, 3, "reconciliation_required");
 }
 
@@ -679,6 +679,77 @@ test("end-to-end finalized RPC evidence is verified before the ledger commits co
   assert.equal(result.record.settlementProof.signature, "S".repeat(64));
   assert.equal(result.record.settlementProof.inputDebitAtomic, settlementBinding.inputAmountAtomic);
   assert.equal(result.record.settlementProof.outputCreditAtomic, "2500");
+  assert.equal(result.record.settlementProof.execution, "not-authorized");
+  assert.equal(result.version, 5);
+});
+
+
+test("end-to-end SELL settlement reverses token direction and commits only finalized balance deltas", async () => {
+  const sellBinding = {
+    ...settlementBinding,
+    inputMint: settlementBinding.outputMint,
+    outputMint: settlementBinding.inputMint,
+    inputAmountAtomic: "2500",
+    minimumOutputAtomic: "900"
+  };
+  const sellOrder = { ...order, orderId: "ledger-sell-order-123456" };
+  const sellTransaction = signature => ({
+    slot: 99,
+    transaction: {
+      signatures: [signature],
+      message: { accountKeys: [
+        { pubkey: sellBinding.owner, signer: true },
+        { pubkey: sellBinding.inputMint, signer: false },
+        { pubkey: sellBinding.outputMint, signer: false }
+      ] }
+    },
+    meta: {
+      err: null,
+      fee: 5000,
+      preTokenBalances: [
+        { accountIndex: 1, mint: sellBinding.inputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "5000", decimals: 6 } },
+        { accountIndex: 2, mint: sellBinding.outputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "100", decimals: 9 } }
+      ],
+      postTokenBalances: [
+        { accountIndex: 1, mint: sellBinding.inputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "2500", decimals: 6 } },
+        { accountIndex: 2, mint: sellBinding.outputMint, owner: sellBinding.owner, uiTokenAmount: { amount: "1100", decimals: 9 } }
+      ]
+    }
+  });
+  const rpcCalls = [];
+  const ledger = makeLedger(fakeStorage(), {
+    reconcileSignature: async signature => reconcileFinalizedSwapSettlement({
+      signature,
+      rpcUrl: "https://rpc.example.invalid",
+      now: () => 1_800_000_000_400,
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        rpcCalls.push(request.method);
+        const result = request.method === "getSignatureStatuses"
+          ? { value: [{ slot: 99, confirmationStatus: "finalized", err: null }] }
+          : sellTransaction(signature);
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({
+            jsonrpc: "2.0",
+            id: request.method === "getSignatureStatuses" ? "signature-reconcile" : "finalized-swap-settlement",
+            result
+          })
+        };
+      }
+    })
+  });
+  await makeUncertain(ledger, sellOrder.orderId, sellBinding);
+  const result = await ledger.reconcile(sellOrder.orderId, 4);
+  assert.deepEqual(rpcCalls, ["getSignatureStatuses", "getTransaction"]);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.settlementProof.inputMint, sellBinding.inputMint);
+  assert.equal(result.record.settlementProof.outputMint, sellBinding.outputMint);
+  assert.equal(result.record.settlementProof.inputDebitAtomic, "2500");
+  assert.equal(result.record.settlementProof.outputCreditAtomic, "1000");
   assert.equal(result.record.settlementProof.execution, "not-authorized");
   assert.equal(result.version, 5);
 });
