@@ -23,7 +23,7 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 
 ## Latest verified source configuration
 
-- The current Xcode project configuration targets iOS 17.0 and the universal iPhone/iPad device family; the configured supported orientation is portrait only. Confirm these technical settings match the product's intended minimum OS and device/orientation support before release.
+- The current Xcode project configuration targets iOS 17.0 and the universal iPhone/iPad device family. Info.plist enables portrait and both landscape orientations on iPhone, plus portrait-upside-down on iPad. Confirm these technical settings match the product's intended minimum OS and device/orientation support before release.
 - The current project bundle identifier is `com.solanasmartbot.ios`; Apple Developer team ownership and registration remain unverified.
 - [x] Exact-head Worker State Tests passed for commit `63f3cbe8b7b887842d41c00e024c90323611c21e` (run [#47593092785](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593092785)).
 - [x] Exact-head Live Order Policy Tests passed for commit `63f3cbe8b7b887842d41c00e024c90323611c21e` (run [#47593092772](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47593092772)).
@@ -121,3 +121,15 @@ Source head reviewed: `ecd8f2a1ba1f7835c6f045814111082cf0d29abb`. The following 
 - [ ] Physical-device validation, Apple Developer team verification, signing, archive, TestFlight, screenshots from a tested build, and App Store submission remain outstanding.
 
 The current PR head has moved since the above CI runs. Re-run and record CI only against the exact resulting head SHA after this documentation update. Earlier SHA results must not be reused as evidence for a later commit.
+
+## Exact-head verification — PR #134 head f84fe593df65e995c294e3d6c3f754cd2a0d7392
+
+- [x] iOS Build Validation run [#47596315024](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47596315024) passed on this exact SHA: Swift core unit tests, iOS Simulator Debug and Release builds, and iOS device SDK Release build all succeeded with code signing disabled.
+- [x] Worker State Initialization Tests run [#47596315042](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47596315042) passed on this exact SHA.
+- [x] Live Order Policy Tests run [#47596315021](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47596315021) passed on this exact SHA.
+- [ ] The separate external Deno deployment status context reported failure. It is not a GitHub Actions test workflow and is not counted as CI test evidence; no deployment was attempted.
+- [x] iPhone landscape and iPad landscape/upside-down orientation declarations were added in Info.plist; the exact-head iOS build passed.
+- [ ] Physical-device validation, screenshots from a tested build, privacy-policy approval/publication, account-deletion implementation/verification, Apple signing/provisioning, archive, TestFlight, and App Store submission remain outstanding.
+- [ ] Re-run exact-head CI after this checklist-only commit; the results above validate the prior SHA, not the resulting documentation commit.
+
+No merge, deployment, signing, archive, TestFlight, App Store submission, Cloudflare resource/state change, or Mainnet capability change was performed.
