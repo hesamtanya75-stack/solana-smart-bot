@@ -24,6 +24,7 @@ struct LoginResponse {
 
 final class APIClient {
     private let baseURL: URL
+    private let session: URLSession
 
     init() throws {
         guard
@@ -40,6 +41,15 @@ final class APIClient {
             throw APIClientError.invalidConfiguration
         }
         self.baseURL = url
+
+        // The API authenticates with a short-lived Bearer token in Keychain.
+        // Avoid persisting cookies or cached authenticated responses on disk.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        self.session = URLSession(configuration: configuration)
     }
 
     func login(password: String) async throws -> LoginResponse {
@@ -99,7 +109,9 @@ final class APIClient {
         request.httpMethod = method
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -108,7 +120,7 @@ final class APIClient {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             let message = (try? decodeObject(data)["error"] as? String) ?? ""
