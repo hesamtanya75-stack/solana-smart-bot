@@ -47,7 +47,7 @@ function detachedJson(value, label) {
  * rollback floor, and time are supplied by the caller, so this function cannot
  * establish an independently governed trust anchor or authorize execution.
  */
-export function verifyAgaveReplayArtifactAttestation({
+function verifyAgaveReplayArtifactAttestationInternal({
   artifact,
   expectedTransaction,
   producerAttestation,
@@ -169,3 +169,15 @@ export function verifyAgaveReplayArtifactAttestation({
   });
 }
 
+/**
+ * Keep hostile top-level input objects from escaping the public artifact verifier.
+ * Destructuring is intentionally performed inside this catch boundary because
+ * Proxy get traps can throw before the internal verifier begins validation.
+ */
+export function verifyAgaveReplayArtifactAttestation(input = {}) {
+  try {
+    return verifyAgaveReplayArtifactAttestationInternal(input);
+  } catch {
+    return fail("Artifact attestation inspection failed on an unsupported or hostile object");
+  }
+}
