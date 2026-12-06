@@ -610,3 +610,15 @@ Keep account ownership, PDA derivation, and upgradeable program identity checks 
 
 ### Phase 63 disposition
 Treat caller-supplied public keys as untrusted test/configuration input until an independently governed trust root and registry are implemented. Do not promote signature validity to producer authenticity or historical replay verification. Keep all outputs `execution: not-authorized`; keep PR #133 Open/Draft and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration.
+
+## Phase 64 — runtime CPI privilege evidence integrity audit (2026-12-06)
+
+- Audited the pinned Agave trace patch. Runtime account records carry a transaction-account index represented as Rust `u16`, alongside public key and effective signer/writable flags obtained from the live `InstructionContext`.
+- Found a schema gap: the JS runtime-trace validator did not require or bound the transaction-account index and did not enforce stable index-to-public-key identity. The historical replay validator enforced non-negative indexes and stable identity but did not enforce the source-level u16 upper bound.
+- Hardened both validators to require indexes in [0, 65535]. The runtime validator now also rejects a transaction-account index that maps to conflicting public keys across trace frames.
+- Added regression coverage for missing, negative, fractional, non-finite, and over-range indexes; the maximum valid u16 boundary; and conflicting index-to-key mappings.
+- Added `docs/phase-64-runtime-cpi-privilege-evidence-audit.md` and included the runtime trace validator/tests in the focused historical replay evidence workflow.
+- This closes a bounded schema-integrity gap only. It does not authenticate the producer, independently prove the replay, reconcile account privileges to the canonical transaction message, bind CPI frames to Jupiter route hops, or verify deployed AMM semantics. Provider-parsed inner instructions still do not expose per-CPI signer/writable privileges.
+- Keep `signerPrivilegesVerified`, `writablePrivilegesVerified`, `routeCpiVerified`, `producerAuthenticityVerified`, and `historicalReplayVerified` false. Keep `execution: not-authorized`.
+
+Phase 64 safety: PR #133 remains Open/Draft and unmerged. No signing, submission, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration.
