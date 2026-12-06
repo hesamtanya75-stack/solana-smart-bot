@@ -1,0 +1,64 @@
+# Solana Smart Bot — Remaining Completion Roadmap
+
+## Purpose and counting rule
+
+This roadmap decomposes the remaining work visible in the repository at PR #133 head
+`cec8a79f03cccd149ceb931aa75c8ee789dc859d` into **20 estimated completion phases (80–99)**.
+
+This is a planning estimate, not a promise that exactly 20 code changes will suffice. A phase is complete only when its implementation/design deliverable, regression evidence, and exact-head validation are present. External governance, provider, RPC, or security-review dependencies may add work.
+
+The existing readiness record documents Phase 79. Phase 70 is a separate trust-anchor audit record; it does not mean the project is only at Phase 70 or that all work through Phase 79 is complete.
+
+## Verified baseline
+
+- PR #133 is Open and Draft, unmerged.
+- Current branch: `security/settlement-proof-ledger-enforcement`.
+- Current audited head: `cec8a79f03cccd149ceb931aa75c8ee789dc859d`.
+- The exact-head GitHub Actions runs visible at audit time: Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, Manual funded Devnet lifecycle workflow, and Live Order Execution Simulation Tests succeeded.
+- Cloudflare Worker Preview was skipped by the safety guard.
+- The external Deno Deploy status is failed; it is separate from GitHub Actions test results and no deployment is claimed.
+- The funded Devnet lifecycle and explicit-confirmation jobs must remain skipped unless separately and explicitly authorized.
+- The independent trust provider, trusted time, durable anti-rollback governance, authenticated producer/builder provenance, and independent reproducible builds are not established.
+- Jupiter quote provenance remains `provider-response-unverified`.
+- CPI privilege, route-hop attribution, producer authenticity, and historical replay authenticity remain unverified where the evidence sources are incomplete.
+- Live sell specification/lifecycle work is isolated and mock-only; it is not wired to Worker routes, the Durable Object ledger, Dashboard, or scheduler.
+- Execution remains `not-authorized`.
+
+## Estimated remaining phases
+
+| Phase | Work package | Completion evidence required |
+|---|---|---|
+| 80 | Independent trust-provider contract | Independently authenticated provider identity and immutable policy-snapshot contract; caller cannot choose root, clock, policy, or environment. |
+| 81 | Durable anti-rollback registry | External monotonic registry floor, atomic advancement, replay protection, revocation state, and fail-closed outage tests. |
+| 82 | Trusted time and root-key governance | Independently trusted time, non-exportable root custody, quorum approvals, rotation/recovery/revocation, and external audit evidence. |
+| 83 | Authenticated producer and builder provenance | Independently authenticated producer/builder identities and signed provenance bound to exact source, workflow, artifact, and binary digests. |
+| 84 | Independent reproducible builds | Two independently operated builds, authenticated provenance, pinned materials/toolchains, and exact binary reproducibility evidence. |
+| 85 | Historical replay producer integration | Complete the pinned Agave scheduler completion/capture integration and demonstrate a real offline ledger replay rather than mocked orchestration alone. |
+| 86 | Runtime CPI privilege evidence | Bind runtime-captured per-invocation signer/writable privileges to the exact transaction, instruction, account indexes, and trusted replay producer. |
+| 87 | Jupiter route-plan binding | Decode and bind the exact Jupiter outer instruction route plan to observed CPI invocation ancestry; reject ambiguous or repeated-hop cases. |
+| 88 | AMM account-group and deployed-program verification | Complete pinned AMM layouts, deployed program identity checks, account-group attribution, and semantic CPI verification for supported routes. |
+| 89 | Jupiter quote provenance | Establish a documented provider signature or independently operated capture witness; bind exact request/response bytes, route, amounts, time, and transaction correlation. |
+| 90 | Atomic units and wallet/token identity integration | Wire exact decimal-string/atomic-unit handling and trusted mint, token-program, owner, and account-existence checks through the full order pipeline. |
+| 91 | Authenticated read-only Preview integration | Run isolated Preview runtime checks against configured RPC/provider behavior, including holder enumeration, wallet snapshots, evidence reservation, and reconciliation; no Production deployment. |
+| 92 | Live Buy transaction construction | Build an unsigned candidate from authenticated quote/risk evidence and verify mints, amount, recipient, minimum output, account metas, and fee bounds. |
+| 93 | Signing and authorization boundary | Complete independent security design for operator approval, signer isolation, policy enforcement, key custody, revocation, and audit. No signing activation without separate explicit authorization. |
+| 94 | Durable submission and retry/idempotency | Only after authorization design: atomic submission intent, signature persistence, uncertain-outcome handling, no blind resubmission, and failure/replay tests. |
+| 95 | Live Sell transaction construction and wiring | Turn the mock-only sell specification/lifecycle into a separately reviewed unsigned transaction path, then wire only after the same authorization gates are met. |
+| 96 | Wallet, position, fee, and settlement reconciliation | Reconcile finalized balances, token positions, actual fees, partial fills, timeouts, and ledger state using trusted evidence; preserve fail-closed behavior. |
+| 97 | Risk limits and emergency controls | Enforce per-order/daily spend, open-position caps, slippage, fee ceiling, token-risk freshness, circuit breaker, pause/resume authorization, and atomic enforcement. |
+| 98 | Dashboard and Paper/Live separation | Surface read-only wallet/order status and operator controls without mixing paper balances/positions with live ledger state; test authorization and UI isolation. |
+| 99 | Integrated security and readiness gate | Full cross-component regression, independent review, threat-model closure, exact-head CI, isolated runtime evidence, rollback/recovery drills, and a signed readiness decision. |
+
+## Phase completion policy
+
+- Do not mark a phase complete based only on documentation, a mock, a green CI run, or a previous commit's result.
+- Recheck the PR head SHA and all relevant GitHub Actions on that exact SHA after every code change.
+- Report skipped jobs separately; a skipped funded Devnet job is not a funded lifecycle test.
+- Treat the external Deno Deploy failure separately from GitHub Actions test results.
+- Keep PR #133 Open/Draft and unmerged.
+- Do not Production-deploy, activate Mainnet, sign or submit transactions, run funded Devnet, change Cloudflare namespaces/KV/Durable Objects/secrets, or migrate live state.
+- Keep `execution: not-authorized` until all prerequisites are independently evidenced and a separate explicit authorization is given.
+
+## Current position
+
+The next planned work package is **Phase 80 — Independent trust-provider contract**. The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
