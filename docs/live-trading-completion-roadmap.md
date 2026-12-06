@@ -70,4 +70,23 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 **Phase 85 — Pinned Agave offline replay integration is complete at the code-and-regression level; it was reconfirmed on exact head `ef79e715d5f9a3b68ad90e841152fc1f995c7e71`.** The pinned runtime trace patch applied and compiled; opt-in capture, bounded Runtime Sink, Scheduler completion sink, and the deterministic Local Ledger replay capture regression all passed. The local integration test replays a temporary ledger twice and compares the ordered trace frames. This closes the repository-local replay integration deliverable. It does **not** authenticate externally sourced historical ledgers, snapshot provenance, producer identity, trusted time, or independent build provenance; those remain explicit gaps in Phases 80–84 and 99. Execution remains `not-authorized`.
 
+
+## Latest PR-head validation checkpoint — 2026-12-06
+
+**Exact PR #133 head:** `5407c9d5c1bf8ab322fc7fe1972519015ebda4e3` on `security/settlement-proof-ledger-enforcement`.
+
+- Live Order Reconciliation Tests — success.
+- Live Order Policy Tests — success.
+- Worker state initialization tests — success.
+- Agave Historical Replay Evidence Tests — success.
+- Live Order Execution Simulation Tests — success, including pinned Agave patch validation/compilation, opt-in runtime trace capture, Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions.
+- Manual funded Devnet lifecycle workflow — workflow success; explicit-confirmation and funded-lifecycle jobs were skipped. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — skipped by the safety guard; no Preview was published.
+- The external Deno Deploy context remains a separate failure associated with the suspended organization billing state; it is not a GitHub Actions test failure and no deployment was attempted.
+
+The same head includes the Dashboard markup regression that rejects inline event-handler attributes and `javascript:` URL attributes under the nonce-based script CSP. This is a static markup regression, not a browser-based Preview CSP verification.
+
+PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration was performed. Paper Trading and Dashboard remain preserved; `execution: not-authorized`.
+
+
 The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
