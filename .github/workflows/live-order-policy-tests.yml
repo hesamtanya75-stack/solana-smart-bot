@@ -6,6 +6,8 @@ on:
       - live-trading-readiness-prep
     paths:
       - "live-order-policy.js"
+      - "live-sell-order-spec.js"
+      - "tests/live-sell-order-spec.test.mjs"
       - "live-order-units.js"
       - "live-order-lifecycle.js"
       - "live-order-ledger.js"
@@ -62,6 +64,8 @@ on:
       - "tests/solana-sdk-transaction-inspector.test.mjs"
       - "solana-sdk-transaction-inspector.js"
       - "live-order-policy.js"
+      - "live-sell-order-spec.js"
+      - "tests/live-sell-order-spec.test.mjs"
       - "live-order-units.js"
       - "live-order-lifecycle.js"
       - "live-order-ledger.js"
@@ -81,7 +85,7 @@ on:
       - "holder-enumeration.js"
       - "tests/holder-concentration.test.mjs"
       - "tests/holder-enumeration.test.mjs"
-      - "tests/wrangler-preview-isolation.test.mjs"
+      - "tests/wrangler-preview-isolation.test.mjs tests/live-sell-order-spec.test.mjs"
       - "solana-rpc-response.js"
       - "tests/solana-rpc-response.test.mjs"
       - "solana-rpc-config.js"
