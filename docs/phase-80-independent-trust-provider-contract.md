@@ -17,7 +17,7 @@ Added:
 
 The validator checks a strict versioned snapshot envelope containing provider and provider-key identifiers/fingerprints, policy version, root-key identifier/fingerprint and signing purpose, registry floor, monotonic sequence, activation/expiry, revocation and emergency-deny state, environment/cluster scope, quorum-policy version, approval record identifiers, and a canonical response digest.
 
-The returned snapshot is a frozen copy. Unknown fields, accessors, hostile Proxy inputs, duplicate approvals, malformed fingerprints, digest mutation, wrong scope, expired policy, revocation, emergency deny, and lower policy/registry/sequence floors fail closed.
+The returned snapshot is a frozen copy. Unknown fields, accessors, throwing Proxy reflection traps, duplicate approvals, malformed fingerprints, digest mutation, wrong scope, expired policy, revocation, emergency deny, and lower policy/registry/sequence floors fail closed. Ordinary property getters are not invoked because values are copied from own data descriptors. JavaScript cannot reliably identify every benign Proxy: reflection operations such as `getPrototypeOf`, `ownKeys`, and `getOwnPropertyDescriptor` can execute Proxy traps. The exported boundary catches thrown traps, but it is not a sandbox for arbitrary caller-created objects. The future authenticated provider adapter must parse bounded JSON bytes into fresh plain data and pass only those parsed records to this validator.
 
 **Critical limitation:** a SHA-256 digest is integrity framing, not provider authentication. All expected bindings and the comparison time are still caller inputs. The validator deliberately reports:
 
@@ -29,7 +29,7 @@ The returned snapshot is a frozen copy. Unknown fields, accessors, hostile Proxy
 - `historicalReplayVerified: false`
 - `execution: not-authorized`
 
-No network adapter, provider credential, root key, secret, external registry, trusted clock, or persistent state was created.
+No network adapter, provider credential, root key, secret, external registry, trusted clock, or persistent state was created. The validator must not be called with arbitrary objects originating directly from untrusted application callers.
 
 ## C — Confirm
 
