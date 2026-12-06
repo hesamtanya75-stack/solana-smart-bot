@@ -24,3 +24,7 @@ The repository does not currently establish a verified production API hostname, 
 Open `SolanaSmartBot.xcodeproj` in Xcode on macOS, set the API origin in the target's Build Settings, select an iOS Simulator, and build the `SolanaSmartBot` scheme.
 
 An App Store release is not ready yet. Remaining release work includes simulator/device validation, app icon and screenshots, privacy disclosures, accessibility/localization review, an approved production API origin, Apple Developer signing, and TestFlight/App Review. No archive is uploaded and no release is submitted by CI.
+
+## Release readiness
+
+Track the remaining App Store requirements in [APP_STORE_RELEASE_CHECKLIST.md](./APP_STORE_RELEASE_CHECKLIST.md). The checklist distinguishes verified client behavior from backend, Apple account, privacy, and physical-device items that still require confirmation.
