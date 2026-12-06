@@ -2,8 +2,7 @@
 
 ## Purpose and counting rule
 
-This roadmap decomposes the remaining work visible in the repository at PR #133 head
-`85cb76a4262b228d553d1497458bfb5e470531d4` into **20 estimated completion phases (80–99)**.
+This roadmap decomposes the remaining work visible in PR #133 into **20 estimated completion phases (80–99)**.
 
 This is a planning estimate, not a promise that exactly 20 code changes will suffice. A phase is complete only when its implementation/design deliverable, regression evidence, and exact-head validation are present. External governance, provider, RPC, or security-review dependencies may add work.
 
@@ -13,11 +12,14 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 - PR #133 is Open and Draft, unmerged.
 - Current branch: `security/settlement-proof-ledger-enforcement`.
-- Current audited head: `cec8a79f03cccd149ceb931aa75c8ee789dc859d`.
-- The exact-head GitHub Actions runs visible at audit time: Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, Manual funded Devnet lifecycle workflow, and Live Order Execution Simulation Tests succeeded.
+- Current audited head: `126b60ed73b34fd85795a224b97196fce6d309f8`.
+- On this exact head, Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, and Live Order Execution Simulation Tests completed successfully.
+- The Agave evidence job reported 144 tests passed and 0 failed, including the 10 Phase 80 structural-contract tests.
+- The pinned Agave runtime trace patch applied and compiled successfully; opt-in trace capture, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions all passed.
+- The unsigned transaction simulation job passed.
+- The Manual funded Devnet lifecycle workflow's validation/test jobs passed, but its explicit-confirmation and funded-lifecycle jobs were skipped. This is not a funded Devnet execution.
 - Cloudflare Worker Preview was skipped by the safety guard.
-- The external Deno Deploy status is failed; it is separate from GitHub Actions test results and no deployment is claimed.
-- The funded Devnet lifecycle and explicit-confirmation jobs must remain skipped unless separately and explicitly authorized.
+- The external Deno Deploy combined status is failed; it is separate from GitHub Actions test results and no deployment is claimed.
 - The independent trust provider, trusted time, durable anti-rollback governance, authenticated producer/builder provenance, and independent reproducible builds are not established.
 - Jupiter quote provenance remains `provider-response-unverified`.
 - CPI privilege, route-hop attribution, producer authenticity, and historical replay authenticity remain unverified where the evidence sources are incomplete.
@@ -61,4 +63,8 @@ The existing readiness record documents Phase 79. Phase 70 is a separate trust-a
 
 ## Current position
 
-The current work package is **Phase 80 — Independent trust-provider contract (partial)**. The structural snapshot validator and its 10 focused tests are committed; the Agave evidence workflow passed 144 tests on the exact head. Phase 80 is NOT complete because no independently authenticated provider identity/transport, trusted clock, or external policy provenance has been supplied. Phase 81 — Durable anti-rollback registry remains blocked until the independent provider boundary is evidenced. The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
+**Phase 80 — Independent trust-provider contract remains partial.** The structural snapshot validator and its 10 focused tests are committed. The exact-head Agave workflow passed 144 tests, but no independently authenticated provider identity/transport, trusted clock, or external policy provenance has been supplied. Phase 81 — Durable anti-rollback registry remains blocked until the independent provider boundary is evidenced.
+
+**Phase 85 — Historical replay producer integration has advanced but is not complete.** The pinned Agave runtime trace patch applied and compiled, and the opt-in capture, Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions passed on the audited head. A real offline ledger replay with independently trusted producer provenance is still required before claiming completion.
+
+The 20-phase count is an estimate based on the repository's current documented gaps; it must be revised if implementation or independent review discovers additional requirements.
