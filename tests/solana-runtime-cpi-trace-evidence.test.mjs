@@ -14,7 +14,10 @@ const expected = {
   blockhash: key,
   transactionIndex: 2,
   outerInstructionIndex: 0,
-  transactionAccountKeys: [key]
+  transactionAccountKeys: [key],
+  outerInstructionProgramId: key,
+  outerInstructionDataBase64: "",
+  outerInstructionAccountIndexes: [0]
 };
 
 function artifact() {
@@ -143,6 +146,39 @@ test("rejects a trace that omits the expected outer instruction", () => {
     artifact: value,
     expected: { ...expected, outerInstructionIndex: 0 }
   }).ok, false);
+});
+
+test("binds the runtime root to the exact compiled outer instruction, preserving duplicate account positions", () => {
+  const valid = artifact();
+  valid.capture.frames[0].accounts.push({
+    pubkey: key,
+    transactionAccountIndex: 0,
+    isSigner: false,
+    isWritable: false
+  });
+  const duplicateExpected = {
+    ...expected,
+    outerInstructionAccountIndexes: [0, 0]
+  };
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: valid, expected: duplicateExpected }).ok, true);
+
+  const wrongOrder = artifact();
+  wrongOrder.capture.frames[0].accounts[0].transactionAccountIndex = 1;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongOrder, expected }).ok, false);
+
+  const wrongProgram = artifact();
+  wrongProgram.capture.frames[0].programId = "So11111111111111111111111111111111111111112";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongProgram, expected }).ok, false);
+
+  const wrongData = artifact();
+  wrongData.capture.frames[0].instructionDataBase64 = "AQ==";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: wrongData, expected }).ok, false);
+
+  const duplicatedTransactionKeys = {
+    ...expected,
+    transactionAccountKeys: [key, key]
+  };
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: artifact(), expected: duplicatedTransactionKeys }).ok, false);
 });
 
 test("rejects runtime trace keys detached from or missing the canonical SDK account list", () => {
