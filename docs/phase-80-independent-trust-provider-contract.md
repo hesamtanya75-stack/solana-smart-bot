@@ -57,3 +57,21 @@ Phase 80 remains partial and blocked until an independently operated provider id
 ## Safety
 
 PR #133 remains Open/Draft/unmerged. No merge, deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare/KV/Durable Object/secret mutation, or live-state migration is part of this work. Paper Trading and Dashboard are untouched.
+
+
+## Latest exact-head reconfirmation — 2026-12-06
+
+PR #133 head: `ef79e715d5f9a3b68ad90e841152fc1f995c7e71`.
+
+GitHub Actions runs on this exact head:
+
+- Agave Historical Replay Evidence Tests — run `47655212088`: **success**, 152 passed, 0 failed.
+- Live Order Policy Tests — run `47655212061`: **success**.
+- Live Order Reconciliation Tests — run `47655212148`: **success**.
+- Worker state initialization tests — run `47655212045`: **success**.
+- Live Order Execution Simulation Tests — run `47655212032`: **success**. Pinned Agave patch validation and compilation, explicit trace capture, bounded Runtime Sink, Scheduler completion sink, Local Ledger replay capture, and unsigned transaction simulation all passed.
+- Manual funded Devnet lifecycle — run `47655212101`: workflow **success**; the `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded lifecycle ran.
+- Cloudflare Worker Preview — run `47655212022`: **skipped** by the safety guard.
+- Combined commit status separately reports the external Deno Deploy context as **failure**; it is not a GitHub Actions test failure and no deployment was attempted.
+
+This exact-head CI reconfirms repository-local parser and regression behavior only. It does not supply an independently administered provider, authenticated transport, governed root-key bootstrap, trusted time, or external durable anti-rollback state. Phase 80 remains partial; Phase 81 remains blocked; `execution: not-authorized`.
