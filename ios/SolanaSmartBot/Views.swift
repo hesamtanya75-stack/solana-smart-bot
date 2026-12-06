@@ -40,7 +40,9 @@ struct LoginView: View {
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                 Button {
-                    Task { await session.verifyMFA(code: code.trimmingCharacters(in: .whitespaces)) }
+                    let submittedCode = code.trimmingCharacters(in: .whitespaces)
+                    code = ""
+                    Task { await session.verifyMFA(code: submittedCode) }
                 } label: {
                     actionLabel("پشتڕاستکردنەوە")
                 }

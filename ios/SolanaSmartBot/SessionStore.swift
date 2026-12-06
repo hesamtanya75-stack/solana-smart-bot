@@ -102,9 +102,10 @@ final class SessionStore: ObservableObject {
 
     private func establishSession(_ newToken: String) async throws {
         guard let client else { throw APIClientError.invalidConfiguration }
+        let fetchedSummary = try await client.paperState(token: newToken)
         try KeychainStore.saveToken(newToken)
         token = newToken
-        summary = try await client.paperState(token: newToken)
+        summary = fetchedSummary
         isAuthenticated = true
         errorMessage = nil
     }
