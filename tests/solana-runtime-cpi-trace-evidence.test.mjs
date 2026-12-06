@@ -38,7 +38,7 @@ function artifact() {
           stackHeight: 1,
           programId: key,
           instructionDataBase64: "",
-          accounts: [{ pubkey: key, isSigner: true, isWritable: false }]
+          accounts: [{ pubkey: key, transactionAccountIndex: 0, isSigner: true, isWritable: false }]
         },
         {
           traceIndex: 1,
@@ -47,7 +47,7 @@ function artifact() {
           stackHeight: 2,
           programId: key,
           instructionDataBase64: "AQID",
-          accounts: [{ pubkey: key, isSigner: false, isWritable: true }]
+          accounts: [{ pubkey: key, transactionAccountIndex: 0, isSigner: false, isWritable: true }]
         }
       ]
     }
@@ -163,4 +163,25 @@ test("rejects missing or out-of-order top-level instruction roots", () => {
     expected: { ...expected, outerInstructionIndex: 64 }
   });
   assert.equal(invalidExpectedIndex.ok, false);
+});
+
+
+test("requires bounded u16 transaction account indexes and stable index-to-key identity", () => {
+  for (const invalidIndex of [-1, 65536, 1.5, Number.NaN]) {
+    const value = artifact();
+    value.capture.frames[1].accounts[0].transactionAccountIndex = invalidIndex;
+    assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected }).ok, false);
+  }
+
+  const missingIndex = artifact();
+  delete missingIndex.capture.frames[1].accounts[0].transactionAccountIndex;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: missingIndex, expected }).ok, false);
+
+  const conflictingKey = artifact();
+  conflictingKey.capture.frames[1].accounts[0].pubkey = "So11111111111111111111111111111111111111112";
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: conflictingKey, expected }).ok, false);
+
+  const boundary = artifact();
+  boundary.capture.frames[1].accounts[0].transactionAccountIndex = 65535;
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: boundary, expected }).ok, true);
 });
