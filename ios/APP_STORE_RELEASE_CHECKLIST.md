@@ -9,6 +9,12 @@ This checklist is a release gate, not evidence that the app is ready to submit. 
 - [x] iOS Simulator Release build passed without signing on the same commit.
 - [x] iOS device SDK Release build passed without signing on the same commit.
 - [x] GitHub Actions run [#63](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47591444446) completed successfully for that exact commit.
+- [x] Swift core unit tests passed on commit `d0706156cf2b5625b1506a29bd776cf51f08f27a`.
+- [x] iOS Simulator Debug build passed without signing on the same commit.
+- [x] iOS Simulator Release build passed without signing on the same commit.
+- [x] iOS device SDK Release build passed without signing on the same commit.
+- [x] GitHub Actions PR run [#70](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/47591808821) completed successfully for that exact commit.
+- [x] Add Dynamic Type scaling for the login mark and dashboard metric values; group summary/status cards for VoiceOver reading (manual accessibility validation remains pending).
 - [ ] Physical-device validation, Apple signing, archive, and TestFlight remain separate release gates and have not been performed.
 
 ## Build and identity
