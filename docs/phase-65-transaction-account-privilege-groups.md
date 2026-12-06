@@ -1,0 +1,26 @@
+# Phase 65 — transaction account keys, lookup tables, privileges, and Jupiter groups
+
+Status: **bounded transaction-message evidence added; CPI privilege and AMM group verification remain unverified**.
+
+## A — Audit
+
+- The SDK transaction inspector already resolved legacy, v0, and supported v1 message account keys. For v0 messages with address-table lookups, it required an injected read-only resolver and rejected missing or mismatched lookup results.
+- The finalized lookup-table adapter validates HTTPS configuration, RPC envelope identity, table-program ownership, non-executable account state, canonical base64, table activity, observed slot, same-slot warm-up, and requested indexes.
+- Before this phase, the inspector returned resolved public keys and signer public keys, but did not expose a per-transaction-account privilege record or per-instruction account-meta evidence.
+- Jupiter v6 decoding mapped its pinned fixed account prefix and identified possible AMM program IDs in the remaining account tail. It intentionally did not assign AMM account boundaries without a pinned per-AMM layout.
+- Provider-parsed inner instructions still do not carry trustworthy per-CPI signer/writable privilege flags. Message-level privileges cannot be substituted for the effective privileges of a CPI invocation.
+
+## B — Build
+
+- Added `accountKeyPrivileges`, derived from the SDK message's `isAccountSigner` and `isAccountWritable` methods after address lookup table resolution.
+- Added ordered `accountMetas` to every compiled instruction. Each record preserves instruction-local position, resolved transaction-account index, public key, signer/writable flags, and an explicit message-level-only scope. Duplicate account positions are not collapsed.
+- Added Jupiter account groups for authorities, token accounts, mints, programs, fee accounts, ledger accounts, and unclassified fixed accounts.
+- Added an explicit remaining-account collection and route-hop program-candidate records. AMM account indexes remain empty and unassigned until a pinned layout can safely establish their boundaries.
+- Added regression assertions for signer/writable message privileges, v0 loaded writable account privileges, Jupiter fixed-role groups, and fail-closed privilege flags.
+
+## C — Confirm / limits
+
+- The new tests are committed on the Phase 65 head and must be validated by GitHub Actions on that exact SHA.
+- This phase does not authenticate the runtime trace producer, prove historical replay, prove provider completeness, or reconcile runtime CPI privileges against the canonical transaction account list.
+- `signerPrivilegesVerified`, `writablePrivilegesVerified`, and `routeCpiVerified` remain false. Jupiter AMM remaining-account groups remain unassigned. Execution remains `not-authorized`.
+- No signing, transaction submission, Mainnet activation, Production deployment, merge, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is permitted. PR #133 remains Open/Draft.
