@@ -587,3 +587,26 @@ Keep account ownership, PDA derivation, and upgradeable program identity checks 
 - Exact-head CI must run on the resulting commit SHA; no prior-head results are carried forward.
 - The execution-simulation workflow includes the inner-instruction evidence module and its tests. No signing, submission, funded Devnet lifecycle, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets mutation, or live-state migration is part of this phase.
 - PR #133 must remain Open/Draft/unmerged. Preserve Paper Trading and Dashboard.
+
+## Phase 63 — producer authenticity and trust-root audit (2026-12-06)
+
+### A — Audit
+- Rechecked the detached Ed25519 verifier and historical replay evidence boundary at base PR head `2bfda1226783d67178dc92d50d0905a2147eac5a`.
+- The verifier accepts a caller-supplied `trustedKeys` map. A successful signature therefore proves only that the supplied public key matches the supplied signature; it does not establish independent approval, producer identity, key custody, or registry governance.
+- No signed trust-root/registry version, key purpose, cluster scope, validity interval, revocation, or rollback policy is implemented.
+- The detached verifier accepts generic canonical JSON and is not composed with a single artifact-validation path that verifies the complete replay artifact and binds its digest, replay manifest, runtime identity, and cluster/transaction context to the signature.
+- The Rust local-ledger replay regression establishes deterministic capture from a temporary fixture ledger; it does not prove external ledger provenance or isolated producer operation.
+- All current attestation results correctly retain `producerAuthenticityVerified: false`, `historicalReplayVerified: false`, and `execution: not-authorized`.
+
+### B — Build
+- Added `docs/phase-63-producer-authenticity-trust-root-audit.md` with the required trust-root, key lifecycle, artifact-binding, independent replay, and negative-test design gates.
+- Added a regression proving that a caller-selected Ed25519 key can verify a signature over payloads containing forged positive trust/authorization fields, while the verifier still reports an untrusted signature and `execution: not-authorized`.
+- Added the Phase 63 design document to the Agave historical replay workflow path filter so the focused regression workflow runs for this audit change.
+- No producer keys, signing service, execution authorization, or live transaction capability was added.
+
+### C — Confirm
+- Exact-head CI for the resulting Phase 63 commit must be checked against that exact SHA; prior-head workflow results are not reused.
+- The separate Deno Deploy status is not a GitHub Actions test result. No deployment is part of this phase.
+
+### Phase 63 disposition
+Treat caller-supplied public keys as untrusted test/configuration input until an independently governed trust root and registry are implemented. Do not promote signature validity to producer authenticity or historical replay verification. Keep all outputs `execution: not-authorized`; keep PR #133 Open/Draft and unmerged. No signing, transaction submission, Mainnet activation, Production deployment, Cloudflare/KV/Durable Object/Secrets changes, or live-state migration.
