@@ -234,3 +234,69 @@ test("malformed and accessor-backed artifact inputs fail closed without invoking
   assert.equal(result.ok, false);
   assert.equal(invoked, false);
 });
+
+test("independent rebuild evidence is bound to the replay artifact runtime binary digest", () => {
+  const artifact = makeArtifact();
+  const manifest = makeRegistry();
+  const reproducibleBuildEvidence = {
+    schemaVersion: 1,
+    source: {
+      repository: "https://github.com/anza-xyz/agave",
+      sourceCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      agaveCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      patchSetSha256: digest,
+      lockfileSha256: digest,
+      dependencyMaterialsSha256: digest,
+      toolchainSha256: digest,
+      target: "x86_64-unknown-linux-gnu",
+      buildParametersSha256: digest
+    },
+    builders: [
+      { builderId: "builder-a", workflowRevision: "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87",
+        sourceCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT, materialsSha256: digest,
+        binarySha256: digest, outputBytes: 4096 },
+      { builderId: "builder-b", workflowRevision: "2e809a7adad6b413f70c3e2171ab7a89b4fa9e87",
+        sourceCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT, materialsSha256: digest,
+        binarySha256: digest, outputBytes: 4096 }
+    ]
+  };
+  const result = verify({ artifact, registryManifest: manifest, reproducibleBuildEvidence });
+  assert.equal(result.ok, true);
+  assert.equal(result.rebuildDigestsMatch, true);
+  assert.equal(result.artifactBinaryBound, true);
+  assert.equal(result.buildProvenanceVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("mismatched independent rebuild evidence fails artifact attestation closed", () => {
+  const artifact = makeArtifact();
+  const reproducibleBuildEvidence = {
+    schemaVersion: 1,
+    source: {
+      repository: "https://github.com/anza-xyz/agave",
+      sourceCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      agaveCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      patchSetSha256: digest,
+      lockfileSha256: digest,
+      dependencyMaterialsSha256: digest,
+      toolchainSha256: digest,
+      target: "x86_64-unknown-linux-gnu",
+      buildParametersSha256: digest
+    },
+    builders: [
+      { builderId: "builder-a", workflowRevision: "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87",
+        sourceCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT, materialsSha256: digest,
+        binarySha256: digest, outputBytes: 4096 },
+      { builderId: "builder-b", workflowRevision: "2e809a7adad6b413f70c3e2171ab7a89b4fa9e87",
+        sourceCommit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT, materialsSha256: digest,
+        binarySha256: "b".repeat(64), outputBytes: 4096 }
+    ]
+  };
+  const result = verify({ artifact, reproducibleBuildEvidence });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /Reproducible build evidence did not bind/);
+  assert.equal(result.artifactBinaryBound, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
