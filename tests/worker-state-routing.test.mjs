@@ -105,6 +105,37 @@ test("Worker state API initializes and reads paper state only through the Durabl
   assert.equal((await coordinator.snapshot()).state.balance, 88);
   assert.ok(!touchedKvKeys.some(([, key]) => key === "bot_state"));
 });
+ 
+test("iOS summary endpoint returns aggregate fields without exposing trade or scan records", async () => {
+  const { env, coordinator, touchedKvKeys } = environment();
+  await coordinator.importOnce({
+    balance: 88,
+    trades: [
+      { mint: "private-trade-mint-1", buyPrice: 1, tokens: 2 },
+      { mint: "private-trade-mint-2", buyPrice: 2, tokens: 3 }
+    ],
+    autoEnabled: true,
+    paused: false,
+    scannedMints: ["private-scanned-mint"],
+    deferredMints: [{ mint: "private-deferred-mint", retryAt: Date.now() + 60_000 }],
+    lastRunAt: "2026-12-06T00:00:00.000Z",
+    lastMessage: "private internal message",
+    lastScanReport: [{ mint: "private-scan-report", status: "private-status", reasons: [] }],
+    updatedAt: "2026-12-06T00:01:00.000Z"
+  });
+  const response = await worker.fetch(request("/api/state/summary"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body, {
+    balance: 88,
+    tradeCount: 2,
+    autoEnabled: true,
+    paused: false,
+    updatedAt: "2026-12-06T00:01:00.000Z"
+  });
+  assert.doesNotMatch(JSON.stringify(body), /private-trade|private-scanned|private-deferred|private internal|private-scan/);
+  assert.ok(!touchedKvKeys.some(([, key]) => key === "bot_state"));
+});
 
 test("automation settings use atomic Durable Object patches", async () => {
   const { env, coordinator, touchedKvKeys } = environment();
@@ -292,12 +323,14 @@ test("unauthenticated requests cannot read or initialize paper state", async () 
   const { env, coordinator } = environment();
   env.BOT_STATE.get = async () => null;
   const read = await worker.fetch(new Request("https://worker.test/api/state"), env);
+  const summary = await worker.fetch(new Request("https://worker.test/api/state/summary"), env);
   const write = await worker.fetch(new Request("https://worker.test/api/state", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ balance: 1 })
   }), env);
   assert.equal(read.status, 401);
+  assert.equal(summary.status, 401);
   assert.equal(write.status, 401);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
@@ -1842,4 +1875,189 @@ test("live-order execute endpoint remains absent and cannot touch signing or sub
   assert.deepEqual(await response.json(), { error: "Not found" });
   assert.equal(ledgerAccesses, 0);
   assert.equal(outboundFetches, 0);
+});
+
+
+test("expired pending TOTP is removed without touching active MFA credentials", async () => {
+  const { env, authStorage } = environment();
+  const now = Date.now();
+  const values = new Map([
+    ["session:test-session", { expiresAt: now + 60_000, authVersion: 3 }],
+    ["admin_profile", {
+      email: "admin@example.test",
+      authVersion: 3,
+      totpEnabled: true,
+      totpSecret: "active-secret",
+      backupHash: "active-backup-hash",
+      pendingTotpSecret: "expired-pending-secret",
+      pendingTotpAt: now - 10 * 60 * 1000 - 1
+    }]
+  ]);
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    if (value === undefined) return null;
+    return type === "json" && typeof value === "string" ? JSON.parse(value) : value;
+  };
+  env.BOT_STATE.put = async (key, value) => { values.set(key, JSON.parse(value)); };
+
+  const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+  assert.equal(response.status, 400);
+  const profile = values.get("admin_profile");
+  assert.equal(profile.totpEnabled, true);
+  assert.equal(profile.totpSecret, "active-secret");
+  assert.equal(profile.backupHash, "active-backup-hash");
+  assert.equal(profile.email, "admin@example.test");
+  assert.equal("pendingTotpSecret" in profile, false);
+  assert.equal("pendingTotpAt" in profile, false);
+  assert.equal(authStorage.values.size, 0, "expired setup must not consume rate-limit attempts or claims");
+});
+
+test("malformed pending TOTP timestamps fail closed and are cleaned", async () => {
+  for (const pendingTotpAt of [undefined, "not-a-timestamp", null, NaN, Infinity, Date.now() + 60_000]) {
+    const { env } = environment();
+    const profile = {
+      authVersion: 0,
+      totpEnabled: false,
+      pendingTotpSecret: "pending-secret",
+      pendingTotpAt
+    };
+    const values = new Map([
+      ["session:test-session", { expiresAt: Date.now() + 60_000, authVersion: 0 }],
+      ["admin_profile", profile]
+    ]);
+    env.BOT_STATE.get = async (key, type) => {
+      const value = values.get(key);
+      if (value === undefined) return null;
+      return type === "json" && typeof value === "string" ? JSON.parse(value) : value;
+    };
+    env.BOT_STATE.put = async (key, value) => { values.set(key, JSON.parse(value)); };
+    const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+    assert.equal(response.status, 400);
+    assert.equal("pendingTotpSecret" in values.get("admin_profile"), false);
+    assert.equal("pendingTotpAt" in values.get("admin_profile"), false);
+  }
+});
+
+test("expired pending TOTP cleanup fails closed when profile persistence is unavailable", async () => {
+  const { env } = environment();
+  const profile = {
+    authVersion: 0,
+    totpEnabled: false,
+    pendingTotpSecret: "expired-secret",
+    pendingTotpAt: Date.now() - 10 * 60 * 1000 - 1
+  };
+  env.BOT_STATE.get = async (key, type) => {
+    if (key === "session:test-session") {
+      const session = { expiresAt: Date.now() + 60_000, authVersion: 0 };
+      return type === "json" ? session : JSON.stringify(session);
+    }
+    if (key === "admin_profile") return structuredClone(profile);
+    return null;
+  };
+  let writes = 0;
+  env.BOT_STATE.put = async () => { writes += 1; throw new Error("simulated KV write failure"); };
+  const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+  assert.equal(response.status, 503);
+  assert.equal(writes, 1);
+});
+
+test("expired TOTP confirmation does not overwrite a newer pending setup", async () => {
+  const { env } = environment();
+  const now = Date.now();
+  const expired = {
+    authVersion: 0,
+    totpEnabled: false,
+    pendingTotpSecret: "old-expired-secret",
+    pendingTotpAt: now - 10 * 60 * 1000 - 1
+  };
+  const newer = {
+    ...expired,
+    pendingTotpSecret: "new-pending-secret",
+    pendingTotpAt: now
+  };
+  let profileReads = 0;
+  env.BOT_STATE.get = async (key, type) => {
+    if (key === "session:test-session") {
+      const session = { expiresAt: now + 60_000, authVersion: 0 };
+      return type === "json" ? session : JSON.stringify(session);
+    }
+    if (key === "admin_profile") {
+      profileReads += 1;
+      const selected = profileReads <= 2 ? expired : newer;
+      return structuredClone(selected);
+    }
+    return null;
+  };
+  let writes = 0;
+  env.BOT_STATE.put = async () => { writes += 1; };
+  const response = await worker.fetch(request("/api/totp/confirm", "POST", { code: "000000" }), env);
+  assert.equal(response.status, 400);
+  assert.equal(profileReads, 3);
+  assert.equal(writes, 0, "a newer pending setup must not be overwritten by stale cleanup");
+});
+
+
+test("iOS API contract: password login, read-only summary, logout, and session replay rejection", async () => {
+  const { env, coordinator } = environment();
+  const values = new Map();
+  env.BOT_LOGIN_PASSWORD = "integration-test-password";
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    if (value == null) return null;
+    return type === "json" && typeof value === "string" ? JSON.parse(value) : value;
+  };
+  env.BOT_STATE.put = async (key, value) => { values.set(key, value); };
+  env.BOT_STATE.delete = async key => { values.delete(key); };
+
+  await coordinator.importOnce({
+    balance: 42.5,
+    trades: [{ mint: "synthetic-mint", buyPrice: 1, tokens: 2 }],
+    autoEnabled: false,
+    paused: true,
+    scannedMints: [],
+    deferredMints: [],
+    lastRunAt: null,
+    lastMessage: "synthetic integration fixture",
+    lastScanReport: [],
+    updatedAt: "2026-12-06T00:00:00.000Z"
+  });
+
+  const login = await worker.fetch(new Request("https://worker.test/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.44" },
+    body: JSON.stringify({ password: "integration-test-password" })
+  }), env);
+  assert.equal(login.status, 200);
+  const loginBody = await login.json();
+  assert.equal(typeof loginBody.token, "string");
+  assert.ok(loginBody.token.length > 0);
+  assert.equal(loginBody.mfaRequired, undefined);
+  assert.equal(values.has("session:" + loginBody.token), true);
+  assert.equal([...values.keys()].some(key => key.includes("password")), false);
+
+  const authorization = { Authorization: "Bearer " + loginBody.token };
+  const summary = await worker.fetch(new Request("https://worker.test/api/state/summary", {
+    headers: authorization
+  }), env);
+  assert.equal(summary.status, 200);
+  assert.deepEqual(await summary.json(), {
+    balance: 42.5,
+    tradeCount: 1,
+    autoEnabled: false,
+    paused: true,
+    updatedAt: "2026-12-06T00:00:00.000Z"
+  });
+
+  const logout = await worker.fetch(new Request("https://worker.test/api/logout", {
+    method: "POST",
+    headers: authorization
+  }), env);
+  assert.equal(logout.status, 200);
+  assert.deepEqual(await logout.json(), { ok: true });
+  assert.equal(values.has("session:" + loginBody.token), false);
+
+  const replay = await worker.fetch(new Request("https://worker.test/api/state/summary", {
+    headers: authorization
+  }), env);
+  assert.equal(replay.status, 401);
 });

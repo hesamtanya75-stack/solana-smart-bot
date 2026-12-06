@@ -7,6 +7,8 @@ const coordinatorSource = await readFile(new URL("../paper-state-coordinator.js"
 const coordinatorModuleUrl = "data:text/javascript;base64," + Buffer.from(coordinatorSource).toString("base64");
 const limiterSource = await readFile(new URL("../mfa-rate-limiter.js", import.meta.url), "utf8");
 const limiterModuleUrl = "data:text/javascript;base64," + Buffer.from(limiterSource).toString("base64");
+const pendingTotpSource = await readFile(new URL("../pending-totp.js", import.meta.url), "utf8");
+const pendingTotpModuleUrl = "data:text/javascript;base64," + Buffer.from(pendingTotpSource).toString("base64");
 const workerWithStubbedProviders = workerSource
   .replace('import { isAcceptableRugCheckScore } from "./rugcheck-score.js";', "const isAcceptableRugCheckScore = () => true;")
   .replace('import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";', "const resolveSolanaRpcEndpoints = () => [];")
@@ -16,7 +18,8 @@ const workerWithStubbedProviders = workerSource
   .replace('import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";', "const reconcileWalletReadOnly = async () => null;")
   .replace('import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";', "const parseRpcBatchResponse = () => null; const parseRpcSingleResponse = () => null;")
   .replace('import { calculateCompleteHolderConcentration } from "./holder-concentration.js";', "const calculateCompleteHolderConcentration = () => null;")
-  .replace('import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";', "const buildCompleteHolderEnumeration = () => null;");
+  .replace('import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";', "const buildCompleteHolderEnumeration = () => null;")
+  .replace('import { isPendingTotpValid, withoutPendingTotp } from "./pending-totp.js";', "const { isPendingTotpValid, withoutPendingTotp } = await import(" + JSON.stringify(pendingTotpModuleUrl) + ");");
 const workerWithEmbeddedCoordinator = workerWithStubbedProviders
   .replace(
     'export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";',
