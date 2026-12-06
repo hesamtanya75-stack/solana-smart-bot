@@ -1995,3 +1995,69 @@ test("expired TOTP confirmation does not overwrite a newer pending setup", async
   assert.equal(profileReads, 3);
   assert.equal(writes, 0, "a newer pending setup must not be overwritten by stale cleanup");
 });
+
+
+test("iOS API contract: password login, read-only summary, logout, and session replay rejection", async () => {
+  const { env, coordinator } = environment();
+  const values = new Map();
+  env.BOT_LOGIN_PASSWORD = "integration-test-password";
+  env.BOT_STATE.get = async (key, type) => {
+    const value = values.get(key);
+    if (value == null) return null;
+    return type === "json" && typeof value === "string" ? JSON.parse(value) : value;
+  };
+  env.BOT_STATE.put = async (key, value) => { values.set(key, value); };
+  env.BOT_STATE.delete = async key => { values.delete(key); };
+
+  await coordinator.importOnce({
+    balance: 42.5,
+    trades: [{ mint: "synthetic-mint", buyPrice: 1, tokens: 2 }],
+    autoEnabled: false,
+    paused: true,
+    scannedMints: [],
+    deferredMints: [],
+    lastRunAt: null,
+    lastMessage: "synthetic integration fixture",
+    lastScanReport: [],
+    updatedAt: "2026-12-06T00:00:00.000Z"
+  });
+
+  const login = await worker.fetch(new Request("https://worker.test/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.44" },
+    body: JSON.stringify({ password: "integration-test-password" })
+  }), env);
+  assert.equal(login.status, 200);
+  const loginBody = await login.json();
+  assert.equal(typeof loginBody.token, "string");
+  assert.ok(loginBody.token.length > 0);
+  assert.equal(loginBody.mfaRequired, undefined);
+  assert.equal(values.has("session:" + loginBody.token), true);
+  assert.equal([...values.keys()].some(key => key.includes("password")), false);
+
+  const authorization = { Authorization: "Bearer " + loginBody.token };
+  const summary = await worker.fetch(new Request("https://worker.test/api/state/summary", {
+    headers: authorization
+  }), env);
+  assert.equal(summary.status, 200);
+  assert.deepEqual(await summary.json(), {
+    balance: 42.5,
+    tradeCount: 1,
+    autoEnabled: false,
+    paused: true,
+    updatedAt: "2026-12-06T00:00:00.000Z"
+  });
+
+  const logout = await worker.fetch(new Request("https://worker.test/api/logout", {
+    method: "POST",
+    headers: authorization
+  }), env);
+  assert.equal(logout.status, 200);
+  assert.deepEqual(await logout.json(), { ok: true });
+  assert.equal(values.has("session:" + loginBody.token), false);
+
+  const replay = await worker.fetch(new Request("https://worker.test/api/state/summary", {
+    headers: authorization
+  }), env);
+  assert.equal(replay.status, 401);
+});
