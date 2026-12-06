@@ -1,0 +1,40 @@
+# Phase 80 — independent trust-provider policy snapshot contract
+
+Status: **partial implementation only; Phase 80 is NOT complete.** The repository now has a strict, immutable structural contract validator for a proposed provider policy snapshot. It does not authenticate a provider, establish trusted time, prove durable anti-rollback state, or provision an independent service.
+
+## A — Analyze
+
+The Phase 69/70 audits established that the existing registry verifier receives its root key, time, and minimum registry version from caller-controlled input. A repository constant, Worker binding, CI variable, local mock, or green test cannot establish independent trust-provider identity or governance.
+
+The provider must be administered outside the application and artifact-submitter trust boundary. The application must not accept a provider identity, root, clock, environment, quorum decision, or rollback floor chosen by the caller.
+
+## B — Build — bounded contract only
+
+Added:
+
+- `solana-independent-trust-provider-contract.js`
+- `tests/solana-independent-trust-provider-contract.test.mjs`
+
+The validator checks a strict versioned snapshot envelope containing provider and provider-key identifiers/fingerprints, policy version, root-key identifier/fingerprint and signing purpose, registry floor, monotonic sequence, activation/expiry, revocation and emergency-deny state, environment/cluster scope, quorum-policy version, approval record identifiers, and a canonical response digest.
+
+The returned snapshot is a frozen copy. Unknown fields, accessors, hostile Proxy inputs, duplicate approvals, malformed fingerprints, digest mutation, wrong scope, expired policy, revocation, emergency deny, and lower policy/registry/sequence floors fail closed.
+
+**Critical limitation:** a SHA-256 digest is integrity framing, not provider authentication. All expected bindings and the comparison time are still caller inputs. The validator deliberately reports:
+
+- `providerIdentityAuthenticated: false`
+- `policyAuthenticityVerified: false`
+- `trustedTimeVerified: false`
+- `antiRollbackStateVerified: false`
+- `producerAuthenticityVerified: false`
+- `historicalReplayVerified: false`
+- `execution: not-authorized`
+
+No network adapter, provider credential, root key, secret, external registry, trusted clock, or persistent state was created.
+
+## C — Confirm
+
+The focused Agave evidence workflow must run the new contract test on the exact resulting PR head. The phase remains blocked until an independently operated provider identity and authenticated transport/provenance are supplied and reviewed, with a real immutable policy snapshot and externally governed rollback/time evidence. Unit tests of this structural contract cannot satisfy that dependency.
+
+## Safety
+
+PR #133 remains Open/Draft/unmerged. No merge, deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare/KV/Durable Object/secret mutation, or live-state migration is part of this work. Paper Trading and Dashboard are untouched.
