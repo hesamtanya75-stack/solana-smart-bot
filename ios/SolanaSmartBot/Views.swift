@@ -35,6 +35,9 @@ struct LoginView: View {
             if session.needsMFA {
                 SecureField("کۆدی Authenticator یان Backup Code", text: $code)
                     .textContentType(.oneTimeCode)
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                 Button {
                     Task { await session.verifyMFA(code: code.trimmingCharacters(in: .whitespaces)) }
