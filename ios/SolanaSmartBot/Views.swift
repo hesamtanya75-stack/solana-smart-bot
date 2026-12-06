@@ -19,13 +19,15 @@ struct LoginView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var password = ""
     @State private var code = ""
+    @ScaledMetric(relativeTo: .largeTitle) private var logoSize = 54
 
     var body: some View {
         VStack(spacing: 22) {
             Spacer()
             Image(systemName: "shield.lefthalf.filled")
-                .font(.system(size: 54))
+                .font(.system(size: logoSize))
                 .foregroundStyle(.cyan)
+                .accessibilityHidden(true)
             Text("Solana Smart Bot")
                 .font(.largeTitle.bold())
             Text("چوونەژوورەوە بۆ داشبۆردی Paper Trading")
@@ -97,6 +99,7 @@ struct LoginView: View {
 
 struct DashboardView: View {
     @EnvironmentObject private var session: SessionStore
+    @ScaledMetric(relativeTo: .largeTitle) private var metricValueSize = 30
 
     var body: some View {
         NavigationStack {
@@ -163,17 +166,19 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
     }
 
     private func metric(title: String, value: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.subheadline).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 30, weight: .bold, design: .rounded))
+            Text(value).font(.system(size: metricValueSize, weight: .bold, design: .rounded))
             Text(detail).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
     }
 
     private func statusCard(title: String, value: String) -> some View {
@@ -184,5 +189,6 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
     }
 }
