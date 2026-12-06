@@ -176,3 +176,19 @@ test("attestation accessors and non-plain objects are rejected without invoking 
   assert.equal(result.ok, false);
   assert.equal(invoked, false);
 });
+
+test("expected policy bindings reject accessor properties", () => {
+  let invoked = false;
+  const supplied = { ...expected };
+  Object.defineProperty(supplied, "keyId", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      invoked = true;
+      return expected.keyId;
+    }
+  });
+  const result = verify(makeManifest(), { expected: supplied });
+  assert.equal(result.ok, false);
+  assert.equal(invoked, false);
+});
