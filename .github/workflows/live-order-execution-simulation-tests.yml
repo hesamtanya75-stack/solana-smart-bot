@@ -1,5 +1,5 @@
 name: Live Order Execution Simulation Tests
-# Includes read-only transaction decoding and pinned AMM IDL semantic regressions.
+# Includes read-only transaction decoding, pinned AMM IDL semantics, and untrusted runtime CPI privilege-binding regressions.
 
 on:
   push:
