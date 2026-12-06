@@ -102,3 +102,19 @@ test("missing builder, malformed digest, and oversized identities fail closed", 
   evidence.builders[0].builderId = "x".repeat(257);
   assert.equal(validateAgaveReproducibleBuildEvidence({ evidence, artifactBinarySha256: hash }).ok, false);
 });
+
+test("hostile Proxy reflection traps fail closed without escaping the validator", () => {
+  const evidence = new Proxy({}, {
+    getPrototypeOf() { throw new Error("hostile getPrototypeOf trap"); },
+    ownKeys() { throw new Error("hostile ownKeys trap"); }
+  });
+  const result = validateAgaveReproducibleBuildEvidence({
+    evidence,
+    artifactBinarySha256: hash
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /inspection failed/);
+  assert.equal(result.buildProvenanceVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
