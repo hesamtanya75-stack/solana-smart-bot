@@ -301,3 +301,21 @@ test("mismatched independent rebuild evidence fails artifact attestation closed"
   assert.equal(result.producerAuthenticityVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+test("hostile top-level Proxy input fails closed without escaping artifact attestation verification", () => {
+  const hostile = new Proxy({}, {
+    get() {
+      throw new Error("top-level property trap");
+    }
+  });
+  const result = verifyAgaveReplayArtifactAttestation(hostile);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /inspection failed/i);
+  assert.equal(result.artifactStructureVerified, false);
+  assert.equal(result.registrySignatureVerified, false);
+  assert.equal(result.producerSignatureVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.buildProvenanceVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
