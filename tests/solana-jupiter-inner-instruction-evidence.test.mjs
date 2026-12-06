@@ -442,14 +442,30 @@ test("derives candidate-only route-hop mapping from ordered direct AMM CPI child
         amm: "Raydium",
         innerInstructionIndex: 0,
         programId: raydium,
-        status: "sequential-direct-cpi-candidate-only"
+        status: "sequential-direct-cpi-candidate-only",
+        accountLayoutEvidence: {
+          status: "unsupported-program-layout",
+          protocol: null,
+          instruction: null,
+          accountRoles: [],
+          onchainReconciliation: "not-performed",
+          privilegeVerification: "not-available"
+        }
       },
       {
         hopIndex: 1,
         amm: "Raydium",
         innerInstructionIndex: 2,
         programId: raydium,
-        status: "sequential-direct-cpi-candidate-only"
+        status: "sequential-direct-cpi-candidate-only",
+        accountLayoutEvidence: {
+          status: "unsupported-program-layout",
+          protocol: null,
+          instruction: null,
+          accountRoles: [],
+          onchainReconciliation: "not-performed",
+          privilegeVerification: "not-available"
+        }
       }
     ],
     routeCpiVerified: false,
