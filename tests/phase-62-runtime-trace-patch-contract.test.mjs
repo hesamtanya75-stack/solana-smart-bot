@@ -192,3 +192,23 @@ test("canonical local-ledger replay regression uses the Tower genesis fixture", 
   assert.match(replayTest, /create_tower_genesis_config\(10_000\)/);
   assert.doesNotMatch(replayTest, /create_genesis_config\(10_000\)/);
 });
+
+
+test("runtime captures invoke-signed PDA authorization at the exact CPI privilege gate", () => {
+  assert.match(patch, /pub struct RuntimeSignerAuthorization/);
+  assert.match(patch, /signers\.contains\(account_key\)/);
+  assert.match(patch, /runtime_signer_authorizations\.push\(RuntimeSignerAuthorization/);
+  assert.match(patch, /child_trace_index/);
+  assert.match(patch, /caller_program_id/);
+  assert.match(patch, /callee_program_id/);
+  assert.match(patch, /pub signer_authorizations: Vec<RuntimeSignerAuthorizationEvidence>/);
+  assert.match(patch, /frame_signer_authorizations/);
+  assert.match(applier, /"program-runtime\/src\/invoke_context\.rs"/);
+});
+
+test("runtime signer authorization evidence is bound to its exact parent, callee, and signer account", () => {
+  assert.match(patch, /caller\.program_id == authorization\.caller_program_id/);
+  assert.match(patch, /authorization\.callee_program_id != program_id/);
+  assert.match(patch, /account\.is_signer/);
+  assert.match(patch, /authorization\.child_trace_index >= trace_length/);
+});
