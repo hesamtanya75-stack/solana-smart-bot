@@ -413,7 +413,9 @@ test("offline runtime capture assembles directly into the signed schema-v2 artif
     records: [{
       slot: 42,
       taskId: "3",
+      transactionIndex: 3,
       transactionIdentity: signature,
+      outcome: "succeeded",
       trace: artifact.capture.frames
     }]
   };
