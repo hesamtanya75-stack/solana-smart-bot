@@ -10,6 +10,9 @@ const MAX_INSTRUCTIONS = 64;
 const MAX_ACCOUNTS = 256;
 const MAX_TRANSACTION_BYTES = 1232;
 const MAX_INSTRUCTION_DATA_BYTES = 16 * 1024;
+const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+const MAX_COMPUTE_UNITS = 1_400_000;
+const BASE_SIGNATURE_FEE_LAMPORTS = 5000n;
 const ATOMIC = /^[1-9][0-9]{0,39}$/;
 
 function fail(reason) {
@@ -34,6 +37,42 @@ function validKey(value) {
   } catch {
     return false;
   }
+}
+
+function inspectComputeBudget(instructions) {
+  let computeUnitLimit = null;
+  let computeUnitPriceMicroLamports = 0n;
+  let sawLimit = false;
+  let sawPrice = false;
+  for (const instruction of instructions) {
+    if (instruction.programId.toBase58() !== COMPUTE_BUDGET_PROGRAM) {
+      throw new Error("Compute budget instruction uses an unexpected program");
+    }
+    const data = instruction.data;
+    if (data.length === 5 && data[0] === 2) {
+      if (sawLimit) throw new Error("Duplicate compute-unit limit instruction");
+      sawLimit = true;
+      computeUnitLimit = data.readUInt32LE(1);
+      if (computeUnitLimit < 1 || computeUnitLimit > MAX_COMPUTE_UNITS) {
+        throw new Error("Compute-unit limit is outside the supported Solana bound");
+      }
+    } else if (data.length === 9 && data[0] === 3) {
+      if (sawPrice) throw new Error("Duplicate compute-unit price instruction");
+      sawPrice = true;
+      computeUnitPriceMicroLamports = data.readBigUInt64LE(1);
+    } else {
+      throw new Error("Compute budget instruction discriminator or data length is unsupported");
+    }
+  }
+  const chargedUnits = computeUnitLimit ?? MAX_COMPUTE_UNITS;
+  const priorityFeeLamports =
+    (computeUnitPriceMicroLamports * BigInt(chargedUnits) + 999_999n) / 1_000_000n;
+  return Object.freeze({
+    computeUnitLimit,
+    computeUnitPriceMicroLamports: computeUnitPriceMicroLamports.toString(),
+    priorityFeeLamports,
+    estimatedFeeLamports: BASE_SIGNATURE_FEE_LAMPORTS + priorityFeeLamports
+  });
 }
 
 function decodeInstruction(value, allowedProgramIds) {
@@ -105,6 +144,9 @@ export async function buildUnsignedSwapTransaction({
         !ATOMIC.test(expected.amountAtomic) ||
         typeof expected.minimumOutputAtomic !== "string" ||
         !ATOMIC.test(expected.minimumOutputAtomic) ||
+        typeof expected.maxFeeLamports !== "string" ||
+        !ATOMIC.test(expected.maxFeeLamports) ||
+        BigInt(expected.maxFeeLamports) < BASE_SIGNATURE_FEE_LAMPORTS ||
         !Array.isArray(expected.allowedProgramIds) ||
         expected.allowedProgramIds.length < 1 ||
         expected.allowedProgramIds.length > 32 ||
@@ -165,7 +207,11 @@ export async function buildUnsignedSwapTransaction({
       return fail("A validated read-only address lookup table resolver is required");
     }
 
-    const allowedProgramIds = new Set(expected.allowedProgramIds);
+    if (response.computeBudgetInstructions.some(item =>
+      !isRecord(item) || item.programId !== COMPUTE_BUDGET_PROGRAM)) {
+      return fail("Jupiter compute-budget instructions must use the canonical Compute Budget program");
+    }
+    const allowedProgramIds = new Set([...expected.allowedProgramIds, COMPUTE_BUDGET_PROGRAM]);
     const instructionPayloads = [
       ...response.computeBudgetInstructions,
       ...response.setupInstructions,
@@ -180,6 +226,14 @@ export async function buildUnsignedSwapTransaction({
     const instructions = instructionPayloads.map(item =>
       decodeInstruction(item, allowedProgramIds)
     );
+    if (instructions.slice(response.computeBudgetInstructions.length).some(instruction =>
+      instruction.programId.toBase58() === COMPUTE_BUDGET_PROGRAM)) {
+      return fail("Compute Budget instructions must appear only in the dedicated compute-budget section");
+    }
+    const fee = inspectComputeBudget(instructions.slice(0, response.computeBudgetInstructions.length));
+    if (fee.estimatedFeeLamports > BigInt(expected.maxFeeLamports)) {
+      return fail("Estimated base plus priority fee exceeds the immutable fee ceiling");
+    }
     for (const instruction of instructions) {
       for (const meta of instruction.keys) {
         if (meta.isSigner && meta.pubkey.toBase58() !== expected.owner) {
@@ -240,6 +294,10 @@ export async function buildUnsignedSwapTransaction({
       minimumOutputAtomic: expected.minimumOutputAtomic,
       quotedOutputAtomic: response.outAmount,
       quotedMinimumOutputAtomic: response.otherAmountThreshold,
+      maxFeeLamports: expected.maxFeeLamports,
+      estimatedFeeLamports: fee.estimatedFeeLamports.toString(),
+      computeUnitLimit: fee.computeUnitLimit,
+      computeUnitPriceMicroLamports: fee.computeUnitPriceMicroLamports,
       transactionVersion: 0,
       transactionBase64: serialized.toString("base64"),
       transactionBytes: serialized.length,
