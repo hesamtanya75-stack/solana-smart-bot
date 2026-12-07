@@ -982,6 +982,21 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +                }
 +            },
 +        };
++        let outcome_bytes = match &outcome {
++            ReplayTransactionOutcome::Succeeded => 0,
++            ReplayTransactionOutcome::Failed(reason) if !reason.is_empty() && reason.len() <= 512 => reason.len(),
++            ReplayTransactionOutcome::Failed(_) => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++        };
++        let identity_bytes = match transaction_signature.len().checked_add(outcome_bytes) {
++            Some(bytes) => bytes,
++            None => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++        };
 +        if transaction_signature.is_empty() || transaction_signature.len() > 256
 +            || state.task_ids.len() >= self.max_tasks
 +            || state.task_ids.contains(&(slot, task_id))
@@ -1003,7 +1018,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        }));
 +        let record_bytes = match trace_bytes {
 +            Some(Some(bytes)) => match bytes.checked_add(transaction_signature.len()) {
-+                Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
++                Some(bytes) if bytes.checked_add(identity_bytes).is_some_and(|total| total <= self.max_bytes.saturating_sub(state.byte_count)) => bytes + identity_bytes,
 +                _ => {
 +                    state.failed = true;
 +                    return Err(solana_transaction_error::TransactionError::AccountNotFound);
@@ -1013,7 +1028,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +                state.failed = true;
 +                return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +            }
-+            None if transaction_signature.len() <= self.max_bytes.saturating_sub(state.byte_count) => transaction_signature.len(),
++            None if identity_bytes <= self.max_bytes.saturating_sub(state.byte_count) => identity_bytes,
 +            _ => {
 +                state.failed = true;
 +                return Err(solana_transaction_error::TransactionError::AccountNotFound);
