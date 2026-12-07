@@ -99,7 +99,59 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
       const authenticated = body.entry.integrity
         ? body.entry
         : await sealLedgerEntry(body.entry, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
-      await this.ctx.storage.put("live-order:" + body.orderId, authenticated);
+      const signature = body.entry.record?.signature;
+      await this.ctx.storage.transaction(async txn => {
+        await txn.put("live-order:" + body.orderId, authenticated);
+        if (typeof signature === "string") {
+          const claim = await sealLedgerEntry(
+            { signature, orderId: body.orderId },
+            this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+          );
+          await txn.put("live-order-signature:" + signature, claim);
+        }
+      });
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/__test/submit") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const body = await request.json();
+      if (!body || typeof body.orderId !== "string" || typeof body.signature !== "string" ||
+          !body.settlementBinding || typeof body.settlementBinding !== "object") {
+        return new Response(JSON.stringify({ ok: false, reason: "Invalid test submission" }), { status: 400 });
+      }
+      const created = await this.ledger.create({
+        orderId: body.orderId,
+        status: "created",
+        createdAt: Date.now()
+      }, "f".repeat(64));
+      if (!created.ok) return new Response(JSON.stringify(created), { status: 409 });
+      const validated = await this.ledger.transition(body.orderId, created.version, "validated");
+      if (!validated.ok) return new Response(JSON.stringify(validated), { status: 409 });
+      const submitted = await this.ledger.transition(body.orderId, validated.version, "submitted", {
+        signature: body.signature,
+        settlementBinding: body.settlementBinding
+      });
+      return new Response(JSON.stringify(submitted), {
+        status: submitted.ok ? 200 : 409,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/__test/read-signature") {
+      const signature = url.searchParams.get("signature");
+      const claim = await this.ctx.storage.get("live-order-signature:" + signature);
+      return new Response(JSON.stringify(claim ?? null), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/__test/tamper-signature") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const body = await request.json();
+      const key = "live-order-signature:" + body.signature;
+      const claim = await this.ctx.storage.get(key);
+      if (!claim) return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      await this.ctx.storage.put(key, { ...claim, orderId: body.orderId });
       return new Response(JSON.stringify({ ok: true }), {
         headers: { "Content-Type": "application/json" }
       });
