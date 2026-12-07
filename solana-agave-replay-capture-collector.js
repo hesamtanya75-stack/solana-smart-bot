@@ -107,6 +107,7 @@ export function createAgaveReplayCaptureCollector({
 
   const completed = new Map();
   const transactionIdentities = new Set();
+  const transactionOrdinals = new Set();
   let fatalReason = null;
   let totalFrames = 0;
   let totalBytes = 0;
@@ -141,9 +142,15 @@ export function createAgaveReplayCaptureCollector({
       fatalReason = "Missing or malformed transaction identity";
       return failed(fatalReason);
     }
+    if (!Number.isSafeInteger(completion.transactionIndex) || completion.transactionIndex < 0 ||
+        BigInt(taskId) !== BigInt(completion.transactionIndex)) {
+      fatalReason = "Scheduler task identity is not bound to the canonical transaction ordinal";
+      return failed(fatalReason);
+    }
     const identityKey = slotScoped ? `${slot}:${completion.transactionIdentity}` : completion.transactionIdentity;
-    if (transactionIdentities.has(identityKey)) {
-      fatalReason = "Duplicate transaction identity within a scheduler slot";
+    const ordinalKey = slotScoped ? `${slot}:${completion.transactionIndex}` : String(completion.transactionIndex);
+    if (transactionIdentities.has(identityKey) || transactionOrdinals.has(ordinalKey)) {
+      fatalReason = "Duplicate transaction identity or ordinal within a scheduler slot";
       return failed(fatalReason);
     }
     if (completion.outcome !== "succeeded" && completion.outcome !== "failed") {
@@ -166,9 +173,11 @@ export function createAgaveReplayCaptureCollector({
       }
       totalBytes += failureBytes;
       transactionIdentities.add(identityKey);
+      transactionOrdinals.add(ordinalKey);
       completed.set(key, Object.freeze({
         ...(slotScoped ? { slot } : {}),
         taskId,
+        transactionIndex: completion.transactionIndex,
         transactionIdentity: completion.transactionIdentity,
         outcome: "failed",
         failureReason: completion.failureReason,
@@ -220,9 +229,11 @@ export function createAgaveReplayCaptureCollector({
     totalFrames += completion.trace.length;
     totalBytes += serializedBytes;
     transactionIdentities.add(identityKey);
+    transactionOrdinals.add(ordinalKey);
     completed.set(key, Object.freeze({
       ...(slotScoped ? { slot } : {}),
       taskId,
+      transactionIndex: completion.transactionIndex,
       transactionIdentity: completion.transactionIdentity,
       outcome: "succeeded",
       failureReason: null,
