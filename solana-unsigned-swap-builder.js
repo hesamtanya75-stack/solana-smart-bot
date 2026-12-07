@@ -155,9 +155,9 @@ export async function buildUnsignedSwapTransaction({
     const instructionPayloads = [
       ...response.computeBudgetInstructions,
       ...response.setupInstructions,
-      ...response.otherInstructions,
       response.swapInstruction,
-      ...(response.cleanupInstruction ? [response.cleanupInstruction] : [])
+      ...(response.cleanupInstruction ? [response.cleanupInstruction] : []),
+      ...response.otherInstructions
     ];
     if (instructionPayloads.length < 1 || instructionPayloads.length > MAX_INSTRUCTIONS) {
       return fail("Jupiter instruction count is outside the supported bound");
