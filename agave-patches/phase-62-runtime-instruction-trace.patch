@@ -210,9 +210,9 @@ index 0000000..0000000 100644
 +        let (runtime_instruction_trace, runtime_instruction_trace_capture_error) =
 +            if config.recording_config.enable_runtime_instruction_trace_recording {
 +                match capture_runtime_instruction_trace(
-                    &invoke_context.transaction_context,
-                    &invoke_context.runtime_signer_authorizations,
-                ) {
++                    &invoke_context.transaction_context,
++                    &invoke_context.runtime_signer_authorizations,
++                ) {
 +                    Ok(frames) => (Some(frames), None),
 +                    Err(error) => (None, Some(format!("{error:?}"))),
 +                }
