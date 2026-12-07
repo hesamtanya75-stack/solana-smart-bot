@@ -1792,10 +1792,10 @@ index 0000000..0000000 100644
 +        ];
 +
 +        let feature_set = &SVMFeatureSet {
-            raise_cpi_nesting_limit_to_8: true,
-            ..SVMFeatureSet::default()
-        };
-        with_mock_invoke_context_with_feature_set!(invoke_context, transaction_context, feature_set, 1, transaction_accounts);
++            raise_cpi_nesting_limit_to_8: true,
++            ..SVMFeatureSet::default()
++        };
++        with_mock_invoke_context_with_feature_set!(invoke_context, transaction_context, feature_set, 1, transaction_accounts);
 +        let mut program_cache_for_tx_batch = ProgramCacheForTxBatch::default();
 +        program_cache_for_tx_batch.replenish(
 +            TEST_CALLEE_PROGRAM_ID,
