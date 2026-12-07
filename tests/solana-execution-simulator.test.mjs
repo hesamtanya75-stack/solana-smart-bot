@@ -1,4 +1,5 @@
 import test from "node:test";
+import "./solana-unsigned-swap-builder.test.mjs";
 import assert from "node:assert/strict";
 import { simulateUnsignedSwap } from "../solana-execution-simulator.js";
 import { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
