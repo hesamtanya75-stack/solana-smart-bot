@@ -414,6 +414,38 @@ test("binds runtime-accepted invoke-signed PDA authorization to the exact CPI fr
   assert.equal(result.execution, "not-authorized");
 });
 
+test("accepts one runtime signer authorization for duplicate PDA account positions", () => {
+  const value = artifact();
+  value.capture.frames[0].accounts[0].isSigner = false;
+  value.capture.frames[1].accounts[0].isSigner = true;
+  value.capture.frames[1].accounts.push({ ...value.capture.frames[1].accounts[0] });
+  value.capture.frames[1].signerAuthorizations = [{
+    callerProgramId: key,
+    calleeProgramId: key,
+    transactionAccountIndex: 0,
+    pubkey: key
+  }];
+  const pdaExpected = {
+    ...expected,
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: false, isWritable: true }
+    ]
+  };
+
+  const validation = validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected: pdaExpected });
+  assert.equal(validation.ok, true);
+  const result = analyzeRuntimeCpiPrivilegeTransitions({ artifact: value, expected: pdaExpected });
+  assert.equal(result.ok, true);
+  assert.equal(result.accountPositionCount, 2);
+  assert.equal(result.runtimeAcceptedInvokeSignedObservationCount, 2);
+  assert.deepEqual(
+    result.transitions.map(item => item.signerTransition),
+    ["runtime-accepted-invoke-signed-pda-observation", "runtime-accepted-invoke-signed-pda-observation"]
+  );
+  assert.equal(result.invokeSignedDerivationsVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
 test("rejects mismatched, duplicate, or missing runtime signer authorization records", () => {
   const pdaExpected = {
     ...expected,
