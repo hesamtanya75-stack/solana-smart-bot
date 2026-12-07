@@ -59,7 +59,7 @@ function inspectComputeBudget(instructions) {
     } else if (data.length === 9 && data[0] === 3) {
       if (sawPrice) throw new Error("Duplicate compute-unit price instruction");
       sawPrice = true;
-      computeUnitPriceMicroLamports = data.readBigUInt64LE(1);
+      computeUnitPriceMicroLamports = Array.from(data.subarray(1)).reduceRight((value, byte) => (value << 8n) | BigInt(byte), 0n);
     } else {
       throw new Error("Compute budget instruction discriminator or data length is unsupported");
     }
