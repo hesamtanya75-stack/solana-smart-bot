@@ -10,7 +10,20 @@ import { sealLedgerEntry, verifyLedgerEntry } from "./live-order-ledger-integrit
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
+const SIGNATURE_PREFIX = "live-order-signature:";
 const RECONCILIATION_COOLDOWN_MS = 10_000;
+
+function signatureReservationKey(signature) {
+  return SIGNATURE_PREFIX + signature;
+}
+
+async function validSignatureReservation(entry, signature, secret) {
+  return !!entry && typeof entry === "object" && !Array.isArray(entry) &&
+    Object.keys(entry).sort().join(",") === "integrity,orderId,signature" &&
+    entry.signature === signature &&
+    typeof entry.orderId === "string" && KEY_PATTERN.test(entry.orderId) &&
+    await verifyLedgerEntry(entry, secret);
+}
 const MAX_RECONCILIATION_COOLDOWN_MS = 300_000;
 function validStoredEntryShape(entry, expectedOrderId) {
   const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt", "reconciliationAttemptCount", "integrity"]);
@@ -149,6 +162,19 @@ export class LiveOrderLedger {
       if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
         return { ok: false, reason: "Stored ledger record is invalid" };
       }
+      // A repeated submission of the same signature for the same order is a
+      // read-only idempotent retry. The authenticated global claim must still exist.
+      if (nextStatus === "submitted" && metadata?.signature === entry.record.signature &&
+          ["submitted", "reconciliation_required", "confirmed", "failed"].includes(entry.record.status)) {
+        const claim = await txn.get(signatureReservationKey(metadata.signature));
+        if (!(await validSignatureReservation(claim, metadata.signature, this.integritySecret))) {
+          return { ok: false, reason: "Global transaction signature reservation is missing or invalid" };
+        }
+        if (claim.orderId !== orderId) {
+          return { ok: false, conflict: true, reason: "Transaction signature is already reserved by another order" };
+        }
+        return { ok: true, duplicate: true, record: copyEntry(entry).record, version: entry.version };
+      }
       if (entry.version !== expectedVersion) {
         return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
       }
@@ -157,6 +183,25 @@ export class LiveOrderLedger {
       }
       const result = transitionOrder(entry.record, nextStatus, metadata);
       if (!result.ok) return result;
+      if (nextStatus === "submitted") {
+        const signature = result.record.signature;
+        const claimKey = signatureReservationKey(signature);
+        const existingClaim = await txn.get(claimKey);
+        if (existingClaim !== undefined) {
+          if (!(await validSignatureReservation(existingClaim, signature, this.integritySecret))) {
+            return { ok: false, reason: "Existing global transaction signature reservation is invalid" };
+          }
+          return {
+            ok: false,
+            conflict: true,
+            reason: existingClaim.orderId === orderId
+              ? "Transaction signature reservation conflicts with the current order state"
+              : "Transaction signature is already reserved by another order"
+          };
+        }
+        const authenticatedClaim = await sealLedgerEntry({ signature, orderId }, this.integritySecret);
+        await txn.put(claimKey, authenticatedClaim);
+      }
       const updated = { ...entry, record: {
         ...result.record,
         settlementBinding: result.record.settlementBinding ? { ...result.record.settlementBinding } : undefined
@@ -204,6 +249,13 @@ export class LiveOrderLedger {
       if (entry.record.status !== "reconciliation_required" ||
           entry.record.signature !== current.record.signature) {
         return { ok: false, conflict: true, reason: "Order changed before reconciliation" };
+      }
+      const signatureClaim = await txn.get(signatureReservationKey(current.record.signature));
+      if (!(await validSignatureReservation(signatureClaim, current.record.signature, this.integritySecret))) {
+        return { ok: false, reason: "Global transaction signature reservation is missing or invalid" };
+      }
+      if (signatureClaim.orderId !== orderId) {
+        return { ok: false, conflict: true, reason: "Transaction signature is reserved by another order" };
       }
       const attemptedAt = this.now();
       if (!Number.isSafeInteger(attemptedAt) || attemptedAt <= 0) {
@@ -298,6 +350,13 @@ export class LiveOrderLedger {
       if (entry.record.status !== "reconciliation_required" ||
           entry.record.signature !== evidence.signature) {
         return { ok: false, conflict: true, reason: "Order changed during reconciliation" };
+      }
+      const signatureClaim = await txn.get(signatureReservationKey(evidence.signature));
+      if (!(await validSignatureReservation(signatureClaim, evidence.signature, this.integritySecret))) {
+        return { ok: false, reason: "Global transaction signature reservation is missing or invalid" };
+      }
+      if (signatureClaim.orderId !== orderId) {
+        return { ok: false, conflict: true, reason: "Transaction signature is reserved by another order" };
       }
       const terminal = evidence.outcome;
       const result = transitionOrder(entry.record, terminal, {
