@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PINNED_AGAVE_RUNTIME_COMMIT,
+  analyzeRuntimeCpiPrivilegeTransitions,
   validateAgaveRuntimeCpiTraceArtifact
 } from "../solana-runtime-cpi-trace-evidence.js";
 
@@ -322,4 +323,62 @@ test("binds top-level signer and writable flags to the compiled transaction inst
     artifact: artifact(),
     expected: { ...expected, outerInstructionAccountPrivileges: [accessor] }
   }).ok, false);
+});
+
+
+test("classifies inherited CPI signer observations without promoting them to verification", () => {
+  const value = artifact();
+  value.capture.frames[1].accounts[0].isSigner = true;
+  const result = analyzeRuntimeCpiPrivilegeTransitions({ artifact: value, expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.accountPositionCount, 1);
+  assert.equal(result.transitions[0].signerTransition, "inherited-signer-observation");
+  assert.equal(result.transitions[0].writableTransition, "writable-within-caller-observation");
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.invokeSignedDerivationsVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("classifies invoke_signed PDA signer candidates separately from inherited signers", () => {
+  const value = artifact();
+  value.capture.frames[0].accounts[0].isSigner = false;
+  value.capture.frames[1].accounts[0].isSigner = true;
+  const pdaExpected = {
+    ...expected,
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: false, isWritable: true }
+    ]
+  };
+  const result = analyzeRuntimeCpiPrivilegeTransitions({ artifact: value, expected: pdaExpected });
+  assert.equal(result.ok, true);
+  assert.equal(result.invokeSignedCandidateCount, 1);
+  assert.equal(result.transitions[0].signerTransition, "invoke-signed-or-unverified-signer-escalation");
+  assert.equal(result.invokeSignedDerivationsVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("preserves duplicate CPI account positions during privilege transition analysis", () => {
+  const value = artifact();
+  value.capture.frames[1].accounts.push({
+    pubkey: key,
+    transactionAccountIndex: 0,
+    isSigner: false,
+    isWritable: false
+  });
+  const result = analyzeRuntimeCpiPrivilegeTransitions({ artifact: value, expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.accountPositionCount, 2);
+  assert.deepEqual(result.transitions.map(item => item.accountPosition), [0, 1]);
+  assert.equal(result.transitions.every(item => item.duplicateTransactionAccountPositionsPreserved), true);
+});
+
+test("fails closed on invalid writable escalation and malformed runtime evidence", () => {
+  const value = artifact();
+  value.capture.frames[0].accounts[0].isWritable = false;
+  const result = analyzeRuntimeCpiPrivilegeTransitions({ artifact: value, expected });
+  assert.equal(result.ok, false);
+  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.execution, "not-authorized");
 });
