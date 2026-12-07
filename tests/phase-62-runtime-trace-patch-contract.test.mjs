@@ -258,3 +258,12 @@ test("nested invoke_signed records distinct PDA authorizations at both CPI depth
   assert.match(patch, /assert_eq!\(evidence\[1\]\.child_trace_index, 2\)/);
   assert.match(patch, /assert_eq!\(evidence\[1\]\.caller_program_id, TEST_CALLEE_PROGRAM_ID\)/);
 });
+
+ 
+test("failed invoke_signed CPI retains accepted signer diagnostics without becoming success", () => {
+  assert.match(patch, /test_native_invoke_signed_failed_cpi_retains_runtime_authorization_diagnostic/);
+  assert.match(patch, /MockInstruction::NoopFail/);
+  assert.match(patch, /InstructionError::GenericError/);
+  assert.match(patch, /bounded_sink_preserves_failed_execution_runtime_trace_as_diagnostic_only/);
+  assert.match(patch, /ReplayTransactionOutcome::Failed\(diagnostic\), trace/);
+});
