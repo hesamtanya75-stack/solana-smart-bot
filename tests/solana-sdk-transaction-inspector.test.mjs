@@ -715,10 +715,7 @@ test("resolves v0 lookup tables through a read-only finalized RPC adapter", asyn
 
   const resolver = createReadOnlyAddressLookupTableResolver({
     rpcUrl: "https://rpc.example.invalid",
-    fetchImpl: async () => ({
-      ok: true,
-      headers: { get: () => null },
-      text: async () => JSON.stringify({
+    fetchImpl: async () => new Response(JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
         result: {
@@ -729,8 +726,10 @@ test("resolves v0 lookup tables through a read-only finalized RPC adapter", asyn
             data: [tableBytes.toString("base64"), "base64"]
           }]
         }
-      })
-    })
+      }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    }))
   });
 
   const decoded = await inspectSolanaTransaction({
