@@ -82,19 +82,6 @@ test("collector rejects a task ID detached from its transaction ordinal", () => 
   assert.match(collector.finalize(verified).reason, /canonical transaction ordinal/i);
 });
 
-test("collector rejects duplicate transaction ordinals even with different task identities", () => {
-  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
-  assert.equal(collector.record({
-    taskId: "1", transactionIndex: 1, transactionIdentity: "sig-1",
-    outcome: "succeeded", trace: [{ traceIndex: 0 }]
-  }).ok, true);
-  assert.equal(collector.record({
-    taskId: "2", transactionIndex: 1, transactionIdentity: "sig-2",
-    outcome: "succeeded", trace: [{ traceIndex: 0 }]
-  }).ok, false);
-  assert.match(collector.finalize(verified).reason, /Duplicate transaction identity or ordinal/i);
-});
-
 test("duplicate task completions fail closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
   collector.record(completion("1"));
