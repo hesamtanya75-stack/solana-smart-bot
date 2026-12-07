@@ -97,3 +97,18 @@ This checkpoint supersedes prior SHA-specific validation notes above for the cur
 - The five exit gates remain as stated above: Gate 1 is blocked by external independent trust evidence; Gates 2–5 are incomplete. `execution: not-authorized` remains mandatory.
 
 No code, runtime, Worker, Cloudflare resource, secret, or live state was changed in this documentation checkpoint. Keep PR #133 Open/Draft/unmerged; do not merge, Production-deploy, activate Mainnet, sign or submit transactions, run funded Devnet lifecycle, mutate Cloudflare resources/secrets/state, or migrate live state. Preserve Paper Trading and Dashboard. The documentation commit itself must receive fresh exact-head CI; this pre-checkpoint SHA's runs must not be attributed to the new commit.
+
+## Exact-head continuation checkpoint — PR #133, 2026-12-08
+
+Current source head at checkpoint creation: `70ee1185134ac91e90c11e7f442e14c44bd904ec`.
+
+- PR #133 remains Open, Draft, and unmerged on `security/settlement-proof-ledger-enforcement`.
+- Exact-head GitHub Actions for this SHA: Live Order Execution Simulation Tests — success (both `unsigned-transaction-simulation` and `agave-runtime-instrumentation-patch` jobs succeeded); Live Order Policy Tests — success; Live Order Reconciliation Tests — success; Agave Historical Replay Evidence Tests — success; Worker State Initialization Tests — success.
+- Cloudflare Worker Preview was skipped. No Preview or Production deployment is claimed.
+- Manual funded Devnet lifecycle workflow completed its validation jobs successfully, but `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped. No funded Devnet lifecycle ran.
+- PR review threads: no unresolved inline review threads at this checkpoint.
+- Jupiter unsigned transaction preparation remains construction/structural inspection only: `semanticVerification: not-performed`, `execution: not-authorized`, `signed: false`, and `submitted: false`.
+- Jupiter inner-CPI and pinned AMM account-layout observations remain diagnostic/candidate evidence. Route-CPI verification, provider completeness, deployed AMM IDL reconciliation, and authenticated runtime trace producer authenticity are not established.
+- Gate 1 remains blocked on independently supplied provider/governance trust inputs, authenticated transport and signing-key bootstrap, trusted time, and external durable anti-rollback evidence. Gate 2 remains incomplete: transaction construction and semantic verification are not a complete validated Buy/Sell pipeline. Gate 3 remains intentionally disabled; no signing or submission is authorized. Gate 4 remains partial; Gate 5 remains incomplete pending isolated Preview/persistence verification and independent release review.
+- The exact-head CI above validates this SHA only. Any subsequent documentation or code commit must receive fresh CI on its own exact SHA; do not carry these results forward.
+- Safety remains unchanged: no merge, Production deploy, Mainnet activation, signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration. Preserve Paper Trading and Dashboard.
