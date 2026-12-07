@@ -9,7 +9,7 @@
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 import layouts from "./amm-idl-layouts.json" with { type: "json" };
 
-export function verifyAmmCpiAccountLayout({ protocol, instruction, programId, accounts } = {}) {
+function verifyAmmCpiAccountLayoutInternal({ protocol, instruction, programId, accounts } = {}) {
   const definition = layouts.protocols?.[protocol]?.instructions?.[instruction];
   const expectedProgramId = layouts.protocols?.[protocol]?.programId;
   if (!definition || typeof expectedProgramId !== "string" ||
@@ -50,4 +50,20 @@ export function verifyAmmCpiAccountLayout({ protocol, instruction, programId, ac
     accountCount: accounts.length,
     onchainReconciliation: "not-performed"
   });
+}
+
+
+/**
+ * Public hostile-input boundary. Caller-controlled proxies and accessors must
+ * produce a deterministic rejection rather than escape as exceptions.
+ */
+export function verifyAmmCpiAccountLayout(input = {}) {
+  try {
+    return verifyAmmCpiAccountLayoutInternal(input);
+  } catch {
+    return Object.freeze({
+      ok: false,
+      reason: "Malformed or hostile AMM CPI layout evidence"
+    });
+  }
 }
