@@ -1,6 +1,6 @@
 # Phase 93 — Offline capture to signed artifact verification integration
 
-Status: **cross-module integration regression added; CI confirmation pending**.
+Status: **integration regression verified on exact PR head `467c219d6848a21feb0b643c846602c2c5e130e7`; independent producer trust remains unproven**.
 
 ## A — Analyze
 
@@ -21,9 +21,17 @@ The test uses ephemeral in-process test keys only. It does not provision keys, p
 
 ## C — Confirm / limits
 
-The existing Agave Historical Replay Evidence workflow already runs `tests/solana-agave-artifact-attestation.test.mjs`; the exact-head CI result is required before this phase is considered regression-verified.
+Exact-head CI on PR #133 head `467c219d6848a21feb0b643c846602c2c5e130e7` completed successfully for all applicable repository test workflows:
 
-This integration proves that the repository's capture bridge and signature-verification modules interoperate on the same schema-v2 artifact. It does not establish the caller-supplied root key's governance, provider identity, trusted time, durable anti-rollback state, producer isolation, canonical ledger provenance, or independent build provenance.
+- Agave Historical Replay Evidence Tests — run `47769451011`: **success**.
+- Live Order Execution Simulation Tests — run `47769451066`: **success**. Pinned Agave patch validation and SVM/Bank compilation passed; invoke-signed PDA authorization, opt-in runtime trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions all passed. Unsigned transaction simulation also passed.
+- Live Order Reconciliation Tests — run `47769451056`: **success**.
+- Live Order Policy Tests — run `47769450987`: **success**.
+- Worker state initialization tests — run `47769451002`: **success**.
+- Manual funded Devnet lifecycle workflow — run `47769451001`: workflow completed; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — run `47769451018`: **skipped** by the safety guard; no deployment occurred.
+
+This integration proves that the repository's capture bridge and signature-verification modules interoperate on the same schema-v2 artifact. It does not establish the caller-supplied root key's governance, provider identity, trusted time, durable anti-rollback state, producer isolation, canonical ledger provenance, or independent build provenance. Test-only keys and local fixtures are not independent trust evidence.
 
 The following remain false:
 - `producerAuthenticityVerified: false`
@@ -33,6 +41,8 @@ The following remain false:
 - `routeCpiVerified: false`
 - `deployedProgramReconciliationVerified: false`
 - `execution: not-authorized`
+
+Independent Producer Trust still requires an independently governed provider/bootstrap, authenticated transport and signed response, verifier-owned nonce/audience, trusted time, and an external durable atomic anti-rollback registry. These dependencies are not provisioned; do not replace them with mocks or repository constants.
 
 ## Safety
 
