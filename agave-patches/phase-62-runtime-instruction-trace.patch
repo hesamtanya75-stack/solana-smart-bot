@@ -1176,7 +1176,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    #[test]
 +    fn bounded_sink_preserves_failed_transaction_outcomes_without_poisoning_successful_target() {
 +        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
-+        sink.record(6, 6, 12, "unrelated-failed-signature", &Err(TransactionError::AccountNotFound)).unwrap();
++        sink.record(6, 6, 12, "unrelated-failed-signature", &Err(solana_transaction_error::TransactionError::AccountNotFound)).unwrap();
 +        sink.record(7, 7, 12, "successful-target-signature", &committed(Some(vec![frame()]), None)).unwrap();
 +        let records = sink.drain_slot_after_scheduler(12, true, &[6, 7]).unwrap();
 +        assert!(matches!(&records[0].outcome, ReplayTransactionOutcome::Failed(_)));
@@ -1188,7 +1188,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    #[test]
 +    fn bounded_sink_keeps_failed_target_explicit_and_never_promotes_it_to_success() {
 +        let sink = BoundedReplayTransactionCompletionSink::new(1, 4, 4096).unwrap();
-+        sink.record(7, 7, 12, "target-signature", &Err(TransactionError::AccountNotFound)).unwrap();
++        sink.record(7, 7, 12, "target-signature", &Err(solana_transaction_error::TransactionError::AccountNotFound)).unwrap();
 +        let records = sink.drain_slot_after_scheduler(12, true, &[7]).unwrap();
 +        assert!(matches!(&records[0].outcome, ReplayTransactionOutcome::Failed(_)));
 +        assert!(records[0].trace.is_none());
