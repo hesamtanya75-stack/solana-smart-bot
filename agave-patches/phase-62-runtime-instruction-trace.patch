@@ -1577,7 +1577,8 @@ index 0000000..0000000 100644
          }
 
 @@ -1916,10 +1929,10 @@
-     fn run_native_invoke_signed_test(
+-    fn run_native_invoke_signed_test(
++    fn run_native_invoke_signed_test_with_evidence(
          target_key: Pubkey,
          target_is_signer: bool,
          inner_instruction: Instruction,
