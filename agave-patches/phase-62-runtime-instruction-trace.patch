@@ -1794,7 +1794,7 @@ diff --git a/program-runtime/src/invoke_context.rs b/program-runtime/src/invoke_
                      MockInstruction::ModifyOwned => instruction_context
                          .try_borrow_instruction_account(0)?
                          .set_data_from_slice(&[1])?,
-@@ -1735,6 +1751,61 @@
+@@ -1735,3 +1751,58 @@
          assert_eq!(evidence[0].transaction_account_index, 0);
      }
  
@@ -1871,5 +1871,3 @@ diff --git a/program-runtime/src/invoke_context.rs b/program-runtime/src/invoke_
 +        assert_eq!(evidence[1].transaction_account_index, 4);
 +    }
 +
-     #[test]
-     fn test_native_invoke_signed_top_level_signer_needs_no_seeds() {
