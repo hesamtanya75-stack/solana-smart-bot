@@ -117,7 +117,7 @@ export function observeExternalLiveSellSubmission(record, input = {}) {
  * Read-only finalized reconciliation. A confirmed result is accepted only
  * after exact owner/mint/input-debit/minimum-output verification.
  */
-export async function reconcileObservedLiveSell(record, {
+async function reconcileObservedLiveSellInternal(record, {
   rpcUrl,
   fetchImpl = fetch,
   now = Date.now,
@@ -174,4 +174,24 @@ export async function reconcileObservedLiveSell(record, {
   return confirmed.ok
     ? { ok: true, outcome: "confirmed", record: confirmed.record, proof, execution: "not-authorized" }
     : { ok: false, outcome: "unverified", reason: confirmed.reason, record, execution: "not-authorized" };
+}
+
+
+/**
+ * Public reconciliation boundary: option objects may be caller-controlled.
+ * Read their properties only inside the fail-closed exception boundary.
+ */
+export async function reconcileObservedLiveSell(record, options = {}) {
+  try {
+    const { rpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000 } = options ?? {};
+    return await reconcileObservedLiveSellInternal(record, {
+      rpcUrl, fetchImpl, now, timeoutMs
+    });
+  } catch {
+    return {
+      ok: false,
+      reason: "Read-only sell reconciliation failed closed",
+      execution: "not-authorized"
+    };
+  }
 }
