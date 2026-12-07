@@ -3,6 +3,7 @@ import { PublicKey } from "@solana/web3.js";
 const UPGRADEABLE_LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const MAX_RESPONSE_BYTES = 128 * 1024;
 
 function canonicalKey(value, label) {
@@ -83,6 +84,9 @@ export async function verifyTokenAccountOwnership({ account, expectedOwner, expe
   const observedOwner = canonicalKey(account.owner, "Observed token authority").toBase58();
   const observedMint = canonicalKey(account.mint, "Observed mint").toBase58();
   const tokenProgram = canonicalKey(account.tokenProgram, "Observed token program").toBase58();
+  if (![TOKEN_PROGRAM, TOKEN_2022_PROGRAM].includes(tokenProgram)) {
+    throw new Error("Observed token program is not an explicitly supported SPL Token program");
+  }
   if (observedOwner !== owner) throw new Error("Token account authority does not match the expected wallet or PDA");
   if (observedMint !== mint) throw new Error("Token account mint does not match the expected mint");
   let associatedAddress = null;
