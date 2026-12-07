@@ -156,6 +156,16 @@ test("composes Jupiter /build with the unsigned builder without semantic or exec
   assert.equal(result.ok, true);
   assert.equal(result.semanticVerification, "not-performed");
   assert.equal(result.quoteEvidenceClass, "provider-response-unverified");
+  assert.equal(result.transactionInspectionClass, "decoded-structural-only");
+  assert.equal(result.transactionInspection.transactionVersion, 0);
+  assert.equal(result.transactionInspection.isSigned, false);
+  assert.equal(result.transactionInspection.nonZeroSignatureCount, 0);
+  assert.equal(result.transactionInspection.requiredSignerCount, 1);
+  assert.deepEqual(result.transactionInspection.signerPublicKeys, [taker]);
+  assert.equal(result.transactionInspection.feePayer, taker);
+  assert.equal(result.transactionInspection.recentBlockhash, taker);
+  assert.equal(result.transactionInspection.instructionCount, result.instructionCount);
+  assert.deepEqual(result.transactionInspection.programIds, [systemProgram]);
   assert.equal(result.execution, "not-authorized");
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
