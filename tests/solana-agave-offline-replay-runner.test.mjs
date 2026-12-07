@@ -461,6 +461,7 @@ test("artifact assembly refuses a failed exact target even when other replay tas
     adapter: adapter({
       async replayRange({ onTaskCompletion }) {
         onTaskCompletion({
+          slot: request.rootSlot + 1,
           taskId: "4", transactionIndex: 4,
           transactionIdentity: "unrelated-failed",
           outcome: "failed",
