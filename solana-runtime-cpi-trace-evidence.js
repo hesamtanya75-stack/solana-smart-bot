@@ -199,10 +199,12 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
     }
 
     if (frame.signerAuthorizations !== undefined) {
-      if (frame.stackHeight === 1 || !Array.isArray(frame.signerAuthorizations) ||
-          frame.signerAuthorizations.length > frame.accounts.length) {
+      if (!Array.isArray(frame.signerAuthorizations) ||
+          frame.signerAuthorizations.length > frame.accounts.length ||
+          (frame.stackHeight === 1 && frame.signerAuthorizations.length !== 0)) {
         return fail("Runtime signer authorization collection is malformed or attached to a top-level frame");
       }
+      if (frame.stackHeight > 1) {
       const parent = frames[frame.callerTraceIndex];
       const seenAuthorizationIndexes = new Set();
       for (const rawAuthorization of frame.signerAuthorizations) {
@@ -237,6 +239,7 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
             !seenAuthorizationIndexes.has(account.transactionAccountIndex)) {
           return fail("Runtime signer authorization evidence is incomplete for a child-only signer");
         }
+      }
       }
     }
 
