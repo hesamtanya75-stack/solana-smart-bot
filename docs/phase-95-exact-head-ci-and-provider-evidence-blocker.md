@@ -55,3 +55,27 @@ At the audited head:
 PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, transaction signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration occurred. Paper Trading and Dashboard remain untouched.
 
 **Exact-head rule:** these CI results validate only `0feca246488fb74aed535806b047268b1dfffd5b`. Any subsequent commit must receive its own exact-head CI before validation is claimed for that new SHA.
+
+
+## D — New exact-head checkpoint — 2026-12-07
+
+This checkpoint supersedes the stale exact-head SHA and workflow IDs above for the current PR head. It records the independently rechecked PR #133 head:
+
+`8c6b959a6162731fd306123912c866e2c211d6ec`
+
+PR #133 remains Open, Draft, and unmerged. All seven current PR workflow runs have completed:
+
+- Live Order Execution Simulation Tests — run `47863742787`: **success**. Exact-head checkout, pinned Agave source checkout, patch validation, SVM/Bank compilation, invoke-signed PDA authorization regression, explicit opt-in trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture all completed successfully.
+- Unsigned transaction simulation job within the execution workflow — **success**.
+- Agave Historical Replay Evidence Tests — run `47863742876`: **success**.
+- Live Order Reconciliation Tests — run `47863742842`: **success**.
+- Live Order Policy Tests — run `47863742915`: **success**.
+- Worker state initialization tests — run `47863742830`: **success**.
+- Manual funded Devnet lifecycle — run `47863742899`: workflow **success** only. Explicit-confirmation and funded-lifecycle jobs were skipped; no funded lifecycle ran.
+- Cloudflare Worker Preview — run `47863742990`: **skipped**; no Preview publication or deployment occurred.
+
+The combined commit status separately reports `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure**. This is the external Deno Deploy status, not a GitHub Actions test failure. No deployment was attempted.
+
+This exact-head CI completion validates repository-local tests, compilation, and read-only simulation only. It does not satisfy the independent provider evidence requirements listed above, does not establish producer authenticity or historical replay authenticity, and does not authorize transaction construction, signing, submission, or live trading. All trust dimensions remain false and execution remains `not-authorized`.
+
+No merge, Production deployment, Mainnet activation, signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration occurred. Paper Trading and Dashboard remain untouched. Any follow-up code or documentation commit must receive fresh CI on its own exact SHA.
