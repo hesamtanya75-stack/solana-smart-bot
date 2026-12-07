@@ -729,3 +729,22 @@ This phase is an isolated library and mock-test boundary only. It is not wired t
 - The six GitHub Actions validation workflows that ran to completion passed on the exact head; the Cloudflare Preview workflow was intentionally skipped.
 - Keep PR #133 Open/Draft and unmerged. Keep `Execution = not-authorized`.
 - Do not enable signing, transaction submission, Mainnet trading, funded Devnet operations, Production deployment, Cloudflare resource/secret/state changes, or live-state migration.
+
+
+## Gate 2.4 follow-up — AMM semantic verifier hostile-input containment (2026-12-07)
+
+### A — Analyze
+- Rechecked the public `verifyAmmCpiAccountSemantics` boundary. Its destructured parameter read caller-controlled properties before any exception boundary, so a hostile top-level Proxy or accessor-backed nested evidence could throw out of the verifier instead of returning its documented fail-closed result.
+- The offline semantic verifier remains a caller-supplied instruction/account-role cross-check only. It does not discover CPI boundaries, authenticate provider data, reconcile deployed AMM program layouts, or authorize execution.
+
+### B — Build
+- Moved caller-controlled property reads inside a `try/catch` boundary and made malformed/hostile inputs return a frozen negative result.
+- Added regressions for a hostile top-level Proxy and an accessor-backed expected account map.
+- No decoder completeness state was promoted, no simulator gate was weakened, and no RPC, signer, transaction builder, submission, Worker, ledger, or Cloudflare behavior was changed.
+
+### C — Confirm
+- Exact-head CI is required for the resulting commit. Prior-head workflow results are not reused.
+- The semantic verifier remains offline diagnostic evidence with `execution: not-authorized`. The SDK transaction inspector still does not emit `semanticVerification: complete`; Gate 2.4 remains incomplete pending independently derived CPI/account semantics, deployed-layout reconciliation, and provider/producer trust evidence.
+
+### Safety disposition
+Keep PR #133 Open/Draft/unmerged. No merge, Production deployment, Preview publication, Mainnet trading, signing, submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret/state mutation, or live-state migration. Preserve Paper Trading and Dashboard.
