@@ -1,32 +1,32 @@
 # Phase 95 — exact-head CI confirmation and independent provider evidence blocker
 
-Status: **repository-local CI is green on the audited head; independent provider trust remains blocked.** This phase records only evidence observed on the exact PR head. It does not claim live-trading readiness or promote any trust or execution authority.
+Status: **repository-local GitHub Actions checks are green on the audited PR head; independent provider trust remains blocked.** This phase records only evidence observed on the exact PR head. It does not claim live-trading readiness or promote any trust or execution authority.
 
 ## A — Analyze: exact PR head
 
 Audited PR #133, `security: bind finalized settlement proof to order ledger`, at:
 
-`5102c6647b3cd7087a129b8043f4c87315422d92`
+`0feca246488fb74aed535806b047268b1dfffd5b`
 
-The head commit message is `docs: record exact-head phase 94 CI confirmation`.
+The head commit message is `docs: record phase 95 exact-head CI and trust gate`.
 
-The PR is still Open and Draft. The exact-head workflow collection contained seven workflows:
+The PR is Open and Draft. The exact-head GitHub Actions collection contains seven workflows:
 
-- Live Order Execution Simulation Tests — run `47773698823`: **success**. Pinned Agave patch application and SVM/Bank compilation passed; invoke-signed PDA authorization, explicit opt-in trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, Local Ledger replay capture, and read-only unsigned transaction simulation passed.
-- Agave Historical Replay Evidence Tests — run `47773698819`: **success**.
-- Live Order Reconciliation Tests — run `47773698839`: **success**.
-- Live Order Policy Tests — run `47773698957`: **success**.
-- Worker state initialization tests — run `47773699007`: **success**.
-- Manual funded Devnet lifecycle — run `47773698832`: workflow **success**. The explicit-confirmation and funded-lifecycle jobs were **skipped**; only workflow validation, Worker validation, and non-funded tests ran. No funded Devnet lifecycle ran.
-- Cloudflare Worker Preview — run `47773699048`: **skipped**; no Preview publication occurred.
+- Live Order Execution Simulation Tests — run `47774467538`: **success**. Pinned Agave patch application and SVM/Bank compilation passed; invoke-signed PDA authorization, explicit opt-in trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, Local Ledger replay capture, and read-only unsigned transaction simulation passed.
+- Agave Historical Replay Evidence Tests — run `47774467558`: **success**.
+- Live Order Reconciliation Tests — run `47774467741`: **success**.
+- Live Order Policy Tests — run `47774467634`: **success**.
+- Worker state initialization tests — run `47774467629`: **success**.
+- Manual funded Devnet lifecycle — run `47774467611`: workflow **success**. This is not evidence that a funded lifecycle ran; explicit-confirmation and funded-lifecycle jobs were not executed. No funded Devnet lifecycle is claimed.
+- Cloudflare Worker Preview — run `47774467535`: **skipped**; no Preview publication occurred.
 
-Thus, six of seven workflows concluded success and one was intentionally skipped. The Agave runtime job completed successfully, including both the Scheduler completion sink and Local Ledger replay capture regressions.
+Thus, six of seven workflows concluded success and Cloudflare Preview was skipped. The Agave runtime job completed successfully, including Runtime PDA authorization, explicit trace capture, Runtime Sink, Scheduler completion sink, and Local Ledger replay capture. The Local Ledger regression reported **2 passed, 0 failed**.
 
 The combined commit status separately reports `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure**. This is the external Deno Deploy status, not a GitHub Actions test failure. The known organization-billing suspension is an external deployment blocker; no deployment was attempted.
 
 ## B — Build: independent provider gate remains closed
 
-The repository audit and Phase 94 evidence-intake checklist still show that no independently operated provider evidence package has been supplied for review. The following remain unverified:
+The repository audit and Phase 94 evidence-intake checklist show that no independently operated provider evidence package has been supplied for review. The following remain unverified:
 
 1. Independent provider operator/governance identity and separation from repository, CI, application deployment, RPC, and artifact-submitter control.
 2. Out-of-band authenticated endpoint and transport peer identity, including trust bootstrap, rotation, expiry, and revocation.
@@ -54,4 +54,4 @@ At the audited head:
 
 PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, transaction signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration occurred. Paper Trading and Dashboard remain untouched.
 
-**Exact-head rule:** the CI results above validate only `5102c6647b3cd7087a129b8043f4c87315422d92`. This Phase 95 documentation change creates a new commit; it must receive its own exact-head CI before any validation claim is made for that new SHA.
+**Exact-head rule:** these CI results validate only `0feca246488fb74aed535806b047268b1dfffd5b`. Any subsequent commit must receive its own exact-head CI before validation is claimed for that new SHA.
