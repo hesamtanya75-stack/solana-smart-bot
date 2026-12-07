@@ -56,7 +56,7 @@ function validateLookupDescriptors(lookups) {
 async function readBoundedText(response) {
   const declaredLength = response.headers?.get?.("Content-Length");
   if (declaredLength !== null && declaredLength !== undefined) {
-    if (!/^\\d+$/.test(declaredLength) || BigInt(declaredLength) > BigInt(MAX_RESPONSE_BYTES)) {
+    if (!/^\d+$/.test(declaredLength) || BigInt(declaredLength) > BigInt(MAX_RESPONSE_BYTES)) {
       throw new Error("Solana RPC response exceeds the configured size limit");
     }
   }
