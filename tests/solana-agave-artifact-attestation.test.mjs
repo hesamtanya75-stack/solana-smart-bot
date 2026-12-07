@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { verifyAgaveReplayArtifactAttestation } from "../solana-agave-artifact-attestation.js";
+import { buildAgaveHistoricalReplayArtifactFromCapture } from "../solana-agave-offline-replay-runner.js";
+import { PINNED_AGAVE_OFFLINE_REPLAY_COMMIT } from "../solana-agave-offline-replay-runner.js";
 import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
 import { PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT } from "../solana-agave-historical-replay-evidence.js";
 
@@ -375,4 +377,62 @@ test("caller-controlled root, registry floor, and clock never promote forged pro
   assert.equal(result.routeCpiVerified, false);
   assert.equal(result.deployedProgramReconciliationVerified, false);
   assert.equal(result.execution, "not-authorized");
+});
+
+
+test("offline runtime capture assembles directly into the signed schema-v2 artifact verification path", () => {
+  const artifact = makeArtifact();
+  const captureResult = {
+    ok: true,
+    status: "offline-replay-capture-collected-untrusted",
+    runtime: {
+      commit: PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT,
+      binarySha256: digest,
+      featureSetDigest: digest
+    },
+    cluster: { genesisHash: genesis },
+    replay: {
+      manifestDigest: digest,
+      snapshot: {
+        rootSlot: 10,
+        bankHash: digest,
+        provenanceDigest: digest
+      },
+      ancestorStartSlot: 11,
+      ancestorEndSlot: 42,
+      targetBankHash: digest,
+      targetTransaction: {
+        slot: 42,
+        signature,
+        transactionIndex: 3,
+        blockId,
+        recentBlockhash: blockhash
+      }
+    },
+    programVersions: artifact.programVersions,
+    records: [{
+      slot: 42,
+      taskId: "3",
+      transactionIdentity: signature,
+      trace: artifact.capture.frames
+    }]
+  };
+  const assembled = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult,
+    expected: expectedTransaction
+  });
+  assert.equal(assembled.ok, true, assembled.reason);
+  assert.deepEqual(assembled.artifact, artifact);
+
+  const verified = verify({ artifact: assembled.artifact });
+  assert.equal(verified.ok, true, verified.reason);
+  assert.equal(verified.artifactStructureVerified, true);
+  assert.equal(verified.registrySignatureVerified, true);
+  assert.equal(verified.producerSignatureVerified, true);
+  assert.equal(verified.producerAuthenticityVerified, false);
+  assert.equal(verified.historicalReplayVerified, false);
+  assert.equal(verified.signerPrivilegesVerified, false);
+  assert.equal(verified.writablePrivilegesVerified, false);
+  assert.equal(verified.execution, "not-authorized");
+  assert.equal(PINNED_AGAVE_OFFLINE_REPLAY_COMMIT, PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT);
 });
