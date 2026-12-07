@@ -289,22 +289,18 @@ test("integrates builder descriptors with the finalized read-only ALT resolver a
     rpcUrl: "https://rpc.example.invalid",
     fetchImpl: async (_url, init) => {
       rpcRequest = JSON.parse(init.body);
-      return {
-        ok: true,
-        headers: { get: () => null },
-        text: async () => JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          result: {
-            context: { slot: 10 },
-            value: [{
-              executable: false,
-              owner: tableKey.toBase58(),
-              data: [tableBytes.toString("base64"), "base64"]
-            }]
-          }
-        })
-      };
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          context: { slot: 10 },
+          value: [{
+            executable: false,
+            owner: tableKey.toBase58(),
+            data: [tableBytes.toString("base64"), "base64"]
+          }]
+        }
+      }), { status: 200, headers: { "content-type": "application/json" } });
     }
   });
 
