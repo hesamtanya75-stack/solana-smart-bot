@@ -1925,8 +1925,8 @@ diff --git a/program-runtime/src/invoke_context.rs b/program-runtime/src/invoke_
                      MockInstruction::ModifyOwned => instruction_context
                          .try_borrow_instruction_account(0)?
                          .set_data_from_slice(&[1])?,
-@@ -1735,3 +1751,58 @@
-         assert_eq!(evidence[0].transaction_account_index, 0);
+@@ -2060,2 +2114,58 @@
+         assert!(evidence.is_empty(), "inherited message signer must not be misclassified as PDA signer");
      }
  
 +    #[test]
