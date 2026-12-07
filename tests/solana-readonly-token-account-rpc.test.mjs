@@ -26,15 +26,18 @@ function mintData({ decimals = 9, initialized = 1, supply = 1000000n } = {}) {
   return bytes.toString("base64");
 }
 
-function response(values, { slot = 100, id = 1 } = {}) {
+function response(values, { slot = 100, id = 1, contentLength = null } = {}) {
+  const body = JSON.stringify({
+    jsonrpc: "2.0",
+    id,
+    result: { context: { slot }, value: values }
+  });
   return {
     ok: true,
-    headers: { get: () => null },
-    text: async () => JSON.stringify({
-      jsonrpc: "2.0",
-      id,
-      result: { context: { slot }, value: values }
-    })
+    headers: {
+      get: name => name.toLowerCase() === "content-length" ? contentLength : null
+    },
+    text: async () => body
   };
 }
 
@@ -126,5 +129,39 @@ test("rejects malformed RPC envelopes, wrong IDs, and missing account results", 
     await assert.rejects(resolve([{
       address: address.toBase58(), kind: "token-account", tokenProgram: TOKEN_PROGRAM
     }]));
+  }
+});
+
+test("accepts a valid numeric Content-Length and rejects malformed or oversized lengths", async () => {
+  const descriptor = [{
+    address: address.toBase58(),
+    kind: "token-account",
+    tokenProgram: TOKEN_PROGRAM
+  }];
+  const values = [{
+    executable: false,
+    owner: TOKEN_PROGRAM,
+    data: [tokenAccountData(), "base64"]
+  }];
+  const rawBody = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { context: { slot: 100 }, value: values }
+  });
+  const resolveValid = createReadOnlyTokenAccountResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => response(values, {
+      contentLength: String(Buffer.byteLength(rawBody, "utf8"))
+    })
+  });
+  const [account] = await resolveValid(descriptor);
+  assert.equal(account.amountAtomic, "1234");
+
+  for (const contentLength of ["unknown", "1e3", "-1", "262145"]) {
+    const resolveInvalid = createReadOnlyTokenAccountResolver({
+      rpcUrl: "https://rpc.example.invalid",
+      fetchImpl: async () => response(values, { contentLength })
+    });
+    await assert.rejects(resolveInvalid(descriptor));
   }
 });
