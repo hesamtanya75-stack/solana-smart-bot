@@ -240,3 +240,109 @@ export function validateAgaveRuntimeCpiTraceArtifact({ artifact, expected } = {}
     execution: "not-authorized"
   });
 }
+
+
+/**
+ * Describe observed signer/writable transitions for every CPI account position.
+ * A child signer absent from its caller's effective signer set is only an
+ * invoke_signed candidate: this trace schema does not capture the seed groups,
+ * bump, invoking program derivation, or an authenticated runtime attestation.
+ * This function therefore never verifies PDA signing or promotes trace trust.
+ */
+export function analyzeRuntimeCpiPrivilegeTransitions({ artifact, expected } = {}) {
+  const validation = validateAgaveRuntimeCpiTraceArtifact({ artifact, expected });
+  if (!validation.ok) {
+    return Object.freeze({
+      ok: false,
+      status: "runtime-cpi-privilege-transition-analysis-failed",
+      reason: validation.reason,
+      transitions: Object.freeze([]),
+      signerPrivilegesVerified: false,
+      writablePrivilegesVerified: false,
+      invokeSignedDerivationsVerified: false,
+      producerAuthenticityVerified: false,
+      execution: "not-authorized"
+    });
+  }
+
+  const transitions = [];
+  for (const frame of artifact.capture.frames) {
+    if (frame.stackHeight === 1) continue;
+    const parent = artifact.capture.frames[frame.callerTraceIndex];
+    for (let accountPosition = 0; accountPosition < frame.accounts.length; accountPosition += 1) {
+      const account = frame.accounts[accountPosition];
+      const parentMatches = parent.accounts.filter(candidate =>
+        candidate.transactionAccountIndex === account.transactionAccountIndex &&
+        candidate.pubkey === account.pubkey
+      );
+      if (parentMatches.length === 0) {
+        return Object.freeze({
+          ok: false,
+          status: "runtime-cpi-privilege-transition-analysis-failed",
+          reason: "CPI account position has no matching caller account",
+          transitions: Object.freeze([]),
+          signerPrivilegesVerified: false,
+          writablePrivilegesVerified: false,
+          invokeSignedDerivationsVerified: false,
+          producerAuthenticityVerified: false,
+          execution: "not-authorized"
+        });
+      }
+      const callerSigner = parentMatches.some(candidate => candidate.isSigner);
+      const callerWritable = parentMatches.some(candidate => candidate.isWritable);
+      if (account.isWritable && !callerWritable) {
+        return Object.freeze({
+          ok: false,
+          status: "runtime-cpi-privilege-transition-analysis-failed",
+          reason: "CPI writable privilege exceeds caller privilege",
+          transitions: Object.freeze([]),
+          signerPrivilegesVerified: false,
+          writablePrivilegesVerified: false,
+          invokeSignedDerivationsVerified: false,
+          producerAuthenticityVerified: false,
+          execution: "not-authorized"
+        });
+      }
+
+      transitions.push(Object.freeze({
+        traceIndex: frame.traceIndex,
+        callerTraceIndex: frame.callerTraceIndex,
+        topLevelInstructionIndex: frame.topLevelInstructionIndex,
+        accountPosition,
+        transactionAccountIndex: account.transactionAccountIndex,
+        pubkey: account.pubkey,
+        callerEffectiveSignerObserved: callerSigner,
+        childEffectiveSignerObserved: account.isSigner,
+        signerTransition: account.isSigner
+          ? callerSigner ? "inherited-signer-observation"
+            : "invoke-signed-or-unverified-signer-escalation"
+          : "not-signer-observation",
+        callerEffectiveWritableObserved: callerWritable,
+        childEffectiveWritableObserved: account.isWritable,
+        writableTransition: account.isWritable
+          ? "writable-within-caller-observation"
+          : "readonly-or-restricted-observation",
+        duplicateTransactionAccountPositionsPreserved: true,
+        evidenceTrust: "untrusted-runtime-observation"
+      }));
+    }
+  }
+
+  const invokeSignedCandidates = transitions.filter(item =>
+    item.signerTransition === "invoke-signed-or-unverified-signer-escalation"
+  ).length;
+  return Object.freeze({
+    ok: true,
+    status: "runtime-cpi-privilege-transitions-classified-untrusted",
+    frameCount: artifact.capture.frames.length,
+    accountPositionCount: transitions.length,
+    invokeSignedCandidateCount: invokeSignedCandidates,
+    transitions: Object.freeze(transitions),
+    signerPrivilegesVerified: false,
+    writablePrivilegesVerified: false,
+    invokeSignedDerivationsVerified: false,
+    producerAuthenticityVerified: false,
+    historicalReplayVerified: false,
+    execution: "not-authorized"
+  });
+}
