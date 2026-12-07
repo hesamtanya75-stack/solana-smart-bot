@@ -24,6 +24,15 @@ async function validSignatureReservation(entry, signature, secret) {
     typeof entry.orderId === "string" && KEY_PATTERN.test(entry.orderId) &&
     await verifyLedgerEntry(entry, secret);
 }
+
+function sameSettlementBinding(left, right) {
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
+      Array.isArray(left) || Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return leftKeys.length === rightKeys.length &&
+    leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key]);
+}
 const MAX_RECONCILIATION_COOLDOWN_MS = 300_000;
 function validStoredEntryShape(entry, expectedOrderId) {
   const allowedFields = new Set(["requestHash", "record", "version", "lastReconciliationAttemptAt", "reconciliationAttemptCount", "integrity"]);
@@ -166,6 +175,11 @@ export class LiveOrderLedger {
       // read-only idempotent retry. The authenticated global claim must still exist.
       if (nextStatus === "submitted" && metadata?.signature === entry.record.signature &&
           ["submitted", "reconciliation_required", "confirmed", "failed"].includes(entry.record.status)) {
+        if (!metadata || typeof metadata !== "object" || Array.isArray(metadata) ||
+            Object.keys(metadata).sort().join(",") !== "settlementBinding,signature" ||
+            !sameSettlementBinding(entry.record.settlementBinding, metadata.settlementBinding)) {
+          return { ok: false, conflict: true, reason: "Idempotent submission retry changed its settlement binding" };
+        }
         const claim = await txn.get(signatureReservationKey(metadata.signature));
         if (!(await validSignatureReservation(claim, metadata.signature, this.integritySecret))) {
           return { ok: false, reason: "Global transaction signature reservation is missing or invalid" };
