@@ -166,7 +166,7 @@ export function validateOrderRecord(record) {
   }
 }
 
-export function transitionOrder(record, nextStatus, metadata = {}) {
+function transitionOrderInternal(record, nextStatus, metadata = {}) {
   const valid = validateOrderRecord(record);
   if (!valid.ok) return { ok: false, reason: valid.reason };
   if (!STATES.has(nextStatus) || !TRANSITIONS[record.status].has(nextStatus)) {
@@ -227,6 +227,19 @@ export function transitionOrder(record, nextStatus, metadata = {}) {
   const nextValid = validateOrderRecord(next);
   if (!nextValid.ok) return { ok: false, reason: nextValid.reason };
   return { ok: true, record: next };
+}
+
+
+/**
+ * Public transition boundary: malformed metadata and hostile Proxy/accessor
+ * traps must produce a stable rejection rather than an uncaught exception.
+ */
+export function transitionOrder(record, nextStatus, metadata = {}) {
+  try {
+    return transitionOrderInternal(record, nextStatus, metadata);
+  } catch {
+    return { ok: false, reason: "Order transition failed closed" };
+  }
 }
 
 export function mayResubmit(record) {

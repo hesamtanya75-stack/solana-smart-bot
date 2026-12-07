@@ -237,3 +237,22 @@ test("order record validator contains hostile Proxy traps and accessor propertie
   assert.equal(nestedResult.ok, false);
   assert.match(nestedResult.reason, /failed closed/i);
 });
+
+
+test("order transition contains hostile metadata Proxy traps and accessors", () => {
+  const validRecord = { ...base, status: "validated" };
+  const hostileKeys = new Proxy({}, {
+    ownKeys() { throw new Error("hostile metadata ownKeys"); }
+  });
+  const hostileGetter = {};
+  Object.defineProperty(hostileGetter, "signature", {
+    enumerable: true,
+    get() { throw new Error("hostile metadata getter"); }
+  });
+
+  for (const metadata of [hostileKeys, hostileGetter]) {
+    const result = transitionOrder(validRecord, "submitted", metadata);
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /failed closed/i);
+  }
+});
