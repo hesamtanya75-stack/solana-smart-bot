@@ -228,12 +228,12 @@ test("runner accepts fork-scoped canonical task references with reused task inde
   const slotAdapter = adapter({
     async replayRange({ onTaskCompletion }) {
       onTaskCompletion({
-        slot: 102, taskId: "4", transactionIdentity: "fork-shared-signature",
+        slot: 102, taskId: "4", transactionIndex: 4, transactionIdentity: "fork-shared-signature",
         outcome: "succeeded",
         trace: [{ traceIndex: 0, slot: 102 }]
       });
       onTaskCompletion({
-        slot: 101, taskId: "4", transactionIdentity: "fork-shared-signature",
+        slot: 101, taskId: "4", transactionIndex: 4, transactionIdentity: "fork-shared-signature",
         outcome: "succeeded",
         trace: [{ traceIndex: 0, slot: 101 }]
       });
@@ -379,7 +379,7 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
       async replayRange({ onTaskCompletion }) {
         onTaskCompletion({
           slot: request.rootSlot + 1,
-          taskId: "4",
+          taskId: "4", transactionIndex: 4,
           transactionIdentity: "4".repeat(88),
           outcome: "succeeded",
           trace: [{
@@ -399,7 +399,7 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
         });
         onTaskCompletion({
           slot: request.targetSlot,
-          taskId: String(request.expectedTransactionIndex),
+          taskId: String(request.expectedTransactionIndex), transactionIndex: request.expectedTransactionIndex,
           transactionIdentity: request.targetSignature,
           outcome: "succeeded",
           trace: [{
@@ -423,8 +423,8 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
     request: {
       ...request,
       expectedTaskIds: [
-        { slot: 101, taskId: "4" },
-        { slot: 102, taskId: "7" }
+        { slot: 101, taskId: "4", transactionIndex: 4 },
+        { slot: 102, taskId: "7", transactionIndex: 7 }
       ]
     }
   });
@@ -460,7 +460,7 @@ test("artifact assembly refuses a failed exact target even when other replay tas
     adapter: adapter({
       async replayRange({ onTaskCompletion }) {
         onTaskCompletion({
-          taskId: "4",
+          taskId: "4", transactionIndex: 4,
           transactionIdentity: "unrelated-failed",
           outcome: "failed",
           failureReason: "InstructionError",
@@ -468,7 +468,7 @@ test("artifact assembly refuses a failed exact target even when other replay tas
         });
         onTaskCompletion({
           slot: request.targetSlot,
-          taskId: String(request.expectedTransactionIndex),
+          taskId: String(request.expectedTransactionIndex), transactionIndex: request.expectedTransactionIndex,
           transactionIdentity: request.targetSignature,
           outcome: "failed",
           failureReason: "InstructionError",
@@ -519,7 +519,7 @@ test("artifact assembly rejects missing, duplicate, wrong-slot, and wrong-signat
     programVersions,
     records: [{
       slot: request.targetSlot,
-      taskId: String(request.expectedTransactionIndex),
+      taskId: String(request.expectedTransactionIndex), transactionIndex: request.expectedTransactionIndex,
       transactionIdentity: request.targetSignature,
       outcome: "succeeded",
       trace: [{
@@ -588,7 +588,7 @@ test("artifact assembly refuses incomplete program-version evidence and malforme
     programVersions,
     records: [{
       slot: request.targetSlot,
-      taskId: String(request.expectedTransactionIndex),
+      taskId: String(request.expectedTransactionIndex), transactionIndex: request.expectedTransactionIndex,
       transactionIdentity: request.targetSignature,
       outcome: "succeeded",
       trace: [{
