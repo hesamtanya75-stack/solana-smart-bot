@@ -720,7 +720,7 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
      }
 +
 +    #[derive(Debug, Default)]
-+    struct RecordingReplayCompletionSink(Mutex<Vec<(u128, String, bool, bool)>>);
++    struct RecordingReplayCompletionSink(Mutex<Vec<(u128, usize, String, bool, bool)>>);
 +
 +    impl ReplayTransactionCompletionSink for RecordingReplayCompletionSink {
 +        fn record(
@@ -854,6 +854,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
      fn record(
          &self,
          task_id: u128,
++        transaction_index: usize,
          slot: Slot,
          transaction_signature: &str,
          commit_result: &TransactionCommitResult,
@@ -1127,22 +1128,22 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    fn bounded_sink_rejects_duplicate_task_and_signature_identities() {
 +        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
 +        sink.record(1, 1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
-+        assert!(sink.record(1, 12, "signature-2", &committed(Some(vec![frame()]), None)).is_err());
++        assert!(sink.record(1, 1, 12, "signature-2", &committed(Some(vec![frame()]), None)).is_err());
 +        assert!(sink.drain_slot_after_scheduler(12, true, &[1]).is_err());
 +
 +        let second = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
 +        second.record(1, 1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
-+        assert!(second.record(2, 12, "signature-1", &committed(Some(vec![frame()]), None)).is_err());
++        assert!(second.record(2, 2, 12, "signature-1", &committed(Some(vec![frame()]), None)).is_err());
 +    }
 +
 +    #[test]
 +    fn bounded_sink_fails_closed_on_frame_overflow_and_capture_error() {
 +        let overflow = BoundedReplayTransactionCompletionSink::new(2, 1, 4096).unwrap();
-+        assert!(overflow.record(1, 12, "signature-1", &committed(Some(vec![frame(), frame()]), None)).is_err());
++        assert!(overflow.record(1, 1, 12, "signature-1", &committed(Some(vec![frame(), frame()]), None)).is_err());
 +        assert!(overflow.drain_slot_after_scheduler(12, true, &[1]).is_err());
 +
 +        let capture = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
-+        assert!(capture.record(1, 12, "signature-1", &committed(None, Some("trace read failed".into()))).is_err());
++        assert!(capture.record(1, 1, 12, "signature-1", &committed(None, Some("trace read failed".into()))).is_err());
 +        assert!(capture.drain_slot_after_scheduler(12, true, &[1]).is_err());
 +    }
 +
@@ -1162,7 +1163,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    #[test]
 +    fn bounded_sink_requires_scheduler_drain_and_complete_expected_set() {
 +        let sink = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
-+        sink.record(1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
++        sink.record(1, 1, 12, "signature-1", &committed(Some(vec![frame()]), None)).unwrap();
 +        assert!(sink.drain_slot_after_scheduler(12, false, &[1]).is_err());
 +
 +        let incomplete = BoundedReplayTransactionCompletionSink::new(2, 4, 4096).unwrap();
