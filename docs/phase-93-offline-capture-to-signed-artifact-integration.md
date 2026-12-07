@@ -1,6 +1,6 @@
 # Phase 93 — Offline capture to signed artifact verification integration
 
-Status: **integration regression verified on exact PR head `467c219d6848a21feb0b643c846602c2c5e130e7`; independent producer trust remains unproven**.
+Status: **integration regression and runtime capture pipeline verified on exact PR head `a7e51349a1200b7beeabb99f41956c1e2072e13a`; independent producer trust remains unproven**.
 
 ## A — Analyze
 
@@ -21,15 +21,17 @@ The test uses ephemeral in-process test keys only. It does not provision keys, p
 
 ## C — Confirm / limits
 
-Exact-head CI on PR #133 head `467c219d6848a21feb0b643c846602c2c5e130e7` completed successfully for all applicable repository test workflows:
+Exact-head CI on PR #133 head `a7e51349a1200b7beeabb99f41956c1e2072e13a` completed for the current branch head. These results are associated with this exact SHA; no earlier-head CI is reused:
 
-- Agave Historical Replay Evidence Tests — run `47769451011`: **success**.
-- Live Order Execution Simulation Tests — run `47769451066`: **success**. Pinned Agave patch validation and SVM/Bank compilation passed; invoke-signed PDA authorization, opt-in runtime trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture regressions all passed. Unsigned transaction simulation also passed.
-- Live Order Reconciliation Tests — run `47769451056`: **success**.
-- Live Order Policy Tests — run `47769450987`: **success**.
-- Worker state initialization tests — run `47769451002`: **success**.
-- Manual funded Devnet lifecycle workflow — run `47769451001`: workflow completed; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded Devnet lifecycle ran.
-- Cloudflare Worker Preview — run `47769451018`: **skipped** by the safety guard; no deployment occurred.
+- Agave Historical Replay Evidence Tests — run `47770118217`: **success**. This includes the capture-to-schema-v2-artifact integration test, detached artifact/registry verification regressions, offline replay runner, capture collector, runtime trace validator, and Scheduler completion sink tests.
+- Live Order Execution Simulation Tests — run `47770118196`: **success**. The pinned Agave runtime patch applied and compiled; invoke-signed PDA authorization, explicit runtime trace capture, inherited signer classification, bounded Runtime Sink regressions (`bounded_sink_`), Scheduler completion sink regression (`test_replay_completion_sink`), and Local Ledger replay capture regression (`test_offline_ledger_replay_capture`) all passed. Read-only unsigned transaction simulation also passed.
+- Live Order Reconciliation Tests — run `47770118206`: **success**.
+- Live Order Policy Tests — run `47770118163`: **success**. Wrangler validation was a dry-run only.
+- Worker state initialization tests — run `47770118165`: **success**. Worker/DO build and syntax checks completed without deployment.
+- Manual funded Devnet lifecycle workflow — run `47770118237`: workflow **success**; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — run `47770118265`: **skipped** by the safety guard; no Preview publication or deployment occurred.
+
+The bounded Runtime Sink tests verify bounded task/frame/byte capture, duplicate task/signature rejection, fail-closed capture errors, slot-scoped replay, scheduler-drain requirements, complete expected task sets, and deterministic export ordering. The Scheduler regression confirms committed-transaction completion reaches the sink with the explicit runtime trace and that sink failure aborts the scheduler result. The Local Ledger regression captures a deterministic trace from a temporary local ledger twice and rejects non-root bank forks. These are local regression tests, not a funded Devnet lifecycle or a live ledger migration.
 
 This integration proves that the repository's capture bridge and signature-verification modules interoperate on the same schema-v2 artifact. It does not establish the caller-supplied root key's governance, provider identity, trusted time, durable anti-rollback state, producer isolation, canonical ledger provenance, or independent build provenance. Test-only keys and local fixtures are not independent trust evidence.
 
