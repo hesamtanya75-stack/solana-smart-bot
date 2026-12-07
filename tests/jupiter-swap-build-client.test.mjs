@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchJupiterSwapBuild } from "../jupiter-swap-build-client.js";
+import { fetchJupiterSwapBuild, prepareUnsignedJupiterSwap } from "../jupiter-swap-build-client.js";
 
 const inputMint = "So11111111111111111111111111111111111111112";
 const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -127,4 +127,66 @@ test("does not leak API keys in provider failures", async () => {
     assert.doesNotMatch(error.message, /sensitive-key/);
     return true;
   });
+});
+
+
+test("composes Jupiter /build with the unsigned builder without semantic or execution authorization", async () => {
+  const systemProgram = "11111111111111111111111111111111";
+  const buildBody = {
+    inputMint, outputMint, inAmount: amountAtomic, outAmount: "12000000",
+    otherAmountThreshold: "11800000",
+    computeBudgetInstructions: [], setupInstructions: [],
+    swapInstruction: {
+      programId: systemProgram,
+      accounts: [{ pubkey: taker, isSigner: true, isWritable: true }],
+      data: Buffer.from([1, 2, 3]).toString("base64")
+    },
+    cleanupInstruction: null, otherInstructions: [],
+    addressesByLookupTableAddress: {}
+  };
+  const result = await prepareUnsignedJupiterSwap({
+    expected: {
+      side: "buy", owner: taker, inputMint, outputMint,
+      amountAtomic, minimumOutputAtomic: "11000000",
+      maxFeeLamports: "10000", allowedProgramIds: [systemProgram]
+    },
+    recentBlockhash: taker,
+    fetchImpl: async () => response(buildBody)
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.semanticVerification, "not-performed");
+  assert.equal(result.quoteEvidenceClass, "provider-response-unverified");
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+  assert.ok(typeof result.transactionBase64 === "string");
+});
+
+test("does not assemble when Jupiter build output violates the immutable minimum output", async () => {
+  const systemProgram = "11111111111111111111111111111111";
+  const buildBody = {
+    inputMint, outputMint, inAmount: amountAtomic, outAmount: "9000000",
+    otherAmountThreshold: "8000000",
+    computeBudgetInstructions: [], setupInstructions: [],
+    swapInstruction: {
+      programId: systemProgram,
+      accounts: [{ pubkey: taker, isSigner: true, isWritable: true }],
+      data: Buffer.from([1, 2, 3]).toString("base64")
+    },
+    cleanupInstruction: null, otherInstructions: [],
+    addressesByLookupTableAddress: {}
+  };
+  const result = await prepareUnsignedJupiterSwap({
+    expected: {
+      side: "sell", owner: taker, inputMint, outputMint,
+      amountAtomic, minimumOutputAtomic: "10000000",
+      maxFeeLamports: "10000", allowedProgramIds: [systemProgram]
+    },
+    recentBlockhash: taker,
+    fetchImpl: async () => response(buildBody)
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
 });
