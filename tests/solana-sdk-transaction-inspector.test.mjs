@@ -443,6 +443,19 @@ test("decodes Jupiter exact-out and token-ledger route variants with their disti
   assert.equal(exactOutDecoded.instructions[0].jupiterRoute.quotedInAmountAtomic, "800");
   assert.equal(exactOutDecoded.instructions[0].jupiterRoute.sourceMint, sourceMint.toBase58());
   assert.equal(exactOutDecoded.tokenAccountEvidence[0].amountBinding, "exact-out-bound");
+  const insufficientExactOutResolver = async descriptors =>
+    (await exactOutResolver(descriptors)).map(state => state.address === source.toBase58()
+      ? { ...state, amountAtomic: "799" }
+      : state);
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: v0Base64(exactOut),
+    resolveTokenAccounts: insufficientExactOutResolver,
+    expectedRecipient: exactOutRecipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "850",
+    expectedMinimumOutputAtomic: "650"
+  }), /balance is below the immutable input amount/);
   await assert.rejects(inspectSolanaTransaction({
     transactionBase64: v0Base64(exactOut),
     resolveTokenAccounts: exactOutResolver,
@@ -775,6 +788,18 @@ test("binds checked token transfer source and recipient to finalized token-accou
   // One verified token transfer is not proof that every transaction
   // instruction and immutable order binding has been semantically covered.
   assert.equal(decoded.semanticVerification, "partial");
+
+  const insufficientResolver = async descriptors =>
+    (await resolver(descriptors)).map(state => state.address === source.toBase58()
+      ? { ...state, amountAtomic: "123455" }
+      : state);
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
+    resolveTokenAccounts: insufficientResolver,
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456"
+  }), /ownership, mint, balance, decimals, or finalized-slot/);
 });
 
 test("fails closed when checked token transfer amount or mint differs from immutable order binding", async () => {
