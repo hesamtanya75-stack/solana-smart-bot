@@ -249,6 +249,7 @@ test("does not treat an assembled Jupiter-style unsigned transaction as semantic
       outputMint: mintB,
       amountAtomic: "1000000000",
       minimumOutputAtomic: "900000",
+      maxFeeLamports: "10000",
       allowedProgramIds: [programId]
     },
     buildResponse: {
@@ -281,6 +282,7 @@ test("does not treat an assembled Jupiter-style unsigned transaction as semantic
       outputMint: mintB,
       inputAmountAtomic: "1000000000",
       minimumOutputAtomic: "900000",
+      maxFeeLamports: "10000",
       allowedProgramIds: [programId]
     },
     simulateRpc: async () => {
