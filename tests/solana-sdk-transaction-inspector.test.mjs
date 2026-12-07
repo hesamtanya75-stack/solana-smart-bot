@@ -719,12 +719,15 @@ test("binds checked token transfer source and recipient to finalized token-accou
   const decoded = await inspectSolanaTransaction({
     transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
     resolveTokenAccounts: resolver,
-    expectedRecipient: recipient.toBase58()
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456"
   });
   assert.equal(decoded.tokenAccountEvidence.length, 1);
   assert.equal(decoded.tokenAccountEvidence[0].sourceOwner, payer.toBase58());
   assert.equal(decoded.tokenAccountEvidence[0].destinationOwner, recipient.toBase58());
   assert.equal(decoded.tokenAccountEvidence[0].mint, mint.toBase58());
+  assert.equal(decoded.tokenAccountEvidence[0].amountBinding, "exact-input-amount-and-mint-bound");
   assert.equal(decoded.tokenAccountEvidence[0].finalizedSlot, 777);
   assert.equal(decoded.instructions[0].unsupportedReason, null);
   assert.deepEqual(decoded.instructions[0].semanticChecks, {
@@ -732,12 +735,48 @@ test("binds checked token transfer source and recipient to finalized token-accou
     requiredAuthoritySigner: true,
     tokenAccountOwnershipVerified: true,
     mintAndDecimalsVerified: true,
-    finalizedSlotConsistencyVerified: true
+    finalizedSlotConsistencyVerified: true,
+    amountBindingVerified: true
   });
   assert.equal(decoded.unsupportedInstructions.length, 0);
   // One verified token transfer is not proof that every transaction
   // instruction and immutable order binding has been semantically covered.
   assert.equal(decoded.semanticVerification, "partial");
+});
+
+test("fails closed when checked token transfer amount or mint differs from immutable order binding", async () => {
+  const recipient = new PublicKey("SysvarC1ock11111111111111111111111111111111");
+  const resolver = async descriptors => descriptors.map(item => ({
+    address: item.address,
+    kind: item.kind,
+    tokenProgram: item.tokenProgram,
+    mint: item.kind === "token-account" ? mint.toBase58() : undefined,
+    owner: item.address === source.toBase58() ? payer.toBase58()
+      : item.address === destination.toBase58() ? recipient.toBase58() : undefined,
+    decimals: item.kind === "mint" ? 6 : undefined,
+    initialized: item.kind === "mint" ? true : undefined,
+    slot: 777
+  }));
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
+    resolveTokenAccounts: resolver,
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123457"
+  }), /amount or mint does not match the immutable order binding/);
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
+    resolveTokenAccounts: resolver,
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: mint.toBase58()
+  }), /amount or mint does not match the immutable order binding/);
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
+    resolveTokenAccounts: resolver,
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: source.toBase58(),
+    expectedInputAmountAtomic: "123456"
+  }), /amount or mint does not match the immutable order binding/);
 });
 
 test("fails closed when finalized token-account ownership or mint binding mismatches", async () => {
