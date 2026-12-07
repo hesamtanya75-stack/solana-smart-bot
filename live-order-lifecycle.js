@@ -22,12 +22,8 @@ function validSettlementBinding(binding) {
   const bindingFields = binding && typeof binding === "object" && !Array.isArray(binding)
     ? Object.keys(binding).sort().join(",") : "";
   if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
-      ![
-        "inputAmountAtomic,inputMint,minimumOutputAtomic,outputMint,owner",
-        "inputAmountAtomic,inputMint,maxFeeLamports,minimumOutputAtomic,outputMint,owner"
-      ].includes(bindingFields) ||
-      (binding.maxFeeLamports !== undefined &&
-        (typeof binding.maxFeeLamports !== "string" || !ATOMIC_PATTERN.test(binding.maxFeeLamports))) ||
+      bindingFields !== "inputAmountAtomic,inputMint,maxFeeLamports,minimumOutputAtomic,outputMint,owner" ||
+      typeof binding.maxFeeLamports !== "string" || !ATOMIC_PATTERN.test(binding.maxFeeLamports) ||
       !PUBLIC_KEY_PATTERN.test(binding.owner || "") || !isValidSolanaPublicKey(binding.owner) ||
       !PUBLIC_KEY_PATTERN.test(binding.inputMint || "") || !isValidSolanaPublicKey(binding.inputMint) ||
       !PUBLIC_KEY_PATTERN.test(binding.outputMint || "") || !isValidSolanaPublicKey(binding.outputMint) ||
@@ -65,8 +61,7 @@ function validSettlementProof(proof, record) {
     BigInt(proof.outputCreditAtomic) >= BigInt(record.settlementBinding.minimumOutputAtomic) &&
     Number.isSafeInteger(proof.slot) && proof.slot > 0 &&
     Number.isSafeInteger(proof.feeLamports) && proof.feeLamports >= 0 &&
-    (record.settlementBinding.maxFeeLamports === undefined ||
-      BigInt(proof.feeLamports) <= BigInt(record.settlementBinding.maxFeeLamports));
+    BigInt(proof.feeLamports) <= BigInt(record.settlementBinding.maxFeeLamports);
 }
 
 export function validateOrderRecord(record) {
