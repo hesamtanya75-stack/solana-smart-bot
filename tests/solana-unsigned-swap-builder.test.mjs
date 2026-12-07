@@ -251,6 +251,27 @@ test("rejects Jupiter tip instructions rather than silently dropping them", asyn
 });
 
 
+test("rejects duplicate addresses inside a Jupiter lookup-table address list before resolver access", async () => {
+  const lookup = "AddressLookupTab1e1111111111111111111111111";
+  let resolverCalled = false;
+  const input = fixture({
+    resolveAddressLookupTables: async () => {
+      resolverCalled = true;
+      return [];
+    }
+  });
+  input.buildResponse.addressesByLookupTableAddress = {
+    [lookup]: [recipient, recipient]
+  };
+
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+  assert.equal(resolverCalled, false);
+});
+
 test("integrates builder descriptors with the finalized read-only ALT resolver and compiled v0 indexes", async () => {
   const tableKey = new PublicKey("AddressLookupTab1e1111111111111111111111111");
   const tableAddresses = [new PublicKey(recipient), new PublicKey(inputMint)];
