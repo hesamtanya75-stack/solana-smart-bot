@@ -88,6 +88,27 @@ test("rejects a minimum threshold above the quoted output", async () => {
   assert.equal(result.submitted, false);
 });
 
+test("rejects a Jupiter taker that conflicts with the immutable wallet owner", async () => {
+  const input = fixture();
+  input.buildResponse.taker = recipient;
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
+test("accepts an omitted optional Jupiter taker without weakening instruction-owner binding", async () => {
+  const input = fixture();
+  delete input.buildResponse.taker;
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.owner, owner);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
 test("rejects a quoted output below the immutable minimum even when the threshold claims otherwise", async () => {
   const input = fixture();
   input.buildResponse.outAmount = "899";
