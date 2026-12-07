@@ -851,13 +851,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +++ b/runtime/src/transaction_execution.rs
 @@ -30,6 +30,142 @@
  pub trait ReplayTransactionCompletionSink: Send + Sync + Debug {
-     fn record(
-         &self,
-         task_id: u128,
-+        transaction_index: usize,
-         slot: Slot,
-         transaction_signature: &str,
-         commit_result: &TransactionCommitResult,
+undefined
      ) -> TransactionResult<()>;
  }
 +
@@ -1218,6 +1212,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
      fn record(
          &self,
          task_id: u128,
++        transaction_index: usize,
          slot: Slot,
          transaction_signature: &str,
          commit_result: &TransactionCommitResult,
