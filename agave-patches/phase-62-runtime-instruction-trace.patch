@@ -1159,7 +1159,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        let sink = BoundedReplayTransactionCompletionSink::new(1, 4, 4096).unwrap();
 +        sink.record(7, 12, "target-signature", &Err(TransactionError::AccountNotFound)).unwrap();
 +        let records = sink.drain_slot_after_scheduler(12, true, &[7]).unwrap();
-+        assert!(matches!(records[0].outcome, ReplayTransactionOutcome::Failed(_)));
++        assert!(matches!(&records[0].outcome, ReplayTransactionOutcome::Failed(_)));
 +        assert!(records[0].trace.is_none());
 +    }
 +
