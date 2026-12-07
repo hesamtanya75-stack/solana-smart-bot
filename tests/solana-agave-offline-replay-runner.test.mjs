@@ -480,7 +480,10 @@ test("artifact assembly refuses a failed exact target even when other replay tas
     }),
     request: {
       ...request,
-      expectedTaskIds: ["4", String(request.expectedTransactionIndex)]
+      expectedTaskIds: [
+        { slot: request.rootSlot + 1, taskId: "4" },
+        { slot: request.targetSlot, taskId: String(request.expectedTransactionIndex) }
+      ]
     }
   });
   assert.equal(captureResult.ok, true, captureResult.reason);
