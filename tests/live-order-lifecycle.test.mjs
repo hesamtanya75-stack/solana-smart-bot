@@ -209,3 +209,31 @@ test("settlement proofs cannot overstate swap, provider, or account-ownership ve
     assert.equal(result.ok, false);
   }
 });
+
+
+test("order record validator contains hostile Proxy traps and accessor properties", () => {
+  const hostileKeys = new Proxy({}, {
+    ownKeys() { throw new Error("hostile ownKeys"); }
+  });
+  const hostileGetter = {};
+  Object.defineProperty(hostileGetter, "orderId", {
+    enumerable: true,
+    get() { throw new Error("hostile getter"); }
+  });
+
+  for (const candidate of [hostileKeys, hostileGetter]) {
+    const result = validateOrderRecord(candidate);
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /failed closed|unsupported fields|order id/i);
+  }
+
+  const nestedBinding = {
+    ...base,
+    settlementBinding: new Proxy({}, {
+      ownKeys() { throw new Error("hostile nested binding"); }
+    })
+  };
+  const nestedResult = validateOrderRecord(nestedBinding);
+  assert.equal(nestedResult.ok, false);
+  assert.match(nestedResult.reason, /failed closed/i);
+});

@@ -64,7 +64,7 @@ function validSettlementProof(proof, record) {
     BigInt(proof.feeLamports) <= BigInt(record.settlementBinding.maxFeeLamports);
 }
 
-export function validateOrderRecord(record) {
+function validateOrderRecordInternal(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) {
     return { ok: false, reason: "Order record must be an object" };
   }
@@ -151,6 +151,19 @@ export function validateOrderRecord(record) {
     return { ok: false, reason: "Failure reason is only valid for failed or rejected orders" };
   }
   return { ok: true };
+}
+
+
+/**
+ * Public validation boundary: hostile Proxy traps and accessor properties are
+ * untrusted input and must never escape as thrown exceptions.
+ */
+export function validateOrderRecord(record) {
+  try {
+    return validateOrderRecordInternal(record);
+  } catch {
+    return { ok: false, reason: "Order record validation failed closed" };
+  }
 }
 
 export function transitionOrder(record, nextStatus, metadata = {}) {
