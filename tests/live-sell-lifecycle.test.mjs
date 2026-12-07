@@ -220,3 +220,22 @@ test("external submission observation contains hostile option accessors", () => 
     assert.match(result.reason, /failed closed/i);
   });
 });
+
+
+test("sell lifecycle validation contains state accessors that change after base validation", () => {
+  let statusReads = 0;
+  const hostileRecord = new Proxy(preparedRecord(), {
+    get(target, property, receiver) {
+      if (property === "status" && ++statusReads > 3) {
+        throw new Error("hostile lifecycle status getter");
+      }
+      return Reflect.get(target, property, receiver);
+    }
+  });
+  assert.doesNotThrow(() => {
+    const result = validateLiveSellLifecycle(hostileRecord);
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+    assert.match(result.reason, /failed closed/i);
+  });
+});
