@@ -139,6 +139,14 @@ test("Agave replay completion carries an independently checked canonical transac
   assert.match(patch, /state\.transaction_indexes\.contains\(\&\(slot, transaction_index\)\)/);
 });
 
+test("failed and successful replay outcomes are separately covered in the Agave patch", () => {
+  assert.match(patch, /bounded_sink_preserves_failed_transaction_outcomes_without_poisoning_successful_target/);
+  assert.match(patch, /bounded_sink_keeps_failed_target_explicit_and_never_promotes_it_to_success/);
+  assert.match(patch, /ReplayTransactionOutcome::Succeeded/);
+  assert.match(patch, /ReplayTransactionOutcome::Failed/);
+  assert.match(patch, /pub transaction_index: usize/);
+});
+
 test("Agave replay sink preserves failed transaction outcomes without poisoning unrelated target capture", () => {
   assert.match(patch, /pub enum ReplayTransactionOutcome/);
   assert.match(patch, /ReplayTransactionOutcome::Failed\(format!\("\{error:\?\}"\)\)/);
