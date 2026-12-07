@@ -16,14 +16,14 @@ A green CI run, design document, mock, or code-only test does not by itself sati
 - Repository: `hesamtanya75-stack/solana-smart-bot`
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
-- Current audited PR head: `054e27bcf3392d3b1d12c329fb577b4c441e1e39`
+- Current audited PR head: `0bd01d1b14396707328f8d4536e7da782835e874` (verified 2026-12-07).
 - PR status: Open / Draft / Unmerged.
-- Exact-head completed workflows: Agave Historical Replay Evidence, Live Order Reconciliation, Live Order Policy, Worker State Initialization, and Manual funded Devnet workflow validation.
-- The Live Order Execution Simulation workflow is still running at this exact head. The unsigned transaction simulation job passed. In the Agave job, exact pinned source checkout, patch application, and patched SVM/Bank compilation passed; PDA signer evidence and subsequent runtime regressions were still running at the last check.
+- Exact-head completed GitHub Actions workflows: Agave Historical Replay Evidence, Live Order Reconciliation, Live Order Policy, Worker State Initialization, Live Order Execution Simulation, and Manual funded Devnet workflow validation. All six completed successfully on this exact SHA.
+- The Live Order Execution Simulation job checked out the exact PR head, verified the expected SHA, compiled the pinned Agave runtime patch, and passed unsigned-transaction simulation. The Agave evidence suite reported 174 tests passed and 0 failed.
 - The Manual funded Devnet workflow's validation/build/test jobs passed, but explicit confirmation and funded lifecycle jobs were skipped. No funded Devnet lifecycle was run.
 - Cloudflare Worker Preview was skipped. No Preview deployment is claimed.
-- The external Deno Deploy combined status is failed because of the legacy external Deno organization/billing state; this is separate from GitHub Actions and is not fixed by repository code.
-- The Agave runtime replay sink currently rejects a failed transaction status as a fatal capture failure. The Phase 113 audit records why mixed-success/failure slot behavior needs a target-bound design and dedicated tests before this can be generalized. Do not weaken fail-closed behavior by silently dropping failed records.
+- The Agave runtime replay sink still treats every failed transaction outcome as a fatal capture error. It has no target-signature/target-ordinal policy, so a failed unrelated transaction can poison capture of a successful target. The mixed-outcome target-bound design and dedicated local-ledger regressions remain incomplete; do not weaken fail-closed behavior by silently dropping failed records.
+- The 174 passing Agave tests do not establish mixed-success/failure slot behavior. The local-ledger fixture still covers one successful transaction and deterministic replay only.
 - Live execution remains `not-authorized`. Paper Trading and Dashboard must remain available and isolated from any future real-wallet ledger.
 
 ## Five fixed exit gates
