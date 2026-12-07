@@ -249,11 +249,37 @@ async function prepareUnsignedJupiterSwapInternal({
       reason: "Jupiter build evidence could not be obtained safely"
     });
   }
+  // Reuse the exact finalized ALT snapshot for both compilation and
+  // independent SDK inspection. A second RPC read could observe a different
+  // table context and would no longer prove the transaction against the
+  // state used to compile it.
+  let resolvedLookupDescriptors = null;
+  let resolvedLookupTables = null;
+  const resolveAndCacheAddressLookupTables = async descriptors => {
+    const fingerprint = JSON.stringify(descriptors);
+    if (resolvedLookupTables !== null) {
+      if (fingerprint !== resolvedLookupDescriptors) {
+        throw new Error("Transaction inspection requested different address lookup descriptors");
+      }
+      return resolvedLookupTables;
+    }
+    if (typeof resolveAddressLookupTables !== "function") {
+      throw new Error("A trusted read-only address lookup table resolver is required");
+    }
+    const tables = await resolveAddressLookupTables(descriptors);
+    if (!Array.isArray(tables)) {
+      throw new Error("Address lookup table resolver returned an invalid result");
+    }
+    resolvedLookupDescriptors = fingerprint;
+    resolvedLookupTables = Object.freeze([...tables]);
+    return resolvedLookupTables;
+  };
+
   const assembled = await buildUnsignedSwapTransaction({
     buildResponse,
     expected,
     recentBlockhash,
-    resolveAddressLookupTables
+    resolveAddressLookupTables: resolveAndCacheAddressLookupTables
   });
   if (!assembled.ok) return assembled;
 
@@ -263,7 +289,7 @@ async function prepareUnsignedJupiterSwapInternal({
   try {
     transactionInspection = await inspectSolanaTransaction({
       transactionBase64: assembled.transactionBase64,
-      resolveAddressLookupTables
+      resolveAddressLookupTables: resolveAndCacheAddressLookupTables
     });
   } catch {
     return Object.freeze({
