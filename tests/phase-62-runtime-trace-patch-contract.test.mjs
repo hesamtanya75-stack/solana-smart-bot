@@ -219,4 +219,8 @@ test("Phase 110 audit documentation changes trigger the exact-head pull-request 
     pullRequestPaths.includes('"docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"'),
     "Phase 110 audit docs must trigger this workflow on pull requests"
   );
+  assert.ok(
+    pullRequestPaths.includes('"docs/phase-113-historical-replay-failed-transaction-boundary-audit.md"'),
+    "Phase 113 audit docs must trigger this workflow on pull requests"
+  );
 });
