@@ -1197,7 +1197,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        sink.finalize_slot_after_scheduler(12, &[4]).unwrap();
 +        let records = sink.exported_records().unwrap();
 +        assert_eq!(
-+            records.iter().map(|record| (record.slot, record.task_id)).collect::<Vec<_>>(),
++            records.iter().map(|record| (record.slot, record.transaction_index)).collect::<Vec<_>>(),
 +            vec![(12, 4), (13, 9)]
 +        );
 +    }
@@ -1212,6 +1212,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
      fn record(
          &self,
          task_id: u128,
++        transaction_index: usize,
 +        transaction_index: usize,
          slot: Slot,
          transaction_signature: &str,
@@ -1235,8 +1236,10 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +    exported_records: Vec<ReplayTransactionCompletionRecord>,
      frame_count: usize,
 @@ -88,6 +95,9 @@
+         records.sort_unstable_by_key(|record| record.transaction_index);
          if records.len() != expected_task_ids.len()
-             || records.iter().zip(expected_task_ids).any(|(record, expected)| record.task_id != *expected)
+             || records.iter().zip(expected_task_ids).any(|(record, expected)|
+                 record.task_id != *expected || record.transaction_index as u128 != *expected)
          {
              state.failed = true;
              return Err(solana_transaction_error::TransactionError::AccountNotFound);
@@ -1255,7 +1258,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
 +        let mut records = state.exported_records.clone();
-+        records.sort_unstable_by_key(|record| (record.slot, record.task_id));
++        records.sort_unstable_by_key(|record| (record.slot, record.transaction_index));
 +        Ok(records)
 +    }
  }
