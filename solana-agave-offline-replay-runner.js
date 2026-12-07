@@ -360,6 +360,15 @@ export function buildAgaveHistoricalReplayArtifactFromCapture({
         typeof expected.signature !== "string") {
       return failure("Expected canonical SDK transaction binding is missing or malformed");
     }
+    const replay = captureResult.replay;
+    const replayTarget = replay.targetTransaction;
+    if (captureResult.cluster.genesisHash !== expected.genesisHash ||
+        !isRecord(replayTarget) ||
+        replayTarget.slot !== expected.slot ||
+        replayTarget.signature !== expected.signature ||
+        replayTarget.transactionIndex !== expected.transactionIndex) {
+      return failure("Offline replay target identity does not match the expected SDK transaction binding");
+    }
     const targetTaskId = String(expected.transactionIndex);
     const matches = captureResult.records.filter(record =>
       record && record.slot === expected.slot &&
@@ -370,7 +379,6 @@ export function buildAgaveHistoricalReplayArtifactFromCapture({
       return failure("Exactly one slot-scoped runtime completion must match the expected target transaction");
     }
     const target = matches[0];
-    const replay = captureResult.replay;
     const artifact = Object.freeze({
       schemaVersion: 2,
       evidenceClass: "agave-historical-replay-trace-untrusted",
