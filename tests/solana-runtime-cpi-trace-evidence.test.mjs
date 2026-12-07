@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
 import {
   PINNED_AGAVE_RUNTIME_COMMIT,
   analyzeRuntimeCpiPrivilegeTransitions,
-  validateAgaveRuntimeCpiTraceArtifact
+  validateAgaveRuntimeCpiTraceArtifact,
+  verifyAgaveRuntimeCpiEvidenceAttestation
 } from "../solana-runtime-cpi-trace-evidence.js";
 
 const key = "11111111111111111111111111111111";
@@ -437,4 +440,131 @@ test("rejects mismatched, duplicate, or missing runtime signer authorization rec
     mutate(value);
     assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected: pdaExpected }).ok, false);
   }
+});
+
+
+const phase90Context = Object.freeze({
+  nonce: "a".repeat(64),
+  audience: "solana-smart-bot-offline-replay"
+});
+const phase90Keys = generateKeyPairSync("ed25519");
+
+function makeRuntimeCpiAttestation({
+  value = artifact(),
+  binding = expected,
+  context = phase90Context,
+  privateKey = phase90Keys.privateKey,
+  keyId = "phase-90-offline-fixture"
+} = {}) {
+  const payload = {
+    schemaVersion: 1,
+    evidenceClass: "agave-runtime-cpi-evidence-envelope-untrusted",
+    verifierContext: {
+      nonce: context.nonce,
+      audience: context.audience
+    },
+    expectedBinding: binding,
+    artifact: value
+  };
+  const bytes = Buffer.from(canonicalizeAgaveReplayPayload(payload), "utf8");
+  return {
+    schemaVersion: 1,
+    algorithm: "Ed25519",
+    keyId,
+    payloadSha256: createHash("sha256").update(bytes).digest("hex"),
+    signatureBase64: sign(null, bytes, privateKey).toString("base64")
+  };
+}
+
+test("valid runtime CPI signature binds trace, transaction expectation, nonce, and audience but remains untrusted", () => {
+  const value = artifact();
+  const attestation = makeRuntimeCpiAttestation({ value });
+  const result = verifyAgaveRuntimeCpiEvidenceAttestation({
+    artifact: value,
+    expected,
+    verifierContext: phase90Context,
+    expectedVerifierContext: phase90Context,
+    attestation,
+    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "runtime-cpi-evidence-signature-valid-untrusted");
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.verifierNonceBound, true);
+  assert.equal(result.verifierAudienceBound, true);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.invokeSignedDerivationsVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("runtime CPI signature rejects altered signer authorization or trace bytes", () => {
+  const signedValue = artifact();
+  signedValue.capture.frames[1].signerAuthorizations = [];
+  const attestation = makeRuntimeCpiAttestation({ value: signedValue });
+  const tampered = structuredClone(signedValue);
+  tampered.capture.frames[1].instructionDataBase64 = "BAUG";
+  const result = verifyAgaveRuntimeCpiEvidenceAttestation({
+    artifact: tampered,
+    expected,
+    verifierContext: phase90Context,
+    expectedVerifierContext: phase90Context,
+    attestation,
+    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /digest mismatch/);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("runtime CPI attestation rejects verifier nonce and audience replay", () => {
+  const value = artifact();
+  const attestation = makeRuntimeCpiAttestation({ value });
+  for (const expectedVerifierContext of [
+    { nonce: "b".repeat(64), audience: phase90Context.audience },
+    { nonce: phase90Context.nonce, audience: "different-offline-runner" }
+  ]) {
+    const result = verifyAgaveRuntimeCpiEvidenceAttestation({
+      artifact: value,
+      expected,
+      verifierContext: phase90Context,
+      expectedVerifierContext,
+      attestation,
+      trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /nonce or audience/);
+    assert.equal(result.signatureVerified, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
+test("runtime CPI attestation rejects unknown trust keys and malformed verifier contexts", () => {
+  const value = artifact();
+  const attestation = makeRuntimeCpiAttestation({ value });
+  const unknownKey = verifyAgaveRuntimeCpiEvidenceAttestation({
+    artifact: value,
+    expected,
+    verifierContext: phase90Context,
+    expectedVerifierContext: phase90Context,
+    attestation,
+    trustedKeys: {}
+  });
+  assert.equal(unknownKey.ok, false);
+  assert.match(unknownKey.reason, /not in the supplied trust registry/);
+
+  const malformedContext = verifyAgaveRuntimeCpiEvidenceAttestation({
+    artifact: value,
+    expected,
+    verifierContext: { nonce: "short", audience: phase90Context.audience },
+    expectedVerifierContext: phase90Context,
+    attestation,
+    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
+  });
+  assert.equal(malformedContext.ok, false);
+  assert.match(malformedContext.reason, /nonce or audience/);
+  assert.equal(malformedContext.execution, "not-authorized");
 });
