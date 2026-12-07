@@ -60,6 +60,7 @@ const replayResult = {
 };
 const completion = taskId => ({
   taskId,
+  transactionIndex: Number(taskId),
   transactionIdentity: `signature-${taskId}`,
   outcome: "succeeded",
   trace: [{ traceIndex: 0, programId: "program" }]
