@@ -394,3 +394,26 @@ test("settlement verifier contains accessor-backed expected bindings without gra
   assert.equal(invoked, true);
   assert.equal(result.execution, undefined);
 });
+
+test("enforces the optional immutable maximum transaction fee", () => {
+  const atLimit = verifyFinalizedSwapSettlement({
+    transaction: transaction(),
+    expected: { ...expected, maxFeeLamports: "5000" }
+  });
+  assert.equal(atLimit.ok, true);
+  assert.equal(atLimit.feeLamports, 5000);
+
+  const overLimit = verifyFinalizedSwapSettlement({
+    transaction: transaction(),
+    expected: { ...expected, maxFeeLamports: "4999" }
+  });
+  assert.equal(overLimit.ok, false);
+  assert.match(overLimit.reason, /fee exceeds the order fee limit/i);
+
+  for (const maxFeeLamports of ["0", 5000, "9".repeat(41)]) {
+    assert.equal(verifyFinalizedSwapSettlement({
+      transaction: transaction(),
+      expected: { ...expected, maxFeeLamports }
+    }).ok, false);
+  }
+});
