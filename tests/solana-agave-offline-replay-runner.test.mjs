@@ -229,10 +229,12 @@ test("runner accepts fork-scoped canonical task references with reused task inde
     async replayRange({ onTaskCompletion }) {
       onTaskCompletion({
         slot: 102, taskId: "4", transactionIdentity: "fork-shared-signature",
+        outcome: "succeeded",
         trace: [{ traceIndex: 0, slot: 102 }]
       });
       onTaskCompletion({
         slot: 101, taskId: "4", transactionIdentity: "fork-shared-signature",
+        outcome: "succeeded",
         trace: [{ traceIndex: 0, slot: 101 }]
       });
       return replayResult;
@@ -553,6 +555,7 @@ test("artifact assembly rejects missing, duplicate, wrong-slot, and wrong-signat
   assert.equal(wrongSlot.ok, false);
   const wrongSignature = buildAgaveHistoricalReplayArtifactFromCapture({
     captureResult: { ...base, records: [{ ...base.records[0], transactionIdentity: "2".repeat(88) }] },
+    outcome: "succeeded",
     expected: expectedArtifactBinding
   });
   assert.equal(wrongSignature.ok, false);
