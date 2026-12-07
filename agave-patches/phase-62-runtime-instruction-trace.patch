@@ -1646,3 +1646,24 @@ index 0000000..0000000 100644
 +        assert_eq!(evidence[0].pubkey, pda_key);
 +        assert_eq!(evidence[0].transaction_account_index, 0);
 +    }
+
+@@ -2049,1 +2095,22 @@
+     fn test_native_invoke_signed_top_level_signer_needs_no_seeds() {
+         let (pda_key, _bump_seed) =
+             Pubkey::find_program_address(&[b"seed"], &TEST_CALLER_PROGRAM_ID);
+         let instruction = Instruction::new_with_wincode(
+             TEST_CALLEE_PROGRAM_ID,
+             &MockInstruction::NoopSuccess,
+             vec![
+                 AccountMeta::new(pda_key, true),
+                 AccountMeta::new_readonly(TEST_MOCK_EXTRA_KEY, false),
+             ],
+         );
+-        let result = run_native_invoke_signed_test(pda_key, true, instruction, &[]);
++        let (result, evidence) = run_native_invoke_signed_test_with_evidence(pda_key, true, instruction, &[]);
+         assert!(
+             result.is_ok(),
+             "top-level signer should not need seeds: {result:?}"
+         );
++        assert!(evidence.is_empty(), "inherited message signer must not be misclassified as PDA signer");
+     }
