@@ -375,6 +375,25 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
     adapter: adapter({
       async replayRange({ onTaskCompletion }) {
         onTaskCompletion({
+          slot: request.rootSlot + 1,
+          taskId: "4",
+          transactionIdentity: "4".repeat(88),
+          trace: [{
+            traceIndex: 0,
+            callerTraceIndex: null,
+            topLevelInstructionIndex: 0,
+            stackHeight: 1,
+            programId: request.genesisHash,
+            instructionDataBase64: "",
+            accounts: [{
+              pubkey: request.genesisHash,
+              transactionAccountIndex: 0,
+              isSigner: true,
+              isWritable: true
+            }]
+          }]
+        });
+        onTaskCompletion({
           slot: request.targetSlot,
           taskId: String(request.expectedTransactionIndex),
           transactionIdentity: request.targetSignature,
