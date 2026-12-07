@@ -9,6 +9,7 @@ const outputMint = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const recipient = "SysvarRent111111111111111111111111111111111";
 const blockhash = "11111111111111111111111111111111";
 const programId = SystemProgram.programId.toBase58();
+const computeBudgetProgram = "ComputeBudget111111111111111111111111111111";
 
 function fixture(overrides = {}) {
   const instruction = {
@@ -27,6 +28,7 @@ function fixture(overrides = {}) {
       outputMint,
       amountAtomic: "1000",
       minimumOutputAtomic: "900",
+      maxFeeLamports: "10000",
       allowedProgramIds: [programId]
     },
     buildResponse: {
@@ -75,6 +77,57 @@ test("supports Sell intent using the same non-authorizing transaction assembly b
   assert.equal(result.ok, true);
   assert.equal(result.side, "sell");
   assert.equal(result.execution, "not-authorized");
+});
+
+test("enforces the fee ceiling against bounded compute-unit price and limit instructions", async () => {
+  const input = fixture();
+  const limit = Buffer.alloc(5);
+  limit[0] = 2;
+  limit.writeUInt32LE(1_400_000, 1);
+  const price = Buffer.alloc(9);
+  price[0] = 3;
+  price.writeBigUInt64LE(100_000n, 1);
+  input.expected.allowedProgramIds.push(computeBudgetProgram);
+  input.buildResponse.computeBudgetInstructions = [
+    { programId: computeBudgetProgram, accounts: [], data: limit.toString("base64") },
+    { programId: computeBudgetProgram, accounts: [], data: price.toString("base64") }
+  ];
+  const rejected = await buildUnsignedSwapTransaction(input);
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.reason, /fee ceiling/);
+  assert.equal(rejected.execution, "not-authorized");
+
+  const accepted = fixture();
+  accepted.expected.allowedProgramIds.push(computeBudgetProgram);
+  accepted.buildResponse.computeBudgetInstructions = [
+    { programId: computeBudgetProgram, accounts: [], data: limit.toString("base64") }
+  ];
+  const result = await buildUnsignedSwapTransaction(accepted);
+  assert.equal(result.ok, true);
+  assert.equal(result.estimatedFeeLamports, "5000");
+  assert.equal(result.maxFeeLamports, "10000");
+});
+
+test("rejects non-compute-budget programs and duplicate compute-budget settings", async () => {
+  const wrongProgram = fixture();
+  wrongProgram.buildResponse.computeBudgetInstructions = [{
+    programId,
+    accounts: [],
+    data: Buffer.from([2, 1, 0, 0, 0]).toString("base64")
+  }];
+  assert.equal((await buildUnsignedSwapTransaction(wrongProgram)).ok, false);
+
+  const duplicate = fixture();
+  duplicate.expected.allowedProgramIds.push(computeBudgetProgram);
+  const limit = Buffer.alloc(5);
+  limit[0] = 2;
+  limit.writeUInt32LE(200_000, 1);
+  duplicate.buildResponse.computeBudgetInstructions = [0, 1].map(() => ({
+    programId: computeBudgetProgram,
+    accounts: [],
+    data: limit.toString("base64")
+  }));
+  assert.equal((await buildUnsignedSwapTransaction(duplicate)).ok, false);
 });
 
 test("rejects a minimum threshold above the quoted output", async () => {
