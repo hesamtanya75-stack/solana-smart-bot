@@ -108,3 +108,22 @@ All of the following remain false:
 - `historicalReplayVerified`
 
 Execution remains `not-authorized`.
+
+
+## D — Exact-head confirmation for the Phase 94 documentation commit
+
+The Phase 94 documentation commit `ef01f84ebe0781d7b243c82ed47200e108179caa` was independently checked after its workflow runs completed. All results below are tied to this exact SHA:
+
+- Live Order Execution Simulation Tests: **success**. The pinned Agave runtime trace patch compiled; invoke-signed PDA authorization, explicit opt-in trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, Local Ledger replay capture, and read-only unsigned transaction simulation passed.
+- Agave Historical Replay Evidence Tests: **success**.
+- Live Order Reconciliation Tests: **success**.
+- Live Order Policy Tests: **success**.
+- Worker state initialization tests: **success**.
+- Manual funded Devnet lifecycle workflow: **success**; the `require-explicit-confirmation` and `funded-devnet-lifecycle` jobs were **skipped**. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview: **skipped**; no Preview publication or deployment occurred.
+
+The exact-head GitHub Actions check-run collection contained 13 checks: **9 success** and **4 skipped**, with no failed or in-progress GitHub Actions check. The combined commit status separately reports the external Deno Deploy context `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure**, with the reason `Organization suspended - resolve billing to deploy`. This is an external billing/deployment status, not a GitHub Actions test failure; no deployment was attempted.
+
+This confirmation validates repository-local tests, simulation, and non-deploying build/dry-run checks only. It does not satisfy the independent provider evidence gate above. All six trust dimensions remain false, and execution remains `not-authorized`.
+
+PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration occurred. Paper Trading and Dashboard remain untouched.
