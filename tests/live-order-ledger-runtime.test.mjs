@@ -176,7 +176,8 @@ const signatureUniquenessBinding = {
   inputMint: "So11111111111111111111111111111111111111112",
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   inputAmountAtomic: "1000",
-  minimumOutputAtomic: "2000"
+  minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
 };
 
 test("Miniflare SQLite atomically permits only one of two orders to claim a shared signature", async t => {
@@ -391,7 +392,8 @@ test("Miniflare SQLite Durable Object commits concurrent finalized reconciliatio
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = {
     orderId,
@@ -466,7 +468,8 @@ test("Miniflare SQLite Durable Object atomically reserves concurrent pending rec
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
@@ -522,7 +525,8 @@ test("Miniflare SQLite Durable Object preserves pending reconciliation reservati
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
@@ -598,7 +602,8 @@ test("Miniflare SQLite Durable Object restores confirmed settlement proof after 
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const confirmed = {
     orderId,
@@ -686,7 +691,8 @@ test("Miniflare SQLite Durable Object leaves uncertain orders unchanged on RPC t
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
@@ -777,7 +783,8 @@ test("Miniflare SQLite Durable Object atomically recovers after a settlement tra
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
@@ -899,7 +906,8 @@ test("Miniflare SQLite Durable Object recovers an aborted atomic settlement comm
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
@@ -979,7 +987,8 @@ test("Miniflare SQLite Durable Object rejects tampered confirmed settlement proo
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const confirmed = {
     orderId,
@@ -1069,7 +1078,8 @@ test("Miniflare SQLite Durable Object preserves a reserved reconciliation attemp
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
@@ -1169,7 +1179,8 @@ test("Miniflare SQLite Durable Object preserves pending reconciliation cooldown 
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     inputAmountAtomic: "1000",
-    minimumOutputAtomic: "2000"
+    minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
   };
   const created = { orderId, status: "created", createdAt: Date.now() };
   const validated = transitionOrder(created, "validated");
