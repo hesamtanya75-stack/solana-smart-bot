@@ -1733,12 +1733,7 @@ index 0000000..0000000 100644
              ],
          );
          let result =
-             run_native_invoke_signed_test(
-                 pda_key,
-                 false,
-                 instruction,
-                 &[&[b"seed", &[bump_seed]]],
-             );
+             run_native_invoke_signed_test(pda_key, false, instruction, &[&[b"seed", &[bump_seed]]]);
          assert!(
              result.is_ok(),
              "valid PDA signer should succeed: {result:?}"
