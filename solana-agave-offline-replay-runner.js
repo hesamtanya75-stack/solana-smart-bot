@@ -148,8 +148,10 @@ function normalizeCollectorLimits(value, taskCount) {
  *       slotReplayVerified, bankHashVerified }
  *
  * replayRange must invoke onTaskCompletion once for each scheduled task, with
- * { slot?, taskId, transactionIdentity, trace, captureError? }, and must await all
- * handler completions before returning. expectedTaskIds may be plain u128 IDs for a
+ * { slot?, taskId, transactionIdentity, outcome, failureReason?, trace?, captureError? }.
+ * Failed transactions must use outcome:"failed", a bounded failureReason, and no trace;
+ * successful transactions must use outcome:"succeeded" and a complete non-empty trace.
+ * The adapter must await all handler completions before returning. expectedTaskIds may be plain u128 IDs for a
  * single scheduler stream or { slot, taskId } references for fork-aware replay;
  * fork-aware adapters must include slot on every completion. The collector checks
  * duplicates, omissions, canonical ordering, identity uniqueness, and memory limits.
@@ -379,6 +381,9 @@ export function buildAgaveHistoricalReplayArtifactFromCapture({
       return failure("Exactly one slot-scoped runtime completion must match the expected target transaction");
     }
     const target = matches[0];
+    if (target.outcome !== "succeeded" || !Array.isArray(target.trace) || target.trace.length < 1) {
+      return failure("The exact target transaction did not succeed with a complete runtime trace; no positive artifact may be assembled");
+    }
     const artifact = Object.freeze({
       schemaVersion: 2,
       evidenceClass: "agave-historical-replay-trace-untrusted",
