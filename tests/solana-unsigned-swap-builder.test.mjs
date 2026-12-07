@@ -79,7 +79,7 @@ test("supports Sell intent using the same non-authorizing transaction assembly b
 
 test("rejects mismatched owner, mints, input amount, or minimum output", async () => {
   const cases = [
-    input => { input.buildResponse.taker = recipient; },
+    input => { input.buildResponse.swapInstruction.accounts[0].pubkey = recipient; },
     input => { input.buildResponse.inputMint = recipient; },
     input => { input.buildResponse.inAmount = "1001"; },
     input => { input.buildResponse.otherAmountThreshold = "899"; }
