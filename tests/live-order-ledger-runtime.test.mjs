@@ -171,6 +171,123 @@ test("Miniflare SQLite Durable Object serializes concurrent evidence reservation
   assert.equal(conflict.status, 409);
 });
 
+const signatureUniquenessBinding = {
+  owner: "11111111111111111111111111111111",
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  inputAmountAtomic: "1000",
+  minimumOutputAtomic: "2000"
+};
+
+test("Miniflare SQLite atomically permits only one of two orders to claim a shared signature", async t => {
+  const mf = createRuntime("live-order-ledger-signature-uniqueness", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("global-signature-race"));
+  const signature = "W".repeat(64);
+  const responses = await Promise.all([
+    send(stub, "/__test/submit", {
+      orderId: "miniflare-global-signature-order-001",
+      signature,
+      settlementBinding: signatureUniquenessBinding
+    }),
+    send(stub, "/__test/submit", {
+      orderId: "miniflare-global-signature-order-002",
+      signature,
+      settlementBinding: signatureUniquenessBinding
+    })
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.equal(responses.filter(response => response.status === 200).length, 1, JSON.stringify(results));
+  assert.equal(responses.filter(response => response.status === 409).length, 1, JSON.stringify(results));
+  const claimResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/read-signature?signature=" + encodeURIComponent(signature)
+  );
+  const claim = await claimResponse.json();
+  assert.ok(claim);
+  assert.ok([
+    "miniflare-global-signature-order-001",
+    "miniflare-global-signature-order-002"
+  ].includes(claim.orderId));
+});
+
+test("Miniflare SQLite global signature claim survives runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-signature-restart-"));
+  const runtimeName = "live-order-signature-restart";
+  const signature = "X".repeat(64);
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+  try {
+    first = createRuntime(runtimeName, {}, undefined, persistencePath);
+    const firstNamespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const firstStub = firstNamespace.get(firstNamespace.idFromName("persistent-global-signature"));
+    const submitted = await send(firstStub, "/__test/submit", {
+      orderId: "miniflare-persist-signature-order-001",
+      signature,
+      settlementBinding: signatureUniquenessBinding
+    });
+    assert.equal(submitted.status, 200);
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, {}, undefined, persistencePath);
+    const restartedNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restartedStub = restartedNamespace.get(restartedNamespace.idFromName("persistent-global-signature"));
+    const duplicate = await send(restartedStub, "/__test/submit", {
+      orderId: "miniflare-persist-signature-order-002",
+      signature,
+      settlementBinding: signatureUniquenessBinding
+    });
+    assert.equal(duplicate.status, 409);
+    assert.match((await duplicate.json()).reason, /already reserved/i);
+    const claimResponse = await restartedStub.fetch(
+      "https://ledger-runtime.internal/__test/read-signature?signature=" + encodeURIComponent(signature)
+    );
+    const claim = await claimResponse.json();
+    assert.equal(claim.orderId, "miniflare-persist-signature-order-001");
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+test("Miniflare SQLite rejects a tampered global signature claim without reassigning it", async t => {
+  const mf = createRuntime("live-order-ledger-signature-tamper", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("tampered-global-signature"));
+  const signature = "Y".repeat(64);
+  const first = await send(stub, "/__test/submit", {
+    orderId: "miniflare-tamper-signature-order-001",
+    signature,
+    settlementBinding: signatureUniquenessBinding
+  });
+  assert.equal(first.status, 200);
+  const tampered = await send(stub, "/__test/tamper-signature", {
+    signature,
+    orderId: "miniflare-tamper-signature-order-002"
+  });
+  assert.equal(tampered.status, 200);
+  const second = await send(stub, "/__test/submit", {
+    orderId: "miniflare-tamper-signature-order-002",
+    signature,
+    settlementBinding: signatureUniquenessBinding
+  });
+  assert.equal(second.status, 409);
+  assert.match((await second.json()).reason, /invalid/i);
+});
+
 test("rejects forged evidence before creating a durable reservation", async t => {
   const mf = createRuntime("live-order-ledger-runtime-forged-evidence", {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
