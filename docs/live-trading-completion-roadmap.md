@@ -16,12 +16,11 @@ A green CI run, design document, mock, or code-only test does not by itself sati
 - Repository: `hesamtanya75-stack/solana-smart-bot`
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
-- Latest PR head: `9d7cb6440b847ce920b856d5810ddd311b0293f0` (2026-12-07).
-- PR status: Open / Draft / Unmerged.
-- Exact-head workflow snapshot: Live Order Policy, Agave Historical Replay Evidence, Live Order Reconciliation, and Worker State Initialization completed successfully. Live Order Execution Simulation is still in progress: unsigned-transaction simulation passed, while the pinned Agave compile/instrumentation job is still running. The Manual funded Devnet workflow's validation/build/test jobs passed; explicit confirmation and funded lifecycle jobs were skipped. Cloudflare Worker Preview was skipped.
-- Agave Historical Replay Evidence reported 174 tests passed and 0 failed on this exact SHA. This does not cover mixed-success/failure slot semantics.
-- Do not describe the in-progress Live Order Execution Simulation workflow as passed until its Agave compile job completes successfully.
-- No funded Devnet lifecycle was run. No Cloudflare Preview deployment is claimed.
+- PR status: Open / Draft / Unmerged. Use PR #133 metadata for the live head SHA; do not pin a later documentation-only commit SHA inside this checkpoint.
+- Latest code-audit head with workflow evidence: `9d7cb6440b847ce920b856d5810ddd311b0293f0` (2026-12-07). Two subsequent commits (`ebe32a26b16f29799b6ae8d916ab737289245974` and `ef3e4fd706ab0f1bd76c87d454fc3cead51da5ca`) only corrected the roadmap/audit documentation; no runtime or application code changed.
+- At code-audit head `9d7cb6440b847ce920b856d5810ddd311b0293f0`, Live Order Policy, Agave Historical Replay Evidence, Live Order Reconciliation, and Worker State Initialization completed successfully. Live Order Execution Simulation remains in progress: unsigned-transaction simulation passed, while the pinned Agave instrumentation job was still running at last inspection. The Manual funded Devnet workflow's validation/build/test jobs passed; explicit confirmation and funded lifecycle jobs were skipped. Cloudflare Worker Preview was skipped.
+- Agave Historical Replay Evidence reported 174 tests passed and 0 failed on the code-audit head. This does not cover mixed-success/failure slot semantics.
+- Do not attribute the above results to the later documentation-only head until exact-head CI is observed. No funded Devnet lifecycle was run. No Cloudflare Preview deployment is claimed.
 - The Agave runtime replay sink still treats every failed transaction outcome as a fatal capture error. It has no target-signature/target-ordinal policy, so a failed unrelated transaction can poison capture of a successful target. The mixed-outcome target-bound design and dedicated local-ledger regressions remain incomplete; do not weaken fail-closed behavior by silently dropping failed records.
 - The 174 passing Agave tests do not establish mixed-success/failure slot behavior. The local-ledger fixture still covers one successful transaction and deterministic replay only.
 - Live execution remains `not-authorized`. Paper Trading and Dashboard must remain available and isolated from any future real-wallet ledger.
