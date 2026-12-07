@@ -109,6 +109,31 @@ test("fails closed for Jupiter route CPI until its current instruction and dynam
 });
 
 
+test("contains exceptions from a hostile top-level semantic-verifier Proxy", () => {
+  const hostile = new Proxy({}, {
+    get() { throw new Error("hostile getter"); },
+    ownKeys() { throw new Error("hostile keys"); }
+  });
+  const result = verifyAmmCpiAccountSemantics(hostile);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "Malformed or hostile semantic-verifier input");
+  assert.equal(result.execution, undefined);
+});
+
+test("contains exceptions from accessor-backed nested semantic evidence", () => {
+  const input = fixture("raydiumClmm", "swap");
+  Object.defineProperty(input.expectedAccounts, "pool_state", {
+    enumerable: true,
+    configurable: true,
+    get() { throw new Error("hostile account accessor"); }
+  });
+  const result = verifyAmmCpiAccountSemantics(input);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "Malformed or hostile semantic-verifier input");
+  assert.equal(result.execution, undefined);
+});
+
+
 test("labels a successful semantic cross-check as caller-supplied evidence only", () => {
   const result = verifyAmmCpiAccountSemantics(fixture("raydiumClmm", "swap"));
   assert.equal(result.ok, true);
