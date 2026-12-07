@@ -41,7 +41,7 @@ function fixture(overrides = {}) {
       swapInstruction: instruction,
       cleanupInstruction: null,
       otherInstructions: [],
-      addressLookupTableAddresses: []
+      addressesByLookupTableAddress: {}
     },
     recentBlockhash: blockhash,
     ...overrides
@@ -122,13 +122,13 @@ test("rejects malformed instruction data, invalid blockhash, and oversized trans
 test("requires exact read-only lookup table resolution when Jupiter returns lookup tables", async () => {
   const lookup = "AddressLookupTab1e1111111111111111111111111";
   const missingResolver = fixture();
-  missingResolver.buildResponse.addressLookupTableAddresses = [lookup];
+  missingResolver.buildResponse.addressesByLookupTableAddress = { [lookup]: [] };
   assert.equal((await buildUnsignedSwapTransaction(missingResolver)).ok, false);
 
   const mismatchedResolver = fixture({
     resolveAddressLookupTables: async () => []
   });
-  mismatchedResolver.buildResponse.addressLookupTableAddresses = [lookup];
+  mismatchedResolver.buildResponse.addressesByLookupTableAddress = { [lookup]: [] };
   assert.equal((await buildUnsignedSwapTransaction(mismatchedResolver)).ok, false);
 });
 
@@ -140,4 +140,15 @@ test("rejects malformed immutable order bindings and unsupported sides", async (
   const badAmount = fixture();
   badAmount.expected.amountAtomic = "1e3";
   assert.equal((await buildUnsignedSwapTransaction(badAmount)).ok, false);
+});
+
+
+test("rejects Jupiter tip instructions rather than silently dropping them", async () => {
+  const input = fixture();
+  input.buildResponse.tipInstruction = {
+    programId,
+    accounts: [],
+    data: Buffer.from([1]).toString("base64")
+  };
+  assert.equal((await buildUnsignedSwapTransaction(input)).ok, false);
 });
