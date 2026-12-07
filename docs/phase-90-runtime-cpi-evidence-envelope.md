@@ -34,8 +34,9 @@ Regression tests cover:
 The envelope is an integrity and request-binding boundary only. The supplied key registry is still an input to the verifier and is not independently authenticated by this function. A valid signature therefore reports only:
 
 - `signatureVerified: true`
-- `verifierNonceBound: true`
-- `verifierAudienceBound: true`
+- `nonceMatchesExpectedContext: true`
+- `audienceMatchesExpectedContext: true`
+- `verifierContextOwnershipVerified: false`
 - `producerAuthenticityVerified: false`
 - `historicalReplayVerified: false`
 - `signerPrivilegesVerified: false`
@@ -48,7 +49,7 @@ No root key, provider credential, trust registry, external clock, durable anti-r
 ## Remaining external trust gates
 
 1. Provision an independently governed producer identity and key registry outside the artifact submitter and application trust boundary.
-2. Obtain nonce and audience from a verifier-owned request context, not from the artifact submitter.
+2. Obtain nonce and audience from a verifier-owned request context, not from the artifact submitter; the current function compares supplied values but cannot prove their origin.
 3. Bind trusted time, expiry, revocation, and monotonic anti-rollback state to an external authority.
 4. Authenticate Agave source/patch/build materials and the exact producer binary independently.
 5. Prove canonical ledger replay and capture provenance before promoting historical replay or effective privilege flags.
