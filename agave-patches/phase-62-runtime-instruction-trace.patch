@@ -28,6 +28,18 @@ index 0000000..0000000 100644
 +    pub program_id: Pubkey,
 +    pub instruction_data: Vec<u8>,
 +    pub accounts: Vec<RuntimeInstructionAccount>,
++    /// Runtime-accepted PDA signer authorizations for this exact CPI frame.
++    pub signer_authorizations: Vec<RuntimeSignerAuthorizationEvidence>,
++}
++
++/// A signer privilege accepted by Agave because the caller supplied a
++/// runtime-derived PDA signer to the CPI privilege verifier.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeSignerAuthorizationEvidence {
++    pub caller_program_id: Pubkey,
++    pub callee_program_id: Pubkey,
++    pub transaction_account_index: u16,
++    pub pubkey: Pubkey,
 +}
 +
  #[derive(Debug, Clone)]
@@ -121,6 +133,30 @@ index 0000000..0000000 100644
 +            });
 +        }
 +
++        let frame_signer_authorizations = signer_authorizations.iter()
++            .filter(|authorization| authorization.child_trace_index == trace_index)
++            .map(|authorization| {
++                let caller_matches = caller_trace_index
++                    .and_then(|caller_index| frames.get(caller_index))
++                    .map(|caller| caller.program_id == authorization.caller_program_id)
++                    .unwrap_or(false);
++                let account_matches = accounts.iter().any(|account|
++                    account.transaction_account_index == authorization.transaction_account_index
++                    && account.pubkey == authorization.pubkey
++                    && account.is_signer
++                );
++                if !caller_matches || authorization.callee_program_id != program_id || !account_matches {
++                    return Err(InstructionError::CallDepth);
++                }
++                Ok(RuntimeSignerAuthorizationEvidence {
++                    caller_program_id: authorization.caller_program_id,
++                    callee_program_id: authorization.callee_program_id,
++                    transaction_account_index: authorization.transaction_account_index,
++                    pubkey: authorization.pubkey,
++                })
++            })
++            .collect::<Result<Vec<_>, InstructionError>>()?;
++
 +        frames.push(RuntimeInstructionFrame {
 +            trace_index,
 +            caller_trace_index,
@@ -129,16 +165,12 @@ index 0000000..0000000 100644
 +            program_id,
 +            instruction_data,
 +            accounts,
-+            signer_authorizations: signer_authorizations.iter()
-+                .filter(|authorization| authorization.child_trace_index == trace_index)
-+                .map(|authorization| RuntimeSignerAuthorizationEvidence {
-+                    caller_program_id: authorization.caller_program_id,
-+                    callee_program_id: authorization.callee_program_id,
-+                    transaction_account_index: authorization.transaction_account_index,
-+                    pubkey: authorization.pubkey,
-+                })
-+                .collect(),
++            signer_authorizations: frame_signer_authorizations,
 +        });
++    }
++
++    if signer_authorizations.iter().any(|authorization| authorization.child_trace_index >= trace_length) {
++        return Err(InstructionError::CallDepth);
 +    }
 +
 +    Ok(frames)
