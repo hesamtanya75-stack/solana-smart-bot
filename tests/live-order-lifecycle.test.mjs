@@ -7,7 +7,8 @@ const settlementBinding = {
   inputMint: "So11111111111111111111111111111111111111112",
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   inputAmountAtomic: "1000",
-  minimumOutputAtomic: "2000"
+  minimumOutputAtomic: "2000",
+  maxFeeLamports: "10000"
 };
 const settlementProof = signature => ({
   ok: true,
@@ -124,6 +125,23 @@ test("all submitted and terminal chain states require a valid settlement binding
   assert.equal(validateOrderRecord({
     ...base, status: "validated",
     settlementBinding: { ...settlementBinding, inputAmountAtomic: 1000 }
+  }).ok, false);
+});
+
+test("submitted orders require an immutable positive fee ceiling", () => {
+  const missingFeeCeiling = { ...settlementBinding };
+  delete missingFeeCeiling.maxFeeLamports;
+  const validated = transitionOrder(base, "validated");
+  assert.equal(validated.ok, true);
+  assert.equal(transitionOrder(validated.record, "submitted", {
+    signature: "S".repeat(64),
+    settlementBinding: missingFeeCeiling
+  }).ok, false);
+  assert.equal(validateOrderRecord({
+    ...base,
+    status: "reconciliation_required",
+    signature: "S".repeat(64),
+    settlementBinding: missingFeeCeiling
   }).ok, false);
 });
 
