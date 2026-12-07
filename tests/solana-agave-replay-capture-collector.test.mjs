@@ -26,6 +26,48 @@ test("out-of-order scheduler completions are emitted in canonical task order", (
   assert.equal(result.execution, "not-authorized");
 });
 
+test("unrelated failed transactions remain explicit while successful target trace is retained", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["6", "7"] });
+  assert.equal(collector.record({
+    taskId: "6",
+    transactionIdentity: "unrelated-failed",
+    outcome: "failed",
+    failureReason: "InstructionError",
+    trace: []
+  }).ok, true);
+  assert.equal(collector.record({
+    taskId: "7",
+    transactionIdentity: "target-success",
+    outcome: "succeeded",
+    trace: [{ traceIndex: 0 }]
+  }).ok, true);
+  const result = collector.finalize(verified);
+  assert.equal(result.ok, true);
+  assert.equal(result.records[0].outcome, "failed");
+  assert.deepEqual(result.records[0].trace, []);
+  assert.equal(result.records[1].outcome, "succeeded");
+  assert.equal(result.records[1].trace.length, 1);
+});
+
+test("failed outcomes without a bounded reason or with trace data fail closed", () => {
+  for (const completion of [
+    { taskId: "1", transactionIdentity: "failed-1", outcome: "failed", failureReason: "", trace: [] },
+    { taskId: "1", transactionIdentity: "failed-2", outcome: "failed", failureReason: "failed", trace: [{ traceIndex: 0 }] },
+    { taskId: "1", transactionIdentity: "failed-3", outcome: "failed", failureReason: "failed", captureError: "capture error" }
+  ]) {
+    const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+    assert.equal(collector.record(completion).ok, false);
+    assert.equal(collector.finalize(verified).ok, false);
+  }
+});
+
+test("completion without an explicit success or failure outcome fails closed", () => {
+  const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
+  assert.equal(collector.record({
+    taskId: "1", transactionIdentity: "missing-outcome", trace: [{ traceIndex: 0 }]
+  }).ok, false);
+});
+
 test("duplicate task completions fail closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
   collector.record(completion("1"));
@@ -73,11 +115,13 @@ test("aggregate trace frame memory is bounded across all tasks", () => {
   assert.equal(collector.record({
     taskId: "1",
     transactionIdentity: "sig-1",
+    outcome: "succeeded",
     trace: [{ traceIndex: 0 }, { traceIndex: 1 }]
   }).ok, true);
   assert.equal(collector.record({
     taskId: "2",
     transactionIdentity: "sig-2",
+    outcome: "succeeded",
     trace: [{ traceIndex: 0 }, { traceIndex: 1 }]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /Aggregate.*limit/);
@@ -88,6 +132,7 @@ test("malformed trace frames fail closed", () => {
   assert.equal(collector.record({
     taskId: "1",
     transactionIdentity: "sig-1",
+    outcome: "succeeded",
     trace: [null]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /malformed frame/);
@@ -101,6 +146,7 @@ test("serialized frame and aggregate artifact byte budgets fail closed", () => {
   assert.equal(perFrame.record({
     taskId: "1",
     transactionIdentity: "sig-1",
+    outcome: "succeeded",
     trace: [{ payload: "this frame is too large" }]
   }).ok, false);
   assert.match(perFrame.finalize(verified).reason, /frame byte limit/);
@@ -122,6 +168,7 @@ test("captured trace frames are detached from caller mutation", () => {
   assert.equal(collector.record({
     taskId: "1",
     transactionIdentity: "sig-1",
+    outcome: "succeeded",
     trace: [source]
   }).ok, true);
   source.accounts[0].pubkey = "after";
@@ -146,6 +193,7 @@ test("finalized replay frames are deeply immutable", () => {
   assert.equal(collector.record({
     taskId: "1",
     transactionIdentity: "sig-1",
+    outcome: "succeeded",
     trace: [{ traceIndex: 0, accounts: [{ pubkey: "stable" }] }]
   }).ok, true);
   const result = collector.finalize(verified);
@@ -163,6 +211,7 @@ test("non-JSON trace frames fail closed without retaining partial task data", ()
   assert.equal(collector.record({
     taskId: "1",
     transactionIdentity: "sig-bigint",
+    outcome: "succeeded",
     trace: [{ value: 1n }]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /not safely JSON serializable/);
@@ -173,6 +222,7 @@ test("non-JSON trace frames fail closed without retaining partial task data", ()
   assert.equal(second.record({
     taskId: "1",
     transactionIdentity: "sig-circular",
+    outcome: "succeeded",
     trace: [circular]
   }).ok, false);
   assert.match(second.finalize(verified).reason, /not safely JSON serializable/);
@@ -189,6 +239,7 @@ test("serialized frame byte limit accepts the exact configured boundary", () => 
   assert.equal(collector.record({
     taskId: "1",
     transactionIdentity: "sig-boundary",
+    outcome: "succeeded",
     trace: [frame]
   }).ok, true);
   assert.equal(collector.finalize(verified).ok, true);
