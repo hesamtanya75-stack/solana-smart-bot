@@ -46,6 +46,32 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+
+function readRuntimeSignerAuthorization(value) {
+  if (!isRecord(value)) return null;
+  try {
+    const expectedKeys = ["callerProgramId", "calleeProgramId", "transactionAccountIndex", "pubkey"];
+    const keys = Reflect.ownKeys(value);
+    if (keys.length !== expectedKeys.length ||
+        keys.some(key => typeof key !== "string" || !expectedKeys.includes(key))) return null;
+    const record = Object.create(null);
+    for (const key of expectedKeys) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !descriptor.enumerable ||
+          !Object.prototype.hasOwnProperty.call(descriptor, "value")) return null;
+      record[key] = descriptor.value;
+    }
+    if (!isValidSolanaPublicKey(record.callerProgramId) ||
+        !isValidSolanaPublicKey(record.calleeProgramId) ||
+        !Number.isSafeInteger(record.transactionAccountIndex) ||
+        record.transactionAccountIndex < 0 ||
+        !isValidSolanaPublicKey(record.pubkey)) return null;
+    return record;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Bounded structural/binding validation for the proposed Agave historical
  * replay schema v2. It does not authenticate the producer or independently
@@ -151,6 +177,7 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
   const roots = new Set();
   const transactionAccounts = new Map();
   let nextRootIndex = 0;
+  let runtimeAcceptedInvokeSignedObservationCount = 0;
   for (let index = 0; index < capture.frames.length; index += 1) {
     const frame = capture.frames[index];
     if (!isRecord(frame) || frame.traceIndex !== index ||
@@ -183,6 +210,52 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
       if (parent.stackHeight + 1 !== frame.stackHeight ||
           parent.topLevelInstructionIndex !== frame.topLevelInstructionIndex) {
         return invalid("CPI caller ancestry or top-level instruction binding is inconsistent");
+      }
+    }
+
+    if (frame.signerAuthorizations !== undefined) {
+      if (!Array.isArray(frame.signerAuthorizations) ||
+          frame.signerAuthorizations.length > frame.accounts.length ||
+          (frame.stackHeight === 1 && frame.signerAuthorizations.length !== 0)) {
+        return invalid("Runtime signer authorization collection is malformed or attached to a top-level frame");
+      }
+      if (frame.stackHeight > 1) {
+        const parent = capture.frames[frame.callerTraceIndex];
+        const seenAuthorizationIndexes = new Set();
+        for (const rawAuthorization of frame.signerAuthorizations) {
+          const authorization = readRuntimeSignerAuthorization(rawAuthorization);
+          if (!authorization ||
+              authorization.callerProgramId !== parent.programId ||
+              authorization.calleeProgramId !== frame.programId ||
+              seenAuthorizationIndexes.has(authorization.transactionAccountIndex)) {
+            return invalid("Runtime signer authorization does not bind to its exact caller, callee, or unique account");
+          }
+          const callerHasSigner = parent.accounts.some(account =>
+            account.transactionAccountIndex === authorization.transactionAccountIndex &&
+            account.pubkey === authorization.pubkey && account.isSigner
+          );
+          const childHasSigner = frame.accounts.some(account =>
+            account.transactionAccountIndex === authorization.transactionAccountIndex &&
+            account.pubkey === authorization.pubkey && account.isSigner
+          );
+          if (callerHasSigner || !childHasSigner ||
+              authorization.transactionAccountIndex >= expected.transactionAccountKeys.length ||
+              expected.transactionAccountKeys[authorization.transactionAccountIndex] !== authorization.pubkey) {
+            return invalid("Runtime signer authorization is not a child-only signer for a canonical transaction account");
+          }
+          seenAuthorizationIndexes.add(authorization.transactionAccountIndex);
+          runtimeAcceptedInvokeSignedObservationCount += 1;
+        }
+        for (const account of frame.accounts) {
+          const callerHasSigner = parent.accounts.some(candidate =>
+            candidate.transactionAccountIndex === account.transactionAccountIndex &&
+            candidate.pubkey === account.pubkey && candidate.isSigner
+          );
+          if (account.isSigner && !callerHasSigner &&
+              !seenAuthorizationIndexes.has(account.transactionAccountIndex)) {
+            return invalid("Runtime signer authorization evidence is incomplete for a child-only signer");
+          }
+        }
       }
     }
 
@@ -238,6 +311,7 @@ export function validateAgaveHistoricalReplayArtifact({ artifact, expected } = {
     evidenceClass: artifact.evidenceClass,
     frameCount: capture.frames.length,
     outerInstructionIndex: expected.outerInstructionIndex,
+    runtimeAcceptedInvokeSignedObservationCount,
     producerAuthenticityVerified: false,
     historicalReplayVerified: false,
     signerPrivilegesVerified: false,
