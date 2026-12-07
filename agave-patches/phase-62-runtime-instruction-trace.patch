@@ -1791,7 +1791,11 @@ index 0000000..0000000 100644
 +            (nested_pda, nested_target_account),
 +        ];
 +
-+        with_mock_invoke_context!(invoke_context, transaction_context, transaction_accounts);
++        let feature_set = &SVMFeatureSet {
+            raise_cpi_nesting_limit_to_8: true,
+            ..SVMFeatureSet::default()
+        };
+        with_mock_invoke_context_with_feature_set!(invoke_context, transaction_context, feature_set, 1, transaction_accounts);
 +        let mut program_cache_for_tx_batch = ProgramCacheForTxBatch::default();
 +        program_cache_for_tx_batch.replenish(
 +            TEST_CALLEE_PROGRAM_ID,
@@ -1843,7 +1847,7 @@ index 0000000..0000000 100644
 +        assert_eq!(evidence[1].transaction_account_index, 4);
 +    }
 
-@@ -2049,1 +2096,22 @@
+@@ -2049,1 +2097,22 @@
      fn test_native_invoke_signed_top_level_signer_needs_no_seeds() {
          let (pda_key, _bump_seed) =
              Pubkey::find_program_address(&[b"seed"], &TEST_CALLER_PROGRAM_ID);
@@ -1925,7 +1929,7 @@ diff --git a/program-runtime/src/invoke_context.rs b/program-runtime/src/invoke_
                      MockInstruction::ModifyOwned => instruction_context
                          .try_borrow_instruction_account(0)?
                          .set_data_from_slice(&[1])?,
-@@ -2060,2 +2114,58 @@
+@@ -2060,2 +2115,59 @@
          assert!(evidence.is_empty(), "inherited message signer must not be misclassified as PDA signer");
      }
  
