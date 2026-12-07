@@ -63,6 +63,7 @@ index 0000000..0000000 100644
 +/// available. This deliberately does not use recorded inner-instruction data.
 +fn capture_runtime_instruction_trace(
 +    transaction_context: &TransactionContext,
++    signer_authorizations: &[solana_program_runtime::invoke_context::RuntimeSignerAuthorization],
 +) -> Result<Vec<RuntimeInstructionFrame>, InstructionError> {
 +    let trace_length = transaction_context.get_instruction_trace_length();
 +    let mut frames: Vec<RuntimeInstructionFrame> = Vec::with_capacity(trace_length);
@@ -128,6 +129,15 @@ index 0000000..0000000 100644
 +            program_id,
 +            instruction_data,
 +            accounts,
++            signer_authorizations: signer_authorizations.iter()
++                .filter(|authorization| authorization.child_trace_index == trace_index)
++                .map(|authorization| RuntimeSignerAuthorizationEvidence {
++                    caller_program_id: authorization.caller_program_id,
++                    callee_program_id: authorization.callee_program_id,
++                    transaction_account_index: authorization.transaction_account_index,
++                    pubkey: authorization.pubkey,
++                })
++                .collect(),
 +        });
 +    }
 +
