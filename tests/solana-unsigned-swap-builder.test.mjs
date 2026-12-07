@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { buildUnsignedSwapTransaction } from "../solana-unsigned-swap-builder.js";
 
-const owner = "11111111111111111111111111111111";
+const owner = "SysvarC1ock11111111111111111111111111111111";
 const inputMint = "So11111111111111111111111111111111111111112";
 const outputMint = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const recipient = "SysvarRent111111111111111111111111111111111";
-const blockhash = "SysvarC1ock11111111111111111111111111111111";
+const blockhash = "11111111111111111111111111111111";
 const programId = SystemProgram.programId.toBase58();
 
 function fixture(overrides = {}) {
