@@ -211,6 +211,9 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
         owner: item.kind === "token-account"
           ? (item.address === source.toBase58() ? payer.toBase58() : recipient.toBase58())
           : undefined,
+        amountAtomic: item.kind === "token-account"
+          ? (item.address === source.toBase58() ? "123456" : "500000")
+          : undefined,
         decimals: item.kind === "mint" ? 6 : undefined,
         initialized: item.kind === "mint" ? true : undefined,
         slot: 777
@@ -269,6 +272,33 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
   assert.equal(decoded.tokenAccountEvidence[0].finalizedSlot, 777);
   assert.match(decoded.unsupportedInstructions[0].reason, /token-account state/);
   assert.equal(decoded.semanticVerification, "incomplete");
+
+  const insufficientBalance = async descriptors => descriptors.map(item => ({
+    address: item.address,
+    kind: item.kind,
+    tokenProgram: item.tokenProgram,
+    mint: item.kind === "token-account"
+      ? (item.address === source.toBase58() ? sourceMint.toBase58() : mint.toBase58())
+      : undefined,
+    owner: item.kind === "token-account"
+      ? (item.address === source.toBase58() ? payer.toBase58() : recipient.toBase58())
+      : undefined,
+    amountAtomic: item.kind === "token-account"
+      ? (item.address === source.toBase58() ? "123455" : "500000")
+      : undefined,
+    decimals: item.kind === "mint" ? 6 : undefined,
+    initialized: item.kind === "mint" ? true : undefined,
+    slot: 777
+  }));
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction),
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456",
+    expectedMinimumOutputAtomic: "110000",
+    resolveTokenAccounts: insufficientBalance
+  }), /balance is below the immutable input amount/);
 });
 
 
