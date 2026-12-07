@@ -1,3 +1,4 @@
+import { verifyAgaveReplayAttestation } from "./solana-agave-replay-attestation.js";
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 
 export const PINNED_AGAVE_RUNTIME_COMMIT =
@@ -420,4 +421,133 @@ export function analyzeRuntimeCpiPrivilegeTransitions({ artifact, expected } = {
     historicalReplayVerified: false,
     execution: "not-authorized"
   });
+}
+
+
+function exactVerifierContext(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return null;
+  const expectedKeys = ["nonce", "audience"];
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== expectedKeys.length ||
+      keys.some(key => typeof key !== "string" || !expectedKeys.includes(key))) return null;
+  const context = Object.create(null);
+  for (const key of expectedKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable ||
+        !Object.prototype.hasOwnProperty.call(descriptor, "value")) return null;
+    context[key] = descriptor.value;
+  }
+  if (typeof context.nonce !== "string" || !/^[a-f0-9]{64}$/.test(context.nonce) ||
+      typeof context.audience !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(context.audience)) return null;
+  return context;
+}
+
+/**
+ * Verify a detached signature over the complete runtime trace and SDK binding.
+ * The verifier context must be supplied twice: once as the envelope claim and
+ * once as the verifier's expected nonce/audience. A valid signature remains
+ * untrusted until the key registry and producer are independently governed.
+ */
+export function verifyAgaveRuntimeCpiEvidenceAttestation({
+  artifact,
+  expected,
+  verifierContext,
+  expectedVerifierContext,
+  attestation,
+  trustedKeys
+} = {}) {
+  try {
+    const structural = validateAgaveRuntimeCpiTraceArtifact({ artifact, expected });
+    if (!structural.ok) {
+      return Object.freeze({
+        ok: false,
+        status: "runtime-cpi-evidence-attestation-unverified",
+        reason: structural.reason,
+        signatureVerified: false,
+        producerAuthenticityVerified: false,
+        historicalReplayVerified: false,
+        signerPrivilegesVerified: false,
+        writablePrivilegesVerified: false,
+        execution: "not-authorized"
+      });
+    }
+
+    const claimedContext = exactVerifierContext(verifierContext);
+    const expectedContext = exactVerifierContext(expectedVerifierContext);
+    if (!claimedContext || !expectedContext ||
+        claimedContext.nonce !== expectedContext.nonce ||
+        claimedContext.audience !== expectedContext.audience) {
+      return Object.freeze({
+        ok: false,
+        status: "runtime-cpi-evidence-attestation-unverified",
+        reason: "Verifier-owned nonce or audience binding is missing or mismatched",
+        signatureVerified: false,
+        producerAuthenticityVerified: false,
+        historicalReplayVerified: false,
+        signerPrivilegesVerified: false,
+        writablePrivilegesVerified: false,
+        execution: "not-authorized"
+      });
+    }
+
+    const payload = {
+      schemaVersion: 1,
+      evidenceClass: "agave-runtime-cpi-evidence-envelope-untrusted",
+      verifierContext: {
+        nonce: expectedContext.nonce,
+        audience: expectedContext.audience
+      },
+      expectedBinding: expected,
+      artifact
+    };
+    const verification = verifyAgaveReplayAttestation({
+      payload,
+      attestation,
+      trustedKeys
+    });
+    if (!verification.ok) {
+      return Object.freeze({
+        ok: false,
+        status: "runtime-cpi-evidence-attestation-unverified",
+        reason: verification.reason,
+        signatureVerified: false,
+        producerAuthenticityVerified: false,
+        historicalReplayVerified: false,
+        signerPrivilegesVerified: false,
+        writablePrivilegesVerified: false,
+        execution: "not-authorized"
+      });
+    }
+
+    return Object.freeze({
+      ok: true,
+      status: "runtime-cpi-evidence-signature-valid-untrusted",
+      payloadSha256: verification.payloadSha256,
+      keyId: verification.keyId,
+      signatureVerified: true,
+      verifierNonceBound: true,
+      verifierAudienceBound: true,
+      producerAuthenticityVerified: false,
+      historicalReplayVerified: false,
+      signerPrivilegesVerified: false,
+      writablePrivilegesVerified: false,
+      invokeSignedDerivationsVerified: false,
+      execution: "not-authorized"
+    });
+  } catch {
+    return Object.freeze({
+      ok: false,
+      status: "runtime-cpi-evidence-attestation-unverified",
+      reason: "Runtime evidence attestation inspection failed closed",
+      signatureVerified: false,
+      producerAuthenticityVerified: false,
+      historicalReplayVerified: false,
+      signerPrivilegesVerified: false,
+      writablePrivilegesVerified: false,
+      execution: "not-authorized"
+    });
+  }
 }
