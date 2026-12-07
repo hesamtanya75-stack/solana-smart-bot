@@ -250,7 +250,7 @@ test("integrates prepareUnsignedJupiterSwap, SDK inspection, and the finalized A
   ).isWritable, false);
   assert.equal(result.transactionInspection.instructionCount, 1);
   assert.equal(result.transactionInspection.programIds.includes(systemProgram), true);
-  assert.equal(rpcRequests.length, 2);
+  assert.equal(rpcRequests.length, 1); // builder and inspector reuse one finalized ALT snapshot
   for (const request of rpcRequests) {
     assert.equal(request.method, "getMultipleAccounts");
     assert.deepEqual(request.params[0], [tableKey.toBase58()]);
