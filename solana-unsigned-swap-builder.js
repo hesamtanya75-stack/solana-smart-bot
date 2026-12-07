@@ -52,7 +52,7 @@ function inspectComputeBudget(instructions) {
     if (data.length === 5 && data[0] === 2) {
       if (sawLimit) throw new Error("Duplicate compute-unit limit instruction");
       sawLimit = true;
-      computeUnitLimit = data.readUInt32LE(1);
+      computeUnitLimit = (data[1] | (data[2] << 8) | (data[3] << 16) | (data[4] << 24)) >>> 0;
       if (computeUnitLimit < 1 || computeUnitLimit > MAX_COMPUTE_UNITS) {
         throw new Error("Compute-unit limit is outside the supported Solana bound");
       }
