@@ -1,6 +1,6 @@
 # Phase 93 — Offline capture to signed artifact verification integration
 
-Status: **integration regression and runtime capture pipeline verified on exact PR head `a7e51349a1200b7beeabb99f41956c1e2072e13a`; independent producer trust remains unproven**.
+Status: **integration regression and runtime capture pipeline verified on exact PR head `1e53316bd549b5ab6419f2f21affc0deb44c34d5`; independent producer trust remains unproven**.
 
 ## A — Analyze
 
@@ -21,15 +21,15 @@ The test uses ephemeral in-process test keys only. It does not provision keys, p
 
 ## C — Confirm / limits
 
-Exact-head CI on PR #133 head `a7e51349a1200b7beeabb99f41956c1e2072e13a` completed for the current branch head. These results are associated with this exact SHA; no earlier-head CI is reused:
+Exact-head CI on PR #133 head `1e53316bd549b5ab6419f2f21affc0deb44c34d5` completed successfully for the applicable GitHub Actions workflows. All results below are tied to this exact SHA; no earlier-head CI is reused.
 
-- Agave Historical Replay Evidence Tests — run `47770118217`: **success**. This includes the capture-to-schema-v2-artifact integration test, detached artifact/registry verification regressions, offline replay runner, capture collector, runtime trace validator, and Scheduler completion sink tests.
-- Live Order Execution Simulation Tests — run `47770118196`: **success**. The pinned Agave runtime patch applied and compiled; invoke-signed PDA authorization, explicit runtime trace capture, inherited signer classification, bounded Runtime Sink regressions (`bounded_sink_`), Scheduler completion sink regression (`test_replay_completion_sink`), and Local Ledger replay capture regression (`test_offline_ledger_replay_capture`) all passed. Read-only unsigned transaction simulation also passed.
-- Live Order Reconciliation Tests — run `47770118206`: **success**.
-- Live Order Policy Tests — run `47770118163`: **success**. Wrangler validation was a dry-run only.
-- Worker state initialization tests — run `47770118165`: **success**. Worker/DO build and syntax checks completed without deployment.
-- Manual funded Devnet lifecycle workflow — run `47770118237`: workflow **success**; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded Devnet lifecycle ran.
-- Cloudflare Worker Preview — run `47770118265`: **skipped** by the safety guard; no Preview publication or deployment occurred.
+- Agave Historical Replay Evidence Tests — run `47770826378`: **success**. The bounded historical replay evidence test suite passed.
+- Live Order Execution Simulation Tests — run `47770826446`: **success**. The pinned Agave runtime patch applied and compiled; invoke-signed PDA authorization, explicit runtime trace capture, inherited signer classification, bounded Runtime Sink regressions (`bounded_sink_`), Scheduler completion sink regression (`test_replay_completion_sink`), and Local Ledger replay capture regression (`test_offline_ledger_replay_capture`) all passed. Read-only unsigned transaction simulation also passed.
+- Live Order Reconciliation Tests — run `47770826752`: **success**.
+- Live Order Policy Tests — run `47770826394`: **success**. Wrangler validation was a dry-run only.
+- Worker state initialization tests — run `47770826360`: **success**. Worker/DO build and syntax checks completed without deployment.
+- Manual funded Devnet lifecycle workflow — run `47770826536`: workflow **success**; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — run `47770826334`: **skipped** by the safety guard; no Preview publication or deployment occurred.
 
 The bounded Runtime Sink tests verify bounded task/frame/byte capture, duplicate task/signature rejection, fail-closed capture errors, slot-scoped replay, scheduler-drain requirements, complete expected task sets, and deterministic export ordering. The Scheduler regression confirms committed-transaction completion reaches the sink with the explicit runtime trace and that sink failure aborts the scheduler result. The Local Ledger regression captures a deterministic trace from a temporary local ledger twice and rejects non-root bank forks. These are local regression tests, not a funded Devnet lifecycle or a live ledger migration.
 
