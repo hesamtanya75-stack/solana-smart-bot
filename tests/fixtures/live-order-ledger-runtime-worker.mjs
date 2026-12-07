@@ -114,6 +114,21 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.pathname === "/__test/seed-legacy") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const body = await request.json();
+      if (!body || typeof body.orderId !== "string" || !body.entry ||
+          typeof body.entry !== "object" || Array.isArray(body.entry)) {
+        return new Response("Invalid legacy test seed", { status: 400 });
+      }
+      const authenticated = body.entry.integrity
+        ? body.entry
+        : await sealLedgerEntry(body.entry, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
+      await this.ctx.storage.put("live-order:" + body.orderId, authenticated);
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.pathname === "/__test/submit") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
       const body = await request.json();
