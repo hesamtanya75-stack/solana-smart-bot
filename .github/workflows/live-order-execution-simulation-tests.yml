@@ -26,7 +26,9 @@ on:
       - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
       - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
       - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"
       - "docs/phase-87-jupiter-route-plan-runtime-cpi-mapping.md"
+      - "docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
