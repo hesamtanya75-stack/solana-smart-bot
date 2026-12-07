@@ -320,6 +320,7 @@ test("does not treat an assembled Jupiter-style unsigned SELL transaction as sem
       outputMint: sellOutputMint,
       amountAtomic: "1000000",
       minimumOutputAtomic: "900000000",
+      maxFeeLamports: "10000",
       allowedProgramIds: [programId]
     },
     buildResponse: {
