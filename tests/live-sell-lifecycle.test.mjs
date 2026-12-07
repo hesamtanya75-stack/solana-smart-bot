@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { WRAPPED_SOL_MINT } from "../live-sell-order-spec.js";
 import {
   createLiveSellLifecycleRecord,
+  validateLiveSellLifecycle,
   advanceLiveSellLifecycle,
   observeExternalLiveSellSubmission,
   reconcileObservedLiveSell
