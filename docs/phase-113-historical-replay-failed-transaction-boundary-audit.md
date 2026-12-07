@@ -36,7 +36,7 @@ Until that design and its tests are implemented, this replay adapter must be des
 
 ## C — Confirm
 
-At the audited head, the existing local-ledger test verifies deterministic capture of one successful transaction and rejects non-root BankForks. It does not establish mixed-success/failure slot behavior. The Agave runtime compile and regression workflow was still running at the time of this audit; only completed exact-head checks may be reported as passing.
+At the code-audit source head, the existing local-ledger test verifies deterministic capture of one successful transaction and rejects non-root BankForks. It does not establish mixed-success/failure slot behavior. The exact-head Agave evidence workflow later completed with 174 tests passed and 0 failed, but those tests still do not establish the missing mixed-outcome behavior. The documentation refresh commit has its own SHA and requires its own exact-head CI confirmation.
 
 No production deployment, Mainnet activity, signing, transaction submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret mutation, or live-state migration is authorized by this audit.
 
