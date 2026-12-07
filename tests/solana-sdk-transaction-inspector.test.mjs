@@ -794,7 +794,9 @@ test("fails closed when finalized token-account ownership or mint binding mismat
   await assert.rejects(inspectSolanaTransaction({
     transactionBase64: legacyBase64(checkedTransfer(tokenProgram)),
     resolveTokenAccounts: resolver,
-    expectedRecipient: recipient.toBase58()
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456"
   }), /ownership, mint, decimals, or finalized-slot/);
 });
 
