@@ -940,7 +940,8 @@ export async function inspectSolanaTransaction({
         requiredAuthoritySigner: true,
         tokenAccountOwnershipVerified: true,
         mintAndDecimalsVerified: true,
-        finalizedSlotConsistencyVerified: true
+        finalizedSlotConsistencyVerified: true,
+        amountBindingVerified: true
       })
     });
   });
