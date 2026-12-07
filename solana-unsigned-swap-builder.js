@@ -125,6 +125,7 @@ export async function buildUnsignedSwapTransaction({
         response.inputMint !== expected.inputMint ||
         response.outputMint !== expected.outputMint ||
         response.inAmount !== expected.amountAtomic ||
+        (response.taker !== undefined && response.taker !== expected.owner) ||
         typeof response.outAmount !== "string" || !ATOMIC.test(response.outAmount) ||
         typeof response.otherAmountThreshold !== "string" ||
         !ATOMIC.test(response.otherAmountThreshold) ||
