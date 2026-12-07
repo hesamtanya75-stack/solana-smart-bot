@@ -56,6 +56,7 @@ on:
       - "agave-patches/phase-62-runtime-instruction-trace.patch"
       - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
       - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"
       - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
