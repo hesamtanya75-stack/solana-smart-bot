@@ -1686,7 +1686,7 @@ index 0000000..0000000 100644
 +    ) -> Result<(), InstructionError> {
 +        run_native_invoke_signed_test_with_evidence(target_key, target_is_signer, inner_instruction, signer_seeds).0
 +    }
-@@ -1978,1 +1996,28 @@
+@@ -1978,1 +1996,29 @@
      fn test_native_invoke_signed_with_valid_pda_signer() {
          let (pda_key, bump_seed) =
              Pubkey::find_program_address(&[b"seed"], &TEST_CALLER_PROGRAM_ID);
@@ -1734,7 +1734,7 @@ index 0000000..0000000 100644
 +        assert_eq!(evidence[0].transaction_account_index, 0);
 +    }
 
-@@ -2049,1 +2095,22 @@
+@@ -2049,1 +2096,22 @@
      fn test_native_invoke_signed_top_level_signer_needs_no_seeds() {
          let (pda_key, _bump_seed) =
              Pubkey::find_program_address(&[b"seed"], &TEST_CALLER_PROGRAM_ID);
