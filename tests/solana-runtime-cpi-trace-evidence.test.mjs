@@ -382,3 +382,59 @@ test("fails closed on invalid writable escalation and malformed runtime evidence
   assert.equal(result.writablePrivilegesVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("binds runtime-accepted invoke-signed PDA authorization to the exact CPI frame and account", () => {
+  const value = artifact();
+  value.capture.frames[0].accounts[0].isSigner = false;
+  value.capture.frames[1].accounts[0].isSigner = true;
+  value.capture.frames[1].signerAuthorizations = [{
+    callerProgramId: key,
+    calleeProgramId: key,
+    transactionAccountIndex: 0,
+    pubkey: key
+  }];
+  const pdaExpected = {
+    ...expected,
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: false, isWritable: true }
+    ]
+  };
+  const validation = validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected: pdaExpected });
+  assert.equal(validation.ok, true);
+  const result = analyzeRuntimeCpiPrivilegeTransitions({ artifact: value, expected: pdaExpected });
+  assert.equal(result.ok, true);
+  assert.equal(result.runtimeAcceptedInvokeSignedObservationCount, 1);
+  assert.equal(result.transitions[0].signerTransition, "runtime-accepted-invoke-signed-pda-observation");
+  assert.equal(result.invokeSignedDerivationsVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects mismatched, duplicate, or missing runtime signer authorization records", () => {
+  const pdaExpected = {
+    ...expected,
+    outerInstructionAccountPrivileges: [
+      { transactionAccountIndex: 0, pubkey: key, isSigner: false, isWritable: true }
+    ]
+  };
+  const valid = artifact();
+  valid.capture.frames[0].accounts[0].isSigner = false;
+  valid.capture.frames[1].accounts[0].isSigner = true;
+  valid.capture.frames[1].signerAuthorizations = [{
+    callerProgramId: key,
+    calleeProgramId: key,
+    transactionAccountIndex: 0,
+    pubkey: key
+  }];
+
+  for (const mutate of [
+    value => { value.capture.frames[1].signerAuthorizations[0].callerProgramId = "So11111111111111111111111111111111111111112"; },
+    value => { value.capture.frames[1].signerAuthorizations.push({ ...value.capture.frames[1].signerAuthorizations[0] }); },
+    value => { value.capture.frames[1].signerAuthorizations = []; }
+  ]) {
+    const value = structuredClone(valid);
+    mutate(value);
+    assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected: pdaExpected }).ok, false);
+  }
+});
