@@ -257,10 +257,11 @@ test("non-JSON trace frames fail closed without retaining partial task data", ()
 
 test("serialized frame byte limit accepts the exact configured boundary", () => {
   const frame = { x: 1 };
-  const exactBytes = new TextEncoder().encode(JSON.stringify(frame)).byteLength;
+  const frameBytes = new TextEncoder().encode(JSON.stringify(frame)).byteLength;
+  const exactBytes = frameBytes + new TextEncoder().encode("sig-boundary").byteLength;
   const collector = createAgaveReplayCaptureCollector({
     expectedTaskIds: ["1"],
-    maxFrameBytes: exactBytes,
+    maxFrameBytes: frameBytes,
     maxTotalBytes: exactBytes
   });
   assert.equal(collector.record({
