@@ -302,3 +302,62 @@ test("rejects transaction account indexes outside the Agave u16 range", () => {
   boundary.capture.frames[1].accounts[0].transactionAccountIndex = 65535;
   assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: boundary, expected }).ok, false);
 });
+
+
+test("validates runtime-accepted invoke-signed PDA evidence in schema-v2 replay frames without promoting trust", () => {
+  const value = artifact();
+  value.capture.frames[0].accounts.forEach(account => { account.isSigner = false; });
+  value.capture.frames[0].signerAuthorizations = [];
+  value.capture.frames[1].accounts[0].isSigner = true;
+  value.capture.frames[1].signerAuthorizations = [{
+    callerProgramId: key,
+    calleeProgramId: key,
+    transactionAccountIndex: 0,
+    pubkey: key
+  }];
+  const result = validateAgaveHistoricalReplayArtifact({ artifact: value, expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.runtimeAcceptedInvokeSignedObservationCount, 1);
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("allows empty root and inherited-signer authorization lists but never misclassifies inherited signers", () => {
+  const value = artifact();
+  value.capture.frames[0].signerAuthorizations = [];
+  value.capture.frames[1].signerAuthorizations = [];
+  value.capture.frames[1].accounts[0].isSigner = true;
+  const result = validateAgaveHistoricalReplayArtifact({ artifact: value, expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.runtimeAcceptedInvokeSignedObservationCount, 0);
+  assert.equal(result.signerPrivilegesVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects mismatched, duplicated, malformed, or missing schema-v2 runtime signer authorization records", () => {
+  const base = artifact();
+  base.capture.frames[0].accounts.forEach(account => { account.isSigner = false; });
+  base.capture.frames[0].signerAuthorizations = [];
+  base.capture.frames[1].accounts[0].isSigner = true;
+  base.capture.frames[1].signerAuthorizations = [{
+    callerProgramId: key,
+    calleeProgramId: key,
+    transactionAccountIndex: 0,
+    pubkey: key
+  }];
+
+  const mutations = [
+    value => { value.capture.frames[1].signerAuthorizations[0].callerProgramId = "So11111111111111111111111111111111111111112"; },
+    value => { value.capture.frames[1].signerAuthorizations[0].calleeProgramId = "So11111111111111111111111111111111111111112"; },
+    value => { value.capture.frames[1].signerAuthorizations.push({ ...value.capture.frames[1].signerAuthorizations[0] }); },
+    value => { value.capture.frames[1].signerAuthorizations = []; },
+    value => { value.capture.frames[0].signerAuthorizations.push({ ...value.capture.frames[1].signerAuthorizations[0] }); }
+  ];
+  for (const mutate of mutations) {
+    const value = structuredClone(base);
+    mutate(value);
+    assert.equal(validateAgaveHistoricalReplayArtifact({ artifact: value, expected }).ok, false);
+  }
+});
