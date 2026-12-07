@@ -777,7 +777,7 @@ async function verifyKnownTokenAccountState(instructions, {
     }
     const requiredInputAtomic = amountBinding === "exact-in-bound"
       ? route.inAmountAtomic
-      : amountBinding === "exact-out-bound" ? route.quotedInAmountAtomic : null;
+      : amountBinding === "exact-out-bound" ? expectedInputAmountAtomic : null;
     if (requiredInputAtomic !== null &&
         BigInt(sourceState.amountAtomic) < BigInt(requiredInputAtomic)) {
       throw new Error("Jupiter source token account balance is below the immutable input amount");
