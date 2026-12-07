@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PublicKey } from "@solana/web3.js";
+import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";
 import { fetchJupiterSwapBuild, prepareUnsignedJupiterSwap } from "../jupiter-swap-build-client.js";
 
 const inputMint = "So11111111111111111111111111111111111111112";
@@ -171,6 +173,94 @@ test("composes Jupiter /build with the unsigned builder without semantic or exec
   assert.equal(result.submitted, false);
   assert.ok(typeof result.transactionBase64 === "string");
 });
+
+
+test("integrates prepareUnsignedJupiterSwap, SDK inspection, and the finalized ALT resolver end to end", async () => {
+  const systemProgram = "11111111111111111111111111111111";
+  const tableKey = new PublicKey("AddressLookupTab1e1111111111111111111111111");
+  const tableAddress = new PublicKey(inputMint);
+  const tableBytes = Buffer.alloc(56 + 32);
+  tableBytes.writeUInt32LE(1, 0);
+  tableBytes.writeBigUInt64LE(0xffffffffffffffffn, 4);
+  tableBytes.writeBigUInt64LE(9n, 12);
+  tableBytes.writeUInt8(0, 20);
+  tableBytes.writeUInt8(0, 21);
+  Buffer.from(tableAddress.toBytes()).copy(tableBytes, 56);
+
+  const rpcRequests = [];
+  const resolveAddressLookupTables = createReadOnlyAddressLookupTableResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async (_url, init) => {
+      rpcRequests.push(JSON.parse(init.body));
+      return response({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          context: { slot: 10 },
+          value: [{
+            executable: false,
+            owner: "AddressLookupTab1e1111111111111111111111111",
+            data: [tableBytes.toString("base64"), "base64"]
+          }]
+        }
+      });
+    }
+  });
+
+  const buildBody = {
+    inputMint, outputMint, inAmount: amountAtomic, outAmount: "12000000",
+    otherAmountThreshold: "11800000",
+    computeBudgetInstructions: [], setupInstructions: [],
+    swapInstruction: {
+      programId: systemProgram,
+      accounts: [
+        { pubkey: taker, isSigner: true, isWritable: true },
+        { pubkey: inputMint, isSigner: false, isWritable: false }
+      ],
+      data: Buffer.from([1, 2, 3]).toString("base64")
+    },
+    cleanupInstruction: null,
+    otherInstructions: [],
+    addressesByLookupTableAddress: {
+      [tableKey.toBase58()]: [inputMint]
+    }
+  };
+
+  const result = await prepareUnsignedJupiterSwap({
+    expected: {
+      side: "buy", owner: taker, inputMint, outputMint,
+      amountAtomic, minimumOutputAtomic: "11000000",
+      maxFeeLamports: "10000", allowedProgramIds: [systemProgram]
+    },
+    recentBlockhash: taker,
+    fetchImpl: async () => response(buildBody),
+    resolveAddressLookupTables
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.transactionInspectionClass, "decoded-structural-only");
+  assert.equal(result.transactionInspection.transactionVersion, 0);
+  assert.equal(result.transactionInspection.isSigned, false);
+  assert.equal(result.transactionInspection.nonZeroSignatureCount, 0);
+  assert.deepEqual(result.transactionInspection.signerPublicKeys, [taker]);
+  assert.equal(result.transactionInspection.feePayer, taker);
+  assert.deepEqual(result.transactionInspection.accountKeys.includes(inputMint), true);
+  assert.equal(result.transactionInspection.accountKeyPrivileges.find(
+    account => account.pubkey === inputMint
+  ).isWritable, false);
+  assert.equal(result.transactionInspection.instructionCount, 1);
+  assert.equal(result.transactionInspection.programIds.includes(systemProgram), true);
+  assert.equal(rpcRequests.length, 2);
+  for (const request of rpcRequests) {
+    assert.equal(request.method, "getMultipleAccounts");
+    assert.deepEqual(request.params[0], [tableKey.toBase58()]);
+    assert.deepEqual(request.params[1], { commitment: "finalized", encoding: "base64" });
+  }
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
 
 test("does not assemble when Jupiter build output violates the immutable minimum output", async () => {
   const systemProgram = "11111111111111111111111111111111";
