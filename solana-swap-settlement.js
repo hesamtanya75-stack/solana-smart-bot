@@ -117,7 +117,9 @@ export function verifyFinalizedSwapSettlement(input) {
         !isValidSolanaPublicKey(expected.outputMint) ||
         expected.inputMint === expected.outputMint ||
         typeof expected.inputAmountAtomic !== "string" || !AMOUNT_PATTERN.test(expected.inputAmountAtomic) ||
-        typeof expected.minimumOutputAtomic !== "string" || !AMOUNT_PATTERN.test(expected.minimumOutputAtomic)) {
+        typeof expected.minimumOutputAtomic !== "string" || !AMOUNT_PATTERN.test(expected.minimumOutputAtomic) ||
+        (expected.maxFeeLamports !== undefined &&
+          (typeof expected.maxFeeLamports !== "string" || !AMOUNT_PATTERN.test(expected.maxFeeLamports)))) {
       return { ok: false, reason: "Expected swap settlement binding is invalid" };
     }
     if (!transaction || typeof transaction !== "object" || Array.isArray(transaction) ||
@@ -128,6 +130,10 @@ export function verifyFinalizedSwapSettlement(input) {
         !transaction.meta || transaction.meta.err !== null ||
         !Number.isSafeInteger(transaction.meta.fee) || transaction.meta.fee < 0) {
       return { ok: false, reason: "Finalized transaction identity or execution metadata is invalid" };
+    }
+    if (expected.maxFeeLamports !== undefined &&
+        BigInt(transaction.meta.fee) > BigInt(expected.maxFeeLamports)) {
+      return { ok: false, reason: "Finalized transaction fee exceeds the order fee limit" };
     }
     const accountKeys = transaction.transaction.message.accountKeys;
     if (accountKeys.length < 1 || accountKeys.length > 256 ||
