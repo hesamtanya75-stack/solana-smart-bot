@@ -64,6 +64,9 @@ function fakeStorage() {
       try {
         const result = await fn({
           get: async key => staged.has(key) ? staged.get(key) : data.get(key),
+          list: async ({ prefix = "" } = {}) => new Map(
+            [...data.entries(), ...staged.entries()].filter(([key]) => key.startsWith(prefix))
+          ),
           put: async (key, value) => staged.set(key, value)
         });
         for (const [key, value] of staged) data.set(key, value);
@@ -313,6 +316,29 @@ test("concurrent competing orders cannot reserve the same transaction signature"
   assert.equal(results.filter(result => result.conflict).length, 1);
   assert.equal((await ledger.get("ledger-global-race-order-001")).record.status === "submitted" ||
     (await ledger.get("ledger-global-race-order-002")).record.status === "submitted", true);
+});
+
+test("new submissions reject signatures already present on legacy unindexed orders", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  const signature = "M".repeat(64);
+  const legacyOrderId = "ledger-global-legacy-owner-001";
+  const newOrderId = "ledger-global-legacy-new-001";
+  await createValidatedOrder(ledger, legacyOrderId);
+  const legacySubmitted = await ledger.transition(legacyOrderId, 2, "submitted", {
+    signature, settlementBinding
+  });
+  assert.equal(legacySubmitted.ok, true);
+  storage.data.delete("live-order-signature:" + signature);
+
+  await createValidatedOrder(ledger, newOrderId);
+  const duplicate = await ledger.transition(newOrderId, 2, "submitted", {
+    signature, settlementBinding
+  });
+  assert.equal(duplicate.ok, false);
+  assert.equal(duplicate.conflict, true);
+  assert.match(duplicate.reason, /already present/i);
+  assert.equal((await ledger.get(newOrderId)).record.status, "validated");
 });
 
 test("legacy submitted orders without a global signature claim cannot reconcile", async () => {
