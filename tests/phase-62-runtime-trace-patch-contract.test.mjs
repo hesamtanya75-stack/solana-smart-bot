@@ -131,6 +131,14 @@ test("ledger capture export is finalized only after scheduler drain and bank has
 });
 
 
+test("Agave replay completion carries an independently checked canonical transaction ordinal", () => {
+  assert.match(patch, /transaction_indexes\.first\(\)/);
+  assert.match(patch, /sink\.record\(task_id, transaction_index, bank\.slot\(\), &transaction_signature, commit_result\)\?/);
+  assert.match(patch, /pub transaction_index: usize/);
+  assert.match(patch, /u128::try_from\(transaction_index\)\.ok\(\) != Some\(task_id\)/);
+  assert.match(patch, /state\.transaction_indexes\.contains\(\&\(slot, transaction_index\)\)/);
+});
+
 test("Agave replay sink preserves failed transaction outcomes without poisoning unrelated target capture", () => {
   assert.match(patch, /pub enum ReplayTransactionOutcome/);
   assert.match(patch, /ReplayTransactionOutcome::Failed\(format!\("\{error:\?\}"\)\)/);
@@ -140,9 +148,10 @@ test("Agave replay sink preserves failed transaction outcomes without poisoning 
   assert.match(patch, /bounded_sink_keeps_failed_target_explicit_and_never_promotes_it_to_success/);
 });
 
-test("bounded Rust sink export sorts by slot and task ID deterministically", () => {
-  assert.match(patch, /records\.sort_unstable_by_key\(\|record\| \(record\.slot, record\.task_id\)\)/);
+test("bounded Rust sink export sorts by slot and canonical transaction ordinal", () => {
+  assert.match(patch, /records\.sort_unstable_by_key\(\|record\| \(record\.slot, record\.transaction_index\)\)/);
   assert.match(patch, /bounded_sink_export_is_deterministically_ordered_by_slot_and_task_id/);
+  assert.match(patch, /record\.transaction_index as u128 != \*expected/);
 });
 
 test("canonical offline adapter is exercised against a deterministic local ledger twice", () => {
@@ -162,7 +171,7 @@ test("custom replay sinks fail closed unless they implement canonical slot final
 test("bounded replay sink validates a complete slot before consuming records and poisons failed exports", () => {
   assert.match(
     patch,
-    /let mut records: Vec<_> = state\.records\.iter\(\)[\s\S]*?records\.sort_unstable_by_key\(\|record\| record\.task_id\)[\s\S]*?state\.failed = true;[\s\S]*?state\.drained_slots\.insert\(slot\);[\s\S]*?state\.records\.retain\(\|record\| record\.slot != slot\)/
+    /let mut records: Vec<_> = state\.records\.iter\(\)[\s\S]*?records\.sort_unstable_by_key\(\|record\| record\.transaction_index\)[\s\S]*?state\.failed = true;[\s\S]*?state\.drained_slots\.insert\(slot\);[\s\S]*?state\.records\.retain\(\|record\| record\.slot != slot\)/
   );
   assert.match(patch, /assert!\(incomplete\.exported_records\(\)\.is_err\(\)\)/);
 });
