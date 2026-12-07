@@ -404,7 +404,7 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
       ]
     }
   });
-  assert.equal(captureResult.ok, true);
+  assert.equal(captureResult.ok, true, captureResult.reason);
   const assembled = buildAgaveHistoricalReplayArtifactFromCapture({
     captureResult,
     expected: expectedArtifactBinding
