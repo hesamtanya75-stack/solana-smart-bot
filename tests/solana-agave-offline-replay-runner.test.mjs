@@ -437,6 +437,17 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
   assert.equal(assembled.historicalReplayVerified, false);
   assert.equal(assembled.signerPrivilegesVerified, false);
   assert.equal(assembled.execution, "not-authorized");
+
+  const detachedExpected = {
+    ...expectedArtifactBinding,
+    signature: "2".repeat(88)
+  };
+  const detached = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult,
+    expected: detachedExpected
+  });
+  assert.equal(detached.ok, false);
+  assert.match(detached.reason, /target identity/i);
 });
 
 test("artifact assembly rejects missing, duplicate, wrong-slot, and wrong-signature target completions", () => {
