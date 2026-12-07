@@ -1,4 +1,5 @@
 import { createAgaveReplayCaptureCollector } from "./solana-agave-replay-capture-collector.js";
+import { validateAgaveHistoricalReplayArtifact } from "./solana-agave-historical-replay-evidence.js";
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 
 export const PINNED_AGAVE_OFFLINE_REPLAY_COMMIT =
@@ -30,6 +31,35 @@ const MAX_COLLECTOR_LIMITS = Object.freeze({
   maxFrameBytes: 256 * 1024,
   maxTotalBytes: 16 * 1024 * 1024
 });
+
+function copyProgramVersions(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 128 ||
+      Object.getPrototypeOf(value) !== Array.prototype) return null;
+  const arrayKeys = Reflect.ownKeys(value);
+  if (arrayKeys.length !== value.length + 1 || !arrayKeys.includes("length")) return null;
+  const copied = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const itemDescriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!itemDescriptor || !itemDescriptor.enumerable ||
+        !Object.prototype.hasOwnProperty.call(itemDescriptor, "value")) return null;
+    const item = itemDescriptor.value;
+    if (!isRecord(item)) return null;
+    const allowed = ["programId", "deploymentSlot", "executableSha256", "programDataSha256"];
+    const keys = Reflect.ownKeys(item);
+    if (keys.some(key => typeof key !== "string" || !allowed.includes(key))) return null;
+    const copy = {};
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(item, key);
+      if (!descriptor || !descriptor.enumerable ||
+          !Object.prototype.hasOwnProperty.call(descriptor, "value")) return null;
+      copy[key] = descriptor.value;
+    }
+    if (!["programId", "deploymentSlot", "executableSha256"].every(key =>
+      Object.prototype.hasOwnProperty.call(copy, key))) return null;
+    copied.push(Object.freeze(copy));
+  }
+  return Object.freeze(copied);
+}
 
 function failure(reason) {
   return Object.freeze({
@@ -228,6 +258,7 @@ async function runAgaveOfflineHistoricalReplayInternal({
       replay.canonicalLedger.interSlotChecksPassed !== true ||
       replay.canonicalLedger.targetSlotComplete !== true ||
       !isRecord(replay.canonicalLedger.targetTransaction) ||
+      !Array.isArray(replay.programVersions) || replay.programVersions.length < 1 ||
       replay.canonicalLedger.targetTransaction.slot !== request.targetSlot ||
       replay.canonicalLedger.targetTransaction.signature !== request.targetSignature ||
       replay.canonicalLedger.targetTransaction.transactionIndex !== request.expectedTransactionIndex ||
@@ -235,6 +266,9 @@ async function runAgaveOfflineHistoricalReplayInternal({
       replay.canonicalLedger.targetTransaction.recentBlockhash !== request.expectedRecentBlockhash) {
     return failure("Read-only canonical ledger replay, exact target transaction, complete ancestor slots, manifest, or bank-hash verification failed");
   }
+
+  const programVersions = copyProgramVersions(replay.programVersions);
+  if (!programVersions) return failure("Canonical historical program-version capture is missing or malformed");
 
   const capture = collector.finalize({
     schedulerDrained: replay.schedulerDrained,
@@ -279,6 +313,7 @@ async function runAgaveOfflineHistoricalReplayInternal({
       })
     }),
     records: capture.records,
+    programVersions,
     producerAuthenticityVerified: false,
     historicalReplayVerified: false,
     execution: "not-authorized"
@@ -296,5 +331,96 @@ export async function runAgaveOfflineHistoricalReplay(input = {}) {
     return await runAgaveOfflineHistoricalReplayInternal(input);
   } catch {
     return failure("Offline replay input inspection failed on an unsupported or hostile object");
+  }
+}
+
+
+/**
+ * Assemble the target transaction's schema-v2 artifact from the exact runtime
+ * completion captured by the offline replay runner. The expected binding must
+ * come from the independently decoded canonical transaction; this helper does
+ * not authenticate that source or the Agave producer.
+ */
+export function buildAgaveHistoricalReplayArtifactFromCapture({
+  captureResult,
+  expected,
+  programVersions
+} = {}) {
+  try {
+    if (!isRecord(captureResult) || captureResult.ok !== true ||
+        captureResult.status !== "offline-replay-capture-collected-untrusted" ||
+        !isRecord(captureResult.runtime) || !isRecord(captureResult.cluster) ||
+        !isRecord(captureResult.replay) || !Array.isArray(captureResult.records)) {
+      return failure("A successful bounded offline replay capture is required");
+    }
+    const versions = copyProgramVersions(programVersions ?? captureResult.programVersions);
+    if (!versions) return failure("Canonical historical program-version evidence is missing or malformed");
+    if (!isRecord(expected) || !Number.isSafeInteger(expected.slot) ||
+        !Number.isSafeInteger(expected.transactionIndex) ||
+        typeof expected.signature !== "string") {
+      return failure("Expected canonical SDK transaction binding is missing or malformed");
+    }
+    const targetTaskId = String(expected.transactionIndex);
+    const matches = captureResult.records.filter(record =>
+      record && record.slot === expected.slot &&
+      record.taskId === targetTaskId &&
+      record.transactionIdentity === expected.signature
+    );
+    if (matches.length !== 1) {
+      return failure("Exactly one slot-scoped runtime completion must match the expected target transaction");
+    }
+    const target = matches[0];
+    const replay = captureResult.replay;
+    const artifact = Object.freeze({
+      schemaVersion: 2,
+      evidenceClass: "agave-historical-replay-trace-untrusted",
+      cluster: Object.freeze({ genesisHash: captureResult.cluster.genesisHash }),
+      slot: Object.freeze({
+        number: expected.slot,
+        blockId: replay.targetTransaction?.blockId
+      }),
+      transaction: Object.freeze({
+        signature: expected.signature,
+        slot: expected.slot,
+        recentBlockhash: replay.targetTransaction?.recentBlockhash,
+        transactionIndex: expected.transactionIndex
+      }),
+      runtime: Object.freeze({
+        name: "agave",
+        commit: captureResult.runtime.commit,
+        binarySha256: captureResult.runtime.binarySha256,
+        featureSetDigest: captureResult.runtime.featureSetDigest
+      }),
+      replay: Object.freeze({
+        complete: true,
+        manifestDigest: replay.manifestDigest,
+        snapshot: replay.snapshot,
+        ancestorStartSlot: replay.ancestorStartSlot,
+        ancestorEndSlot: replay.ancestorEndSlot,
+        targetBankHash: replay.targetBankHash
+      }),
+      programVersions: versions,
+      capture: Object.freeze({
+        complete: true,
+        frames: target.trace
+      })
+    });
+    const validation = validateAgaveHistoricalReplayArtifact({ artifact, expected });
+    if (!validation.ok) {
+      return failure("Assembled schema-v2 replay artifact failed structural binding: " + validation.reason);
+    }
+    return Object.freeze({
+      ok: true,
+      status: "historical-replay-artifact-assembled-untrusted",
+      artifact,
+      validation,
+      producerAuthenticityVerified: false,
+      historicalReplayVerified: false,
+      signerPrivilegesVerified: false,
+      writablePrivilegesVerified: false,
+      execution: "not-authorized"
+    });
+  } catch {
+    return failure("Historical replay artifact assembly failed on malformed or hostile input");
   }
 }
