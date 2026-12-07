@@ -831,7 +831,7 @@ test("fails closed when finalized token-account ownership or mint binding mismat
     expectedRecipient: recipient.toBase58(),
     expectedInputMint: mint.toBase58(),
     expectedInputAmountAtomic: "123456"
-  }), /ownership, mint, decimals, or finalized-slot/);
+  }), /ownership, mint, balance, decimals, or finalized-slot/);
 });
 
 
