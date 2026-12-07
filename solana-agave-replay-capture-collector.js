@@ -159,6 +159,12 @@ export function createAgaveReplayCaptureCollector({
         fatalReason = "Failed transaction outcome is malformed or carries ambiguous trace data";
         return failed(fatalReason);
       }
+      const failureBytes = new TextEncoder().encode(completion.failureReason).byteLength;
+      if (totalBytes + failureBytes > maxTotalBytes) {
+        fatalReason = "Aggregate failed-outcome byte limit exceeded";
+        return failed(fatalReason);
+      }
+      totalBytes += failureBytes;
       transactionIdentities.add(identityKey);
       completed.set(key, Object.freeze({
         ...(slotScoped ? { slot } : {}),
