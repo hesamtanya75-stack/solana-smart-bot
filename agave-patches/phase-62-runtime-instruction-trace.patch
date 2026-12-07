@@ -51,7 +51,7 @@ index 0000000..0000000 100644
          transaction_execution_result::{
 -            AccountsDeltas, ExecutedTransaction, TransactionExecutionDetails,
 +            AccountsDeltas, ExecutedTransaction, RuntimeInstructionAccount,
-+            RuntimeInstructionFrame, TransactionExecutionDetails,
++            RuntimeInstructionFrame, RuntimeSignerAuthorizationEvidence, TransactionExecutionDetails,
          },
          transaction_processing_result::{ProcessedTransaction, TransactionProcessingResult},
      },
@@ -167,7 +167,10 @@ index 0000000..0000000 100644
 +        // and ordinary validator transaction-status recording do not enable this.
 +        let (runtime_instruction_trace, runtime_instruction_trace_capture_error) =
 +            if config.recording_config.enable_runtime_instruction_trace_recording {
-+                match capture_runtime_instruction_trace(&invoke_context.transaction_context) {
++                match capture_runtime_instruction_trace(
+                    &invoke_context.transaction_context,
+                    &invoke_context.runtime_signer_authorizations,
+                ) {
 +                    Ok(frames) => (Some(frames), None),
 +                    Err(error) => (None, Some(format!("{error:?}"))),
 +                }
@@ -1475,3 +1478,58 @@ diff --git a/ledger/Cargo.toml b/ledger/Cargo.toml
  solana-runtime = { workspace = true }
 +solana-unified-scheduler-pool = { workspace = true, features = ["agave-unstable-api"] }
  solana-runtime-transaction = { workspace = true }
+
+diff --git a/program-runtime/src/invoke_context.rs b/program-runtime/src/invoke_context.rs
+index 0000000..0000000 100644
+--- a/program-runtime/src/invoke_context.rs
++++ b/program-runtime/src/invoke_context.rs
+@@ -194,1 +194,14 @@
++/// Runtime-owned record that a CPI signer privilege was accepted through the
++signers set passed to verify_instruction_accounts. In the normal SBF
++invoke_signed path, these keys are derived by create_program_address
++using the caller program ID before this check.
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct RuntimeSignerAuthorization {
++    pub child_trace_index: usize,
++    pub caller_program_id: Pubkey,
++    pub callee_program_id: Pubkey,
++    pub transaction_account_index: u16,
++    pub pubkey: Pubkey,
++}
++
+ /// Main pipeline from runtime to program execution.
+@@ -210,3 +223,4 @@
+     pub timings: ExecuteDetailsTimings,
+     pub memory_contexts: MemoryContexts,
++    /// Offline-only observations from successful runtime CPI signer checks.
++    pub runtime_signer_authorizations: Vec<RuntimeSignerAuthorization>,
+     /// Pairs of index in TX instruction trace and VM register trace
+@@ -236,2 +251,3 @@
+             timings: ExecuteDetailsTimings::default(),
+             memory_contexts: MemoryContexts::new(),
++            runtime_signer_authorizations: Vec::new(),
+             register_traces: Vec::new(),
+@@ -337,3 +353,6 @@
+         let instruction_context = self.transaction_context.get_current_instruction_context()?;
+         let next_context = self.transaction_context.get_next_instruction_context()?;
++        let caller_program_id = *instruction_context.get_program_key()?;
++        let callee_program_id = *next_context.get_program_key()?;
++        let child_trace_index = self.transaction_context.get_instruction_trace_length();
+         let callee_instruction_accounts = next_context.instruction_accounts();
+@@ -371,6 +390,16 @@
+                 ic_msg!(self, "{}'s signer privilege escalated", account_key,);
+                 return Err(InstructionError::PrivilegeEscalation);
+             }
++            if callee_account.is_signer()
++                && !caller_instruction_account.is_signer()
++                && signers.contains(account_key)
++            {
++                self.runtime_signer_authorizations.push(RuntimeSignerAuthorization {
++                    child_trace_index,
++                    caller_program_id,
++                    callee_program_id,
++                    transaction_account_index: caller_instruction_account.index_in_transaction,
++                    pubkey: *account_key,
++                });
++            }
+         }
