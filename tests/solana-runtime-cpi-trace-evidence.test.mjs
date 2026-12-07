@@ -485,9 +485,9 @@ test("valid runtime CPI signature binds trace, transaction expectation, nonce, a
     verifierContext: phase90Context,
     expectedVerifierContext: phase90Context,
     attestation,
-    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
+    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey.export({ type: "spki", format: "pem" }) }
   });
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.status, "runtime-cpi-evidence-signature-valid-untrusted");
   assert.equal(result.signatureVerified, true);
   assert.equal(result.verifierNonceBound, true);
@@ -512,7 +512,7 @@ test("runtime CPI signature rejects altered signer authorization or trace bytes"
     verifierContext: phase90Context,
     expectedVerifierContext: phase90Context,
     attestation,
-    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
+    trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey.export({ type: "spki", format: "pem" }) }
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /digest mismatch/);
