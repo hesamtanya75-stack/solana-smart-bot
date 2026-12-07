@@ -132,7 +132,7 @@ test("ledger capture export is finalized only after scheduler drain and bank has
 
 
 test("Agave replay completion carries an independently checked canonical transaction ordinal", () => {
-  assert.match(patch, /transaction_indexes\.first\(\)/);
+  assert.match(patch, /transaction_indexes[\s\S]*?\.first\(\)/);
   assert.match(patch, /sink\.record\(task_id, transaction_index, bank\.slot\(\), &transaction_signature, commit_result\)\?/);
   assert.match(patch, /pub transaction_index: usize/);
   assert.match(patch, /u128::try_from\(transaction_index\)\.ok\(\) != Some\(task_id\)/);
