@@ -148,13 +148,16 @@ function normalizeCollectorLimits(value, taskCount) {
  *       slotReplayVerified, bankHashVerified }
  *
  * replayRange must invoke onTaskCompletion once for each scheduled task, with
- * { slot?, taskId, transactionIdentity, outcome, failureReason?, trace?, captureError? }.
+ * { slot?, taskId, transactionIndex, transactionIdentity, outcome,
+ *   failureReason?, trace?, captureError? }. transactionIndex is the canonical
+ * ledger ordinal and must equal the scheduler task ID for this pinned adapter.
  * Failed transactions must use outcome:"failed", a bounded failureReason, and no trace;
  * successful transactions must use outcome:"succeeded" and a complete non-empty trace.
  * The adapter must await all handler completions before returning. expectedTaskIds may be plain u128 IDs for a
  * single scheduler stream or { slot, taskId } references for fork-aware replay;
  * fork-aware adapters must include slot on every completion. The collector checks
- * duplicates, omissions, canonical ordering, identity uniqueness, and memory limits.
+ * duplicates, omissions, ordinal binding, canonical ordering, identity uniqueness,
+ * and memory limits.
  */
 async function runAgaveOfflineHistoricalReplayInternal({
   adapter,
