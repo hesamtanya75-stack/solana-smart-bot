@@ -912,7 +912,31 @@ export async function inspectSolanaTransaction({
       expectedMinimumOutputAtomic
     });
   }
-  const unsupportedInstructions = instructions
+  // A checked token transfer is no longer unsupported only after the
+  // independent resolver has returned matching ownership/mint evidence at
+  // one finalized slot. This promotes that instruction alone; it does not
+  // make the whole transaction semantically complete.
+  const verifiedTransferIndexes = new Set(tokenAccountEvidence
+    .filter(item => item.kind === "transfer-checked")
+    .map(item => item.instructionIndex));
+  const verifiedInstructions = instructions.map(instruction => {
+    if (instruction.tokenTransfer?.kind !== "transfer-checked" ||
+        !verifiedTransferIndexes.has(instruction.index)) {
+      return instruction;
+    }
+    return Object.freeze({
+      ...instruction,
+      unsupportedReason: null,
+      semanticChecks: Object.freeze({
+        instructionDataDecoded: true,
+        requiredAuthoritySigner: true,
+        tokenAccountOwnershipVerified: true,
+        mintAndDecimalsVerified: true,
+        finalizedSlotConsistencyVerified: true
+      })
+    });
+  });
+  const unsupportedInstructions = verifiedInstructions
     .filter(instruction => instruction.unsupportedReason)
     .map(instruction => Object.freeze({
       index: instruction.index,
