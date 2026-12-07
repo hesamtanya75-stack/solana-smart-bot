@@ -240,3 +240,20 @@ test("sell lifecycle validation contains state accessors that change after base 
     assert.match(result.reason, /failed closed/i);
   });
 });
+
+
+test("sell reconciliation contains hostile option accessors", async () => {
+  const observed = observeExternalLiveSellSubmission(preparedRecord(), {
+    signature,
+    observedAt: nowMs
+  });
+  const hostileOptions = new Proxy({}, {
+    get() { throw new Error("hostile reconciliation option getter"); }
+  });
+  await assert.doesNotReject(async () => {
+    const result = await reconcileObservedLiveSell(observed.record, hostileOptions);
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+    assert.match(result.reason, /failed closed/i);
+  });
+});
