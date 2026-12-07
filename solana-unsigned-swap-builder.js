@@ -129,7 +129,8 @@ export async function buildUnsignedSwapTransaction({
         typeof response.otherAmountThreshold !== "string" ||
         !ATOMIC.test(response.otherAmountThreshold) ||
         BigInt(response.otherAmountThreshold) < BigInt(expected.minimumOutputAtomic) ||
-        response.taker !== expected.owner ||
+        (response.transactionVersion !== undefined && response.transactionVersion !== 0) ||
+        (response.tipInstruction !== undefined && response.tipInstruction !== null) ||
         !Array.isArray(response.computeBudgetInstructions) ||
         !Array.isArray(response.setupInstructions) ||
         !Array.isArray(response.otherInstructions) ||
@@ -137,11 +138,21 @@ export async function buildUnsignedSwapTransaction({
         !(response.cleanupInstruction === null ||
           response.cleanupInstruction === undefined ||
           isRecord(response.cleanupInstruction)) ||
-        !Array.isArray(response.addressLookupTableAddresses)) {
+        !(response.addressesByLookupTableAddress === null ||
+          (isRecord(response.addressesByLookupTableAddress) &&
+           Object.values(response.addressesByLookupTableAddress).every(addresses =>
+             Array.isArray(addresses) && addresses.length <= MAX_ACCOUNTS &&
+             addresses.every(validKey))))) {
       return fail("Jupiter build response is missing or mismatches the immutable order binding");
     }
 
-    const lookupAddresses = response.addressLookupTableAddresses;
+    if (!response.swapInstruction.accounts.some(account =>
+      account?.pubkey === expected.owner && account?.isSigner === true)) {
+      return fail("Jupiter swap instruction does not bind the immutable wallet owner as signer");
+    }
+
+    const lookupMap = response.addressesByLookupTableAddress || {};
+    const lookupAddresses = Object.keys(lookupMap);
     if (lookupAddresses.length > 32 ||
         lookupAddresses.some(id => !validKey(id)) ||
         new Set(lookupAddresses).size !== lookupAddresses.length) {
@@ -181,7 +192,10 @@ export async function buildUnsignedSwapTransaction({
           lookupTables.length !== lookupAddresses.length ||
           lookupTables.some((table, index) =>
             !(table instanceof AddressLookupTableAccount) ||
-            table.key.toBase58() !== lookupAddresses[index])) {
+            table.key.toBase58() !== lookupAddresses[index] ||
+            table.state.addresses.length !== lookupMap[lookupAddresses[index]].length ||
+            table.state.addresses.some((address, addressIndex) =>
+              address.toBase58() !== lookupMap[lookupAddresses[index]][addressIndex]))) {
         return fail("Address lookup table resolution is incomplete or mismatched");
       }
     }
