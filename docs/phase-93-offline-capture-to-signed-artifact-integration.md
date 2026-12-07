@@ -1,6 +1,6 @@
 # Phase 93 — Offline capture to signed artifact verification integration
 
-Status: **integration regression and runtime capture pipeline verified on code-bearing PR head `1e53316bd549b5ab6419f2f21affc0deb44c34d5`; latest documentation-only head `de8854b60d57a08e5234a70719280464c97b73b9` is awaiting its own CI confirmation; independent producer trust remains unproven**.
+Status: **integration regression and runtime capture pipeline verified; latest exact-head CI on `133c84f608d2663b26898b3f769db345a3729c56` passed all applicable GitHub Actions workflows; independent producer trust remains unproven**.
 
 ## A — Analyze
 
@@ -51,3 +51,26 @@ Independent Producer Trust still requires an independently governed provider/boo
 ## Safety
 
 PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet trading/signing/submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret/state mutation, or live-state migration. Paper Trading and Dashboard remain preserved.
+
+
+## Latest exact-head CI reconfirmation — 2026-12-07
+
+PR #133 head: `133c84f608d2663b26898b3f769db345a3729c56`.
+
+GitHub Actions runs associated with this exact head:
+
+- Live Order Execution Simulation Tests — run `47771404464`: **success**. The pinned Agave runtime trace patch applied and compiled; invoke-signed PDA authorization, explicit opt-in runtime trace capture, inherited signer non-PDA classification, bounded Runtime Sink, Scheduler completion sink, Local Ledger replay capture, and read-only unsigned transaction simulation all passed.
+- Agave Historical Replay Evidence Tests — run `47771404435`: **success**.
+- Live Order Reconciliation Tests — run `47771404542`: **success**.
+- Live Order Policy Tests — run `47771404527`: **success**.
+- Worker state initialization tests — run `47771404887`: **success**.
+- Manual funded Devnet lifecycle — run `47771404383`: workflow **success**; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. Its workflow validation, test, and build-only `validate-new-worker` jobs passed. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — run `47771404432`: **skipped** by the safety guard.
+
+The combined commit status separately reports `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure**. This is the external Deno Deploy status, not a GitHub Actions test failure; no deployment was attempted.
+
+This exact-head CI validates repository-local regressions and build/simulation behavior only. It does not establish independent provider identity, authenticated transport, governed root-key custody, trusted time, durable external anti-rollback state, producer authenticity, or independent builder provenance. Phase 80 remains partial; Phase 81 remains blocked pending independently supplied and reviewed trust-provider evidence. All trust and execution authority flags remain false; `execution: not-authorized`.
+
+## Safety reconfirmation
+
+PR #133 remains Open/Draft/unmerged. No merge, Production deployment, Mainnet activation, signing, transaction submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret mutation, or live-state migration occurred. Paper Trading and Dashboard remain preserved.
