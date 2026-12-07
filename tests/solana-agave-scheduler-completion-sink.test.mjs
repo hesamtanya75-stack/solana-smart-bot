@@ -16,20 +16,41 @@ function fixture() {
 
 test("scheduler sink accepts only committed transactions and finalizes after replay verification", () => {
   const { sink, committed } = fixture();
-  assert.equal(sink.recordCommittedTransaction({ taskId: "8", signature: "sig-8", committedTransaction: committed() }).ok, true);
-  assert.equal(sink.recordCommittedTransaction({ taskId: "7", signature: "sig-7", committedTransaction: committed() }).ok, true);
+  assert.equal(sink.recordCommittedTransaction({ taskId: "8", transactionIndex: 8, signature: "sig-8", committedTransaction: committed() }).ok, true);
+  assert.equal(sink.recordCommittedTransaction({ taskId: "7", transactionIndex: 7, signature: "sig-7", committedTransaction: committed() }).ok, true);
   const result = sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true });
   assert.equal(result.ok, true);
   assert.deepEqual(result.records.map(item => item.taskId), ["7", "8"]);
   assert.equal(result.execution, "not-authorized");
 });
 
-test("scheduler sink rejects an unsuccessful or ambiguous committed transaction", () => {
+test("scheduler sink preserves a failed transaction as an explicit non-success outcome", () => {
   const { sink, committed } = fixture();
   const failed = committed();
   failed.status = { ok: false, error: "InstructionError" };
-  assert.equal(sink.recordCommittedTransaction({ taskId: "7", signature: "sig-7", committedTransaction: failed }).ok, false);
-  assert.equal(sink.recordCommittedTransaction({ taskId: "8", signature: "sig-8", committedTransaction: committed() }).ok, false);
+  failed.runtime_instruction_trace = null;
+  const failedResult = sink.recordCommittedTransaction({
+    taskId: "7", transactionIndex: 7, signature: "sig-7", committedTransaction: failed
+  });
+  assert.equal(failedResult.ok, true);
+  assert.equal(failedResult.outcome, "failed");
+  assert.equal(sink.recordCommittedTransaction({
+    taskId: "8", transactionIndex: 8, signature: "sig-8", committedTransaction: committed()
+  }).ok, true);
+  const result = sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true });
+  assert.equal(result.ok, true);
+  assert.equal(result.records[0].outcome, "succeeded");
+  assert.equal(result.records[1].outcome, "failed");
+  assert.deepEqual(result.records[1].trace, []);
+});
+
+test("scheduler sink rejects an ambiguous or malformed committed transaction status", () => {
+  const { sink, committed } = fixture();
+  const ambiguous = committed();
+  delete ambiguous.status;
+  assert.equal(sink.recordCommittedTransaction({
+    taskId: "7", transactionIndex: 7, signature: "sig-7", committedTransaction: ambiguous
+  }).ok, false);
 });
 
 test("scheduler sink rejects missing trace and capture errors", () => {
@@ -40,13 +61,13 @@ test("scheduler sink rejects missing trace and capture errors", () => {
     const { sink, committed } = fixture();
     const value = committed();
     mutate(value);
-    assert.equal(sink.recordCommittedTransaction({ taskId: "7", signature: "sig-7", committedTransaction: value }).ok, false);
+    assert.equal(sink.recordCommittedTransaction({ taskId: "7", transactionIndex: 7, signature: "sig-7", committedTransaction: value }).ok, false);
   }
 });
 
 test("scheduler sink refuses finalization before drain and rejects duplicate finalization", () => {
   const { sink, committed } = fixture();
-  sink.recordCommittedTransaction({ taskId: "7", signature: "sig-7", committedTransaction: committed() });
+  sink.recordCommittedTransaction({ taskId: "7", transactionIndex: 7, signature: "sig-7", committedTransaction: committed() });
   assert.equal(sink.finalize({ schedulerDrained: false, slotReplayVerified: true, bankHashVerified: true }).ok, false);
   assert.equal(sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true }).ok, false);
 });
@@ -63,10 +84,10 @@ test("scheduler sink forwards slot-qualified task identity for fork replay", () 
     runtime_instruction_trace_capture_error: null
   };
   assert.equal(sink.recordCommittedTransaction({
-    slot: 13, taskId: "7", signature: "same-signature", committedTransaction: committed
+    slot: 13, taskId: "7", transactionIndex: 7, signature: "same-signature", committedTransaction: committed
   }).ok, true);
   assert.equal(sink.recordCommittedTransaction({
-    slot: 12, taskId: "7", signature: "same-signature", committedTransaction: committed
+    slot: 12, taskId: "7", transactionIndex: 7, signature: "same-signature", committedTransaction: committed
   }).ok, true);
   const result = sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true });
   assert.equal(result.ok, true);
