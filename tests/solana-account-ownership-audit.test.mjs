@@ -194,6 +194,46 @@ test("fails closed for wrong ProgramData PDA, slot regression and wrong upgrade 
   }), /upgrade authority/);
 });
 
+test("accepts valid numeric Content-Length headers while reading RPC responses", async () => {
+  const fx = await fixture();
+  const mock = mockFetch(fx);
+  const fetchImpl = async (...args) => {
+    const response = await mock.fetchImpl(...args);
+    const body = await response.text();
+    return new Response(body, {
+      headers: { "content-length": String(Buffer.byteLength(body, "utf8")) }
+    });
+  };
+  const verify = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    expectedGenesisHash: GENESIS,
+    fetchImpl
+  });
+  const result = await verify({ programId: PROGRAM.toBase58() });
+  assert.equal(result.ok, true);
+});
+
+test("cancels program identity RPC stream when actual bytes exceed the configured limit", async () => {
+  let cancelled = false;
+  const fetchImpl = async () => ({
+    ok: true,
+    headers: { get: () => null },
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(128 * 1024 + 1));
+      },
+      cancel() { cancelled = true; }
+    })
+  });
+  const verify = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    expectedGenesisHash: GENESIS,
+    fetchImpl
+  });
+  await assert.rejects(verify({ programId: PROGRAM.toBase58() }), /malformed JSON/);
+  assert.equal(cancelled, true);
+});
+
 test("rejects non-HTTPS RPC endpoint and invalid timeout", () => {
   assert.throws(() => createReadOnlyProgramIdentityResolver({ rpcUrl: "http://rpc.example.invalid", expectedGenesisHash: GENESIS }));
   assert.throws(() => createReadOnlyProgramIdentityResolver({ rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, timeoutMs: 99 }));
