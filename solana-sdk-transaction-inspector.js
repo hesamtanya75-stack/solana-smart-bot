@@ -710,11 +710,16 @@ async function verifyKnownTokenAccountState(instructions, {
         throw new Error("Checked token transfer amount or mint does not match the immutable order binding");
       }
       if (!sourceState || !destinationState || !mintState ||
+          typeof sourceState.amountAtomic !== "string" ||
+          !/^(?:0|[1-9][0-9]{0,39})$/.test(sourceState.amountAtomic) ||
+          typeof destinationState.amountAtomic !== "string" ||
+          !/^(?:0|[1-9][0-9]{0,39})$/.test(destinationState.amountAtomic) ||
+          BigInt(sourceState.amountAtomic) < BigInt(transfer.amountAtomic) ||
           sourceState.mint !== transfer.mint || destinationState.mint !== transfer.mint ||
           sourceState.owner !== transfer.authority || destinationState.owner !== recipient ||
           mintState.decimals !== transfer.decimals || mintState.initialized !== true ||
           sourceState.slot !== destinationState.slot || sourceState.slot !== mintState.slot) {
-        throw new Error("Token transfer account ownership, mint, decimals, or finalized-slot binding failed");
+        throw new Error("Token transfer account ownership, mint, balance, decimals, or finalized-slot binding failed");
       }
       evidence.push(Object.freeze({
         instructionIndex: instruction.index,
@@ -738,13 +743,17 @@ async function verifyKnownTokenAccountState(instructions, {
     const sourceMintState = get(sourceMintAddress, "mint", route.tokenProgram);
     const destinationMintState = get(destinationMintAddress, "mint", route.tokenProgram);
     if (!sourceState || !destinationState || !sourceMintState || !destinationMintState ||
+        typeof sourceState.amountAtomic !== "string" ||
+        !/^(?:0|[1-9][0-9]{0,39})$/.test(sourceState.amountAtomic) ||
+        typeof destinationState.amountAtomic !== "string" ||
+        !/^(?:0|[1-9][0-9]{0,39})$/.test(destinationState.amountAtomic) ||
         sourceState.owner !== route.authority || destinationState.owner !== recipient ||
         sourceState.mint !== sourceMintAddress || destinationState.mint !== destinationMintAddress ||
         sourceMintState.initialized !== true || destinationMintState.initialized !== true ||
         sourceState.slot !== destinationState.slot ||
         sourceState.slot !== sourceMintState.slot ||
         sourceState.slot !== destinationMintState.slot) {
-      throw new Error("Jupiter source/destination ownership, mint, or finalized-slot binding failed");
+      throw new Error("Jupiter source/destination ownership, mint, balance, or finalized-slot binding failed");
     }
     if ((expectedInputMint && sourceMintAddress !== expectedInputMint) ||
         (expectedOutputMint && destinationMintAddress !== expectedOutputMint)) {
@@ -765,6 +774,13 @@ async function verifyKnownTokenAccountState(instructions, {
         throw new Error("Jupiter exact-out amount or maximum-input binding failed");
       }
       amountBinding = "exact-out-bound";
+    }
+    const requiredInputAtomic = amountBinding === "exact-in-bound"
+      ? route.inAmountAtomic
+      : amountBinding === "exact-out-bound" ? route.quotedInAmountAtomic : null;
+    if (requiredInputAtomic !== null &&
+        BigInt(sourceState.amountAtomic) < BigInt(requiredInputAtomic)) {
+      throw new Error("Jupiter source token account balance is below the immutable input amount");
     }
     evidence.push(Object.freeze({
       instructionIndex: instruction.index,
