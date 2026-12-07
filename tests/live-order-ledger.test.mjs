@@ -288,6 +288,14 @@ test("same order and signature submission retry is idempotent without changing i
   assert.equal(retry.ok, true);
   assert.equal(retry.duplicate, true);
   assert.equal(retry.version, 3);
+  const changedRetry = await ledger.transition(orderId, 2, "submitted", {
+    signature,
+    settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
+  });
+  assert.equal(changedRetry.ok, false);
+  assert.equal(changedRetry.conflict, true);
+  assert.match(changedRetry.reason, /changed its settlement binding/i);
+  assert.equal((await ledger.get(orderId)).record.settlementBinding.minimumOutputAtomic, "2000");
 });
 
 test("concurrent competing orders cannot reserve the same transaction signature", async () => {
@@ -305,6 +313,30 @@ test("concurrent competing orders cannot reserve the same transaction signature"
   assert.equal(results.filter(result => result.conflict).length, 1);
   assert.equal((await ledger.get("ledger-global-race-order-001")).record.status === "submitted" ||
     (await ledger.get("ledger-global-race-order-002")).record.status === "submitted", true);
+});
+
+test("legacy submitted orders without a global signature claim cannot reconcile", async () => {
+  const storage = fakeStorage();
+  let reconciliationCalls = 0;
+  const ledger = makeLedger(storage, {
+    reconciliationCooldownMs: 0,
+    reconcileSignature: async signature => {
+      reconciliationCalls += 1;
+      return { signature, outcome: "pending", observedAt: 1_800_000_000_100 };
+    }
+  });
+  const orderId = "ledger-global-legacy-order-001";
+  const signature = "Q".repeat(64);
+  await createValidatedOrder(ledger, orderId);
+  await ledger.transition(orderId, 2, "submitted", { signature, settlementBinding });
+  await ledger.transition(orderId, 3, "reconciliation_required");
+  storage.data.delete("live-order-signature:" + signature);
+
+  const result = await ledger.reconcile(orderId, 4);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /reservation is missing/i);
+  assert.equal(reconciliationCalls, 0);
+  assert.equal((await ledger.get(orderId)).record.status, "reconciliation_required");
 });
 
 test("tampered global signature reservation fails closed and cannot be reassigned", async () => {
