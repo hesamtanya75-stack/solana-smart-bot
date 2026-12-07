@@ -146,6 +146,30 @@ export function createAgaveReplayCaptureCollector({
       fatalReason = "Duplicate transaction identity within a scheduler slot";
       return failed(fatalReason);
     }
+    if (completion.outcome !== "succeeded" && completion.outcome !== "failed") {
+      fatalReason = "Scheduler completion has no explicit transaction outcome";
+      return failed(fatalReason);
+    }
+    if (completion.outcome === "failed") {
+      if (typeof completion.failureReason !== "string" ||
+          completion.failureReason.length < 1 || completion.failureReason.length > 512 ||
+          (completion.trace !== undefined && completion.trace !== null &&
+           (!Array.isArray(completion.trace) || completion.trace.length !== 0)) ||
+          (completion.captureError !== undefined && completion.captureError !== null)) {
+        fatalReason = "Failed transaction outcome is malformed or carries ambiguous trace data";
+        return failed(fatalReason);
+      }
+      transactionIdentities.add(identityKey);
+      completed.set(key, Object.freeze({
+        ...(slotScoped ? { slot } : {}),
+        taskId,
+        transactionIdentity: completion.transactionIdentity,
+        outcome: "failed",
+        failureReason: completion.failureReason,
+        trace: Object.freeze([])
+      }));
+      return Object.freeze({ ok: true, taskId, outcome: "failed" });
+    }
     if (completion.captureError !== undefined && completion.captureError !== null) {
       fatalReason = "Agave runtime trace capture reported an error";
       return failed(fatalReason);
@@ -194,6 +218,8 @@ export function createAgaveReplayCaptureCollector({
       ...(slotScoped ? { slot } : {}),
       taskId,
       transactionIdentity: completion.transactionIdentity,
+      outcome: "succeeded",
+      failureReason: null,
       trace: Object.freeze(serializedFrames.map(frame => deepFreeze(frame)))
     }));
     return Object.freeze({ ok: true, taskId });
