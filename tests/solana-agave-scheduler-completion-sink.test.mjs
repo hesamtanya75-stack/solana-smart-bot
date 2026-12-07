@@ -39,9 +39,9 @@ test("scheduler sink preserves a failed transaction as an explicit non-success o
   }).ok, true);
   const result = sink.finalize({ schedulerDrained: true, slotReplayVerified: true, bankHashVerified: true });
   assert.equal(result.ok, true);
-  assert.equal(result.records[0].outcome, "succeeded");
-  assert.equal(result.records[1].outcome, "failed");
-  assert.deepEqual(result.records[1].trace, []);
+  assert.equal(result.records[0].outcome, "failed");
+  assert.deepEqual(result.records[0].trace, []);
+  assert.equal(result.records[1].outcome, "succeeded");
 });
 
 test("scheduler sink rejects an ambiguous or malformed committed transaction status", () => {
