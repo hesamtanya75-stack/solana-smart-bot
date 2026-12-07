@@ -147,6 +147,7 @@ export function createAgaveReplayCaptureCollector({
       fatalReason = "Scheduler task identity is not bound to the canonical transaction ordinal";
       return failed(fatalReason);
     }
+    const identityBytes = new TextEncoder().encode(completion.transactionIdentity).byteLength;
     const identityKey = slotScoped ? `${slot}:${completion.transactionIdentity}` : completion.transactionIdentity;
     const ordinalKey = slotScoped ? `${slot}:${completion.transactionIndex}` : String(completion.transactionIndex);
     if (transactionIdentities.has(identityKey) || transactionOrdinals.has(ordinalKey)) {
@@ -167,11 +168,11 @@ export function createAgaveReplayCaptureCollector({
         return failed(fatalReason);
       }
       const failureBytes = new TextEncoder().encode(completion.failureReason).byteLength;
-      if (totalBytes + failureBytes > maxTotalBytes) {
+      if (totalBytes + identityBytes + failureBytes > maxTotalBytes) {
         fatalReason = "Aggregate failed-outcome byte limit exceeded";
         return failed(fatalReason);
       }
-      totalBytes += failureBytes;
+      totalBytes += identityBytes + failureBytes;
       transactionIdentities.add(identityKey);
       transactionOrdinals.add(ordinalKey);
       completed.set(key, Object.freeze({
@@ -221,13 +222,13 @@ export function createAgaveReplayCaptureCollector({
         : "Runtime trace frame is not safely JSON serializable";
       return failed(fatalReason);
     }
-    if (totalBytes + serializedBytes > maxTotalBytes) {
+    if (totalBytes + identityBytes + serializedBytes > maxTotalBytes) {
       fatalReason = "Aggregate runtime trace byte limit exceeded";
       return failed(fatalReason);
     }
 
     totalFrames += completion.trace.length;
-    totalBytes += serializedBytes;
+    totalBytes += identityBytes + serializedBytes;
     transactionIdentities.add(identityKey);
     transactionOrdinals.add(ordinalKey);
     completed.set(key, Object.freeze({
