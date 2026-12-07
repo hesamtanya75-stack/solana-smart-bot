@@ -1,5 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import { buildUnsignedSwapTransaction } from "./solana-unsigned-swap-builder.js";
+import { inspectSolanaTransaction } from "./solana-sdk-transaction-inspector.js";
 
 const BASE_URL = "https://api.jup.ag/swap/v2/build";
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -255,9 +256,55 @@ async function prepareUnsignedJupiterSwapInternal({
     resolveAddressLookupTables
   });
   if (!assembled.ok) return assembled;
+
+  // Independently decode the exact serialized bytes produced by the builder.
+  // This is structural inspection only: it does not authorize swap semantics.
+  let transactionInspection;
+  try {
+    transactionInspection = await inspectSolanaTransaction({
+      transactionBase64: assembled.transactionBase64,
+      resolveAddressLookupTables
+    });
+  } catch {
+    return Object.freeze({
+      ok: false,
+      mode: "unsigned-swap-construction-only",
+      execution: "not-authorized",
+      signed: false,
+      submitted: false,
+      reason: "Constructed transaction failed independent SDK inspection"
+    });
+  }
+
+  const allowedProgramIds = new Set([
+    ...expected.allowedProgramIds,
+    "ComputeBudget111111111111111111111111111111"
+  ]);
+  if (transactionInspection.transactionVersion !== 0 ||
+      transactionInspection.isSigned !== false ||
+      transactionInspection.nonZeroSignatureCount !== 0 ||
+      transactionInspection.requiredSignerCount !== 1 ||
+      transactionInspection.signerPublicKeys.length !== 1 ||
+      transactionInspection.signerPublicKeys[0] !== expected.owner ||
+      transactionInspection.feePayer !== expected.owner ||
+      transactionInspection.recentBlockhash !== recentBlockhash ||
+      transactionInspection.instructionCount !== assembled.instructionCount ||
+      transactionInspection.programIds.some(programId => !allowedProgramIds.has(programId))) {
+    return Object.freeze({
+      ok: false,
+      mode: "unsigned-swap-construction-only",
+      execution: "not-authorized",
+      signed: false,
+      submitted: false,
+      reason: "SDK inspection did not match the immutable unsigned transaction binding"
+    });
+  }
+
   return Object.freeze({
     ...assembled,
     quoteEvidenceClass: buildResponse.evidenceClass,
+    transactionInspection,
+    transactionInspectionClass: "decoded-structural-only",
     semanticVerification: "not-performed",
     execution: "not-authorized",
     signed: false,
