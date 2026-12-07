@@ -138,6 +138,10 @@ test("settlement binding cannot be changed when an order is submitted", () => {
     signature: "S".repeat(64),
     settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
   }).ok, false);
+  assert.equal(transitionOrder(prepared, "submitted", {
+    signature: "S".repeat(64),
+    settlementBinding: { ...settlementBinding, maxFeeLamports: "6000" }
+  }).ok, false);
 });
 
 
