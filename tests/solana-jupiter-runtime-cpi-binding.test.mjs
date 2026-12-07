@@ -160,6 +160,10 @@ test("binds the exact Jupiter route hop to its direct runtime CPI and maps a pin
   assert.equal(result.matches[0].accountGroupEvidence.accountRoles[0].role, "payer");
   assert.equal(result.matches[0].accountGroupEvidence.accountRoles[0].privilegeEvidence, "untrusted-runtime-observation");
   assert.equal(result.matches[0].accountGroupEvidence.privilegeVerification, "untrusted-runtime-observation-not-verified");
+  assert.equal(result.privilegeTransitionAnalysis, "classified-untrusted-observations");
+  assert.equal(result.matches[0].privilegeTransitions.length, 10);
+  assert.equal(result.matches[0].privilegeTransitions[0].signerTransition, "inherited-signer-observation");
+  assert.equal(result.signerPrivilegesVerified, false);
   assert.equal(result.routeCpiVerified, false);
   assert.equal(result.providerCompletenessVerified, false);
   assert.equal(result.signerPrivilegesVerified, false);
