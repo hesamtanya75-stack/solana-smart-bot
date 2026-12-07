@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PublicKey } from "@solana/web3.js";
 import { createReadOnlyTokenAccountResolver } from "../solana-readonly-token-account-rpc.js";
 
+const MAX_RESPONSE_BYTES = 256 * 1024;
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const address = new PublicKey("So11111111111111111111111111111111111111112");
@@ -26,6 +27,18 @@ function mintData({ decimals = 9, initialized = 1, supply = 1000000n } = {}) {
   return bytes.toString("base64");
 }
 
+function streamBody(value, chunkSize = 37) {
+  const bytes = new TextEncoder().encode(value);
+  return new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        controller.enqueue(bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+      }
+      controller.close();
+    }
+  });
+}
+
 function response(values, { slot = 100, id = 1, contentLength = null } = {}) {
   const body = JSON.stringify({
     jsonrpc: "2.0",
@@ -37,7 +50,7 @@ function response(values, { slot = 100, id = 1, contentLength = null } = {}) {
     headers: {
       get: name => name.toLowerCase() === "content-length" ? contentLength : null
     },
-    text: async () => body
+    body: streamBody(body)
   };
 }
 
@@ -120,7 +133,7 @@ test("rejects uninitialized token accounts and unsupported Token-2022 extensions
 test("rejects malformed RPC envelopes, wrong IDs, and missing account results", async () => {
   for (const fetchImpl of [
     async () => response([null], { id: 2 }),
-    async () => ({ ok: true, headers: { get: () => null }, text: async () => "{bad json" }),
+    async () => ({ ok: true, headers: { get: () => null }, body: streamBody("{bad json") }),
     async () => response([])
   ]) {
     const resolve = createReadOnlyTokenAccountResolver({
@@ -164,4 +177,23 @@ test("accepts a valid numeric Content-Length and rejects malformed or oversized 
     });
     await assert.rejects(resolveInvalid(descriptor));
   }
+});
+
+test("reads response chunks incrementally and cancels when the actual byte limit is exceeded", async () => {
+  let cancelled = false;
+  const resolve = createReadOnlyTokenAccountResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => null },
+      body: new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array(MAX_RESPONSE_BYTES + 1)); },
+        cancel() { cancelled = true; }
+      })
+    })
+  });
+  await assert.rejects(resolve([{
+    address: address.toBase58(), kind: "token-account", tokenProgram: TOKEN_PROGRAM
+  }]), /malformed JSON/);
+  assert.equal(cancelled, true);
 });
