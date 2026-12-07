@@ -4,6 +4,7 @@ import { createAgaveReplayCaptureCollector } from "../solana-agave-replay-captur
 
 const completion = (taskId, transactionIdentity = `sig-${taskId}`) => ({
   taskId,
+  transactionIndex: Number(taskId),
   transactionIdentity,
   outcome: "succeeded",
   trace: [{ traceIndex: 0, programId: "program" }]
@@ -30,14 +31,14 @@ test("out-of-order scheduler completions are emitted in canonical task order", (
 test("unrelated failed transactions remain explicit while successful target trace is retained", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["6", "7"] });
   assert.equal(collector.record({
-    taskId: "6",
+    taskId: "6", transactionIndex: 6,
     transactionIdentity: "unrelated-failed",
     outcome: "failed",
     failureReason: "InstructionError",
     trace: []
   }).ok, true);
   assert.equal(collector.record({
-    taskId: "7",
+    taskId: "7", transactionIndex: 7,
     transactionIdentity: "target-success",
     outcome: "succeeded",
     trace: [{ traceIndex: 0 }]
@@ -52,9 +53,9 @@ test("unrelated failed transactions remain explicit while successful target trac
 
 test("failed outcomes without a bounded reason or with trace data fail closed", () => {
   for (const completion of [
-    { taskId: "1", transactionIdentity: "failed-1", outcome: "failed", failureReason: "", trace: [] },
-    { taskId: "1", transactionIdentity: "failed-2", outcome: "failed", failureReason: "failed", trace: [{ traceIndex: 0 }] },
-    { taskId: "1", transactionIdentity: "failed-3", outcome: "failed", failureReason: "failed", captureError: "capture error" }
+    { taskId: "1", transactionIndex: 1, transactionIdentity: "failed-1", outcome: "failed", failureReason: "", trace: [] },
+    { taskId: "1", transactionIndex: 1, transactionIdentity: "failed-2", outcome: "failed", failureReason: "failed", trace: [{ traceIndex: 0 }] },
+    { taskId: "1", transactionIndex: 1, transactionIdentity: "failed-3", outcome: "failed", failureReason: "failed", captureError: "capture error" }
   ]) {
     const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
     assert.equal(collector.record(completion).ok, false);
@@ -65,7 +66,7 @@ test("failed outcomes without a bounded reason or with trace data fail closed", 
 test("completion without an explicit success or failure outcome fails closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(collector.record({
-    taskId: "1", transactionIdentity: "missing-outcome", outcome: "succeeded", trace: [{ traceIndex: 0 }]
+    taskId: "1", transactionIndex: 1, transactionIdentity: "missing-outcome", outcome: "succeeded", trace: [{ traceIndex: 0 }]
   }).ok, false);
 });
 
@@ -114,13 +115,13 @@ test("aggregate trace frame memory is bounded across all tasks", () => {
     maxTotalFrames: 3
   });
   assert.equal(collector.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-1",
     outcome: "succeeded",
     trace: [{ traceIndex: 0 }, { traceIndex: 1 }]
   }).ok, true);
   assert.equal(collector.record({
-    taskId: "2",
+    taskId: "2", transactionIndex: 2,
     transactionIdentity: "sig-2",
     outcome: "succeeded",
     trace: [{ traceIndex: 0 }, { traceIndex: 1 }]
@@ -131,7 +132,7 @@ test("aggregate trace frame memory is bounded across all tasks", () => {
 test("malformed trace frames fail closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(collector.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-1",
     outcome: "succeeded",
     trace: [null]
@@ -145,7 +146,7 @@ test("serialized frame and aggregate artifact byte budgets fail closed", () => {
     maxFrameBytes: 12
   });
   assert.equal(perFrame.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-1",
     outcome: "succeeded",
     trace: [{ payload: "this frame is too large" }]
@@ -158,8 +159,8 @@ test("serialized frame and aggregate artifact byte budgets fail closed", () => {
     maxTotalBytes: 55
   });
   const frame = { payload: "12345678901234567890" };
-  assert.equal(aggregate.record({ taskId: "1", transactionIdentity: "sig-1", outcome: "succeeded", trace: [frame] }).ok, true);
-  assert.equal(aggregate.record({ taskId: "2", transactionIdentity: "sig-2", outcome: "succeeded", trace: [frame] }).ok, false);
+  assert.equal(aggregate.record({ taskId: "1", transactionIndex: 1, transactionIdentity: "sig-1", outcome: "succeeded", trace: [frame] }).ok, true);
+  assert.equal(aggregate.record({ taskId: "2", transactionIndex: 2, transactionIdentity: "sig-2", outcome: "succeeded", trace: [frame] }).ok, false);
   assert.match(aggregate.finalize(verified).reason, /Aggregate.*byte limit/);
 });
 
@@ -167,7 +168,7 @@ test("captured trace frames are detached from caller mutation", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   const source = { traceIndex: 0, accounts: [{ pubkey: "before" }] };
   assert.equal(collector.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-1",
     outcome: "succeeded",
     trace: [source]
@@ -181,10 +182,10 @@ test("captured trace frames are detached from caller mutation", () => {
 test("duplicate transaction identities across distinct task IDs fail closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
   assert.equal(collector.record({
-    taskId: "1", transactionIdentity: "same-signature", outcome: "succeeded", trace: [{ traceIndex: 0 }]
+    taskId: "1", transactionIndex: 1, transactionIdentity: "same-signature", outcome: "succeeded", trace: [{ traceIndex: 0 }]
   }).ok, true);
   assert.equal(collector.record({
-    taskId: "2", transactionIdentity: "same-signature", outcome: "succeeded", trace: [{ traceIndex: 1 }]
+    taskId: "2", transactionIndex: 2, transactionIdentity: "same-signature", outcome: "succeeded", trace: [{ traceIndex: 1 }]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /Duplicate transaction identity/);
 });
@@ -192,7 +193,7 @@ test("duplicate transaction identities across distinct task IDs fail closed", ()
 test("finalized replay frames are deeply immutable", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(collector.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-1",
     outcome: "succeeded",
     trace: [{ traceIndex: 0, accounts: [{ pubkey: "stable" }] }]
@@ -210,7 +211,7 @@ test("finalized replay frames are deeply immutable", () => {
 test("non-JSON trace frames fail closed without retaining partial task data", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(collector.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-bigint",
     outcome: "succeeded",
     trace: [{ value: 1n }]
@@ -221,7 +222,7 @@ test("non-JSON trace frames fail closed without retaining partial task data", ()
   circular.self = circular;
   const second = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(second.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-circular",
     outcome: "succeeded",
     trace: [circular]
@@ -238,7 +239,7 @@ test("serialized frame byte limit accepts the exact configured boundary", () => 
     maxTotalBytes: exactBytes
   });
   assert.equal(collector.record({
-    taskId: "1",
+    taskId: "1", transactionIndex: 1,
     transactionIdentity: "sig-boundary",
     outcome: "succeeded",
     trace: [frame]
@@ -252,12 +253,12 @@ test("slot-scoped task IDs and transaction signatures remain distinct across com
     expectedTaskIds: [{ slot: 12, taskId: "1" }, { slot: 13, taskId: "1" }]
   });
   assert.equal(collector.record({
-    slot: 13, taskId: "1", transactionIdentity: "same-signature",
+    slot: 13, taskId: "1", transactionIndex: 1, transactionIdentity: "same-signature",
     outcome: "succeeded",
     trace: [{ traceIndex: 0, slot: 13 }]
   }).ok, true);
   assert.equal(collector.record({
-    slot: 12, taskId: "1", transactionIdentity: "same-signature",
+    slot: 12, taskId: "1", transactionIndex: 1, transactionIdentity: "same-signature",
     outcome: "succeeded",
     trace: [{ traceIndex: 0, slot: 12 }]
   }).ok, true);
@@ -271,10 +272,10 @@ test("slot-scoped collector still rejects duplicate completion within the same f
     expectedTaskIds: [{ slot: 12, taskId: "1" }, { slot: 12, taskId: "2" }]
   });
   assert.equal(collector.record({
-    slot: 12, taskId: "1", transactionIdentity: "sig-1", outcome: "succeeded", trace: [{ traceIndex: 0 }]
+    slot: 12, taskId: "1", transactionIndex: 1, transactionIdentity: "sig-1", outcome: "succeeded", trace: [{ traceIndex: 0 }]
   }).ok, true);
   assert.equal(collector.record({
-    slot: 12, taskId: "1", transactionIdentity: "sig-2", outcome: "succeeded", trace: [{ traceIndex: 1 }]
+    slot: 12, taskId: "1", transactionIndex: 1, transactionIdentity: "sig-2", outcome: "succeeded", trace: [{ traceIndex: 1 }]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /Duplicate scheduler task/);
 });
