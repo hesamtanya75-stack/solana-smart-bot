@@ -124,3 +124,34 @@ test("fails closed for unknown protocols and instructions rather than accepting 
     accounts
   }).ok, false);
 });
+
+
+test("contains exceptions from hostile top-level layout evidence", () => {
+  const hostile = new Proxy({}, {
+    get() { throw new Error("hostile layout input getter"); }
+  });
+  assert.doesNotThrow(() => verifyAmmCpiAccountLayout(hostile));
+  assert.equal(verifyAmmCpiAccountLayout(hostile).ok, false);
+});
+
+test("contains exceptions from hostile nested account metadata", async () => {
+  const manifest = (await import("../amm-idl-layouts.json", { with: { type: "json" } })).default;
+  const protocol = manifest.protocols.raydiumClmm;
+  const rows = protocol.instructions.swap.accounts;
+  const accounts = entries(rows, keys.raydium);
+  accounts[0] = new Proxy({}, {
+    get() { throw new Error("hostile account role getter"); }
+  });
+  assert.doesNotThrow(() => verifyAmmCpiAccountLayout({
+    protocol: "raydiumClmm",
+    instruction: "swap",
+    programId: protocol.programId,
+    accounts
+  }));
+  assert.equal(verifyAmmCpiAccountLayout({
+    protocol: "raydiumClmm",
+    instruction: "swap",
+    programId: protocol.programId,
+    accounts
+  }).ok, false);
+});
