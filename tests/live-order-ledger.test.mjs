@@ -245,6 +245,91 @@ test("concurrent compare-and-swap transitions cannot both consume one version", 
   assert.equal((await ledger.get(order.orderId)).version, 2);
 });
 
+async function createValidatedOrder(ledger, orderId) {
+  await ledger.create({ ...order, orderId }, hash);
+  const validated = await ledger.transition(orderId, 1, "validated");
+  assert.equal(validated.ok, true);
+  return validated;
+}
+
+test("transaction signatures are globally unique across sequential order submissions", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  const signature = "S".repeat(64);
+  await createValidatedOrder(ledger, "ledger-global-signature-order-001");
+  await createValidatedOrder(ledger, "ledger-global-signature-order-002");
+
+  const first = await ledger.transition("ledger-global-signature-order-001", 2, "submitted", {
+    signature, settlementBinding
+  });
+  const second = await ledger.transition("ledger-global-signature-order-002", 2, "submitted", {
+    signature, settlementBinding
+  });
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, false);
+  assert.equal(second.conflict, true);
+  assert.match(second.reason, /already reserved/i);
+  const claim = storage.data.get("live-order-signature:" + signature);
+  assert.equal(claim.orderId, "ledger-global-signature-order-001");
+  assert.equal(await verifyLedgerEntry(claim, TEST_INTEGRITY_SECRET), true);
+});
+
+test("same order and signature submission retry is idempotent without changing its version", async () => {
+  const ledger = makeLedger(fakeStorage());
+  const orderId = "ledger-global-signature-retry-001";
+  const signature = "T".repeat(64);
+  await createValidatedOrder(ledger, orderId);
+  const first = await ledger.transition(orderId, 2, "submitted", { signature, settlementBinding });
+  const retry = await ledger.transition(orderId, 2, "submitted", { signature, settlementBinding });
+
+  assert.equal(first.ok, true);
+  assert.equal(first.version, 3);
+  assert.equal(retry.ok, true);
+  assert.equal(retry.duplicate, true);
+  assert.equal(retry.version, 3);
+});
+
+test("concurrent competing orders cannot reserve the same transaction signature", async () => {
+  const ledger = makeLedger(fakeStorage());
+  const signature = "U".repeat(64);
+  await createValidatedOrder(ledger, "ledger-global-race-order-001");
+  await createValidatedOrder(ledger, "ledger-global-race-order-002");
+
+  const results = await Promise.all([
+    ledger.transition("ledger-global-race-order-001", 2, "submitted", { signature, settlementBinding }),
+    ledger.transition("ledger-global-race-order-002", 2, "submitted", { signature, settlementBinding })
+  ]);
+
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.equal(results.filter(result => result.conflict).length, 1);
+  assert.equal((await ledger.get("ledger-global-race-order-001")).record.status === "submitted" ||
+    (await ledger.get("ledger-global-race-order-002")).record.status === "submitted", true);
+});
+
+test("tampered global signature reservation fails closed and cannot be reassigned", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  const signature = "V".repeat(64);
+  await createValidatedOrder(ledger, "ledger-global-tamper-order-001");
+  await createValidatedOrder(ledger, "ledger-global-tamper-order-002");
+  const first = await ledger.transition("ledger-global-tamper-order-001", 2, "submitted", {
+    signature, settlementBinding
+  });
+  assert.equal(first.ok, true);
+
+  const key = "live-order-signature:" + signature;
+  storage.data.set(key, { ...storage.data.get(key), orderId: "ledger-global-tamper-order-002" });
+  const second = await ledger.transition("ledger-global-tamper-order-002", 2, "submitted", {
+    signature, settlementBinding
+  });
+
+  assert.equal(second.ok, false);
+  assert.match(second.reason, /invalid/i);
+  assert.equal((await ledger.get("ledger-global-tamper-order-001")).record.status, "submitted");
+  assert.equal((await ledger.get("ledger-global-tamper-order-002")).record.status, "validated");
+});
+
 test("does not permit uncertain orders to be blindly resubmitted", async () => {
   const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
