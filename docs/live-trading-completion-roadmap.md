@@ -64,3 +64,15 @@ No new numbered phases will be created. Work proceeds only against the five gate
 - `docs/phase-113-historical-replay-failed-transaction-boundary-audit.md` — failed-transaction replay boundary and missing mixed-outcome coverage.
 - `docs/phase-62-agave-historical-replay-producer-design.md` — pinned Agave replay producer design.
 - `docs/phase-94-independent-trust-provider-evidence-intake-gate.md` — external trust-provider intake requirements.
+
+
+## Current exact-head checkpoint — 2026-12-07 (supersedes stale checkpoint text above)
+
+- PR #133 remains Open / Draft / Unmerged on exact head `88cf5392e6b4ff8dd00057ebb5e6c069d932348c`.
+- Exact-head GitHub Actions: Live Order Execution Simulation Tests, Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, and Worker State Initialization tests all completed successfully.
+- The Agave execution job completed pinned patch validation and SVM/Bank compilation, invoke-signed PDA authorization, opt-in trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture. The unsigned transaction simulation job also passed.
+- The exact-head offline replay regression now covers a failed unrelated ancestor transaction alongside a successful exact target. The target artifact assembles from the successful target's exact signature and trace; the artifact still reports `producerAuthenticityVerified: false`, `historicalReplayVerified: false`, and `execution: not-authorized`. This supersedes the earlier statement above that mixed-outcome target-bound coverage was still absent.
+- Manual funded Devnet workflow completed its validation/build/test jobs, while `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped; no funded lifecycle ran. Cloudflare Worker Preview was skipped; no Preview or Production deployment is claimed.
+- Combined commit status still reports the external Deno Deploy context as failure. No deployment was attempted; this is separate from GitHub Actions.
+- Exit Gate 1 remains blocked pending the independently supplied provider/governance, authenticated transport and signing-key bootstrap, trusted-time, and external durable anti-rollback evidence described in Phase 94. Gates 2–5 remain incomplete as stated in the five-gate table; this CI does not authorize transaction construction, signing, submission, or live trading.
+- All safety constraints remain in force: no merge, Production deployment, Mainnet activation, signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration. Paper Trading and Dashboard remain untouched.
