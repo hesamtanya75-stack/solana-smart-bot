@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fetchJupiterSwapBuild } from "../jupiter-swap-build-client.js";
+
+const inputMint = "So11111111111111111111111111111111111111112";
+const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const taker = "11111111111111111111111111111111";
+const programId = "ComputeBudget111111111111111111111111111111";
+const amountAtomic = "100000000";
+const limit = Buffer.alloc(5); limit[0] = 2; limit.writeUInt32LE(1_400_000, 1);
+const swapInstruction = {
+  programId, accounts: [{ pubkey: taker, isSigner: true, isWritable: true }],
+  data: Buffer.from([1, 2, 3]).toString("base64")
+};
+const validBody = {
+  inputMint, outputMint, inAmount: amountAtomic, outAmount: "12000000",
+  otherAmountThreshold: "11800000", computeBudgetInstructions: [{
+    programId, accounts: [], data: limit.toString("base64")
+  }], setupInstructions: [], swapInstruction, cleanupInstruction: null,
+  otherInstructions: [], addressesByLookupTableAddress: {}
+};
+const response = (body, status = 200, headers = {}) =>
+  new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
+
+test("requests raw Jupiter v2 build instructions with exact order binding", async () => {
+  let request;
+  const result = await fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker, slippageBps: 75, apiKey: "test-key",
+    fetchImpl: async (url, options) => {
+      request = { url: new URL(url), options };
+      return response(validBody);
+    }
+  });
+  assert.equal(request.url.origin + request.url.pathname, "https://api.jup.ag/swap/v2/build");
+  assert.equal(request.url.searchParams.get("taker"), taker);
+  assert.equal(request.url.searchParams.get("slippageBps"), "75");
+  assert.equal(request.options.headers["x-api-key"], "test-key");
+  assert.equal(request.options.redirect, "error");
+  assert.equal(result.taker, taker);
+  assert.equal(result.evidenceClass, "provider-response-unverified");
+  assert.equal(result.transactionAssembly, "not-performed");
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects malformed request bindings before network access", async () => {
+  let calls = 0;
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic: "1e8", taker,
+    fetchImpl: async () => { calls++; return response(validBody); }
+  }), /request binding/);
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker, slippageBps: 10001,
+    fetchImpl: async () => { calls++; return response(validBody); }
+  }), /request binding/);
+  assert.equal(calls, 0);
+});
+
+test("rejects mismatched mints, amount, taker, and minimum-output claims", async () => {
+  for (const patch of [
+    { inputMint: outputMint }, { outputMint: inputMint }, { inAmount: "999" },
+    { taker: outputMint }, { otherAmountThreshold: "13000000" }
+  ]) {
+    await assert.rejects(fetchJupiterSwapBuild({
+      inputMint, outputMint, amountAtomic, taker,
+      fetchImpl: async () => response({ ...validBody, ...patch })
+    }), /does not match/);
+  }
+});
+
+test("rejects unknown compute-budget programs, malformed metas, and missing taker signer", async () => {
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response({
+      ...validBody,
+      computeBudgetInstructions: [{ ...validBody.computeBudgetInstructions[0], programId: taker }]
+    })
+  }), /instruction envelope/);
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response({
+      ...validBody,
+      swapInstruction: { ...swapInstruction, accounts: [{ pubkey: taker, isSigner: "yes", isWritable: true }] }
+    })
+  }), /account meta/);
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response({
+      ...validBody,
+      swapInstruction: { ...swapInstruction, accounts: [] }
+    })
+  }), /omit the requested taker signer/);
+});
+
+test("rejects tip instructions and malformed lookup-table addresses", async () => {
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response({ ...validBody, tipInstruction: swapInstruction })
+  }), /supported schema/);
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response({
+      ...validBody, addressesByLookupTableAddress: { invalid: [taker] }
+    })
+  }), /lookup table map/);
+});
+
+test("fails closed on HTTP, malformed JSON, and oversized responses", async () => {
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response({}, 429)
+  }), /HTTP 429/);
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => new Response("{", { status: 200 })
+  }), /valid JSON/);
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker,
+    fetchImpl: async () => response(" ".repeat(256 * 1024 + 1))
+  }), /safe size limit/);
+});
+
+test("does not leak API keys in provider failures", async () => {
+  await assert.rejects(fetchJupiterSwapBuild({
+    inputMint, outputMint, amountAtomic, taker, apiKey: "sensitive-key",
+    fetchImpl: async () => { throw new Error("sensitive-key network error"); }
+  }), error => {
+    assert.doesNotMatch(error.message, /sensitive-key/);
+    return true;
+  });
+});
