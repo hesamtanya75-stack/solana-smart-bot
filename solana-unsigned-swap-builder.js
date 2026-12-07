@@ -130,6 +130,7 @@ export async function buildUnsignedSwapTransaction({
         !ATOMIC.test(response.otherAmountThreshold) ||
         BigInt(response.outAmount) < BigInt(expected.minimumOutputAtomic) ||
         BigInt(response.otherAmountThreshold) < BigInt(expected.minimumOutputAtomic) ||
+        BigInt(response.otherAmountThreshold) > BigInt(response.outAmount) ||
         (response.transactionVersion !== undefined && response.transactionVersion !== 0) ||
         (response.tipInstruction !== undefined && response.tipInstruction !== null) ||
         !Array.isArray(response.computeBudgetInstructions) ||
