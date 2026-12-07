@@ -1768,33 +1768,79 @@ index 0000000..0000000 100644
 +        assert_eq!(evidence[0].transaction_account_index, 0);
 +    }
 +    #[test]
-+    fn test_native_invoke_signed_failed_cpi_retains_runtime_authorization_diagnostic() {
-+        let (pda_key, bump_seed) =
-+            Pubkey::find_program_address(&[b"seed"], &TEST_CALLER_PROGRAM_ID);
-+        let instruction = Instruction::new_with_wincode(
++    fn test_native_invoke_signed_nested_failed_cpi_retains_runtime_authorization_diagnostic() {
++        let (outer_pda, outer_bump) =
++            Pubkey::find_program_address(&[b"outer-seed"], &TEST_CALLER_PROGRAM_ID);
++        let (nested_pda, _) =
++            Pubkey::find_program_address(&[b"nested-seed"], &TEST_CALLEE_PROGRAM_ID);
++        let outer_target_account = AccountSharedData::empty(100, &TEST_CALLEE_PROGRAM_ID);
++        let nested_target_account = AccountSharedData::empty(100, &TEST_CALLEE_PROGRAM_ID);
++        let mock_extra_account =
++            AccountSharedData::new_with_data(0, vec![0; 1], &system_program::id());
++        let mut caller_program_account =
++            AccountSharedData::new_with_data(1, vec![0; 1], &native_loader::id());
++        caller_program_account.set_executable(true);
++        let mut callee_program_account =
++            AccountSharedData::new_with_data(1, vec![0; 1], &native_loader::id());
++        callee_program_account.set_executable(true);
++        let transaction_accounts = vec![
++            (outer_pda, outer_target_account),
++            (TEST_CALLER_PROGRAM_ID, caller_program_account),
++            (TEST_MOCK_EXTRA_KEY, mock_extra_account),
++            (TEST_CALLEE_PROGRAM_ID, callee_program_account),
++            (nested_pda, nested_target_account),
++        ];
++
++        with_mock_invoke_context!(invoke_context, transaction_context, transaction_accounts);
++        let mut program_cache_for_tx_batch = ProgramCacheForTxBatch::default();
++        program_cache_for_tx_batch.replenish(
 +            TEST_CALLEE_PROGRAM_ID,
-+            &MockInstruction::NoopFail,
++            Arc::new(ProgramCacheEntry::new_builtin(MockBuiltin::register)),
++        );
++        invoke_context.program_cache_for_tx_batch = &mut program_cache_for_tx_batch;
++
++        let top_level_accounts = (0..5)
++            .map(|index| InstructionAccount::new(index, false, index == 0 || index == 4))
++            .collect::<Vec<_>>();
++        invoke_context
++            .transaction_context
++            .configure_top_level_instruction_for_tests(1, top_level_accounts, vec![])
++            .unwrap();
++        invoke_context.push().unwrap();
++
++        let outer_instruction = Instruction::new_with_wincode(
++            TEST_CALLEE_PROGRAM_ID,
++            &MockInstruction::InvokeNestedSignedFail,
 +            vec![
-+                AccountMeta::new(pda_key, true),
++                AccountMeta::new(outer_pda, true),
++                AccountMeta::new_readonly(TEST_CALLER_PROGRAM_ID, false),
 +                AccountMeta::new_readonly(TEST_MOCK_EXTRA_KEY, false),
++                AccountMeta::new_readonly(TEST_CALLEE_PROGRAM_ID, false),
++                AccountMeta::new(nested_pda, false),
 +            ],
 +        );
-+        let (result, evidence) = run_native_invoke_signed_test_with_evidence(
-+            pda_key,
-+            false,
-+            instruction,
-+            &[&[b"seed", &[bump_seed]]],
++        let result = invoke_context.native_invoke_signed(
++            outer_instruction,
++            &[&[b"outer-seed", &[outer_bump]]],
 +        );
++        invoke_context.pop().unwrap();
++
 +        assert!(
 +            matches!(result, Err(InstructionError::GenericError)),
-+            "failed CPI must preserve its runtime error: {result:?}"
++            "nested failed CPI must retain the runtime error: {result:?}"
 +        );
-+        assert_eq!(evidence.len(), 1, "accepted PDA signer remains diagnostic evidence on CPI failure");
++        let evidence = invoke_context.runtime_signer_authorizations.clone();
++        assert_eq!(evidence.len(), 2, "both accepted PDA signer checks remain diagnostic on nested CPI failure");
 +        assert_eq!(evidence[0].child_trace_index, 1);
 +        assert_eq!(evidence[0].caller_program_id, TEST_CALLER_PROGRAM_ID);
 +        assert_eq!(evidence[0].callee_program_id, TEST_CALLEE_PROGRAM_ID);
-+        assert_eq!(evidence[0].pubkey, pda_key);
++        assert_eq!(evidence[0].pubkey, outer_pda);
 +        assert_eq!(evidence[0].transaction_account_index, 0);
++        assert_eq!(evidence[1].child_trace_index, 2);
++        assert_eq!(evidence[1].caller_program_id, TEST_CALLEE_PROGRAM_ID);
++        assert_eq!(evidence[1].callee_program_id, TEST_CALLEE_PROGRAM_ID);
++        assert_eq!(evidence[1].pubkey, nested_pda);
++        assert_eq!(evidence[1].transaction_account_index, 4);
 +    }
 
 @@ -2049,1 +2096,22 @@
