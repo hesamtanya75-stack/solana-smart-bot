@@ -497,8 +497,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
      transaction_status_sender: Option<&'a TransactionStatusSender>,
      timings: &'a mut ExecuteTimings,
      log_messages_bytes_limit: Option<usize>,
-     prioritization_fee_cache: Option<&'a PrioritizationFeeCache>,
- ) -> TransactionResult<Vec<TransactionCost>> {
+     prioritization_fee_cache: Option<&'a PrioritizationFeeCache>, ) -> TransactionResult<Vec<TransactionCost>> {
 +    execute_batch_with_replay_completion_sink(
 +        batch,
 +        bank,
@@ -997,8 +996,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +                        state.failed = true;
 +                        return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +                    }
-+                    let trace = match committed.runtime_instruction_trace.as_ref() {
-+                        Some(trace) if !trace.is_empty() => trace,
++                    let trace = match committed.runtime_instruction_trace.as_ref() {+                        Some(trace) if !trace.is_empty() => trace,
 +                        _ => {
 +                            state.failed = true;
 +                            return Err(solana_transaction_error::TransactionError::AccountNotFound);
@@ -1497,8 +1495,7 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +            genesis_config,
 +            mint_keypair,
 +            ..
-+        } = create_tower_genesis_config(10_000);
-+        let (ledger_path, last_entry_hash) = create_new_tmp_ledger_auto_delete!(&genesis_config);
++        } = create_tower_genesis_config(10_000);+        let (ledger_path, last_entry_hash) = create_new_tmp_ledger_auto_delete!(&genesis_config);
 +        let blockstore = Blockstore::open(ledger_path.path()).unwrap();
 +        let recipient = Pubkey::new_unique();
 +        let transaction = system_transaction::transfer(
@@ -1733,7 +1730,12 @@ index 0000000..0000000 100644
              ],
          );
          let result =
-             run_native_invoke_signed_test(pda_key, false, instruction, &[&[b"seed", &[bump_seed]]]);
+             run_native_invoke_signed_test(
+                 pda_key,
+                 false,
+                 instruction,
+                 &[&[b"seed", &[bump_seed]]],
+             );
          assert!(
              result.is_ok(),
              "valid PDA signer should succeed: {result:?}"
