@@ -243,7 +243,7 @@ export function createReadOnlyProgramIdentityResolver({
     let upgradeAuthority = null;
     if (authorityOption === 1) upgradeAuthority = new PublicKey(dataBytes.subarray(13, 45)).toBase58();
     else if (authorityOption !== 0) throw new Error("ProgramData upgrade authority option is invalid");
-    if (dataBytes[45] === 0 || deploymentSlot > BigInt(dataSlot)) throw new Error("ProgramData deployment slot or bytecode prefix is invalid");
+    if (deploymentSlot > BigInt(dataSlot)) throw new Error("ProgramData deployment slot is newer than the finalized account context");
     if (hasExpectedAuthority && upgradeAuthority !== expectedAuthority) throw new Error("Program upgrade authority does not match the expected identity");
 
     return Object.freeze({
