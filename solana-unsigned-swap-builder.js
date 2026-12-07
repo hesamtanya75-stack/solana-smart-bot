@@ -9,6 +9,7 @@ import {
 const MAX_INSTRUCTIONS = 64;
 const MAX_ACCOUNTS = 256;
 const MAX_TRANSACTION_BYTES = 1232;
+const MAX_LOOKUP_TABLES = 8;
 const MAX_INSTRUCTION_DATA_BYTES = 16 * 1024;
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const MAX_COMPUTE_UNITS = 1_400_000;
@@ -198,7 +199,7 @@ export async function buildUnsignedSwapTransaction({
 
     const lookupMap = response.addressesByLookupTableAddress || {};
     const lookupAddresses = Object.keys(lookupMap);
-    if (lookupAddresses.length > 32 ||
+    if (lookupAddresses.length > MAX_LOOKUP_TABLES ||
         lookupAddresses.some(id => !validKey(id)) ||
         new Set(lookupAddresses).size !== lookupAddresses.length) {
       return fail("Address lookup table address list is malformed or duplicated");
@@ -242,9 +243,35 @@ export async function buildUnsignedSwapTransaction({
       }
     }
 
+    const lookupDescriptors = lookupAddresses.map(accountKey => {
+      const addresses = lookupMap[accountKey];
+      const addressIndexes = new Map(addresses.map((address, index) => [address, index]));
+      const writable = new Set();
+      const readonly = new Set();
+      for (const instruction of instructions) {
+        for (const meta of instruction.keys) {
+          if (meta.isSigner) continue;
+          const index = addressIndexes.get(meta.pubkey.toBase58());
+          if (index === undefined) continue;
+          if (meta.isWritable) {
+            writable.add(index);
+            readonly.delete(index);
+          } else if (!writable.has(index)) {
+            readonly.add(index);
+          }
+        }
+      }
+      const writableIndexes = [...writable].sort((a, b) => a - b);
+      const readonlyIndexes = [...readonly].sort((a, b) => a - b);
+      if (writableIndexes.length + readonlyIndexes.length < 1) {
+        throw new Error("Jupiter supplied an unused address lookup table");
+      }
+      return { accountKey, writableIndexes, readonlyIndexes };
+    });
+
     let lookupTables = [];
     if (lookupAddresses.length > 0) {
-      lookupTables = await resolveAddressLookupTables([...lookupAddresses]);
+      lookupTables = await resolveAddressLookupTables(lookupDescriptors);
       if (!Array.isArray(lookupTables) ||
           lookupTables.length !== lookupAddresses.length ||
           lookupTables.some((table, index) =>
