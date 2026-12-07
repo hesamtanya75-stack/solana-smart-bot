@@ -702,6 +702,13 @@ async function verifyKnownTokenAccountState(instructions, {
       const sourceState = get(transfer.source, "token-account", program);
       const destinationState = get(transfer.destination, "token-account", program);
       const mintState = get(transfer.mint, "mint", program);
+      if (typeof expectedInputAmountAtomic !== "string" ||
+          !/^[1-9][0-9]{0,39}$/.test(expectedInputAmountAtomic) ||
+          transfer.amountAtomic !== expectedInputAmountAtomic ||
+          typeof expectedInputMint !== "string" ||
+          transfer.mint !== expectedInputMint) {
+        throw new Error("Checked token transfer amount or mint does not match the immutable order binding");
+      }
       if (!sourceState || !destinationState || !mintState ||
           sourceState.mint !== transfer.mint || destinationState.mint !== transfer.mint ||
           sourceState.owner !== transfer.authority || destinationState.owner !== recipient ||
@@ -717,6 +724,7 @@ async function verifyKnownTokenAccountState(instructions, {
         mint: mintState.address,
         decimals: mintState.decimals,
         amountAtomic: transfer.amountAtomic,
+        amountBinding: "exact-input-amount-and-mint-bound",
         finalizedSlot: sourceState.slot
       }));
       continue;
