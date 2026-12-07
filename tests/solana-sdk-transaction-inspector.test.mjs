@@ -726,7 +726,18 @@ test("binds checked token transfer source and recipient to finalized token-accou
   assert.equal(decoded.tokenAccountEvidence[0].destinationOwner, recipient.toBase58());
   assert.equal(decoded.tokenAccountEvidence[0].mint, mint.toBase58());
   assert.equal(decoded.tokenAccountEvidence[0].finalizedSlot, 777);
-  assert.equal(decoded.semanticVerification, "incomplete");
+  assert.equal(decoded.instructions[0].unsupportedReason, null);
+  assert.deepEqual(decoded.instructions[0].semanticChecks, {
+    instructionDataDecoded: true,
+    requiredAuthoritySigner: true,
+    tokenAccountOwnershipVerified: true,
+    mintAndDecimalsVerified: true,
+    finalizedSlotConsistencyVerified: true
+  });
+  assert.equal(decoded.unsupportedInstructions.length, 0);
+  // One verified token transfer is not proof that every transaction
+  // instruction and immutable order binding has been semantically covered.
+  assert.equal(decoded.semanticVerification, "partial");
 });
 
 test("fails closed when finalized token-account ownership or mint binding mismatches", async () => {
