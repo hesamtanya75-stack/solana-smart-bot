@@ -729,7 +729,7 @@ test("resolves v0 lookup tables through a read-only finalized RPC adapter", asyn
       }), {
       status: 200,
       headers: { "content-type": "application/json" }
-    }))
+    })
   });
 
   const decoded = await inspectSolanaTransaction({
