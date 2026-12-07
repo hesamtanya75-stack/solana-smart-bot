@@ -212,3 +212,11 @@ test("runtime signer authorization evidence is bound to its exact parent, callee
   assert.match(patch, /account\.is_signer/);
   assert.match(patch, /authorization\.child_trace_index >= trace_length/);
 });
+
+test("Phase 110 audit documentation changes trigger the exact-head pull-request workflow", () => {
+  const pullRequestPaths = workflow.split("  pull_request:")[1]?.split("\\npermissions:")[0] ?? "";
+  assert.ok(
+    pullRequestPaths.includes('"docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"'),
+    "Phase 110 audit docs must trigger this workflow on pull requests"
+  );
+});
