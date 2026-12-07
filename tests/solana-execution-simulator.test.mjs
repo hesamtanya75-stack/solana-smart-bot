@@ -193,6 +193,7 @@ test("uses finalized token-account evidence by default but refuses incomplete sw
         tokenProgram: item.tokenProgram,
         mint: item.kind === "token-account" ? inputMint.toBase58() : undefined,
         owner: feePayer.toBase58(),
+        amountAtomic: item.kind === "token-account" ? expected.inputAmountAtomic : undefined,
         decimals: item.kind === "mint" ? 9 : undefined,
         initialized: item.kind === "mint" ? true : undefined,
         slot: 900
