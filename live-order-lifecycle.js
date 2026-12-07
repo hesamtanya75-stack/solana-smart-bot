@@ -178,8 +178,9 @@ export function transitionOrder(record, nextStatus, metadata = {}) {
   if (metadata.settlementBinding !== undefined &&
       (nextStatus !== "submitted" || !validSettlementBinding(metadata.settlementBinding) ||
        (record.settlementBinding !== undefined &&
-        Object.keys(record.settlementBinding).some(key =>
-          record.settlementBinding[key] !== metadata.settlementBinding[key])))) {
+        (Object.keys(record.settlementBinding).length !== Object.keys(metadata.settlementBinding).length ||
+         Object.keys(record.settlementBinding).some(key =>
+           record.settlementBinding[key] !== metadata.settlementBinding[key]))))) {
     return { ok: false, reason: "Settlement binding may only be added once and cannot be changed" };
   }
   if (metadata.settlementProof !== undefined &&
