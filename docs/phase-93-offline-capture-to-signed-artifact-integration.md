@@ -1,6 +1,6 @@
 # Phase 93 — Offline capture to signed artifact verification integration
 
-Status: **integration regression and runtime capture pipeline verified on exact PR head `1e53316bd549b5ab6419f2f21affc0deb44c34d5`; independent producer trust remains unproven**.
+Status: **integration regression and runtime capture pipeline verified on code-bearing PR head `1e53316bd549b5ab6419f2f21affc0deb44c34d5`; latest documentation-only head `de8854b60d57a08e5234a70719280464c97b73b9` is awaiting its own CI confirmation; independent producer trust remains unproven**.
 
 ## A — Analyze
 
@@ -30,6 +30,8 @@ Exact-head CI on PR #133 head `1e53316bd549b5ab6419f2f21affc0deb44c34d5` complet
 - Worker state initialization tests — run `47770826360`: **success**. Worker/DO build and syntax checks completed without deployment.
 - Manual funded Devnet lifecycle workflow — run `47770826536`: workflow **success**; `funded-devnet-lifecycle` and `require-explicit-confirmation` jobs were **skipped**. No funded Devnet lifecycle ran.
 - Cloudflare Worker Preview — run `47770826334`: **skipped** by the safety guard; no Preview publication or deployment occurred.
+
+The subsequent documentation-only commit `de8854b60d57a08e5234a70719280464c97b73b9` has separate GitHub Actions runs queued/in progress (Execution Simulation `47771362604`, Policy `47771362606`, Worker state `47771362610`, Manual funded Devnet `47771362737`, and Cloudflare Preview `47771362666`). These runs must be checked to completion before claiming exact-head CI for that documentation commit. No previous-head result is reused as its validation.
 
 The bounded Runtime Sink tests verify bounded task/frame/byte capture, duplicate task/signature rejection, fail-closed capture errors, slot-scoped replay, scheduler-drain requirements, complete expected task sets, and deterministic export ordering. The Scheduler regression confirms committed-transaction completion reaches the sink with the explicit runtime trace and that sink failure aborts the scheduler result. The Local Ledger regression captures a deterministic trace from a temporary local ledger twice and rejects non-root bank forks. These are local regression tests, not a funded Devnet lifecycle or a live ledger migration.
 
