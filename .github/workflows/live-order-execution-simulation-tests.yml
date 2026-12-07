@@ -53,6 +53,8 @@ on:
       - "tests/solana-execution-simulator.test.mjs"
       - "solana-unsigned-swap-builder.js"
       - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "jupiter-swap-build-client.js"
+      - "tests/jupiter-swap-build-client.test.mjs"
       - "amm-idl-layouts.json"
       - "amm-cpi-layout-verifier.js"
       - "amm-cpi-semantic-verifier.js"
