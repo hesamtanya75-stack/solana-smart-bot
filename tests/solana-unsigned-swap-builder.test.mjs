@@ -77,6 +77,17 @@ test("supports Sell intent using the same non-authorizing transaction assembly b
   assert.equal(result.execution, "not-authorized");
 });
 
+test("rejects a quoted output below the immutable minimum even when the threshold claims otherwise", async () => {
+  const input = fixture();
+  input.buildResponse.outAmount = "899";
+  input.buildResponse.otherAmountThreshold = "900";
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
 test("rejects mismatched owner, mints, input amount, or minimum output", async () => {
   const cases = [
     input => { input.buildResponse.swapInstruction.accounts[0].pubkey = recipient; },
