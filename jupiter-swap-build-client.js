@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import { buildUnsignedSwapTransaction } from "./solana-unsigned-swap-builder.js";
 
 const BASE_URL = "https://api.jup.ag/swap/v2/build";
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -194,5 +195,72 @@ export async function fetchJupiterSwapBuild({
     evidenceClass: "provider-response-unverified",
     transactionAssembly: "not-performed",
     execution: "not-authorized"
+  });
+}
+
+
+/**
+ * Fetch untrusted Jupiter /build instructions and assemble a structurally
+ * bounded unsigned transaction. This does not prove swap semantics, sign,
+ * simulate, submit, or authorize execution.
+ */
+export async function prepareUnsignedJupiterSwap({
+  expected,
+  recentBlockhash,
+  apiKey,
+  fetchImpl = fetch,
+  resolveAddressLookupTables,
+  slippageBps = 50,
+  timeoutMs = 8000
+} = {}) {
+  if (!isRecord(expected) || !["buy", "sell"].includes(expected.side) ||
+      expected.owner === undefined ||
+      expected.inputMint === undefined || expected.outputMint === undefined ||
+      expected.amountAtomic === undefined) {
+    return Object.freeze({
+      ok: false,
+      mode: "unsigned-swap-construction-only",
+      execution: "not-authorized",
+      signed: false,
+      submitted: false,
+      reason: "Immutable Buy/Sell order binding is malformed"
+    });
+  }
+  let buildResponse;
+  try {
+    buildResponse = await fetchJupiterSwapBuild({
+      inputMint: expected.inputMint,
+      outputMint: expected.outputMint,
+      amountAtomic: expected.amountAtomic,
+      taker: expected.owner,
+      slippageBps,
+      apiKey,
+      fetchImpl,
+      timeoutMs
+    });
+  } catch {
+    return Object.freeze({
+      ok: false,
+      mode: "unsigned-swap-construction-only",
+      execution: "not-authorized",
+      signed: false,
+      submitted: false,
+      reason: "Jupiter build evidence could not be obtained safely"
+    });
+  }
+  const assembled = await buildUnsignedSwapTransaction({
+    buildResponse,
+    expected,
+    recentBlockhash,
+    resolveAddressLookupTables
+  });
+  if (!assembled.ok) return assembled;
+  return Object.freeze({
+    ...assembled,
+    quoteEvidenceClass: buildResponse.evidenceClass,
+    semanticVerification: "not-performed",
+    execution: "not-authorized",
+    signed: false,
+    submitted: false
   });
 }
