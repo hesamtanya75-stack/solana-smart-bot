@@ -622,3 +622,67 @@ test("artifact assembly refuses incomplete program-version evidence and malforme
     expected: { ...expectedArtifactBinding, outerInstructionIndex: -1 }
   }).ok, false);
 });
+
+
+test("artifact assembly retains a successful target when an unrelated ancestor transaction failed", async () => {
+  const captureResult = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange({ onTaskCompletion }) {
+        onTaskCompletion({
+          slot: request.rootSlot + 1,
+          taskId: "4",
+          transactionIndex: 4,
+          transactionIdentity: "unrelated-failed",
+          outcome: "failed",
+          failureReason: "InstructionError",
+          trace: []
+        });
+        onTaskCompletion({
+          slot: request.targetSlot,
+          taskId: String(request.expectedTransactionIndex),
+          transactionIndex: request.expectedTransactionIndex,
+          transactionIdentity: request.targetSignature,
+          outcome: "succeeded",
+          trace: [{
+            traceIndex: 0,
+            callerTraceIndex: null,
+            topLevelInstructionIndex: 0,
+            stackHeight: 1,
+            programId: request.genesisHash,
+            instructionDataBase64: "",
+            accounts: [{
+              pubkey: request.genesisHash,
+              transactionAccountIndex: 0,
+              isSigner: true,
+              isWritable: true
+            }]
+          }]
+        });
+        return replayResult;
+      }
+    }),
+    request: {
+      ...request,
+      expectedTaskIds: [
+        { slot: request.rootSlot + 1, taskId: "4" },
+        { slot: request.targetSlot, taskId: String(request.expectedTransactionIndex) }
+      ]
+    }
+  });
+
+  assert.equal(captureResult.ok, true, captureResult.reason);
+  assert.equal(captureResult.records[0].outcome, "failed");
+  assert.equal(captureResult.records[1].outcome, "succeeded");
+
+  const assembled = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult,
+    expected: expectedArtifactBinding
+  });
+  assert.equal(assembled.ok, true, assembled.reason);
+  assert.equal(assembled.status, "historical-replay-artifact-assembled-untrusted");
+  assert.equal(assembled.artifact.transaction.signature, request.targetSignature);
+  assert.equal(assembled.artifact.capture.frames.length, 1);
+  assert.equal(assembled.producerAuthenticityVerified, false);
+  assert.equal(assembled.historicalReplayVerified, false);
+  assert.equal(assembled.execution, "not-authorized");
+});
