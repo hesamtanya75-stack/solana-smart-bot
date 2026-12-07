@@ -445,7 +445,7 @@ test("decodes Jupiter exact-out and token-ledger route variants with their disti
   assert.equal(exactOutDecoded.tokenAccountEvidence[0].amountBinding, "exact-out-bound");
   const insufficientExactOutResolver = async descriptors =>
     (await exactOutResolver(descriptors)).map(state => state.address === source.toBase58()
-      ? { ...state, amountAtomic: "799" }
+      ? { ...state, amountAtomic: "849" }
       : state);
   await assert.rejects(inspectSolanaTransaction({
     transactionBase64: v0Base64(exactOut),
