@@ -371,10 +371,9 @@ export function buildAgaveHistoricalReplayArtifactFromCapture({
         replayTarget.transactionIndex !== expected.transactionIndex) {
       return failure("Offline replay target identity does not match the expected SDK transaction binding");
     }
-    const targetTaskId = String(expected.transactionIndex);
     const matches = captureResult.records.filter(record =>
       record && record.slot === expected.slot &&
-      record.taskId === targetTaskId &&
+      record.transactionIndex === expected.transactionIndex &&
       record.transactionIdentity === expected.signature
     );
     if (matches.length !== 1) {
