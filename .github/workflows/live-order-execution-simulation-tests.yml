@@ -11,6 +11,8 @@ on:
       - "tests/solana-execution-simulator.test.mjs"
       - "solana-unsigned-swap-builder.js"
       - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "jupiter-swap-build-client.js"
+      - "tests/jupiter-swap-build-client.test.mjs"
       - "solana-sdk-transaction-inspector.js"
       - "solana-runtime-cpi-trace-evidence.js"
       - "tests/solana-sdk-transaction-inspector.test.mjs"
@@ -95,7 +97,7 @@ jobs:
       - name: Install pinned Solana SDK decoder dependency
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
       - name: Run read-only execution simulation, Jupiter inner-CPI diagnostics, SDK inspector, and pinned AMM layout tests
-        run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-unsigned-swap-builder.test.mjs tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/amm-idl-layouts-integrity.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs tests/solana-jupiter-runtime-cpi-binding.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs
+        run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-unsigned-swap-builder.test.mjs tests/jupiter-swap-build-client.test.mjs tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/amm-idl-layouts-integrity.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs tests/solana-jupiter-runtime-cpi-binding.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs
 
   agave-runtime-instrumentation-patch:
     name: Apply and compile pinned Agave runtime trace patch
