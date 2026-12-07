@@ -109,6 +109,21 @@ test("checks parsed token-account authority, mint and optional associated PDA", 
   }), /associated token account PDA/);
 });
 
+test("rejects token-account ownership claims from unsupported token programs", async () => {
+  const account = {
+    kind: "token-account",
+    address: PROGRAM.toBase58(),
+    owner: AUTHORITY.toBase58(),
+    mint: MINT.toBase58(),
+    tokenProgram: PROGRAM.toBase58()
+  };
+  await assert.rejects(verifyTokenAccountOwnership({
+    account,
+    expectedOwner: AUTHORITY.toBase58(),
+    expectedMint: MINT.toBase58()
+  }), /not an explicitly supported SPL Token program/);
+});
+
 test("verifies finalized upgradeable program identity, cluster, loader, ProgramData PDA and authority", async () => {
   const fx = await fixture(), mock = mockFetch(fx);
   const verify = createReadOnlyProgramIdentityResolver({
