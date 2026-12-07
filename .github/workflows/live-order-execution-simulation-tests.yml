@@ -142,12 +142,10 @@ jobs:
         run: python3 scripts/apply-phase-62-agave-runtime-trace-patch.py
       - name: Compile patched SVM and Bank trace-propagation crates (no deployment)
         run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc -p solana-ledger -p solana-unified-scheduler-pool --features solana-unified-scheduler-pool/agave-unstable-api --lib --locked
-      - name: Run runtime invoke-signed PDA authorization evidence regression
-        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-program-runtime --lib test_native_invoke_signed_runtime_authorization_evidence --locked
+      - name: Run direct, nested, and failed-CPI invoke_signed runtime regressions
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-program-runtime --lib test_native_invoke_signed_ --locked
       - name: Run explicit opt-in runtime trace capture regression
         run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
-      - name: Run inherited signer non-PDA classification regression
-        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-program-runtime --lib test_native_invoke_signed_top_level_signer_needs_no_seeds --locked
       - name: Run bounded Runtime Sink regressions
         timeout-minutes: 30
         run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-runtime --lib bounded_sink_ --locked
