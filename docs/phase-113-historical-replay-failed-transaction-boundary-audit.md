@@ -3,7 +3,7 @@
 - Repository: `hesamtanya75-stack/solana-smart-bot`
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
-- Audited source head: `b69333843c6a00af754dd19fe9e51a4f7013e87f`
+- Audited PR head: `9d7cb6440b847ce920b856d5810ddd311b0293f0` (2026-12-07)
 - Scope: pinned Agave runtime completion sink and canonical read-only ledger replay adapter
 - Disposition: diagnostic-only; no execution authorization
 
@@ -36,7 +36,7 @@ Until that design and its tests are implemented, this replay adapter must be des
 
 ## C — Confirm
 
-At the code-audit source head, the existing local-ledger test verifies deterministic capture of one successful transaction and rejects non-root BankForks. It does not establish mixed-success/failure slot behavior. The exact-head Agave evidence workflow later completed with 174 tests passed and 0 failed, but those tests still do not establish the missing mixed-outcome behavior. The documentation refresh commit has its own SHA and requires its own exact-head CI confirmation.
+At this audited PR head, the existing local-ledger test verifies deterministic capture of one successful transaction and rejects non-root BankForks. It does not establish mixed-success/failure slot behavior. The exact-head Agave Historical Replay Evidence workflow completed with 174 tests passed and 0 failed. The separate Live Order Execution Simulation workflow is still in progress: unsigned-transaction simulation passed, but the pinned Agave compile/instrumentation job has not yet completed. These results do not establish the missing mixed-outcome behavior.
 
 No production deployment, Mainnet activity, signing, transaction submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret mutation, or live-state migration is authorized by this audit.
 
