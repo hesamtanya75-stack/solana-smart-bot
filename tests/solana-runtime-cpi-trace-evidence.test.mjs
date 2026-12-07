@@ -537,7 +537,7 @@ test("runtime CPI attestation rejects verifier nonce and audience replay", () =>
       trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
     });
     assert.equal(result.ok, false);
-    assert.match(result.reason, /expected nonce or audience/);
+    assert.match(result.reason, /Expected nonce or audience/);
     assert.equal(result.signatureVerified, false);
     assert.equal(result.execution, "not-authorized");
   }
