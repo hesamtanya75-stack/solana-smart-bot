@@ -5,7 +5,7 @@
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Original audited PR head: `b969985b1136031b70dd839325cc8c9b36a2a914` (2026-12-07)
 - Follow-up implementation candidate parent: `1075ef7e293b76b3ac5b6eecfa995a08ae1dde37`
-- Current validation disposition: pending exact-head CI for the implementation candidate
+- Current validation disposition: the mixed-outcome implementation is validated by the exact-head Agave Historical Replay Evidence workflow at PR head `fbd7cd9a6789dad2b725bd780393ef4f2c5c1a2e` (2026-12-07); see the current checkpoint below.
 - Scope: pinned Agave runtime completion sink and canonical read-only ledger replay adapter
 - Disposition: diagnostic-only; no execution authorization
 
@@ -37,18 +37,25 @@ The follow-up candidate changes the replay capture contract without treating a f
 
 The candidate adds Rust and JS regressions for mixed success/failure, failed-target rejection, ordinal mismatch, duplicate task/signature identities, missing traces, and deterministic replay. These changes remain diagnostic-only; they do not authorize signing, submission, or trading.
 
-Until the exact-head Agave patch-apply/compile and the full exact-head replay evidence workflow pass, the candidate must not be described as validated or production-ready.
+The candidate must not be described as production-ready: the exact-head workflow validates the offline replay implementation and its regression suite only. It does not authenticate the producer or historical evidence, verify provider completeness, or authorize execution.
 
 ## C — Confirm
 
-At original head `b969985b1136031b70dd839325cc8c9b36a2a914`, the exact-head Agave patch workflow compiled the pinned SVM/Bank/ledger crates and passed the existing PDA, trace, bounded sink, scheduler, and deterministic local-ledger tests. The exact-head replay evidence workflow passed 174 tests. Those results predate the mixed-outcome candidate and are not validation for it.
+At the current audited PR head `fbd7cd9a6789dad2b725bd780393ef4f2c5c1a2e`, the Agave Historical Replay Evidence Tests workflow completed successfully (run `47827989921`). The exact-head regression `artifact assembly retains a successful target when an unrelated ancestor transaction failed` passed. The test confirms that the unrelated failed record remains explicit, the exact successful target is assembled, and the result still reports `producerAuthenticityVerified: false`, `historicalReplayVerified: false`, and `execution: not-authorized`. The companion regression also rejects a failed exact target.
 
-The candidate has since been iterated against exact-head GitHub Actions. An intermediate replay-evidence run exposed fixture/adapter integration failures; those were corrected by explicitly carrying slot-qualified task references and by updating the scheduler bridge to pass outcome and ordinal. The latest available replay-evidence run before this audit update is not a passing candidate result and must not be reused as validation. Await a fresh run on the final head SHA.
+The same exact PR head also passed Live Order Execution Simulation Tests (run `47827990093`), Live Order Reconciliation Tests (run `47827989824`), Live Order Policy Tests (run `47827989915`), and Worker State Initialization Tests (run `47827989967`). These are repository-local tests and build checks, not independent trust or live execution evidence.
 
-The Deno Deploy external status remains failed; no deployment was attempted. Cloudflare Preview remains non-deploying/skipped.
+Cloudflare Worker Preview (run `47827989803`) was skipped. The external Deno Deploy combined-status context remains failed; no deployment was attempted.
 
 No production deployment, Mainnet activity, signing, transaction submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret mutation, or live-state migration is authorized by this audit.
 
 ## Safety disposition
 
 Keep PR #133 Open, Draft, and unmerged. Keep live execution `not-authorized`. Preserve Paper Trading and Dashboard. Do not weaken fail-closed handling to make the replay fixture pass.
+
+
+## Current safety disposition — exact PR head 2026-12-07
+
+The mixed-outcome target-bound replay implementation is validated at the exact PR head stated above. This closes the prior *implementation-candidate validation pending* statement only; it does not close the independent trust gate. Failed unrelated transactions remain explicit in the capture record, while a failed target remains ineligible for positive artifact assembly.
+
+Producer authenticity, historical replay trust, provider completeness, deployed AMM/CPI semantics, and execution authorization remain unverified. Keep PR #133 Open/Draft/unmerged and preserve Paper Trading and Dashboard. No signing, submission, Mainnet activation, funded Devnet lifecycle, Production deployment, Cloudflare resource/secret/state mutation, or live-state migration is authorized.
