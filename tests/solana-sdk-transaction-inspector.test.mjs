@@ -423,6 +423,9 @@ test("decodes Jupiter exact-out and token-ledger route variants with their disti
     owner: item.kind === "token-account"
       ? (item.address === source.toBase58() ? payer.toBase58() : exactOutRecipient.toBase58())
       : undefined,
+    amountAtomic: item.kind === "token-account"
+      ? (item.address === source.toBase58() ? "900" : "1000")
+      : undefined,
     initialized: item.kind === "mint" ? true : undefined,
     slot: 888
   }));
@@ -817,6 +820,7 @@ test("fails closed when finalized token-account ownership or mint binding mismat
     tokenProgram: item.tokenProgram,
     mint: item.kind === "token-account" ? destination.toBase58() : undefined,
     owner: payer.toBase58(),
+    amountAtomic: item.kind === "token-account" ? "500000" : undefined,
     decimals: item.kind === "mint" ? 6 : undefined,
     initialized: item.kind === "mint" ? true : undefined,
     slot: 777
