@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PINNED_AGAVE_OFFLINE_REPLAY_COMMIT,
+  buildAgaveHistoricalReplayArtifactFromCapture,
   runAgaveOfflineHistoricalReplay
 } from "../solana-agave-offline-replay-runner.js";
 
@@ -29,7 +30,14 @@ const snapshot = {
   bankHash: "d".repeat(64),
   provenanceDigest: "e".repeat(64)
 };
+const programVersions = [{
+  programId: request.genesisHash,
+  deploymentSlot: 90,
+  executableSha256: digest,
+  programDataSha256: null
+}];
 const replayResult = {
+  programVersions,
   manifestDigest: "f".repeat(64),
   targetBankHash: request.expectedTargetBankHash,
   schedulerDrained: true,
@@ -345,4 +353,192 @@ test("public runner contains hostile request Proxy traps", async () => {
   assert.equal(result.producerAuthenticityVerified, false);
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
+});
+
+
+const expectedArtifactBinding = {
+  genesisHash: request.genesisHash,
+  slot: request.targetSlot,
+  blockId: request.expectedTargetBlockId,
+  signature: request.targetSignature,
+  recentBlockhash: request.expectedRecentBlockhash,
+  transactionIndex: request.expectedTransactionIndex,
+  outerInstructionIndex: 0,
+  transactionAccountKeys: [request.genesisHash],
+  outerInstructionProgramId: request.genesisHash,
+  outerInstructionDataBase64: "",
+  outerInstructionAccountIndexes: [0]
+};
+
+test("assembles schema-v2 artifact from the exact slot-scoped target completion", async () => {
+  const captureResult = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange({ onTaskCompletion }) {
+        onTaskCompletion({
+          slot: request.targetSlot,
+          taskId: String(request.expectedTransactionIndex),
+          transactionIdentity: request.targetSignature,
+          trace: [{
+            traceIndex: 0,
+            callerTraceIndex: null,
+            topLevelInstructionIndex: 0,
+            stackHeight: 1,
+            programId: request.genesisHash,
+            instructionDataBase64: "",
+            accounts: [{
+              pubkey: request.genesisHash,
+              transactionAccountIndex: 0,
+              isSigner: true,
+              isWritable: true
+            }]
+          }]
+        });
+        return replayResult;
+      }
+    }),
+    request: {
+      ...request,
+      expectedTaskIds: [
+        { slot: 101, taskId: "4" },
+        { slot: 102, taskId: "7" }
+      ]
+    }
+  });
+  assert.equal(captureResult.ok, true);
+  const assembled = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult,
+    expected: expectedArtifactBinding
+  });
+  assert.equal(assembled.ok, true);
+  assert.equal(assembled.status, "historical-replay-artifact-assembled-untrusted");
+  assert.equal(assembled.artifact.schemaVersion, 2);
+  assert.equal(assembled.artifact.capture.frames.length, 1);
+  assert.equal(assembled.validation.status, "historical-replay-structure-valid-untrusted");
+  assert.equal(assembled.producerAuthenticityVerified, false);
+  assert.equal(assembled.historicalReplayVerified, false);
+  assert.equal(assembled.signerPrivilegesVerified, false);
+  assert.equal(assembled.execution, "not-authorized");
+});
+
+test("artifact assembly rejects missing, duplicate, wrong-slot, and wrong-signature target completions", () => {
+  const base = {
+    ok: true,
+    status: "offline-replay-capture-collected-untrusted",
+    runtime: {
+      commit: PINNED_AGAVE_OFFLINE_REPLAY_COMMIT,
+      binarySha256: digest,
+      featureSetDigest: digest
+    },
+    cluster: { genesisHash: request.genesisHash },
+    replay: {
+      manifestDigest: digest,
+      snapshot: { rootSlot: 100, bankHash: digest, provenanceDigest: digest },
+      ancestorStartSlot: 101,
+      ancestorEndSlot: 102,
+      targetBankHash: request.expectedTargetBankHash,
+      targetTransaction: {
+        slot: request.targetSlot,
+        signature: request.targetSignature,
+        transactionIndex: request.expectedTransactionIndex,
+        blockId: request.expectedTargetBlockId,
+        recentBlockhash: request.expectedRecentBlockhash
+      }
+    },
+    programVersions,
+    records: [{
+      slot: request.targetSlot,
+      taskId: String(request.expectedTransactionIndex),
+      transactionIdentity: request.targetSignature,
+      trace: [{
+        traceIndex: 0,
+        callerTraceIndex: null,
+        topLevelInstructionIndex: 0,
+        stackHeight: 1,
+        programId: request.genesisHash,
+        instructionDataBase64: "",
+        accounts: [{
+          pubkey: request.genesisHash,
+          transactionAccountIndex: 0,
+          isSigner: true,
+          isWritable: true
+        }]
+      }]
+    }]
+  };
+  const missing = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult: { ...base, records: [] },
+    expected: expectedArtifactBinding
+  });
+  assert.equal(missing.ok, false);
+  const duplicate = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult: { ...base, records: [...base.records, ...base.records] },
+    expected: expectedArtifactBinding
+  });
+  assert.equal(duplicate.ok, false);
+  const wrongSlot = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult: { ...base, records: [{ ...base.records[0], slot: request.targetSlot - 1 }] },
+    expected: expectedArtifactBinding
+  });
+  assert.equal(wrongSlot.ok, false);
+  const wrongSignature = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult: { ...base, records: [{ ...base.records[0], transactionIdentity: "2".repeat(88) }] },
+    expected: expectedArtifactBinding
+  });
+  assert.equal(wrongSignature.ok, false);
+});
+
+test("artifact assembly refuses incomplete program-version evidence and malformed trace bindings", () => {
+  const base = {
+    ok: true,
+    status: "offline-replay-capture-collected-untrusted",
+    runtime: {
+      commit: PINNED_AGAVE_OFFLINE_REPLAY_COMMIT,
+      binarySha256: digest,
+      featureSetDigest: digest
+    },
+    cluster: { genesisHash: request.genesisHash },
+    replay: {
+      manifestDigest: digest,
+      snapshot: { rootSlot: 100, bankHash: digest, provenanceDigest: digest },
+      ancestorStartSlot: 101,
+      ancestorEndSlot: 102,
+      targetBankHash: request.expectedTargetBankHash,
+      targetTransaction: {
+        slot: request.targetSlot,
+        signature: request.targetSignature,
+        transactionIndex: request.expectedTransactionIndex,
+        blockId: request.expectedTargetBlockId,
+        recentBlockhash: request.expectedRecentBlockhash
+      }
+    },
+    programVersions,
+    records: [{
+      slot: request.targetSlot,
+      taskId: String(request.expectedTransactionIndex),
+      transactionIdentity: request.targetSignature,
+      trace: [{
+        traceIndex: 0,
+        callerTraceIndex: null,
+        topLevelInstructionIndex: 0,
+        stackHeight: 1,
+        programId: request.genesisHash,
+        instructionDataBase64: "",
+        accounts: [{
+          pubkey: request.genesisHash,
+          transactionAccountIndex: 0,
+          isSigner: true,
+          isWritable: true
+        }]
+      }]
+    }]
+  };
+  assert.equal(buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult: base,
+    expected: expectedArtifactBinding,
+    programVersions: []
+  }).ok, false);
+  assert.equal(buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult: base,
+    expected: { ...expectedArtifactBinding, outerInstructionIndex: -1 }
+  }).ok, false);
 });
