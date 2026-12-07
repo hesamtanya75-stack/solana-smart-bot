@@ -9,7 +9,7 @@
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 import ammLayouts from "./amm-idl-layouts.json" with { type: "json" };
 import { isDecodedJupiterRoutePlanEvidence } from "./solana-sdk-transaction-inspector.js";
-import { validateAgaveRuntimeCpiTraceArtifact } from "./solana-runtime-cpi-trace-evidence.js";
+import { analyzeRuntimeCpiPrivilegeTransitions, validateAgaveRuntimeCpiTraceArtifact } from "./solana-runtime-cpi-trace-evidence.js";
 
 const AMM_PROGRAMS = Object.freeze({
   Raydium: ["675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"],
@@ -474,6 +474,8 @@ export function inspectBoundJupiterRuntimeCpiFrames({
 
   const validation = validateAgaveRuntimeCpiTraceArtifact({ artifact, expected });
   if (!validation.ok) return fail("Runtime trace structure or transaction binding failed: " + validation.reason);
+  const privilegeAnalysis = analyzeRuntimeCpiPrivilegeTransitions({ artifact, expected });
+  if (!privilegeAnalysis.ok) return fail("Runtime CPI privilege transition analysis failed: " + privilegeAnalysis.reason);
 
   const frames = artifact.capture.frames;
   const root = frames.find(frame =>
@@ -557,6 +559,9 @@ export function inspectBoundJupiterRuntimeCpiFrames({
       runtimeTraceIndex: frame.traceIndex,
       callerTraceIndex: frame.callerTraceIndex,
       stackHeight: frame.stackHeight,
+      privilegeTransitions: Object.freeze(privilegeAnalysis.transitions.filter(item =>
+        item.traceIndex === frame.traceIndex
+      )),
       status: "ordered-direct-runtime-cpi-candidate-only",
       accountGroupEvidence: Object.freeze({
         status: layout.status,
@@ -577,6 +582,9 @@ export function inspectBoundJupiterRuntimeCpiFrames({
     traceArtifactTrust: "untrusted-producer",
     cpiFrameBinding: "ordered-direct-child-candidates",
     hopAccountMapping: "pinned-layout-account-role-candidates-only",
+    privilegeTransitionAnalysis: "classified-untrusted-observations",
+    privilegeTransitionCount: privilegeAnalysis.accountPositionCount,
+    invokeSignedCandidateCount: privilegeAnalysis.invokeSignedCandidateCount,
     matches: Object.freeze(mapped),
     routeCpiVerified: false,
     providerCompletenessVerified: false,
