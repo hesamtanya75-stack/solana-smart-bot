@@ -2,7 +2,8 @@ import test from "node:test";
 import "./solana-unsigned-swap-builder.test.mjs";
 import assert from "node:assert/strict";
 import { simulateUnsignedSwap } from "../solana-execution-simulator.js";
-import { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { buildUnsignedSwapTransaction } from "../solana-unsigned-swap-builder.js";
+import { PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 
 const key = "11111111111111111111111111111111";
 const mintA = "So11111111111111111111111111111111111111112";
@@ -224,4 +225,72 @@ test("refuses partial or missing semantic verification before RPC simulation", a
     assert.match(result.reason, /semantically incomplete/);
     assert.equal(rpcCalls, 0);
   }
+});
+
+
+test("does not treat an assembled Jupiter-style unsigned transaction as semantically verified", async () => {
+  const owner = "SysvarC1ock11111111111111111111111111111111";
+  const recipient = "SysvarRent111111111111111111111111111111111";
+  const recentBlockhash = key;
+  const programId = SystemProgram.programId.toBase58();
+  const instruction = {
+    programId,
+    accounts: [
+      { pubkey: owner, isSigner: true, isWritable: true },
+      { pubkey: recipient, isSigner: false, isWritable: true }
+    ],
+    data: Buffer.from([1, 2, 3]).toString("base64")
+  };
+  const built = await buildUnsignedSwapTransaction({
+    expected: {
+      side: "buy",
+      owner,
+      inputMint: mintA,
+      outputMint: mintB,
+      amountAtomic: "1000000000",
+      minimumOutputAtomic: "900000",
+      allowedProgramIds: [programId]
+    },
+    buildResponse: {
+      inputMint: mintA,
+      outputMint: mintB,
+      inAmount: "1000000000",
+      outAmount: "950000",
+      otherAmountThreshold: "900000",
+      computeBudgetInstructions: [],
+      setupInstructions: [],
+      swapInstruction: instruction,
+      cleanupInstruction: null,
+      otherInstructions: [],
+      addressesByLookupTableAddress: {}
+    },
+    recentBlockhash
+  });
+  assert.equal(built.ok, true);
+  assert.equal(built.signed, false);
+  assert.equal(built.submitted, false);
+  assert.equal(built.execution, "not-authorized");
+
+  let rpcCalls = 0;
+  const simulated = await simulateUnsignedSwap({
+    transactionBase64: built.transactionBase64,
+    expected: {
+      feePayer: owner,
+      recipient,
+      inputMint: mintA,
+      outputMint: mintB,
+      inputAmountAtomic: "1000000000",
+      minimumOutputAtomic: "900000",
+      allowedProgramIds: [programId]
+    },
+    simulateRpc: async () => {
+      rpcCalls++;
+      return { value: { err: null } };
+    }
+  });
+
+  assert.equal(simulated.ok, false);
+  assert.match(simulated.reason, /semantically incomplete/);
+  assert.equal(simulated.execution, "not-authorized");
+  assert.equal(rpcCalls, 0);
 });
