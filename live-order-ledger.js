@@ -49,7 +49,7 @@ async function ensureSignatureUnused(txn, signature, secret) {
       return {
         ok: false,
         conflict: true,
-        reason: "Transaction signature is already present on another ledger order"
+        reason: "Transaction signature is already reserved (already present) on another ledger order"
       };
     }
   }
@@ -230,8 +230,6 @@ export class LiveOrderLedger {
       if (!result.ok) return result;
       if (nextStatus === "submitted") {
         const signature = result.record.signature;
-        const uniqueness = await ensureSignatureUnused(txn, signature, this.integritySecret);
-        if (!uniqueness.ok) return uniqueness;
         const claimKey = signatureReservationKey(signature);
         const existingClaim = await txn.get(claimKey);
         if (existingClaim !== undefined) {
@@ -246,6 +244,8 @@ export class LiveOrderLedger {
               : "Transaction signature is already reserved by another order"
           };
         }
+        const uniqueness = await ensureSignatureUnused(txn, signature, this.integritySecret);
+        if (!uniqueness.ok) return uniqueness;
         const authenticatedClaim = await sealLedgerEntry({ signature, orderId }, this.integritySecret);
         await txn.put(claimKey, authenticatedClaim);
       }
