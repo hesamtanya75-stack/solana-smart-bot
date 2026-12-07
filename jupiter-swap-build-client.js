@@ -204,7 +204,7 @@ export async function fetchJupiterSwapBuild({
  * bounded unsigned transaction. This does not prove swap semantics, sign,
  * simulate, submit, or authorize execution.
  */
-export async function prepareUnsignedJupiterSwap({
+async function prepareUnsignedJupiterSwapInternal({
   expected,
   recentBlockhash,
   apiKey,
@@ -263,4 +263,23 @@ export async function prepareUnsignedJupiterSwap({
     signed: false,
     submitted: false
   });
+}
+
+/**
+ * Public hostile-input boundary. Parameter destructuring occurs only inside
+ * the catch boundary so Proxy traps/accessors cannot escape as exceptions.
+ */
+export async function prepareUnsignedJupiterSwap(input = {}) {
+  try {
+    return await prepareUnsignedJupiterSwapInternal(input);
+  } catch {
+    return Object.freeze({
+      ok: false,
+      mode: "unsigned-swap-construction-only",
+      execution: "not-authorized",
+      signed: false,
+      submitted: false,
+      reason: "Jupiter swap preparation rejected hostile or unsupported input"
+    });
+  }
 }

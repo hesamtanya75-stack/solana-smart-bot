@@ -190,3 +190,25 @@ test("does not assemble when Jupiter build output violates the immutable minimum
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
 });
+
+
+test("public preparation boundary contains hostile Proxy and accessor inputs", async () => {
+  const hostileProxy = new Proxy({}, {
+    get() { throw new Error("hostile input getter"); },
+    ownKeys() { throw new Error("hostile input keys"); }
+  });
+  const hostileAccessor = {};
+  Object.defineProperty(hostileAccessor, "expected", {
+    enumerable: true,
+    get() { throw new Error("hostile expected accessor"); }
+  });
+
+  for (const input of [hostileProxy, hostileAccessor]) {
+    const result = await prepareUnsignedJupiterSwap(input);
+    assert.equal(result.ok, false);
+    assert.equal(result.mode, "unsigned-swap-construction-only");
+    assert.equal(result.execution, "not-authorized");
+    assert.equal(result.signed, false);
+    assert.equal(result.submitted, false);
+  }
+});
