@@ -294,3 +294,73 @@ test("does not treat an assembled Jupiter-style unsigned transaction as semantic
   assert.equal(simulated.execution, "not-authorized");
   assert.equal(rpcCalls, 0);
 });
+
+
+test("does not treat an assembled Jupiter-style unsigned SELL transaction as semantically verified", async () => {
+  const owner = "SysvarC1ock11111111111111111111111111111111";
+  const recipient = "SysvarRent111111111111111111111111111111111";
+  const sellInputMint = mintB;
+  const sellOutputMint = mintA;
+  const programId = SystemProgram.programId.toBase58();
+  const instruction = {
+    programId,
+    accounts: [
+      { pubkey: owner, isSigner: true, isWritable: true },
+      { pubkey: recipient, isSigner: false, isWritable: true }
+    ],
+    data: Buffer.from([1, 2, 3]).toString("base64")
+  };
+  const built = await buildUnsignedSwapTransaction({
+    expected: {
+      side: "sell",
+      owner,
+      inputMint: sellInputMint,
+      outputMint: sellOutputMint,
+      amountAtomic: "1000000",
+      minimumOutputAtomic: "900000000",
+      allowedProgramIds: [programId]
+    },
+    buildResponse: {
+      inputMint: sellInputMint,
+      outputMint: sellOutputMint,
+      inAmount: "1000000",
+      outAmount: "950000000",
+      otherAmountThreshold: "900000000",
+      computeBudgetInstructions: [],
+      setupInstructions: [],
+      swapInstruction: instruction,
+      cleanupInstruction: null,
+      otherInstructions: [],
+      addressesByLookupTableAddress: {}
+    },
+    recentBlockhash: key
+  });
+  assert.equal(built.ok, true);
+  assert.equal(built.side, "sell");
+  assert.equal(built.signed, false);
+  assert.equal(built.submitted, false);
+  assert.equal(built.execution, "not-authorized");
+
+  let rpcCalls = 0;
+  const simulated = await simulateUnsignedSwap({
+    transactionBase64: built.transactionBase64,
+    expected: {
+      feePayer: owner,
+      recipient,
+      inputMint: sellInputMint,
+      outputMint: sellOutputMint,
+      inputAmountAtomic: "1000000",
+      minimumOutputAtomic: "900000000",
+      allowedProgramIds: [programId]
+    },
+    simulateRpc: async () => {
+      rpcCalls++;
+      return { value: { err: null } };
+    }
+  });
+
+  assert.equal(simulated.ok, false);
+  assert.match(simulated.reason, /semantically incomplete/);
+  assert.equal(simulated.execution, "not-authorized");
+  assert.equal(rpcCalls, 0);
+});
