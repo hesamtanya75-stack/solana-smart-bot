@@ -15,6 +15,7 @@ from pathlib import Path
 PINNED_AGAVE_COMMIT = "1e809a7adad6b413f70c3e2171ab7a89b4fa9e87"
 PATCH_RELATIVE_PATH = Path("agave-patches/phase-62-runtime-instruction-trace.patch")
 ALLOWED_PATHS = {
+    "program-runtime/src/invoke_context.rs",
     "svm/src/transaction_execution_result.rs",
     "svm/src/transaction_processor.rs",
     "svm/src/transaction_commit_result.rs",
