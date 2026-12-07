@@ -213,6 +213,47 @@ test("Miniflare SQLite atomically permits only one of two orders to claim a shar
   ].includes(claim.orderId));
 });
 
+test("Miniflare SQLite rejects a signature already present on a legacy unindexed order", async t => {
+  const mf = createRuntime("live-order-ledger-legacy-signature", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("legacy-global-signature"));
+  const legacyOrderId = "miniflare-legacy-signature-order-001";
+  const newOrderId = "miniflare-legacy-signature-order-002";
+  const signature = "Z".repeat(64);
+  const created = {
+    orderId: legacyOrderId,
+    status: "created",
+    createdAt: Date.now()
+  };
+  const validated = transitionOrder(created, "validated");
+  assert.equal(validated.ok, true);
+  const submitted = transitionOrder(validated.record, "submitted", {
+    signature,
+    settlementBinding: signatureUniquenessBinding
+  });
+  assert.equal(submitted.ok, true);
+  const seeded = await send(stub, "/__test/seed-legacy", {
+    orderId: legacyOrderId,
+    entry: {
+      requestHash: "e".repeat(64),
+      record: submitted.record,
+      version: 3
+    }
+  });
+  assert.equal(seeded.status, 200);
+
+  const duplicate = await send(stub, "/__test/submit", {
+    orderId: newOrderId,
+    signature,
+    settlementBinding: signatureUniquenessBinding
+  });
+  assert.equal(duplicate.status, 409);
+  assert.match((await duplicate.json()).reason, /already present/i);
+});
+
 test("Miniflare SQLite global signature claim survives runtime restart", async t => {
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-signature-restart-"));
   const runtimeName = "live-order-signature-restart";
