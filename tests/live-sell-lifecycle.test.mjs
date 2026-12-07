@@ -207,3 +207,16 @@ test("RPC errors fail closed without changing lifecycle state", async () => {
   assert.equal(result.record, undefined);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("external submission observation contains hostile option accessors", () => {
+  const hostileOptions = new Proxy({}, {
+    get() { throw new Error("hostile observation getter"); }
+  });
+  assert.doesNotThrow(() => {
+    const result = observeExternalLiveSellSubmission(preparedRecord(), hostileOptions);
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+    assert.match(result.reason, /failed closed/i);
+  });
+});

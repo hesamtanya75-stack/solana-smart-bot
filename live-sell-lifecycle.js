@@ -39,14 +39,18 @@ export function createLiveSellLifecycleRecord(spec, now = Date.now()) {
 }
 
 export function validateLiveSellLifecycleRecord(record) {
-  const base = validateOrderRecord(record);
-  if (!base.ok) return base;
-  const binding = record.settlementBinding;
-  if (!binding || binding.outputMint !== WRAPPED_SOL_MINT ||
-      binding.inputMint === WRAPPED_SOL_MINT) {
-    return { ok: false, reason: "Lifecycle record is not bound to a token-to-wrapped-SOL sell" };
+  try {
+    const base = validateOrderRecord(record);
+    if (!base.ok) return base;
+    const binding = record.settlementBinding;
+    if (!binding || binding.outputMint !== WRAPPED_SOL_MINT ||
+        binding.inputMint === WRAPPED_SOL_MINT) {
+      return { ok: false, reason: "Lifecycle record is not bound to a token-to-wrapped-SOL sell" };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "Sell lifecycle record validation failed closed" };
   }
-  return { ok: true };
 }
 
 export function validateLiveSellLifecycle(record) {
@@ -73,26 +77,32 @@ export function advanceLiveSellLifecycle(record, nextStatus, metadata = {}) {
  * Record a signature already observed outside this module. This function does
  * not create, sign, broadcast, or resubmit a transaction.
  */
-export function observeExternalLiveSellSubmission(record, { signature, observedAt } = {}) {
-  if (!Number.isSafeInteger(observedAt) || observedAt <= 0) {
-    return { ok: false, reason: "External submission observation time is invalid", execution: "not-authorized" };
+export function observeExternalLiveSellSubmission(record, input = {}) {
+  try {
+    // Read caller-controlled fields inside the exception boundary.
+    const { signature, observedAt } = input ?? {};
+    if (!Number.isSafeInteger(observedAt) || observedAt <= 0) {
+      return { ok: false, reason: "External submission observation time is invalid", execution: "not-authorized" };
+    }
+    const submitted = advanceLiveSellLifecycle(record, "submitted", {
+      signature,
+      settlementBinding: record?.settlementBinding
+    });
+    if (!submitted.ok) return submitted;
+    const uncertain = advanceLiveSellLifecycle(submitted.record, "reconciliation_required");
+    if (!uncertain.ok) return uncertain;
+    return {
+      ok: true,
+      record: uncertain.record,
+      observedAt,
+      observation: "external-signature-observed",
+      submissionPerformed: false,
+      execution: "not-authorized",
+      authorization: false
+    };
+  } catch {
+    return { ok: false, reason: "External sell submission observation failed closed", execution: "not-authorized" };
   }
-  const submitted = advanceLiveSellLifecycle(record, "submitted", {
-    signature,
-    settlementBinding: record?.settlementBinding
-  });
-  if (!submitted.ok) return submitted;
-  const uncertain = advanceLiveSellLifecycle(submitted.record, "reconciliation_required");
-  if (!uncertain.ok) return uncertain;
-  return {
-    ok: true,
-    record: uncertain.record,
-    observedAt,
-    observation: "external-signature-observed",
-    submissionPerformed: false,
-    execution: "not-authorized",
-    authorization: false
-  };
 }
 
 /**
