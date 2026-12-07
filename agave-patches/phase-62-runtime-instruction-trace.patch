@@ -756,6 +756,7 @@ diff --git a/unified-scheduler-pool/src/lib.rs b/unified-scheduler-pool/src/lib.
 +        fn record(
 +            &self,
 +            _task_id: u128,
++            _transaction_index: usize,
 +            _slot: Slot,
 +            _transaction_signature: &str,
 +            _commit_result: &TransactionCommitResult,
