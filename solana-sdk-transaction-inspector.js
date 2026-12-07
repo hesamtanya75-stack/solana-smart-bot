@@ -957,7 +957,7 @@ export async function inspectSolanaTransaction({
     accountKeyPrivileges: Object.freeze(accountKeyPrivileges),
     instructionCount: instructions.length,
     programIds: Object.freeze([...new Set(instructions.map(instruction => instruction.programId))]),
-    instructions: Object.freeze(instructions),
+    instructions: Object.freeze(verifiedInstructions),
     tokenAccountEvidence,
     unsupportedInstructions: Object.freeze(unsupportedInstructions),
     semanticVerification: unsupportedInstructions.length === 0 ? "partial" : "incomplete"
