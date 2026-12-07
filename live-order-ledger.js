@@ -25,6 +25,37 @@ async function validSignatureReservation(entry, signature, secret) {
     await verifyLedgerEntry(entry, secret);
 }
 
+async function ensureSignatureUnused(txn, signature, secret) {
+  // The index is introduced after some ledger records may already exist.
+  // Scan the bounded ledger keyspace so an older unindexed signature cannot
+  // be claimed by a new order. If the scan cannot prove completeness, fail closed.
+  const rows = await txn.list({ prefix: PREFIX });
+  if (!rows || typeof rows[Symbol.iterator] !== "function") {
+    return { ok: false, reason: "Global transaction signature scan is unavailable" };
+  }
+  const entries = [...rows];
+  if (entries.length >= 1000) {
+    return { ok: false, reason: "Global transaction signature scan limit exceeded" };
+  }
+  for (const [key, entry] of entries) {
+    const storedOrderId = typeof key === "string" && key.startsWith(PREFIX)
+      ? key.slice(PREFIX.length)
+      : "";
+    if (!KEY_PATTERN.test(storedOrderId) ||
+        !(await validStoredEntry(entry, storedOrderId, secret))) {
+      return { ok: false, reason: "Stored ledger record prevents proving global signature uniqueness" };
+    }
+    if (entry.record.signature === signature) {
+      return {
+        ok: false,
+        conflict: true,
+        reason: "Transaction signature is already present on another ledger order"
+      };
+    }
+  }
+  return { ok: true };
+}
+
 function sameSettlementBinding(left, right) {
   if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
       Array.isArray(left) || Array.isArray(right)) return false;
@@ -199,6 +230,8 @@ export class LiveOrderLedger {
       if (!result.ok) return result;
       if (nextStatus === "submitted") {
         const signature = result.record.signature;
+        const uniqueness = await ensureSignatureUnused(txn, signature, this.integritySecret);
+        if (!uniqueness.ok) return uniqueness;
         const claimKey = signatureReservationKey(signature);
         const existingClaim = await txn.get(claimKey);
         if (existingClaim !== undefined) {
