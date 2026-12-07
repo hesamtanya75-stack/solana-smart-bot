@@ -5,6 +5,7 @@ import { createAgaveReplayCaptureCollector } from "../solana-agave-replay-captur
 const completion = (taskId, transactionIdentity = `sig-${taskId}`) => ({
   taskId,
   transactionIdentity,
+  outcome: "succeeded",
   trace: [{ traceIndex: 0, programId: "program" }]
 });
 const verified = {
@@ -64,7 +65,7 @@ test("failed outcomes without a bounded reason or with trace data fail closed", 
 test("completion without an explicit success or failure outcome fails closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1"] });
   assert.equal(collector.record({
-    taskId: "1", transactionIdentity: "missing-outcome", trace: [{ traceIndex: 0 }]
+    taskId: "1", transactionIdentity: "missing-outcome", outcome: "succeeded", trace: [{ traceIndex: 0 }]
   }).ok, false);
 });
 
@@ -157,8 +158,8 @@ test("serialized frame and aggregate artifact byte budgets fail closed", () => {
     maxTotalBytes: 55
   });
   const frame = { payload: "12345678901234567890" };
-  assert.equal(aggregate.record({ taskId: "1", transactionIdentity: "sig-1", trace: [frame] }).ok, true);
-  assert.equal(aggregate.record({ taskId: "2", transactionIdentity: "sig-2", trace: [frame] }).ok, false);
+  assert.equal(aggregate.record({ taskId: "1", transactionIdentity: "sig-1", outcome: "succeeded", trace: [frame] }).ok, true);
+  assert.equal(aggregate.record({ taskId: "2", transactionIdentity: "sig-2", outcome: "succeeded", trace: [frame] }).ok, false);
   assert.match(aggregate.finalize(verified).reason, /Aggregate.*byte limit/);
 });
 
@@ -180,10 +181,10 @@ test("captured trace frames are detached from caller mutation", () => {
 test("duplicate transaction identities across distinct task IDs fail closed", () => {
   const collector = createAgaveReplayCaptureCollector({ expectedTaskIds: ["1", "2"] });
   assert.equal(collector.record({
-    taskId: "1", transactionIdentity: "same-signature", trace: [{ traceIndex: 0 }]
+    taskId: "1", transactionIdentity: "same-signature", outcome: "succeeded", trace: [{ traceIndex: 0 }]
   }).ok, true);
   assert.equal(collector.record({
-    taskId: "2", transactionIdentity: "same-signature", trace: [{ traceIndex: 1 }]
+    taskId: "2", transactionIdentity: "same-signature", outcome: "succeeded", trace: [{ traceIndex: 1 }]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /Duplicate transaction identity/);
 });
@@ -252,10 +253,12 @@ test("slot-scoped task IDs and transaction signatures remain distinct across com
   });
   assert.equal(collector.record({
     slot: 13, taskId: "1", transactionIdentity: "same-signature",
+    outcome: "succeeded",
     trace: [{ traceIndex: 0, slot: 13 }]
   }).ok, true);
   assert.equal(collector.record({
     slot: 12, taskId: "1", transactionIdentity: "same-signature",
+    outcome: "succeeded",
     trace: [{ traceIndex: 0, slot: 12 }]
   }).ok, true);
   const result = collector.finalize(verified);
@@ -268,10 +271,10 @@ test("slot-scoped collector still rejects duplicate completion within the same f
     expectedTaskIds: [{ slot: 12, taskId: "1" }, { slot: 12, taskId: "2" }]
   });
   assert.equal(collector.record({
-    slot: 12, taskId: "1", transactionIdentity: "sig-1", trace: [{ traceIndex: 0 }]
+    slot: 12, taskId: "1", transactionIdentity: "sig-1", outcome: "succeeded", trace: [{ traceIndex: 0 }]
   }).ok, true);
   assert.equal(collector.record({
-    slot: 12, taskId: "1", transactionIdentity: "sig-2", trace: [{ traceIndex: 1 }]
+    slot: 12, taskId: "1", transactionIdentity: "sig-2", outcome: "succeeded", trace: [{ traceIndex: 1 }]
   }).ok, false);
   assert.match(collector.finalize(verified).reason, /Duplicate scheduler task/);
 });
