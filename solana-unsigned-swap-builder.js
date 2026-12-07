@@ -188,7 +188,7 @@ export async function buildUnsignedSwapTransaction({
           (isRecord(response.addressesByLookupTableAddress) &&
            Object.values(response.addressesByLookupTableAddress).every(addresses =>
              Array.isArray(addresses) && addresses.length <= MAX_ACCOUNTS &&
-             addresses.every(validKey))))) {
+             addresses.every(validKey) && new Set(addresses).size === addresses.length)))) {
       return fail("Jupiter build response is missing or mismatches the immutable order binding");
     }
 
