@@ -1640,13 +1640,17 @@ index 0000000..0000000 100644
 +        let callee_program_id = *next_context.get_program_key()?;
 +        let child_trace_index = next_context.get_index_in_trace();
          let callee_instruction_accounts = next_context.instruction_accounts();
-@@ -371,6 +390,16 @@
+@@ -371,6 +390,20 @@
                  ic_msg!(self, "{}'s signer privilege escalated", account_key,);
                  return Err(InstructionError::PrivilegeEscalation);
              }
 +            if callee_account.is_signer()
 +                && !caller_instruction_account.is_signer()
 +                && signers.contains(account_key)
++                && !self.runtime_signer_authorizations.iter().any(|authorization| {
++                    authorization.child_trace_index == child_trace_index
++                        && authorization.transaction_account_index == caller_instruction_account.index_in_transaction
++                })
 +            {
 +                self.runtime_signer_authorizations.push(RuntimeSignerAuthorization {
 +                    child_trace_index,
@@ -1711,6 +1715,7 @@ index 0000000..0000000 100644
 +            &MockInstruction::NoopSuccess,
 +            vec![
 +                AccountMeta::new(pda_key, true),
++                AccountMeta::new(pda_key, true),
 +                AccountMeta::new_readonly(TEST_MOCK_EXTRA_KEY, false),
 +            ],
 +        );
@@ -1720,8 +1725,8 @@ index 0000000..0000000 100644
 +            instruction,
 +            &[&[b"seed", &[bump_seed]]],
 +        );
-+        assert!(result.is_ok(), "valid PDA signer should succeed: {result:?}");
-+        assert_eq!(evidence.len(), 1);
++        assert!(result.is_ok(), "valid duplicate PDA signer metas should succeed: {result:?}");
++        assert_eq!(evidence.len(), 1, "duplicate metas share one transaction-account authorization");
 +        assert_eq!(evidence[0].child_trace_index, 1);
 +        assert_eq!(evidence[0].caller_program_id, TEST_CALLER_PROGRAM_ID);
 +        assert_eq!(evidence[0].callee_program_id, TEST_CALLEE_PROGRAM_ID);
