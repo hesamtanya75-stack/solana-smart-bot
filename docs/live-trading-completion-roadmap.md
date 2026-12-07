@@ -76,3 +76,24 @@ No new numbered phases will be created. Work proceeds only against the five gate
 - Combined commit status still reports the external Deno Deploy context as failure. No deployment was attempted; this is separate from GitHub Actions.
 - Exit Gate 1 remains blocked pending the independently supplied provider/governance, authenticated transport and signing-key bootstrap, trusted-time, and external durable anti-rollback evidence described in Phase 94. Gates 2–5 remain incomplete as stated in the five-gate table; this CI does not authorize transaction construction, signing, submission, or live trading.
 - All safety constraints remain in force: no merge, Production deployment, Mainnet activation, signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration. Paper Trading and Dashboard remain untouched.
+
+
+## Exact-head continuation checkpoint — PR #133, 2026-12-07
+
+This checkpoint supersedes prior SHA-specific validation notes above for the current pre-checkpoint source head:
+
+`73020173e8a31b347764b938e249403839146da8`
+
+- PR #133 is Open, Draft, and unmerged on `security/settlement-proof-ledger-enforcement`.
+- Live Order Execution Simulation Tests — run `47870262638`: success. Both the unsigned transaction simulation and pinned Agave runtime patch/compile job completed successfully.
+- Agave Historical Replay Evidence Tests — run `47870262828`: success.
+- Live Order Reconciliation Tests — run `47870262747`: success.
+- Live Order Policy Tests — run `47870262883`: success.
+- Worker State Initialization Tests — run `47870262659`: success.
+- Manual funded Devnet lifecycle — run `47870263276`: workflow success; `require-explicit-confirmation` and `funded-devnet-lifecycle` jobs were skipped. No funded lifecycle ran.
+- Cloudflare Worker Preview — run `47870262685`: skipped; no Preview publication or deployment occurred.
+- The separate combined commit status `deploy/hesamtanya75-stack/solana-smart-bot-17` remains failed because the external Deno Deploy organization billing is suspended. This is not a GitHub Actions test failure; no Deno deployment was attempted.
+- Settlement proof remains provider-parsed finalized owner/mint balance-delta evidence. Provider completeness, cryptographic account ownership, swap instruction/CPI route execution, producer authenticity, historical replay authenticity, trusted time, and independent anti-rollback state remain unverified.
+- The five exit gates remain as stated above: Gate 1 is blocked by external independent trust evidence; Gates 2–5 are incomplete. `execution: not-authorized` remains mandatory.
+
+No code, runtime, Worker, Cloudflare resource, secret, or live state was changed in this documentation checkpoint. Keep PR #133 Open/Draft/unmerged; do not merge, Production-deploy, activate Mainnet, sign or submit transactions, run funded Devnet lifecycle, mutate Cloudflare resources/secrets/state, or migrate live state. Preserve Paper Trading and Dashboard. The documentation commit itself must receive fresh exact-head CI; this pre-checkpoint SHA's runs must not be attributed to the new commit.
