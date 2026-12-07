@@ -96,7 +96,7 @@ function validateDescriptors(descriptors) {
 async function readBoundedText(response) {
   const length = response.headers?.get?.("Content-Length");
   if (length !== null && length !== undefined &&
-      (!/^\\d+$/.test(length) || Number(length) > MAX_RESPONSE_BYTES)) {
+      (!/^\d+$/.test(length) || Number(length) > MAX_RESPONSE_BYTES)) {
     throw new Error("Solana RPC response exceeds the configured size limit");
   }
   const raw = await response.text();
