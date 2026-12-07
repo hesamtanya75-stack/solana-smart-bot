@@ -1784,10 +1784,12 @@ diff --git a/program-runtime/src/invoke_context.rs b/program-runtime/src/invoke_
 +                                AccountMeta::new_readonly(TEST_MOCK_EXTRA_KEY, false),
 +                            ],
 +                        );
-+                        invoke_context.native_invoke_signed(
-+                            nested_instruction,
-+                            &[&[b"nested-seed", &[bump_seed]]],
-+                        )?;
++                        invoke_context
++                            .native_invoke_signed(
++                                nested_instruction,
++                                &[&[b"nested-seed", &[bump_seed]]],
++                            )
++                            .and(invoke_context.pop())?;
 +                    }
                      MockInstruction::ModifyOwned => instruction_context
                          .try_borrow_instruction_account(0)?
