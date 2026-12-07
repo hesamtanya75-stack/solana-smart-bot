@@ -1031,8 +1031,8 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +            total.checked_add(frame_bytes)
 +        }));
 +        let record_bytes = match trace_bytes {
-+            Some(Some(bytes)) => match bytes.checked_add(transaction_signature.len()) {
-+                Some(bytes) if bytes.checked_add(identity_bytes).is_some_and(|total| total <= self.max_bytes.saturating_sub(state.byte_count)) => bytes + identity_bytes,
++            Some(Some(trace_bytes)) => match trace_bytes.checked_add(identity_bytes) {
++                Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
 +                _ => {
 +                    state.failed = true;
 +                    return Err(solana_transaction_error::TransactionError::AccountNotFound);
