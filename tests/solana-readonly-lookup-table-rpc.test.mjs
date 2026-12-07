@@ -22,11 +22,23 @@ function encodeLookupTable({ addresses = [addressA, addressB], deactivationSlot 
   return bytes.toString("base64");
 }
 
+function streamBody(value, chunkSize = 37) {
+  const bytes = new TextEncoder().encode(value);
+  return new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        controller.enqueue(bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+      }
+      controller.close();
+    }
+  });
+}
+
 function rpcResponse(data, { slot = 10, accountOwner = owner, executable = false } = {}) {
   return {
     ok: true,
     headers: { get: () => null },
-    text: async () => JSON.stringify({
+    body: streamBody(JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       result: {
@@ -37,7 +49,7 @@ function rpcResponse(data, { slot = 10, accountOwner = owner, executable = false
           data: [data, "base64"]
         }]
       }
-    })
+    }))
   };
 }
 
@@ -120,7 +132,7 @@ test("rejects malformed RPC envelopes and missing accounts", async () => {
     fetchImpl: async () => ({
       ok: true,
       headers: { get: () => null },
-      text: async () => JSON.stringify({ jsonrpc: "2.0", id: 2, result: {} })
+      body: streamBody(JSON.stringify({ jsonrpc: "2.0", id: 2, result: {} }))
     })
   });
   await assert.rejects(resolve(lookup), /response shape/);
@@ -133,8 +145,25 @@ test("enforces the RPC response limit using UTF-8 bytes rather than character co
     fetchImpl: async () => ({
       ok: true,
       headers: { get: () => null },
-      text: async () => oversizedUnicode
+      body: streamBody(oversizedUnicode)
     })
   });
   await assert.rejects(resolve(lookup), /malformed JSON/);
+});
+
+test("cancels lookup-table response stream when actual bytes exceed the configured limit", async () => {
+  let cancelled = false;
+  const resolve = createReadOnlyAddressLookupTableResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => null },
+      body: new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array(MAX_RESPONSE_BYTES + 1)); },
+        cancel() { cancelled = true; }
+      })
+    })
+  });
+  await assert.rejects(resolve(lookup), /malformed JSON/);
+  assert.equal(cancelled, true);
 });
