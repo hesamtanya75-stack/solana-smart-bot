@@ -54,23 +54,31 @@ export function validateLiveSellLifecycleRecord(record) {
 }
 
 export function validateLiveSellLifecycle(record) {
-  const checked = validateLiveSellLifecycleRecord(record);
-  if (!checked.ok) return { ...checked, execution: "not-authorized" };
-  if (!["created", "validated", "submitted", "reconciliation_required", "confirmed", "failed", "rejected"].includes(record.status)) {
-    return { ok: false, reason: "Unsupported sell lifecycle status", execution: "not-authorized" };
+  try {
+    const checked = validateLiveSellLifecycleRecord(record);
+    if (!checked.ok) return { ...checked, execution: "not-authorized" };
+    if (!["created", "validated", "submitted", "reconciliation_required", "confirmed", "failed", "rejected"].includes(record.status)) {
+      return { ok: false, reason: "Unsupported sell lifecycle status", execution: "not-authorized" };
+    }
+    return { ok: true, execution: "not-authorized", authorization: false };
+  } catch {
+    return { ok: false, reason: "Sell lifecycle validation failed closed", execution: "not-authorized" };
   }
-  return { ok: true, execution: "not-authorized", authorization: false };
 }
 
 export function advanceLiveSellLifecycle(record, nextStatus, metadata = {}) {
-  const checked = validateLiveSellLifecycle(record);
-  if (!checked.ok) return checked;
-  const result = transitionOrder(record, nextStatus, metadata);
-  if (!result.ok) return { ...result, execution: "not-authorized" };
-  const sellCheck = validateLiveSellLifecycleRecord(result.record);
-  return sellCheck.ok
-    ? { ok: true, record: result.record, execution: "not-authorized", authorization: false }
-    : { ok: false, reason: sellCheck.reason, execution: "not-authorized" };
+  try {
+    const checked = validateLiveSellLifecycle(record);
+    if (!checked.ok) return checked;
+    const result = transitionOrder(record, nextStatus, metadata);
+    if (!result.ok) return { ...result, execution: "not-authorized" };
+    const sellCheck = validateLiveSellLifecycleRecord(result.record);
+    return sellCheck.ok
+      ? { ok: true, record: result.record, execution: "not-authorized", authorization: false }
+      : { ok: false, reason: sellCheck.reason, execution: "not-authorized" };
+  } catch {
+    return { ok: false, reason: "Sell lifecycle transition failed closed", execution: "not-authorized" };
+  }
 }
 
 /**
