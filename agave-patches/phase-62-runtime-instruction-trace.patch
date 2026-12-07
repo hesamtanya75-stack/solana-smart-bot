@@ -989,9 +989,12 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        let trace_bytes = trace.iter().try_fold(0usize, |total, frame| {
 +            let accounts_bytes = frame.accounts.len()
 +                .checked_mul(size_of::<solana_svm::transaction_execution_result::RuntimeInstructionAccount>())?;
++            let signer_authorizations_bytes = frame.signer_authorizations.len()
++                .checked_mul(size_of::<solana_svm::transaction_execution_result::RuntimeSignerAuthorizationEvidence>())?;
 +            let frame_bytes = size_of::<solana_svm::transaction_execution_result::RuntimeInstructionFrame>()
 +                .checked_add(frame.instruction_data.len())?
-+                .checked_add(accounts_bytes)?;
++                .checked_add(accounts_bytes)?
++                .checked_add(signer_authorizations_bytes)?;
 +            total.checked_add(frame_bytes)
 +        });
 +        let record_bytes = match trace_bytes.and_then(|bytes| bytes.checked_add(transaction_signature.len())) {
@@ -1040,6 +1043,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +            program_id: Pubkey::new_unique(),
 +            instruction_data: vec![1, 2, 3],
 +            accounts: vec![],
++            signer_authorizations: vec![],
 +        }
 +    }
 +
