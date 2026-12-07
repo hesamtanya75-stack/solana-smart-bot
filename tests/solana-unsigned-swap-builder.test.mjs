@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicKey, SystemProgram } from "@solana/web3.js";
+import { PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
+import { createReadOnlyAddressLookupTableResolver } from "../solana-readonly-lookup-table-rpc.js";
 import { buildUnsignedSwapTransaction } from "../solana-unsigned-swap-builder.js";
 
 const owner = "SysvarC1ock11111111111111111111111111111111";
@@ -247,4 +248,72 @@ test("rejects Jupiter tip instructions rather than silently dropping them", asyn
     data: Buffer.from([1]).toString("base64")
   };
   assert.equal((await buildUnsignedSwapTransaction(input)).ok, false);
+});
+
+
+test("integrates builder descriptors with the finalized read-only ALT resolver and compiled v0 indexes", async () => {
+  const tableKey = new PublicKey("AddressLookupTab1e1111111111111111111111111");
+  const tableAddresses = [new PublicKey(recipient), new PublicKey(inputMint)];
+  const tableBytes = Buffer.alloc(56 + tableAddresses.length * 32);
+  tableBytes.writeUInt32LE(1, 0);
+  tableBytes.writeBigUInt64LE(0xffffffffffffffffn, 4);
+  tableBytes.writeBigUInt64LE(9n, 12);
+  tableBytes.writeUInt8(0, 20);
+  tableBytes.writeUInt8(0, 21);
+  tableAddresses.forEach((address, index) =>
+    Buffer.from(address.toBytes()).copy(tableBytes, 56 + index * 32));
+
+  let rpcRequest;
+  const resolveAddressLookupTables = createReadOnlyAddressLookupTableResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async (_url, init) => {
+      rpcRequest = JSON.parse(init.body);
+      return {
+        ok: true,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            context: { slot: 10 },
+            value: [{
+              executable: false,
+              owner: tableKey.toBase58(),
+              data: [tableBytes.toString("base64"), "base64"]
+            }]
+          }
+        })
+      };
+    }
+  });
+
+  const input = fixture({ resolveAddressLookupTables });
+  input.buildResponse.swapInstruction.accounts.push({
+    pubkey: inputMint, isSigner: false, isWritable: false
+  });
+  input.buildResponse.addressesByLookupTableAddress = {
+    [tableKey.toBase58()]: tableAddresses.map(address => address.toBase58())
+  };
+
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+  assert.equal(rpcRequest.method, "getMultipleAccounts");
+  assert.deepEqual(rpcRequest.params[0], [tableKey.toBase58()]);
+  assert.deepEqual(rpcRequest.params[1], { commitment: "finalized", encoding: "base64" });
+
+  const transaction = VersionedTransaction.deserialize(
+    Buffer.from(result.transactionBase64, "base64")
+  );
+  assert.equal(transaction.message.addressTableLookups.length, 1);
+  const compiledLookup = transaction.message.addressTableLookups[0];
+  assert.equal(compiledLookup.accountKey.toBase58(), tableKey.toBase58());
+  assert.deepEqual(Array.from(compiledLookup.writableIndexes), [0]);
+  assert.deepEqual(Array.from(compiledLookup.readonlyIndexes), [1]);
+  assert.equal(
+    transaction.message.staticAccountKeys.some(key => key.toBase58() === recipient),
+    false
+  );
 });
