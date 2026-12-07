@@ -61,6 +61,7 @@ const replayResult = {
 const completion = taskId => ({
   taskId,
   transactionIdentity: `signature-${taskId}`,
+  outcome: "succeeded",
   trace: [{ traceIndex: 0, programId: "program" }]
 });
 function adapter(overrides = {}) {
@@ -378,6 +379,7 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
           slot: request.rootSlot + 1,
           taskId: "4",
           transactionIdentity: "4".repeat(88),
+          outcome: "succeeded",
           trace: [{
             traceIndex: 0,
             callerTraceIndex: null,
@@ -397,6 +399,7 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
           slot: request.targetSlot,
           taskId: String(request.expectedTransactionIndex),
           transactionIdentity: request.targetSignature,
+          outcome: "succeeded",
           trace: [{
             traceIndex: 0,
             callerTraceIndex: null,
@@ -450,6 +453,43 @@ test("assembles schema-v2 artifact from the exact slot-scoped target completion"
   assert.match(detached.reason, /target identity/i);
 });
 
+test("artifact assembly refuses a failed exact target even when other replay tasks completed", async () => {
+  const captureResult = await runAgaveOfflineHistoricalReplay({
+    adapter: adapter({
+      async replayRange({ onTaskCompletion }) {
+        onTaskCompletion({
+          taskId: "4",
+          transactionIdentity: "unrelated-failed",
+          outcome: "failed",
+          failureReason: "InstructionError",
+          trace: []
+        });
+        onTaskCompletion({
+          slot: request.targetSlot,
+          taskId: String(request.expectedTransactionIndex),
+          transactionIdentity: request.targetSignature,
+          outcome: "failed",
+          failureReason: "InstructionError",
+          trace: []
+        });
+        return replayResult;
+      }
+    }),
+    request: {
+      ...request,
+      expectedTaskIds: ["4", String(request.expectedTransactionIndex)]
+    }
+  });
+  assert.equal(captureResult.ok, true, captureResult.reason);
+  const assembled = buildAgaveHistoricalReplayArtifactFromCapture({
+    captureResult,
+    expected: expectedArtifactBinding
+  });
+  assert.equal(assembled.ok, false);
+  assert.match(assembled.reason, /target transaction did not succeed/i);
+  assert.equal(assembled.execution, "not-authorized");
+});
+
 test("artifact assembly rejects missing, duplicate, wrong-slot, and wrong-signature target completions", () => {
   const base = {
     ok: true,
@@ -479,6 +519,7 @@ test("artifact assembly rejects missing, duplicate, wrong-slot, and wrong-signat
       slot: request.targetSlot,
       taskId: String(request.expectedTransactionIndex),
       transactionIdentity: request.targetSignature,
+      outcome: "succeeded",
       trace: [{
         traceIndex: 0,
         callerTraceIndex: null,
@@ -546,6 +587,7 @@ test("artifact assembly refuses incomplete program-version evidence and malforme
       slot: request.targetSlot,
       taskId: String(request.expectedTransactionIndex),
       transactionIdentity: request.targetSignature,
+      outcome: "succeeded",
       trace: [{
         traceIndex: 0,
         callerTraceIndex: null,
