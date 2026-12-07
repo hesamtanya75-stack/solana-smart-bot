@@ -28,30 +28,11 @@ export function createAgaveSchedulerCompletionSink({ collector } = {}) {
   let state = "accepting";
   let failure = null;
 
-  function recordCommittedTransaction({ slot, taskId, signature, committedTransaction } = {}) {
+  function recordCommittedTransaction({ slot, taskId, transactionIndex, signature, committedTransaction } = {}) {
     if (state !== "accepting") return reject(failure || "Scheduler completion sink is not accepting tasks");
     if (!committedTransaction || typeof committedTransaction !== "object" ||
         Array.isArray(committedTransaction)) {
       failure = "CommittedTransaction payload is missing";
-      state = "failed";
-      return reject(failure);
-    }
-
-    // The bridge must map Rust's Result<(), TransactionError> to this explicit
-    // discriminant. Unknown or absent status is never treated as success.
-    if (committedTransaction.status?.ok !== true) {
-      failure = "CommittedTransaction did not report successful execution";
-      state = "failed";
-      return reject(failure);
-    }
-    if (committedTransaction.runtime_instruction_trace_capture_error != null) {
-      failure = "Agave runtime trace capture reported an error";
-      state = "failed";
-      return reject(failure);
-    }
-    const trace = committedTransaction.runtime_instruction_trace;
-    if (!Array.isArray(trace) || trace.length === 0) {
-      failure = "CommittedTransaction runtime instruction trace is missing or empty";
       state = "failed";
       return reject(failure);
     }
@@ -60,20 +41,69 @@ export function createAgaveSchedulerCompletionSink({ collector } = {}) {
       state = "failed";
       return reject(failure);
     }
+    if (!Number.isSafeInteger(transactionIndex) || transactionIndex < 0) {
+      failure = "Canonical transaction ordinal is missing or malformed";
+      state = "failed";
+      return reject(failure);
+    }
+
+    const status = committedTransaction.status;
+    let completion;
+    if (status?.ok === true) {
+      if (committedTransaction.runtime_instruction_trace_capture_error != null) {
+        failure = "Agave runtime trace capture reported an error";
+        state = "failed";
+        return reject(failure);
+      }
+      const trace = committedTransaction.runtime_instruction_trace;
+      if (!Array.isArray(trace) || trace.length === 0) {
+        failure = "CommittedTransaction runtime instruction trace is missing or empty";
+        state = "failed";
+        return reject(failure);
+      }
+      completion = {
+        outcome: "succeeded",
+        failureReason: null,
+        trace,
+        captureError: null
+      };
+    } else if (status?.ok === false) {
+      const failureReason = status.error;
+      if (typeof failureReason !== "string" || failureReason.length < 1 || failureReason.length > 512 ||
+          (committedTransaction.runtime_instruction_trace !== undefined &&
+           committedTransaction.runtime_instruction_trace !== null &&
+           (!Array.isArray(committedTransaction.runtime_instruction_trace) ||
+            committedTransaction.runtime_instruction_trace.length !== 0)) ||
+          committedTransaction.runtime_instruction_trace_capture_error != null) {
+        failure = "Failed CommittedTransaction outcome is malformed or ambiguous";
+        state = "failed";
+        return reject(failure);
+      }
+      completion = {
+        outcome: "failed",
+        failureReason,
+        trace: [],
+        captureError: null
+      };
+    } else {
+      failure = "CommittedTransaction status is missing or ambiguous";
+      state = "failed";
+      return reject(failure);
+    }
 
     const recorded = collector.record({
       ...(slot === undefined ? {} : { slot }),
       taskId,
+      transactionIndex,
       transactionIdentity: signature,
-      trace,
-      captureError: null
+      ...completion
     });
     if (!recorded?.ok) {
       failure = recorded?.reason || "Bounded replay collector rejected the completion";
       state = "failed";
       return reject(failure);
     }
-    return Object.freeze({ ok: true, taskId: recorded.taskId });
+    return Object.freeze({ ok: true, taskId: recorded.taskId, outcome: recorded.outcome });
   }
 
   function finalize({ schedulerDrained = false, slotReplayVerified = false, bankHashVerified = false } = {}) {
