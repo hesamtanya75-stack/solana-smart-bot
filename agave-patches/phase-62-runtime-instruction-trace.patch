@@ -857,12 +857,19 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +const MAX_REPLAY_SINK_FRAMES: usize = 100_000;
 +const MAX_REPLAY_SINK_BYTES: usize = 16 * 1024 * 1024;
 +
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub enum ReplayTransactionOutcome {
++    Succeeded,
++    Failed(String),
++}
++
 +#[derive(Clone, Debug)]
 +pub struct ReplayTransactionCompletionRecord {
 +    pub task_id: u128,
 +    pub slot: Slot,
 +    pub transaction_signature: String,
-+    pub trace: Vec<solana_svm::transaction_execution_result::RuntimeInstructionFrame>,
++    pub outcome: ReplayTransactionOutcome,
++    pub trace: Option<Vec<solana_svm::transaction_execution_result::RuntimeInstructionFrame>>,
 +}
 +
 +#[derive(Debug, Default)]
@@ -955,38 +962,35 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        if state.failed || state.drained_slots.contains(&slot) {
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
-+        let committed = match commit_result {
-+            Ok(committed) => committed,
-+            Err(error) => {
-+                state.failed = true;
-+                return Err(error.clone());
-+            }
-+        };
-+        if let Err(error) = &committed.status {
-+            state.failed = true;
-+            return Err(error.clone());
-+        }
-+        if committed.runtime_instruction_trace_capture_error.is_some() {
-+            state.failed = true;
-+            return Err(solana_transaction_error::TransactionError::AccountNotFound);
-+        }
-+        let trace = match committed.runtime_instruction_trace.as_ref() {
-+            Some(trace) if !trace.is_empty() => trace,
-+            _ => {
-+                state.failed = true;
-+                return Err(solana_transaction_error::TransactionError::AccountNotFound);
-+            }
++        let (outcome, trace) = match commit_result {
++            Err(error) => (ReplayTransactionOutcome::Failed(format!("{error:?}")), None),
++            Ok(committed) => match &committed.status {
++                Err(error) => (ReplayTransactionOutcome::Failed(format!("{error:?}")), None),
++                Ok(()) => {
++                    if committed.runtime_instruction_trace_capture_error.is_some() {
++                        state.failed = true;
++                        return Err(solana_transaction_error::TransactionError::AccountNotFound);
++                    }
++                    let trace = match committed.runtime_instruction_trace.as_ref() {
++                        Some(trace) if !trace.is_empty() => trace,
++                        _ => {
++                            state.failed = true;
++                            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++                        }
++                    };
++                    (ReplayTransactionOutcome::Succeeded, Some(trace.clone()))
++                }
++            },
 +        };
 +        if transaction_signature.is_empty() || transaction_signature.len() > 256
 +            || state.task_ids.len() >= self.max_tasks
-+            || trace.len() > self.max_frames.saturating_sub(state.frame_count)
 +            || state.task_ids.contains(&(slot, task_id))
 +            || state.signatures.contains(&(slot, transaction_signature.to_owned()))
 +        {
 +            state.failed = true;
 +            return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +        }
-+        let trace_bytes = trace.iter().try_fold(0usize, |total, frame| {
++        let trace_bytes = trace.as_ref().map(|frames| frames.iter().try_fold(0usize, |total, frame| {
 +            let accounts_bytes = frame.accounts.len()
 +                .checked_mul(size_of::<solana_svm::transaction_execution_result::RuntimeInstructionAccount>())?;
 +            let signer_authorizations_bytes = frame.signer_authorizations.len()
@@ -996,23 +1000,30 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +                .checked_add(accounts_bytes)?
 +                .checked_add(signer_authorizations_bytes)?;
 +            total.checked_add(frame_bytes)
-+        });
-+        let record_bytes = match trace_bytes.and_then(|bytes| bytes.checked_add(transaction_signature.len())) {
++        })).transpose();
++        let record_bytes = match trace_bytes.and_then(|bytes| bytes.and_then(|bytes| bytes.checked_add(transaction_signature.len()))) {
 +            Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
++            _ if trace.is_none() && transaction_signature.len() <= self.max_bytes.saturating_sub(state.byte_count) => transaction_signature.len(),
 +            _ => {
 +                state.failed = true;
 +                return Err(solana_transaction_error::TransactionError::AccountNotFound);
 +            }
 +        };
++        let frame_len = trace.as_ref().map_or(0, Vec::len);
++        if frame_len > self.max_frames.saturating_sub(state.frame_count) {
++            state.failed = true;
++            return Err(solana_transaction_error::TransactionError::AccountNotFound);
++        }
 +        state.task_ids.insert((slot, task_id));
 +        state.signatures.insert((slot, transaction_signature.to_owned()));
-+        state.frame_count += trace.len();
++        state.frame_count += frame_len;
 +        state.byte_count += record_bytes;
 +        state.records.push(ReplayTransactionCompletionRecord {
 +            task_id,
 +            slot,
 +            transaction_signature: transaction_signature.to_owned(),
-+            trace: trace.clone(),
++            outcome,
++            trace,
 +        });
 +        Ok(())
 +    }
@@ -1119,6 +1130,27 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1, 2]).is_err());
 +        assert!(incomplete.exported_records().is_err());
 +        assert!(incomplete.drain_slot_after_scheduler(12, true, &[1]).is_err());
++    }
++
++    #[test]
++    fn bounded_sink_preserves_failed_transaction_outcomes_without_poisoning_successful_target() {
++        let sink = BoundedReplayTransactionCompletionSink::new(4, 8, 4096).unwrap();
++        sink.record(6, 12, "unrelated-failed-signature", &Err(TransactionError::AccountNotFound)).unwrap();
++        sink.record(7, 12, "successful-target-signature", &committed(Some(vec![frame()]), None)).unwrap();
++        let records = sink.drain_slot_after_scheduler(12, true, &[6, 7]).unwrap();
++        assert!(matches!(records[0].outcome, ReplayTransactionOutcome::Failed(_)));
++        assert!(records[0].trace.is_none());
++        assert_eq!(records[1].outcome, ReplayTransactionOutcome::Succeeded);
++        assert!(records[1].trace.as_ref().is_some_and(|trace| !trace.is_empty()));
++    }
++
++    #[test]
++    fn bounded_sink_keeps_failed_target_explicit_and_never_promotes_it_to_success() {
++        let sink = BoundedReplayTransactionCompletionSink::new(1, 4, 4096).unwrap();
++        sink.record(7, 12, "target-signature", &Err(TransactionError::AccountNotFound)).unwrap();
++        let records = sink.drain_slot_after_scheduler(12, true, &[7]).unwrap();
++        assert!(matches!(records[0].outcome, ReplayTransactionOutcome::Failed(_)));
++        assert!(records[0].trace.is_none());
 +    }
 +
 +    #[test]
