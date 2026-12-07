@@ -490,8 +490,9 @@ test("valid runtime CPI signature binds trace, transaction expectation, nonce, a
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.status, "runtime-cpi-evidence-signature-valid-untrusted");
   assert.equal(result.signatureVerified, true);
-  assert.equal(result.verifierNonceBound, true);
-  assert.equal(result.verifierAudienceBound, true);
+  assert.equal(result.nonceMatchesExpectedContext, true);
+  assert.equal(result.audienceMatchesExpectedContext, true);
+  assert.equal(result.verifierContextOwnershipVerified, false);
   assert.equal(result.producerAuthenticityVerified, false);
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.signerPrivilegesVerified, false);
@@ -536,7 +537,7 @@ test("runtime CPI attestation rejects verifier nonce and audience replay", () =>
       trustedKeys: { "phase-90-offline-fixture": phase90Keys.publicKey }
     });
     assert.equal(result.ok, false);
-    assert.match(result.reason, /nonce or audience/);
+    assert.match(result.reason, /expected nonce or audience/);
     assert.equal(result.signatureVerified, false);
     assert.equal(result.execution, "not-authorized");
   }
