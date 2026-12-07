@@ -1560,7 +1560,7 @@ index 0000000..0000000 100644
          let next_context = self.transaction_context.get_next_instruction_context()?;
 +        let caller_program_id = *instruction_context.get_program_key()?;
 +        let callee_program_id = *next_context.get_program_key()?;
-+        let child_trace_index = self.transaction_context.get_instruction_trace_length();
++        let child_trace_index = next_context.get_index_in_trace();
          let callee_instruction_accounts = next_context.instruction_accounts();
 @@ -371,6 +390,16 @@
                  ic_msg!(self, "{}'s signer privilege escalated", account_key,);
