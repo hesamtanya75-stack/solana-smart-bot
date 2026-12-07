@@ -68,8 +68,8 @@ No new numbered phases will be created. Work proceeds only against the five gate
 
 ## Current exact-head checkpoint — 2026-12-07 (supersedes stale checkpoint text above)
 
-- PR #133 remains Open / Draft / Unmerged on exact head `88cf5392e6b4ff8dd00057ebb5e6c069d932348c`.
-- Exact-head GitHub Actions: Live Order Execution Simulation Tests, Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, and Worker State Initialization tests all completed successfully.
+- PR #133 remains Open / Draft / Unmerged. Resolve the live head SHA from PR #133 metadata; do not pin a SHA in this rolling checkpoint.
+- At the pre-documentation-correction head `cbd551e35cc71035d64bdefece2611a5a3bc6f10`, exact-head GitHub Actions completed successfully for Live Order Execution Simulation Tests, Agave Historical Replay Evidence Tests, Live Order Reconciliation Tests, Live Order Policy Tests, and Worker State Initialization tests. The next documentation-only commit must receive its own exact-head CI check; these results must not be attributed to that later SHA.
 - The Agave execution job completed pinned patch validation and SVM/Bank compilation, invoke-signed PDA authorization, opt-in trace capture, inherited signer classification, bounded Runtime Sink, Scheduler completion sink, and Local Ledger replay capture. The unsigned transaction simulation job also passed.
 - The exact-head offline replay regression now covers a failed unrelated ancestor transaction alongside a successful exact target. The target artifact assembles from the successful target's exact signature and trace; the artifact still reports `producerAuthenticityVerified: false`, `historicalReplayVerified: false`, and `execution: not-authorized`. This supersedes the earlier statement above that mixed-outcome target-bound coverage was still absent.
 - Manual funded Devnet workflow completed its validation/build/test jobs, while `require-explicit-confirmation` and `funded-devnet-lifecycle` were skipped; no funded lifecycle ran. Cloudflare Worker Preview was skipped; no Preview or Production deployment is claimed.
