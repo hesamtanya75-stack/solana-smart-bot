@@ -569,3 +569,24 @@ test("runtime CPI attestation rejects unknown trust keys and malformed verifier 
   assert.match(malformedContext.reason, /nonce or audience/);
   assert.equal(malformedContext.execution, "not-authorized");
 });
+
+
+test("accepts explicit empty runtime signer authorization arrays on root and ordinary CPI frames", () => {
+  const value = artifact();
+  value.capture.frames[0].signerAuthorizations = [];
+  value.capture.frames[1].signerAuthorizations = [];
+  const result = validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected });
+  assert.equal(result.ok, true);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects runtime signer authorization records attached to a top-level frame", () => {
+  const value = artifact();
+  value.capture.frames[0].signerAuthorizations = [{
+    callerProgramId: key,
+    calleeProgramId: key,
+    transactionAccountIndex: 0,
+    pubkey: key
+  }];
+  assert.equal(validateAgaveRuntimeCpiTraceArtifact({ artifact: value, expected }).ok, false);
+});
