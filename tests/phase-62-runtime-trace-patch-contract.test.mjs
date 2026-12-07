@@ -131,6 +131,15 @@ test("ledger capture export is finalized only after scheduler drain and bank has
 });
 
 
+test("Agave replay sink preserves failed transaction outcomes without poisoning unrelated target capture", () => {
+  assert.match(patch, /pub enum ReplayTransactionOutcome/);
+  assert.match(patch, /ReplayTransactionOutcome::Failed\(format!\("\{error:\?\}"\)\)/);
+  assert.match(patch, /outcome: ReplayTransactionOutcome/);
+  assert.match(patch, /trace: Option<Vec<solana_svm::transaction_execution_result::RuntimeInstructionFrame>>/);
+  assert.match(patch, /bounded_sink_preserves_failed_transaction_outcomes_without_poisoning_successful_target/);
+  assert.match(patch, /bounded_sink_keeps_failed_target_explicit_and_never_promotes_it_to_success/);
+});
+
 test("bounded Rust sink export sorts by slot and task ID deterministically", () => {
   assert.match(patch, /records\.sort_unstable_by_key\(\|record\| \(record\.slot, record\.task_id\)\)/);
   assert.match(patch, /bounded_sink_export_is_deterministically_ordered_by_slot_and_task_id/);
