@@ -1000,10 +1000,20 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +                .checked_add(accounts_bytes)?
 +                .checked_add(signer_authorizations_bytes)?;
 +            total.checked_add(frame_bytes)
-+        })).transpose();
-+        let record_bytes = match trace_bytes.and_then(|bytes| bytes.and_then(|bytes| bytes.checked_add(transaction_signature.len()))) {
-+            Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
-+            _ if trace.is_none() && transaction_signature.len() <= self.max_bytes.saturating_sub(state.byte_count) => transaction_signature.len(),
++        }));
++        let record_bytes = match trace_bytes {
++            Some(Some(bytes)) => match bytes.checked_add(transaction_signature.len()) {
++                Some(bytes) if bytes <= self.max_bytes.saturating_sub(state.byte_count) => bytes,
++                _ => {
++                    state.failed = true;
++                    return Err(solana_transaction_error::TransactionError::AccountNotFound);
++                }
++            },
++            Some(None) => {
++                state.failed = true;
++                return Err(solana_transaction_error::TransactionError::AccountNotFound);
++            }
++            None if transaction_signature.len() <= self.max_bytes.saturating_sub(state.byte_count) => transaction_signature.len(),
 +            _ => {
 +                state.failed = true;
 +                return Err(solana_transaction_error::TransactionError::AccountNotFound);
@@ -1138,7 +1148,7 @@ diff --git a/runtime/src/transaction_execution.rs b/runtime/src/transaction_exec
 +        sink.record(6, 12, "unrelated-failed-signature", &Err(TransactionError::AccountNotFound)).unwrap();
 +        sink.record(7, 12, "successful-target-signature", &committed(Some(vec![frame()]), None)).unwrap();
 +        let records = sink.drain_slot_after_scheduler(12, true, &[6, 7]).unwrap();
-+        assert!(matches!(records[0].outcome, ReplayTransactionOutcome::Failed(_)));
++        assert!(matches!(&records[0].outcome, ReplayTransactionOutcome::Failed(_)));
 +        assert!(records[0].trace.is_none());
 +        assert_eq!(records[1].outcome, ReplayTransactionOutcome::Succeeded);
 +        assert!(records[1].trace.as_ref().is_some_and(|trace| !trace.is_empty()));
@@ -1470,7 +1480,7 @@ diff --git a/ledger/src/blockstore_processor.rs b/ledger/src/blockstore_processo
 +        assert_eq!(records[0].slot, 1);
 +        assert_eq!(records[0].task_id, 0);
 +        assert_eq!(records[0].transaction_signature, expected_signature);
-+        assert!(!records[0].trace.is_empty());
++        assert!(records[0].trace.as_ref().is_some_and(|trace| !trace.is_empty()));
 +
 +        let (second_bank_forks, _) = crate::bank_forks_utils::load_bank_forks_from_genesis(
 +            &genesis_config,
