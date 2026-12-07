@@ -250,3 +250,11 @@ test("Phase 110 audit documentation changes trigger the exact-head pull-request 
     "Phase 113 audit docs must trigger this workflow on pull requests"
   );
 });
+
+test("nested invoke_signed records distinct PDA authorizations at both CPI depths", () => {
+  assert.match(patch, /MockInstruction::InvokeNestedSigned/);
+  assert.match(patch, /test_native_invoke_signed_nested_runtime_authorization_evidence/);
+  assert.match(patch, /both CPI depths must retain signer authorization evidence/);
+  assert.match(patch, /assert_eq!\(evidence\[1\]\.child_trace_index, 2\)/);
+  assert.match(patch, /assert_eq!\(evidence\[1\]\.caller_program_id, TEST_CALLEE_PROGRAM_ID\)/);
+});
