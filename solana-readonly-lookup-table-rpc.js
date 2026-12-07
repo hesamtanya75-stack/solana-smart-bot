@@ -55,15 +55,49 @@ function validateLookupDescriptors(lookups) {
 
 async function readBoundedText(response) {
   const declaredLength = response.headers?.get?.("Content-Length");
-  if (declaredLength !== null && declaredLength !== undefined &&
-      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_RESPONSE_BYTES)) {
-    throw new Error("Solana RPC response exceeds the configured size limit");
+  if (declaredLength !== null && declaredLength !== undefined) {
+    if (!/^\\d+$/.test(declaredLength) || BigInt(declaredLength) > BigInt(MAX_RESPONSE_BYTES)) {
+      throw new Error("Solana RPC response exceeds the configured size limit");
+    }
   }
-  const raw = await response.text();
-  if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_RESPONSE_BYTES) {
-    throw new Error("Solana RPC response exceeds the configured size limit");
+
+  const reader = response.body?.getReader?.();
+  if (!reader) throw new Error("Solana RPC response body is not a readable stream");
+
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        throw new Error("Solana RPC response stream yielded an invalid chunk");
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_RESPONSE_BYTES) {
+        try { await reader.cancel(); } catch {}
+        throw new Error("Solana RPC response exceeds the configured size limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    try { await reader.cancel(); } catch {}
+    throw error;
+  } finally {
+    try { reader.releaseLock(); } catch {}
   }
-  return raw;
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Solana RPC response is not valid UTF-8");
+  }
 }
 
 /**
