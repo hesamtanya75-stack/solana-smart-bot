@@ -1531,9 +1531,9 @@ index 0000000..0000000 100644
 +++ b/program-runtime/src/invoke_context.rs
 @@ -194,1 +194,14 @@
 +/// Runtime-owned record that a CPI signer privilege was accepted through the
-+signers set passed to verify_instruction_accounts. In the normal SBF
-+invoke_signed path, these keys are derived by create_program_address
-+using the caller program ID before this check.
++/// The signers set passed to verify_instruction_accounts. In the normal SBF
++/// invoke_signed path, these keys are derived by create_program_address
++/// using the caller program ID before this check.
 +#[derive(Clone, Debug, Eq, PartialEq)]
 +pub struct RuntimeSignerAuthorization {
 +    pub child_trace_index: usize,
