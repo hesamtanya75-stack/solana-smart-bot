@@ -4,6 +4,7 @@
  */
 import { LiveOrderLedger } from "./live-order-ledger.js";
 import { LiveOrderBudgetLedger } from "./live-order-budget-ledger.js";
+import { WalletOwnershipChallengeLedger } from "./wallet-ownership-challenge-ledger.js";
 import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
 import { reconcileFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
@@ -24,6 +25,12 @@ export class LiveOrderLedgerObject {
       env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length >= 32
       ? new LiveOrderBudgetLedger(ctx.storage, {
         integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+      }) : null;
+    this.walletOwnershipLedger = typeof env.LIVE_ORDER_EVIDENCE_HMAC_SECRET === "string" &&
+      env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length >= 32
+      ? new WalletOwnershipChallengeLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
+        domain: env.WALLET_OWNERSHIP_DOMAIN
       }) : null;
     this.ledger = new LiveOrderLedger(ctx.storage, {
       integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
@@ -72,6 +79,52 @@ export class LiveOrderLedgerObject {
           return reply({ error: "Reconciliation request is too large" }, 413);
         }
         return reply({ error: "Reconciliation failed closed" }, 503);
+      }
+    }
+
+    if (url.pathname === "/wallet-ownership-issue" || url.pathname === "/wallet-ownership-verify") {
+      if (!this.walletOwnershipLedger) {
+        return reply({ error: "Wallet ownership challenge integrity or domain is not configured" }, 503);
+      }
+      const maxBytes = url.pathname === "/wallet-ownership-issue" ? 256 : 4096;
+      const length = request.headers.get("Content-Length");
+      if (length !== null && (!/^[0-9]+$/.test(length) || Number(length) > maxBytes)) {
+        return reply({ error: "Wallet ownership request is too large or malformed" }, 413);
+      }
+      if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        return reply({ error: "JSON content type required" }, 415);
+      }
+      try {
+        const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+        if (length !== null && Number(length) !== byteLength) {
+          return reply({ error: "Content-Length does not match request body" }, 400);
+        }
+        const body = JSON.parse(raw);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return reply({ error: "Invalid wallet ownership request" }, 400);
+        }
+        let result;
+        if (url.pathname === "/wallet-ownership-issue") {
+          if (Object.keys(body).sort().join(",") !== "owner" || typeof body.owner !== "string") {
+            return reply({ error: "Only the public wallet address is accepted" }, 400);
+          }
+          result = await this.walletOwnershipLedger.issue(body.owner);
+        } else {
+          if (Object.keys(body).sort().join(",") !== "challengeId,message,owner,signature" ||
+              typeof body.owner !== "string" || typeof body.challengeId !== "string" ||
+              typeof body.message !== "string" || body.message.length > 2048 ||
+              typeof body.signature !== "string" || body.signature.length > 88) {
+            return reply({ error: "Invalid wallet ownership proof fields" }, 400);
+          }
+          result = await this.walletOwnershipLedger.verifyAndConsume(body);
+        }
+        if (!result.ok) return reply(result, 400);
+        return reply(result);
+      } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") {
+          return reply({ error: "Wallet ownership request is too large" }, 413);
+        }
+        return reply({ error: "Wallet ownership challenge failed closed" }, 503);
       }
     }
 
