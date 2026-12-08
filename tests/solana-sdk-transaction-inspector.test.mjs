@@ -192,16 +192,9 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
   const sourceMint = new PublicKey("SysvarC1ock11111111111111111111111111111111");
   const recipient = new PublicKey("SysvarRecentB1ockHashes11111111111111111111");
   let resolverCalls = 0;
-  const decoded = await inspectSolanaTransaction({
-    transactionBase64: v0Base64(instruction),
-    expectedRecipient: recipient.toBase58(),
-    expectedInputMint: sourceMint.toBase58(),
-    expectedOutputMint: mint.toBase58(),
-    expectedInputAmountAtomic: "123456",
-    expectedMinimumOutputAtomic: "110000",
-    resolveTokenAccounts: async descriptors => {
-      resolverCalls++;
-      return descriptors.map(item => ({
+  const resolveTokenAccounts = async descriptors => {
+    resolverCalls++;
+    return descriptors.map(item => ({
         address: item.address,
         kind: item.kind,
         tokenProgram: item.tokenProgram,
@@ -216,9 +209,17 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
           : undefined,
         decimals: item.kind === "mint" ? 6 : undefined,
         initialized: item.kind === "mint" ? true : undefined,
-        slot: 777
-      }));
-    }
+      slot: 777
+    }));
+  };
+  const decoded = await inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction),
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456",
+    expectedMinimumOutputAtomic: "110000",
+    resolveTokenAccounts
   });
   const route = decoded.instructions[0].jupiterRoute;
   const groups = decoded.instructions[0].jupiterAccountGroups;
@@ -272,6 +273,18 @@ test("decodes pinned Jupiter v6 route arguments and account roles without author
   assert.equal(decoded.tokenAccountEvidence[0].finalizedSlot, 777);
   assert.match(decoded.unsupportedInstructions[0].reason, /token-account state/);
   assert.equal(decoded.semanticVerification, "incomplete");
+
+  // Quoted output is 120,000, but 50 bps slippage makes Jupiter's
+  // enforced minimum 119,400. A 119,500 order floor must therefore fail.
+  await assert.rejects(inspectSolanaTransaction({
+    transactionBase64: v0Base64(instruction),
+    expectedRecipient: recipient.toBase58(),
+    expectedInputMint: sourceMint.toBase58(),
+    expectedOutputMint: mint.toBase58(),
+    expectedInputAmountAtomic: "123456",
+    expectedMinimumOutputAtomic: "119500",
+    resolveTokenAccounts
+  }), /slippage-adjusted minimum-output binding/);
 
   const insufficientBalance = async descriptors => descriptors.map(item => ({
     address: item.address,
