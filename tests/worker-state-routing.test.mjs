@@ -1857,7 +1857,8 @@ test("wallet ownership challenge API requires an authenticated session and a dur
 
   const { env } = environment();
   const secret = "wallet-ownership-worker-route-secret-at-least-32-bytes";
-  const ledger = new LiveOrderLedgerObject({ storage: new MemoryStorage() }, {
+  const ledgerStorage = new MemoryStorage();
+  const ledger = new LiveOrderLedgerObject({ storage: ledgerStorage }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
     WALLET_OWNERSHIP_DOMAIN: "bot.example.com"
   });
@@ -1873,6 +1874,13 @@ test("wallet ownership challenge API requires an authenticated session and a dur
   assert.equal(response.status, 200);
   assert.equal(result.ok, true);
   assert.equal(result.challenge.status, "pending");
+  const persistedChallenge = [...ledgerStorage.values.entries()]
+    .find(([key]) => key.startsWith("wallet-ownership-challenge:v1:"))?.[1];
+  assert.equal(
+    persistedChallenge.sessionBinding,
+    createHash("sha256").update("test-session").digest("hex")
+  );
+  assert.notEqual(persistedChallenge.sessionBinding, "test-session");
   assert.match(result.message, /does not authorize transactions/);
   const status = await worker.fetch(request(
     "/api/wallet/ownership/status", "POST",
