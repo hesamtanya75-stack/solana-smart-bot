@@ -27,7 +27,8 @@ export class LiveOrderLedgerObject {
         integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
       }) : null;
     this.walletOwnershipLedger = typeof env.LIVE_ORDER_EVIDENCE_HMAC_SECRET === "string" &&
-      env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length >= 32
+      env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length >= 32 &&
+      typeof env.WALLET_OWNERSHIP_DOMAIN === "string" && env.WALLET_OWNERSHIP_DOMAIN.length > 0
       ? new WalletOwnershipChallengeLedger(ctx.storage, {
         integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
         domain: env.WALLET_OWNERSHIP_DOMAIN
