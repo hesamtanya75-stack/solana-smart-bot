@@ -1,0 +1,205 @@
+/**
+ * Atomic, authenticated daily-budget and open-position reservation ledger.
+ * Durable Object storage only. This module never signs or submits transactions.
+ */
+import { sealLedgerEntry, verifyLedgerEntry } from "./live-order-ledger-integrity.js";
+
+const STATE_KEY = "live-budget:state";
+const RESERVATION_PREFIX = "live-budget:reservation:";
+const ID_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
+const INTEGER_PATTERN = /^(0|[1-9][0-9]{0,39})$/;
+const RESERVATION_TTL_MS = 5 * 60 * 1000;
+
+function validInteger(value, { positive = false } = {}) {
+  return typeof value === "string" && INTEGER_PATTERN.test(value) &&
+    (!positive || BigInt(value) > 0n);
+}
+function utcDay(timestamp) {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+function validStateShape(state) {
+  return !!state && typeof state === "object" && !Array.isArray(state) &&
+    Object.keys(state).sort().join(",") ===
+      "committedLamports,day,openPositions,reservedLamports,reservedPositions,version" &&
+    typeof state.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(state.day) &&
+    validInteger(state.committedLamports) && validInteger(state.reservedLamports) &&
+    Number.isSafeInteger(state.openPositions) && state.openPositions >= 0 &&
+    Number.isSafeInteger(state.reservedPositions) && state.reservedPositions >= 0 &&
+    Number.isSafeInteger(state.version) && state.version >= 1;
+}
+function validReservationShape(value, id) {
+  return !!value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).sort().join(",") ===
+      "amountLamports,day,expiresAt,feeLamports,id,status,totalLamports" &&
+    value.id === id && ID_PATTERN.test(value.id) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value.day) &&
+    validInteger(value.amountLamports, { positive: true }) &&
+    validInteger(value.feeLamports) && validInteger(value.totalLamports, { positive: true }) &&
+    BigInt(value.amountLamports) + BigInt(value.feeLamports) === BigInt(value.totalLamports) &&
+    Number.isSafeInteger(value.expiresAt) && value.expiresAt > 0 &&
+    ["reserved", "committed", "released"].includes(value.status);
+}
+async function readAuthenticated(storage, key, shape, secret) {
+  const entry = await storage.get(key);
+  if (entry === undefined) return null;
+  if (!shape(entry) || !(await verifyLedgerEntry(entry, secret))) {
+    throw new Error("Stored live-budget ledger record failed integrity validation");
+  }
+  const { integrity, ...payload } = entry;
+  return payload;
+}
+
+export class LiveOrderBudgetLedger {
+  constructor(storage, { integritySecret, now = Date.now } = {}) {
+    if (!storage || typeof storage.transaction !== "function") {
+      throw new TypeError("Transactional Durable Object storage is required");
+    }
+    if (typeof integritySecret !== "string" ||
+        new TextEncoder().encode(integritySecret).byteLength < 32) {
+      throw new TypeError("A server-side budget-ledger integrity secret is required");
+    }
+    if (typeof now !== "function") throw new TypeError("A trusted budget-ledger clock is required");
+    this.storage = storage;
+    this.secret = integritySecret;
+    this.now = now;
+  }
+
+  async reserve({
+    reservationId, amountLamports, feeLamports = "0",
+    maxOrderLamports, maxDailyLamports, maxOpenPositions
+  }) {
+    if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId) ||
+        !validInteger(amountLamports, { positive: true }) || !validInteger(feeLamports) ||
+        !validInteger(maxOrderLamports, { positive: true }) ||
+        !validInteger(maxDailyLamports, { positive: true }) ||
+        !Number.isSafeInteger(maxOpenPositions) || maxOpenPositions < 1) {
+      return { ok: false, reason: "Budget reservation fields or trusted limits are invalid" };
+    }
+    const now = this.now();
+    if (!Number.isSafeInteger(now) || now <= 0) {
+      return { ok: false, reason: "Budget reservation clock is invalid" };
+    }
+    const amount = BigInt(amountLamports);
+    const fee = BigInt(feeLamports);
+    const total = amount + fee;
+    if (total > BigInt(maxOrderLamports) || total > BigInt(maxDailyLamports)) {
+      return { ok: false, reason: "Order amount and fee exceed the trusted budget limit" };
+    }
+    const day = utcDay(now);
+    const reservationKey = RESERVATION_PREFIX + reservationId;
+    return this.storage.transaction(async txn => {
+      const [storedState, storedReservation] = await Promise.all([
+        readAuthenticated(txn, STATE_KEY, validStateShape, this.secret),
+        readAuthenticated(txn, reservationKey, value => validReservationShape(value, reservationId), this.secret)
+      ]);
+      if (storedReservation) {
+        const same = storedReservation.amountLamports === amountLamports &&
+          storedReservation.feeLamports === feeLamports;
+        if (!same) return { ok: false, conflict: true, reason: "Reservation ID reused with different amounts" };
+        return {
+          ok: true, duplicate: true, status: storedReservation.status,
+          reservation: storedReservation, execution: "not-authorized"
+        };
+      }
+      const state = storedState ?? {
+        day, committedLamports: "0", reservedLamports: "0",
+        openPositions: 0, reservedPositions: 0, version: 1
+      };
+      if (state.day !== day) {
+        state.day = day;
+        state.committedLamports = "0";
+        state.reservedLamports = "0";
+      }
+      if (BigInt(state.committedLamports) + BigInt(state.reservedLamports) + total >
+          BigInt(maxDailyLamports)) {
+        return { ok: false, reason: "Daily SOL budget is exhausted" };
+      }
+      if (state.openPositions + state.reservedPositions >= maxOpenPositions) {
+        return { ok: false, reason: "Maximum open positions reached" };
+      }
+      const reservation = {
+        id: reservationId, day, amountLamports, feeLamports,
+        totalLamports: total.toString(), expiresAt: now + RESERVATION_TTL_MS,
+        status: "reserved"
+      };
+      state.reservedLamports = (BigInt(state.reservedLamports) + total).toString();
+      state.reservedPositions += 1;
+      state.version += storedState ? 1 : 0;
+      await txn.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
+      await txn.put(reservationKey, await sealLedgerEntry(reservation, this.secret));
+      return { ok: true, duplicate: false, reservation, snapshot: state, execution: "not-authorized" };
+    });
+  }
+
+  async commit(reservationId) {
+    return this.#transition(reservationId, "committed");
+  }
+  async release(reservationId) {
+    return this.#transition(reservationId, "released");
+  }
+
+  async #transition(reservationId, target) {
+    if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId)) {
+      return { ok: false, reason: "Invalid budget reservation ID" };
+    }
+    const now = this.now();
+    if (!Number.isSafeInteger(now) || now <= 0) {
+      return { ok: false, reason: "Budget ledger clock is invalid" };
+    }
+    return this.storage.transaction(async txn => {
+      const key = RESERVATION_PREFIX + reservationId;
+      const reservation = await readAuthenticated(
+        txn, key, value => validReservationShape(value, reservationId), this.secret
+      );
+      if (!reservation) return { ok: false, reason: "Budget reservation not found" };
+      if (reservation.status === target) return { ok: true, duplicate: true, reservation };
+      if (reservation.status !== "reserved") {
+        return { ok: false, conflict: true, reason: "Budget reservation is already terminal" };
+      }
+      const storedState = await readAuthenticated(txn, STATE_KEY, validStateShape, this.secret);
+      if (!storedState) return { ok: false, reason: "Budget state is unavailable" };
+      const state = storedState;
+      if (state.reservedPositions < 1) return { ok: false, reason: "Reserved-position counter is inconsistent" };
+      state.reservedPositions -= 1;
+      if (reservation.day === state.day) {
+        const remaining = BigInt(state.reservedLamports) - BigInt(reservation.totalLamports);
+        if (remaining < 0n) return { ok: false, reason: "Reserved budget counter is inconsistent" };
+        state.reservedLamports = remaining.toString();
+      }
+      if (target === "committed") {
+        if (now >= reservation.expiresAt || reservation.day !== utcDay(now)) {
+          return { ok: false, reason: "Budget reservation expired; release and reserve again" };
+        }
+        state.committedLamports = (BigInt(state.committedLamports) +
+          BigInt(reservation.totalLamports)).toString();
+        state.openPositions += 1;
+      }
+      state.version += 1;
+      const updated = { ...reservation, status: target };
+      await txn.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
+      await txn.put(key, await sealLedgerEntry(updated, this.secret));
+      return { ok: true, duplicate: false, reservation: updated, snapshot: state };
+    });
+  }
+
+  async closePosition() {
+    return this.storage.transaction(async txn => {
+      const storedState = await readAuthenticated(txn, STATE_KEY, validStateShape, this.secret);
+      if (!storedState || storedState.openPositions < 1) {
+        return { ok: false, reason: "No open position is recorded" };
+      }
+      const state = { ...storedState, openPositions: storedState.openPositions - 1, version: storedState.version + 1 };
+      await txn.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
+      return { ok: true, snapshot: state };
+    });
+  }
+
+  async snapshot() {
+    const state = await readAuthenticated(this.storage, STATE_KEY, validStateShape, this.secret);
+    if (!state) return null;
+    const today = utcDay(this.now());
+    return state.day === today ? state : {
+      ...state, day: today, committedLamports: "0", reservedLamports: "0"
+    };
+  }
+}
