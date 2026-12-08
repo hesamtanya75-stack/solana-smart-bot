@@ -759,3 +759,20 @@ test("committed retry remains pending when an original witness signature cannot 
   assert.equal(deps.calls.includes("transparency.append"), false);
   assert.equal(deps.calls.includes("witnessA.retain"), false);
 });
+
+
+test("committed retry fails closed when original evidence lookup is unavailable", async () => {
+  const overrides = committedEvidenceOverrides();
+  overrides.authority.resolveOperationEvidence = async () => {
+    throw new Error("original evidence store unavailable");
+  };
+  const deps = adapters(overrides);
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, false);
+  assert.equal(result.witnessVerified, false);
+  assert.equal(deps.calls.includes("authority.commit"), false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+  assert.equal(deps.calls.some(call => call.startsWith("witness.")), false);
+});
