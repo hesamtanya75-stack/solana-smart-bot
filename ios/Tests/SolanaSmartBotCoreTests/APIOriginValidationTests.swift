@@ -71,4 +71,46 @@ final class APIOriginValidationTests: XCTestCase {
         XCTAssertThrowsError(try APIClient.appendResponseByte(0x20, to: &body))
         XCTAssertEqual(body.count, APIClient.maximumResponseBytes, "The over-limit byte must not be appended.")
     }
+    func testLoginResponseAcceptsExactlyOneValidNextStep() throws {
+        let passwordLogin = try APIClient.parseLoginResponse(["token": "session-token"])
+        XCTAssertEqual(passwordLogin.token, "session-token")
+        XCTAssertNil(passwordLogin.challengeID)
+
+        let mfaLogin = try APIClient.parseLoginResponse([
+            "mfaRequired": true,
+            "challengeId": "challenge-123"
+        ])
+        XCTAssertNil(mfaLogin.token)
+        XCTAssertEqual(mfaLogin.challengeID, "challenge-123")
+    }
+
+    func testLoginResponseRejectsContradictoryTokenAndMFAChallenge() {
+        XCTAssertThrowsError(try APIClient.parseLoginResponse([
+            "mfaRequired": true,
+            "challengeId": "challenge-123",
+            "token": "unexpected-session-token"
+        ]))
+        XCTAssertThrowsError(try APIClient.parseLoginResponse([
+            "mfaRequired": false,
+            "challengeId": "unexpected-challenge",
+            "token": "session-token"
+        ]))
+    }
+
+    func testLoginResponseRejectsMissingOrMalformedNextStep() {
+        XCTAssertThrowsError(try APIClient.parseLoginResponse(["mfaRequired": true]))
+        XCTAssertThrowsError(try APIClient.parseLoginResponse([
+            "mfaRequired": true,
+            "challengeId": "   "
+        ]))
+        XCTAssertThrowsError(try APIClient.parseLoginResponse([
+            "challengeId": "challenge-without-mfa-flag"
+        ]))
+        XCTAssertThrowsError(try APIClient.parseLoginResponse([
+            "mfaRequired": "true",
+            "token": "session-token"
+        ]))
+        XCTAssertThrowsError(try APIClient.parseLoginResponse([:]))
+    }
+
 }
