@@ -107,23 +107,23 @@ export class LiveOrderLedgerObject {
         }
         let result;
         if (url.pathname === "/wallet-ownership-issue") {
-          if (Object.keys(body).sort().join(",") !== "owner" || typeof body.owner !== "string") {
+          if (Object.keys(body).sort().join(",") !== "owner,sessionBinding" || typeof body.owner !== "string" || typeof body.sessionBinding !== "string") {
             return reply({ error: "Only the public wallet address is accepted" }, 400);
           }
-          result = await this.walletOwnershipLedger.issue(body.owner);
+          result = await this.walletOwnershipLedger.issue(body.owner, body.sessionBinding);
         } else if (url.pathname === "/wallet-ownership-verify") {
-          if (Object.keys(body).sort().join(",") !== "challengeId,message,owner,signature" ||
-              typeof body.owner !== "string" || typeof body.challengeId !== "string" ||
+          if (Object.keys(body).sort().join(",") !== "challengeId,message,owner,sessionBinding,signature" ||
+              typeof body.owner !== "string" || typeof body.sessionBinding !== "string" || typeof body.challengeId !== "string" ||
               typeof body.message !== "string" || body.message.length > 2048 ||
               typeof body.signature !== "string" || body.signature.length > 88) {
             return reply({ error: "Invalid wallet ownership proof fields" }, 400);
           }
           result = await this.walletOwnershipLedger.verifyAndConsume(body);
         } else {
-          if (Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
+          if (Object.keys(body).sort().join(",") !== "owner,sessionBinding" || typeof body.owner !== "string" || typeof body.sessionBinding !== "string") {
             return reply({ error: "Only the public wallet address is accepted" }, 400);
           }
-          result = await this.walletOwnershipLedger.getVerifiedWallet(body.owner);
+          result = await this.walletOwnershipLedger.getVerifiedWallet(body.owner, body.sessionBinding);
         }
         if (!result.ok) return reply(result, 400);
         return reply(result);
