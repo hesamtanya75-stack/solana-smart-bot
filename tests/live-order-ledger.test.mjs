@@ -1,3 +1,4 @@
+const testSignature = (digit = "2") => "1".repeat(63) + digit;
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveOrderLedger } from "../live-order-ledger.js";
@@ -318,7 +319,7 @@ test("signature reservation fails closed when the bounded global ledger scan rea
   const storage = fakeStorage();
   const ledger = makeLedger(storage);
   const orderId = "ledger-global-scan-limit-order-001";
-  const signature = "V".repeat(64);
+  const signature = testSignature("5");
   await createValidatedOrder(ledger, orderId);
 
   // The current order plus 999 other prefixed keys reaches the 1,000-row
@@ -345,7 +346,7 @@ test("signature reservation fails closed when the bounded global ledger scan rea
 test("transaction signatures are globally unique across sequential order submissions", async () => {
   const storage = fakeStorage();
   const ledger = makeLedger(storage);
-  const signature = "S".repeat(64);
+  const signature = testSignature("2");
   await createValidatedOrder(ledger, "ledger-global-signature-order-001");
   await createValidatedOrder(ledger, "ledger-global-signature-order-002");
 
@@ -368,7 +369,7 @@ test("transaction signatures are globally unique across sequential order submiss
 test("same order and signature submission retry is idempotent without changing its version", async () => {
   const ledger = makeLedger(fakeStorage());
   const orderId = "ledger-global-signature-retry-001";
-  const signature = "T".repeat(64);
+  const signature = testSignature("3");
   await createValidatedOrder(ledger, orderId);
   const first = await ledger.transition(orderId, 2, "submitted", { signature, settlementBinding });
   const retry = await ledger.transition(orderId, 2, "submitted", { signature, settlementBinding });
@@ -393,7 +394,7 @@ test("idempotent submission retry fails closed when its global signature reserva
     const storage = fakeStorage();
     const ledger = makeLedger(storage);
     const orderId = "ledger-global-retry-claim-" + tamper;
-    const signature = tamper === "delete" ? "X".repeat(64) : "Y".repeat(64);
+    const signature = tamper === "delete" ? testSignature("9") : testSignature("A");
     await createValidatedOrder(ledger, orderId);
     const submitted = await ledger.transition(orderId, 2, "submitted", {
       signature, settlementBinding
@@ -440,7 +441,7 @@ test("signature reservation and submitted ledger entry roll back atomically when
 
   const ledger = makeLedger(storage);
   const orderId = "ledger-atomic-submit-order-001";
-  const signature = "W".repeat(64);
+  const signature = testSignature("6");
   await createValidatedOrder(ledger, orderId);
 
   failOrderWrite = true;
@@ -459,7 +460,7 @@ test("signature reservation and submitted ledger entry roll back atomically when
 
 test("concurrent competing orders cannot reserve the same transaction signature", async () => {
   const ledger = makeLedger(fakeStorage());
-  const signature = "U".repeat(64);
+  const signature = testSignature("4");
   await createValidatedOrder(ledger, "ledger-global-race-order-001");
   await createValidatedOrder(ledger, "ledger-global-race-order-002");
 
@@ -477,7 +478,7 @@ test("concurrent competing orders cannot reserve the same transaction signature"
 test("new submissions reject signatures already present on legacy unindexed orders", async () => {
   const storage = fakeStorage();
   const ledger = makeLedger(storage);
-  const signature = "M".repeat(64);
+  const signature = testSignature("7");
   const legacyOrderId = "ledger-global-legacy-owner-001";
   const newOrderId = "ledger-global-legacy-new-001";
   await createValidatedOrder(ledger, legacyOrderId);
@@ -508,7 +509,7 @@ test("legacy submitted orders without a global signature claim cannot reconcile"
     }
   });
   const orderId = "ledger-global-legacy-order-001";
-  const signature = "Q".repeat(64);
+  const signature = testSignature("8");
   await createValidatedOrder(ledger, orderId);
   await ledger.transition(orderId, 2, "submitted", { signature, settlementBinding });
   await ledger.transition(orderId, 3, "reconciliation_required");
@@ -524,7 +525,7 @@ test("legacy submitted orders without a global signature claim cannot reconcile"
 test("tampered global signature reservation fails closed and cannot be reassigned", async () => {
   const storage = fakeStorage();
   const ledger = makeLedger(storage);
-  const signature = "V".repeat(64);
+  const signature = testSignature("5");
   await createValidatedOrder(ledger, "ledger-global-tamper-order-001");
   await createValidatedOrder(ledger, "ledger-global-tamper-order-002");
   const first = await ledger.transition("ledger-global-tamper-order-001", 2, "submitted", {
@@ -797,7 +798,7 @@ test("reconciliation exponential backoff is capped at five minutes", async () =>
 
 test("mismatched or malformed server evidence cannot finalize an order", async () => {
   for (const evidence of [
-    { signature: "X".repeat(64), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
+    { signature: testSignature("9"), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 9 },
     { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100 },
     { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 0, transaction: finalizedTransaction() },
     { signature: "z".repeat(87), outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 },
