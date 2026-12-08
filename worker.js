@@ -1078,6 +1078,83 @@ export default {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
         }
       }
+      if ((url.pathname === "/api/live-order/budget/reserve" ||
+           url.pathname === "/api/live-order/budget/release") && request.method === "POST") {
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for wallet-bound budget reservation" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; budget request denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Durable budget ledger binding is unavailable" }, 503);
+        }
+        const isReserve = url.pathname === "/api/live-order/budget/reserve";
+        const maxBytes = 1024;
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+          return json({ error: "Budget request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+          if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return json({ error: "Invalid budget request" }, 400);
+          }
+          const expectedKeys = isReserve
+            ? "amountLamports,feeLamports,owner,reservationId"
+            : "owner,reservationId";
+          if (Object.keys(body).sort().join(",") !== expectedKeys ||
+              typeof body.owner !== "string" || typeof body.reservationId !== "string" ||
+              (isReserve && (typeof body.amountLamports !== "string" ||
+                typeof body.feeLamports !== "string"))) {
+            return json({ error: "Invalid wallet-bound budget request fields" }, 400);
+          }
+          let limit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            limit = await authRateLimitRequest(env, "/live-order-budget-attempt", { ipHash });
+          } catch {
+            return json({ error: "Budget rate limiter unavailable; request denied" }, 503);
+          }
+          if (!limit.allowed) {
+            return json({ error: "Too many budget requests; retry after the rate-limit window" }, 429);
+          }
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+          if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
+          const sessionBinding = await hashText(sessionToken);
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const path = isReserve ? "/reserve-budget" : "/release-budget";
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal" + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...body, sessionBinding })
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Budget ledger returned an invalid response" }, 503);
+          }
+          return json({
+            ...result,
+            execution: "not-authorized",
+            message: "Budget reservation is bookkeeping only; it does not authorize or submit a transaction"
+          }, response.status);
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Budget request is too large" }, 413);
+          }
+          return json({ error: "Wallet-bound budget reservation failed closed; no transaction was authorized" }, 503);
+        }
+      }
       if (url.pathname === "/api/live-order/reconcile" && request.method === "POST") {
         // Authenticated, read-only chain reconciliation; it cannot sign or submit.
         try {
