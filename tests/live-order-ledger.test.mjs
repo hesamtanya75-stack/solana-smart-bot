@@ -840,8 +840,28 @@ test("finalized failed signature records failure without fabricating settlement 
   assert.equal(result.record.status, "failed");
   assert.equal(result.record.reconciliationResult, "failed");
   assert.equal(result.record.reconciledAt, 1_800_000_000_200);
+  assert.equal(result.record.failureReason, 'Finalized Solana transaction failed: {"InstructionError":[0,"Custom"]}');
   assert.equal(result.record.settlementProof, undefined);
+  assert.equal((await ledger.get(order.orderId)).record.failureReason, result.record.failureReason);
   assert.equal(result.version, 5);
+});
+
+test("finalized chain failure details are bounded before authenticated ledger persistence", async () => {
+  const ledger = makeLedger(fakeStorage(), {
+    reconcileSignature: async signature => ({
+      signature,
+      outcome: "failed",
+      observedAt: 1_800_000_000_200,
+      slot: 100,
+      chainError: "E".repeat(2000)
+    })
+  });
+  await makeUncertain(ledger);
+  const result = await ledger.reconcile(order.orderId, 4);
+  assert.equal(result.ok, true);
+  assert.equal(result.record.failureReason.length, 500);
+  assert.ok(result.record.failureReason.startsWith("Finalized Solana transaction failed: "));
+  assert.equal((await ledger.get(order.orderId)).record.failureReason, result.record.failureReason);
 });
 
 test("failed signature evidence cannot be relabeled confirmed", async () => {
