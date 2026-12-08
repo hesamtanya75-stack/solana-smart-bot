@@ -355,7 +355,23 @@ export class LiveOrderLedger {
       return { ok: false, reason: "Reconciliation evidence is invalid or mismatched" };
     }
     if (evidence.outcome === "pending") {
-      return { ok: true, pending: true, version: current.version };
+      // A slow RPC response may arrive after a later reconciliation attempt has
+      // already committed a terminal result. Re-read under a transaction so a
+      // stale pending response cannot mask the newer ledger state.
+      return this.storage.transaction(async txn => {
+        const entry = await txn.get(PREFIX + orderId);
+        if (entry === undefined || !(await validStoredEntry(entry, orderId, this.integritySecret))) {
+          return { ok: false, reason: "Stored ledger record is invalid" };
+        }
+        if (entry.version !== expectedVersion) {
+          return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
+        }
+        if (entry.record.status !== "reconciliation_required" ||
+            entry.record.signature !== current.record.signature) {
+          return { ok: false, conflict: true, reason: "Order changed during pending reconciliation" };
+        }
+        return { ok: true, pending: true, version: entry.version };
+      });
     }
     if (evidence.outcome === "failed" &&
         !(typeof evidence.chainError === "string" && evidence.chainError.length > 0) &&
