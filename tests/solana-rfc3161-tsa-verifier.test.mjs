@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyRfc3161TimestampToken } from "../solana-rfc3161-tsa-verifier.js";
+
+// OpenSSL-generated development fixture: a real CMS SignedData/TSTInfo token
+// signed by a short-lived test TSA certificate chained to this test-only root.
+// It validates parser and crypto behavior only; it is not a production trust root.
+const rootPem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURIVENDQWdXZ0F3SUJBZ0lVVkVFV241Vko3WjFicjNLWjZmcEJXckdBdG1nd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZqRVVNQklHQTFVRUF3d0xSbWw0ZEhWeVpWSnZiM1F3SGhjTk1qWXhNakE0TWpFMU9ESTFXaGNOTXpZeApNakExTWpFMU9ESTFXakFXTVJRd0VnWURWUVFEREF0R2FYaDBkWEpsVW05dmREQ0NBU0l3RFFZSktvWklodmNOCkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFNYndTMWFGT2NPenVCRmp0MFZsaDdHVno4VXhSS3dFYjZzR0l6L1MKWEtWb2drM0dCRzJrc0k4aGt2NldmOVhVM0g0dGVoY29tRjNJRnJWTVZaT2o1NDlhZUg3em1paXFIR00wc0tmQQo0N2hxR0puT0daZndSZ3JvSnBrTy80TVJhVTMzTWZsUk11UTZVbklwVHRaTUlFK2E3cW5WV0hHSll5OCttUnhpCkhjVkJPazJobk5zcVYxS01tV2JSb2xodWdLRW9EdFdIdmdiNkRjdndNVXdSVFZkdjRkdDJWdVlzWUlsM01pRjYKcm5hM1RvR0lFNWdrQ2FWTTZTTC80NVNlaG1ZYXNlc2RPcTBFbkwrZ0pJaU1kMURXbFd5d2U2SEhWZlM2M1dRYwpCZXJQU2FLNnVUTkk4T0dGeGo0bWNZQzNid0o3YU1KVU05NWdzMTNMTkhiQVpZOENBd0VBQWFOak1HRXdIUVlEClZSME9CQllFRkRFNG1tQTVYUlBLRG1CSDZNeG5UQlh3WUxvN01COEdBMVVkSXdRWU1CYUFGREU0bW1BNVhSUEsKRG1CSDZNeG5UQlh3WUxvN01BOEdBMVVkRXdFQi93UUZNQU1CQWY4d0RnWURWUjBQQVFIL0JBUURBZ0VHTUEwRwpDU3FHU0liM0RRRUJDd1VBQTRJQkFRQjZLK2N6S2lsYVNDR0xCaVB3dFhUWWNXaGFSZGJFLy9rOXBtRVZZV1laCnlWbzZsMktxZllFbFVyV2JOMTFmaEpZM1N1c2RkVnRhaityWi83L3hYWGZlZ053L0xlTlE1SU9EbVk2WUxsT3QKdUc1NUJ1a1o5OWZ3RFNCVk9aUlB1eVk0ZWNkM2w3bnIvb0NYUWQrckRrV3BqSUpMbDhid0VaMFhpR3BXbXlGUgo1Z2ZUZlhHR01LMnd0M1I2OWtiWFRaeDExelFkK0R1RFI2TWIycEg2REVEUnhHOXdPeGxqMUxrUUc5L2VkdnRNClFSV0toTHJrZHJlUUlJU3dvU2Z2Vk43djBiWG4ya0VrcTV1Q1owUGpwU3VTM2Jzejd2YnVLZ1B5dWxOZ0tOd1UKaE1FRjVTNzBaMGFxWXRoQy96MStXTkQyZUQ5bTRuY1pFYUVadTBEM1BSV0UKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
+  "base64"
+);
+const token = Buffer.from(
+  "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",
+  "base64"
+);
+const payload = Buffer.from("timestamp fixture payload");
+const nonce = "15923714306348772634";
+
+test("verifies RFC 3161 CMS signature, TSA chain/EKU, nonce, imprint, and genTime", () => {
+  const result = verifyRfc3161TimestampToken({
+    token,
+    expectedMessage: payload,
+    expectedNonce: nonce,
+    trustAnchors: [rootPem]
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.cmsSignatureVerified, true);
+  assert.equal(result.tsaCertificateChainVerified, true);
+  assert.equal(result.tsaEkuVerified, true);
+  assert.equal(result.nonceVerified, true);
+  assert.equal(result.messageImprintVerified, true);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.freshnessVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects altered message imprint and nonce", () => {
+  const wrongMessage = verifyRfc3161TimestampToken({
+    token, expectedMessage: Buffer.from("different payload"),
+    expectedNonce: nonce, trustAnchors: [rootPem]
+  });
+  assert.equal(wrongMessage.ok, false);
+  assert.match(wrongMessage.reason, /imprint/i);
+
+  const wrongNonce = verifyRfc3161TimestampToken({
+    token, expectedMessage: payload,
+    expectedNonce: "15923714306348772635", trustAnchors: [rootPem]
+  });
+  assert.equal(wrongNonce.ok, false);
+  assert.match(wrongNonce.reason, /nonce/i);
+});
+
+test("rejects unpinned TSA chain and malformed DER", () => {
+  const noAnchor = verifyRfc3161TimestampToken({
+    token, expectedMessage: payload, expectedNonce: nonce, trustAnchors: []
+  });
+  assert.equal(noAnchor.ok, false);
+
+  const malformed = verifyRfc3161TimestampToken({
+    token: Buffer.from([48, 0]), expectedMessage: payload,
+    expectedNonce: nonce, trustAnchors: [rootPem]
+  });
+  assert.equal(malformed.ok, false);
+  assert.equal(malformed.execution, "not-authorized");
+});
