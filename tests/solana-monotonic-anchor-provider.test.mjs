@@ -806,6 +806,6 @@ test("committed retry rejects witness checkpoints that do not share one checkpoi
   assert.equal(result.authorityCommitted, true);
   assert.equal(result.transparencyVerified, true);
   assert.equal(result.witnessVerified, false);
-  assert.equal(deps.calls.some(call => call.endsWith(".verify")), false);
+  assert.equal(deps.calls.some(call => call.startsWith("witness")), false);
   assert.equal(deps.calls.includes("transparency.append"), false);
 });
