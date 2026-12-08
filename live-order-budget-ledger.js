@@ -42,10 +42,10 @@ function validReservationShape(value, id) {
 async function readAuthenticated(storage, key, shape, secret) {
   const entry = await storage.get(key);
   if (entry === undefined) return null;
-  if (!shape(entry) || !(await verifyLedgerEntry(entry, secret))) {
+  const { integrity, ...payload } = entry;
+  if (!shape(payload) || !(await verifyLedgerEntry(entry, secret))) {
     throw new Error("Stored live-budget ledger record failed integrity validation");
   }
-  const { integrity, ...payload } = entry;
   return payload;
 }
 
