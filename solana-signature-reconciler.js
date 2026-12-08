@@ -64,7 +64,7 @@ export async function reconcileFinalizedSignature({
   const labels = host.split(".");
   const isIpv4Literal = labels.length === 4 && labels.every(label => /^[0-9]+$/.test(label));
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
-      endpoint.hash || endpoint.port || !host.includes(".") || isIpv4Literal ||
+      endpoint.hash || endpoint.port || !host.includes(".") || host.endsWith(".") || isIpv4Literal ||
       host.startsWith("[") || host === "localhost" || host.endsWith(".localhost") ||
       host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
       host.endsWith(".test")) {
