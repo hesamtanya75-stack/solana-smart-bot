@@ -2,8 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveOrderLedgerObject } from "../live-order-ledger-object.js";
 import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
+import { sealLedgerEntry } from "../live-order-ledger-integrity.js";
 
 const secret = "durable-object-reservation-secret-minimum-32";
+
+const walletOwner = "11111111111111111111111111111111";
+const walletSessionBinding = "c".repeat(64);
+async function seedWalletProof(storage, owner = walletOwner, sessionBinding = walletSessionBinding) {
+  const proof = {
+    owner, sessionBinding,
+    challengeId: "123e4567-e89b-42d3-a456-426614174000",
+    verifiedAt: new Date(Date.now() - 1000).toISOString(),
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    evidenceClass: "ed25519-wallet-ownership-challenge",
+    transactionAuthorization: false
+  };
+  const sealed = await sealLedgerEntry(proof, secret);
+  await storage.transaction(txn => txn.put("wallet-ownership-proof:v1:" + owner, sealed));
+  return { owner, sessionBinding };
+}
+
 const binding = {
   idempotencyKey: "do-reservation-test-key-9876",
   inputMint: "So11111111111111111111111111111111111111112",
@@ -170,6 +188,7 @@ test("Durable Object exposes no signing, execution, sell, or submission endpoint
 
 test("Durable Object atomically reserves trusted daily budget and open positions", async () => {
   const storage = mockStorage();
+  const walletBinding = await seedWalletProof(storage);
   const object = new LiveOrderLedgerObject({ storage }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
     LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
@@ -180,7 +199,7 @@ test("Durable Object atomically reserves trusted daily budget and open positions
     "https://ledger.internal/reserve-budget",
     {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reservationId, amountLamports: "100000000", feeLamports: "1000000" })
+      body: JSON.stringify({ reservationId, amountLamports: "100000000", feeLamports: "1000000", ...walletBinding })
     }
   ));
   const responses = await Promise.all([
@@ -195,7 +214,9 @@ test("Durable Object atomically reserves trusted daily budget and open positions
 });
 
 test("Durable Object budget route rejects unconfigured trusted limits and unexpected fields", async () => {
-  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+  const storage = mockStorage();
+  const walletBinding = await seedWalletProof(storage);
+  const object = new LiveOrderLedgerObject({ storage }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
   });
   const make = body => new Request("https://ledger.internal/reserve-budget", {
@@ -203,20 +224,22 @@ test("Durable Object budget route rejects unconfigured trusted limits and unexpe
   });
   const unconfigured = await object.fetch(make({
     reservationId: "do-budget-unconfigured-0001",
-    amountLamports: "100000000", feeLamports: "1"
+    amountLamports: "100000000", feeLamports: "1", ...walletBinding
   }));
   assert.equal(unconfigured.status, 400);
   assert.match((await unconfigured.json()).reason, /limits are invalid/i);
 
   const unexpected = await object.fetch(make({
     reservationId: "do-budget-unexpected-0001",
-    amountLamports: "100000000", feeLamports: "1", maxDailyLamports: "999999999"
+    amountLamports: "100000000", feeLamports: "1", ...walletBinding, maxDailyLamports: "999999999"
   }));
   assert.equal(unexpected.status, 400);
 });
 
 test("Durable Object can release a reserved budget idempotently", async () => {
-  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+  const storage = mockStorage();
+  const walletBinding = await seedWalletProof(storage);
+  const object = new LiveOrderLedgerObject({ storage }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
     LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
     LIVE_ORDER_MAX_DAILY_LAMPORTS: "300000000",
@@ -227,11 +250,11 @@ test("Durable Object can release a reserved budget idempotently", async () => {
   }));
   const reservationId = "do-budget-release-000001";
   const reserved = await call("/reserve-budget", {
-    reservationId, amountLamports: "100000000", feeLamports: "1000000"
+    reservationId, amountLamports: "100000000", feeLamports: "1000000", ...walletBinding
   });
   assert.equal(reserved.status, 200);
-  assert.equal((await call("/release-budget", { reservationId })).status, 200);
-  const duplicate = await call("/release-budget", { reservationId });
+  assert.equal((await call("/release-budget", { reservationId, ...walletBinding })).status, 200);
+  const duplicate = await call("/release-budget", { reservationId, ...walletBinding });
   assert.equal(duplicate.status, 200);
   assert.equal((await duplicate.json()).budget.duplicate, true);
 });
