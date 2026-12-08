@@ -422,11 +422,27 @@ export class LiveOrderLedger {
         return { ok: false, conflict: true, reason: "Transaction signature is reserved by another order" };
       }
       const terminal = evidence.outcome;
+      let failureReason;
+      if (terminal === "failed") {
+        let serializedChainError;
+        try {
+          serializedChainError = typeof evidence.chainError === "string"
+            ? evidence.chainError
+            : JSON.stringify(evidence.chainError);
+        } catch {
+          serializedChainError = null;
+        }
+        if (typeof serializedChainError !== "string" || serializedChainError.length === 0) {
+          return { ok: false, reason: "Finalized chain failure evidence could not be safely recorded" };
+        }
+        failureReason = ("Finalized Solana transaction failed: " + serializedChainError).slice(0, 500);
+      }
       const result = transitionOrder(entry.record, terminal, {
         finalizedAt: evidence.observedAt,
         reconciledAt: evidence.observedAt,
         reconciliationResult: terminal,
-        ...(terminal === "confirmed" ? { settlementProof } : {})
+        ...(terminal === "confirmed" ? { settlementProof } : {}),
+        ...(terminal === "failed" ? { failureReason } : {})
       });
       if (!result.ok) return result;
       const updated = { ...entry, record: result.record, version: entry.version + 1 };
