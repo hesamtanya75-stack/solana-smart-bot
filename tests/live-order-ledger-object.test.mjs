@@ -166,3 +166,72 @@ test("Durable Object exposes no signing, execution, sell, or submission endpoint
     assert.equal(response.status, 404, "GET " + route + " must remain unavailable");
   }
 });
+
+
+test("Durable Object atomically reserves trusted daily budget and open positions", async () => {
+  const storage = mockStorage();
+  const object = new LiveOrderLedgerObject({ storage }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
+    LIVE_ORDER_MAX_DAILY_LAMPORTS: "300000000",
+    LIVE_ORDER_MAX_OPEN_POSITIONS: "2"
+  });
+  const reserve = reservationId => object.fetch(new Request(
+    "https://ledger.internal/reserve-budget",
+    {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reservationId, amountLamports: "100000000", feeLamports: "1000000" })
+    }
+  ));
+  const responses = await Promise.all([
+    reserve("do-budget-reservation-0001"),
+    reserve("do-budget-reservation-0002"),
+    reserve("do-budget-reservation-0003")
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.equal(responses.filter(response => response.status === 200).length, 2);
+  assert.equal(responses.filter(response => response.status === 400).length, 1);
+  assert.equal(results.filter(result => result.ok).length, 2);
+});
+
+test("Durable Object budget route rejects unconfigured trusted limits and unexpected fields", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const make = body => new Request("https://ledger.internal/reserve-budget", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const unconfigured = await object.fetch(make({
+    reservationId: "do-budget-unconfigured-0001",
+    amountLamports: "100000000", feeLamports: "1"
+  }));
+  assert.equal(unconfigured.status, 400);
+  assert.match((await unconfigured.json()).reason, /limits are invalid/i);
+
+  const unexpected = await object.fetch(make({
+    reservationId: "do-budget-unexpected-0001",
+    amountLamports: "100000000", feeLamports: "1", maxDailyLamports: "999999999"
+  }));
+  assert.equal(unexpected.status, 400);
+});
+
+test("Durable Object can release a reserved budget idempotently", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
+    LIVE_ORDER_MAX_DAILY_LAMPORTS: "300000000",
+    LIVE_ORDER_MAX_OPEN_POSITIONS: "2"
+  });
+  const call = (path, body) => object.fetch(new Request("https://ledger.internal" + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  }));
+  const reservationId = "do-budget-release-000001";
+  const reserved = await call("/reserve-budget", {
+    reservationId, amountLamports: "100000000", feeLamports: "1000000"
+  });
+  assert.equal(reserved.status, 200);
+  assert.equal((await call("/release-budget", { reservationId })).status, 200);
+  const duplicate = await call("/release-budget", { reservationId });
+  assert.equal(duplicate.status, 200);
+  assert.equal((await duplicate.json()).budget.duplicate, true);
+});
