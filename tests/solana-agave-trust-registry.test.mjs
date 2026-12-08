@@ -225,3 +225,34 @@ test("hostile Proxy reflection traps fail closed without escaping the trust regi
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("caller-controlled clock and rollback floor can validate stale registry data only as untrusted evidence", () => {
+  const staleNow = now - 75;
+  const manifest = makeManifest({
+    registryVersion: 1,
+    issuedAt: now - 200,
+    expiresAt: now - 50,
+    entries: [{
+      ...makeManifest().entries[0],
+      notBefore: now - 150,
+      notAfter: now - 40
+    }]
+  });
+
+  const result = verify(manifest, {
+    expected: {
+      ...expected,
+      minimumRegistryVersion: 1,
+      nowUnixSeconds: staleNow
+    }
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.registrySignatureVerified, true);
+  assert.equal(result.producerKeyPolicyMatched, true);
+  assert.equal(result.registryVersion, 1);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.historicalReplayVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
