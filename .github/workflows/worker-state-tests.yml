@@ -21,6 +21,8 @@ on:
       # Keep the two-witness anchor provider and regression suite in this workflow.
       - "solana-monotonic-anchor-provider.js"
       - "tests/solana-monotonic-anchor-provider.test.mjs"
+      - "solana-c2sp-checkpoint-verifier.js"
+      - "tests/solana-c2sp-checkpoint-verifier.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
@@ -50,6 +52,8 @@ on:
       # Keep the two-witness anchor provider and regression suite in this workflow.
       - "solana-monotonic-anchor-provider.js"
       - "tests/solana-monotonic-anchor-provider.test.mjs"
+      - "solana-c2sp-checkpoint-verifier.js"
+      - "tests/solana-c2sp-checkpoint-verifier.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
