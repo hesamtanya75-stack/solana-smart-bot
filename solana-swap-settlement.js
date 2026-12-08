@@ -17,7 +17,7 @@ function parsePublicRpcUrl(value, label) {
   const labels = host.split(".");
   const isIpv4Literal = labels.length === 4 && labels.every(part => /^[0-9]+$/.test(part));
   if (url.protocol !== "https:" || url.username || url.password ||
-      url.hash || url.port || !host.includes(".") || isIpv4Literal ||
+      url.hash || url.port || !host.includes(".") || host.endsWith(".") || isIpv4Literal ||
       host.startsWith("[") || host === "localhost" || host.endsWith(".localhost") ||
       host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
       host.endsWith(".test")) {
