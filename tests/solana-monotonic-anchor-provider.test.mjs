@@ -225,6 +225,7 @@ test("authority timeout is ambiguous and never reported as accepted", async () =
   const deps = adapters({
     authority: {
       async compareAndCommit() {
+        deps.calls.push("authority.commit");
         throw new Error("timeout");
       }
     }
@@ -241,6 +242,15 @@ test("lost commit acknowledgement is recovered only by authoritative operation l
     authority: {
       async resolveOperation(input) {
         deps.calls.push("authority.resolve");
+        if (deps.calls.filter(call => call === "authority.resolve").length === 1) {
+          return {
+            status: "not-found",
+            sequence: request.expectedSequence,
+            operationId: input.operationId,
+            requestDigest: input.requestDigest,
+            receipt: null
+          };
+        }
         return {
           status: "committed",
           sequence: request.nextSequence,
