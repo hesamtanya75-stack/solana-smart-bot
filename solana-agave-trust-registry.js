@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { canonicalizeAgaveReplayPayload } from "./solana-agave-replay-attestation.js";
 import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import { verifyRfc3161TimestampToken } from "./solana-rfc3161-tsa-verifier.js";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const KEY_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -209,5 +210,63 @@ export function verifyAgaveProducerRegistry(input = {}) {
     return verifyAgaveProducerRegistryInternal(input);
   } catch {
     return fail("Trust registry inspection failed on an unsupported or hostile object");
+  }
+}
+
+
+/**
+ * Verify a producer registry using a nonce-bound RFC 3161 timestamp over the
+ * exact canonical manifest bytes. This removes caller-selected wall-clock input
+ * from this verification path. The TSA trust anchors are configuration inputs;
+ * without independent bootstrap/governance evidence this remains untrusted and
+ * can never authorize execution.
+ */
+export function verifyAgaveProducerRegistryWithRfc3161({
+  manifest,
+  attestation,
+  rootPublicKey,
+  expected,
+  timestampToken,
+  timestampNonce,
+  tsaTrustAnchors
+} = {}) {
+  try {
+    if (!exactKeys(expected, [
+      "minimumRegistryVersion", "keyId", "role", "clusterGenesisHash",
+      "artifactSchemaVersion", "agaveCommit", "binarySha256"
+    ])) {
+      return fail("Expected registry policy must not contain caller-supplied time");
+    }
+    const manifestBytes = Buffer.from(canonicalizeAgaveReplayPayload(manifest), "utf8");
+    const timestamp = verifyRfc3161TimestampToken({
+      token: timestampToken,
+      expectedMessage: manifestBytes,
+      expectedNonce: timestampNonce,
+      trustAnchors: tsaTrustAnchors
+    });
+    if (!timestamp.ok) {
+      return fail("RFC 3161 timestamp evidence failed: " + timestamp.reason);
+    }
+    const result = verifyAgaveProducerRegistry({
+      manifest,
+      attestation,
+      rootPublicKey,
+      expected: { ...expected, nowUnixSeconds: timestamp.genTimeUnixSeconds }
+    });
+    return Object.freeze({
+      ...result,
+      timestampTokenCryptographicallyVerified: true,
+      timestampGenTimeUnixSeconds: timestamp.genTimeUnixSeconds,
+      timestampNonceVerified: true,
+      timestampManifestImprintVerified: true,
+      trustedTimeVerified: false,
+      tsaTrustAnchorGovernanceVerified: false,
+      antiRollbackStateVerified: false,
+      producerAuthenticityVerified: false,
+      historicalReplayVerified: false,
+      execution: "not-authorized"
+    });
+  } catch {
+    return fail("RFC 3161 registry verification failed on malformed or hostile input");
   }
 }
