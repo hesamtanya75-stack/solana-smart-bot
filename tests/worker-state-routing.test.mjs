@@ -1874,6 +1874,12 @@ test("wallet ownership challenge API requires an authenticated session and a dur
   assert.equal(result.ok, true);
   assert.equal(result.challenge.status, "pending");
   assert.match(result.message, /does not authorize transactions/);
+  const status = await worker.fetch(request(
+    "/api/wallet/ownership/status", "POST",
+    { owner: "11111111111111111111111111111111" }
+  ), env);
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).verified, false);
 });
 
 test("wallet ownership API rejects secret-like fields before Durable Object access", async () => {
