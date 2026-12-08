@@ -110,6 +110,38 @@ test("valid monotonic advance requires verified authority, log, and witness evid
   ]);
 });
 
+test("original evidence references must be durably bound to the committed operation before success", async () => {
+  const deps = adapters({
+    authority: {
+      async recordOperationEvidence(input) {
+        deps.calls.push("authority.recordEvidence");
+        assert.equal(input.operationId, request.operationId);
+        assert.equal(input.requestDigest, request.requestDigest);
+        assert.equal(input.sequence, request.nextSequence);
+        assert.equal(input.entryReference, "rekor-entry-5");
+        assert.equal(input.inclusionProofReference, "rekor-inclusion-5");
+        assert.equal(input.checkpointReferences.length, 2);
+        return false;
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, true);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("missing durable evidence binding capability is rejected before adapter access", async () => {
+  const deps = adapters();
+  delete deps.authority.recordOperationEvidence;
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "rejected");
+  assert.equal(result.execution, "not-authorized");
+  assert.deepEqual(deps.calls, []);
+});
+
 test("non-monotonic and malformed scopes are rejected before adapter access", async () => {
   const deps = adapters();
   const result = await advanceMonotonicAnchor({
