@@ -30,7 +30,7 @@ function validStateShape(state) {
 function validReservationShape(value, id) {
   return !!value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).sort().join(",") ===
-      "amountLamports,day,expiresAt,feeLamports,id,status,totalLamports" &&
+      "amountLamports,day,expiresAt,feeLamports,id,owner,sessionBinding,status,totalLamports" &&
     value.id === id && ID_PATTERN.test(value.id) &&
     /^\d{4}-\d{2}-\d{2}$/.test(value.day) &&
     validInteger(value.amountLamports, { positive: true }) &&
@@ -66,13 +66,17 @@ export class LiveOrderBudgetLedger {
 
   async reserve({
     reservationId, amountLamports, feeLamports = "0",
-    maxOrderLamports, maxDailyLamports, maxOpenPositions
+    maxOrderLamports, maxDailyLamports, maxOpenPositions,
+    owner = null, sessionBinding = null
   }) {
     if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId) ||
         !validInteger(amountLamports, { positive: true }) || !validInteger(feeLamports) ||
         !validInteger(maxOrderLamports, { positive: true }) ||
         !validInteger(maxDailyLamports, { positive: true }) ||
-        !Number.isSafeInteger(maxOpenPositions) || maxOpenPositions < 1) {
+        !Number.isSafeInteger(maxOpenPositions) || maxOpenPositions < 1 ||
+        !((owner === null && sessionBinding === null) ||
+          (typeof owner === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner) &&
+           typeof sessionBinding === "string" && /^[a-f0-9]{64}$/.test(sessionBinding)))) {
       return { ok: false, reason: "Budget reservation fields or trusted limits are invalid" };
     }
     const now = this.now();
@@ -92,9 +96,27 @@ export class LiveOrderBudgetLedger {
         readAuthenticated(txn, STATE_KEY, validStateShape, this.secret),
         readAuthenticated(txn, reservationKey, value => validReservationShape(value, reservationId), this.secret)
       ]);
+      if (owner !== null) {
+        const proofEntry = await txn.get("wallet-ownership-proof:v1:" + owner);
+        if (!proofEntry || !(await verifyLedgerEntry(proofEntry, this.secret))) {
+          return { ok: false, reason: "Verified wallet ownership proof is unavailable" };
+        }
+        const { integrity: _proofIntegrity, ...proof } = proofEntry;
+        const proofKeys = Object.keys(proof).sort().join(",");
+        const proofExpiry = Date.parse(proof.expiresAt);
+        if (proofKeys !== "challengeId,evidenceClass,expiresAt,owner,sessionBinding,transactionAuthorization,verifiedAt" ||
+            proof.owner !== owner || proof.sessionBinding !== sessionBinding ||
+            proof.evidenceClass !== "ed25519-wallet-ownership-challenge" ||
+            proof.transactionAuthorization !== false ||
+            !Number.isFinite(proofExpiry) || proofExpiry <= now ||
+            typeof proof.verifiedAt !== "string" || !Number.isFinite(Date.parse(proof.verifiedAt))) {
+          return { ok: false, reason: "Wallet ownership proof is expired or bound to another session" };
+        }
+      }
       if (storedReservation) {
         const same = storedReservation.amountLamports === amountLamports &&
-          storedReservation.feeLamports === feeLamports;
+          storedReservation.feeLamports === feeLamports &&
+          storedReservation.owner === owner && storedReservation.sessionBinding === sessionBinding;
         if (!same) return { ok: false, conflict: true, reason: "Reservation ID reused with different amounts" };
         return {
           ok: true, duplicate: true, status: storedReservation.status,
@@ -118,7 +140,7 @@ export class LiveOrderBudgetLedger {
         return { ok: false, reason: "Maximum open positions reached" };
       }
       const reservation = {
-        id: reservationId, day, amountLamports, feeLamports,
+        id: reservationId, day, amountLamports, feeLamports, owner, sessionBinding,
         totalLamports: total.toString(), expiresAt: now + RESERVATION_TTL_MS,
         status: "reserved"
       };
