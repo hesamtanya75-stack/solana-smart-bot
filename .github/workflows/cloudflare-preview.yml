@@ -1,4 +1,5 @@
 name: Cloudflare Worker Preview
+# Isolated preview is opt-in and never targets Production.
 
 on:
   pull_request:
