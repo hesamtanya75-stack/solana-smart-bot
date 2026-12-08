@@ -66,6 +66,11 @@ test("issues a random server challenge and consumes a valid wallet proof once", 
   const { issued, signature } = await signedChallenge(fx.ledger, fx.owner, fx.pair.privateKey);
   assert.equal(issued.challenge.status, "pending");
   assert.equal(issued.transactionAuthorization, false);
+  const wrongSession = await fx.ledger.verifyAndConsume({
+    owner: fx.owner, challengeId: issued.challenge.challengeId,
+    message: issued.message, signature, sessionBinding: "b".repeat(64)
+  });
+  assert.equal(wrongSession.ok, false);
   const result = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
     message: issued.message, signature, sessionBinding: SESSION
@@ -73,6 +78,9 @@ test("issues a random server challenge and consumes a valid wallet proof once", 
   assert.equal(result.ok, true);
   assert.equal(result.consumed, true);
   assert.equal(result.proof.signingOrSubmission, false);
+  const otherSession = await fx.ledger.getVerifiedWallet(fx.owner, "b".repeat(64));
+  assert.equal(otherSession.ok, true);
+  assert.equal(otherSession.verified, false);
   const status = await fx.ledger.getVerifiedWallet(fx.owner, SESSION);
   assert.equal(status.ok, true);
   assert.equal(status.verified, true);
@@ -109,7 +117,7 @@ test("rejects wrong wallet, wrong signature, changed message, and unknown challe
   })).ok, false);
   assert.equal((await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message + "tampered", signature
+    message: issued.message + "tampered", signature, sessionBinding: SESSION
   })).ok, false);
   assert.equal((await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: "123e4567-e89b-42d3-a456-426614174000",
@@ -138,7 +146,7 @@ test("tampered persisted challenge fails closed without mutation", async () => {
   const before = fx.storage.values.get(key);
   const result = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature, sessionBinding: SESSION: "invalid", sessionBinding: SESSION
+    message: issued.message, signature: "invalid", sessionBinding: SESSION
   });
   assert.equal(result.ok, false);
   assert.deepEqual(fx.storage.values.get(key), before);
