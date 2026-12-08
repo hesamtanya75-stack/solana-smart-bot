@@ -158,11 +158,14 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  if (!authorityResponse || authorityResponse.status !== "committed" ||
-      authorityResponse.sequence !== nextSequence ||
-      authorityResponse.operationId !== operationId ||
-      authorityResponse.requestDigest !== requestDigest ||
-      !validReference(authorityResponse.receipt)) {
+  const authorityRecord = copyExactDataRecord(authorityResponse, [
+    "status", "sequence", "operationId", "requestDigest", "receipt"
+  ]);
+  if (!authorityRecord || authorityRecord.status !== "committed" ||
+      authorityRecord.sequence !== nextSequence ||
+      authorityRecord.operationId !== operationId ||
+      authorityRecord.requestDigest !== requestDigest ||
+      !validReference(authorityRecord.receipt)) {
     return result("rejected", "Authority did not return a matching committed receipt", {
       authorityCommitStatus: "rejected"
     });
@@ -170,7 +173,7 @@ export async function advanceMonotonicAnchor({
 
   let receiptVerified = false;
   try {
-    receiptVerified = await authorityMethods.verifyReceipt(authorityResponse, commitRequest);
+    receiptVerified = await authorityMethods.verifyReceipt(authorityRecord, commitRequest);
   } catch {
     receiptVerified = false;
   }
@@ -187,7 +190,7 @@ export async function advanceMonotonicAnchor({
     sequence: nextSequence,
     operationId,
     requestDigest,
-    authorityReceipt: authorityResponse.receipt
+    authorityReceipt: authorityRecord.receipt
   });
   const digest = eventDigest(commitment);
 
@@ -204,8 +207,11 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  if (!logEntry || !validReference(logEntry.entryReference) ||
-      !validReference(logEntry.inclusionProofReference)) {
+  const logRecord = copyExactDataRecord(logEntry, [
+    "entryReference", "inclusionProofReference"
+  ]);
+  if (!logRecord || !validReference(logRecord.entryReference) ||
+      !validReference(logRecord.inclusionProofReference)) {
     return result("pending", "Transparency log did not return bounded proof references", {
       authorityCommitted: true,
       authorityCommitStatus: "committed"
@@ -214,7 +220,7 @@ export async function advanceMonotonicAnchor({
 
   let inclusionVerified = false;
   try {
-    inclusionVerified = await transparencyMethods.verifyInclusion(logEntry, digest);
+    inclusionVerified = await transparencyMethods.verifyInclusion(logRecord, digest);
   } catch {
     inclusionVerified = false;
   }
@@ -231,7 +237,7 @@ export async function advanceMonotonicAnchor({
       scope: scopeCopy,
       sequence: nextSequence,
       eventDigest: digest,
-      logEntry
+      logEntry: logRecord
     }));
   } catch {
     return result("pending", "Independent witness checkpoint is pending or unavailable", {
@@ -241,7 +247,8 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  if (!checkpoint || !validReference(checkpoint.checkpointReference)) {
+  const checkpointRecord = copyExactDataRecord(checkpoint, ["checkpointReference"]);
+  if (!checkpointRecord || !validReference(checkpointRecord.checkpointReference)) {
     return result("pending", "Independent witness did not return a checkpoint reference", {
       authorityCommitted: true,
       authorityCommitStatus: "committed",
@@ -251,7 +258,7 @@ export async function advanceMonotonicAnchor({
 
   let checkpointVerified = false;
   try {
-    checkpointVerified = await witnessMethods.verifyCheckpoint(checkpoint, {
+    checkpointVerified = await witnessMethods.verifyCheckpoint(checkpointRecord, {
       scope: scopeCopy,
       sequence: nextSequence,
       eventDigest: digest,
@@ -278,7 +285,7 @@ export async function advanceMonotonicAnchor({
     authorityReceipt: authorityResponse.receipt,
     transparencyEntryReference: logEntry.entryReference,
     inclusionProofReference: logEntry.inclusionProofReference,
-    checkpointReference: checkpoint.checkpointReference,
+    checkpointReference: checkpointRecord.checkpointReference,
     authorityCommitted: true,
     authorityCommitStatus: "committed",
     transparencyVerified: true,
