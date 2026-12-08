@@ -9,11 +9,12 @@ const secret = "durable-object-reservation-secret-minimum-32";
 const walletOwner = "11111111111111111111111111111111";
 const walletSessionBinding = "c".repeat(64);
 async function seedWalletProof(storage, owner = walletOwner, sessionBinding = walletSessionBinding) {
+  const now = Date.now();
   const proof = {
     owner, sessionBinding,
     challengeId: "123e4567-e89b-42d3-a456-426614174000",
-    verifiedAt: new Date(Date.now() - 1000).toISOString(),
-    expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    verifiedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
     evidenceClass: "ed25519-wallet-ownership-challenge",
     transactionAuthorization: false
   };
