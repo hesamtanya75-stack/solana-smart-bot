@@ -776,3 +776,36 @@ test("committed retry fails closed when original evidence lookup is unavailable"
   assert.equal(deps.calls.includes("transparency.append"), false);
   assert.equal(deps.calls.some(call => call.startsWith("witness.")), false);
 });
+
+
+test("committed retry rejects witness checkpoints that do not share one checkpoint body before verification", async () => {
+  const overrides = committedEvidenceOverrides();
+  overrides.authority.resolveOperationEvidence = async () => ({
+    entryReference: "original-log-entry-5",
+    inclusionProofReference: "original-inclusion-proof-5",
+    checkpointReferences: [
+      {
+        witnessId: "witness-alpha",
+        administrativeDomain: "witness-alpha.example",
+        verifierKeyId: "alpha-key-01",
+        checkpointReference: "original-alpha-checkpoint-5",
+        checkpointDigest: "f".repeat(64)
+      },
+      {
+        witnessId: "witness-beta",
+        administrativeDomain: "witness-beta.example",
+        verifierKeyId: "beta-key-01",
+        checkpointReference: "original-beta-checkpoint-5",
+        checkpointDigest: "a".repeat(64)
+      }
+    ]
+  });
+  const deps = adapters(overrides);
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, false);
+  assert.equal(deps.calls.some(call => call.endsWith(".verify")), false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+});
