@@ -41,6 +41,43 @@ test("ledger integrity HMAC is canonical, secret-bound, and rejects tampering", 
   assert.equal(await verifyLedgerEntry(sealed, "short-secret"), false);
 });
 
+test("ledger HMAC rejects tampered reconciliation cooldown metadata before another RPC call", async () => {
+  let now = 1_800_000_000_100;
+  let rpcCalls = 0;
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage, {
+    now: () => now,
+    reconcileSignature: async signature => {
+      rpcCalls += 1;
+      return { signature, outcome: "pending", observedAt: now };
+    }
+  });
+  await makeUncertain(ledger);
+  const first = await ledger.reconcile(order.orderId, 4);
+  assert.equal(first.ok, true);
+  assert.equal(first.pending, true);
+  assert.equal(rpcCalls, 1);
+
+  const key = "live-order:" + order.orderId;
+  const persisted = storage.data.get(key);
+  assert.ok(Number.isSafeInteger(persisted.lastReconciliationAttemptAt));
+  assert.equal(persisted.reconciliationAttemptCount, 1);
+
+  // These fields control retry eligibility. Even a structurally valid edit
+  // must fail HMAC verification before it can authorize another provider call.
+  storage.data.set(key, {
+    ...persisted,
+    lastReconciliationAttemptAt: persisted.lastReconciliationAttemptAt - 1,
+    reconciliationAttemptCount: 0
+  });
+  await assert.rejects(
+    ledger.reconcile(order.orderId, 4),
+    /integrity validation/i
+  );
+  assert.equal(rpcCalls, 1);
+  assert.equal(storage.data.get(key).record.status, "reconciliation_required");
+});
+
 test("ledger creation fails closed without an integrity secret and writes nothing", async () => {
   const storage = fakeStorage();
   const ledger = new LiveOrderLedger(storage);
