@@ -154,7 +154,7 @@ async function readBoundedText(response) {
 /**
  * Read-only upgradeable-loader identity check: cluster genesis, executable
  * program account, loader owner, canonical ProgramData PDA, ProgramData state,
- * finalized slot and optional expected upgrade authority. Only a 46-byte
+ * finalized slot and optional expected upgrade authority. Only a 45-byte
  * ProgramData header slice is requested. RPC evidence is not cryptographic
  * proof of provider honesty or deployed bytecode identity.
  */
