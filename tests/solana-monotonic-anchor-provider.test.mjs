@@ -216,3 +216,68 @@ test("missing real adapter capabilities fail closed", async () => {
   assert.equal(result.status, "rejected");
   assert.equal(result.execution, "not-authorized");
 });
+
+test("non-string identifiers are rejected without coercion", async () => {
+  const deps = adapters();
+  const hostile = {
+    toString() {
+      throw new Error("coercion must not run");
+    }
+  };
+
+  const badOperation = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    operationId: hostile
+  });
+  assert.equal(badOperation.status, "rejected");
+  assert.deepEqual(deps.calls, []);
+
+  const badDigest = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    requestDigest: hostile
+  });
+  assert.equal(badDigest.status, "rejected");
+  assert.deepEqual(deps.calls, []);
+});
+
+test("adapter accessors are rejected without invoking their getters", async () => {
+  const deps = adapters();
+  let getterCalls = 0;
+  const authority = { ...deps.authority };
+  Object.defineProperty(authority, "compareAndCommit", {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      return deps.authority.compareAndCommit;
+    }
+  });
+
+  const result = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    authority
+  });
+  assert.equal(result.status, "rejected");
+  assert.equal(getterCalls, 0);
+  assert.deepEqual(deps.calls, []);
+});
+
+test("hostile adapter proxy reflection failures are rejected before adapter calls", async () => {
+  const deps = adapters();
+  const authority = new Proxy(deps.authority, {
+    getOwnPropertyDescriptor() {
+      throw new Error("hostile adapter proxy trap");
+    }
+  });
+
+  const result = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    authority
+  });
+  assert.equal(result.status, "rejected");
+  assert.equal(result.authorityCommitStatus, "not-attempted");
+  assert.deepEqual(deps.calls, []);
+});
