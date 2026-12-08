@@ -1,3 +1,4 @@
+const testSignature = (digit = "2") => "1".repeat(63) + digit;
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -187,7 +188,7 @@ test("Miniflare SQLite atomically permits only one of two orders to claim a shar
   t.after(async () => mf.dispose());
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const stub = namespace.get(namespace.idFromName("global-signature-race"));
-  const signature = "W".repeat(64);
+  const signature = testSignature("Z");
   const responses = await Promise.all([
     send(stub, "/__test/submit", {
       orderId: "miniflare-global-signature-order-001",
@@ -223,7 +224,7 @@ test("Miniflare SQLite rejects a signature already present on a legacy unindexed
   const stub = namespace.get(namespace.idFromName("legacy-global-signature"));
   const legacyOrderId = "miniflare-legacy-signature-order-001";
   const newOrderId = "miniflare-legacy-signature-order-002";
-  const signature = "Z".repeat(64);
+  const signature = testSignature("c");
   const created = {
     orderId: legacyOrderId,
     status: "created",
@@ -258,7 +259,7 @@ test("Miniflare SQLite rejects a signature already present on a legacy unindexed
 test("Miniflare SQLite global signature claim survives runtime restart", async t => {
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-signature-restart-"));
   const runtimeName = "live-order-signature-restart";
-  const signature = "X".repeat(64);
+  const signature = testSignature("a");
   let first;
   let restarted;
   t.after(async () => {
@@ -309,7 +310,7 @@ test("Miniflare SQLite rejects a tampered global signature claim without reassig
   t.after(async () => mf.dispose());
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const stub = namespace.get(namespace.idFromName("tampered-global-signature"));
-  const signature = "Y".repeat(64);
+  const signature = testSignature("b");
   const first = await send(stub, "/__test/submit", {
     orderId: "miniflare-tamper-signature-order-001",
     signature,
@@ -462,7 +463,7 @@ test("Miniflare SQLite Durable Object atomically reserves concurrent pending rec
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const stub = namespace.get(namespace.idFromName("miniflare-runtime-pending-race"));
   const orderId = "miniflare-runtime-pending-race-0001";
-  const signature = "P".repeat(64);
+  const signature = testSignature("S");
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -519,7 +520,7 @@ test("Miniflare SQLite Durable Object preserves pending reconciliation reservati
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-pending-restart-"));
   const runtimeName = "live-order-ledger-pending-restart";
   const orderId = "miniflare-pending-restart-0001";
-  const signature = "R".repeat(64);
+  const signature = testSignature("U");
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
@@ -1173,7 +1174,7 @@ test("Miniflare SQLite Durable Object preserves pending reconciliation cooldown 
   const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-pending-restart-"));
   const runtimeName = "live-order-ledger-pending-restart";
   const orderId = "miniflare-pending-restart-0001";
-  const signature = "P".repeat(64);
+  const signature = testSignature("S");
   const settlementBinding = {
     owner: "11111111111111111111111111111111",
     inputMint: "So11111111111111111111111111111111111111112",
