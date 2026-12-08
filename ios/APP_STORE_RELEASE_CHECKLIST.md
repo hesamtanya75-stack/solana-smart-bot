@@ -192,3 +192,12 @@ Verified source head: `8cf9d63a899bfcf8ce0448f46c1b0d9a95e3c3c1`.
 - [ ] Physical-device execution, approved privacy-policy publication, account deletion workflow/design, tested-build screenshots, Apple Developer team/bundle verification, signing, archive, TestFlight, and App Store submission remain outstanding.
 
 PR #134 remains Open/Draft/unmerged. No merge, production deployment, Apple signing/archive/TestFlight/App Store submission, Cloudflare resource/state change, or Mainnet trading/signing/submission was performed.
+
+
+## Login response fail-closed hardening — 2026-12-08
+
+- [x] The iOS client now accepts exactly one login next step: a non-empty session token when MFA is not required, or a non-empty MFA challenge when MFA is explicitly required.
+- [x] Contradictory token/challenge combinations, missing next steps, blank challenge IDs, and malformed MFA flags are rejected.
+- [x] Swift regression tests cover valid password/MFA responses and malformed or contradictory response envelopes.
+- [ ] Re-run iOS Build Validation and applicable PR workflows against the final commit containing both the parser change and its regression tests. Earlier successful runs do not validate this change.
+- [ ] Physical-device testing, approved API origin, privacy/legal verification, Apple signing, archive, TestFlight, and App Store submission remain separate release gates.
