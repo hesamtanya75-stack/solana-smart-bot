@@ -156,7 +156,7 @@ test("composes Jupiter /build with the unsigned builder without semantic or exec
     fetchImpl: async () => response(buildBody)
   });
   assert.equal(result.ok, true);
-  assert.equal(result.semanticVerification, "not-performed");
+  assert.equal(result.semanticVerification, "incomplete");
   assert.equal(result.quoteEvidenceClass, "provider-response-unverified");
   assert.equal(result.transactionInspectionClass, "decoded-structural-only");
   assert.equal(result.transactionInspection.transactionVersion, 0);
@@ -311,4 +311,100 @@ test("public preparation boundary contains hostile Proxy and accessor inputs", a
     assert.equal(result.signed, false);
     assert.equal(result.submitted, false);
   }
+});
+
+
+test("requires finalized token-account ownership and amount evidence for Jupiter route construction", async () => {
+  const jupiterV6 = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const sourceTokenAccount = "SysvarC1ock11111111111111111111111111111111";
+  const destinationTokenAccount = "SysvarRent111111111111111111111111111111111";
+  const rentSysvar = "SysvarRecentB1ockHashes11111111111111111111";
+  const routeData = Buffer.alloc(35);
+  Buffer.from([229, 23, 203, 151, 122, 227, 173, 42]).copy(routeData, 0);
+  routeData.writeUInt32LE(1, 8);
+  routeData.writeUInt8(7, 12);
+  routeData.writeUInt8(100, 13);
+  routeData.writeUInt8(0, 14);
+  routeData.writeUInt8(1, 15);
+  routeData.writeBigUInt64LE(BigInt(amountAtomic), 16);
+  routeData.writeBigUInt64LE(12000000n, 24);
+  routeData.writeUInt16LE(50, 32);
+  routeData.writeUInt8(0, 34);
+
+  const routeAccounts = [
+    tokenProgram, taker, sourceTokenAccount, destinationTokenAccount,
+    jupiterV6, outputMint, jupiterV6, rentSysvar, jupiterV6, rentSysvar
+  ];
+  const buildBody = {
+    inputMint, outputMint, inAmount: amountAtomic, outAmount: "12000000",
+    otherAmountThreshold: "11940000",
+    computeBudgetInstructions: [], setupInstructions: [],
+    swapInstruction: {
+      programId: jupiterV6,
+      accounts: routeAccounts.map((pubkey, index) => ({
+        pubkey,
+        isSigner: index === 1,
+        isWritable: index === 2 || index === 3
+      })),
+      data: routeData.toString("base64")
+    },
+    cleanupInstruction: null, otherInstructions: [],
+    addressesByLookupTableAddress: {}
+  };
+  const expected = {
+    side: "buy", owner: taker, inputMint, outputMint, amountAtomic,
+    minimumOutputAtomic: "11940000", maxFeeLamports: "10000",
+    allowedProgramIds: [jupiterV6]
+  };
+  const input = {
+    expected,
+    recentBlockhash: taker,
+    slippageBps: 50,
+    fetchImpl: async () => response(buildBody)
+  };
+
+  const withoutResolver = await prepareUnsignedJupiterSwap(input);
+  assert.equal(withoutResolver.ok, false);
+  assert.match(withoutResolver.reason, /finalized token-account ownership/);
+
+  const resolveTokenAccounts = async descriptors => descriptors.map(item => {
+    if (item.kind === "token-account") {
+      const isSource = item.address === sourceTokenAccount;
+      return {
+        address: item.address,
+        kind: item.kind,
+        tokenProgram: item.tokenProgram,
+        mint: isSource ? inputMint : outputMint,
+        owner: taker,
+        amountAtomic: isSource ? "200000000" : "0",
+        slot: 777
+      };
+    }
+    return {
+      address: item.address,
+      kind: item.kind,
+      tokenProgram: item.tokenProgram,
+      decimals: item.address === inputMint ? 9 : 6,
+      initialized: true,
+      slot: 777
+    };
+  });
+
+  const result = await prepareUnsignedJupiterSwap({
+    ...input,
+    resolveTokenAccounts
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.transactionInspectionClass, "finalized-account-state-bound-structural-only");
+  assert.equal(result.semanticVerification, "incomplete");
+  assert.equal(result.transactionInspection.tokenAccountEvidence.length, 1);
+  assert.equal(result.transactionInspection.tokenAccountEvidence[0].sourceOwner, taker);
+  assert.equal(result.transactionInspection.tokenAccountEvidence[0].destinationOwner, taker);
+  assert.equal(result.transactionInspection.tokenAccountEvidence[0].inputMint, inputMint);
+  assert.equal(result.transactionInspection.tokenAccountEvidence[0].outputMint, outputMint);
+  assert.equal(result.transactionInspection.tokenAccountEvidence[0].amountBinding, "exact-in-bound");
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
 });
