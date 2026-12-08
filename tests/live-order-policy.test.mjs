@@ -52,6 +52,22 @@ test("live mode and emergency pause fail closed", () => {
   assert.equal(validateLiveOrderPolicy(order, { ...policy, emergencyPause: true }, now).ok, false);
 });
 
+test("caller-supplied daily spend and position counts are never treated as authoritative", () => {
+  for (const forged of [
+    { dailySpendSol: 0, openPositions: 0 },
+    { dailySpendSol: 0.499, openPositions: 0 },
+    { dailySpendSol: 0, openPositions: 999999 },
+    { dailySpendSol: Number.MAX_VALUE, openPositions: -1 },
+    { dailySpendSol: undefined, openPositions: undefined }
+  ]) {
+    const result = validateLiveOrderPolicy({ ...order, ...forged }, policy, now);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.includes(
+      "Atomic budget and open-position reservation ledger is not integrated"
+    ));
+  }
+});
+
 test("order and daily spend limits are enforced", () => {
   assert.equal(validateLiveOrderPolicy({ ...order, amountSol: 0.2 }, policy, now).ok, false);
   assert.equal(validateLiveOrderPolicy({ ...order, dailySpendSol: 0.49 }, policy, now).ok, false);
