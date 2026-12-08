@@ -46,6 +46,9 @@ function failure(reason, details = {}) {
     tsaCertificateValidityVerified: false,
     trustedTimeVerified: false,
     freshnessVerified: false,
+    trustAnchorGovernanceVerified: false,
+    certificateRevocationChecked: false,
+    certificatePolicyConstraintsChecked: false,
     execution: "not-authorized",
     ...details
   });
@@ -398,6 +401,8 @@ export function verifyRfc3161TimestampToken({
       trustedTimeVerified: false,
       freshnessVerified: false,
       trustAnchorGovernanceVerified: false,
+      certificateRevocationChecked: false,
+      certificatePolicyConstraintsChecked: false,
       execution: "not-authorized"
     });
   } catch (error) {
