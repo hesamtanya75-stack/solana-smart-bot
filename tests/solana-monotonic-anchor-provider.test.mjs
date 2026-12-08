@@ -48,18 +48,34 @@ function adapters(overrides = {}) {
     },
     ...overrides.transparency
   };
-  const witness = {
+  const witnessA = {
+    witnessId: "gdb-security",
+    administrativeDomain: "gdbsecurity.com",
+    verifierKeyId: "gdb-key-01",
     async verifyAndRetain() {
-      calls.push("witness.retain");
-      return { checkpointReference: "independent-checkpoint-5" };
+      calls.push("witnessA.retain");
+      return { checkpointReference: "gdb-checkpoint-5" };
     },
     async verifyCheckpoint() {
-      calls.push("witness.verify");
+      calls.push("witnessA.verify");
       return true;
     },
     ...overrides.witness
   };
-  return { authority, transparency, witness, calls };
+  const witnessB = {
+    witnessId: "ipng-krabbel",
+    administrativeDomain: "ipng.ch",
+    verifierKeyId: "ipng-key-01",
+    async verifyAndRetain() {
+      calls.push("witnessB.retain");
+      return { checkpointReference: "ipng-checkpoint-5" };
+    },
+    async verifyCheckpoint() {
+      calls.push("witnessB.verify");
+      return true;
+    }
+  };
+  return { authority, transparency, witnesses: [witnessA, witnessB], calls };
 }
 
 test("valid monotonic advance requires verified authority, log, and witness evidence", async () => {
@@ -76,8 +92,10 @@ test("valid monotonic advance requires verified authority, log, and witness evid
     "authority.verify",
     "transparency.append",
     "transparency.verify",
-    "witness.retain",
-    "witness.verify"
+    "witnessA.retain",
+    "witnessA.verify",
+    "witnessB.retain",
+    "witnessB.verify"
   ]);
 });
 
@@ -100,6 +118,48 @@ test("non-monotonic and malformed scopes are rejected before adapter access", as
   });
   assert.equal(badScope.ok, false);
   assert.deepEqual(deps.calls, []);
+});
+
+test("one witness cannot satisfy the required two-witness quorum", async () => {
+  const deps = adapters();
+  const result = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    witnesses: [deps.witnesses[0]]
+  });
+  assert.equal(result.status, "rejected");
+  assert.equal(result.execution, "not-authorized");
+  assert.deepEqual(deps.calls, []);
+});
+
+test("witnesses sharing an administrative domain or verifier key are rejected", async () => {
+  const duplicateDomain = adapters();
+  duplicateDomain.witnesses[1].administrativeDomain = duplicateDomain.witnesses[0].administrativeDomain;
+  const domainResult = await advanceMonotonicAnchor({ ...request, ...duplicateDomain });
+  assert.equal(domainResult.status, "rejected");
+  assert.deepEqual(duplicateDomain.calls, []);
+
+  const duplicateKey = adapters();
+  duplicateKey.witnesses[1].verifierKeyId = duplicateKey.witnesses[0].verifierKeyId;
+  const keyResult = await advanceMonotonicAnchor({ ...request, ...duplicateKey });
+  assert.equal(keyResult.status, "rejected");
+  assert.deepEqual(duplicateKey.calls, []);
+});
+
+test("second witness failure leaves the anchor pending and unauthorized", async () => {
+  const deps = adapters();
+  deps.witnesses[1].verifyCheckpoint = async () => {
+    deps.calls.push("witnessB.verify");
+    return false;
+  };
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(deps.calls.includes("witnessA.verify"), true);
+  assert.equal(deps.calls.includes("witnessB.verify"), true);
 });
 
 test("scope accessors are rejected without invoking their getter", async () => {
@@ -181,7 +241,7 @@ test("invalid inclusion proof blocks witness acceptance", async () => {
   const result = await advanceMonotonicAnchor({ ...request, ...deps });
   assert.equal(result.status, "pending");
   assert.equal(result.transparencyVerified, false);
-  assert.equal(deps.calls.includes("witness.retain"), false);
+  assert.equal(deps.calls.includes("witnessA.retain"), false);
 });
 
 test("unavailable or invalid witness checkpoint never completes the anchor advance", async () => {
@@ -211,7 +271,7 @@ test("missing real adapter capabilities fail closed", async () => {
     ...request,
     authority: {},
     transparency: {},
-    witness: {}
+    witnesses: [{}, {}]
   });
   assert.equal(result.status, "rejected");
   assert.equal(result.execution, "not-authorized");
@@ -348,7 +408,7 @@ test("hostile transparency response proxies fail closed before witness access", 
   const result = await advanceMonotonicAnchor({ ...request, ...deps });
   assert.equal(result.status, "pending");
   assert.equal(result.authorityCommitted, true);
-  assert.equal(deps.calls.includes("witness.retain"), false);
+  assert.equal(deps.calls.includes("witnessA.retain"), false);
 });
 
 test("hostile witness response accessors are rejected without invoking getters", async () => {
