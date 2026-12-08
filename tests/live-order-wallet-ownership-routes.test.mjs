@@ -4,6 +4,7 @@ import { webcrypto, generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { LiveOrderLedgerObject } from "../live-order-ledger-object.js";
 
 const SECRET = "wallet-ownership-object-route-secret-at-least-32-bytes";
+const SESSION = "c".repeat(64);
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function encodeBase58(bytes) {
   let number = 0n;
@@ -59,7 +60,7 @@ test("internal Durable Object routes issue and atomically consume wallet ownersh
   const der = pair.publicKey.export({ format: "der", type: "spki" });
   const owner = encodeBase58(new Uint8Array(der.subarray(der.length - 32)));
   const object = makeObject();
-  const issueResponse = await object.fetch(request("/wallet-ownership-issue", { owner }));
+  const issueResponse = await object.fetch(request("/wallet-ownership-issue", { owner, sessionBinding: SESSION }));
   const issued = await issueResponse.json();
   assert.equal(issueResponse.status, 200);
   assert.equal(issued.ok, true);
@@ -69,7 +70,7 @@ test("internal Durable Object routes issue and atomically consume wallet ownersh
   )));
   const body = {
     owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   };
   const verifyResponse = await object.fetch(request("/wallet-ownership-verify", body));
   const verified = await verifyResponse.json();
@@ -77,7 +78,7 @@ test("internal Durable Object routes issue and atomically consume wallet ownersh
   assert.equal(verified.ok, true);
   assert.equal(verified.consumed, true);
   assert.equal(verified.proof.transactionAuthorization, false);
-  const statusResponse = await object.fetch(request("/wallet-ownership-status", { owner }));
+  const statusResponse = await object.fetch(request("/wallet-ownership-status", { owner, sessionBinding: SESSION }));
   const status = await statusResponse.json();
   assert.equal(statusResponse.status, 200);
   assert.equal(status.verified, true);
@@ -88,7 +89,7 @@ test("internal Durable Object routes issue and atomically consume wallet ownersh
 test("internal wallet ownership routes reject unexpected fields and unconfigured domain", async () => {
   const object = makeObject();
   const extra = await object.fetch(request("/wallet-ownership-issue", {
-    owner: "11111111111111111111111111111111", privateKey: "must-not-be-accepted"
+    owner: "11111111111111111111111111111111", sessionBinding: SESSION, privateKey: "must-not-be-accepted"
   }));
   assert.equal(extra.status, 400);
   const unconfigured = makeObject({ WALLET_OWNERSHIP_DOMAIN: undefined });
