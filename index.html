@@ -1734,7 +1734,13 @@ if (walletCheckButton) {
         body: JSON.stringify({ owner })
       });
       const wallet = response.wallet;
-      if (!wallet || wallet.ok !== true || wallet.execution !== "not-authorized") {
+      if (!wallet || wallet.ok !== true ||
+          wallet.mode !== "read-only-wallet-reconciliation" ||
+          wallet.execution !== "not-authorized" ||
+          wallet.owner !== owner || wallet.commitment !== "finalized" ||
+          !wallet.native || typeof wallet.native.amount !== "string" ||
+          !Array.isArray(wallet.positions) ||
+          !Number.isSafeInteger(wallet.tokenAccountCount) || wallet.tokenAccountCount < 0) {
         throw new Error("وەڵامی پشکنینی وۆڵێت پشتڕاست نەکرایەوە.");
       }
       solBalance.textContent = wallet.native.amount + " SOL";
@@ -1765,7 +1771,7 @@ if (walletCheckButton) {
       }
       const note = document.createElement("p");
       note.className = "wallet-note";
-      note.textContent = "تەنها خوێندنەوەی finalized ـە؛ ئەم سێ خوێندنەوەیە snapshot ـێکی atomic نین. هیچ signing، submission یان گۆڕینی داتای Paper Trading ناکرێت.";
+      note.textContent = "تەنها خوێندنەوەی finalized ـە؛ خوێندنەوەکان جیاجیا ئەنجام دەدرێن و snapshot ـێکی atomic نین. هیچ signing، submission یان گۆڕینی داتای Paper Trading ناکرێت.";
       snapshot.appendChild(note);
       status.textContent = "پشکنین تەواو بوو · " + new Date(wallet.observedAt).toLocaleString();
     } catch (error) {
