@@ -32,6 +32,7 @@ on:
       - "tests/solana-independent-trust-provider-contract.test.mjs"
       - "docs/phase-80-independent-trust-provider-contract.md"
       - "docs/phase-80-authenticated-provider-envelope-design.md"
+      - "docs/phase-132-gate2-time-and-anti-rollback-candidate-assessment.md"
       - "docs/phase-93-offline-capture-to-signed-artifact-integration.md"
       - "docs/live-trading-readiness.md"
       - "docs/phase-113-historical-replay-failed-transaction-boundary-audit.md"
