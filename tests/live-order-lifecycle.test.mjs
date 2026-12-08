@@ -1,3 +1,4 @@
+const testSignature = (digit = "2") => "1".repeat(63) + digit;
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateOrderRecord, transitionOrder, mayResubmit } from "../live-order-lifecycle.js";
@@ -35,22 +36,22 @@ test("validates created order and allows only preparation transitions", () => {
   assert.equal(mayResubmit(base), true);
   const validated = transitionOrder(base, "validated");
   assert.equal(validated.ok, true);
-  assert.equal(transitionOrder(base, "submitted", { signature: "S".repeat(64), settlementBinding }).ok, false);
-  assert.equal(transitionOrder(validated.record, "submitted", { signature: "S".repeat(64), settlementBinding }).ok, true);
+  assert.equal(transitionOrder(base, "submitted", { signature: testSignature(), settlementBinding }).ok, false);
+  assert.equal(transitionOrder(validated.record, "submitted", { signature: testSignature(), settlementBinding }).ok, true);
 });
 
 test("submitted or uncertain orders cannot be blindly resent", () => {
-  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64), settlementBinding }).record;
+  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: testSignature(), settlementBinding }).record;
   assert.equal(mayResubmit(sent), false);
   const uncertain = transitionOrder(sent, "reconciliation_required").record;
   assert.equal(mayResubmit(uncertain), false);
 });
 
 test("uncertain outcomes must reconcile before terminal resolution", () => {
-  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64), settlementBinding }).record;
+  const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: testSignature(), settlementBinding }).record;
   assert.equal(transitionOrder(sent, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   const uncertain = transitionOrder(sent, "reconciliation_required").record;
-  assert.equal(transitionOrder(uncertain, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof: settlementProof("S".repeat(64)) }).ok, true);
+  assert.equal(transitionOrder(uncertain, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof: settlementProof(testSignature()) }).ok, true);
   assert.equal(transitionOrder(uncertain, "failed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, true);
 });
 
@@ -69,12 +70,12 @@ test("invalid identifiers, statuses, timestamps, and signatures fail closed", ()
 });
 
 test("stored records reject signature and outcome fields in incompatible states", () => {
-  assert.equal(validateOrderRecord({ ...base, signature: "S".repeat(64) }).ok, false);
+  assert.equal(validateOrderRecord({ ...base, signature: testSignature() }).ok, false);
   assert.equal(validateOrderRecord({ ...base, finalizedAt: 1_800_000_000_100 }).ok, false);
   assert.equal(validateOrderRecord({ ...base, failureReason: "rejected" }).ok, false);
   const failedWithoutSignature = { ...base, status: "failed", finalizedAt: 1_800_000_000_100 };
   assert.equal(validateOrderRecord(failedWithoutSignature).ok, false);
-  const failedWithSignature = { ...failedWithoutSignature, signature: "S".repeat(64) };
+  const failedWithSignature = { ...failedWithoutSignature, signature: testSignature() };
   assert.equal(validateOrderRecord(failedWithSignature).ok, false);
   assert.equal(validateOrderRecord({
     ...failedWithSignature, settlementBinding,
@@ -90,17 +91,17 @@ test("order records reject unexpected fields and malformed finalization metadata
 });
 
 test("transition metadata is accepted only for compatible target statuses", () => {
-  assert.equal(transitionOrder(base, "validated", { signature: "S".repeat(64), settlementBinding }).ok, false);
+  assert.equal(transitionOrder(base, "validated", { signature: testSignature(), settlementBinding }).ok, false);
   assert.equal(transitionOrder(base, "validated", { finalizedAt: 1_800_000_000_100 }).ok, false);
   assert.equal(transitionOrder(base, "validated", { failureReason: "no-go" }).ok, false);
   const validated = transitionOrder(base, "validated").record;
-  assert.equal(transitionOrder(validated, "submitted", { signature: "S".repeat(64), settlementBinding }).ok, true);
-  const submitted = transitionOrder(validated, "submitted", { signature: "S".repeat(64), settlementBinding }).record;
+  assert.equal(transitionOrder(validated, "submitted", { signature: testSignature(), settlementBinding }).ok, true);
+  const submitted = transitionOrder(validated, "submitted", { signature: testSignature(), settlementBinding }).record;
   assert.equal(transitionOrder(submitted, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   const reconciled = transitionOrder(submitted, "reconciliation_required").record;
   assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, false);
-  assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof: settlementProof("S".repeat(64)) }).ok, true);
+  assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof: settlementProof(testSignature()) }).ok, true);
 });
 
 test("transition metadata cannot overwrite immutable order identity", () => {
@@ -111,7 +112,7 @@ test("transition metadata cannot overwrite immutable order identity", () => {
 
 
 test("all submitted and terminal chain states require a valid settlement binding", () => {
-  const signature = "S".repeat(64);
+  const signature = testSignature();
   assert.equal(validateOrderRecord({
     ...base, status: "submitted", signature
   }).ok, false);
@@ -134,13 +135,13 @@ test("submitted orders require an immutable positive fee ceiling", () => {
   const validated = transitionOrder(base, "validated");
   assert.equal(validated.ok, true);
   assert.equal(transitionOrder(validated.record, "submitted", {
-    signature: "S".repeat(64),
+    signature: testSignature(),
     settlementBinding: missingFeeCeiling
   }).ok, false);
   assert.equal(validateOrderRecord({
     ...base,
     status: "reconciliation_required",
-    signature: "S".repeat(64),
+    signature: testSignature(),
     settlementBinding: missingFeeCeiling
   }).ok, false);
 });
@@ -150,21 +151,21 @@ test("settlement binding cannot be changed when an order is submitted", () => {
     ...base, status: "validated", settlementBinding
   };
   assert.equal(transitionOrder(prepared, "submitted", {
-    signature: "S".repeat(64), settlementBinding
+    signature: testSignature(), settlementBinding
   }).ok, true);
   assert.equal(transitionOrder(prepared, "submitted", {
-    signature: "S".repeat(64),
+    signature: testSignature(),
     settlementBinding: { ...settlementBinding, minimumOutputAtomic: "2001" }
   }).ok, false);
   assert.equal(transitionOrder(prepared, "submitted", {
-    signature: "S".repeat(64),
+    signature: testSignature(),
     settlementBinding: { ...settlementBinding, maxFeeLamports: "6000" }
   }).ok, false);
 });
 
 
 test("settlement proofs reject unexpected fields instead of persisting unvalidated extensions", () => {
-  const signature = "S".repeat(64);
+  const signature = testSignature();
   const submitted = transitionOrder(
     { ...base, status: "validated" },
     "submitted",
@@ -186,7 +187,7 @@ test("settlement proofs reject unexpected fields instead of persisting unvalidat
 });
 
 test("settlement proofs cannot overstate swap, provider, or account-ownership verification", () => {
-  const signature = "S".repeat(64);
+  const signature = testSignature();
   const submitted = transitionOrder(
     { ...base, status: "validated" },
     "submitted",
