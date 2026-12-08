@@ -4,7 +4,7 @@
 - PR: #133
 - Branch: `security/settlement-proof-ledger-enforcement`
 - Scope: code-level adapter contract and local contract tests only.
-- Status: **RECOVERY CONTRACT IMPLEMENTED; NO REAL PROVIDER ADAPTER QUALIFIED**.
+- Status: **RECOVERY AND DURABLE EVIDENCE-BINDING CONTRACTS IMPLEMENTED; NO REAL PROVIDER ADAPTER QUALIFIED**.
 - Gate 2: **BLOCKED**. Gate 3: **BLOCKED**. Execution: `not-authorized`.
 
 ## 1. Problem addressed
@@ -92,6 +92,8 @@ The committed-retry path never calls `compareAndCommit`, transparency `append`, 
 
 The local test suite covers:
 - successful committed retry using original evidence references;
+- durable evidence-reference binding is required before a first-time advance can report success;
+- missing or malformed durable-binding acknowledgements leave the committed operation pending;
 - no second authority commit, transparency append, or witness retention;
 - no recovery method / unavailable original evidence;
 - failed transparency inclusion verification;
