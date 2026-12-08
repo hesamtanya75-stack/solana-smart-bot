@@ -86,7 +86,7 @@ test("rejects malformed public keys, signatures, challenge fields, and missing W
   assert.equal((await verify({ ...fx, owner: "not-a-wallet" })).ok, false);
   assert.equal((await verify({ ...fx, signature: "bad" })).ok, false);
   assert.equal((await verify({ ...fx, challenge: { ...fx.challenge, unexpected: true } })).ok, false);
-  assert.equal((await verify({ ...fx, subtle: undefined })).ok, false);
+  assert.equal((await verify({ ...fx, subtle: null })).ok, false);
 });
 
 test("challenge message explicitly disclaims transaction authorization", () => {
