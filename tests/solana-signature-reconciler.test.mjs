@@ -28,6 +28,9 @@ test("rejects unsafe RPC endpoints before making a network request", async () =>
     "https://127.0.0.1",
     "https://10.0.0.1",
     "https://service.internal",
+    "https://service.internal.",
+    "https://localhost.",
+    "https://127.0.0.1.",
     "https://service.local"
   ]) {
     let called = false;
