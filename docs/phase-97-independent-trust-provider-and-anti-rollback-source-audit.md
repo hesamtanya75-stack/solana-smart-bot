@@ -1,6 +1,6 @@
 # Phase 97 — independent trust-provider and anti-rollback source audit
 
-Status: **source audit complete; independent trust bootstrap and durable anti-rollback remain blocked by missing external evidence.** This checkpoint records a read-only review of the exact PR #133 head `5ec40c51f1199724c2f9ac1fbf00e99d95e51fc0`. It does not claim an operational trust provider, trusted clock, monotonic store, producer authenticity, or live-trading readiness.
+Status: **source audit complete; independent trust bootstrap and durable anti-rollback remain blocked by missing external evidence.** This checkpoint records a read-only review of the exact PR #133 head `42171b52fc363cbb4ffe92ef64df698c1dce7b86` (re-audited 2026-12-08). It does not claim an operational trust provider, trusted clock, monotonic store, producer authenticity, or live-trading readiness.
 
 ## A — Analyze: implementation boundary
 
@@ -68,3 +68,30 @@ Once that package is supplied, implementation must bind the trust roots, time so
 PR #133 must remain Open/Draft/unmerged. No signing, transaction submission, Mainnet activation, funded Devnet lifecycle, Production deployment, Cloudflare resource/secret/state mutation, or live-state migration is authorized. Deno is outside this workstream and is not evaluated by this checkpoint. Paper Trading and Dashboard remain untouched.
 
 Any follow-up commit must be checked against its own exact SHA. Repository-local CI and unsigned/read-only simulation do not satisfy the independent provider evidence gate.
+
+
+## D — Re-audit on exact PR head 42171b52fc363cbb4ffe92ef64df698c1dce7b86
+
+The provider contract, trust registry, replay-signature primitive, artifact verifier, historical replay structural validator, and provider-contract regression tests were re-read at this exact head. The earlier findings remain accurate:
+
+- Gate 1 — Independent Trust Provider: **blocked**. No independently authenticated endpoint, transport peer identity, provider-key bootstrap, verifier-owned nonce/audience, or independent governance evidence is present.
+- Gate 2 — Trusted Time: **blocked**. Policy, registry, key-validity, and artifact verification use caller-supplied `nowUnixSeconds`; no independently authenticated time service or rollback-resistant clock evidence is wired into these verifiers.
+- Gate 3 — Anti-Rollback: **blocked**. The policy sequence and registry version are compared with caller-supplied minimum floors. There is no independent durable high-water store with atomic compare-and-set, concurrency protection, or restore/rollback proof.
+- Gate 4 — Producer Authenticity: **blocked**. Registry and artifact signatures can be cryptographically checked, but the root public key/trust registry is caller supplied. A signature under an injected key is not an independently governed producer identity.
+- Gate 5 — Historical Replay Verification: **blocked**. The artifact validator checks schema, pinned Agave identity, transaction bindings, replay-range structure, and trace shape. The attestation verifier checks a signature over canonical payload bytes. Both deliberately leave `historicalReplayVerified` false; these checks do not independently prove that the supplied ledger was replayed by a trusted producer.
+
+### Exact-head CI snapshot
+
+At the time of this re-audit, GitHub Actions on this exact SHA reported:
+
+- Live Order Policy Tests — **success**.
+- Live Order Reconciliation Tests — **success**.
+- Worker state initialization tests — **success**.
+- Agave Historical Replay Evidence Tests — **success**.
+- Live Order Execution Simulation Tests — **in progress**; not counted as passed.
+- Cloudflare Worker Preview — **skipped**.
+- Manual funded Devnet lifecycle workflow — **success**, while explicit confirmation and funded lifecycle jobs were **skipped**; no funded lifecycle ran.
+
+These are repository-local checks only. They do not complete any of the five independent trust gates.
+
+PR #133 was confirmed Open/Draft/unmerged at this head. No merge, deployment, signing, transaction submission, Mainnet activation, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration occurred. Deno remains outside this workstream and was not inspected.
