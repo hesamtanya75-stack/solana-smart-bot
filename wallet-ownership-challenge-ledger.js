@@ -1,0 +1,101 @@
+import { sealLedgerEntry, verifyLedgerEntry } from "./live-order-ledger-integrity.js";
+import { buildWalletOwnershipMessage, verifyWalletOwnershipProof } from "./solana-wallet-ownership-proof.js";
+
+const PREFIX = "wallet-ownership-challenge:v1:";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const TTL_MS = 5 * 60 * 1000;
+
+function encodeNonce(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+/** Durable, HMAC-authenticated, single-use wallet ownership challenges. */
+export class WalletOwnershipChallengeLedger {
+  constructor(storage, {
+    integritySecret, domain, now = () => Date.now(), cryptoImpl = globalThis.crypto
+  } = {}) {
+    if (!storage || typeof storage.transaction !== "function") {
+      throw new TypeError("Wallet ownership challenge storage is unavailable");
+    }
+    if (typeof integritySecret !== "string" || new TextEncoder().encode(integritySecret).byteLength < 32) {
+      throw new TypeError("Wallet ownership challenge integrity is not configured");
+    }
+    if (!cryptoImpl?.subtle || typeof cryptoImpl.randomUUID !== "function" ||
+        typeof cryptoImpl.getRandomValues !== "function") {
+      throw new TypeError("Wallet ownership cryptography is unavailable");
+    }
+    this.storage = storage;
+    this.integritySecret = integritySecret;
+    this.domain = domain;
+    this.now = now;
+    this.crypto = cryptoImpl;
+  }
+
+  async issue(owner) {
+    const now = this.now();
+    if (!Number.isSafeInteger(now) || now < 0) return { ok: false, reason: "Challenge clock is invalid" };
+    const challenge = {
+      challengeId: this.crypto.randomUUID(),
+      owner,
+      nonce: encodeNonce(this.crypto.getRandomValues(new Uint8Array(32))),
+      issuedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + TTL_MS).toISOString(),
+      status: "pending"
+    };
+    let message;
+    try {
+      message = buildWalletOwnershipMessage({ domain: this.domain, challenge });
+    } catch {
+      return { ok: false, reason: "Wallet address or verification domain is invalid" };
+    }
+    try {
+      const sealed = await sealLedgerEntry(challenge, this.integritySecret);
+      await this.storage.transaction(async txn => {
+        const key = PREFIX + challenge.challengeId;
+        if (await txn.get(key)) throw new Error("Challenge identifier collision");
+        await txn.put(key, sealed);
+      });
+      return Object.freeze({ ok: true, challenge, message, transactionAuthorization: false });
+    } catch {
+      return { ok: false, reason: "Wallet ownership challenge storage failed closed" };
+    }
+  }
+
+  async verifyAndConsume({ owner, challengeId, message, signature } = {}) {
+    if (typeof challengeId !== "string" || !UUID_PATTERN.test(challengeId)) {
+      return { ok: false, reason: "Wallet ownership challenge identifier is invalid" };
+    }
+    const now = this.now();
+    if (!Number.isSafeInteger(now) || now < 0) {
+      return { ok: false, reason: "Challenge verification clock is invalid" };
+    }
+    try {
+      return await this.storage.transaction(async txn => {
+        const key = PREFIX + challengeId;
+        const stored = await txn.get(key);
+        if (!stored || !(await verifyLedgerEntry(stored, this.integritySecret))) {
+          return { ok: false, reason: "Wallet ownership challenge is missing or failed integrity verification" };
+        }
+        const { integrity: _integrity, ...challenge } = stored;
+        if (challenge.challengeId !== challengeId || challenge.owner !== owner ||
+            challenge.status !== "pending") {
+          return { ok: false, reason: "Wallet ownership challenge is not pending for this wallet" };
+        }
+        const proof = await verifyWalletOwnershipProof({
+          domain: this.domain, owner, message, signature, challenge, now,
+          subtle: this.crypto.subtle
+        });
+        if (!proof.ok) return proof;
+        const consumed = await sealLedgerEntry({
+          ...challenge, status: "consumed"
+        }, this.integritySecret);
+        await txn.put(key, consumed);
+        return Object.freeze({ ok: true, proof, consumed: true });
+      });
+    } catch {
+      return { ok: false, reason: "Wallet ownership verification storage failed closed" };
+    }
+  }
+}
