@@ -79,3 +79,46 @@ The combined commit status separately reports `deploy/hesamtanya75-stack/solana-
 This exact-head CI completion validates repository-local tests, compilation, and read-only simulation only. It does not satisfy the independent provider evidence requirements listed above, does not establish producer authenticity or historical replay authenticity, and does not authorize transaction construction, signing, submission, or live trading. All trust dimensions remain false and execution remains `not-authorized`.
 
 No merge, Production deployment, Mainnet activation, signing/submission, funded Devnet lifecycle, Cloudflare resource/secret/state mutation, or live-state migration occurred. Paper Trading and Dashboard remain untouched. Any follow-up code or documentation commit must receive fresh CI on its own exact SHA.
+
+
+## E — Phase 96 checkpoint — 2026-12-08
+
+This checkpoint records a fresh read-only audit of PR #133 at head:
+
+`f56b2a8f6e31ec4a325a34ce4aca58a93b79b577`
+
+PR #133 remains Open and Draft. It is not merged.
+
+### Exact-head repository checks
+
+The following pull-request workflow runs for this SHA completed:
+
+- Live Order Execution Simulation Tests — run `47965674475`: **success**, including the unsigned transaction simulation and pinned Agave runtime trace patch/compile job.
+- Agave Historical Replay Evidence Tests — run `47965674390`: **success**.
+- Live Order Reconciliation Tests — run `47965674471`: **success**.
+- Live Order Policy Tests — run `47965674497`: **success**.
+- Worker state initialization tests — run `47965674444`: **success**.
+- Manual funded Devnet lifecycle — run `47965674446`: workflow **success** only; the explicit-confirmation and funded-lifecycle jobs were skipped. No funded Devnet lifecycle ran.
+- Cloudflare Worker Preview — run `47965674443`: **skipped**; no Preview publication occurred.
+
+The combined commit status separately reports `deploy/hesamtanya75-stack/solana-smart-bot-17` as **failure**. This is the external Deno Deploy status, not a GitHub Actions workflow failure. No deployment was attempted.
+
+### Settlement and trust-boundary audit
+
+The current ledger and settlement implementation was reviewed at this exact head:
+
+- Global signature claims are authenticated and transactionally reserved; reconciliation checks that the claim still belongs to the same order.
+- Terminal `confirmed`/`failed` states cannot be set through the public transition method; they require server-side reconciliation.
+- A `confirmed` result requires finalized transaction data and a settlement proof bound to the stored signature, wallet, mint pair, exact input debit, minimum output credit, fee ceiling, and reconciled slot.
+- The proof explicitly remains provider-parsed balance-delta evidence. It does not cryptographically prove provider completeness, account ownership, or swap instruction/CPI-route execution.
+- Worker wallet reconciliation is read-only. Live-order reconciliation and evidence-preparation routes are authenticated and explicitly do not sign or submit transactions.
+
+The independent trust-provider gate remains **blocked**, not implemented. No independently supplied evidence package was available in the repository for operator governance, authenticated transport peer identity, independently bootstrapped provider signing-key custody/rotation/revocation, verifier-owned nonce and audience, trusted time, or an external durable atomic anti-rollback store. The existing parser/registry checks remain structural and caller-bound; they must not be promoted to operational trust. No endpoint, root key, provider identity, clock, rollback floor, credential, or external store is invented.
+
+### Disposition
+
+At this checkpoint, provider identity, policy authenticity, trusted time, anti-rollback state, producer authenticity, and historical replay authenticity remain unverified; execution remains `not-authorized`.
+
+This checkpoint is documentation of read-only findings only. No provider adapter, secret, key, external service, Cloudflare namespace/KV/Durable Object resource, live state, or migration was changed. No signing, submission, Mainnet activation, funded Devnet lifecycle, merge, or deployment occurred. Paper Trading and Dashboard remain untouched.
+
+Any new commit must receive fresh CI on its own exact SHA. These results do not establish live-trading readiness.
