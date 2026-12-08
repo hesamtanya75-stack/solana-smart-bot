@@ -78,6 +78,12 @@ The test saves a valid HMAC-authenticated version-1 entry, advances the order to
 
 Test commit: `3ca16ba560433bf817c106bab7861fb860c93262`. No production code, runtime binding, or live state was changed.
 
+### Phase 141 — independent monotonic-store acceptance contract
+
+Created `docs/phase-141-monotonic-store-acceptance-contract.md` defining the minimum semantics and evidence required before an anti-rollback store can be considered: an independent rollback domain, freshness-checked reads, atomic compare-and-commit, coupled order/signature-claim atomicity, tombstone/high-water retention, fail-closed anchor loss, and actual-store crash/restart/adversarial tests.
+
+The document is a design and acceptance contract only. No store adapter or runtime implementation was added; Phase 140's rollback gap remains open. Contract commit: `a25503539021fa027c5f2155e8f2f1b94ea6b8cc`.
+
 ## 4. Disposition and remaining trust boundary
 
 No concrete fail-open transition was identified in the audited ledger-integrity and settlement-proof path. This is a static code-review finding, not proof of deployed-system correctness; the new regression test still requires exact-head CI.
