@@ -150,7 +150,9 @@ function eventDigest(payload) {
  *
  * This module is deliberately not a provider implementation. Adapter methods
  * must authenticate their own endpoints and cryptographically verify receipts,
- * inclusion proofs, and signed checkpoints. Local/fake adapters are suitable
+ * inclusion proofs, and signed checkpoints. Witness identities, administrative
+ * domains, and verifier key IDs must be pinned out of band; distinct strings
+ * alone do not prove independent governance. Local/fake adapters are suitable
  * only for unit tests and never establish independent trust.
  */
 export async function advanceMonotonicAnchor({
