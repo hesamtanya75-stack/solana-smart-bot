@@ -313,8 +313,9 @@ export function verifyRfc3161TimestampToken({
     const contentDigest = createHash(digest[0]).update(tstBytes).digest();
     if (!contentDigest.equals(attrs.digest)) throw new Error("CMS messageDigest attribute mismatch");
     const signatureOid = algOid(token, si[4]);
-    const signatureAlgorithm = SIGNATURES.get(signatureOid);
-    if (!signatureAlgorithm || !signatureAlgorithm.toLowerCase().includes(digest[0].replace("sha", "sha"))) {
+    let signatureAlgorithm = SIGNATURES.get(signatureOid);
+    if (signatureAlgorithm === "RSA") signatureAlgorithm = "RSA-" + digest[0].toUpperCase();
+    if (!signatureAlgorithm || !signatureAlgorithm.toLowerCase().includes(digest[0])) {
       throw new Error("CMS signature algorithm and digest are unsupported or inconsistent");
     }
     if (si[5].tag !== 4) throw new Error("CMS signature must be an OCTET STRING");
