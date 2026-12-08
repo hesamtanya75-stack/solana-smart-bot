@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRfc3161Nonce, verifyRfc3161TimestampToken } from "../solana-rfc3161-tsa-verifier.js";
 import { verifyAgaveProducerRegistryWithRfc3161 } from "../solana-agave-trust-registry.js";
-import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+
 
 // OpenSSL-generated development fixture: a real CMS SignedData/TSTInfo token
 // signed by a short-lived test TSA certificate chained to this test-only root.
@@ -70,8 +69,18 @@ test("generates unpredictable canonical decimal nonces for timestamp requests", 
 });
 
 test("producer registry path derives its validity instant from nonce-bound RFC3161 evidence, not caller now", () => {
-  const root = generateKeyPairSync("ed25519");
-  const rootPublicKey = root.publicKey.export({ type: "spki", format: "pem" });
+  const fixture = JSON.parse(Buffer.from(
+    "eyJtYW5pZmVzdCI6eyJzY2hlbWFWZXJzaW9uIjoxLCJyZWdpc3RyeVZlcnNpb24iOjEsImlzc3VlZEF0IjoxNzk2NzY3MDAwLCJleHBpcmVzQXQiOjE3OTY3NjgwMDAsImVudHJpZXMiOlt7ImtleUlkIjoidHNhLWJvdW5kLXByb2R1Y2VyIiwicHVibGljS2V5UGVtIjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3eEtlUVhoNXZwL1BFMTBwQXVwdjZmMkE0amJaOWpnSjhwWkhLTkh5TVF3PVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tXG4iLCJyb2xlIjoiaGlzdG9yaWNhbC1yZXBsYXktcHJvZHVjZXIiLCJjbHVzdGVyR2VuZXNpc0hhc2giOiIxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsImFydGlmYWN0U2NoZW1hVmVyc2lvbiI6MiwiYWdhdmVDb21taXQiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiYmluYXJ5U2hhMjU2IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsIm5vdEJlZm9yZSI6MTc5Njc2NzAwMCwibm90QWZ0ZXIiOjE3OTY3NjgwMDAsInJldm9rZWQiOmZhbHNlfV19LCJhdHRlc3RhdGlvbiI6eyJzY2hlbWFWZXJzaW9uIjoxLCJhbGdvcml0aG0iOiJFZDI1NTE5IiwicGF5bG9hZFNoYTI1NiI6Ijg4ZDk3NjE0ZGFmZjcxNWUzOGFkNDU3NTE1ZTM2NGEyMWU1MGZmZjI5ZTgwMjZkMjk1ODExNzgwMzc2YjJlMzMiLCJzaWduYXR1cmVCYXNlNjQiOiJiUjhYS0NHTGZvQ3VESXEvVGRZMW5nMHZNeHMwZUw5OU40eU8vNGpkdUk5dEphcGdmZCtBUjB1cWJHK1dIdFd5ODdRL1lQZUZhclN1QWFzdHREajlEUT09In0sInJvb3RQdWJsaWNLZXkiOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQTd4S2VRWGg1dnAvUEUxMHBBdXB2NmYyQTRqYlo5amdKOHBaSEtLTkh5TVF3PVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tXG4ifQ==",
+    "base64"
+  ).toString("utf8"));
+  const tsaRoot = Buffer.from(
+    "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsakNDQVQyZ0F3SUJBZ0lVRXVtTG9wKzBCS0VpSzc1UGVzTzZaeHArNkpRd0NnWUlLb1pJemowRUF3SXcKR1RFWE1CVUdBMVVFQXd3T1JtbDRkSFZ5WlZKdmIzUkZRekl3SGhjTk1qWXhNakE0TWpJd05USXhXaGNOTXpZeApNakExTWpJd05USXhXakFaTVJjd0ZRWURWUVFEREE1R2FYaDBkWEpsVW05dmRFVkRNakJaTUJNR0J5cUdTTTQ5CkFnRUdDQ3FHU000OUF3RUhBMElBQkV0N0doMmJHVktzNnBic2RTelp0cTcwV3Flc0pPWkF1NElvbklYU0o5VzgKWjBFL3dXUVFybkpUVkg0Q2ZMTlVydzBCN2tReUJZWjU5V2lPQXpRbzFzZWpZekJoTUIwR0ExVWREZ1FXQkJULwpFUi80Yng5emhvR0tPSHA2V1pCcnlnVVVkekFmQmdOVkhTTUVHREFXZ0JUL0VSLzRieDl6aG9HS09IcDZXWkJyCnlnVVVkekFQQmdOVkhSTUJBZjhFQlRBREFRSC9NQTRHQTFVZER3RUIvd1FFQXdJQkJqQUtCZ2dxaGtqT1BRUUQKQWdOSEFEQkVBaUI1VVNXRjhBWmNFd3lxMkRidUpxVW9FdzFIb2RMbFpQMURTK2xCc2FwWGt3SWdKV2tQdmtNVQpYSXZ5MHdxcS9VYnd0cnQ0VXZiNkdkbmNEWmFuUDVhM0lnND0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
+    "base64"
+  );
+  const timestampToken = Buffer.from(
+    "MIIFKwYJKoZIhvcNAQcCoIIFHDCCBRgCAQMxDzANBglghkgBZQMEAgEFADBuBgsqhkiG9w0BCRABBKBfBF0wWwIBAQYEKgMEATAxMA0GCWCGSAFlAwQCAQUABCCI2XYU2v9xXjitRXUV42SiHlD/8p6AJtKVgReAN2suMwICEAEYDzIwMjYxMjA4MjIwNTIyWgIIYeSD3KcXDT2gggNIMIIBqjCCAVGgAwIBAgIUGTjD+vtVIUIBxyQ4B0ttixXveYgwCgYIKoZIzj0EAwIwGTEXMBUGA1UEAwwORml4dHVyZVJvb3RFQzIwHhcNMjYxMjA4MjIwNTIyWhcNMjcxMjA4MjIwNTIyWjAYMRYwFAYDVQQDDA1GaXh0dXJlVFNBRUMyMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEi9weD9Ns5DXfCtkgnR3/qdIGcYppAo2hOuMHbGcf/BJ2379TydoYCCxqYki6oNE1qjOCFAjjz4FVq0FZJcyvpKN4MHYwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwFgYDVR0lAQH/BAwwCgYIKwYBBQUHAwgwHQYDVR0OBBYEFPCqrHQToTsp91JeQjyAmvrJSKnWMB8GA1UdIwQYMBaAFP8RH/hvH3OGgYo4enpZkGvKBRR3MAoGCCqGSM49BAMCA0cAMEQCIAobLXWRvnh846QM+xE5e4ciEGqaRzwzwXDpOFKZKLIUAiA85wxt+A9NzOhHKR2eoJSLEk30pLaxMLCfzdvKoNnPljCCAZYwggE9oAMCAQICFBLpi6KftAShIiu+T3rDumcafuiUMAoGCCqGSM49BAMCMBkxFzAVBgNVBAMMDkZpeHR1cmVSb290RUMyMB4XDTI2MTIwODIyMDUyMVoXDTM2MTIwNTIyMDUyMVowGTEXMBUGA1UEAwwORml4dHVyZVJvb3RFQzIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARLexodmxlSrOqW7HUs2bau9FqnrCTmQLuCKJyF0ifVvGdBP8FkEK5yU1R+AnyzVK8NAe5EMgWGefVojgM0KNbHo2MwYTAdBgNVHQ4EFgQU/xEf+G8fc4aBijh6elmQa8oFFHcwHwYDVR0jBBgwFoAU/xEf+G8fc4aBijh6elmQa8oFFHcwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDRwAwRAIgeVElhfAGXBMMqtg27ialKBMNR6HS5WT9Q0vpQbGqV5MCICVpD75DFFyL8tMKqv1G8La7eFL2+hnZ3A2Wpz+WtyIOMYIBRDCCAUACAQEwMTAZMRcwFQYDVQQDDA5GaXh0dXJlUm9vdEVDMgIUGTjD+vtVIUIBxyQ4B0ttixXveYgwDQYJYIZIAWUDBAIBBQCggaQwGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMBwGCSqGSIb3DQEJBTEPFw0yNjEyMDgyMjA1MjJaMC8GCSqGSIb3DQEJBDEiBCDESLMmC2aeQxrUSYxfyMMc13zMJelTELh3g5hlH/8vKjA3BgsqhkiG9w0BCRACLzEoMCYwJDAiBCAOOQa8GJZCBtACI9HaEg7ZFxSCtZ4lKmo8bP0jV9jBSzAKBggqhkjOPQQDAgRGMEQCIEe8HdYhi+b5JzmrMusMccBfAYnklbvWg9BaH6oAB45GAiAGWk6+lBzQmzAkNe/LtRhXz+sPIj0zvE+CFFplY2Jm0g==",
+    "base64"
+  );
   const expected = {
     minimumRegistryVersion: 1,
     keyId: "tsa-bound-producer",
@@ -81,40 +90,14 @@ test("producer registry path derives its validity instant from nonce-bound RFC31
     agaveCommit: "a".repeat(40),
     binarySha256: "b".repeat(64)
   };
-  const manifest = {
-    schemaVersion: 1,
-    registryVersion: 1,
-    issuedAt: 1796767000,
-    expiresAt: 1796768000,
-    entries: [{
-      keyId: expected.keyId,
-      publicKeyPem: rootPublicKey,
-      role: expected.role,
-      clusterGenesisHash: expected.clusterGenesisHash,
-      artifactSchemaVersion: expected.artifactSchemaVersion,
-      agaveCommit: expected.agaveCommit,
-      binarySha256: expected.binarySha256,
-      notBefore: 1796767000,
-      notAfter: 1796768000,
-      revoked: false
-    }]
-  };
-  const manifestBytes = Buffer.from(canonicalizeAgaveReplayPayload(manifest), "utf8");
-  const signature = sign(null, manifestBytes, root.privateKey);
-  const attestation = {
-    schemaVersion: 1,
-    algorithm: "Ed25519",
-    payloadSha256: createHash("sha256").update(manifestBytes).digest("hex"),
-    signatureBase64: signature.toString("base64")
-  };
   const result = verifyAgaveProducerRegistryWithRfc3161({
-    manifest,
-    attestation,
-    rootPublicKey,
+    manifest: fixture.manifest,
+    attestation: fixture.attestation,
+    rootPublicKey: fixture.rootPublicKey,
     expected,
-    timestampToken: token,
-    timestampNonce: nonce,
-    tsaTrustAnchors: [rootPem]
+    timestampToken,
+    timestampNonce: "7053907900088388925",
+    tsaTrustAnchors: [tsaRoot]
   });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.timestampTokenCryptographicallyVerified, true);
@@ -125,13 +108,13 @@ test("producer registry path derives its validity instant from nonce-bound RFC31
   assert.equal(result.execution, "not-authorized");
 
   const callerClock = verifyAgaveProducerRegistryWithRfc3161({
-    manifest,
-    attestation,
-    rootPublicKey,
-    expected: { ...expected, nowUnixSeconds: 1796767313 },
-    timestampToken: token,
-    timestampNonce: nonce,
-    tsaTrustAnchors: [rootPem]
+    manifest: fixture.manifest,
+    attestation: fixture.attestation,
+    rootPublicKey: fixture.rootPublicKey,
+    expected: { ...expected, nowUnixSeconds: 1796767522 },
+    timestampToken,
+    timestampNonce: "7053907900088388925",
+    tsaTrustAnchors: [tsaRoot]
   });
   assert.equal(callerClock.ok, false);
   assert.match(callerClock.reason, /caller-supplied time/i);
