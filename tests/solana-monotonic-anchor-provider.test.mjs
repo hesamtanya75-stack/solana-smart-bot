@@ -603,3 +603,60 @@ test("successful result uses validated transparency references, not raw proxy ge
   assert.equal(result.transparencyEntryReference, "validated-log-entry");
   assert.equal(result.inclusionProofReference, "validated-inclusion-proof");
 });
+
+
+test("committed retry re-verifies the original evidence without publishing or retaining new evidence", async () => {
+  const deps = adapters({
+    authority: {
+      async resolveOperation(input) {
+        deps.calls.push("authority.resolve");
+        return {
+          status: "committed",
+          sequence: request.nextSequence,
+          operationId: input.operationId,
+          requestDigest: input.requestDigest,
+          receipt: "authority-receipt-5"
+        };
+      },
+      async resolveOperationEvidence(input) {
+        deps.calls.push("authority.resolveEvidence");
+        assert.equal(input.operationId, request.operationId);
+        assert.equal(input.receipt, "authority-receipt-5");
+        return {
+          entryReference: "original-log-entry-5",
+          inclusionProofReference: "original-inclusion-proof-5",
+          checkpointReferences: [
+            {
+              witnessId: "witness-alpha",
+              administrativeDomain: "witness-alpha.example",
+              verifierKeyId: "alpha-key-01",
+              checkpointReference: "original-alpha-checkpoint-5",
+              checkpointDigest: "c".repeat(64)
+            },
+            {
+              witnessId: "witness-beta",
+              administrativeDomain: "witness-beta.example",
+              verifierKeyId: "beta-key-01",
+              checkpointReference: "original-beta-checkpoint-5",
+              checkpointDigest: "c".repeat(64)
+            }
+          ]
+        };
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "anchor-advance-witnessed");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, true);
+  assert.equal(result.transparencyEntryReference, "original-log-entry-5");
+  assert.equal(result.checkpointReferences[0].checkpointReference, "original-alpha-checkpoint-5");
+  assert.equal(result.checkpointReferences[1].checkpointReference, "original-beta-checkpoint-5");
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(deps.calls.includes("authority.commit"), false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+  assert.equal(deps.calls.some(call => call.endsWith(".retain")), false);
+  assert.equal(deps.calls.filter(call => call.endsWith(".verify")).length, 1);
+});
