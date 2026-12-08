@@ -18,6 +18,7 @@ on:
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
       - "tests/live-order-ledger-runtime.test.mjs"
+      # Keep the two-witness anchor provider and regression suite in this workflow.
       - "solana-monotonic-anchor-provider.js"
       - "tests/solana-monotonic-anchor-provider.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
@@ -46,6 +47,7 @@ on:
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
       - "tests/live-order-ledger-runtime.test.mjs"
+      # Keep the two-witness anchor provider and regression suite in this workflow.
       - "solana-monotonic-anchor-provider.js"
       - "tests/solana-monotonic-anchor-provider.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
