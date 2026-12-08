@@ -27,6 +27,11 @@ function fail(reason, details = {}) {
     writablePrivilegesVerified: false,
     routeCpiVerified: false,
     deployedProgramReconciliationVerified: false,
+    timestampTokenCryptographicallyVerified: false,
+    trustedTimeVerified: false,
+    freshnessVerified: false,
+    tsaTrustAnchorGovernanceVerified: false,
+    antiRollbackStateVerified: false,
     execution: "not-authorized"
   });
 }
