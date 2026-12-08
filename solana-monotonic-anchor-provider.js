@@ -49,6 +49,37 @@ function copyValidScope(scope) {
   return Object.freeze(copy);
 }
  
+function copyAdapterMethods(adapter, methodNames) {
+  try {
+    if (!adapter || (typeof adapter !== "object" && typeof adapter !== "function")) {
+      return null;
+    }
+
+    const methods = Object.create(null);
+    for (const name of methodNames) {
+      let current = adapter;
+      let method = null;
+      while (current !== null) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        if (descriptor) {
+          // Never invoke adapter accessors while validating the trust boundary.
+          if (!Object.prototype.hasOwnProperty.call(descriptor, "value") ||
+              typeof descriptor.value !== "function") return null;
+          method = descriptor.value;
+          break;
+        }
+        current = Object.getPrototypeOf(current);
+      }
+      if (!method) return null;
+      methods[name] = (...args) => Reflect.apply(method, adapter, args);
+    }
+    return Object.freeze(methods);
+  } catch {
+    // Hostile Proxy reflection must not escape this fail-closed boundary.
+    return null;
+  }
+}
+
 function validReference(value) {
   return typeof value === "string" &&
     value.length > 0 &&
@@ -98,17 +129,15 @@ export async function advanceMonotonicAnchor({
   if (!scopeCopy ||
       !Number.isSafeInteger(expectedSequence) || expectedSequence < 0 ||
       !Number.isSafeInteger(nextSequence) || nextSequence !== expectedSequence + 1 ||
-      !IDENTIFIER.test(operationId || "") ||
-      !SHA256.test(requestDigest || "")) {
+      typeof operationId !== "string" || !IDENTIFIER.test(operationId) ||
+      typeof requestDigest !== "string" || !SHA256.test(requestDigest)) {
     return result("rejected", "Monotonic anchor request is malformed or non-monotonic");
   }
 
-  if (!authority || typeof authority.compareAndCommit !== "function" ||
-      typeof authority.verifyReceipt !== "function" ||
-      !transparency || typeof transparency.append !== "function" ||
-      typeof transparency.verifyInclusion !== "function" ||
-      !witness || typeof witness.verifyAndRetain !== "function" ||
-      typeof witness.verifyCheckpoint !== "function") {
+  const authorityMethods = copyAdapterMethods(authority, ["compareAndCommit", "verifyReceipt"]);
+  const transparencyMethods = copyAdapterMethods(transparency, ["append", "verifyInclusion"]);
+  const witnessMethods = copyAdapterMethods(witness, ["verifyAndRetain", "verifyCheckpoint"]);
+  if (!authorityMethods || !transparencyMethods || !witnessMethods) {
     return result("rejected", "Independent authority, transparency, and witness adapters are required");
   }
 
@@ -122,7 +151,7 @@ export async function advanceMonotonicAnchor({
 
   let authorityResponse;
   try {
-    authorityResponse = await authority.compareAndCommit(commitRequest);
+    authorityResponse = await authorityMethods.compareAndCommit(commitRequest);
   } catch {
     return result("pending", "Authority commit outcome is unknown; resolve by operation ID before retrying", {
       authorityCommitStatus: "unknown"
@@ -141,7 +170,7 @@ export async function advanceMonotonicAnchor({
 
   let receiptVerified = false;
   try {
-    receiptVerified = await authority.verifyReceipt(authorityResponse, commitRequest);
+    receiptVerified = await authorityMethods.verifyReceipt(authorityResponse, commitRequest);
   } catch {
     receiptVerified = false;
   }
@@ -164,7 +193,7 @@ export async function advanceMonotonicAnchor({
 
   let logEntry;
   try {
-    logEntry = await transparency.append(Object.freeze({
+    logEntry = await transparencyMethods.append(Object.freeze({
       commitment,
       eventDigest: digest
     }));
@@ -185,7 +214,7 @@ export async function advanceMonotonicAnchor({
 
   let inclusionVerified = false;
   try {
-    inclusionVerified = await transparency.verifyInclusion(logEntry, digest);
+    inclusionVerified = await transparencyMethods.verifyInclusion(logEntry, digest);
   } catch {
     inclusionVerified = false;
   }
@@ -198,7 +227,7 @@ export async function advanceMonotonicAnchor({
 
   let checkpoint;
   try {
-    checkpoint = await witness.verifyAndRetain(Object.freeze({
+    checkpoint = await witnessMethods.verifyAndRetain(Object.freeze({
       scope: scopeCopy,
       sequence: nextSequence,
       eventDigest: digest,
@@ -222,7 +251,7 @@ export async function advanceMonotonicAnchor({
 
   let checkpointVerified = false;
   try {
-    checkpointVerified = await witness.verifyCheckpoint(checkpoint, {
+    checkpointVerified = await witnessMethods.verifyCheckpoint(checkpoint, {
       scope: scopeCopy,
       sequence: nextSequence,
       eventDigest: digest,
