@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - security/finalized-swap-balance-delta-proof
     types:
       - opened
       - synchronize
