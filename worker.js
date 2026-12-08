@@ -946,6 +946,77 @@ export default {
           return json({ error: "نەتوانرا Authenticator چالاک بکرێت" }, 400);
         }
       }
+      if ((url.pathname === "/api/wallet/ownership/challenge" ||
+           url.pathname === "/api/wallet/ownership/verify") && request.method === "POST") {
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for wallet ownership verification" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; wallet ownership denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Wallet ownership ledger binding is unavailable" }, 503);
+        }
+        const isIssue = url.pathname === "/api/wallet/ownership/challenge";
+        const maxBytes = isIssue ? 256 : 4096;
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+          return json({ error: "Wallet ownership request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+          if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return json({ error: "Invalid wallet ownership request" }, 400);
+          }
+          if (isIssue) {
+            if (Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
+              return json({ error: "Only the public wallet address is accepted" }, 400);
+            }
+          } else if (Object.keys(body).sort().join(",") !== "challengeId,message,owner,signature" ||
+              typeof body.owner !== "string" || typeof body.challengeId !== "string" ||
+              typeof body.message !== "string" || body.message.length > 2048 ||
+              typeof body.signature !== "string" || body.signature.length > 88) {
+            return json({ error: "Invalid wallet ownership proof fields" }, 400);
+          }
+          let limit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            limit = await authRateLimitRequest(env, "/wallet-reconcile-attempt", { ipHash });
+          } catch {
+            return json({ error: "Wallet ownership rate limiter unavailable; request denied" }, 503);
+          }
+          if (!limit.allowed) {
+            return json({ error: "Too many wallet ownership attempts; retry after the rate-limit window" }, 429);
+          }
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const path = isIssue ? "/wallet-ownership-issue" : "/wallet-ownership-verify";
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal" + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Wallet ownership ledger returned an invalid response" }, 503);
+          }
+          return json(result, response.status);
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Wallet ownership request is too large" }, 413);
+          }
+          return json({ error: "Wallet ownership verification unavailable; no transaction was authorized" }, 503);
+        }
+      }
       if (url.pathname === "/api/wallet/reconcile" && request.method === "POST") {
         // Read-only wallet inspection using a public address only.
         const declaredLength = request.headers.get("Content-Length");
