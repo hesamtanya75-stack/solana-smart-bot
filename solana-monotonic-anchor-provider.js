@@ -80,6 +80,44 @@ function copyAdapterMethods(adapter, methodNames) {
   }
 }
 
+function copyWitnessAdapters(value) {
+  try {
+    if (!Array.isArray(value) || value.length !== 2) return null;
+    const keys = Reflect.ownKeys(value);
+    if (keys.length !== 3 || !keys.includes("0") || !keys.includes("1") || !keys.includes("length")) return null;
+    const first = Object.getOwnPropertyDescriptor(value, "0");
+    const second = Object.getOwnPropertyDescriptor(value, "1");
+    if (!first || !Object.prototype.hasOwnProperty.call(first, "value") ||
+        !second || !Object.prototype.hasOwnProperty.call(second, "value")) return null;
+    return [first.value, second.value];
+  } catch {
+    return null;
+  }
+}
+
+function copyWitnessIdentity(adapter) {
+  try {
+    if (!adapter || typeof adapter !== "object") return null;
+    const identity = {};
+    for (const key of ["witnessId", "administrativeDomain", "verifierKeyId"]) {
+      const descriptor = Object.getOwnPropertyDescriptor(adapter, key);
+      if (!descriptor || !descriptor.enumerable ||
+          !Object.prototype.hasOwnProperty.call(descriptor, "value") ||
+          typeof descriptor.value !== "string") return null;
+      identity[key] = descriptor.value;
+    }
+    const domain = identity.administrativeDomain;
+    const validDomain = domain.length <= 253 &&
+      /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain);
+    if (!IDENTIFIER.test(identity.witnessId) ||
+        !validDomain ||
+        !IDENTIFIER.test(identity.verifierKeyId)) return null;
+    return Object.freeze(identity);
+  } catch {
+    return null;
+  }
+}
+
 function validReference(value) {
   return typeof value === "string" &&
     value.length > 0 &&
@@ -108,7 +146,7 @@ function eventDigest(payload) {
 
 /**
  * Orchestrate one monotonic-anchor advance across independently implemented
- * authority, transparency, and witness adapters.
+ * authority, transparency, and two independently identified witness adapters.
  *
  * This module is deliberately not a provider implementation. Adapter methods
  * must authenticate their own endpoints and cryptographically verify receipts,
@@ -123,7 +161,7 @@ export async function advanceMonotonicAnchor({
   requestDigest,
   authority,
   transparency,
-  witness
+  witnesses
 } = {}) {
   const scopeCopy = copyValidScope(scope);
   if (!scopeCopy ||
@@ -136,9 +174,18 @@ export async function advanceMonotonicAnchor({
 
   const authorityMethods = copyAdapterMethods(authority, ["compareAndCommit", "verifyReceipt"]);
   const transparencyMethods = copyAdapterMethods(transparency, ["append", "verifyInclusion"]);
-  const witnessMethods = copyAdapterMethods(witness, ["verifyAndRetain", "verifyCheckpoint"]);
-  if (!authorityMethods || !transparencyMethods || !witnessMethods) {
-    return result("rejected", "Independent authority, transparency, and witness adapters are required");
+  const witnessAdapters = copyWitnessAdapters(witnesses);
+  const witnessIdentities = witnessAdapters?.map(copyWitnessIdentity);
+  const witnessMethods = witnessAdapters?.map(adapter =>
+    copyAdapterMethods(adapter, ["verifyAndRetain", "verifyCheckpoint"])
+  );
+  if (!authorityMethods || !transparencyMethods ||
+      !witnessAdapters || !witnessIdentities?.every(Boolean) ||
+      !witnessMethods?.every(Boolean) ||
+      new Set(witnessIdentities.map(item => item.witnessId)).size !== 2 ||
+      new Set(witnessIdentities.map(item => item.administrativeDomain)).size !== 2 ||
+      new Set(witnessIdentities.map(item => item.verifierKeyId)).size !== 2) {
+    return result("rejected", "Two independently identified witness adapters with distinct operator domains and verifier keys are required");
   }
 
   const commitRequest = Object.freeze({
@@ -234,48 +281,60 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  let checkpoint;
-  try {
-    checkpoint = await witnessMethods.verifyAndRetain(Object.freeze({
-      scope: scopeCopy,
-      sequence: nextSequence,
-      eventDigest: digest,
-      logEntry: logRecord
+  const checkpointReferences = [];
+  for (let index = 0; index < witnessMethods.length; index += 1) {
+    const identity = witnessIdentities[index];
+    let checkpoint;
+    try {
+      checkpoint = await witnessMethods[index].verifyAndRetain(Object.freeze({
+        scope: scopeCopy,
+        sequence: nextSequence,
+        eventDigest: digest,
+        logEntry: logRecord,
+        witness: identity
+      }));
+    } catch {
+      return result("pending", "Both independent witness checkpoints are required; at least one witness is unavailable", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed",
+        transparencyVerified: true
+      });
+    }
+
+    const checkpointRecord = copyExactDataRecord(checkpoint, ["checkpointReference"]);
+    if (!checkpointRecord || !validReference(checkpointRecord.checkpointReference)) {
+      return result("pending", "A witness did not return a bounded checkpoint reference", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed",
+        transparencyVerified: true
+      });
+    }
+
+    let checkpointVerified = false;
+    try {
+      checkpointVerified = await witnessMethods[index].verifyCheckpoint(checkpointRecord, {
+        scope: scopeCopy,
+        sequence: nextSequence,
+        eventDigest: digest,
+        logEntry: logRecord,
+        witness: identity
+      });
+    } catch {
+      checkpointVerified = false;
+    }
+    if (checkpointVerified !== true) {
+      return result("pending", "Both independent witness checkpoints must verify against their separately pinned keys", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed",
+        transparencyVerified: true
+      });
+    }
+    checkpointReferences.push(Object.freeze({
+      witnessId: identity.witnessId,
+      administrativeDomain: identity.administrativeDomain,
+      verifierKeyId: identity.verifierKeyId,
+      checkpointReference: checkpointRecord.checkpointReference
     }));
-  } catch {
-    return result("pending", "Independent witness checkpoint is pending or unavailable", {
-      authorityCommitted: true,
-      authorityCommitStatus: "committed",
-      transparencyVerified: true
-    });
-  }
-
-  const checkpointRecord = copyExactDataRecord(checkpoint, ["checkpointReference"]);
-  if (!checkpointRecord || !validReference(checkpointRecord.checkpointReference)) {
-    return result("pending", "Independent witness did not return a checkpoint reference", {
-      authorityCommitted: true,
-      authorityCommitStatus: "committed",
-      transparencyVerified: true
-    });
-  }
-
-  let checkpointVerified = false;
-  try {
-    checkpointVerified = await witnessMethods.verifyCheckpoint(checkpointRecord, {
-      scope: scopeCopy,
-      sequence: nextSequence,
-      eventDigest: digest,
-      logEntry: logRecord
-    });
-  } catch {
-    checkpointVerified = false;
-  }
-  if (checkpointVerified !== true) {
-    return result("pending", "Independent witness checkpoint could not be verified", {
-      authorityCommitted: true,
-      authorityCommitStatus: "committed",
-      transparencyVerified: true
-    });
   }
 
   return Object.freeze({
@@ -288,7 +347,7 @@ export async function advanceMonotonicAnchor({
     authorityReceipt: authorityRecord.receipt,
     transparencyEntryReference: logRecord.entryReference,
     inclusionProofReference: logRecord.inclusionProofReference,
-    checkpointReference: checkpointRecord.checkpointReference,
+    checkpointReferences: Object.freeze(checkpointReferences),
     authorityCommitted: true,
     authorityCommitStatus: "committed",
     transparencyVerified: true,
