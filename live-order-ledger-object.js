@@ -139,7 +139,7 @@ export class LiveOrderLedgerObject {
       if (!this.budgetLedger) return reply({ error: "Budget ledger integrity is not configured" }, 503);
       const maxBytes = 1024;
       const length = request.headers.get("Content-Length");
-      if (length !== null && (!/^\\d+$/.test(length) || Number(length) > maxBytes)) {
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxBytes)) {
         return reply({ error: "Budget request is too large or malformed" }, 413);
       }
       if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
