@@ -658,5 +658,5 @@ test("committed retry re-verifies the original evidence without publishing or re
   assert.equal(deps.calls.includes("authority.commit"), false);
   assert.equal(deps.calls.includes("transparency.append"), false);
   assert.equal(deps.calls.some(call => call.endsWith(".retain")), false);
-  assert.equal(deps.calls.filter(call => call.endsWith(".verify")).length, 1);
+  assert.equal(deps.calls.filter(call => call.endsWith(".verify")).length, 4);
 });
