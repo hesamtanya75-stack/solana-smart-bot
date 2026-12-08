@@ -156,8 +156,9 @@ export class LiveOrderLedgerObject {
         }
         let result;
         if (url.pathname === "/reserve-budget") {
-          if (Object.keys(body).sort().join(",") !== "amountLamports,feeLamports,reservationId") {
-            return reply({ error: "Invalid budget reservation fields" }, 400);
+          if (Object.keys(body).sort().join(",") !== "amountLamports,feeLamports,owner,reservationId,sessionBinding" ||
+              typeof body.owner !== "string" || typeof body.sessionBinding !== "string") {
+            return reply({ error: "Invalid wallet-bound budget reservation fields" }, 400);
           }
           const maxOpenPositions = Number(this.env.LIVE_ORDER_MAX_OPEN_POSITIONS);
           result = await this.budgetLedger.reserve({
@@ -166,14 +167,19 @@ export class LiveOrderLedgerObject {
             feeLamports: body.feeLamports,
             maxOrderLamports: this.env.LIVE_ORDER_MAX_ORDER_LAMPORTS,
             maxDailyLamports: this.env.LIVE_ORDER_MAX_DAILY_LAMPORTS,
-            maxOpenPositions
+            maxOpenPositions,
+            owner: body.owner,
+            sessionBinding: body.sessionBinding
           });
         } else {
-          if (Object.keys(body).join(",") !== "reservationId" ||
-              typeof body.reservationId !== "string") {
-            return reply({ error: "Invalid budget release fields" }, 400);
+          if (Object.keys(body).sort().join(",") !== "owner,reservationId,sessionBinding" ||
+              typeof body.reservationId !== "string" || typeof body.owner !== "string" ||
+              typeof body.sessionBinding !== "string") {
+            return reply({ error: "Invalid wallet-bound budget release fields" }, 400);
           }
-          result = await this.budgetLedger.release(body.reservationId);
+          result = await this.budgetLedger.releaseForWallet(
+            body.reservationId, body.owner, body.sessionBinding
+          );
         }
         if (!result.ok) return reply(result, result.conflict ? 409 : 400);
         return reply({ ok: true, budget: result });
