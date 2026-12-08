@@ -279,10 +279,14 @@ test("existing committed operation is resolved without a second compare-and-comm
     }
   });
   const result = await advanceMonotonicAnchor({ ...request, ...deps });
-  assert.equal(result.ok, true);
-  assert.equal(result.sequence, request.nextSequence);
+  assert.equal(result.ok, false);
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.match(result.reason, /original transparency and witness references/i);
   assert.equal(result.execution, "not-authorized");
   assert.equal(deps.calls.includes("authority.commit"), false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+  assert.equal(deps.calls.some(call => call.startsWith("witness.")), false);
 });
 
 test("lost commit acknowledgement is recovered only by authoritative operation lookup", async () => {
