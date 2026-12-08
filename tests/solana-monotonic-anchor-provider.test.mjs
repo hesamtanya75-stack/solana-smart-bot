@@ -1,0 +1,186 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { advanceMonotonicAnchor } from "../solana-monotonic-anchor-provider.js";
+
+const request = {
+  scope: {
+    providerId: "provider-candidate",
+    policyId: "live-order-policy",
+    environment: "isolated-test",
+    clusterGenesisHash: "11111111111111111111111111111111"
+  },
+  expectedSequence: 4,
+  nextSequence: 5,
+  operationId: "operation-0005",
+  requestDigest: "a".repeat(64)
+};
+
+function adapters(overrides = {}) {
+  const calls = [];
+  const authority = {
+    async compareAndCommit(input) {
+      calls.push("authority.commit");
+      return {
+        status: "committed",
+        sequence: input.nextSequence,
+        operationId: input.operationId,
+        requestDigest: input.requestDigest,
+        receipt: "authority-receipt-5"
+      };
+    },
+    async verifyReceipt() {
+      calls.push("authority.verify");
+      return true;
+    },
+    ...overrides.authority
+  };
+  const transparency = {
+    async append() {
+      calls.push("transparency.append");
+      return {
+        entryReference: "rekor-entry-5",
+        inclusionProofReference: "rekor-inclusion-5"
+      };
+    },
+    async verifyInclusion() {
+      calls.push("transparency.verify");
+      return true;
+    },
+    ...overrides.transparency
+  };
+  const witness = {
+    async verifyAndRetain() {
+      calls.push("witness.retain");
+      return { checkpointReference: "independent-checkpoint-5" };
+    },
+    async verifyCheckpoint() {
+      calls.push("witness.verify");
+      return true;
+    },
+    ...overrides.witness
+  };
+  return { authority, transparency, witness, calls };
+}
+
+test("valid monotonic advance requires verified authority, log, and witness evidence", async () => {
+  const deps = adapters();
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "anchor-advance-witnessed");
+  assert.equal(result.sequence, 5);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, true);
+  assert.equal(result.execution, "not-authorized");
+  assert.deepEqual(deps.calls, [
+    "authority.commit",
+    "authority.verify",
+    "transparency.append",
+    "transparency.verify",
+    "witness.retain",
+    "witness.verify"
+  ]);
+});
+
+test("non-monotonic and malformed scopes are rejected before adapter access", async () => {
+  const deps = adapters();
+  const result = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    nextSequence: request.expectedSequence
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.authorityCommitStatus, "not-attempted");
+  assert.deepEqual(deps.calls, []);
+
+  const badScope = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    scope: { ...request.scope, environment: "production", unexpected: true }
+  });
+  assert.equal(badScope.ok, false);
+  assert.deepEqual(deps.calls, []);
+});
+
+test("authority timeout is ambiguous and never reported as accepted", async () => {
+  const deps = adapters({
+    authority: {
+      async compareAndCommit() {
+        throw new Error("timeout");
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitStatus, "unknown");
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(deps.calls.length, 0);
+});
+
+test("unverifiable authority receipt stops before transparency publication", async () => {
+  const deps = adapters({
+    authority: { async verifyReceipt() { return false; } }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+});
+
+test("transparency publication failure remains pending after authority commit", async () => {
+  const deps = adapters({
+    transparency: {
+      async append() {
+        throw new Error("log unavailable");
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.witnessVerified, false);
+});
+
+test("invalid inclusion proof blocks witness acceptance", async () => {
+  const deps = adapters({
+    transparency: { async verifyInclusion() { return false; } }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.transparencyVerified, false);
+  assert.equal(deps.calls.includes("witness.retain"), false);
+});
+
+test("unavailable or invalid witness checkpoint never completes the anchor advance", async () => {
+  const unavailable = adapters({
+    witness: {
+      async verifyAndRetain() {
+        throw new Error("witness unavailable");
+      }
+    }
+  });
+  const pending = await advanceMonotonicAnchor({ ...request, ...unavailable });
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.authorityCommitted, true);
+  assert.equal(pending.witnessVerified, false);
+
+  const invalid = adapters({
+    witness: { async verifyCheckpoint() { return false; } }
+  });
+  const rejected = await advanceMonotonicAnchor({ ...request, ...invalid });
+  assert.equal(rejected.status, "pending");
+  assert.equal(rejected.transparencyVerified, false === true ? false : true);
+  assert.equal(rejected.witnessVerified, false);
+});
+
+test("missing real adapter capabilities fail closed", async () => {
+  const result = await advanceMonotonicAnchor({
+    ...request,
+    authority: {},
+    transparency: {},
+    witness: {}
+  });
+  assert.equal(result.status, "rejected");
+  assert.equal(result.execution, "not-authorized");
+});
