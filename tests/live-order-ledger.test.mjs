@@ -68,7 +68,7 @@ test("ledger HMAC rejects tampered reconciliation cooldown metadata before anoth
   storage.data.set(key, {
     ...persisted,
     lastReconciliationAttemptAt: persisted.lastReconciliationAttemptAt - 1,
-    reconciliationAttemptCount: 0
+    reconciliationAttemptCount: 2
   });
   await assert.rejects(
     ledger.reconcile(order.orderId, 4),
