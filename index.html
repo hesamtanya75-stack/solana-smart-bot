@@ -339,6 +339,7 @@ main>.panel{
   <h2>👛 وۆڵێتی تایبەتی بۆت</h2>
   <div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div>
   <div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div>
+  <button id="walletConnectButton" type="button">🔐 پەیوەندی Phantom و پشتڕاستکردنەوەی خاوەندارێتی</button>
   <label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت (Public Address)</label>
   <input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا">
   <button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button>
@@ -1097,7 +1098,7 @@ if (liveNotice) {
 }
 const walletNotice = document.createElement("p");
 walletNotice.className = "bot-warning";
-walletNotice.textContent = "Phantom: پەیوەندیی وۆڵێت لەم وێبسایتەدا چالاک نییە؛ ناونیشانی گشتیی دانراوی کۆن وەک وۆڵێتی تۆ پیشان نادرێت. هیچ Seed Phrase یان Private Key مەنووسە.";
+walletNotice.textContent = "پشتڕاستکردنەوەی Phantom تەنها خاوەندارێتی وۆڵێت دەسەلمێنێت؛ هیچ Transaction ـێک واژۆ یان نانێردرێت. هیچ Seed Phrase یان Private Key مەنووسە.";
 demoPanel.appendChild(walletNotice);
 document.getElementById("demoBalance").innerText =
   "$" + demoBalance.toFixed(2);
@@ -1595,6 +1596,114 @@ async function serverRequest(path, options = {}) {
   }
   if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
   return data;
+}
+function walletSignatureToBase58(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 64) {
+    throw new Error("واژۆی Phantom دەبێت ٦٤ byte بێت.");
+  }
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = number * 256n + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    const digit = Number(number % 58n);
+    number /= 58n;
+    encoded = alphabet[digit] + encoded;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded || "1";
+}
+const walletConnectButton = document.getElementById("walletConnectButton");
+if (walletConnectButton) {
+  let walletEventsAttached = false;
+  walletConnectButton.addEventListener("click", async () => {
+    const status = document.getElementById("walletStatus");
+    const addressNode = document.getElementById("walletAddress");
+    const ownerInput = document.getElementById("walletOwnerInput");
+    if (!serverModeReady) {
+      status.textContent = "بۆ پشتڕاستکردنەوەی وۆڵێت، تکایە سەرەتا بە هەژماری داشبۆرد بچۆ ژوورەوە.";
+      serverLogin.style.display = "flex";
+      return;
+    }
+    const provider = window.phantom?.solana || window.solana;
+    if (!provider?.isPhantom || typeof provider.connect !== "function" ||
+        typeof provider.signMessage !== "function") {
+      status.textContent = "Phantom Wallet لەم وێبگەڕەدا نەدۆزرایەوە. تکایە لە وێبگەڕی پشتگیریکراوی Phantom بکەرەوە.";
+      return;
+    }
+    walletConnectButton.disabled = true;
+    walletConnectButton.textContent = "⏳ پشتڕاستکردنەوە دەکرێت...";
+    try {
+      const connection = await provider.connect();
+      const owner = connection?.publicKey?.toBase58?.() || provider.publicKey?.toBase58?.();
+      if (typeof owner !== "string" || !owner) {
+        throw new Error("ناونیشانی گشتیی وۆڵێت لە Phantom وەرنەگیرا.");
+      }
+      ownerInput.value = owner;
+      status.textContent = "Challenge ـی پارێزراو لە سێرڤەر وەردەگیرێت...";
+      const issued = await serverRequest("/api/wallet/ownership/challenge", {
+        method: "POST", body: JSON.stringify({ owner })
+      });
+      if (!issued?.ok || issued.challenge?.owner !== owner ||
+          issued.challenge?.status !== "pending" || typeof issued.message !== "string") {
+        throw new Error("Challenge ـی وۆڵێت پشتڕاست نەکرایەوە.");
+      }
+      status.textContent = "تکایە لە Phantom تەنها ئەم نامەیە واژۆ بکە؛ Transaction نییە...";
+      const signed = await provider.signMessage(new TextEncoder().encode(issued.message), "utf8");
+      const signedOwner = signed?.publicKey?.toBase58?.();
+      if (signedOwner && signedOwner !== owner) {
+        throw new Error("واژۆکەر لەگەڵ وۆڵێتی پەیوەستکراو یەک ناگرێتەوە.");
+      }
+      const signatureBytes = signed?.signature || signed;
+      const signature = walletSignatureToBase58(signatureBytes);
+      const verified = await serverRequest("/api/wallet/ownership/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          owner, challengeId: issued.challenge.challengeId,
+          message: issued.message, signature
+        })
+      });
+      if (!verified?.ok || verified.ownership?.owner !== owner ||
+          verified.ownership?.transactionAuthorization !== false) {
+        throw new Error("بەڵگەی خاوەندارێتی وۆڵێت پشتڕاست نەکرایەوە.");
+      }
+      const current = await serverRequest("/api/wallet/ownership/status", {
+        method: "POST", body: JSON.stringify({ owner })
+      });
+      if (!current?.ok || current.verified !== true) {
+        throw new Error("دۆخی خاوەندارێتی لە لیجەری پارێزراو پشتڕاست نەکرایەوە.");
+      }
+      addressNode.textContent = "خاوەندارێتی پشتڕاستکراوە · " + owner.slice(0, 6) + "…" + owner.slice(-6);
+      addressNode.classList.remove("warn");
+      status.textContent = "خاوەندارێتی وۆڵێت پشتڕاستکرایەوە. ئەم بەڵگەیە تەنها ١٠ خولەک بەردەوامە و هیچ مامەڵەیەک ڕێگەپێدراو ناکات.";
+      if (!walletEventsAttached) {
+        provider.on?.("accountChanged", nextPublicKey => {
+          const nextOwner = nextPublicKey?.toBase58?.();
+          ownerInput.value = nextOwner || "";
+          addressNode.textContent = nextOwner ? "وۆڵێت گۆڕاوە؛ پێویستە دووبارە پشتڕاست بکرێتەوە." : "وۆڵێت پەیوەندی پچڕا.";
+          addressNode.classList.add("warn");
+          status.textContent = "گۆڕانی وۆڵێت هەبوو؛ بەڵگەی پێشوو بەکارهێنراو نییە.";
+        });
+        provider.on?.("disconnect", () => {
+          ownerInput.value = "";
+          addressNode.textContent = "وۆڵێت پەیوەندی پچڕا.";
+          addressNode.classList.add("warn");
+          status.textContent = "پەیوەندی Phantom پچڕا.";
+        });
+        walletEventsAttached = true;
+      }
+    } catch (error) {
+      addressNode.textContent = "خاوەندارێتی پشتڕاست نەکراوەتەوە";
+      addressNode.classList.add("warn");
+      status.textContent = "پشتڕاستکردنەوەی وۆڵێت سەرکەوتوو نەبوو: " + String(error?.message || error);
+    } finally {
+      walletConnectButton.disabled = false;
+      walletConnectButton.textContent = "🔐 دووبارە پشتڕاستکردنەوەی Phantom";
+    }
+  });
 }
 const walletCheckButton = document.getElementById("walletCheckButton");
 if (walletCheckButton) {
