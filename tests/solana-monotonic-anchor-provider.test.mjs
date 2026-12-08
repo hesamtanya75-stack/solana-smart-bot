@@ -170,7 +170,7 @@ test("unavailable or invalid witness checkpoint never completes the anchor advan
   });
   const rejected = await advanceMonotonicAnchor({ ...request, ...invalid });
   assert.equal(rejected.status, "pending");
-  assert.equal(rejected.transparencyVerified, false === true ? false : true);
+  assert.equal(rejected.transparencyVerified, true);
   assert.equal(rejected.witnessVerified, false);
 });
 
