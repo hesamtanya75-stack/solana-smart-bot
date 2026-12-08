@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyRfc3161TimestampToken } from "../solana-rfc3161-tsa-verifier.js";
+import { createRfc3161Nonce, verifyRfc3161TimestampToken } from "../solana-rfc3161-tsa-verifier.js";
 
 // OpenSSL-generated development fixture: a real CMS SignedData/TSTInfo token
 // signed by a short-lived test TSA certificate chained to this test-only root.
@@ -56,4 +56,12 @@ test("rejects unpinned TSA chain and malformed DER", () => {
   });
   assert.equal(malformed.ok, false);
   assert.equal(malformed.execution, "not-authorized");
+});
+
+test("generates unpredictable canonical decimal nonces for timestamp requests", () => {
+  const first = createRfc3161Nonce();
+  const second = createRfc3161Nonce();
+  assert.match(first, /^[1-9][0-9]{1,38}$/);
+  assert.match(second, /^[1-9][0-9]{1,38}$/);
+  assert.notEqual(first, second);
 });
