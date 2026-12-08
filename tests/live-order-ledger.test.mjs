@@ -339,6 +339,44 @@ test("same order and signature submission retry is idempotent without changing i
   assert.equal((await ledger.get(orderId)).record.settlementBinding.minimumOutputAtomic, "2000");
 });
 
+test("signature reservation and submitted ledger entry roll back atomically when the second write fails", async () => {
+  const storage = fakeStorage();
+  const transaction = storage.transaction.bind(storage);
+  let failOrderWrite = false;
+  storage.transaction = callback => transaction(txn => {
+    let writes = 0;
+    return callback({
+      get: txn.get,
+      list: txn.list,
+      put: async (key, value) => {
+        writes += 1;
+        if (failOrderWrite && writes === 2) {
+          throw new Error("injected order-entry write failure");
+        }
+        return txn.put(key, value);
+      }
+    });
+  });
+
+  const ledger = makeLedger(storage);
+  const orderId = "ledger-atomic-submit-order-001";
+  const signature = "W".repeat(64);
+  await createValidatedOrder(ledger, orderId);
+
+  failOrderWrite = true;
+  await assert.rejects(
+    ledger.transition(orderId, 2, "submitted", { signature, settlementBinding }),
+    /injected order-entry write failure/
+  );
+  failOrderWrite = false;
+
+  assert.equal(await storage.get("live-order-signature:" + signature), undefined);
+  const unchanged = await ledger.get(orderId);
+  assert.equal(unchanged.record.status, "validated");
+  assert.equal(unchanged.record.signature, undefined);
+  assert.equal(unchanged.version, 2);
+});
+
 test("concurrent competing orders cannot reserve the same transaction signature", async () => {
   const ledger = makeLedger(fakeStorage());
   const signature = "U".repeat(64);
