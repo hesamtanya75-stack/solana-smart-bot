@@ -16,6 +16,8 @@ function fail(reason) {
     reason,
     registrySignatureVerified: false,
     producerKeyPolicyMatched: false,
+    trustedTimeVerified: false,
+    antiRollbackStateVerified: false,
     producerAuthenticityVerified: false,
     historicalReplayVerified: false,
     execution: "not-authorized"
@@ -187,6 +189,9 @@ function verifyAgaveProducerRegistryInternal({
     keyId: selected.keyId,
     registrySignatureVerified: true,
     producerKeyPolicyMatched: true,
+    // Caller-supplied time and minimum version do not establish trusted time or durable anti-rollback.
+    trustedTimeVerified: false,
+    antiRollbackStateVerified: false,
     // The injected root key and minimum version are caller inputs, not a governed trust anchor.
     producerAuthenticityVerified: false,
     historicalReplayVerified: false,
