@@ -999,7 +999,7 @@ export default {
           if (!limit.allowed) {
             return json({ error: "Too many wallet ownership attempts; retry after the rate-limit window" }, 429);
           }
-          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
           if (!sessionToken) return json({ error: "Authenticated wallet ownership session is required" }, 401);
           const sessionBinding = await hashText(sessionToken);
           const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
