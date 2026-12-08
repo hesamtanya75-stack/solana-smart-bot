@@ -77,6 +77,10 @@ test("internal Durable Object routes issue and atomically consume wallet ownersh
   assert.equal(verified.ok, true);
   assert.equal(verified.consumed, true);
   assert.equal(verified.proof.transactionAuthorization, false);
+  const statusResponse = await object.fetch(request("/wallet-ownership-status", { owner }));
+  const status = await statusResponse.json();
+  assert.equal(statusResponse.status, 200);
+  assert.equal(status.verified, true);
   const replayResponse = await object.fetch(request("/wallet-ownership-verify", body));
   assert.equal(replayResponse.status, 400);
 });
