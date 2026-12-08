@@ -306,7 +306,7 @@ export function verifyRfc3161TimestampToken({
     const certs = certNodes.filter(node => node.tag === 48).map(node => new X509Certificate(node.raw));
     if (certs.length !== certNodes.length) throw new Error("unsupported CMS certificate choice");
 
-    const signerSet = sd.find(field => field.tag === 49);
+    const signerSet = sd.filter(field => field.tag === 49).at(-1);
     if (!signerSet) throw new Error("CMS signerInfos set is missing");
     const signers = children(token, signerSet);
     if (signers.length !== 1) throw new Error("exactly one CMS signer is required");
