@@ -33,12 +33,16 @@ export class WalletOwnershipChallengeLedger {
     this.crypto = cryptoImpl;
   }
 
-  async issue(owner) {
+  async issue(owner, sessionBinding) {
+    if (typeof sessionBinding !== "string" || !/^[a-f0-9]{64}$/.test(sessionBinding)) {
+      return { ok: false, reason: "Authenticated wallet ownership session binding is invalid" };
+    }
     const now = this.now();
     if (!Number.isSafeInteger(now) || now < 0) return { ok: false, reason: "Challenge clock is invalid" };
     const challenge = {
       challengeId: this.crypto.randomUUID(),
       owner,
+      sessionBinding,
       nonce: encodeNonce(this.crypto.getRandomValues(new Uint8Array(32))),
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + TTL_MS).toISOString(),
@@ -63,9 +67,12 @@ export class WalletOwnershipChallengeLedger {
     }
   }
 
-  async verifyAndConsume({ owner, challengeId, message, signature } = {}) {
+  async verifyAndConsume({ owner, challengeId, message, signature, sessionBinding } = {}) {
     if (typeof challengeId !== "string" || !UUID_PATTERN.test(challengeId)) {
       return { ok: false, reason: "Wallet ownership challenge identifier is invalid" };
+    }
+    if (typeof sessionBinding !== "string" || !/^[a-f0-9]{64}$/.test(sessionBinding)) {
+      return { ok: false, reason: "Authenticated wallet ownership session binding is invalid" };
     }
     const now = this.now();
     if (!Number.isSafeInteger(now) || now < 0) {
@@ -80,7 +87,7 @@ export class WalletOwnershipChallengeLedger {
         }
         const { integrity: _integrity, ...challenge } = stored;
         if (challenge.challengeId !== challengeId || challenge.owner !== owner ||
-            challenge.status !== "pending") {
+            challenge.sessionBinding !== sessionBinding || challenge.status !== "pending") {
           return { ok: false, reason: "Wallet ownership challenge is not pending for this wallet" };
         }
         const proof = await verifyWalletOwnershipProof({
@@ -93,6 +100,7 @@ export class WalletOwnershipChallengeLedger {
         }, this.integritySecret);
         const ownership = {
           owner: proof.owner,
+          sessionBinding,
           challengeId: proof.challengeId,
           verifiedAt: proof.verifiedAt,
           expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
@@ -109,9 +117,10 @@ export class WalletOwnershipChallengeLedger {
     }
   }
 
-  async getVerifiedWallet(owner) {
+  async getVerifiedWallet(owner, sessionBinding) {
     const now = this.now();
-    if (!Number.isSafeInteger(now) || now < 0 || typeof owner !== "string") {
+    if (!Number.isSafeInteger(now) || now < 0 || typeof owner !== "string" ||
+        typeof sessionBinding !== "string" || !/^[a-f0-9]{64}$/.test(sessionBinding)) {
       return { ok: false, reason: "Wallet ownership status request is invalid" };
     }
     try {
@@ -122,7 +131,8 @@ export class WalletOwnershipChallengeLedger {
         }
         const { integrity: _integrity, ...ownership } = stored;
         const expiresAt = Date.parse(ownership.expiresAt);
-        if (ownership.owner !== owner || ownership.transactionAuthorization !== false ||
+        if (ownership.owner !== owner || ownership.sessionBinding !== sessionBinding ||
+            ownership.transactionAuthorization !== false ||
             ownership.evidenceClass !== "ed25519-wallet-ownership-challenge" ||
             !Number.isFinite(expiresAt) || expiresAt <= now) {
           return { ok: true, verified: false };
