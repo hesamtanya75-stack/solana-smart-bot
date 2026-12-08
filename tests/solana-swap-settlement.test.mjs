@@ -243,7 +243,10 @@ test("rejects unsafe RPC URLs, mismatched envelopes and oversized responses", as
     "https://127.0.0.1",
     "https://rpc.example.invalid:8443",
     "https://rpc.example.local",
-    "https://rpc.example.internal"
+    "https://rpc.example.internal",
+    "https://service.internal.",
+    "https://localhost.",
+    "https://127.0.0.1."
   ]) {
     let called = false;
     await assert.rejects(fetchFinalizedSwapTransaction({
