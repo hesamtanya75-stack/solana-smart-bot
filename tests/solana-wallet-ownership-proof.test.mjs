@@ -30,6 +30,7 @@ function fixture(now = Date.UTC(2026, 11, 8, 12)) {
   const challenge = {
     challengeId: "123e4567-e89b-42d3-a456-426614174000",
     owner,
+    sessionBinding: "a".repeat(64),
     nonce: "A".repeat(43),
     issuedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
