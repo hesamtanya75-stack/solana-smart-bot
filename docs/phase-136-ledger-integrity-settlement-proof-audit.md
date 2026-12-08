@@ -1,0 +1,73 @@
+# Phase 136 — Ledger integrity and settlement-proof audit
+
+- Repository: `hesamtanya75-stack/solana-smart-bot`
+- PR: #133
+- Branch: `security/settlement-proof-ledger-enforcement`
+- Base: `security/finalized-swap-balance-delta-proof`
+- Audit baseline: `c11ad2850a6ddbb1de5e00b8c2225933fa4df37f`
+- Regression-test commit: `dceade4ea4f4c2a035ac3087220db41105260444`
+- Scope: static source audit and isolated unit-test additions. No live services or persistence resources were accessed.
+
+## 1. Ledger integrity findings
+
+The ledger authenticates persisted entries with HMAC-SHA-256 over a canonical representation of every field except the integrity envelope. The integrity key must be at least 32 bytes and WebCrypto must be available; missing or invalid configuration rejects writes and reads rather than silently disabling integrity.
+
+The stored-entry validator additionally enforces:
+- an allowlist of top-level persisted fields;
+- a SHA-256 request fingerprint and positive safe-integer ledger version;
+- bounded reconciliation timestamp and attempt-counter shapes;
+- an order ID bound to the storage key;
+- lifecycle record validation, including immutable settlement binding and confirmed-proof requirements;
+- valid HMAC authentication before any stored entry is trusted.
+
+Global transaction-signature reservations are separately HMAC-authenticated and bound to both the signature and order ID. Submission checks the existing reservation and performs a bounded ledger scan before creating a new claim. An incomplete, malformed, or over-limit scan rejects the operation.
+
+## 2. Settlement-proof findings
+
+The terminal confirmation path is restricted to server-side reconciliation. A caller cannot directly transition an order to `confirmed` or `failed`.
+
+For `confirmed`, the ledger requires:
+- a stored settlement binding for owner, input/output mints, exact input amount, minimum output amount, and maximum fee;
+- a finalized signature-status result and a finalized `getTransaction` response for the same slot;
+- the stored transaction signature as the transaction's primary signature;
+- the expected wallet represented as a transaction signer;
+- matching owner/mint token-balance deltas, exact input debit, minimum output credit, and fee within the configured cap;
+- a final atomic ledger transaction that rechecks the expected version, status, signature reservation, and proof before committing the terminal record.
+
+Malformed evidence, RPC errors, slot mismatches, storage corruption, and version conflicts do not advance the order to a confirmed state.
+
+## 3. Negative and regression coverage
+
+Added test `ledger HMAC rejects tampered reconciliation cooldown metadata before another RPC call` in `tests/live-order-ledger.test.mjs`.
+
+The test first records a pending reconciliation attempt, then tampers with the persisted retry timestamp and attempt counter while keeping their shapes schema-valid. The next reconciliation must reject the entry before invoking the reconciler again, and the order remains `reconciliation_required`.
+
+Existing tests also cover HMAC tampering and wrong secrets, missing integrity configuration, immutable settlement binding, signature-claim tampering and uniqueness, caller-forged terminal transitions, missing or mismatched transaction deltas, slot/signature mismatch, corrupted persisted records, restart recovery, atomic transaction aborts, and tampered confirmed proofs.
+
+## 4. Disposition and remaining trust boundary
+
+No concrete fail-open transition was identified in the audited ledger-integrity and settlement-proof path. This is a static code-review finding, not proof of deployed-system correctness; the new regression test still requires exact-head CI.
+
+The settlement record is provider-parsed transaction metadata. It does not cryptographically prove RPC-provider completeness, prove swap-program/CPI execution, or independently attest account ownership. These limitations remain explicitly represented in the proof fields; they must not be promoted to stronger trust claims.
+
+The repository still has no independent anti-rollback monotonic-store implementation. Phase 135 remains a future adapter acceptance contract, not an implementation or real-store test. Gate 2 and Gate 3 remain **BLOCKED** pending independent evidence. Execution remains `not-authorized`.
+
+## 5. Exact-head validation status
+
+- The test commit `dceade4ea4f4c2a035ac3087220db41105260444` was pushed to the PR head.
+- At audit time, no GitHub Actions pull-request workflow run had yet appeared for that exact SHA. Earlier-head results are not counted for this change.
+- The preceding `c11ad2850a6ddbb1de5e00b8c2225933fa4df37f` run had Live Order Reconciliation Tests, Live Order Policy Tests, Worker state initialization tests, and Agave Historical Replay Evidence Tests successful; the Live Order Execution Simulation workflow was still in progress.
+- The funded Devnet lifecycle and explicit-confirmation jobs in the manual workflow were skipped. No funded lifecycle ran.
+- The external Deno status is a separate failed status check; no Deno inspection or deployment was performed.
+
+## 6. Safety
+
+- Keep PR #133 Open / Draft / Unmerged.
+- No Preview or Production deployment.
+- No Mainnet trading, signing, or transaction submission.
+- No funded Devnet lifecycle.
+- No Cloudflare namespace, KV, Durable Object, secret, or live-state changes.
+- No Deno inspection or deployment.
+- No state/data migration.
+- No Paper Trading or Dashboard changes.
+- No trust-flag promotion.
