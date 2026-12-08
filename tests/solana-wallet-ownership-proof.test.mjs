@@ -40,7 +40,7 @@ function fixture(now = Date.UTC(2026, 11, 8, 12)) {
   return { now, owner, challenge, message, signature };
 }
 const verify = input => verifyWalletOwnershipProof({
-  ...input, domain: "bot.example.com", subtle: webcrypto.subtle
+  domain: "bot.example.com", subtle: webcrypto.subtle, ...input
 });
 
 test("verifies a valid Ed25519 signature over the exact wallet challenge", async () => {
