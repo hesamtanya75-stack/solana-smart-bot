@@ -962,7 +962,7 @@ export default {
         const maxBytes = isIssue ? 256 : 4096;
         const declaredLength = request.headers.get("Content-Length");
         if (declaredLength !== null &&
-            (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
           return json({ error: "Wallet ownership request is too large or malformed" }, 413);
         }
         if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
