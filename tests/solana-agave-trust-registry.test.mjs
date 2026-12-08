@@ -70,6 +70,8 @@ test("root-signed registry policy match remains untrusted and non-authorizing", 
   assert.equal(result.ok, true);
   assert.equal(result.registrySignatureVerified, true);
   assert.equal(result.producerKeyPolicyMatched, true);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.antiRollbackStateVerified, false);
   assert.equal(result.producerAuthenticityVerified, false);
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
@@ -252,6 +254,8 @@ test("caller-controlled clock and rollback floor can validate stale registry dat
   assert.equal(result.registrySignatureVerified, true);
   assert.equal(result.producerKeyPolicyMatched, true);
   assert.equal(result.registryVersion, 1);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.antiRollbackStateVerified, false);
   assert.equal(result.producerAuthenticityVerified, false);
   assert.equal(result.historicalReplayVerified, false);
   assert.equal(result.execution, "not-authorized");
