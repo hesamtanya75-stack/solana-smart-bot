@@ -281,3 +281,68 @@ test("hostile adapter proxy reflection failures are rejected before adapter call
   assert.equal(result.authorityCommitStatus, "not-attempted");
   assert.deepEqual(deps.calls, []);
 });
+
+
+test("hostile authority response accessors are rejected without invoking getters", async () => {
+  const deps = adapters();
+  let getterCalls = 0;
+  const result = await advanceMonotonicAnchor({
+    ...request,
+    ...deps,
+    authority: {
+      ...deps.authority,
+      async compareAndCommit() {
+        return Object.defineProperty({}, "status", {
+          enumerable: true,
+          get() {
+            getterCalls += 1;
+            throw new Error("hostile authority response getter");
+          }
+        });
+      }
+    }
+  });
+  assert.equal(result.status, "rejected");
+  assert.equal(getterCalls, 0);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+});
+
+test("hostile transparency response proxies fail closed before witness access", async () => {
+  const deps = adapters({
+    transparency: {
+      async append() {
+        return new Proxy({}, {
+          ownKeys() {
+            throw new Error("hostile transparency response proxy");
+          }
+        });
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(deps.calls.includes("witness.retain"), false);
+});
+
+test("hostile witness response accessors are rejected without invoking getters", async () => {
+  const deps = adapters({
+    witness: {
+      async verifyAndRetain() {
+        const response = {};
+        Object.defineProperty(response, "checkpointReference", {
+          enumerable: true,
+          get() {
+            throw new Error("hostile witness response getter");
+          }
+        });
+        return response;
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, false);
+});
