@@ -69,6 +69,7 @@ on:
       - "tests/live-order-evidence-request.test.mjs"
       - "tests/live-order-evidence-reservation.test.mjs"
       - "solana-agave-historical-replay-evidence.js"
+      # Keep the two-witness anchor provider and regression suite in this workflow.
       - "solana-monotonic-anchor-provider.js"
       - "tests/solana-monotonic-anchor-provider.test.mjs"
       - "tests/solana-agave-historical-replay-evidence.test.mjs"
@@ -117,6 +118,7 @@ on:
       - "tests/holder-concentration.test.mjs"
       - "tests/holder-enumeration.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
+      # Keep the two-witness anchor provider and regression suite in this workflow.
       - "solana-monotonic-anchor-provider.js"
       - "tests/solana-monotonic-anchor-provider.test.mjs"
       - "tests/live-sell-order-spec.test.mjs"
