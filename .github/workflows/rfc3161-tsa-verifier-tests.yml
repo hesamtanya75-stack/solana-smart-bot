@@ -1,0 +1,38 @@
+name: RFC 3161 TSA Verifier Tests
+
+on:
+  pull_request:
+    paths:
+      - "solana-rfc3161-tsa-verifier.js"
+      - "tests/solana-rfc3161-tsa-verifier.test.mjs"
+      - ".github/workflows/rfc3161-tsa-verifier-tests.yml"
+  push:
+    branches:
+      - "security/settlement-proof-ledger-enforcement"
+    paths:
+      - "solana-rfc3161-tsa-verifier.js"
+      - "tests/solana-rfc3161-tsa-verifier.test.mjs"
+      - ".github/workflows/rfc3161-tsa-verifier-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rfc3161-verifier:
+    name: RFC 3161 CMS and TSA chain verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify exact checked-out SHA
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Run RFC 3161 verifier tests
+        run: node --test tests/solana-rfc3161-tsa-verifier.test.mjs
