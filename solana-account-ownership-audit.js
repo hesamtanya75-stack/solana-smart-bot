@@ -4,7 +4,7 @@ const UPGRADEABLE_LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-const MAX_RESPONSE_BYTES = 128 * 1024;
+const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 function canonicalKey(value, label) {
   if (typeof value !== "string") throw new TypeError(label + " must be a base58 public key");
@@ -104,10 +104,10 @@ export async function verifyTokenAccountOwnership({ account, expectedOwner, expe
   });
 }
 
-async function readBoundedText(response) {
+async function readBoundedText(response, maxBytes = MAX_RESPONSE_BYTES) {
   const declaredLength = response.headers?.get?.("Content-Length");
   if (declaredLength !== null && declaredLength !== undefined) {
-    if (!/^\d+$/.test(declaredLength) || BigInt(declaredLength) > BigInt(MAX_RESPONSE_BYTES)) {
+    if (!/^\d+$/.test(declaredLength) || BigInt(declaredLength) > BigInt(maxBytes)) {
       throw new Error("Solana RPC response exceeds the configured size limit");
     }
   }
@@ -125,7 +125,7 @@ async function readBoundedText(response) {
         throw new Error("Solana RPC response stream yielded an invalid chunk");
       }
       totalBytes += value.byteLength;
-      if (totalBytes > MAX_RESPONSE_BYTES) {
+      if (totalBytes > maxBytes) {
         try { await reader.cancel(); } catch {}
         throw new Error("Solana RPC response exceeds the configured size limit");
       }
@@ -159,11 +159,13 @@ async function readBoundedText(response) {
  * proof of provider honesty or deployed bytecode identity.
  */
 export function createReadOnlyProgramIdentityResolver({
-  rpcUrl, expectedGenesisHash, fetchImpl = fetch, timeoutMs = 5000
+  rpcUrl, expectedGenesisHash, fetchImpl = fetch, timeoutMs = 5000,
+  includeDeployedBytecodeHash = false
 } = {}) {
   const endpoint = validateRpcUrl(rpcUrl);
   const genesisHash = canonicalKey(expectedGenesisHash, "Expected cluster genesis hash").toBase58();
-  if (typeof fetchImpl !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000) {
+  if (typeof fetchImpl !== "function" || typeof includeDeployedBytecodeHash !== "boolean" ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000) {
     throw new TypeError("Read-only program identity RPC configuration is invalid");
   }
 
@@ -246,6 +248,29 @@ export function createReadOnlyProgramIdentityResolver({
     if (deploymentSlot > BigInt(dataSlot)) throw new Error("ProgramData deployment slot is newer than the finalized account context");
     if (hasExpectedAuthority && upgradeAuthority !== expectedAuthority) throw new Error("Program upgrade authority does not match the expected identity");
 
+    let deployedBytecodeSha256 = null;
+    let deployedBytecodeHashObserved = false;
+    if (includeDeployedBytecodeHash) {
+      const fullResult = await rpc("getAccountInfo", [
+        programDataAddress.toBase58(),
+        { commitment: "finalized", encoding: "base64", minContextSlot: dataSlot }
+      ]);
+      const fullSlot = fullResult?.context?.slot;
+      const fullAccount = fullResult?.value;
+      if (!Number.isSafeInteger(fullSlot) || fullSlot < dataSlot || !fullAccount ||
+          fullAccount.owner !== loader.toBase58() || fullAccount.executable !== false ||
+          !Array.isArray(fullAccount.data) || fullAccount.data.length !== 2 || fullAccount.data[1] !== "base64") {
+        throw new Error("Full ProgramData account is missing, regressed, wrongly owned, or malformed");
+      }
+      const fullBytes = decodeBase64(fullAccount.data[0], 16 * 1024 * 1024, "Full ProgramData");
+      if (fullBytes.length <= 45 || !fullBytes.subarray(0, 45).equals(dataBytes)) {
+        throw new Error("Full ProgramData header does not match the finalized identity header");
+      }
+      const digest = await crypto.subtle.digest("SHA-256", fullBytes.subarray(45));
+      deployedBytecodeSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      deployedBytecodeHashObserved = true;
+    }
+
     return Object.freeze({
       ok: true, programId: program.toBase58(), clusterGenesisHash: observedGenesisHash,
       loaderProgramId: loader.toBase58(), programDataAddress: programDataAddress.toBase58(),
@@ -254,8 +279,9 @@ export function createReadOnlyProgramIdentityResolver({
       immutable: upgradeAuthority === null,
       upgradeAuthorityExpectationProvided: hasExpectedAuthority,
       upgradeAuthorityMatched: hasExpectedAuthority ? upgradeAuthority === expectedAuthority : null,
-      programDataHeaderOnly: true,
-      deployedBytecodeSha256: null,
+      programDataHeaderOnly: !includeDeployedBytecodeHash,
+      deployedBytecodeSha256,
+      deployedBytecodeHashObserved,
       deployedBytecodeHashVerified: false,
       evidenceClass: "finalized-rpc-provider-account-data",
       cryptographicProof: false, execution: "not-authorized"
