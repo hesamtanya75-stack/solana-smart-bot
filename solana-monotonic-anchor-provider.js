@@ -38,8 +38,8 @@ function result(status, reason, details = {}) {
     reason,
     authorityCommitted: details.authorityCommitted ?? false,
     authorityCommitStatus: details.authorityCommitStatus ?? "not-attempted",
-    transparencyVerified: false,
-    witnessVerified: false,
+    transparencyVerified: details.transparencyVerified ?? false,
+    witnessVerified: details.witnessVerified ?? false,
     execution: "not-authorized"
   });
 }
@@ -182,14 +182,16 @@ export async function advanceMonotonicAnchor({
   } catch {
     return result("pending", "Independent witness checkpoint is pending or unavailable", {
       authorityCommitted: true,
-      authorityCommitStatus: "committed"
+      authorityCommitStatus: "committed",
+      transparencyVerified: true
     });
   }
 
   if (!checkpoint || !validReference(checkpoint.checkpointReference)) {
     return result("pending", "Independent witness did not return a checkpoint reference", {
       authorityCommitted: true,
-      authorityCommitStatus: "committed"
+      authorityCommitStatus: "committed",
+      transparencyVerified: true
     });
   }
 
@@ -207,7 +209,8 @@ export async function advanceMonotonicAnchor({
   if (checkpointVerified !== true) {
     return result("pending", "Independent witness checkpoint could not be verified", {
       authorityCommitted: true,
-      authorityCommitStatus: "committed"
+      authorityCommitStatus: "committed",
+      transparencyVerified: true
     });
   }
 
