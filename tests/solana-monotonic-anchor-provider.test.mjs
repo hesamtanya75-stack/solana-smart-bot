@@ -18,6 +18,16 @@ const request = {
 function adapters(overrides = {}) {
   const calls = [];
   const authority = {
+    async resolveOperation(input) {
+      calls.push("authority.resolve");
+      return {
+        status: "not-found",
+        sequence: request.expectedSequence,
+        operationId: input.operationId,
+        requestDigest: input.requestDigest,
+        receipt: null
+      };
+    },
     async compareAndCommit(input) {
       calls.push("authority.commit");
       return {
@@ -88,6 +98,7 @@ test("valid monotonic advance requires verified authority, log, and witness evid
   assert.equal(result.witnessVerified, true);
   assert.equal(result.execution, "not-authorized");
   assert.deepEqual(deps.calls, [
+    "authority.resolve",
     "authority.commit",
     "authority.verify",
     "transparency.append",
@@ -222,7 +233,37 @@ test("authority timeout is ambiguous and never reported as accepted", async () =
   assert.equal(result.status, "pending");
   assert.equal(result.authorityCommitStatus, "unknown");
   assert.equal(result.execution, "not-authorized");
-  assert.equal(deps.calls.length, 0);
+  assert.deepEqual(deps.calls, ["authority.resolve", "authority.commit", "authority.resolve"]);
+});
+
+test("lost commit acknowledgement is recovered only by authoritative operation lookup", async () => {
+  const deps = adapters({
+    authority: {
+      async resolveOperation(input) {
+        deps.calls.push("authority.resolve");
+        return {
+          status: "committed",
+          sequence: request.nextSequence,
+          operationId: input.operationId,
+          requestDigest: input.requestDigest,
+          receipt: "recovered-authority-receipt"
+        };
+      },
+      async compareAndCommit() {
+        deps.calls.push("authority.commit");
+        throw new Error("response lost after durable commit");
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.ok, true);
+  assert.equal(result.authorityReceipt, "recovered-authority-receipt");
+  assert.equal(result.execution, "not-authorized");
+  assert.deepEqual(deps.calls.slice(0, 3), [
+    "authority.resolve",
+    "authority.commit",
+    "authority.resolve"
+  ]);
 });
 
 test("unverifiable authority receipt stops before transparency publication", async () => {
