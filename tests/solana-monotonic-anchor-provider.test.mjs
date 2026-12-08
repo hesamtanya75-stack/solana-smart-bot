@@ -42,6 +42,15 @@ function adapters(overrides = {}) {
       calls.push("authority.verify");
       return true;
     },
+    async recordOperationEvidence(input) {
+      calls.push("authority.recordEvidence");
+      return {
+        status: "recorded",
+        operationId: input.operationId,
+        requestDigest: input.requestDigest,
+        sequence: input.sequence
+      };
+    },
     ...overrides.authority
   };
   const transparency = {
@@ -106,7 +115,8 @@ test("valid monotonic advance requires verified authority, log, and witness evid
     "witnessA.retain",
     "witnessB.retain",
     "witnessA.verify",
-    "witnessB.verify"
+    "witnessB.verify",
+    "authority.recordEvidence"
   ]);
 });
 
