@@ -54,7 +54,7 @@ function adapters(overrides = {}) {
     verifierKeyId: "alpha-key-01",
     async verifyAndRetain() {
       calls.push("witnessA.retain");
-      return { checkpointReference: "alpha-checkpoint-5" };
+      return { checkpointReference: "alpha-checkpoint-5", checkpointDigest: "a".repeat(64) };
     },
     async verifyCheckpoint() {
       calls.push("witnessA.verify");
@@ -68,7 +68,7 @@ function adapters(overrides = {}) {
     verifierKeyId: "beta-key-01",
     async verifyAndRetain() {
       calls.push("witnessB.retain");
-      return { checkpointReference: "beta-checkpoint-5" };
+      return { checkpointReference: "beta-checkpoint-5", checkpointDigest: "a".repeat(64) };
     },
     async verifyCheckpoint() {
       calls.push("witnessB.verify");
@@ -144,6 +144,22 @@ test("witnesses sharing an administrative domain or verifier key are rejected", 
   const keyResult = await advanceMonotonicAnchor({ ...request, ...duplicateKey });
   assert.equal(keyResult.status, "rejected");
   assert.deepEqual(duplicateKey.calls, []);
+});
+
+test("different checkpoint bodies from the two witnesses remain pending", async () => {
+  const deps = adapters();
+  deps.witnesses[1].verifyAndRetain = async () => {
+    deps.calls.push("witnessB.retain");
+    return { checkpointReference: "witnessB-checkpoint", checkpointDigest: "b".repeat(64) };
+  };
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(deps.calls.includes("witnessA.verify"), false);
+  assert.equal(deps.calls.includes("witnessB.verify"), false);
 });
 
 test("second witness failure leaves the anchor pending and unauthorized", async () => {
