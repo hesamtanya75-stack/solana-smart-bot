@@ -140,9 +140,6 @@ test("tampered persisted challenge fails closed without mutation", async () => {
 test("rejects missing integrity secret, storage, and domain configuration", async () => {
   assert.throws(() => new WalletOwnershipChallengeLedger(null, { integritySecret: SECRET }));
   assert.throws(() => new WalletOwnershipChallengeLedger(mockStorage(), { integritySecret: "short" }));
-  assert.equal(new WalletOwnershipChallengeLedger(mockStorage(), {
-    integritySecret: SECRET, domain: undefined, cryptoImpl: webcrypto
-  });
   const result = await new WalletOwnershipChallengeLedger(mockStorage(), {
     integritySecret: SECRET, domain: undefined, cryptoImpl: webcrypto
   }).issue("11111111111111111111111111111111");
