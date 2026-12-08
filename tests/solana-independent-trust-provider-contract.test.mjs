@@ -46,6 +46,27 @@ function makeSnapshot(overrides = {}) {
   return { ...unsigned, responseDigest };
 }
 
+test("caller-controlled nowUnixSeconds can never establish trusted time or authorize execution", () => {
+  const snapshot = makeSnapshot();
+  const forgedTimes = [
+    snapshot.activatedAt - 1,
+    snapshot.activatedAt + 1,
+    snapshot.expiresAt + 1
+  ];
+
+  for (const nowUnixSeconds of forgedTimes) {
+    const result = validateTrustProviderPolicySnapshot({
+      snapshot,
+      expected: { ...expected, nowUnixSeconds }
+    });
+    assert.equal(result.trustedTimeVerified, false);
+    assert.equal(result.antiRollbackStateVerified, false);
+    assert.equal(result.providerIdentityAuthenticated, false);
+    assert.equal(result.policyAuthenticityVerified, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
 test("valid snapshot is only structurally valid and remains explicitly untrusted", () => {
   const result = validateTrustProviderPolicySnapshot({
     snapshot: makeSnapshot(),
