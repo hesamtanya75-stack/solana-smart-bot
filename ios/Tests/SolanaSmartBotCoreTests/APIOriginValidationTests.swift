@@ -72,10 +72,10 @@ final class APIOriginValidationTests: XCTestCase {
         XCTAssertEqual(body.count, APIClient.maximumResponseBytes, "The over-limit byte must not be appended.")
     }
     func testSessionTokenValidationTrimsAndRejectsWhitespace() throws {
-        XCTAssertEqual(try APIClient.validatedSessionToken("  session-token\\n"), "session-token")
+        XCTAssertEqual(try APIClient.validatedSessionToken("  session-token\n"), "session-token")
         XCTAssertThrowsError(try APIClient.validatedSessionToken(nil))
         XCTAssertThrowsError(try APIClient.validatedSessionToken(""))
-        XCTAssertThrowsError(try APIClient.validatedSessionToken("   \\n  "))
+        XCTAssertThrowsError(try APIClient.validatedSessionToken("   \n  "))
     }
 
     func testLoginResponseAcceptsExactlyOneValidNextStep() throws {
