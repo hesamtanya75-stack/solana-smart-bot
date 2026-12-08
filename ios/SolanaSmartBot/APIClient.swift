@@ -80,6 +80,13 @@ final class APIClient {
         data.append(byte)
     }
 
+    static func validatedSessionToken(_ rawToken: String?) throws -> String {
+        guard let rawToken else { throw APIClientError.invalidResponse }
+        let token = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { throw APIClientError.invalidResponse }
+        return token
+    }
+
     static func parseLoginResponse(_ json: [String: Any]) throws -> LoginResponse {
         let challengeField = json["challengeId"]
         let tokenField = json["token"]
@@ -103,12 +110,8 @@ final class APIClient {
             return LoginResponse(token: nil, challengeID: challenge)
         }
 
-        guard challengeField == nil,
-              let token = tokenField as? String,
-              !token.isEmpty else {
-            throw APIClientError.invalidResponse
-        }
-        return LoginResponse(token: token, challengeID: nil)
+        guard challengeField == nil else { throw APIClientError.invalidResponse }
+        return LoginResponse(token: try validatedSessionToken(tokenField as? String), challengeID: nil)
     }
 
     init() throws {
@@ -148,10 +151,7 @@ final class APIClient {
             body: ["challengeId": challengeID, "code": code],
             token: nil
         )
-        guard let token = try decodeObject(data)["token"] as? String, !token.isEmpty else {
-            throw APIClientError.invalidResponse
-        }
-        return token
+        return try Self.validatedSessionToken(try decodeObject(data)["token"] as? String)
     }
 
     func paperState(token: String) async throws -> PaperTradingSummary {
