@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRfc3161Nonce, verifyRfc3161TimestampToken } from "../solana-rfc3161-tsa-verifier.js";
+import { verifyAgaveProducerRegistryWithRfc3161 } from "../solana-agave-trust-registry.js";
+import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 
 // OpenSSL-generated development fixture: a real CMS SignedData/TSTInfo token
 // signed by a short-lived test TSA certificate chained to this test-only root.
@@ -64,4 +67,72 @@ test("generates unpredictable canonical decimal nonces for timestamp requests", 
   assert.match(first, /^[1-9][0-9]{1,38}$/);
   assert.match(second, /^[1-9][0-9]{1,38}$/);
   assert.notEqual(first, second);
+});
+
+test("producer registry path derives its validity instant from nonce-bound RFC3161 evidence, not caller now", () => {
+  const root = generateKeyPairSync("ed25519");
+  const rootPublicKey = root.publicKey.export({ type: "spki", format: "pem" });
+  const expected = {
+    minimumRegistryVersion: 1,
+    keyId: "tsa-bound-producer",
+    role: "historical-replay-producer",
+    clusterGenesisHash: "11111111111111111111111111111111",
+    artifactSchemaVersion: 2,
+    agaveCommit: "a".repeat(40),
+    binarySha256: "b".repeat(64)
+  };
+  const manifest = {
+    schemaVersion: 1,
+    registryVersion: 1,
+    issuedAt: 1796767000,
+    expiresAt: 1796768000,
+    entries: [{
+      keyId: expected.keyId,
+      publicKeyPem: rootPublicKey,
+      role: expected.role,
+      clusterGenesisHash: expected.clusterGenesisHash,
+      artifactSchemaVersion: expected.artifactSchemaVersion,
+      agaveCommit: expected.agaveCommit,
+      binarySha256: expected.binarySha256,
+      notBefore: 1796767000,
+      notAfter: 1796768000,
+      revoked: false
+    }]
+  };
+  const manifestBytes = Buffer.from(canonicalizeAgaveReplayPayload(manifest), "utf8");
+  const signature = sign(null, manifestBytes, root.privateKey);
+  const attestation = {
+    schemaVersion: 1,
+    algorithm: "Ed25519",
+    payloadSha256: createHash("sha256").update(manifestBytes).digest("hex"),
+    signatureBase64: signature.toString("base64")
+  };
+  const result = verifyAgaveProducerRegistryWithRfc3161({
+    manifest,
+    attestation,
+    rootPublicKey,
+    expected,
+    timestampToken: token,
+    timestampNonce: nonce,
+    tsaTrustAnchors: [rootPem]
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.timestampTokenCryptographicallyVerified, true);
+  assert.equal(result.timestampNonceVerified, true);
+  assert.equal(result.timestampManifestImprintVerified, true);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.producerAuthenticityVerified, false);
+  assert.equal(result.execution, "not-authorized");
+
+  const callerClock = verifyAgaveProducerRegistryWithRfc3161({
+    manifest,
+    attestation,
+    rootPublicKey,
+    expected: { ...expected, nowUnixSeconds: 1796767313 },
+    timestampToken: token,
+    timestampNonce: nonce,
+    tsaTrustAnchors: [rootPem]
+  });
+  assert.equal(callerClock.ok, false);
+  assert.match(callerClock.reason, /caller-supplied time/i);
 });
