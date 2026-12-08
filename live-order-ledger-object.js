@@ -83,11 +83,12 @@ export class LiveOrderLedgerObject {
       }
     }
 
-    if (url.pathname === "/wallet-ownership-issue" || url.pathname === "/wallet-ownership-verify") {
+    if (url.pathname === "/wallet-ownership-issue" || url.pathname === "/wallet-ownership-verify" ||
+        url.pathname === "/wallet-ownership-status") {
       if (!this.walletOwnershipLedger) {
         return reply({ error: "Wallet ownership challenge integrity or domain is not configured" }, 503);
       }
-      const maxBytes = url.pathname === "/wallet-ownership-issue" ? 256 : 4096;
+      const maxBytes = url.pathname === "/wallet-ownership-verify" ? 4096 : 256;
       const length = request.headers.get("Content-Length");
       if (length !== null && (!/^[0-9]+$/.test(length) || Number(length) > maxBytes)) {
         return reply({ error: "Wallet ownership request is too large or malformed" }, 413);
@@ -110,7 +111,7 @@ export class LiveOrderLedgerObject {
             return reply({ error: "Only the public wallet address is accepted" }, 400);
           }
           result = await this.walletOwnershipLedger.issue(body.owner);
-        } else {
+        } else if (url.pathname === "/wallet-ownership-verify") {
           if (Object.keys(body).sort().join(",") !== "challengeId,message,owner,signature" ||
               typeof body.owner !== "string" || typeof body.challengeId !== "string" ||
               typeof body.message !== "string" || body.message.length > 2048 ||
@@ -118,6 +119,11 @@ export class LiveOrderLedgerObject {
             return reply({ error: "Invalid wallet ownership proof fields" }, 400);
           }
           result = await this.walletOwnershipLedger.verifyAndConsume(body);
+        } else {
+          if (Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
+            return reply({ error: "Only the public wallet address is accepted" }, 400);
+          }
+          result = await this.walletOwnershipLedger.getVerifiedWallet(body.owner);
         }
         if (!result.ok) return reply(result, 400);
         return reply(result);
