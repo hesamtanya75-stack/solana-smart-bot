@@ -159,9 +159,9 @@ test("wallet-bound budget reservations require a live proof for the same authent
     evidenceClass: "ed25519-wallet-ownership-challenge",
     transactionAuthorization: false
   };
-  await storage.transaction(txn => txn.put(
+  await storage.transaction(async txn => txn.put(
     "wallet-ownership-proof:v1:" + owner,
-    sealLedgerEntry(proof, secret)
+    await sealLedgerEntry(proof, secret)
   ));
   const wrongSession = await ledger.reserve({ ...walletArgs, sessionBinding: "e".repeat(64) });
   assert.equal(wrongSession.ok, false);
