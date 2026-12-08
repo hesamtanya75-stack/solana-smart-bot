@@ -311,22 +311,29 @@ export function verifyRfc3161TimestampToken({
     const signers = children(token, signerSet);
     if (signers.length !== 1) throw new Error("exactly one CMS signer is required");
     const si = one(token, signers[0], 48);
-    if (si.length < 6 || si[3].tag !== 160) throw new Error("CMS SignerInfo signedAttrs are required");
+    if (si.length < 5) throw new Error("CMS SignerInfo is incomplete");
     const digestOid = algOid(token, si[2]);
     const digest = DIGESTS.get(digestOid);
     if (!digest || !digest[0]) throw new Error("unsupported CMS digest algorithm");
-    const attrs = parseAttributes(token, si[3]);
-    const contentDigest = createHash(digest[0]).update(tstBytes).digest();
-    if (!contentDigest.equals(attrs.digest)) throw new Error("CMS messageDigest attribute mismatch");
-    const signatureOid = algOid(token, si[4]);
+    const hasSignedAttrs = si[3].tag === 160;
+    const signatureAlgorithmIndex = hasSignedAttrs ? 4 : 3;
+    const signatureIndex = hasSignedAttrs ? 5 : 4;
+    let signedBytes = tstBytes;
+    if (hasSignedAttrs) {
+      const attrs = parseAttributes(token, si[3]);
+      const contentDigest = createHash(digest[0]).update(tstBytes).digest();
+      if (!contentDigest.equals(attrs.digest)) throw new Error("CMS messageDigest attribute mismatch");
+      signedBytes = attrs.setBytes;
+    }
+    const signatureOid = algOid(token, si[signatureAlgorithmIndex]);
     let signatureAlgorithm = SIGNATURES.get(signatureOid);
     if (signatureAlgorithm === "RSA") signatureAlgorithm = "RSA-" + digest[0].toUpperCase();
     if (!signatureAlgorithm || !signatureAlgorithm.toLowerCase().includes(digest[0])) {
       throw new Error("CMS signature algorithm and digest are unsupported or inconsistent");
     }
-    if (si[5].tag !== 4) throw new Error("CMS signature must be an OCTET STRING");
+    if (si[signatureIndex].tag !== 4) throw new Error("CMS signature must be an OCTET STRING");
     const signer = findSignerCertificate(certs, token, si[1]);
-    if (!verifySignature(signatureAlgorithm, attrs.setBytes, signer.publicKey, si[5].content)) {
+    if (!verifySignature(signatureAlgorithm, signedBytes, signer.publicKey, si[signatureIndex].content)) {
       throw new Error("CMS SignerInfo signature verification failed");
     }
     verifyChain(signer, certs, anchors, tst.genTime);
