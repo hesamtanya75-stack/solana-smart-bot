@@ -6,29 +6,54 @@ const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const MAX_REFERENCE_LENGTH = 512;
 
-function exactRecord(value, keys) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return actual.length === expected.length &&
-    actual.every((key, index) => key === expected[index]);
+function copyExactDataRecord(value, keys) {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return null;
+
+    const actual = Reflect.ownKeys(value);
+    if (actual.length !== keys.length) return null;
+
+    const copy = {};
+    for (const key of actual) {
+      if (typeof key !== "string" || !keys.includes(key)) return null;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !descriptor.enumerable ||
+          !Object.prototype.hasOwnProperty.call(descriptor, "value")) return null;
+      Object.defineProperty(copy, key, {
+        value: descriptor.value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+    }
+    if (!keys.every(key => Object.prototype.hasOwnProperty.call(copy, key))) return null;
+    return copy;
+  } catch {
+    // Reflection on a hostile Proxy can execute traps. Reject it without
+    // allowing those traps to escape this fail-closed validation boundary.
+    return null;
+  }
 }
 
-function validScope(scope) {
-  return exactRecord(scope, [
+function copyValidScope(scope) {
+  const copy = copyExactDataRecord(scope, [
     "providerId", "policyId", "environment", "clusterGenesisHash"
-  ]) &&
-    IDENTIFIER.test(scope.providerId) &&
-    IDENTIFIER.test(scope.policyId) &&
-    IDENTIFIER.test(scope.environment) &&
-    isValidSolanaPublicKey(scope.clusterGenesisHash);
+  ]);
+  if (!copy ||
+      !IDENTIFIER.test(copy.providerId) ||
+      !IDENTIFIER.test(copy.policyId) ||
+      !IDENTIFIER.test(copy.environment) ||
+      !isValidSolanaPublicKey(copy.clusterGenesisHash)) return null;
+  return Object.freeze(copy);
 }
-
+ 
 function validReference(value) {
   return typeof value === "string" &&
     value.length > 0 &&
     value.length <= MAX_REFERENCE_LENGTH &&
-    !/[\r\n\u0000]/.test(value);
+    !/[\\r\\n\\u0000]/.test(value);
 }
 
 function result(status, reason, details = {}) {
@@ -69,7 +94,8 @@ export async function advanceMonotonicAnchor({
   transparency,
   witness
 } = {}) {
-  if (!validScope(scope) ||
+  const scopeCopy = copyValidScope(scope);
+  if (!scopeCopy ||
       !Number.isSafeInteger(expectedSequence) || expectedSequence < 0 ||
       !Number.isSafeInteger(nextSequence) || nextSequence !== expectedSequence + 1 ||
       !IDENTIFIER.test(operationId || "") ||
@@ -86,7 +112,6 @@ export async function advanceMonotonicAnchor({
     return result("rejected", "Independent authority, transparency, and witness adapters are required");
   }
 
-  const scopeCopy = Object.freeze({ ...scope });
   const commitRequest = Object.freeze({
     scope: scopeCopy,
     expectedSequence,
