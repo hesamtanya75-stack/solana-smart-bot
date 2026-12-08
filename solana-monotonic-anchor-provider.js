@@ -283,7 +283,7 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  const checkpointReferences = [];
+  const witnessCheckpointRecords = [];
   for (let index = 0; index < witnessMethods.length; index += 1) {
     const identity = witnessIdentities[index];
     let checkpoint;
@@ -303,15 +303,34 @@ export async function advanceMonotonicAnchor({
       });
     }
 
-    const checkpointRecord = copyExactDataRecord(checkpoint, ["checkpointReference"]);
-    if (!checkpointRecord || !validReference(checkpointRecord.checkpointReference)) {
-      return result("pending", "A witness did not return a bounded checkpoint reference", {
+    const checkpointRecord = copyExactDataRecord(checkpoint, ["checkpointReference", "checkpointDigest"]);
+    if (!checkpointRecord ||
+        !validReference(checkpointRecord.checkpointReference) ||
+        typeof checkpointRecord.checkpointDigest !== "string" ||
+        !SHA256.test(checkpointRecord.checkpointDigest)) {
+      return result("pending", "A witness did not return a bounded checkpoint reference and canonical checkpoint digest", {
         authorityCommitted: true,
         authorityCommitStatus: "committed",
         transparencyVerified: true
       });
     }
+    witnessCheckpointRecords.push(checkpointRecord);
+  }
 
+  // A quorum must sign the same checkpoint body, not merely two valid checkpoints
+  // at different tree sizes or roots.
+  if (witnessCheckpointRecords[0].checkpointDigest !== witnessCheckpointRecords[1].checkpointDigest) {
+    return result("pending", "Independent witnesses returned different checkpoint bodies", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed",
+      transparencyVerified: true
+    });
+  }
+
+  const checkpointReferences = [];
+  for (let index = 0; index < witnessMethods.length; index += 1) {
+    const identity = witnessIdentities[index];
+    const checkpointRecord = witnessCheckpointRecords[index];
     let checkpointVerified = false;
     try {
       checkpointVerified = await witnessMethods[index].verifyCheckpoint(checkpointRecord, {
@@ -325,7 +344,7 @@ export async function advanceMonotonicAnchor({
       checkpointVerified = false;
     }
     if (checkpointVerified !== true) {
-      return result("pending", "Both independent witness checkpoints must verify against their separately pinned keys", {
+      return result("pending", "Both independent witness signatures must verify against their separately pinned keys", {
         authorityCommitted: true,
         authorityCommitStatus: "committed",
         transparencyVerified: true
@@ -335,7 +354,8 @@ export async function advanceMonotonicAnchor({
       witnessId: identity.witnessId,
       administrativeDomain: identity.administrativeDomain,
       verifierKeyId: identity.verifierKeyId,
-      checkpointReference: checkpointRecord.checkpointReference
+      checkpointReference: checkpointRecord.checkpointReference,
+      checkpointDigest: checkpointRecord.checkpointDigest
     }));
   }
 
