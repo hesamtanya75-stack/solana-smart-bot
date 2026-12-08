@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { verifyAgaveReplayArtifactAttestation } from "../solana-agave-artifact-attestation.js";
+import { verifyAgaveReplayArtifactAttestation, verifyAgaveReplayArtifactAttestationWithRfc3161 } from "../solana-agave-artifact-attestation.js";
 import { buildAgaveHistoricalReplayArtifactFromCapture } from "../solana-agave-offline-replay-runner.js";
 import { PINNED_AGAVE_OFFLINE_REPLAY_COMMIT } from "../solana-agave-offline-replay-runner.js";
 import { canonicalizeAgaveReplayPayload } from "../solana-agave-replay-attestation.js";
@@ -437,4 +437,36 @@ test("offline runtime capture assembles directly into the signed schema-v2 artif
   assert.equal(verified.writablePrivilegesVerified, false);
   assert.equal(verified.execution, "not-authorized");
   assert.equal(PINNED_AGAVE_OFFLINE_REPLAY_COMMIT, PINNED_AGAVE_HISTORICAL_REPLAY_COMMIT);
+});
+
+
+test("RFC3161 artifact entry point rejects caller time and fails closed without valid timestamp evidence", () => {
+  const artifact = makeArtifact();
+  const manifest = makeRegistry();
+  const producerAttestation = makeProducerAttestation(artifact, manifest);
+  const common = {
+    artifact,
+    expectedTransaction,
+    producerAttestation,
+    registryManifest: manifest,
+    registryAttestation: makeRootAttestation(manifest),
+    rootPublicKey: rootPublicPem,
+    minimumRegistryVersion: 7,
+    timestampToken: Buffer.from([0x30, 0x00]),
+    timestampNonce: "1",
+    tsaTrustAnchors: [rootPublicPem]
+  };
+  const callerTime = verifyAgaveReplayArtifactAttestationWithRfc3161({
+    ...common,
+    nowUnixSeconds: now
+  });
+  assert.equal(callerTime.ok, false);
+  assert.match(callerTime.reason, /does not accept caller-supplied time/i);
+  assert.equal(callerTime.execution, "not-authorized");
+
+  const noTimestamp = verifyAgaveReplayArtifactAttestationWithRfc3161(common);
+  assert.equal(noTimestamp.ok, false);
+  assert.equal(noTimestamp.trustedTimeVerified, false);
+  assert.equal(noTimestamp.producerAuthenticityVerified, false);
+  assert.equal(noTimestamp.execution, "not-authorized");
 });
