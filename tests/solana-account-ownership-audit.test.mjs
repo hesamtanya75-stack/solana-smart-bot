@@ -18,17 +18,16 @@ function accountResponse(id, value, slot = 100) {
 }
 function encode(bytes) { return Buffer.from(bytes).toString("base64"); }
 async function fixture({ wrongProgramOwner = false, wrongDataOwner = false, executableData = false,
-  wrongProgramData = false, authority = AUTHORITY, slot = 100, dataSlot = 101, bytecodeFirstByte = 7 } = {}) {
+  wrongProgramData = false, authority = AUTHORITY, slot = 100, dataSlot = 101 } = {}) {
   const [programData] = await PublicKey.findProgramAddress([PROGRAM.toBytes()], new PublicKey(LOADER));
   const programBytes = Buffer.alloc(36);
   programBytes.writeUInt32LE(2, 0);
   Buffer.from((wrongProgramData ? new PublicKey("11111111111111111111111111111111") : programData).toBytes()).copy(programBytes, 4);
-  const dataBytes = Buffer.alloc(46);
+  const dataBytes = Buffer.alloc(45);
   dataBytes.writeUInt32LE(3, 0);
   dataBytes.writeBigUInt64LE(90n, 4);
   dataBytes[12] = authority ? 1 : 0;
   if (authority) Buffer.from(authority.toBytes()).copy(dataBytes, 13);
-  dataBytes[45] = bytecodeFirstByte;
   return {
     programData, slot, dataSlot,
     programAccount: { owner: wrongProgramOwner ? "11111111111111111111111111111111" : LOADER, executable: true, data: [encode(programBytes), "base64"] },
@@ -133,23 +132,34 @@ test("verifies finalized upgradeable program identity, cluster, loader, ProgramD
   assert.equal(result.ok, true);
   assert.equal(result.programDataAddress, fx.programData.toBase58());
   assert.equal(result.upgradeAuthority, AUTHORITY.toBase58());
+  assert.equal(result.upgradeAuthorityExpectationProvided, true);
+  assert.equal(result.upgradeAuthorityMatched, true);
+  assert.equal(result.programDataHeaderOnly, true);
+  assert.equal(result.deployedBytecodeSha256, null);
+  assert.equal(result.deployedBytecodeHashVerified, false);
   assert.equal(result.cryptographicProof, false);
   assert.equal(result.execution, "not-authorized");
   assert.deepEqual(mock.calls.map(call => call.method), ["getGenesisHash", "getAccountInfo", "getAccountInfo"]);
   assert.equal(mock.calls[1].params[1].commitment, "finalized");
   assert.equal(mock.calls[2].params[1].minContextSlot, fx.slot);
-  assert.deepEqual(mock.calls[2].params[1].dataSlice, { offset: 0, length: 46 });
+  assert.deepEqual(mock.calls[2].params[1].dataSlice, { offset: 0, length: 45 });
 });
 
-test("accepts a valid ProgramData account when the first byte of deployed code is zero", async () => {
-  const fx = await fixture({ bytecodeFirstByte: 0 });
+test("reads only the 45-byte ProgramData header and never claims deployed bytecode identity", async () => {
+  const fx = await fixture();
   const mock = mockFetch(fx);
   const verify = createReadOnlyProgramIdentityResolver({
     rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: mock.fetchImpl
   });
   const result = await verify({ programId: PROGRAM.toBase58() });
   assert.equal(result.ok, true);
-  assert.equal(mock.calls[2].params[1].dataSlice.length, 46);
+  assert.equal(mock.calls[2].params[1].dataSlice.length, 45);
+  assert.equal(result.upgradeAuthorityExpectationProvided, false);
+  assert.equal(result.upgradeAuthorityMatched, null);
+  assert.equal(result.programDataHeaderOnly, true);
+  assert.equal(result.deployedBytecodeSha256, null);
+  assert.equal(result.deployedBytecodeHashVerified, false);
+  assert.equal(result.cryptographicProof, false);
   assert.equal(result.execution, "not-authorized");
 });
 

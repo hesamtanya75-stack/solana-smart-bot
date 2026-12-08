@@ -225,7 +225,7 @@ export function createReadOnlyProgramIdentityResolver({
 
     const dataResult = await rpc("getAccountInfo", [
       programDataAddress.toBase58(),
-      { commitment: "finalized", encoding: "base64", minContextSlot: programSlot, dataSlice: { offset: 0, length: 46 } }
+      { commitment: "finalized", encoding: "base64", minContextSlot: programSlot, dataSlice: { offset: 0, length: 45 } }
     ]);
     const dataSlot = dataResult?.context?.slot;
     const dataAccount = dataResult?.value;
@@ -250,7 +250,13 @@ export function createReadOnlyProgramIdentityResolver({
       ok: true, programId: program.toBase58(), clusterGenesisHash: observedGenesisHash,
       loaderProgramId: loader.toBase58(), programDataAddress: programDataAddress.toBase58(),
       deploymentSlot: deploymentSlot.toString(), observedSlot: dataSlot,
-      upgradeAuthority, immutable: upgradeAuthority === null,
+      upgradeAuthority,
+      immutable: upgradeAuthority === null,
+      upgradeAuthorityExpectationProvided: hasExpectedAuthority,
+      upgradeAuthorityMatched: hasExpectedAuthority ? upgradeAuthority === expectedAuthority : null,
+      programDataHeaderOnly: true,
+      deployedBytecodeSha256: null,
+      deployedBytecodeHashVerified: false,
       evidenceClass: "finalized-rpc-provider-account-data",
       cryptographicProof: false, execution: "not-authorized"
     });
