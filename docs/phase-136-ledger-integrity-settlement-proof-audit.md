@@ -68,6 +68,16 @@ The test places the candidate order plus 999 additional ledger-prefixed rows in 
 
 Test commit: `37df0c7d47bfe2e622a818b87dc38fe7ea0eb2f2`. This is unit-test-double coverage, not independent proof of a production monotonic store or deployed Durable Object behavior.
 
+### Phase 140 — authenticated snapshot replay limitation (monotonicity gap)
+
+Added a focused test, `documents that a previously authenticated ledger snapshot can be replayed without a monotonic anchor`, in `tests/live-order-ledger.test.mjs`.
+
+The test saves a valid HMAC-authenticated version-1 entry, advances the order to version 2, then simulates restoring the older authenticated snapshot. The ledger accepts the old snapshot as valid and returns version 1 / `created`. This is expected from HMAC-only storage: integrity authentication proves that content was authenticated, not that it is the newest state.
+
+**Security disposition:** this is an explicit demonstration of the freshness/rollback gap, not a claim that ordinary Durable Object storage can be externally rolled back by an untrusted caller. Closing the gap requires an independently durable monotonic anchor or equivalent store contract, with crash/restart and rollback tests against the actual implementation. The existing vendor-neutral contract and serialized fake-storage tests do not satisfy that requirement. Gate 2 and Gate 3 therefore remain BLOCKED; execution remains `not-authorized`.
+
+Test commit: `3ca16ba560433bf817c106bab7861fb860c93262`. No production code, runtime binding, or live state was changed.
+
 ## 4. Disposition and remaining trust boundary
 
 No concrete fail-open transition was identified in the audited ledger-integrity and settlement-proof path. This is a static code-review finding, not proof of deployed-system correctness; the new regression test still requires exact-head CI.
