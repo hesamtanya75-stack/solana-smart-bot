@@ -762,9 +762,16 @@ async function verifyKnownTokenAccountState(instructions, {
     let amountBinding = "incomplete";
     if (route.inAmountAtomic !== null && route.quotedOutAmountAtomic !== null &&
         expectedInputAmountAtomic && expectedMinimumOutputAtomic) {
+      // Jupiter v6 enforces ceil(quotedOut * (10_000 - slippageBps) / 10_000),
+      // not the unadjusted quoted output. Compare the enforced floor to the
+      // immutable order minimum so this evidence cannot overstate protection.
+      const quotedOut = BigInt(route.quotedOutAmountAtomic);
+      const slippageFactor = BigInt(10000 - route.slippageBps);
+      const enforcedMinimumOutput =
+        (quotedOut * slippageFactor + 9999n) / 10000n;
       if (route.inAmountAtomic !== expectedInputAmountAtomic ||
-          BigInt(route.quotedOutAmountAtomic) < BigInt(expectedMinimumOutputAtomic)) {
-        throw new Error("Jupiter exact-in amount or minimum-output binding failed");
+          enforcedMinimumOutput < BigInt(expectedMinimumOutputAtomic)) {
+        throw new Error("Jupiter exact-in amount or slippage-adjusted minimum-output binding failed");
       }
       amountBinding = "exact-in-bound";
     } else if (route.outAmountAtomic !== null && route.quotedInAmountAtomic !== null &&
