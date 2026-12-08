@@ -4,7 +4,7 @@ import {
   verifyAgaveReplayAttestation
 } from "./solana-agave-replay-attestation.js";
 import { validateAgaveHistoricalReplayArtifact } from "./solana-agave-historical-replay-evidence.js";
-import { verifyAgaveProducerRegistry } from "./solana-agave-trust-registry.js";
+import { verifyAgaveProducerRegistry, verifyAgaveProducerRegistryWithRfc3161 } from "./solana-agave-trust-registry.js";
 import { validateAgaveReproducibleBuildEvidence } from "./solana-agave-reproducible-build-evidence.js";
 
 const MAX_CANONICAL_ARTIFACT_BYTES = 4 * 1024 * 1024;
@@ -179,5 +179,84 @@ export function verifyAgaveReplayArtifactAttestation(input = {}) {
     return verifyAgaveReplayArtifactAttestationInternal(input);
   } catch {
     return fail("Artifact attestation inspection failed on an unsupported or hostile object");
+  }
+}
+
+
+/**
+ * Artifact-attestation entry point that has no caller-supplied wall-clock
+ * parameter. The exact canonical producer-registry manifest is timestamped
+ * with a verifier nonce; its signed genTime is used for registry/key validity.
+ * The result remains untrusted until TSA and registry roots are independently
+ * bootstrapped and governed, and anti-rollback state is proven externally.
+ */
+export function verifyAgaveReplayArtifactAttestationWithRfc3161(input = {}) {
+  try {
+    if (!input || typeof input !== "object" ||
+        Object.prototype.hasOwnProperty.call(input, "nowUnixSeconds")) {
+      return fail("RFC 3161 artifact verification does not accept caller-supplied time");
+    }
+    const {
+      artifact,
+      producerAttestation,
+      registryManifest,
+      registryAttestation,
+      rootPublicKey,
+      minimumRegistryVersion,
+      timestampToken,
+      timestampNonce,
+      tsaTrustAnchors,
+      reproducibleBuildEvidence,
+      expectedTransaction
+    } = input;
+    const detachedArtifact = detachedJson(artifact, "Replay artifact");
+    const detachedProducer = detachedJson(producerAttestation, "Producer attestation");
+    const artifactRecord = detachedArtifact.value;
+    const registry = verifyAgaveProducerRegistryWithRfc3161({
+      manifest: registryManifest,
+      attestation: registryAttestation,
+      rootPublicKey,
+      expected: {
+        minimumRegistryVersion,
+        keyId: detachedProducer.value.keyId,
+        role: "historical-replay-producer",
+        clusterGenesisHash: artifactRecord.cluster.genesisHash,
+        artifactSchemaVersion: artifactRecord.schemaVersion,
+        agaveCommit: artifactRecord.runtime.commit,
+        binarySha256: artifactRecord.runtime.binarySha256
+      },
+      timestampToken,
+      timestampNonce,
+      tsaTrustAnchors
+    });
+    if (!registry.ok) {
+      return fail("Timestamp-bound producer registry policy failed: " + registry.reason);
+    }
+    const result = verifyAgaveReplayArtifactAttestationInternal({
+      artifact,
+      expectedTransaction,
+      producerAttestation,
+      registryManifest,
+      registryAttestation,
+      rootPublicKey,
+      minimumRegistryVersion,
+      nowUnixSeconds: registry.timestampGenTimeUnixSeconds,
+      reproducibleBuildEvidence
+    });
+    return Object.freeze({
+      ...result,
+      timestampTokenCryptographicallyVerified: true,
+      timestampGenTimeUnixSeconds: registry.timestampGenTimeUnixSeconds,
+      timestampNonceVerified: true,
+      timestampRegistryImprintVerified: true,
+      trustedTimeVerified: false,
+      tsaTrustAnchorGovernanceVerified: false,
+      antiRollbackStateVerified: false,
+      producerAuthenticityVerified: false,
+      historicalReplayVerified: false,
+      execution: "not-authorized"
+    });
+  } catch {
+    return fail("Timestamp-bound artifact attestation failed on malformed or hostile input");
   }
 }
