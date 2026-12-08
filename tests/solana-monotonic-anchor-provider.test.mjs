@@ -49,12 +49,12 @@ function adapters(overrides = {}) {
     ...overrides.transparency
   };
   const witnessA = {
-    witnessId: "gdb-security",
-    administrativeDomain: "gdbsecurity.com",
-    verifierKeyId: "gdb-key-01",
+    witnessId: "witness-alpha",
+    administrativeDomain: "witness-alpha.example",
+    verifierKeyId: "alpha-key-01",
     async verifyAndRetain() {
       calls.push("witnessA.retain");
-      return { checkpointReference: "gdb-checkpoint-5" };
+      return { checkpointReference: "alpha-checkpoint-5" };
     },
     async verifyCheckpoint() {
       calls.push("witnessA.verify");
@@ -63,12 +63,12 @@ function adapters(overrides = {}) {
     ...overrides.witness
   };
   const witnessB = {
-    witnessId: "ipng-krabbel",
-    administrativeDomain: "ipng.ch",
-    verifierKeyId: "ipng-key-01",
+    witnessId: "witness-beta",
+    administrativeDomain: "witness-beta.example",
+    verifierKeyId: "beta-key-01",
     async verifyAndRetain() {
       calls.push("witnessB.retain");
-      return { checkpointReference: "ipng-checkpoint-5" };
+      return { checkpointReference: "beta-checkpoint-5" };
     },
     async verifyCheckpoint() {
       calls.push("witnessB.verify");
