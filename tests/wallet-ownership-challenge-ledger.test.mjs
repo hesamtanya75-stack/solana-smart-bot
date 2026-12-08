@@ -72,6 +72,12 @@ test("issues a random server challenge and consumes a valid wallet proof once", 
   assert.equal(result.ok, true);
   assert.equal(result.consumed, true);
   assert.equal(result.proof.signingOrSubmission, false);
+  const status = await fx.ledger.getVerifiedWallet(fx.owner);
+  assert.equal(status.ok, true);
+  assert.equal(status.verified, true);
+  assert.equal(status.ownership.transactionAuthorization, false);
+  fx.clock.value += 10 * 60 * 1000;
+  assert.equal((await fx.ledger.getVerifiedWallet(fx.owner)).verified, false);
   const replay = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
     message: issued.message, signature
