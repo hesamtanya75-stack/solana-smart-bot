@@ -203,6 +203,21 @@ test("wallet-bound budget reservation rejects expired or tampered ownership proo
   assert.equal(expired.ok, false);
   assert.match(expired.reason, /expired or bound/i);
 
+  const futureProof = {
+    ...proof,
+    verifiedAt: new Date(clock.value + 1000).toISOString(),
+    expiresAt: new Date(clock.value + 10 * 60 * 1000).toISOString()
+  };
+  await storage.transaction(async txn => txn.put(
+    "wallet-ownership-proof:v1:" + owner,
+    await sealLedgerEntry(futureProof, secret)
+  ));
+  const future = await ledger.reserve({
+    ...request("wallet-budget-future-proof-001"), owner, sessionBinding
+  });
+  assert.equal(future.ok, false);
+  assert.match(future.reason, /expired or bound/i);
+
   const key = "wallet-ownership-proof:v1:" + owner;
   const stored = await storage.get(key);
   await storage.transaction(txn => txn.put(key, { ...stored, owner: "tampered-owner" }));
