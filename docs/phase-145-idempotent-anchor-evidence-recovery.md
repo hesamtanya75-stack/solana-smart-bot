@@ -54,7 +54,28 @@ The returned references must identify the original evidence; the adapter must no
 
 An authority adapter that does not implement this method remains compatible for first-time advances, but committed retries remain `pending`. Missing, malformed, mismatched, or unavailable recovery evidence fails closed.
 
-## 3. Coordinator recovery behavior
+## 3. Required durable evidence-binding operation
+
+The authority adapter must also implement:
+
+```js
+recordOperationEvidence({
+  scope,
+  operationId,
+  requestDigest,
+  sequence,
+  receipt,
+  entryReference,
+  inclusionProofReference,
+  checkpointReferences
+})
+```
+
+After the transparency inclusion proof and both witness checkpoints verify, the coordinator calls this method before reporting success. The adapter must atomically and durably bind the exact references to the already committed operation. The operation must be immutable and idempotent: the same operation and identical references may be acknowledged again, while a different reference set must be rejected. The method must return an exact `recorded` acknowledgement bound to the same operation ID, request digest, and sequence.
+
+If the acknowledgement is missing, malformed, mismatched, or ambiguous, the coordinator returns `pending`; it never reports a witnessed success. On retry, `resolveOperationEvidence` must return the original references. A local fake adapter test verifies only the coordinator contract, not that a real authority store provides atomicity, durability, or rollback resistance.
+
+## 4. Coordinator recovery behavior
 
 For an already committed operation, the coordinator now:
 
@@ -67,7 +88,7 @@ For an already committed operation, the coordinator now:
 
 The committed-retry path never calls `compareAndCommit`, transparency `append`, or witness `verifyAndRetain`. It does not mint a second event or replacement checkpoint.
 
-## 4. Contract tests
+## 5. Contract tests
 
 The local test suite covers:
 - successful committed retry using original evidence references;
@@ -80,7 +101,7 @@ The local test suite covers:
 
 These tests use local fake adapters. They establish coordinator behavior only; they do not prove provider durability, independent operation, rollback resistance, endpoint authentication, real signature verification, or independent checkpoint custody.
 
-## 5. Remaining blockers
+## 6. Remaining blockers
 
 No real authority adapter implementing durable `resolveOperationEvidence` is selected or qualified. No independently operated transparency log or two independently operated witness services are integrated. Actual-store concurrency, ambiguous-commit, restore/rollback, failover, and checkpoint-custody tests remain absent.
 
@@ -90,7 +111,7 @@ Accordingly:
 - Execution remains `not-authorized`.
 - This phase is not production or Mainnet readiness evidence.
 
-## 6. Safety boundary
+## 7. Safety boundary
 
 - PR #133 remains Open / Draft / Unmerged.
 - No Preview or Production deployment.
