@@ -229,6 +229,27 @@ test("hostile Proxy reflection traps fail closed without escaping the trust regi
 });
 
 
+test("all rejected registry inputs keep time, anti-rollback, authenticity, and execution untrusted", () => {
+  const tamperedManifest = { ...makeManifest(), registryVersion: 8 };
+  const malformedExpected = { ...expected, minimumRegistryVersion: 0 };
+  const results = [
+    verify(tamperedManifest, { attestation: attest(makeManifest()) }),
+    verify(makeManifest(), { expected: malformedExpected }),
+    verify(makeManifest(), {
+      attestation: { ...attest(makeManifest()), signatureBase64: "A".repeat(88) }
+    })
+  ];
+
+  for (const result of results) {
+    assert.equal(result.ok, false);
+    assert.equal(result.trustedTimeVerified, false);
+    assert.equal(result.antiRollbackStateVerified, false);
+    assert.equal(result.producerAuthenticityVerified, false);
+    assert.equal(result.historicalReplayVerified, false);
+    assert.equal(result.execution, "not-authorized");
+  }
+});
+
 test("caller-controlled clock and rollback floor can validate stale registry data only as untrusted evidence", () => {
   const staleNow = now - 75;
   const manifest = makeManifest({
