@@ -80,6 +80,37 @@ final class APIClient {
         data.append(byte)
     }
 
+    static func parseLoginResponse(_ json: [String: Any]) throws -> LoginResponse {
+        let challengeField = json["challengeId"]
+        let tokenField = json["token"]
+        let mfaField = json["mfaRequired"]
+
+        var mfaRequired = false
+        if let mfaField {
+            guard let value = mfaField as? NSNumber,
+                  CFGetTypeID(value) == CFBooleanGetTypeID() else {
+                throw APIClientError.invalidResponse
+            }
+            mfaRequired = value.boolValue
+        }
+
+        if mfaRequired {
+            guard tokenField == nil,
+                  let challenge = challengeField as? String,
+                  !challenge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw APIClientError.invalidResponse
+            }
+            return LoginResponse(token: nil, challengeID: challenge)
+        }
+
+        guard challengeField == nil,
+              let token = tokenField as? String,
+              !token.isEmpty else {
+            throw APIClientError.invalidResponse
+        }
+        return LoginResponse(token: token, challengeID: nil)
+    }
+
     init() throws {
         let raw = Bundle.main.object(forInfoDictionaryKey: "SOLANA_BOT_API_BASE_URL") as? String
         self.baseURL = try Self.validatedBaseURL(raw: raw)
@@ -107,14 +138,7 @@ final class APIClient {
             token: nil
         )
         let json = try decodeObject(data)
-        let challenge = json["challengeId"] as? String
-        let token = json["token"] as? String
-        if json["mfaRequired"] as? Bool == true {
-            guard let challenge, !challenge.isEmpty else { throw APIClientError.invalidResponse }
-            return LoginResponse(token: nil, challengeID: challenge)
-        }
-        guard let token, !token.isEmpty else { throw APIClientError.invalidResponse }
-        return LoginResponse(token: token, challengeID: nil)
+        return try Self.parseLoginResponse(json)
     }
 
     func verifyMFA(challengeID: String, code: String) async throws -> String {
