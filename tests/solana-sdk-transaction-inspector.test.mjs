@@ -637,6 +637,16 @@ test("validates Jupiter route DAG percentages independently for each input token
   assert.equal(validSplitDag.instructions[0].jupiterRoute.routeHopVerification, "unverified");
   assert.equal(validSplitDag.semanticVerification, "incomplete");
 
+  const orphanedInput = await inspectSolanaTransaction({
+    transactionBase64: makeTransaction([
+      { percent: 100, inputIndex: 1, outputIndex: 2 },
+      { percent: 100, inputIndex: 0, outputIndex: 1 }
+    ])
+  });
+  assert.equal(orphanedInput.instructions[0].jupiterRoute, null);
+  assert.match(orphanedInput.instructions[0].unsupportedReason, /DAG availability/);
+  assert.equal(orphanedInput.semanticVerification, "incomplete");
+
   for (const invalidSteps of [
     [
       { percent: 50, inputIndex: 0, outputIndex: 1 },
