@@ -121,7 +121,7 @@ function algOid(bytes, node) {
 function generalizedTime(node) {
   if (node.tag !== 24) throw new Error("TSTInfo genTime must be GeneralizedTime");
   const value = node.content.toString("ascii");
-  const match = /^(\\d{14})(?:\\.(\\d{1,9}))?Z$/.exec(value);
+  const match = /^(\d{14})(?:\.(\d{1,9}))?Z$/.exec(value);
   if (!match) throw new Error("genTime must be canonical UTC GeneralizedTime");
   const s = match[1];
   const millis = Number(((match[2] || "") + "000").slice(0, 3));
@@ -269,7 +269,7 @@ export function verifyRfc3161TimestampToken({
       return failure("Timestamp token must be bounded DER bytes");
     }
     if (!Buffer.isBuffer(expectedMessage) || expectedMessage.length < 1 ||
-        typeof expectedNonce !== "string" || !/^(0|[1-9]\\d{0,38})$/.test(expectedNonce)) {
+        typeof expectedNonce !== "string" || !/^(0|[1-9]\d{0,38})$/.test(expectedNonce)) {
       return failure("Expected message bytes and canonical nonce are required");
     }
     if (!Array.isArray(trustAnchors) || trustAnchors.length < 1 || trustAnchors.length > 8) {
