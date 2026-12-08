@@ -13,9 +13,8 @@ const TRANSITIONS = Object.freeze({
 });
 
 const STATES = new Set(Object.keys(TRANSITIONS));
-import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import { isValidSolanaPublicKey, isValidSolanaSignature } from "./solana-wallet-reconciliation.js";
 const PUBLIC_KEY_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const SIGNATURE_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const ATOMIC_PATTERN = /^[1-9][0-9]{0,39}$/;
 
 function validSettlementBinding(binding) {
@@ -116,7 +115,7 @@ function validateOrderRecordInternal(record) {
     return { ok: false, reason: "Creation time must be a positive safe integer" };
   }
   if (record.signature !== undefined &&
-      (typeof record.signature !== "string" || !SIGNATURE_PATTERN.test(record.signature))) {
+      !isValidSolanaSignature(record.signature)) {
     return { ok: false, reason: "Transaction signature has invalid shape" };
   }
   if (record.signature !== undefined &&
@@ -212,7 +211,7 @@ function transitionOrderInternal(record, nextStatus, metadata = {}) {
   }
   const next = { ...record, ...metadata, status: nextStatus };
   if (nextStatus === "submitted" &&
-      (typeof next.signature !== "string" || !SIGNATURE_PATTERN.test(next.signature))) {
+      !isValidSolanaSignature(next.signature)) {
     return { ok: false, reason: "Submission requires a valid transaction signature" };
   }
   if (nextStatus === "submitted" && !validSettlementBinding(next.settlementBinding)) {
