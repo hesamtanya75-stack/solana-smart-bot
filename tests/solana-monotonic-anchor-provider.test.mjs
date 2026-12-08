@@ -660,3 +660,102 @@ test("committed retry re-verifies the original evidence without publishing or re
   assert.equal(deps.calls.some(call => call.endsWith(".retain")), false);
   assert.equal(deps.calls.filter(call => call.endsWith(".verify")).length, 4);
 });
+
+
+function committedEvidenceOverrides(evidenceOverrides = {}) {
+  return {
+    authority: {
+      async resolveOperation(input) {
+        return {
+          status: "committed",
+          sequence: request.nextSequence,
+          operationId: input.operationId,
+          requestDigest: input.requestDigest,
+          receipt: "authority-receipt-5"
+        };
+      },
+      async resolveOperationEvidence() {
+        return {
+          entryReference: "original-log-entry-5",
+          inclusionProofReference: "original-inclusion-proof-5",
+          checkpointReferences: [
+            {
+              witnessId: "witness-alpha",
+              administrativeDomain: "witness-alpha.example",
+              verifierKeyId: "alpha-key-01",
+              checkpointReference: "original-alpha-checkpoint-5",
+              checkpointDigest: "d".repeat(64)
+            },
+            {
+              witnessId: "witness-beta",
+              administrativeDomain: "witness-beta.example",
+              verifierKeyId: "beta-key-01",
+              checkpointReference: "original-beta-checkpoint-5",
+              checkpointDigest: "d".repeat(64)
+            }
+          ],
+          ...evidenceOverrides
+        };
+      }
+    }
+  };
+}
+
+test("committed retry rejects recovered transparency evidence that fails inclusion verification", async () => {
+  const deps = adapters({
+    ...committedEvidenceOverrides(),
+    transparency: { async verifyInclusion() { deps.calls.push("transparency.verify"); return false; } }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, false);
+  assert.equal(deps.calls.some(call => call.startsWith("witness.")), false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+});
+
+test("committed retry rejects checkpoint references not bound to the pinned witness identities", async () => {
+  const overrides = committedEvidenceOverrides();
+  overrides.authority.resolveOperationEvidence = async () => ({
+    entryReference: "original-log-entry-5",
+    inclusionProofReference: "original-inclusion-proof-5",
+    checkpointReferences: [
+      {
+        witnessId: "witness-alpha",
+        administrativeDomain: "witness-alpha.example",
+        verifierKeyId: "alpha-key-01",
+        checkpointReference: "original-alpha-checkpoint-5",
+        checkpointDigest: "e".repeat(64)
+      },
+      {
+        witnessId: "untrusted-witness",
+        administrativeDomain: "witness-beta.example",
+        verifierKeyId: "beta-key-01",
+        checkpointReference: "original-beta-checkpoint-5",
+        checkpointDigest: "e".repeat(64)
+      }
+    ]
+  });
+  const deps = adapters(overrides);
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, false);
+  assert.equal(deps.calls.includes("witnessA.verify"), false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+});
+
+test("committed retry remains pending when an original witness signature cannot be re-verified", async () => {
+  const deps = adapters({
+    ...committedEvidenceOverrides(),
+    witness: { async verifyCheckpoint() { deps.calls.push("witnessA.verify"); return false; } }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitted, true);
+  assert.equal(result.transparencyVerified, true);
+  assert.equal(result.witnessVerified, false);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+  assert.equal(deps.calls.includes("witnessA.retain"), false);
+});
