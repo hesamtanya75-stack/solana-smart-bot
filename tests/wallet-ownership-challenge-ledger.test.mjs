@@ -78,10 +78,10 @@ test("issues a random server challenge and consumes a valid wallet proof once", 
   assert.equal(status.verified, true);
   assert.equal(status.ownership.transactionAuthorization, false);
   fx.clock.value += 10 * 60 * 1000;
-  assert.equal((await fx.ledger.getVerifiedWallet(fx.owner)).verified, false);
+  assert.equal((await fx.ledger.getVerifiedWallet(fx.owner, "b".repeat(64))).verified, false);
   const replay = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   });
   assert.equal(replay.ok, false);
 });
@@ -91,7 +91,7 @@ test("concurrent replay attempts allow exactly one successful consumption", asyn
   const { issued, signature } = await signedChallenge(fx.ledger, fx.owner, fx.pair.privateKey);
   const input = {
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   };
   const results = await Promise.all([
     fx.ledger.verifyAndConsume(input), fx.ledger.verifyAndConsume(input)
@@ -105,7 +105,7 @@ test("rejects wrong wallet, wrong signature, changed message, and unknown challe
   const wrongWallet = encodeBase58(new Uint8Array(32).fill(7));
   assert.equal((await fx.ledger.verifyAndConsume({
     owner: wrongWallet, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   })).ok, false);
   assert.equal((await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
@@ -113,7 +113,7 @@ test("rejects wrong wallet, wrong signature, changed message, and unknown challe
   })).ok, false);
   assert.equal((await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: "123e4567-e89b-42d3-a456-426614174000",
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   })).ok, false);
 });
 
@@ -123,7 +123,7 @@ test("expired challenges fail closed and remain unconsumed", async () => {
   fx.clock.value += 5 * 60 * 1000;
   const result = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   });
   assert.equal(result.ok, false);
   assert.equal(fx.storage.values.get("wallet-ownership-challenge:v1:" + issued.challenge.challengeId).status, "pending");
@@ -138,7 +138,7 @@ test("tampered persisted challenge fails closed without mutation", async () => {
   const before = fx.storage.values.get(key);
   const result = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature: "invalid", sessionBinding: SESSION
+    message: issued.message, signature, sessionBinding: SESSION: "invalid", sessionBinding: SESSION
   });
   assert.equal(result.ok, false);
   assert.deepEqual(fx.storage.values.get(key), before);
