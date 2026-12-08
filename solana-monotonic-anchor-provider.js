@@ -262,7 +262,7 @@ export async function advanceMonotonicAnchor({
       scope: scopeCopy,
       sequence: nextSequence,
       eventDigest: digest,
-      logEntry
+      logEntry: logRecord
     });
   } catch {
     checkpointVerified = false;
