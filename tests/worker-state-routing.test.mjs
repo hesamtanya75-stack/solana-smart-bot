@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import worker, { PaperStateCoordinator, MfaRateLimiter } from "../worker.js";
+import { LiveOrderLedgerObject } from "../live-order-ledger-object.js";
 
 class MemoryStorage {
   values = new Map();
@@ -1842,4 +1843,50 @@ test("live-order execute endpoint remains absent and cannot touch signing or sub
   assert.deepEqual(await response.json(), { error: "Not found" });
   assert.equal(ledgerAccesses, 0);
   assert.equal(outboundFetches, 0);
+});
+
+
+test("wallet ownership challenge API requires an authenticated session and a durable ledger", async () => {
+  const unauthEnv = environment().env;
+  const unauth = await worker.fetch(new Request("https://worker.test/api/wallet/ownership/challenge", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ owner: "11111111111111111111111111111111" })
+  }), unauthEnv);
+  assert.equal(unauth.status, 401);
+
+  const { env } = environment();
+  const secret = "wallet-ownership-worker-route-secret-at-least-32-bytes";
+  const ledger = new LiveOrderLedgerObject({ storage: new MemoryStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    WALLET_OWNERSHIP_DOMAIN: "bot.example.com"
+  });
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: (input, init) => ledger.fetch(new Request(input, init)) })
+  };
+  const response = await worker.fetch(request(
+    "/api/wallet/ownership/challenge", "POST",
+    { owner: "11111111111111111111111111111111" }
+  ), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.ok, true);
+  assert.equal(result.challenge.status, "pending");
+  assert.match(result.message, /does not authorize transactions/);
+});
+
+test("wallet ownership API rejects secret-like fields before Durable Object access", async () => {
+  const { env } = environment();
+  let touched = false;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: () => "ledger",
+    get: () => ({ fetch: async () => { touched = true; return new Response("{}"); } })
+  };
+  const response = await worker.fetch(request(
+    "/api/wallet/ownership/challenge", "POST",
+    { owner: "11111111111111111111111111111111", privateKey: "never-accept" }
+  ), env);
+  assert.equal(response.status, 400);
+  assert.equal(touched, false);
 });
