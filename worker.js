@@ -947,7 +947,8 @@ export default {
         }
       }
       if ((url.pathname === "/api/wallet/ownership/challenge" ||
-           url.pathname === "/api/wallet/ownership/verify") && request.method === "POST") {
+           url.pathname === "/api/wallet/ownership/verify" ||
+           url.pathname === "/api/wallet/ownership/status") && request.method === "POST") {
         try {
           if (!(await authorized(request, env))) {
             return json({ error: "Authentication required for wallet ownership verification" }, 401);
@@ -959,7 +960,8 @@ export default {
           return json({ error: "Wallet ownership ledger binding is unavailable" }, 503);
         }
         const isIssue = url.pathname === "/api/wallet/ownership/challenge";
-        const maxBytes = isIssue ? 256 : 4096;
+        const isVerify = url.pathname === "/api/wallet/ownership/verify";
+        const maxBytes = isVerify ? 4096 : 256;
         const declaredLength = request.headers.get("Content-Length");
         if (declaredLength !== null &&
             (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
@@ -977,7 +979,7 @@ export default {
           if (!body || typeof body !== "object" || Array.isArray(body)) {
             return json({ error: "Invalid wallet ownership request" }, 400);
           }
-          if (isIssue) {
+          if (isIssue || !isVerify) {
             if (Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
               return json({ error: "Only the public wallet address is accepted" }, 400);
             }
@@ -999,7 +1001,8 @@ export default {
           }
           const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
           const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
-          const path = isIssue ? "/wallet-ownership-issue" : "/wallet-ownership-verify";
+          const path = isIssue ? "/wallet-ownership-issue" :
+            isVerify ? "/wallet-ownership-verify" : "/wallet-ownership-status";
           const response = await ledgerStub.fetch("https://live-order-ledger.internal" + path, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
