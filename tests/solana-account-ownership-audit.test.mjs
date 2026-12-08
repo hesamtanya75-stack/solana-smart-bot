@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { PublicKey } from "@solana/web3.js";
 import {
   deriveProgramDerivedAddress, deriveAssociatedTokenAddress,
@@ -23,11 +24,12 @@ async function fixture({ wrongProgramOwner = false, wrongDataOwner = false, exec
   const programBytes = Buffer.alloc(36);
   programBytes.writeUInt32LE(2, 0);
   Buffer.from((wrongProgramData ? new PublicKey("11111111111111111111111111111111") : programData).toBytes()).copy(programBytes, 4);
-  const dataBytes = Buffer.alloc(45);
+  const dataBytes = Buffer.alloc(45 + 8);
   dataBytes.writeUInt32LE(3, 0);
   dataBytes.writeBigUInt64LE(90n, 4);
   dataBytes[12] = authority ? 1 : 0;
   if (authority) Buffer.from(authority.toBytes()).copy(dataBytes, 13);
+  Buffer.from("MAINNET1", "ascii").copy(dataBytes, 45);
   return {
     programData, slot, dataSlot,
     programAccount: { owner: wrongProgramOwner ? "11111111111111111111111111111111" : LOADER, executable: true, data: [encode(programBytes), "base64"] },
@@ -43,8 +45,12 @@ function mockFetch(fx, { genesis = GENESIS, malformedId = false } = {}) {
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: malformedId ? 999 : request.id, result: genesis }));
     }
     const isProgram = request.params[0] === PROGRAM.toBase58();
+    const isHeaderSlice = request.params[1]?.dataSlice?.length === 45;
+    const observedDataAccount = isHeaderSlice
+      ? { ...fx.dataAccount, data: [fx.dataAccount.data[0].slice(0, 60), "base64"] }
+      : fx.dataAccount;
     return accountResponse(malformedId ? 999 : request.id,
-      isProgram ? fx.programAccount : fx.dataAccount, isProgram ? fx.slot : fx.dataSlot);
+      isProgram ? fx.programAccount : observedDataAccount, isProgram ? fx.slot : fx.dataSlot);
   };
   return { fetchImpl, calls };
 }
@@ -214,6 +220,27 @@ test("fails closed for wrong ProgramData PDA, slot regression and wrong upgrade 
   await assert.rejects(verifyAuthority({
     programId: PROGRAM.toBase58(), expectedUpgradeAuthority: "11111111111111111111111111111111"
   }), /upgrade authority/);
+});
+
+test("observes finalized deployed bytecode digest without claiming trusted identity", async () => {
+  const fx = await fixture();
+  const mock = mockFetch(fx);
+  const verify = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid",
+    expectedGenesisHash: GENESIS,
+    fetchImpl: mock.fetchImpl,
+    includeDeployedBytecodeHash: true
+  });
+  const result = await verify({ programId: PROGRAM.toBase58() });
+  const expectedHash = createHash("sha256").update(Buffer.from("MAINNET1", "ascii")).digest("hex");
+  assert.equal(result.ok, true);
+  assert.equal(result.programDataHeaderOnly, false);
+  assert.equal(result.deployedBytecodeSha256, expectedHash);
+  assert.equal(result.deployedBytecodeHashObserved, true);
+  assert.equal(result.deployedBytecodeHashVerified, false);
+  assert.deepEqual(mock.calls.map(call => call.method), ["getGenesisHash", "getAccountInfo", "getAccountInfo", "getAccountInfo"]);
+  assert.equal(mock.calls[3].params[1].dataSlice, undefined);
+  assert.equal(result.execution, "not-authorized");
 });
 
 test("accepts valid numeric Content-Length headers while reading RPC responses", async () => {
