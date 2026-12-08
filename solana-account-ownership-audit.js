@@ -26,8 +26,8 @@ function validateRpcUrl(value) {
   return url.toString();
 }
 function decodeBase64(value, maxLength, label) {
-  const pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
-  if (typeof value !== "string" || value.length > maxLength || !pattern.test(value)) {
+  const pattern = /^[A-Za-z0-9+/]*={0,2}$/;
+  if (typeof value !== "string" || value.length > maxLength || value.length % 4 !== 0 || !pattern.test(value)) {
     throw new Error(label + " account data is malformed");
   }
   const bytes = Buffer.from(value, "base64");
