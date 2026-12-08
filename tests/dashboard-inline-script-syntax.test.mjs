@@ -48,6 +48,16 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
+    /wallet\.mode !== "read-only-wallet-reconciliation"[\s\S]*wallet\.owner !== owner[\s\S]*wallet\.commitment !== "finalized"/,
+    "wallet UI must verify the read-only mode, requested owner, and finalized commitment"
+  );
+  assert.match(
+    html,
+    /خوێندنەوەکان جیاجیا ئەنجام دەدرێن و snapshot ـێکی atomic نین/,
+    "wallet UI must accurately disclose that separate finalized reads are not atomic"
+  );
+  assert.match(
+    html,
     /content\.textContent = value/,
     "RPC-derived wallet values must be rendered as text, not interpolated HTML"
   );
