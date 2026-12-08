@@ -234,7 +234,19 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  let authorityRecord = resolution.record;
+  // A previously committed operation may already have transparency and
+  // witness evidence. The current authority lookup schema does not return
+  // those exact durable references, so never append a second event or mint
+  // fresh checkpoints on an idempotent retry. A future adapter contract must
+  // resolve and re-verify the original evidence references before acceptance.
+  if (resolution.status === "committed") {
+    return result("pending", "Operation is already committed, but its original transparency and witness references are not available for idempotent evidence recovery", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  let authorityRecord = null;
   if (resolution.status === "not-found") {
     let authorityResponse;
     try {
