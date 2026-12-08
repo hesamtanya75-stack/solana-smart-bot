@@ -3,6 +3,7 @@
  * Internal Worker binding only; this object cannot sign or submit swaps.
  */
 import { LiveOrderLedger } from "./live-order-ledger.js";
+import { LiveOrderBudgetLedger } from "./live-order-budget-ledger.js";
 import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
 import { reconcileFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
@@ -19,6 +20,11 @@ export class LiveOrderLedgerObject {
     this.ctx = ctx;
     this.env = env;
     const configuredRpc = resolveSolanaRpcEndpoints(env).endpoints.find(endpoint => !endpoint.fallback);
+    this.budgetLedger = typeof env.LIVE_ORDER_EVIDENCE_HMAC_SECRET === "string" &&
+      env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length >= 32
+      ? new LiveOrderBudgetLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+      }) : null;
     this.ledger = new LiveOrderLedger(ctx.storage, {
       integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
       ...(configuredRpc ? {
@@ -66,6 +72,54 @@ export class LiveOrderLedgerObject {
           return reply({ error: "Reconciliation request is too large" }, 413);
         }
         return reply({ error: "Reconciliation failed closed" }, 503);
+      }
+    }
+
+    if (url.pathname === "/reserve-budget" || url.pathname === "/release-budget") {
+      if (!this.budgetLedger) return reply({ error: "Budget ledger integrity is not configured" }, 503);
+      const maxBytes = 1024;
+      const length = request.headers.get("Content-Length");
+      if (length !== null && (!/^\\d+$/.test(length) || Number(length) > maxBytes)) {
+        return reply({ error: "Budget request is too large or malformed" }, 413);
+      }
+      if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        return reply({ error: "JSON content type required" }, 415);
+      }
+      try {
+        const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+        if (length !== null && Number(length) !== byteLength) {
+          return reply({ error: "Content-Length does not match request body" }, 400);
+        }
+        const body = JSON.parse(raw);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return reply({ error: "Invalid budget request" }, 400);
+        }
+        let result;
+        if (url.pathname === "/reserve-budget") {
+          if (Object.keys(body).sort().join(",") !== "amountLamports,feeLamports,reservationId") {
+            return reply({ error: "Invalid budget reservation fields" }, 400);
+          }
+          const maxOpenPositions = Number(this.env.LIVE_ORDER_MAX_OPEN_POSITIONS);
+          result = await this.budgetLedger.reserve({
+            reservationId: body.reservationId,
+            amountLamports: body.amountLamports,
+            feeLamports: body.feeLamports,
+            maxOrderLamports: this.env.LIVE_ORDER_MAX_ORDER_LAMPORTS,
+            maxDailyLamports: this.env.LIVE_ORDER_MAX_DAILY_LAMPORTS,
+            maxOpenPositions
+          });
+        } else {
+          if (Object.keys(body).join(",") !== "reservationId" ||
+              typeof body.reservationId !== "string") {
+            return reply({ error: "Invalid budget release fields" }, 400);
+          }
+          result = await this.budgetLedger.release(body.reservationId);
+        }
+        if (!result.ok) return reply(result, result.conflict ? 409 : 400);
+        return reply({ ok: true, budget: result });
+      } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return reply({ error: "Budget request is too large" }, 413);
+        return reply({ error: "Budget ledger request failed closed" }, 503);
       }
     }
 
