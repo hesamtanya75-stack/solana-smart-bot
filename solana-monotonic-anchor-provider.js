@@ -53,7 +53,7 @@ function validReference(value) {
   return typeof value === "string" &&
     value.length > 0 &&
     value.length <= MAX_REFERENCE_LENGTH &&
-    !/[\\r\\n\\u0000]/.test(value);
+    !/[\r\n\u0000]/.test(value);
 }
 
 function result(status, reason, details = {}) {
