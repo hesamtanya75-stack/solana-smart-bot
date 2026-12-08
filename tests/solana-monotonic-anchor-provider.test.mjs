@@ -93,8 +93,8 @@ test("valid monotonic advance requires verified authority, log, and witness evid
     "transparency.append",
     "transparency.verify",
     "witnessA.retain",
-    "witnessA.verify",
     "witnessB.retain",
+    "witnessA.verify",
     "witnessB.verify"
   ]);
 });
