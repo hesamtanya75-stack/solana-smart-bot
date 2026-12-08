@@ -215,17 +215,29 @@ async function prepareUnsignedJupiterSwapInternal({
   slippageBps = 50,
   timeoutMs = 8000
 } = {}) {
+  // Validate the complete immutable order envelope before contacting the
+  // external quote/build provider. Invalid local intent must have no network
+  // side effect, even when the builder would later reject it.
   if (!isRecord(expected) || !["buy", "sell"].includes(expected.side) ||
-      expected.owner === undefined ||
-      expected.inputMint === undefined || expected.outputMint === undefined ||
-      expected.amountAtomic === undefined) {
+      !validKey(expected.owner) ||
+      !validKey(expected.inputMint) || !validKey(expected.outputMint) ||
+      expected.inputMint === expected.outputMint ||
+      typeof expected.amountAtomic !== "string" || !AMOUNT.test(expected.amountAtomic) ||
+      typeof expected.minimumOutputAtomic !== "string" || !AMOUNT.test(expected.minimumOutputAtomic) ||
+      typeof expected.maxFeeLamports !== "string" || !AMOUNT.test(expected.maxFeeLamports) ||
+      BigInt(expected.maxFeeLamports) < 5000n ||
+      !Array.isArray(expected.allowedProgramIds) ||
+      expected.allowedProgramIds.length < 1 || expected.allowedProgramIds.length > 32 ||
+      expected.allowedProgramIds.some(id => !validKey(id)) ||
+      new Set(expected.allowedProgramIds).size !== expected.allowedProgramIds.length ||
+      !validKey(recentBlockhash)) {
     return Object.freeze({
       ok: false,
       mode: "unsigned-swap-construction-only",
       execution: "not-authorized",
       signed: false,
       submitted: false,
-      reason: "Immutable Buy/Sell order binding is malformed"
+      reason: "Immutable Buy/Sell order binding or recent blockhash is malformed"
     });
   }
   let buildResponse;
