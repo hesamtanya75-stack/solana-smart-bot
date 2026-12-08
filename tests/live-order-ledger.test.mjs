@@ -781,6 +781,60 @@ test("concurrent reconciliation requests share one per-order RPC cooldown", asyn
 });
 
 
+test("slow pending reconciliation cannot mask a later finalized terminal commit", async () => {
+  let now = 1_800_000_000_300;
+  let calls = 0;
+  let markFirstStarted;
+  const firstStarted = new Promise(resolve => { markFirstStarted = resolve; });
+  let releaseFirst;
+  const firstEvidence = new Promise(resolve => { releaseFirst = resolve; });
+  const signature = "z".repeat(87);
+  const ledger = makeLedger(fakeStorage(), {
+    now: () => now,
+    reconcileSignature: async observedSignature => {
+      calls += 1;
+      if (calls === 1) {
+        markFirstStarted();
+        return firstEvidence;
+      }
+      return {
+        signature: observedSignature,
+        outcome: "confirmed",
+        observedAt: now,
+        slot: 99,
+        transaction: finalizedTransaction(observedSignature)
+      };
+    }
+  });
+  await makeUncertain(ledger);
+
+  const slowPending = ledger.reconcile(order.orderId, 4);
+  await firstStarted;
+
+  // Model an RPC call that outlives the cooldown. A later retry can now
+  // complete and commit the finalized result before the first call returns.
+  now += 10_001;
+  const finalized = await ledger.reconcile(order.orderId, 4);
+  assert.equal(finalized.ok, true);
+  assert.equal(finalized.record.status, "confirmed");
+  assert.equal(finalized.version, 5);
+
+  releaseFirst({
+    signature,
+    outcome: "pending",
+    observedAt: now,
+    slot: null
+  });
+  const stale = await slowPending;
+  assert.equal(stale.ok, false);
+  assert.equal(stale.conflict, true);
+  assert.match(stale.reason, /changed during pending reconciliation|version conflict/i);
+
+  const stored = await ledger.get(order.orderId);
+  assert.equal(stored.record.status, "confirmed");
+  assert.equal(stored.version, 5);
+});
+
 test("end-to-end finalized RPC evidence is verified before the ledger commits confirmed", async () => {
   const rpcCalls = [];
   const ledger = makeLedger(fakeStorage(), {
