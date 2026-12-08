@@ -235,7 +235,7 @@ export function createReadOnlyProgramIdentityResolver({
       throw new Error("ProgramData account is missing, executable, wrongly owned, or malformed");
     }
     const dataBytes = decodeBase64(dataAccount.data[0], 256, "ProgramData");
-    if (dataBytes.length !== 46 || dataBytes.readUInt32LE(0) !== 3) {
+    if (dataBytes.length !== 45 || dataBytes.readUInt32LE(0) !== 3) {
       throw new Error("ProgramData account does not contain a complete upgradeable-loader identity header");
     }
     const deploymentSlot = readU64LE(dataBytes, 4);
