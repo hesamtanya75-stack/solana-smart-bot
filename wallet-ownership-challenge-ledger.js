@@ -91,11 +91,46 @@ export class WalletOwnershipChallengeLedger {
         const consumed = await sealLedgerEntry({
           ...challenge, status: "consumed"
         }, this.integritySecret);
+        const ownership = {
+          owner: proof.owner,
+          challengeId: proof.challengeId,
+          verifiedAt: proof.verifiedAt,
+          expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
+          evidenceClass: proof.evidenceClass,
+          transactionAuthorization: false
+        };
+        const sealedOwnership = await sealLedgerEntry(ownership, this.integritySecret);
         await txn.put(key, consumed);
-        return Object.freeze({ ok: true, proof, consumed: true });
+        await txn.put("wallet-ownership-proof:v1:" + proof.owner, sealedOwnership);
+        return Object.freeze({ ok: true, proof, ownership, consumed: true });
       });
     } catch {
       return { ok: false, reason: "Wallet ownership verification storage failed closed" };
+    }
+  }
+
+  async getVerifiedWallet(owner) {
+    const now = this.now();
+    if (!Number.isSafeInteger(now) || now < 0 || typeof owner !== "string") {
+      return { ok: false, reason: "Wallet ownership status request is invalid" };
+    }
+    try {
+      return await this.storage.transaction(async txn => {
+        const stored = await txn.get("wallet-ownership-proof:v1:" + owner);
+        if (!stored || !(await verifyLedgerEntry(stored, this.integritySecret))) {
+          return { ok: true, verified: false };
+        }
+        const { integrity: _integrity, ...ownership } = stored;
+        const expiresAt = Date.parse(ownership.expiresAt);
+        if (ownership.owner !== owner || ownership.transactionAuthorization !== false ||
+            ownership.evidenceClass !== "ed25519-wallet-ownership-challenge" ||
+            !Number.isFinite(expiresAt) || expiresAt <= now) {
+          return { ok: true, verified: false };
+        }
+        return Object.freeze({ ok: true, verified: true, ownership });
+      });
+    } catch {
+      return { ok: false, reason: "Wallet ownership status storage failed closed" };
     }
   }
 }
