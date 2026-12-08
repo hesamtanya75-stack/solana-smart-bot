@@ -4,7 +4,7 @@ const UPGRADEABLE_LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 128 * 1024;
 
 function canonicalKey(value, label) {
   if (typeof value !== "string") throw new TypeError(label + " must be a base58 public key");
@@ -178,7 +178,7 @@ export function createReadOnlyProgramIdentityResolver({
     const loader = new PublicKey(UPGRADEABLE_LOADER);
     let requestId = 0;
 
-    async function rpc(method, params) {
+    async function rpc(method, params, { maxResponseBytes = MAX_RESPONSE_BYTES } = {}) {
       const id = ++requestId;
       let response;
       try {
@@ -193,7 +193,7 @@ export function createReadOnlyProgramIdentityResolver({
       }
       if (!response?.ok) throw new Error("Read-only Solana program identity RPC returned an unsuccessful status");
       let payload;
-      try { payload = JSON.parse(await readBoundedText(response)); } catch {
+      try { payload = JSON.parse(await readBoundedText(response, maxResponseBytes)); } catch {
         throw new Error("Read-only Solana program identity RPC returned malformed JSON");
       }
       if (payload?.jsonrpc !== "2.0" || payload.id !== id || payload.error ||
@@ -254,7 +254,7 @@ export function createReadOnlyProgramIdentityResolver({
       const fullResult = await rpc("getAccountInfo", [
         programDataAddress.toBase58(),
         { commitment: "finalized", encoding: "base64", minContextSlot: dataSlot }
-      ]);
+      ], { maxResponseBytes: 16 * 1024 * 1024 });
       const fullSlot = fullResult?.context?.slot;
       const fullAccount = fullResult?.value;
       if (!Number.isSafeInteger(fullSlot) || fullSlot < dataSlot || !fullAccount ||
