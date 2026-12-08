@@ -999,6 +999,9 @@ export default {
           if (!limit.allowed) {
             return json({ error: "Too many wallet ownership attempts; retry after the rate-limit window" }, 429);
           }
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+          if (!sessionToken) return json({ error: "Authenticated wallet ownership session is required" }, 401);
+          const sessionBinding = await hashText(sessionToken);
           const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
           const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
           const path = isIssue ? "/wallet-ownership-issue" :
@@ -1006,7 +1009,7 @@ export default {
           const response = await ledgerStub.fetch("https://live-order-ledger.internal" + path, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body)
+            body: JSON.stringify({ ...body, sessionBinding })
           });
           let result;
           try { result = await response.json(); } catch {
