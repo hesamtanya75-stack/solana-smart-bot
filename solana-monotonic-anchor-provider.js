@@ -166,8 +166,11 @@ export async function advanceMonotonicAnchor({
       authorityRecord.operationId !== operationId ||
       authorityRecord.requestDigest !== requestDigest ||
       !validReference(authorityRecord.receipt)) {
-    return result("rejected", "Authority did not return a matching committed receipt", {
-      authorityCommitStatus: "rejected"
+    // A malformed or mismatched response cannot prove that the authority
+    // rejected the write: it may have committed before returning bad data.
+    // Keep the outcome ambiguous and require operation-ID reconciliation.
+    return result("pending", "Authority response is malformed or mismatched; resolve the commit outcome by operation ID before retrying", {
+      authorityCommitStatus: "unknown"
     });
   }
 
