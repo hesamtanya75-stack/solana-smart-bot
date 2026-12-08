@@ -1364,7 +1364,7 @@ test("durable sell ledger keeps an uncertain order when finalized fee exceeds it
   const now = 1_800_000_000_100;
   const owner = "11111111111111111111111111111111";
   const tokenMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-  const signature = "2".repeat(64);
+  const signature = testSignature("C");
   const sellSpec = {
     side: "sell", owner, tokenMint, tokenDecimals: 6,
     tokenAmountAtomic: "1250000", outputMint: WRAPPED_SOL_MINT,
