@@ -346,3 +346,55 @@ test("hostile witness response accessors are rejected without invoking getters",
   assert.equal(result.transparencyVerified, true);
   assert.equal(result.witnessVerified, false);
 });
+
+test("successful result uses the validated authority copy, not a raw proxy getter", async () => {
+  const deps = adapters();
+  const authority = {
+    ...deps.authority,
+    async compareAndCommit(input) {
+      const response = {
+        status: "committed",
+        sequence: input.nextSequence,
+        operationId: input.operationId,
+        requestDigest: input.requestDigest,
+        receipt: "validated-authority-receipt"
+      };
+      return new Proxy(response, {
+        get(target, key, receiver) {
+          if (key === "receipt") throw new Error("raw response getter must not run");
+          return Reflect.get(target, key, receiver);
+        }
+      });
+    }
+  };
+
+  const result = await advanceMonotonicAnchor({ ...request, ...deps, authority });
+  assert.equal(result.ok, true);
+  assert.equal(result.authorityReceipt, "validated-authority-receipt");
+});
+
+test("successful result uses validated transparency references, not raw proxy getters", async () => {
+  const deps = adapters();
+  const transparency = {
+    ...deps.transparency,
+    async append() {
+      const response = {
+        entryReference: "validated-log-entry",
+        inclusionProofReference: "validated-inclusion-proof"
+      };
+      return new Proxy(response, {
+        get(target, key, receiver) {
+          if (key === "entryReference" || key === "inclusionProofReference") {
+            throw new Error("raw response getter must not run");
+          }
+          return Reflect.get(target, key, receiver);
+        }
+      });
+    }
+  };
+
+  const result = await advanceMonotonicAnchor({ ...request, ...deps, transparency });
+  assert.equal(result.ok, true);
+  assert.equal(result.transparencyEntryReference, "validated-log-entry");
+  assert.equal(result.inclusionProofReference, "validated-inclusion-proof");
+});
