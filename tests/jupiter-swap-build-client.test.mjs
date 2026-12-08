@@ -408,3 +408,37 @@ test("requires finalized token-account ownership and amount evidence for Jupiter
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
 });
+
+
+test("rejects incomplete immutable order bindings before contacting Jupiter", async () => {
+  const base = {
+    expected: {
+      side: "buy", owner: taker, inputMint, outputMint,
+      amountAtomic, minimumOutputAtomic: "11000000",
+      maxFeeLamports: "10000", allowedProgramIds: [programId]
+    },
+    recentBlockhash: taker
+  };
+  const invalidCases = [
+    input => { delete input.expected.minimumOutputAtomic; },
+    input => { input.expected.minimumOutputAtomic = "0"; },
+    input => { input.expected.maxFeeLamports = "4999"; },
+    input => { input.expected.allowedProgramIds = []; },
+    input => { input.expected.allowedProgramIds = ["not-a-public-key"]; },
+    input => { input.recentBlockhash = "invalid-blockhash"; }
+  ];
+  let calls = 0;
+  for (const mutate of invalidCases) {
+    const input = structuredClone(base);
+    mutate(input);
+    const result = await prepareUnsignedJupiterSwap({
+      ...input,
+      fetchImpl: async () => { calls++; return response(validBody); }
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+    assert.equal(result.signed, false);
+    assert.equal(result.submitted, false);
+  }
+  assert.equal(calls, 0);
+});
