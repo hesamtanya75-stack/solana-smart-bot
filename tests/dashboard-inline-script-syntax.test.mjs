@@ -20,6 +20,17 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     "RPC-supplied Token-2022 extension names must be HTML-escaped before innerHTML rendering"
   );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
+  assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
+  assert.match(html, /provider\\.signMessage\\(/, "wallet proof must use Phantom message signing");
+  assert.match(html, /api\\/wallet\\/ownership\\/challenge[\\s\\S]*api\\/wallet\\/ownership\\/verify[\\s\\S]*api\\/wallet\\/ownership\\/status/,
+    "wallet ownership flow must issue, verify, and read the server challenge status");
+  const walletProofStart = html.indexOf("const walletConnectButton");
+  const walletProofEnd = html.indexOf('const walletCheckButton', walletProofStart);
+  const walletProofHandler = html.slice(walletProofStart, walletProofEnd);
+  assert.ok(walletProofStart >= 0 && walletProofEnd > walletProofStart, "expected the Phantom proof handler");
+  assert.doesNotMatch(walletProofHandler, /signTransaction|sendTransaction/,
+    "wallet ownership verification must never sign or submit a transaction");
+
   assert.match(
     html,
     /id="walletOwnerInput"[\s\S]*id="walletCheckButton"[\s\S]*id="walletSnapshot"/,
