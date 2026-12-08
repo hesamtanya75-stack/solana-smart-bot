@@ -211,6 +211,7 @@ async function prepareUnsignedJupiterSwapInternal({
   apiKey,
   fetchImpl = fetch,
   resolveAddressLookupTables,
+  resolveTokenAccounts,
   slippageBps = 50,
   timeoutMs = 8000
 } = {}) {
@@ -289,7 +290,13 @@ async function prepareUnsignedJupiterSwapInternal({
   try {
     transactionInspection = await inspectSolanaTransaction({
       transactionBase64: assembled.transactionBase64,
-      resolveAddressLookupTables: resolveAndCacheAddressLookupTables
+      resolveAddressLookupTables: resolveAndCacheAddressLookupTables,
+      resolveTokenAccounts,
+      expectedRecipient: expected.owner,
+      expectedInputMint: expected.inputMint,
+      expectedOutputMint: expected.outputMint,
+      expectedInputAmountAtomic: expected.amountAtomic,
+      expectedMinimumOutputAtomic: expected.minimumOutputAtomic
     });
   } catch {
     return Object.freeze({
@@ -300,6 +307,33 @@ async function prepareUnsignedJupiterSwapInternal({
       submitted: false,
       reason: "Constructed transaction failed independent SDK inspection"
     });
+  }
+
+  const jupiterRouteInstructions = transactionInspection.instructions.filter(
+    instruction => instruction.jupiterRoute
+  );
+  const hasJupiterRoute = jupiterRouteInstructions.length > 0;
+  if (hasJupiterRoute) {
+    const routeEvidence = transactionInspection.tokenAccountEvidence.filter(
+      evidence => evidence.kind === "jupiter-route-boundary"
+    );
+    if (typeof resolveTokenAccounts !== "function" ||
+        routeEvidence.length !== jupiterRouteInstructions.length ||
+        routeEvidence.some(evidence =>
+          evidence.sourceOwner !== expected.owner ||
+          evidence.destinationOwner !== expected.owner ||
+          evidence.inputMint !== expected.inputMint ||
+          evidence.outputMint !== expected.outputMint ||
+          !["exact-in-bound", "exact-out-bound"].includes(evidence.amountBinding))) {
+      return Object.freeze({
+        ok: false,
+        mode: "unsigned-swap-construction-only",
+        execution: "not-authorized",
+        signed: false,
+        submitted: false,
+        reason: "Jupiter route lacks finalized token-account ownership, mint, or amount binding"
+      });
+    }
   }
 
   const allowedProgramIds = new Set([
@@ -330,8 +364,10 @@ async function prepareUnsignedJupiterSwapInternal({
     ...assembled,
     quoteEvidenceClass: buildResponse.evidenceClass,
     transactionInspection,
-    transactionInspectionClass: "decoded-structural-only",
-    semanticVerification: "not-performed",
+    transactionInspectionClass: hasJupiterRoute
+      ? "finalized-account-state-bound-structural-only"
+      : "decoded-structural-only",
+    semanticVerification: transactionInspection.semanticVerification,
     execution: "not-authorized",
     signed: false,
     submitted: false
