@@ -4,6 +4,7 @@ import { webcrypto, generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { WalletOwnershipChallengeLedger } from "../wallet-ownership-challenge-ledger.js";
 
 const SECRET = "wallet-ownership-challenge-test-secret-at-least-32-bytes";
+const SESSION = "a".repeat(64);
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function encodeBase58(bytes) {
   let number = 0n;
@@ -52,7 +53,7 @@ function fixture() {
   return { pair, owner, clock, storage, ledger };
 }
 async function signedChallenge(ledger, owner, privateKey) {
-  const issued = await ledger.issue(owner);
+  const issued = await ledger.issue(owner, SESSION);
   assert.equal(issued.ok, true);
   const signature = encodeBase58(new Uint8Array(nodeSign(
     null, Buffer.from(issued.message, "utf8"), privateKey
@@ -67,12 +68,12 @@ test("issues a random server challenge and consumes a valid wallet proof once", 
   assert.equal(issued.transactionAuthorization, false);
   const result = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature
+    message: issued.message, signature, sessionBinding: SESSION
   });
   assert.equal(result.ok, true);
   assert.equal(result.consumed, true);
   assert.equal(result.proof.signingOrSubmission, false);
-  const status = await fx.ledger.getVerifiedWallet(fx.owner);
+  const status = await fx.ledger.getVerifiedWallet(fx.owner, SESSION);
   assert.equal(status.ok, true);
   assert.equal(status.verified, true);
   assert.equal(status.ownership.transactionAuthorization, false);
@@ -137,7 +138,7 @@ test("tampered persisted challenge fails closed without mutation", async () => {
   const before = fx.storage.values.get(key);
   const result = await fx.ledger.verifyAndConsume({
     owner: fx.owner, challengeId: issued.challenge.challengeId,
-    message: issued.message, signature: "invalid"
+    message: issued.message, signature: "invalid", sessionBinding: SESSION
   });
   assert.equal(result.ok, false);
   assert.deepEqual(fx.storage.values.get(key), before);
