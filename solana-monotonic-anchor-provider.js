@@ -314,6 +314,9 @@ export async function advanceMonotonicAnchor({
 
     let checkpointReferencesDigest = null;
     const recoveredCheckpoints = copyWitnessAdapters(evidence.checkpointReferences);
+    // Validate both records and their shared checkpoint body before invoking
+    // either witness verifier. A malformed second record must not cause a
+    // partial verification sequence to be mistaken for a quorum.
     for (let index = 0; index < 2; index += 1) {
       const checkpoint = copyExactDataRecord(recoveredCheckpoints[index], [
         "witnessId", "administrativeDomain", "verifierKeyId",
@@ -334,7 +337,13 @@ export async function advanceMonotonicAnchor({
           transparencyVerified: true
         });
       }
+      checkpointReferencesDigest = checkpoint.checkpointDigest;
+      checkpointReferences.push(Object.freeze(checkpoint));
+    }
 
+    for (let index = 0; index < 2; index += 1) {
+      const identity = witnessIdentities[index];
+      const checkpoint = checkpointReferences[index];
       let checkpointVerified = false;
       try {
         checkpointVerified = await witnessMethods[index].verifyCheckpoint({
@@ -357,8 +366,6 @@ export async function advanceMonotonicAnchor({
           transparencyVerified: true
         });
       }
-      checkpointReferencesDigest = checkpoint.checkpointDigest;
-      checkpointReferences.push(Object.freeze(checkpoint));
     }
 
     return Object.freeze({
