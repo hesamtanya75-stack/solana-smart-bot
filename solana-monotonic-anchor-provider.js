@@ -175,6 +175,7 @@ export async function advanceMonotonicAnchor({
   }
 
   const authorityMethods = copyAdapterMethods(authority, ["resolveOperation", "compareAndCommit", "verifyReceipt"]);
+  const authorityEvidenceMethods = copyAdapterMethods(authority, ["resolveOperationEvidence"]);
   const transparencyMethods = copyAdapterMethods(transparency, ["append", "verifyInclusion"]);
   const witnessAdapters = copyWitnessAdapters(witnesses);
   const witnessIdentities = witnessAdapters?.map(copyWitnessIdentity);
@@ -234,15 +235,146 @@ export async function advanceMonotonicAnchor({
     });
   }
 
-  // A previously committed operation may already have transparency and
-  // witness evidence. The current authority lookup schema does not return
-  // those exact durable references, so never append a second event or mint
-  // fresh checkpoints on an idempotent retry. A future adapter contract must
-  // resolve and re-verify the original evidence references before acceptance.
+  // A committed retry must recover the original immutable evidence references.
+  // It must never append a second transparency event or mint replacement
+  // witness checkpoints, because doing so would create a different evidence
+  // history for the same authority commitment.
   if (resolution.status === "committed") {
-    return result("pending", "Operation is already committed, but its original transparency and witness references are not available for idempotent evidence recovery", {
+    if (!authorityEvidenceMethods) {
+      return result("pending", "Authority does not expose the original transparency and witness references required for idempotent evidence recovery", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed"
+      });
+    }
+
+    let recovered;
+    try {
+      recovered = await authorityEvidenceMethods.resolveOperationEvidence(Object.freeze({
+        ...operationLookup,
+        sequence: nextSequence,
+        receipt: resolution.record.receipt
+      }));
+    } catch {
+      recovered = null;
+    }
+
+    const evidence = copyExactDataRecord(recovered, [
+      "entryReference", "inclusionProofReference", "checkpointReferences"
+    ]);
+    const checkpointReferences = [];
+    if (!evidence ||
+        !validReference(evidence.entryReference) ||
+        !validReference(evidence.inclusionProofReference) ||
+        !Array.isArray(evidence.checkpointReferences) ||
+        evidence.checkpointReferences.length !== 2) {
+      return result("pending", "Original committed evidence references are unavailable or malformed", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed"
+      });
+    }
+
+    const commitment = Object.freeze({
+      schemaVersion: 1,
+      scope: scopeCopy,
+      sequence: nextSequence,
+      operationId,
+      requestDigest,
+      authorityReceipt: resolution.record.receipt
+    });
+    const digest = eventDigest(commitment);
+
+    let receiptVerified = false;
+    try {
+      receiptVerified = await authorityMethods.verifyReceipt(resolution.record, commitRequest);
+    } catch {
+      receiptVerified = false;
+    }
+    if (receiptVerified !== true) {
+      return result("pending", "Recovered authority receipt could not be independently verified", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed"
+      });
+    }
+
+    const logRecord = {
+      entryReference: evidence.entryReference,
+      inclusionProofReference: evidence.inclusionProofReference
+    };
+    let inclusionVerified = false;
+    try {
+      inclusionVerified = await transparencyMethods.verifyInclusion(logRecord, digest);
+    } catch {
+      inclusionVerified = false;
+    }
+    if (inclusionVerified !== true) {
+      return result("pending", "Original transparency inclusion proof could not be verified", {
+        authorityCommitted: true,
+        authorityCommitStatus: "committed"
+      });
+    }
+
+    for (let index = 0; index < 2; index += 1) {
+      const checkpoint = copyExactDataRecord(evidence.checkpointReferences[index], [
+        "witnessId", "administrativeDomain", "verifierKeyId",
+        "checkpointReference", "checkpointDigest"
+      ]);
+      const identity = witnessIdentities[index];
+      if (!checkpoint ||
+          checkpoint.witnessId !== identity.witnessId ||
+          checkpoint.administrativeDomain !== identity.administrativeDomain ||
+          checkpoint.verifierKeyId !== identity.verifierKeyId ||
+          !validReference(checkpoint.checkpointReference) ||
+          typeof checkpoint.checkpointDigest !== "string" ||
+          !SHA256.test(checkpoint.checkpointDigest) ||
+          (index === 1 && checkpoint.checkpointDigest !== checkpointReferences[0].checkpointDigest)) {
+        return result("pending", "Recovered witness checkpoint references do not match the two pinned witness identities or common checkpoint body", {
+          authorityCommitted: true,
+          authorityCommitStatus: "committed",
+          transparencyVerified: true
+        });
+      }
+
+      let checkpointVerified = false;
+      try {
+        checkpointVerified = await witnessMethods[index].verifyCheckpoint({
+          checkpointReference: checkpoint.checkpointReference,
+          checkpointDigest: checkpoint.checkpointDigest
+        }, {
+          scope: scopeCopy,
+          sequence: nextSequence,
+          eventDigest: digest,
+          logEntry: logRecord,
+          witness: identity
+        });
+      } catch {
+        checkpointVerified = false;
+      }
+      if (checkpointVerified !== true) {
+        return result("pending", "An original witness checkpoint signature could not be re-verified", {
+          authorityCommitted: true,
+          authorityCommitStatus: "committed",
+          transparencyVerified: true
+        });
+      }
+      checkpointReferences.push(Object.freeze(checkpoint));
+    }
+
+    return Object.freeze({
+      ok: true,
+      status: "anchor-advance-witnessed",
+      sequence: nextSequence,
+      operationId,
+      requestDigest,
+      eventDigest: digest,
+      authorityReceipt: resolution.record.receipt,
+      transparencyEntryReference: logRecord.entryReference,
+      inclusionProofReference: logRecord.inclusionProofReference,
+      checkpointReferences: Object.freeze(checkpointReferences),
       authorityCommitted: true,
-      authorityCommitStatus: "committed"
+      authorityCommitStatus: "committed",
+      transparencyVerified: true,
+      witnessVerified: true,
+      execution: "not-authorized"
     });
   }
 
