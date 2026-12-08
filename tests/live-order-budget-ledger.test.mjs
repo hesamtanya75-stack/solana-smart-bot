@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LiveOrderBudgetLedger } from "../live-order-budget-ledger.js";
+import { sealLedgerEntry } from "../live-order-ledger-integrity.js";
 
 const secret = "budget-ledger-test-secret-with-at-least-32-bytes";
 const limits = {
@@ -132,4 +133,82 @@ test("tampered persisted budget state fails closed without overwriting it", asyn
   storage.values.set("live-budget:state", { ...stored, committedLamports: "999999999" });
   await assert.rejects(ledger.reserve(request("budget-tamper-next-00001")), /integrity validation/i);
   assert.equal(storage.values.get("live-budget:state").committedLamports, "999999999");
+});
+
+
+test("wallet-bound budget reservations require a live proof for the same authenticated session", async () => {
+  const clock = { value: Date.UTC(2026, 11, 8, 12) };
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, clock);
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "d".repeat(64);
+  const reservationId = "wallet-budget-binding-0001";
+  const walletArgs = {
+    ...request(reservationId),
+    owner, sessionBinding
+  };
+  const missing = await ledger.reserve(walletArgs);
+  assert.equal(missing.ok, false);
+  assert.match(missing.reason, /proof is unavailable/i);
+
+  const proof = {
+    owner, sessionBinding,
+    challengeId: "123e4567-e89b-42d3-a456-426614174000",
+    verifiedAt: new Date(clock.value - 1000).toISOString(),
+    expiresAt: new Date(clock.value + 60_000).toISOString(),
+    evidenceClass: "ed25519-wallet-ownership-challenge",
+    transactionAuthorization: false
+  };
+  await storage.transaction(txn => txn.put(
+    "wallet-ownership-proof:v1:" + owner,
+    sealLedgerEntry(proof, secret)
+  ));
+  const wrongSession = await ledger.reserve({ ...walletArgs, sessionBinding: "e".repeat(64) });
+  assert.equal(wrongSession.ok, false);
+  assert.match(wrongSession.reason, /another session/i);
+
+  const reserved = await ledger.reserve(walletArgs);
+  assert.equal(reserved.ok, true);
+  assert.equal(reserved.reservation.owner, owner);
+  assert.equal(reserved.reservation.sessionBinding, sessionBinding);
+
+  const wrongRelease = await ledger.releaseForWallet(reservationId, owner, "e".repeat(64));
+  assert.equal(wrongRelease.ok, false);
+  const released = await ledger.releaseForWallet(reservationId, owner, sessionBinding);
+  assert.equal(released.ok, true);
+  assert.equal(released.reservation.status, "released");
+});
+
+test("wallet-bound budget reservation rejects expired or tampered ownership proof", async () => {
+  const clock = { value: Date.UTC(2026, 11, 8, 12) };
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, clock);
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "f".repeat(64);
+  const proof = {
+    owner, sessionBinding,
+    challengeId: "123e4567-e89b-42d3-a456-426614174000",
+    verifiedAt: new Date(clock.value - 60_000).toISOString(),
+    expiresAt: new Date(clock.value - 1).toISOString(),
+    evidenceClass: "ed25519-wallet-ownership-challenge",
+    transactionAuthorization: false
+  };
+  await storage.transaction(txn => txn.put(
+    "wallet-ownership-proof:v1:" + owner,
+    sealLedgerEntry(proof, secret)
+  ));
+  const expired = await ledger.reserve({
+    ...request("wallet-budget-expired-proof-001"), owner, sessionBinding
+  });
+  assert.equal(expired.ok, false);
+  assert.match(expired.reason, /expired or bound/i);
+
+  const key = "wallet-ownership-proof:v1:" + owner;
+  const stored = await storage.get(key);
+  await storage.transaction(txn => txn.put(key, { ...stored, owner: "tampered-owner" }));
+  const tampered = await ledger.reserve({
+    ...request("wallet-budget-tampered-proof-01"), owner, sessionBinding
+  });
+  assert.equal(tampered.ok, false);
+  assert.match(tampered.reason, /unavailable/i);
 });
