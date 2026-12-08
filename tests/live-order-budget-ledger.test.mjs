@@ -193,9 +193,9 @@ test("wallet-bound budget reservation rejects expired or tampered ownership proo
     evidenceClass: "ed25519-wallet-ownership-challenge",
     transactionAuthorization: false
   };
-  await storage.transaction(txn => txn.put(
+  await storage.transaction(async txn => txn.put(
     "wallet-ownership-proof:v1:" + owner,
-    sealLedgerEntry(proof, secret)
+    await sealLedgerEntry(proof, secret)
   ));
   const expired = await ledger.reserve({
     ...request("wallet-budget-expired-proof-001"), owner, sessionBinding
