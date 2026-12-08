@@ -32,6 +32,9 @@ function validReservationShape(value, id) {
     Object.keys(value).sort().join(",") ===
       "amountLamports,day,expiresAt,feeLamports,id,owner,sessionBinding,status,totalLamports" &&
     value.id === id && ID_PATTERN.test(value.id) &&
+    (value.owner === null || (typeof value.owner === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value.owner))) &&
+    (value.sessionBinding === null || (typeof value.sessionBinding === "string" && /^[a-f0-9]{64}$/.test(value.sessionBinding))) &&
+    ((value.owner === null) === (value.sessionBinding === null)) &&
     /^\d{4}-\d{2}-\d{2}$/.test(value.day) &&
     validInteger(value.amountLamports, { positive: true }) &&
     validInteger(value.feeLamports) && validInteger(value.totalLamports, { positive: true }) &&
@@ -159,8 +162,15 @@ export class LiveOrderBudgetLedger {
   async release(reservationId) {
     return this.#transition(reservationId, "released");
   }
+  async releaseForWallet(reservationId, owner, sessionBinding) {
+    if (typeof owner !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner) ||
+        typeof sessionBinding !== "string" || !/^[a-f0-9]{64}$/.test(sessionBinding)) {
+      return { ok: false, reason: "Wallet-bound budget release credentials are invalid" };
+    }
+    return this.#transition(reservationId, "released", { owner, sessionBinding });
+  }
 
-  async #transition(reservationId, target) {
+  async #transition(reservationId, target, walletBinding = null) {
     if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId)) {
       return { ok: false, reason: "Invalid budget reservation ID" };
     }
@@ -174,6 +184,10 @@ export class LiveOrderBudgetLedger {
         txn, key, value => validReservationShape(value, reservationId), this.secret
       );
       if (!reservation) return { ok: false, reason: "Budget reservation not found" };
+      if (walletBinding && (reservation.owner !== walletBinding.owner ||
+          reservation.sessionBinding !== walletBinding.sessionBinding)) {
+        return { ok: false, reason: "Budget reservation belongs to another wallet session" };
+      }
       if (reservation.status === target) return { ok: true, duplicate: true, reservation };
       if (reservation.status !== "reserved") {
         return { ok: false, conflict: true, reason: "Budget reservation is already terminal" };
