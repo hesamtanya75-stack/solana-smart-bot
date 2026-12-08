@@ -1904,3 +1904,76 @@ test("wallet ownership API rejects secret-like fields before Durable Object acce
   assert.equal(response.status, 400);
   assert.equal(touched, false);
 });
+
+
+test("wallet-bound budget API derives session binding from the authenticated bearer token", async () => {
+  const { env } = environment();
+  const calls = [];
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (input, init) => {
+        calls.push({ path: new URL(input).pathname, body: JSON.parse(init.body) });
+        return new Response(JSON.stringify({
+          ok: true, budget: { ok: true }, execution: "not-authorized"
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+    })
+  };
+  const owner = "11111111111111111111111111111111";
+  const reservationId = "worker-wallet-budget-0001";
+  const reserve = await worker.fetch(request(
+    "/api/live-order/budget/reserve", "POST",
+    { owner, reservationId, amountLamports: "100000000", feeLamports: "1000000" }
+  ), env);
+  assert.equal(reserve.status, 200);
+  assert.equal((await reserve.json()).execution, "not-authorized");
+  assert.equal(calls[0].path, "/reserve-budget");
+  assert.equal(calls[0].body.owner, owner);
+  assert.equal(calls[0].body.sessionBinding,
+    createHash("sha256").update("test-session").digest("hex"));
+  assert.equal(calls[0].body.sessionBinding.includes("test-session"), false);
+
+  const release = await worker.fetch(request(
+    "/api/live-order/budget/release", "POST",
+    { owner, reservationId }
+  ), env);
+  assert.equal(release.status, 200);
+  assert.equal(calls[1].path, "/release-budget");
+  assert.equal(calls[1].body.sessionBinding, calls[0].body.sessionBinding);
+});
+
+test("wallet-bound budget API rejects unauthenticated and client-forged session bindings", async () => {
+  const { env } = environment();
+  let ledgerCalls = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: () => "ledger",
+    get: () => ({ fetch: async () => {
+      ledgerCalls += 1;
+      return new Response(JSON.stringify({ ok: true }));
+    } })
+  };
+  const unauthenticated = await worker.fetch(new Request(
+    "https://worker.test/api/live-order/budget/reserve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        owner: "11111111111111111111111111111111",
+        reservationId: "worker-wallet-budget-0002",
+        amountLamports: "100000000", feeLamports: "1000000"
+      })
+    }
+  ), env);
+  assert.equal(unauthenticated.status, 401);
+
+  const forged = await worker.fetch(request(
+    "/api/live-order/budget/reserve", "POST", {
+      owner: "11111111111111111111111111111111",
+      reservationId: "worker-wallet-budget-0003",
+      amountLamports: "100000000", feeLamports: "1000000",
+      sessionBinding: "a".repeat(64)
+    }
+  ), env);
+  assert.equal(forged.status, 400);
+  assert.equal(ledgerCalls, 0);
+});
