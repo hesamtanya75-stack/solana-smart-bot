@@ -339,6 +339,37 @@ test("same order and signature submission retry is idempotent without changing i
   assert.equal((await ledger.get(orderId)).record.settlementBinding.minimumOutputAtomic, "2000");
 });
 
+test("idempotent submission retry fails closed when its global signature reservation is missing or tampered", async () => {
+  for (const tamper of ["delete", "modify"]) {
+    const storage = fakeStorage();
+    const ledger = makeLedger(storage);
+    const orderId = "ledger-global-retry-claim-" + tamper;
+    const signature = tamper === "delete" ? "X".repeat(64) : "Y".repeat(64);
+    await createValidatedOrder(ledger, orderId);
+    const submitted = await ledger.transition(orderId, 2, "submitted", {
+      signature, settlementBinding
+    });
+    assert.equal(submitted.ok, true);
+
+    const claimKey = "live-order-signature:" + signature;
+    if (tamper === "delete") {
+      storage.data.delete(claimKey);
+    } else {
+      const claim = storage.data.get(claimKey);
+      storage.data.set(claimKey, { ...claim, orderId: "ledger-global-other-owner-001" });
+    }
+
+    const retry = await ledger.transition(orderId, 2, "submitted", {
+      signature, settlementBinding
+    });
+    assert.equal(retry.ok, false);
+    assert.match(retry.reason, /reservation is missing or invalid/i);
+    const stored = await ledger.get(orderId);
+    assert.equal(stored.record.status, "submitted");
+    assert.equal(stored.version, 3);
+  }
+});
+
 test("signature reservation and submitted ledger entry roll back atomically when the second write fails", async () => {
   const storage = fakeStorage();
   const transaction = storage.transaction.bind(storage);
