@@ -35,6 +35,7 @@ on:
       - "docs/phase-132-gate2-time-and-anti-rollback-candidate-assessment.md"
       - "docs/phase-133-gate2-gate3-acceptance-and-negative-test-contract.md"
       - "docs/phase-134-exact-head-trust-registry-fail-closed-audit.md"
+      - "docs/phase-135-vendor-neutral-monotonic-store-transaction-contract.md"
       - "docs/phase-93-offline-capture-to-signed-artifact-integration.md"
       - "docs/live-trading-readiness.md"
       - "docs/phase-113-historical-replay-failed-transaction-boundary-audit.md"
