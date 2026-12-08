@@ -99,7 +99,7 @@ on:
       - "holder-enumeration.js"
       - "tests/holder-concentration.test.mjs"
       - "tests/holder-enumeration.test.mjs"
-      - "tests/wrangler-preview-isolation.test.mjs tests/solana-wallet-ownership-proof.test.mjs"
+      - "tests/wrangler-preview-isolation.test.mjs"
       - "tests/live-sell-order-spec.test.mjs"
       - "solana-rpc-response.js"
       - "tests/solana-rpc-response.test.mjs"
@@ -156,4 +156,4 @@ jobs:
       - name: Validate Wrangler deployment configuration (dry run only)
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc
       - name: Run policy unit tests
-        run: node --test tests/solana-account-ownership-audit.test.mjs tests/live-order-policy.test.mjs tests/live-order-units.test.mjs tests/live-order-lifecycle.test.mjs tests/live-order-ledger.test.mjs tests/jupiter-quote-client.test.mjs tests/solana-signature-reconciler.test.mjs tests/live-order-evidence-attestation.test.mjs tests/live-order-evidence-service.test.mjs tests/live-order-evidence-request.test.mjs tests/live-order-evidence-reservation.test.mjs tests/live-order-ledger-object.test.mjs tests/live-order-budget-ledger.test.mjs tests/solana-agave-historical-replay-evidence.test.mjs tests/worker-state-routing.test.mjs tests/solana-wallet-reconciliation.test.mjs tests/solana-rpc-response.test.mjs tests/solana-swap-settlement.test.mjs tests/solana-rpc-config.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/holder-concentration.test.mjs tests/holder-enumeration.test.mjs tests/live-sell-order-spec.test.mjs tests/live-sell-lifecycle.test.mjs tests/wrangler-preview-isolation.test.mjs
+        run: node --test tests/solana-wallet-ownership-proof.test.mjs tests/solana-account-ownership-audit.test.mjs tests/live-order-policy.test.mjs tests/live-order-units.test.mjs tests/live-order-lifecycle.test.mjs tests/live-order-ledger.test.mjs tests/jupiter-quote-client.test.mjs tests/solana-signature-reconciler.test.mjs tests/live-order-evidence-attestation.test.mjs tests/live-order-evidence-service.test.mjs tests/live-order-evidence-request.test.mjs tests/live-order-evidence-reservation.test.mjs tests/live-order-ledger-object.test.mjs tests/live-order-budget-ledger.test.mjs tests/solana-agave-historical-replay-evidence.test.mjs tests/worker-state-routing.test.mjs tests/solana-wallet-reconciliation.test.mjs tests/solana-rpc-response.test.mjs tests/solana-swap-settlement.test.mjs tests/solana-rpc-config.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/holder-concentration.test.mjs tests/holder-enumeration.test.mjs tests/live-sell-order-spec.test.mjs tests/live-sell-lifecycle.test.mjs tests/wrangler-preview-isolation.test.mjs
