@@ -174,6 +174,10 @@ function decodeJupiterRoutePlan(data, cursor) {
   const count = readU32(data, cursor);
   if (count < 1 || count > 64) throw new Error("Jupiter route plan length is outside supported bounds");
   const routePlan = [];
+  // Route-plan token indexes form a forward-only DAG. Token index 0 is the
+  // original input; every other input index must have been produced by an
+  // earlier hop. Reject orphaned/future references before exposing route data.
+  const availableTokenIndexes = new Set([0]);
   for (let i = 0; i < count; i++) {
     const swapTag = readU8(data, cursor);
     const variant = JUPITER_SWAP_VARIANTS[swapTag];
@@ -187,9 +191,11 @@ function decodeJupiterRoutePlan(data, cursor) {
     const inputIndex = readU8(data, cursor);
     const outputIndex = readU8(data, cursor);
     if (percent < 1 || percent > 100 || inputIndex >= count + 1 ||
-        outputIndex >= count + 1 || inputIndex >= outputIndex) {
-      throw new Error("Jupiter route plan step failed index or percentage validation");
+        outputIndex >= count + 1 || inputIndex >= outputIndex ||
+        !availableTokenIndexes.has(inputIndex)) {
+      throw new Error("Jupiter route plan step failed index, DAG availability, or percentage validation");
     }
+    availableTokenIndexes.add(outputIndex);
     routePlan.push(Object.freeze({
       swap: variant[0],
       percent,
