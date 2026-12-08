@@ -11,7 +11,8 @@ const PROGRAMS = [
 const verify = createReadOnlyProgramIdentityResolver({
   rpcUrl: RPC_URL,
   expectedGenesisHash: MAINNET_GENESIS,
-  timeoutMs: 10000
+  timeoutMs: 10000,
+  includeDeployedBytecodeHash: true
 });
 
 const results = [];
