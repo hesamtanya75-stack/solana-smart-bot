@@ -1,0 +1,232 @@
+import { createHash } from "node:crypto";
+import { canonicalizeAgaveReplayPayload } from "./solana-agave-replay-attestation.js";
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const SHA256 = /^[a-f0-9]{64}$/;
+const MAX_REFERENCE_LENGTH = 512;
+
+function exactRecord(value, keys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length &&
+    actual.every((key, index) => key === expected[index]);
+}
+
+function validScope(scope) {
+  return exactRecord(scope, [
+    "providerId", "policyId", "environment", "clusterGenesisHash"
+  ]) &&
+    IDENTIFIER.test(scope.providerId) &&
+    IDENTIFIER.test(scope.policyId) &&
+    IDENTIFIER.test(scope.environment) &&
+    isValidSolanaPublicKey(scope.clusterGenesisHash);
+}
+
+function validReference(value) {
+  return typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_REFERENCE_LENGTH &&
+    !/[\r\n\u0000]/.test(value);
+}
+
+function result(status, reason, details = {}) {
+  return Object.freeze({
+    ok: false,
+    status,
+    reason,
+    authorityCommitted: details.authorityCommitted ?? false,
+    authorityCommitStatus: details.authorityCommitStatus ?? "not-attempted",
+    transparencyVerified: false,
+    witnessVerified: false,
+    execution: "not-authorized"
+  });
+}
+
+function eventDigest(payload) {
+  return createHash("sha256")
+    .update(canonicalizeAgaveReplayPayload(payload), "utf8")
+    .digest("hex");
+}
+
+/**
+ * Orchestrate one monotonic-anchor advance across independently implemented
+ * authority, transparency, and witness adapters.
+ *
+ * This module is deliberately not a provider implementation. Adapter methods
+ * must authenticate their own endpoints and cryptographically verify receipts,
+ * inclusion proofs, and signed checkpoints. Local/fake adapters are suitable
+ * only for unit tests and never establish independent trust.
+ */
+export async function advanceMonotonicAnchor({
+  scope,
+  expectedSequence,
+  nextSequence,
+  operationId,
+  requestDigest,
+  authority,
+  transparency,
+  witness
+} = {}) {
+  if (!validScope(scope) ||
+      !Number.isSafeInteger(expectedSequence) || expectedSequence < 0 ||
+      !Number.isSafeInteger(nextSequence) || nextSequence !== expectedSequence + 1 ||
+      !IDENTIFIER.test(operationId || "") ||
+      !SHA256.test(requestDigest || "")) {
+    return result("rejected", "Monotonic anchor request is malformed or non-monotonic");
+  }
+
+  if (!authority || typeof authority.compareAndCommit !== "function" ||
+      typeof authority.verifyReceipt !== "function" ||
+      !transparency || typeof transparency.append !== "function" ||
+      typeof transparency.verifyInclusion !== "function" ||
+      !witness || typeof witness.verifyAndRetain !== "function" ||
+      typeof witness.verifyCheckpoint !== "function") {
+    return result("rejected", "Independent authority, transparency, and witness adapters are required");
+  }
+
+  const scopeCopy = Object.freeze({ ...scope });
+  const commitRequest = Object.freeze({
+    scope: scopeCopy,
+    expectedSequence,
+    nextSequence,
+    operationId,
+    requestDigest
+  });
+
+  let authorityResponse;
+  try {
+    authorityResponse = await authority.compareAndCommit(commitRequest);
+  } catch {
+    return result("pending", "Authority commit outcome is unknown; resolve by operation ID before retrying", {
+      authorityCommitStatus: "unknown"
+    });
+  }
+
+  if (!authorityResponse || authorityResponse.status !== "committed" ||
+      authorityResponse.sequence !== nextSequence ||
+      authorityResponse.operationId !== operationId ||
+      authorityResponse.requestDigest !== requestDigest ||
+      !validReference(authorityResponse.receipt)) {
+    return result("rejected", "Authority did not return a matching committed receipt", {
+      authorityCommitStatus: "rejected"
+    });
+  }
+
+  let receiptVerified = false;
+  try {
+    receiptVerified = await authority.verifyReceipt(authorityResponse, commitRequest);
+  } catch {
+    receiptVerified = false;
+  }
+  if (receiptVerified !== true) {
+    return result("pending", "Authority receipt could not be independently verified", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  const commitment = Object.freeze({
+    schemaVersion: 1,
+    scope: scopeCopy,
+    sequence: nextSequence,
+    operationId,
+    requestDigest,
+    authorityReceipt: authorityResponse.receipt
+  });
+  const digest = eventDigest(commitment);
+
+  let logEntry;
+  try {
+    logEntry = await transparency.append(Object.freeze({
+      commitment,
+      eventDigest: digest
+    }));
+  } catch {
+    return result("pending", "Authority committed but transparency publication is pending", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  if (!logEntry || !validReference(logEntry.entryReference) ||
+      !validReference(logEntry.inclusionProofReference)) {
+    return result("pending", "Transparency log did not return bounded proof references", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  let inclusionVerified = false;
+  try {
+    inclusionVerified = await transparency.verifyInclusion(logEntry, digest);
+  } catch {
+    inclusionVerified = false;
+  }
+  if (inclusionVerified !== true) {
+    return result("pending", "Transparency inclusion proof is not verified", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  let checkpoint;
+  try {
+    checkpoint = await witness.verifyAndRetain(Object.freeze({
+      scope: scopeCopy,
+      sequence: nextSequence,
+      eventDigest: digest,
+      logEntry
+    }));
+  } catch {
+    return result("pending", "Independent witness checkpoint is pending or unavailable", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  if (!checkpoint || !validReference(checkpoint.checkpointReference)) {
+    return result("pending", "Independent witness did not return a checkpoint reference", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  let checkpointVerified = false;
+  try {
+    checkpointVerified = await witness.verifyCheckpoint(checkpoint, {
+      scope: scopeCopy,
+      sequence: nextSequence,
+      eventDigest: digest,
+      logEntry
+    });
+  } catch {
+    checkpointVerified = false;
+  }
+  if (checkpointVerified !== true) {
+    return result("pending", "Independent witness checkpoint could not be verified", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed"
+    });
+  }
+
+  return Object.freeze({
+    ok: true,
+    status: "anchor-advance-witnessed",
+    sequence: nextSequence,
+    operationId,
+    requestDigest,
+    eventDigest: digest,
+    authorityReceipt: authorityResponse.receipt,
+    transparencyEntryReference: logEntry.entryReference,
+    inclusionProofReference: logEntry.inclusionProofReference,
+    checkpointReference: checkpoint.checkpointReference,
+    authorityCommitted: true,
+    authorityCommitStatus: "committed",
+    transparencyVerified: true,
+    witnessVerified: true,
+    // A witnessed anchor event is not policy approval or trading authorization.
+    execution: "not-authorized"
+  });
+}
