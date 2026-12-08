@@ -60,6 +60,14 @@ The test covers both deletion of the global signature reservation and a schema-v
 
 Test commit: `6cdb27e6611fd66026d53e5f6f335e22af1e9519`.
 
+### Phase 139 — bounded global signature-scan completeness
+
+Added regression test `signature reservation fails closed when the bounded global ledger scan reaches its limit` in `tests/live-order-ledger.test.mjs`.
+
+The test places the candidate order plus 999 additional ledger-prefixed rows in the storage mock, reaching the implementation's 1,000-row bound. Submission is rejected before claiming the signature; the order remains `validated` at its original version and no global signature claim is written. This verifies that a bounded/incomplete scan is never treated as proof of global signature uniqueness.
+
+Test commit: `37df0c7d47bfe2e622a818b87dc38fe7ea0eb2f2`. This is unit-test-double coverage, not independent proof of a production monotonic store or deployed Durable Object behavior.
+
 ## 4. Disposition and remaining trust boundary
 
 No concrete fail-open transition was identified in the audited ledger-integrity and settlement-proof path. This is a static code-review finding, not proof of deployed-system correctness; the new regression test still requires exact-head CI.
