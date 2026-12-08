@@ -1094,7 +1094,7 @@ export default {
         const maxBytes = 1024;
         const declaredLength = request.headers.get("Content-Length");
         if (declaredLength !== null &&
-            (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
           return json({ error: "Budget request is too large or malformed" }, 413);
         }
         if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
@@ -1128,7 +1128,7 @@ export default {
           if (!limit.allowed) {
             return json({ error: "Too many budget requests; retry after the rate-limit window" }, 429);
           }
-          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
           if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
           const sessionBinding = await hashText(sessionToken);
           const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
