@@ -1977,3 +1977,24 @@ test("wallet-bound budget API rejects unauthenticated and client-forged session 
   assert.equal(forged.status, 400);
   assert.equal(ledgerCalls, 0);
 });
+
+
+test("wallet budget rate limiter enforces its bounded request window", async () => {
+  const storage = new MemoryStorage();
+  const limiter = new MfaRateLimiter({ storage });
+  const ipHash = createHash("sha256").update("budget-test-ip").digest("hex");
+  for (let i = 0; i < 10; i++) {
+    const response = await limiter.fetch(new Request("https://auth-rate-limit.internal/live-order-budget-attempt", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ipHash })
+    }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).allowed, true);
+  }
+  const blocked = await limiter.fetch(new Request("https://auth-rate-limit.internal/live-order-budget-attempt", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ipHash })
+  }));
+  assert.equal(blocked.status, 200);
+  assert.equal((await blocked.json()).allowed, false);
+});
