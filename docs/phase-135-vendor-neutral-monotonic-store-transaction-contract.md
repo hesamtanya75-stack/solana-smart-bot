@@ -124,3 +124,12 @@ Until then:
 - No state/data migration.
 - No trust-flag promotion.
 - Paper Trading and Dashboard remain untouched.
+
+
+## 9. Exact-head repository implementation boundary
+
+A read-only inventory of the complete Git tree at `786e54baaa54758e6b83d33bfa2a1ba1b8d2d0f8` found no source path implementing an independent anti-rollback store, monotonic high-water mark, Spanner adapter, or trust-provider persistence adapter. The trust-provider validator and Agave registry verifier remain caller-input structural/policy verifiers and explicitly return `antiRollbackStateVerified: false`.
+
+The repository does contain `live-order-ledger-object.js`, an application Durable Object used for live-order evidence idempotency, budget reservations, wallet-ownership challenges, and reconciliation. It is not an independently administered trust authority, is not bound to the verifier's governance, and cannot be repurposed as Gate 3 evidence. Existing Cloudflare Durable Objects are explicitly out of scope under the project's safety constraints. No Cloudflare binding, namespace, storage, secret, or live state was read or modified as part of this audit.
+
+Consequently, the Phase 135 vectors remain a future adapter acceptance contract only. They have not been run against a real store. There is no safe code-only implementation to add until the independent operator, authenticated endpoint/workload identity, governance, and recovery evidence listed above are supplied.
