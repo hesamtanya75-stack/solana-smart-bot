@@ -237,6 +237,54 @@ test("authority timeout is ambiguous and never reported as accepted", async () =
   assert.deepEqual(deps.calls, ["authority.resolve", "authority.commit", "authority.resolve"]);
 });
 
+test("operation ID bound to a different digest is rejected before authority mutation", async () => {
+  const deps = adapters({
+    authority: {
+      async resolveOperation(input) {
+        deps.calls.push("authority.resolve");
+        return {
+          status: "conflict",
+          sequence: request.nextSequence,
+          operationId: input.operationId,
+          requestDigest: "b".repeat(64),
+          receipt: null
+        };
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.execution, "not-authorized");
+  assert.deepEqual(deps.calls, ["authority.resolve"]);
+});
+
+test("existing committed operation is resolved without a second compare-and-commit", async () => {
+  const deps = adapters({
+    authority: {
+      async resolveOperation(input) {
+        deps.calls.push("authority.resolve");
+        return {
+          status: "committed",
+          sequence: request.nextSequence,
+          operationId: input.operationId,
+          requestDigest: input.requestDigest,
+          receipt: "authority-receipt-5"
+        };
+      },
+      async compareAndCommit() {
+        deps.calls.push("authority.commit");
+        throw new Error("must not recommit an existing operation");
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.ok, true);
+  assert.equal(result.sequence, request.nextSequence);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(deps.calls.includes("authority.commit"), false);
+});
+
 test("lost commit acknowledgement is recovered only by authoritative operation lookup", async () => {
   const deps = adapters({
     authority: {
