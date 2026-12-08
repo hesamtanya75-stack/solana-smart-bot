@@ -274,6 +274,27 @@ test("uses version checks for state changes and rejects stale versions", async (
   assert.equal(stale.conflict, true);
 });
 
+test("documents that a previously authenticated ledger snapshot can be replayed without a monotonic anchor", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  await ledger.create(order, hash);
+  const key = "live-order:" + order.orderId;
+  const authenticatedVersionOne = structuredClone(storage.data.get(key));
+
+  const validated = await ledger.transition(order.orderId, 1, "validated");
+  assert.equal(validated.ok, true);
+  assert.equal(validated.version, 2);
+  assert.equal((await ledger.get(order.orderId)).record.status, "validated");
+
+  // Simulate restoration of an older, correctly authenticated storage snapshot.
+  // HMAC authenticates content but cannot establish freshness by itself.
+  storage.data.set(key, authenticatedVersionOne);
+  const replayed = await ledger.get(order.orderId);
+  assert.equal(replayed.version, 1);
+  assert.equal(replayed.record.status, "created");
+  assert.equal(await verifyLedgerEntry(replayed, TEST_INTEGRITY_SECRET), true);
+});
+
 test("concurrent compare-and-swap transitions cannot both consume one version", async () => {
   const ledger = makeLedger(fakeStorage());
   await ledger.create(order, hash);
