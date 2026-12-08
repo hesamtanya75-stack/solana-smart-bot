@@ -174,7 +174,7 @@ export async function advanceMonotonicAnchor({
     return result("rejected", "Monotonic anchor request is malformed or non-monotonic");
   }
 
-  const authorityMethods = copyAdapterMethods(authority, ["resolveOperation", "compareAndCommit", "verifyReceipt"]);
+  const authorityMethods = copyAdapterMethods(authority, ["resolveOperation", "compareAndCommit", "verifyReceipt", "recordOperationEvidence"]);
   const authorityEvidenceMethods = copyAdapterMethods(authority, ["resolveOperationEvidence"]);
   const transparencyMethods = copyAdapterMethods(transparency, ["append", "verifyInclusion"]);
   const witnessAdapters = copyWitnessAdapters(witnesses);
@@ -560,6 +560,38 @@ export async function advanceMonotonicAnchor({
       checkpointReference: checkpointRecord.checkpointReference,
       checkpointDigest: checkpointRecord.checkpointDigest
     }));
+  }
+
+  // Persist the exact evidence references against the committed operation.
+  // The authority adapter must implement this as an immutable, idempotent CAS:
+  // an identical retry succeeds, while any different reference set is rejected.
+  let evidenceRecord;
+  try {
+    evidenceRecord = await authorityMethods.recordOperationEvidence(Object.freeze({
+      ...operationLookup,
+      sequence: nextSequence,
+      receipt: authorityRecord.receipt,
+      entryReference: logRecord.entryReference,
+      inclusionProofReference: logRecord.inclusionProofReference,
+      checkpointReferences: Object.freeze(checkpointReferences)
+    }));
+  } catch {
+    evidenceRecord = null;
+  }
+  const validatedEvidenceRecord = copyExactDataRecord(evidenceRecord, [
+    "status", "operationId", "requestDigest", "sequence"
+  ]);
+  if (!validatedEvidenceRecord ||
+      validatedEvidenceRecord.status !== "recorded" ||
+      validatedEvidenceRecord.operationId !== operationId ||
+      validatedEvidenceRecord.requestDigest !== requestDigest ||
+      validatedEvidenceRecord.sequence !== nextSequence) {
+    return result("pending", "Authority did not durably bind the original transparency and witness references to the committed operation", {
+      authorityCommitted: true,
+      authorityCommitStatus: "committed",
+      transparencyVerified: true,
+      witnessVerified: true
+    });
   }
 
   return Object.freeze({
