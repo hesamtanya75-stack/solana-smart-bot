@@ -52,6 +52,14 @@ The test injects a failure on the order-record write after the global signature 
 
 Latest test commit: `d92936a4b32b1306343f74bf1b66500c3da5eb3f`.
 
+### Phase 138 continuation — signature-claim integrity on idempotent retry
+
+Added regression test `idempotent submission retry fails closed when its global signature reservation is missing or tampered` in `tests/live-order-ledger.test.mjs`.
+
+The test covers both deletion of the global signature reservation and a schema-valid owner substitution. In both cases, an otherwise matching same-order/same-signature retry is rejected; the already-submitted order remains unchanged at its existing version. This protects the idempotent retry path from treating the order record alone as sufficient proof that its global uniqueness claim is still valid.
+
+Test commit: `6cdb27e6611fd66026d53e5f6f335e22af1e9519`.
+
 ## 4. Disposition and remaining trust boundary
 
 No concrete fail-open transition was identified in the audited ledger-integrity and settlement-proof path. This is a static code-review finding, not proof of deployed-system correctness; the new regression test still requires exact-head CI.
