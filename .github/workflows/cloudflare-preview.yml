@@ -173,3 +173,4 @@ jobs:
           echo "::add-mask::$PREVIEW_BOT_LOGIN_PASSWORD"
           printf '%s\\n' "$PREVIEW_BOT_LOGIN_PASSWORD" | npx --yes wrangler@4.135.0 preview secret put BOT_LOGIN_PASSWORD --name pr-47 --worker-name solana-smart-bot-new --config wrangler.jsonc
           echo "PR #47 Preview login secret updated only. No Production deploy was requested."
+# Re-run the isolated PR Preview after Preview Base secret configuration.
