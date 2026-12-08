@@ -102,6 +102,38 @@ test("non-monotonic and malformed scopes are rejected before adapter access", as
   assert.deepEqual(deps.calls, []);
 });
 
+test("scope accessors are rejected without invoking their getter", async () => {
+  const deps = adapters();
+  let getterCalls = 0;
+  const scope = { ...request.scope };
+  Object.defineProperty(scope, "providerId", {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      return request.scope.providerId;
+    }
+  });
+
+  const result = await advanceMonotonicAnchor({ ...request, scope, ...deps });
+  assert.equal(result.status, "rejected");
+  assert.equal(getterCalls, 0);
+  assert.deepEqual(deps.calls, []);
+});
+
+test("hostile scope proxy reflection failures are rejected before adapter access", async () => {
+  const deps = adapters();
+  const scope = new Proxy({ ...request.scope }, {
+    getPrototypeOf() {
+      throw new Error("hostile proxy trap");
+    }
+  });
+
+  const result = await advanceMonotonicAnchor({ ...request, scope, ...deps });
+  assert.equal(result.status, "rejected");
+  assert.equal(result.authorityCommitStatus, "not-attempted");
+  assert.deepEqual(deps.calls, []);
+});
+
 test("authority timeout is ambiguous and never reported as accepted", async () => {
   const deps = adapters({
     authority: {
