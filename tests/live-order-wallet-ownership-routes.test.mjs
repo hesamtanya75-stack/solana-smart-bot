@@ -91,7 +91,7 @@ test("internal wallet ownership routes reject unexpected fields and unconfigured
   const failed = await unconfigured.fetch(request("/wallet-ownership-issue", {
     owner: "11111111111111111111111111111111"
   }));
-  assert.equal(failed.status, 400);
+  assert.equal(failed.status, 503);
 });
 
 test("internal wallet ownership routes enforce bounded JSON and content type", async () => {
