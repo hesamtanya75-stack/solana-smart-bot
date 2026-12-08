@@ -1,6 +1,7 @@
 import {
   X509Certificate,
   createHash,
+  randomBytes,
   verify as verifySignature
 } from "node:crypto";
 
@@ -109,7 +110,8 @@ function decodeOid(node) {
 }
 
 function integer(node) {
-  if (node.tag !== 2 || node.length < 1 || (node.content[0] & 128)) throw new Error("invalid non-negative INTEGER");
+  if (node.tag !== 2 || node.length < 1 || (node.content[0] & 128) ||
+      (node.length > 1 && node.content[0] === 0 && !(node.content[1] & 128))) throw new Error("invalid non-negative INTEGER");
   let n = 0n;
   for (const b of node.content) n = (n << 8n) | BigInt(b);
   return n;
@@ -117,7 +119,7 @@ function integer(node) {
 
 function algOid(bytes, node) {
   const parts = one(bytes, node, 48);
-  if (!parts.length || parts.length > 2) throw new Error("invalid AlgorithmIdentifier");
+  if (!parts.length || parts.length > 2 || (parts.length === 2 && parts[1].tag !== 5)) throw new Error("invalid AlgorithmIdentifier");
   return decodeOid(parts[0]);
 }
 
@@ -158,6 +160,9 @@ function parseTstInfo(content) {
 
 function parseAttributes(bytes, attrsNode) {
   const attrs = children(bytes, attrsNode);
+  for (let i = 1; i < attrs.length; i++) {
+    if (Buffer.compare(attrs[i - 1].raw, attrs[i].raw) > 0) throw new Error("CMS signed attributes are not DER sorted");
+  }
   let digest = null;
   let contentType = null;
   for (const attr of attrs) {
@@ -301,6 +306,14 @@ function verifyChain(leaf, certs, anchors, genTime) {
 }
 
 /**
+ * Generate a verifier-side unpredictable RFC 3161 nonce. Persist this value
+ * with the exact request and require the response token to echo it.
+ */
+export function createRfc3161Nonce() {
+  return BigInt("0x" + randomBytes(16).toString("hex")).toString(10);
+}
+
+/**
  * Verify a DER-encoded RFC 3161 CMS TimeStampToken.
  * trustAnchors are configuration inputs, not self-authenticating trust. Therefore
  * this function deliberately never asserts trustedTimeVerified or freshnessVerified.
@@ -335,6 +348,8 @@ export function verifyRfc3161TimestampToken({
     if (explicit.length !== 1) throw new Error("invalid CMS signedData wrapper");
     const sd = one(token, explicit[0], 48);
     if (sd.length < 4) throw new Error("CMS SignedData is incomplete");
+    const signedDigestAlgorithms = one(token, sd[1], 49);
+    if (signedDigestAlgorithms.length < 1) throw new Error("CMS digestAlgorithms set is empty");
     const encapIndex = 2;
     const encap = one(token, sd[encapIndex], 48);
     if (encap.length !== 2 || decodeOid(encap[0]) !== OID.tstInfo || encap[1].tag !== 160) {
@@ -363,7 +378,9 @@ export function verifyRfc3161TimestampToken({
     if (si.length < 5) throw new Error("CMS SignerInfo is incomplete");
     const digestOid = algOid(token, si[2]);
     const digest = DIGESTS.get(digestOid);
-    if (!digest || !digest[0]) throw new Error("unsupported CMS digest algorithm");
+    if (!digest || !digest[0] || !signedDigestAlgorithms.some(algorithm => algOid(token, algorithm) === digestOid)) {
+      throw new Error("CMS SignerInfo digest is not declared in SignedData.digestAlgorithms");
+    }
     const hasSignedAttrs = si[3].tag === 160;
     const signatureAlgorithmIndex = hasSignedAttrs ? 4 : 3;
     const signatureIndex = hasSignedAttrs ? 5 : 4;
