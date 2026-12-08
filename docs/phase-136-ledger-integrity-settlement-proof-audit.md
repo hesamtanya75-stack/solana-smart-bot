@@ -44,6 +44,14 @@ The test first records a pending reconciliation attempt, then tampers with the p
 
 Existing tests also cover HMAC tampering and wrong secrets, missing integrity configuration, immutable settlement binding, signature-claim tampering and uniqueness, caller-forged terminal transitions, missing or mismatched transaction deltas, slot/signature mismatch, corrupted persisted records, restart recovery, atomic transaction aborts, and tampered confirmed proofs.
 
+### Phase 137 continuation — submission atomicity
+
+Added regression test `signature reservation and submitted ledger entry roll back atomically when the second write fails` in `tests/live-order-ledger.test.mjs`.
+
+The test injects a failure on the order-record write after the global signature claim has been staged in the same storage transaction. It asserts the transaction leaves neither the signature reservation nor a partially submitted order behind; the order remains `validated` at the original version. This exercises the adapter transaction contract with an isolated serialized test double, not a production Durable Object runtime.
+
+Latest test commit: `d92936a4b32b1306343f74bf1b66500c3da5eb3f`.
+
 ## 4. Disposition and remaining trust boundary
 
 No concrete fail-open transition was identified in the audited ledger-integrity and settlement-proof path. This is a static code-review finding, not proof of deployed-system correctness; the new regression test still requires exact-head CI.
