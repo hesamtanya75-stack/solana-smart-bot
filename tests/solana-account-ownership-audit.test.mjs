@@ -18,7 +18,7 @@ function accountResponse(id, value, slot = 100) {
 }
 function encode(bytes) { return Buffer.from(bytes).toString("base64"); }
 async function fixture({ wrongProgramOwner = false, wrongDataOwner = false, executableData = false,
-  wrongProgramData = false, authority = AUTHORITY, slot = 100, dataSlot = 101 } = {}) {
+  wrongProgramData = false, authority = AUTHORITY, slot = 100, dataSlot = 101, bytecodeFirstByte = 7 } = {}) {
   const [programData] = await PublicKey.findProgramAddress([PROGRAM.toBytes()], new PublicKey(LOADER));
   const programBytes = Buffer.alloc(36);
   programBytes.writeUInt32LE(2, 0);
@@ -28,7 +28,7 @@ async function fixture({ wrongProgramOwner = false, wrongDataOwner = false, exec
   dataBytes.writeBigUInt64LE(90n, 4);
   dataBytes[12] = authority ? 1 : 0;
   if (authority) Buffer.from(authority.toBytes()).copy(dataBytes, 13);
-  dataBytes[45] = 7;
+  dataBytes[45] = bytecodeFirstByte;
   return {
     programData, slot, dataSlot,
     programAccount: { owner: wrongProgramOwner ? "11111111111111111111111111111111" : LOADER, executable: true, data: [encode(programBytes), "base64"] },
@@ -139,6 +139,18 @@ test("verifies finalized upgradeable program identity, cluster, loader, ProgramD
   assert.equal(mock.calls[1].params[1].commitment, "finalized");
   assert.equal(mock.calls[2].params[1].minContextSlot, fx.slot);
   assert.deepEqual(mock.calls[2].params[1].dataSlice, { offset: 0, length: 46 });
+});
+
+test("accepts a valid ProgramData account when the first byte of deployed code is zero", async () => {
+  const fx = await fixture({ bytecodeFirstByte: 0 });
+  const mock = mockFetch(fx);
+  const verify = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: mock.fetchImpl
+  });
+  const result = await verify({ programId: PROGRAM.toBase58() });
+  assert.equal(result.ok, true);
+  assert.equal(mock.calls[2].params[1].dataSlice.length, 46);
+  assert.equal(result.execution, "not-authorized");
 });
 
 test("recognizes immutable ProgramData authority", async () => {
