@@ -265,8 +265,7 @@ export async function advanceMonotonicAnchor({
     if (!evidence ||
         !validReference(evidence.entryReference) ||
         !validReference(evidence.inclusionProofReference) ||
-        !Array.isArray(evidence.checkpointReferences) ||
-        evidence.checkpointReferences.length !== 2) {
+        !copyWitnessAdapters(evidence.checkpointReferences)) {
       return result("pending", "Original committed evidence references are unavailable or malformed", {
         authorityCommitted: true,
         authorityCommitStatus: "committed"
@@ -313,8 +312,10 @@ export async function advanceMonotonicAnchor({
       });
     }
 
+    let checkpointReferencesDigest = null;
+    const recoveredCheckpoints = copyWitnessAdapters(evidence.checkpointReferences);
     for (let index = 0; index < 2; index += 1) {
-      const checkpoint = copyExactDataRecord(evidence.checkpointReferences[index], [
+      const checkpoint = copyExactDataRecord(recoveredCheckpoints[index], [
         "witnessId", "administrativeDomain", "verifierKeyId",
         "checkpointReference", "checkpointDigest"
       ]);
@@ -326,7 +327,7 @@ export async function advanceMonotonicAnchor({
           !validReference(checkpoint.checkpointReference) ||
           typeof checkpoint.checkpointDigest !== "string" ||
           !SHA256.test(checkpoint.checkpointDigest) ||
-          (index === 1 && checkpoint.checkpointDigest !== checkpointReferences[0].checkpointDigest)) {
+          (index === 1 && checkpoint.checkpointDigest !== checkpointReferencesDigest)) {
         return result("pending", "Recovered witness checkpoint references do not match the two pinned witness identities or common checkpoint body", {
           authorityCommitted: true,
           authorityCommitStatus: "committed",
@@ -356,6 +357,7 @@ export async function advanceMonotonicAnchor({
           transparencyVerified: true
         });
       }
+      checkpointReferencesDigest = checkpoint.checkpointDigest;
       checkpointReferences.push(Object.freeze(checkpoint));
     }
 
