@@ -107,12 +107,16 @@ export class LiveOrderBudgetLedger {
         const { integrity: _proofIntegrity, ...proof } = proofEntry;
         const proofKeys = Object.keys(proof).sort().join(",");
         const proofExpiry = Date.parse(proof.expiresAt);
+        const proofVerifiedAt = Date.parse(proof.verifiedAt);
         if (proofKeys !== "challengeId,evidenceClass,expiresAt,owner,sessionBinding,transactionAuthorization,verifiedAt" ||
             proof.owner !== owner || proof.sessionBinding !== sessionBinding ||
             proof.evidenceClass !== "ed25519-wallet-ownership-challenge" ||
             proof.transactionAuthorization !== false ||
-            !Number.isFinite(proofExpiry) || proofExpiry <= now ||
-            typeof proof.verifiedAt !== "string" || !Number.isFinite(Date.parse(proof.verifiedAt))) {
+            typeof proof.challengeId !== "string" ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(proof.challengeId) ||
+            !Number.isFinite(proofExpiry) || !Number.isFinite(proofVerifiedAt) ||
+            proofVerifiedAt > now || proofExpiry <= now || proofExpiry <= proofVerifiedAt ||
+            proofExpiry - proofVerifiedAt > 10 * 60 * 1000) {
           return { ok: false, reason: "Wallet ownership proof is expired or bound to another session" };
         }
       }
