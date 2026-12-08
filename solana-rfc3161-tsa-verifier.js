@@ -212,11 +212,57 @@ function findSignerCertificate(certs, sidBytes, sidNode) {
   return match;
 }
 
+function certificateExtensions(cert) {
+  const raw = Buffer.from(cert.raw);
+  const outer = readNode(raw, 0);
+  const tbs = children(raw, outer)[0];
+  const fields = children(raw, tbs);
+  const extensionWrapper = fields.find(field => field.tag === 163);
+  if (!extensionWrapper) throw new Error("certificate extensions are missing");
+  const wrapped = children(raw, extensionWrapper);
+  if (wrapped.length !== 1 || wrapped[0].tag !== 48) throw new Error("malformed certificate extensions");
+  const result = new Map();
+  for (const extension of children(raw, wrapped[0])) {
+    const parts = one(raw, extension, 48);
+    if (parts.length < 2 || parts.length > 3) throw new Error("malformed X.509 extension");
+    const oid = decodeOid(parts[0]);
+    let critical = false;
+    let valueIndex = 1;
+    if (parts[1].tag === 1) {
+      critical = parts[1].content.length === 1 && parts[1].content[0] !== 0;
+      valueIndex = 2;
+    }
+    if (valueIndex !== parts.length - 1 || parts[valueIndex].tag !== 4) {
+      throw new Error("malformed X.509 extension value");
+    }
+    if (result.has(oid)) throw new Error("duplicate X.509 extension");
+    result.set(oid, { critical, value: parts[valueIndex].content });
+  }
+  return result;
+}
+
+function hasKeyUsage(cert, bit) {
+  const ext = certificateExtensions(cert).get("2.5.29.15");
+  if (!ext || ext.value.length < 3) return false;
+  const bitString = readNode(ext.value, 0);
+  if (bitString.tag !== 3 || bitString.length < 2) return false;
+  const byteIndex = 1 + Math.floor(bit / 8);
+  const mask = 128 >> (bit % 8);
+  return byteIndex < bitString.content.length && Boolean(bitString.content[byteIndex] & mask);
+}
+
 function verifyChain(leaf, certs, anchors, genTime) {
-  const extendedKeyUsage = leaf.toLegacyObject().ext_key_usage || [];
-  if (extendedKeyUsage.length !== 1 || extendedKeyUsage[0] !== OID.timestamping) {
+  const extensions = certificateExtensions(leaf);
+  const ekuExtension = extensions.get("2.5.29.37");
+  if (!ekuExtension || !ekuExtension.critical) {
+    throw new Error("TSA certificate must carry a critical ExtendedKeyUsage extension");
+  }
+  const ekuSequence = readNode(ekuExtension.value, 0);
+  const ekuOids = one(ekuExtension.value, ekuSequence, 48).map(decodeOid);
+  if (ekuOids.length !== 1 || ekuOids[0] !== OID.timestamping) {
     throw new Error("TSA certificate EKU must contain only id-kp-timeStamping");
   }
+  if (!hasKeyUsage(leaf, 0)) throw new Error("TSA certificate must permit digitalSignature");
   if (leaf.ca) throw new Error("TSA signer certificate must not be a CA");
   const time = new Date(genTime * 1000);
   if (time < new Date(leaf.validFrom) || time > new Date(leaf.validTo)) {
@@ -241,7 +287,7 @@ function verifyChain(leaf, certs, anchors, genTime) {
     if (!issuer) throw new Error("TSA certificate chain does not reach a pinned trust anchor");
     if (seen.has(issuer.fingerprint256)) throw new Error("TSA certificate chain contains a cycle");
     if (!current.verify(issuer.publicKey)) throw new Error("TSA certificate signature is invalid");
-    if (issuer.ca !== true) throw new Error("TSA issuer certificate is not a CA");
+    if (issuer.ca !== true || !hasKeyUsage(issuer, 5)) throw new Error("TSA issuer certificate lacks CA/keyCertSign authority");
     if (time < new Date(issuer.validFrom) || time > new Date(issuer.validTo)) {
       throw new Error("TSA issuer certificate was not valid at genTime");
     }
