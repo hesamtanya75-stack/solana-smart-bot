@@ -74,12 +74,13 @@ function validateChallenge(challenge, owner, now) {
     throw new TypeError("A pending wallet ownership challenge is required");
   }
   const keys = Object.keys(challenge).sort().join(",");
-  if (keys !== "challengeId,expiresAt,issuedAt,nonce,owner,status") {
+  if (keys !== "challengeId,expiresAt,issuedAt,nonce,owner,sessionBinding,status") {
     throw new TypeError("Wallet ownership challenge shape is invalid");
   }
   if (challenge.status !== "pending" || challenge.owner !== owner ||
       typeof challenge.challengeId !== "string" || !UUID_PATTERN.test(challenge.challengeId) ||
-      typeof challenge.nonce !== "string" || !NONCE_PATTERN.test(challenge.nonce)) {
+      typeof challenge.nonce !== "string" || !NONCE_PATTERN.test(challenge.nonce) ||
+      typeof challenge.sessionBinding !== "string" || !/^[a-f0-9]{64}$/.test(challenge.sessionBinding)) {
     throw new Error("Wallet ownership challenge is not pending for this wallet");
   }
   const issuedAt = canonicalTimestamp(challenge.issuedAt, "Challenge issuedAt");
