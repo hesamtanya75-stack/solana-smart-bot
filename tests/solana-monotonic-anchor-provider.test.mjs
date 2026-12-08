@@ -302,8 +302,34 @@ test("hostile authority response accessors are rejected without invoking getters
       }
     }
   });
-  assert.equal(result.status, "rejected");
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitStatus, "unknown");
+  assert.equal(result.authorityCommitted, false);
+  assert.equal(result.execution, "not-authorized");
   assert.equal(getterCalls, 0);
+  assert.equal(deps.calls.includes("transparency.append"), false);
+});
+
+test("mismatched authority commit metadata remains ambiguous and is not published", async () => {
+  const deps = adapters({
+    authority: {
+      async compareAndCommit(input) {
+        return {
+          status: "committed",
+          sequence: input.nextSequence,
+          operationId: "different-operation",
+          requestDigest: input.requestDigest,
+          receipt: "authority-receipt-5"
+        };
+      }
+    }
+  });
+  const result = await advanceMonotonicAnchor({ ...request, ...deps });
+  assert.equal(result.status, "pending");
+  assert.equal(result.authorityCommitStatus, "unknown");
+  assert.equal(result.authorityCommitted, false);
+  assert.equal(result.transparencyVerified, false);
+  assert.equal(result.execution, "not-authorized");
   assert.equal(deps.calls.includes("transparency.append"), false);
 });
 
