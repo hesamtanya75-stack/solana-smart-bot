@@ -28,7 +28,7 @@ An implementation may be considered for review only after an independently obtai
 3. Independence analysis covering the application operator, Worker host, RPC providers, CI, artifact producer, and upstream time sources.
 4. Verifier-owned endpoint selection; callers cannot supply an endpoint, trust root, time value, or policy override.
 5. Defined maximum offset/skew, freshness window, sample lifetime, holdover, availability, source-disagreement, and outage policies.
-6. A cryptographically authenticated response bound to a verifier-generated unpredictable nonce, exact audience, and request/session context.
+6. RFC 8915 NTS-KE and NTP authentication, including certificate/hostname validation, authenticated NTP extension fields, and a fresh NTS Unique Identifier checked against the corresponding response. Any application-level audience or request/session binding must be enforced separately by the verifier; do not misrepresent it as an NTS protocol field.
 7. Independent operational assurance, monitoring, incident response, compromise handling, and reproducible evidence provenance.
 
 A successful NTS exchange alone does not establish producer authenticity, policy governance, or Gate 3 anti-rollback state.
@@ -40,7 +40,7 @@ The following tests must pass with deterministic fixtures before any candidate a
 | ID | Scenario | Required assertion |
 |---|---|---|
 | T2-A01 | Valid NTS-KE handshake with trusted test CA and correct hostname | Adapter returns a bounded authenticated sample; test fixture does not set production trust flags |
-| T2-A02 | Valid authenticated NTP response bound to current verifier nonce and exact audience | Verifier accepts only the matching request-bound sample |
+| T2-A02 | Valid authenticated NTP response with the fresh NTS Unique Identifier echoed and authenticated as specified by RFC 8915 | Verifier accepts only the response matching that outstanding NTS exchange; application request/session binding is checked separately |
 | T2-A03 | Sample within configured skew and freshness bounds | Policy receives the authenticated time value and provenance metadata |
 | T2-A04 | Valid certificate rotation under the documented trust policy | Only the explicitly authorized new chain is accepted |
 | T2-A05 | Two independently configured sources agree within policy | Verifier applies the documented quorum/agreement rule |
@@ -55,7 +55,7 @@ These are adapter-conformance tests, not evidence that Netnod has been contracte
 | T2-N01 | Untrusted, expired, revoked, or malformed certificate | Reject; no trust flag promotion |
 | T2-N02 | Certificate hostname mismatch or invalid chain | Reject before accepting any time sample |
 | T2-N03 | Invalid NTS-KE negotiation or unauthenticated response | Reject |
-| T2-N04 | Missing, wrong, reused, or replayed nonce | Reject; response cannot be rebound to another request |
+| T2-N04 | Missing, wrong, reused, or replayed NTS Unique Identifier / authenticator | Reject; response cannot be rebound to another outstanding NTS exchange |
 | T2-N05 | Wrong audience, request ID, or session binding | Reject |
 | T2-N06 | Stale sample or expired response lifetime | Reject |
 | T2-N07 | Future-dated sample or offset beyond maximum skew | Reject |
