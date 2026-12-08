@@ -293,6 +293,34 @@ async function createValidatedOrder(ledger, orderId) {
   return validated;
 }
 
+test("signature reservation fails closed when the bounded global ledger scan reaches its limit", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  const orderId = "ledger-global-scan-limit-order-001";
+  const signature = "V".repeat(64);
+  await createValidatedOrder(ledger, orderId);
+
+  // The current order plus 999 other prefixed keys reaches the 1,000-row
+  // safety bound. The scan must not treat a truncated view as proof of uniqueness.
+  for (let index = 0; index < 999; index += 1) {
+    storage.data.set(
+      "live-order:ledger-scan-padding-" + String(index).padStart(4, "0"),
+      { deliberately: "untrusted" }
+    );
+  }
+
+  const result = await ledger.transition(orderId, 2, "submitted", {
+    signature, settlementBinding
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /scan limit exceeded/i);
+  assert.equal(storage.data.has("live-order-signature:" + signature), false);
+  const unchanged = await ledger.get(orderId);
+  assert.equal(unchanged.record.status, "validated");
+  assert.equal(unchanged.record.signature, undefined);
+  assert.equal(unchanged.version, 2);
+});
+
 test("transaction signatures are globally unique across sequential order submissions", async () => {
   const storage = fakeStorage();
   const ledger = makeLedger(storage);
