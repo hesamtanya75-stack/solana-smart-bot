@@ -213,7 +213,8 @@ function findSignerCertificate(certs, sidBytes, sidNode) {
 }
 
 function verifyChain(leaf, certs, anchors, genTime) {
-  const extendedKeyUsage = leaf.toLegacyObject().ext_key_usage || [];\n  if (extendedKeyUsage.length !== 1 || extendedKeyUsage[0] !== OID.timestamping) {
+  const extendedKeyUsage = leaf.toLegacyObject().ext_key_usage || [];
+  if (extendedKeyUsage.length !== 1 || extendedKeyUsage[0] !== OID.timestamping) {
     throw new Error("TSA certificate EKU must contain only id-kp-timeStamping");
   }
   if (leaf.ca) throw new Error("TSA signer certificate must not be a CA");
@@ -226,7 +227,12 @@ function verifyChain(leaf, certs, anchors, genTime) {
   const seen = new Set([leaf.fingerprint256]);
   for (let depth = 0; depth < MAX_CERTIFICATES; depth++) {
     const anchor = anchors.find(a => a.fingerprint256 === current.fingerprint256);
-    if (anchor) {\n      if (anchor.ca !== true || time < new Date(anchor.validFrom) || time > new Date(anchor.validTo)) {\n        throw new Error("Pinned TSA trust anchor is not a valid CA at genTime");\n      }\n      return true;\n    }
+    if (anchor) {
+      if (anchor.ca !== true || time < new Date(anchor.validFrom) || time > new Date(anchor.validTo)) {
+        throw new Error("Pinned TSA trust anchor is not a valid CA at genTime");
+      }
+      return true;
+    }
     const issuer = pool.find(candidate => {
       try { return current.checkIssued(candidate); } catch { return false; }
     }) || anchors.find(candidate => {
