@@ -174,7 +174,7 @@ export async function advanceMonotonicAnchor({
     return result("rejected", "Monotonic anchor request is malformed or non-monotonic");
   }
 
-  const authorityMethods = copyAdapterMethods(authority, ["compareAndCommit", "verifyReceipt"]);
+  const authorityMethods = copyAdapterMethods(authority, ["resolveOperation", "compareAndCommit", "verifyReceipt"]);
   const transparencyMethods = copyAdapterMethods(transparency, ["append", "verifyInclusion"]);
   const witnessAdapters = copyWitnessAdapters(witnesses);
   const witnessIdentities = witnessAdapters?.map(copyWitnessIdentity);
@@ -198,29 +198,79 @@ export async function advanceMonotonicAnchor({
     requestDigest
   });
 
-  let authorityResponse;
-  try {
-    authorityResponse = await authorityMethods.compareAndCommit(commitRequest);
-  } catch {
-    return result("pending", "Authority commit outcome is unknown; resolve by operation ID before retrying", {
+  const operationLookup = Object.freeze({ scope: scopeCopy, operationId, requestDigest });
+  const readOperation = async () => {
+    let response;
+    try {
+      response = await authorityMethods.resolveOperation(operationLookup);
+    } catch {
+      return { status: "unknown" };
+    }
+    const record = copyExactDataRecord(response, [
+      "status", "sequence", "operationId", "requestDigest", "receipt"
+    ]);
+    if (!record || record.operationId !== operationId) return { status: "unknown" };
+    if (record.status === "conflict" && typeof record.requestDigest === "string" &&
+        SHA256.test(record.requestDigest) && record.requestDigest !== requestDigest) {
+      return { status: "conflict" };
+    }
+    if (record.requestDigest !== requestDigest) return { status: "unknown" };
+    if (record.status === "not-found" && record.sequence === expectedSequence &&
+        record.receipt === null) return { status: "not-found" };
+    if (record.status === "committed" && record.sequence === nextSequence &&
+        validReference(record.receipt)) return { status: "committed", record };
+    return { status: "unknown" };
+  };
+
+  // Resolve before mutation so an identical retry reuses the authority's
+  // original commit and a reused operation ID with another digest is rejected.
+  let resolution = await readOperation();
+  if (resolution.status === "conflict") {
+    return result("rejected", "Operation ID is already bound to a different request digest");
+  }
+  if (resolution.status === "unknown") {
+    return result("pending", "Authoritative operation lookup is unavailable or unverifiable; no mutation was attempted", {
       authorityCommitStatus: "unknown"
     });
   }
 
-  const authorityRecord = copyExactDataRecord(authorityResponse, [
-    "status", "sequence", "operationId", "requestDigest", "receipt"
-  ]);
-  if (!authorityRecord || authorityRecord.status !== "committed" ||
-      authorityRecord.sequence !== nextSequence ||
-      authorityRecord.operationId !== operationId ||
-      authorityRecord.requestDigest !== requestDigest ||
-      !validReference(authorityRecord.receipt)) {
-    // A malformed or mismatched response cannot prove that the authority
-    // rejected the write: it may have committed before returning bad data.
-    // Keep the outcome ambiguous and require operation-ID reconciliation.
-    return result("pending", "Authority response is malformed or mismatched; resolve the commit outcome by operation ID before retrying", {
-      authorityCommitStatus: "unknown"
-    });
+  let authorityRecord = resolution.record;
+  if (resolution.status === "not-found") {
+    let authorityResponse;
+    try {
+      authorityResponse = await authorityMethods.compareAndCommit(commitRequest);
+    } catch {
+      resolution = await readOperation();
+      if (resolution.status === "committed") {
+        authorityRecord = resolution.record;
+      } else {
+        return result("pending", "Authority commit acknowledgement was lost; authoritative operation lookup did not prove a committed result", {
+          authorityCommitStatus: "unknown"
+        });
+      }
+    }
+
+    if (!authorityRecord) {
+      authorityRecord = copyExactDataRecord(authorityResponse, [
+        "status", "sequence", "operationId", "requestDigest", "receipt"
+      ]);
+      if (!authorityRecord || authorityRecord.status !== "committed" ||
+          authorityRecord.sequence !== nextSequence ||
+          authorityRecord.operationId !== operationId ||
+          authorityRecord.requestDigest !== requestDigest ||
+          !validReference(authorityRecord.receipt)) {
+        // The write may have committed despite a malformed acknowledgement.
+        // Resolve the stable operation ID before any retry can be considered.
+        resolution = await readOperation();
+        if (resolution.status === "committed") {
+          authorityRecord = resolution.record;
+        } else {
+          return result("pending", "Authority response is malformed or mismatched and authoritative lookup did not prove a committed result", {
+            authorityCommitStatus: "unknown"
+          });
+        }
+      }
+    }
   }
 
   let receiptVerified = false;
