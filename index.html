@@ -147,6 +147,39 @@ main>#demoPanel{grid-column:1/-1;min-width:0;min-height:0;padding:12px!important
 
 
 
+
+/* ===== Restore supplied reference mobile dashboard layout (presentation only) ===== */
+main{max-width:440px!important;gap:9px!important}
+main>header{position:relative!important;min-height:88px!important;padding:12px 48px!important;border:1px solid rgba(120,75,255,.72)!important;border-radius:18px!important;background:linear-gradient(110deg,#05091b 0%,#10143a 60%,#071b2a 100%)!important;box-shadow:0 0 22px #642cff30!important}
+main>header h1{font-size:clamp(17px,5vw,23px)!important;letter-spacing:.2px}
+main>header p{font-size:12px!important}
+main>.safety-strip{border:1px solid #1a9e66!important;border-radius:14px!important;background:#062b25!important}
+main>.panel{display:grid!important;grid-template-columns:1fr 1fr!important;gap:9px!important;padding:12px!important;border:1px solid #7045c7!important;border-radius:18px!important;background:linear-gradient(145deg,#111331f2,#090d22f5)!important;box-shadow:0 0 18px #6337dc30!important}
+main>.panel h2,main>.panel #discoverStatus,main>.panel #discoverList,main>.panel #status{grid-column:1/-1!important}
+main>.panel h2{margin:0!important;text-align:right!important;font-size:14px!important}
+#mint{grid-column:1/-1!important;min-height:50px!important;border:1px solid #6544ad!important;border-radius:16px!important;background:#090d25!important;text-align:right!important}
+#autoDiscover,#scan{min-height:49px!important;border-radius:14px!important;font-size:12px!important;font-weight:800!important}
+#scan{grid-column:1!important;grid-row:auto!important;background:linear-gradient(135deg,#2468ec,#0755c9)!important}
+#autoDiscover{grid-column:2!important;background:linear-gradient(135deg,#08a85a,#087d49)!important}
+#result{display:grid!important;grid-template-columns:1fr 1fr!important;gap:9px!important;align-items:stretch!important}
+#result>.section{min-width:0!important;padding:12px!important;border:1px solid #6541b5!important;border-radius:17px!important;background:linear-gradient(145deg,#111431f5,#090d22f5)!important;box-shadow:0 0 15px #6337dc25!important}
+#result>.section:first-child{grid-column:1/-1!important;min-height:150px!important;background:linear-gradient(120deg,#17123e,#07172d)!important}
+#result>.section h2{font-size:14px!important;color:#f0eaff!important}
+#result>.section:nth-child(2),#result>.section:nth-child(3),#result>.section:nth-child(4),#result>.section:nth-child(5){min-height:155px!important}
+#result>.section:nth-child(6){grid-column:1/-1!important}
+#result .item{border-color:#29315e!important}
+#result .value{color:#f3f4ff!important}
+#demoPanel{margin-top:2px!important;padding:13px!important;border:1px solid #793cf0!important;border-radius:20px!important;background:linear-gradient(140deg,#1a1045,#0a1029)!important;box-shadow:0 0 20px #7c3aed40!important}
+#demoPanel .bot-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important}
+#demoPanel .bot-head h2{font-size:15px!important}
+#demoPanel .demo-metrics{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+#demoPanel .demo-metric{border:1px solid #44327f!important;background:#111633!important;border-radius:12px!important;padding:10px!important}
+#demoPanel button{border-radius:13px!important;min-height:46px!important}
+#demoPanel #demoBuy{background:linear-gradient(135deg,#08b96b,#04a75e)!important}
+#demoPanel #demoStatus,#demoPanel #demoHistory,#demoPanel #demoProfit{overflow-wrap:anywhere!important}
+#serverLogin .login-card{border:1px solid #7045c7!important;border-radius:20px!important}
+@media(max-width:360px){main>.panel{padding:9px!important}#result>.section{padding:9px!important}#result{gap:7px!important}}
+
 </style>
 <style id="SB_FINAL_PURPLE_GLASS">
 /* ===== USER DESIGN ADAPTATION: purple glass / compact mobile ===== */
