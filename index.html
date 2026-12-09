@@ -314,6 +314,30 @@ main>.panel h2{margin:0!important;text-align:right!important;font-size:14px!impo
 #demoPanel #demoStatus,#demoPanel #demoHistory,#demoPanel #demoProfit{overflow-wrap:anywhere!important}
 #serverLogin .login-card{border:1px solid #7045c7!important;border-radius:20px!important}
 @media(max-width:360px){main>.panel{padding:9px!important}#result>.section{padding:9px!important}#result{gap:7px!important}}
+
+/* Align the existing dashboard and cards with the supplied purple-glass reference. */
+main{width:min(100% - 20px,440px)!important;margin-inline:auto!important}
+main>header{display:grid!important;grid-template-columns:1fr auto!important;align-items:center!important;gap:8px!important;text-align:right!important;direction:rtl!important}
+main>header h1{grid-column:1/-1!important;margin:0!important}
+main>header p{margin:0!important}
+#extraInfo{margin:0!important;border:1px solid #6541b5!important;border-radius:16px!important;background:#0c1028!important}
+#extraInfo>summary{padding:10px!important;color:#c8baff!important;font-size:12px!important}
+#extraInfo .dashboard{padding:12px!important;border:0!important;background:transparent!important}
+#extraInfo .dash-heading{display:flex!important;justify-content:space-between!important;gap:8px!important;align-items:center!important}
+#extraInfo .dash-grid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+#extraInfo .metric{min-width:0!important;border:1px solid #49327d!important;border-radius:12px!important;background:#111633!important;padding:10px!important}
+#extraInfo .dash-foot{border-top:1px solid #49327d!important;padding-top:9px!important}
+#extraInfo #walletPanel{margin:8px!important;border:1px solid #49327d!important;border-radius:12px!important}
+#result>.section{overflow-wrap:anywhere!important}
+#result>.section:first-child #coinName{font-size:19px!important;text-align:center!important}
+#result>.section:first-child #basic{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+#result>.section:first-child #risk{margin-bottom:8px!important}
+#result>.section:nth-child(2),#result>.section:nth-child(3),#result>.section:nth-child(4),#result>.section:nth-child(5){display:block!important}
+#result>.section:nth-child(2) .item,#result>.section:nth-child(3) .item,#result>.section:nth-child(4) .item,#result>.section:nth-child(5) .item{padding:7px 0!important}
+#liveTradingNotice{border-radius:16px!important;border:1px solid #7045c7!important;background:#111331!important}
+#adminProfileButton{border:1px solid #7045c7!important;border-radius:12px!important;background:#171338!important;color:#eeeaff!important}
+@media(max-width:380px){main{width:calc(100% - 14px)!important}#result{gap:7px!important}#result>.section{padding:9px!important}#extraInfo .dash-grid{gap:6px!important}}
+
 </style>
 </head>
 <body>
