@@ -244,6 +244,66 @@ main>.panel{
 }
 
 
+
+/* Desktop/tablet expansion: keep the compact reference layout on phones. */
+@media (min-width: 900px) {
+  main {
+    width: min(calc(100% - 36px), 1180px) !important;
+    max-width: 1180px !important;
+    gap: 14px !important;
+  }
+  main > header {
+    min-height: 94px !important;
+    padding: 16px 24px !important;
+  }
+  main > header h1 {
+    font-size: clamp(22px, 2.2vw, 30px) !important;
+  }
+  main > header p {
+    font-size: 13px !important;
+  }
+  main > .panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 12px !important;
+    padding: 16px !important;
+  }
+  #mint {
+    min-height: 54px !important;
+    font-size: 15px !important;
+  }
+  #autoDiscover, #scan {
+    min-height: 50px !important;
+    font-size: 13px !important;
+  }
+  #result {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+  #result > .section {
+    min-height: 190px !important;
+    padding: 16px !important;
+  }
+  #result > .section:first-child {
+    grid-column: 1 / -1 !important;
+    min-height: 170px !important;
+  }
+  #result > .section:nth-child(6) {
+    grid-column: auto !important;
+  }
+  #result > .section h2 {
+    font-size: 15px !important;
+  }
+  #result .item, #result p {
+    font-size: 12px !important;
+  }
+  #extraInfo {
+    padding: 4px 8px !important;
+  }
+  #extraInfo > summary {
+    cursor: pointer;
+    font-size: 13px !important;
+  }
+}
 </style>
 
 <style id="SB_MOBILE_RTL_OVERFLOW_FIX">
