@@ -25,7 +25,7 @@ jobs:
   validate:
     name: Exact-head Worker tests and dry-run build
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Check out pull request head
@@ -47,7 +47,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install project dependencies
         run: npm install --no-audit --no-fund
@@ -70,7 +70,7 @@ jobs:
           PY
           python3 -m http.server 4173 --directory /tmp/solana-dashboard-preview >/tmp/solana-dashboard-preview/server.log 2>&1 &
           echo $! >/tmp/solana-dashboard-preview/server.pid
-          npx --yes playwright@1.56.1 install --with-deps chromium
+          npx --yes playwright@1.56.1 install chromium
           npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="1440,1200" --full-page http://127.0.0.1:4173/index.html dashboard-desktop.png
           npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:4173/index.html dashboard-mobile.png
 
