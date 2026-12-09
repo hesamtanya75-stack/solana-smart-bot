@@ -1409,6 +1409,21 @@ main > .panel {
 }
 </style>
 
+
+<style id="SB_REFERENCE_MOBILE_TWO_COLUMN_ORDER">
+/* Match the supplied 390px reference: keep analysis cards in a two-column grid.
+   The single-column fallback remains reserved for very narrow screens. */
+@media (min-width: 361px) and (max-width: 600px) {
+  #result { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  #result > .section:first-child { grid-column:1 / -1 !important; }
+  #result > .section:nth-child(6) { grid-column:auto !important; }
+}
+@media (max-width: 360px) {
+  #result { grid-template-columns:minmax(0,1fr) !important; }
+  #result > .section:first-child { grid-column:1 !important; }
+}
+</style>
+
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
@@ -1446,37 +1461,6 @@ main > .panel {
 <button id="serverLogoutButton" type="button" hidden>چوونەدەرەوە</button>
 </header>
 <div class="safety-strip"><span class="safety-dot"></span><strong>پشکنینی سەلامەتیی Solana</strong><span>تەنها تاقیکردنەوەی خەیاڵی</span></div>
-
-<details id="extraInfo" open><summary>➕ بەشی زانیارییە زیادەکان (باڵانس و ئاماری تاقیکردنەوە)</summary>
-<section class="dashboard" aria-label="پوختەی داشبۆرد">
-  <div class="dash-heading">
-    <div><span class="eyebrow">SOLANA SMART BOT</span><h2>پوختەی بۆت</h2></div>
-    <span class="mode-pill"><i></i> دۆخی تاقیکردنەوە</span>
-  </div>
-  <div class="dash-grid">
-    <article class="metric"><span>باڵانسی خەیاڵی</span><strong id="dashBalance">$100.00</strong><small>دۆخی خەیاڵی · دۆلار</small></article>
-    <article class="metric"><span>مامەڵە کراوەکان</span><strong id="dashOpen">0</strong><small>مامەڵەی کراوە</small></article>
-    <article class="metric"><span>مامەڵە تەواوبووەکان</span><strong id="dashClosed">0</strong><small>مامەڵەی تەواوبوو</small></article>
-    <article class="metric"><span>ڕێژەی بردن</span><strong id="dashWinRate">0%</strong><small>لە مامەڵە تەواوبووەکان</small></article>
-  </div>
-  <div class="dash-foot"><span>قازانج / زیانی تەواوکراو</span><strong id="dashPnl">$0.00</strong></div>
-  <p class="dash-note">ئەم ئامارانە خەیاڵین؛ قازانج/زیان تەنها مامەڵە تۆمارکراوەکان دەژمێرێت. ئەگەر مێژووی کۆن سڕابێتەوە، باڵانس دەتوانێت لە کۆی قازانج/زیان جیاواز بێت. باڵانسی Phantom نین.</p>
-</section>
-
-<section class="section" id="walletPanel" aria-label="دۆخی وۆڵێتی تایبەتی بۆت">
-  <h2>👛 وۆڵێتی تایبەتی بۆت</h2>
-  <div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div>
-  <div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div>
-  <button id="walletConnectButton" type="button">🔐 پەیوەندی Phantom و پشتڕاستکردنەوەی خاوەندارێتی</button>
-  <label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت (Public Address)</label>
-  <input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا">
-  <button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button>
-  <div id="walletStatus" role="status" aria-live="polite" class="small">تەنها ناونیشانی گشتی بنووسە. بۆ پشکنین پێویستە بە هەژماری داشبۆرد چووبیتە ژوورەوە. هیچ Seed Phrase یان Private Key مەنووسە.</div>
-  <div id="walletSnapshot" class="wallet-snapshot" aria-live="polite"></div>
-</section>
-
-
-</details>
 
 <div class="panel">
 <h2>ناونیشانی کۆین</h2>
@@ -1533,6 +1517,39 @@ main > .panel {
 <div id="conclusion"><p class="empty-hint">کۆتایی هەڵسەنگاندن دوای پشکنین لێرە دەردەکەوێت.</p></div>
 </div>
 </div>
+
+<details id="extraInfo" open><summary>➕ بەشی زانیارییە زیادەکان (باڵانس و ئاماری تاقیکردنەوە)</summary>
+<section class="dashboard" aria-label="پوختەی داشبۆرد">
+  <div class="dash-heading">
+    <div><span class="eyebrow">SOLANA SMART BOT</span><h2>پوختەی بۆت</h2></div>
+    <span class="mode-pill"><i></i> دۆخی تاقیکردنەوە</span>
+  </div>
+  <div class="dash-grid">
+    <article class="metric"><span>باڵانسی خەیاڵی</span><strong id="dashBalance">$100.00</strong><small>دۆخی خەیاڵی · دۆلار</small></article>
+    <article class="metric"><span>مامەڵە کراوەکان</span><strong id="dashOpen">0</strong><small>مامەڵەی کراوە</small></article>
+    <article class="metric"><span>مامەڵە تەواوبووەکان</span><strong id="dashClosed">0</strong><small>مامەڵەی تەواوبوو</small></article>
+    <article class="metric"><span>ڕێژەی بردن</span><strong id="dashWinRate">0%</strong><small>لە مامەڵە تەواوبووەکان</small></article>
+  </div>
+  <div class="dash-foot"><span>قازانج / زیانی تەواوکراو</span><strong id="dashPnl">$0.00</strong></div>
+  <p class="dash-note">ئەم ئامارانە خەیاڵین؛ قازانج/زیان تەنها مامەڵە تۆمارکراوەکان دەژمێرێت. ئەگەر مێژووی کۆن سڕابێتەوە، باڵانس دەتوانێت لە کۆی قازانج/زیان جیاواز بێت. باڵانسی Phantom نین.</p>
+</section>
+
+<section class="section" id="walletPanel" aria-label="دۆخی وۆڵێتی تایبەتی بۆت">
+  <h2>👛 وۆڵێتی تایبەتی بۆت</h2>
+  <div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div>
+  <div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div>
+  <button id="walletConnectButton" type="button">🔐 پەیوەندی Phantom و پشتڕاستکردنەوەی خاوەندارێتی</button>
+  <label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت (Public Address)</label>
+  <input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا">
+  <button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button>
+  <div id="walletStatus" role="status" aria-live="polite" class="small">تەنها ناونیشانی گشتی بنووسە. بۆ پشکنین پێویستە بە هەژماری داشبۆرد چووبیتە ژوورەوە. هیچ Seed Phrase یان Private Key مەنووسە.</div>
+  <div id="walletSnapshot" class="wallet-snapshot" aria-live="polite"></div>
+</section>
+
+
+</details>
+
+
 
 <div class="section" id="liveTradingNotice" style="border-color:#a66a35;background:#302417">
   <h2 style="color:#ffd166">🔒 مامەڵەی ڕاستەقینە ناچالاکە</h2>
