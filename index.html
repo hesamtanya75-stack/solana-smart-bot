@@ -1792,6 +1792,7 @@ const sourceDiagnostic = [
 ].join(" | ");
 
 const name=market?.baseToken?.name||"کۆینی نەناسراو";
+  const symbol=market?.baseToken?.symbol||"---";
   const tokenHero = document.getElementById("tokenHero");
   const tokenSymbolNode = document.getElementById("tokenSymbol");
   const tokenChangeNode = document.getElementById("tokenChange");
@@ -1829,7 +1830,7 @@ const name=market?.baseToken?.name||"کۆینی نەناسراو";
     tokenAvatar.replaceChildren(image);
   }
 
-  window.lastTokenPrice = Number(market?.priceUsd || 0);const symbol=market?.baseToken?.symbol||"---";
+  window.lastTokenPrice = Number(market?.priceUsd || 0);
   el("coinName").textContent=name+" ("+symbol+")";
 
   if(!market){
