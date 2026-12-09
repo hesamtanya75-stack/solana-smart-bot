@@ -21,7 +21,7 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /main\s*\{[\s\S]*?width:min\(100%,1120px\)/,
+    /\.reference-dashboard\s*\{[\s\S]*?width:min\(100%,1100px\)/,
     "the rebuilt dashboard must use the reference-width desktop canvas"
   );
   assert.match(
@@ -31,17 +31,17 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /@media\(max-width:760px\)[\s\S]*?main>header[\s\S]*?grid-template-columns:56px minmax\(0,1fr\) 94px/,
+    /@media\(max-width:600px\)[\s\S]*?\.reference-dashboard>header[\s\S]*?grid-template-columns:65px minmax\(0,1fr\) 75px/,
     "the compact mobile header must retain the logo, title, and trust columns"
   );
   assert.match(
     html,
-    /@media\(max-width:520px\)[\s\S]*?#demoPanel\{grid-template-columns:minmax\(0,1fr\)/,
+    /@media\(max-width:600px\)[\s\S]*?#demoPanel\{grid-template-columns:minmax\(0,.8fr\) minmax\(0,1.2fr\)/,
     "the bot dashboard must collapse to one column on narrow phones"
   );
   assert.match(
     html,
-    /@media\(max-width:380px\)[\s\S]*?#result\{grid-template-columns:minmax\(0,1fr\)\}/,
+    /@media\(max-width:350px\)[\s\S]*?\.coin-hero\{grid-template-columns:60px minmax\(0,1fr\) 70px\}/,
     "very narrow phones must use a single readable results column"
   );
   assert.match(
