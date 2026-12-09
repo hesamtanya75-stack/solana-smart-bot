@@ -31,12 +31,12 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\\s\\S]*?grid-template-columns:\\s*34px minmax\\(0,\\s*1fr\\) 104px[\\s\\S]*?#serverLogoutButton:not\\(\\[hidden\\]\\)[\\s\\S]*?width:\\s*104px[\\s\\S]*?white-space:\\s*nowrap/,
+    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\s\S]*?grid-template-columns:\s*34px minmax\(0,\s*1fr\) 104px[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?width:\s*104px[\s\S]*?white-space:\s*nowrap/,
     "effective mobile header must reserve a fixed-width, non-wrapping logout control"
   );
   assert.match(
     html,
-    /@media\\s*\\(max-width:\\s*380px\\)[\\s\\S]*?grid-template-columns:\\s*30px minmax\\(0,\\s*1fr\\) 94px[\\s\\S]*?#serverLogoutButton:not\\(\\[hidden\\]\\)[\\s\\S]*?width:\\s*94px/,
+    /@media\s*\(max-width:\s*380px\)[\s\S]*?grid-template-columns:\s*30px minmax\(0,\s*1fr\) 94px[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?width:\s*94px/,
     "very narrow phones must retain a dedicated logout column without horizontal overflow"
   );
   assert.match(
