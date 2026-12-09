@@ -55,5 +55,34 @@ jobs:
       - name: Run regression tests
         run: npm test
 
+      - name: Build static dashboard preview screenshots (no runtime, no deployment)
+        run: |
+          mkdir -p /tmp/solana-dashboard-preview
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text(encoding="utf-8")
+          # Static visual capture only: hide the authentication overlay and remove scripts
+          # so no login, API calls, wallet connection, or trading controls can execute.
+          html = re.sub(r'<script\\b[^>]*>[\\s\\S]*?</script\\s*>', '', html, flags=re.I)
+          html = html.replace('<div id="serverLogin"', '<div id="serverLogin" style="display:none!important"')
+          Path("/tmp/solana-dashboard-preview/index.html").write_text(html, encoding="utf-8")
+          PY
+          python3 -m http.server 4173 --directory /tmp/solana-dashboard-preview >/tmp/solana-dashboard-preview/server.log 2>&1 &
+          echo $! >/tmp/solana-dashboard-preview/server.pid
+          npx --yes playwright@1.56.1 install --with-deps chromium
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="1440,1200" --full-page http://127.0.0.1:4173/index.html dashboard-desktop.png
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:4173/index.html dashboard-mobile.png
+
+      - name: Upload dashboard preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: solana-smart-bot-dashboard-preview
+          path: |
+            dashboard-desktop.png
+            dashboard-mobile.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify Worker build without deploying
         run: npx --yes wrangler@4.135.0 deploy --dry-run --config wrangler.jsonc
