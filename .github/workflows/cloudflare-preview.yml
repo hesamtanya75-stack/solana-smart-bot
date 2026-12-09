@@ -81,23 +81,43 @@ jobs:
           # inert, clearly labeled visual fixture so screenshots include its intended
           # layout without starting automation or displaying fabricated data.
           bot_preview = """<section id="demoPanel" class="section" aria-label="Static bot controls preview">
-            <div class="bot-head"><span class="bot-kicker">SOLANA SMART BOT</span><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2><span class="demo-chip">پێشبینینی دیزاین</span></div>
-            <div class="demo-metrics">
-              <div class="demo-metric"><span>باڵانسی خەیاڵی</span><b>—</b></div>
-              <div class="demo-metric"><span>بڕی هەر کڕین</span><b>—</b></div>
+            <div class="bot-head">
+              <div><span class="bot-kicker">SOLANA SMART BOT</span><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div>
+              <span class="demo-chip">پێشبینینی دیزاین</span>
             </div>
-            <button id="autoDemoBuy" type="button" disabled>▶ دەستپێکردن</button>
-            <button id="pauseBuyBtn" type="button" disabled>Ⅱ ڕاوەستاندن</button>
-            <div id="demoStatus" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
-            <div id="demoProfit" class="demo-metric">قازانج / زیان: —</div>
-            <div id="demoHistory" class="small">مێژووی مامەڵە: لەم پێشبینینەدا بەردەست نییە.</div>
-            <p class="small demo-disclaimer">هیچ داتای مامەڵە یان ئەنجامی ڕاستەقینە لێرە نیشان نادرێت.</p>
+            <section class="dashboard" aria-label="Paper trading statistics preview">
+              <div class="dash-heading"><div><span class="eyebrow">SOLANA SMART BOT</span><h2>ئاماری بۆت</h2></div><span class="mode-pill">Simulation Only</span></div>
+              <div class="dash-grid">
+                <article class="metric"><span>قازانج</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
+                <article class="metric"><span>زیان</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
+                <article class="metric"><span>مامەڵەکان</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
+                <article class="metric"><span>باڵانسی خەیاڵی</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
+              </div>
+            </section>
+            <div class="bot-controls">
+              <div class="demo-metrics">
+                <div class="demo-metric"><span>دۆخی بۆت</span><b>ناچالاک</b></div>
+                <div class="demo-metric"><span>جۆری مامەڵە</span><b>Paper Trading</b></div>
+              </div>
+              <div class="bot-actions">
+                <button type="button" disabled>▶ دەستپێکردن</button>
+                <button type="button" disabled>Ⅱ ڕاوەستاندن</button>
+              </div>
+              <div id="demoStatus" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
+              <div id="demoHistory" class="small">مێژووی مامەڵە: لەم پێشبینینەدا بەردەست نییە.</div>
+              <div id="demoProfit" class="demo-metric">قازانج / زیان: —</div>
+              <p class="small demo-disclaimer">هیچ داتای مامەڵە یان ئەنجامی ڕاستەقینە لێرە نیشان نادرێت.</p>
+            </div>
           </section>"""
-          live_notice = re.search(r'<div class="section" id="liveTradingNotice"[^>]*>', body)
-          if live_notice:
-              body = body[:live_notice.start()] + bot_preview + "\n" + body[live_notice.start():]
+          extra_info = re.search(r'<details id="extraInfo"[^>]*>', body)
+          if extra_info:
+              body = body[:extra_info.start()] + bot_preview + "\\n" + body[extra_info.start():]
           else:
-              raise SystemExit("Live trading safety notice was not found for static preview placement")
+              live_notice = re.search(r'<div class="section" id="liveTradingNotice"[^>]*>', body)
+              if live_notice:
+                  body = body[:live_notice.start()] + bot_preview + "\\n" + body[live_notice.start():]
+              else:
+                  raise SystemExit("No safe insertion point found for static bot preview")
           css = "\n".join(styles)
           fixture = """<!doctype html>
           <html lang="ckb" dir="rtl"><head><meta charset="utf-8">
@@ -106,7 +126,7 @@ jobs:
           <style>""" + css + """</style>
           <style>
           /* Hide only the login overlay in this non-interactive visual capture. */
-          #serverLogin{display:none!important}
+          #serverLogin{display:none!important}\n          #extraInfo{display:none!important}
           body{padding:18px}
           main{max-width:1180px!important}
           @media(max-width:600px){body{padding:7px}main{max-width:440px!important}}
