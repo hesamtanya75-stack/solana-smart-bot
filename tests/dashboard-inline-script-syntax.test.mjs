@@ -29,6 +29,11 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     /@media\s*\(max-width:\s*600px\)/,
     "the compact mobile dashboard layout must remain available"
   );
+  assert.match(
+    html,
+    /SB_MOBILE_HEADER_LAYOUT_FIX[\\s\\S]*?grid-template-columns:\\s*38px minmax\\(0,\\s*1fr\\) 82px[\\s\\S]*?#serverLogoutButton:not\\(\\[hidden\\]\\)[\\s\\S]*?white-space:\\s*nowrap/,
+    "mobile header must reserve a fixed-width, non-wrapping logout control"
+  );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
   assert.match(html, /provider\.signMessage\(/, "wallet proof must use Phantom message signing");
