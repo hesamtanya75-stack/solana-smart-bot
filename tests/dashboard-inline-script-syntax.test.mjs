@@ -26,7 +26,7 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /#result\s*\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/,
+    /#result\s*\{direction:ltr;display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/,
     "the reference dashboard must keep a two-column results grid on desktop"
   );
   assert.match(
