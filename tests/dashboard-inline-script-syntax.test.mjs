@@ -21,70 +21,103 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /@media\s*\(min-width:\s*900px\)[\s\S]*?max-width:\s*1180px[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/,
-    "desktop dashboard must expand beyond the mobile 440px layout and use a three-column results grid"
+    /main\s*\{[\s\S]*?width:min\(100%,1120px\)/,
+    "the rebuilt dashboard must use the reference-width desktop canvas"
   );
   assert.match(
     html,
-    /@media\s*\(max-width:\s*600px\)/,
-    "the compact mobile dashboard layout must remain available"
+    /#result\s*\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/,
+    "the reference dashboard must keep a two-column results grid on desktop"
   );
   assert.match(
     html,
-    /SB_REFERENCE_RESPONSIVE_FINAL[\s\S]*?@media \(max-width: 600px\)[\s\S]*?grid-template-rows: auto auto auto[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?grid-column: 2[\s\S]*?grid-row: 3[\s\S]*?width: 110px[\s\S]*?white-space: nowrap/,
-    "final reference mobile header must place a fixed-width, non-wrapping logout control below the title"
+    /@media\(max-width:760px\)[\s\S]*?main>header[\s\S]*?grid-template-columns:56px minmax\(0,1fr\) 94px/,
+    "the compact mobile header must retain the logo, title, and trust columns"
   );
   assert.match(
     html,
-    /@media \(max-width:360px\)[\s\S]*?main > header \{[\s\S]*?grid-template-columns:32px minmax\(0,1fr\) 32px/,
-    "very narrow phones must keep the reference header's compact side columns"
+    /@media\(max-width:520px\)[\s\S]*?#demoPanel\{grid-template-columns:minmax\(0,1fr\)/,
+    "the bot dashboard must collapse to one column on narrow phones"
   );
   assert.match(
     html,
-    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\s\S]*?#result[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
-    "mobile results must remain a balanced two-column card grid"
+    /@media\(max-width:380px\)[\s\S]*?#result\{grid-template-columns:minmax\(0,1fr\)\}/,
+    "very narrow phones must use a single readable results column"
   );
   assert.match(
     html,
-    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\s\S]*?#extraInfo\s*\{[\s\S]*?display:\s*block\s*!important[\s\S]*?#walletPanel[\s\S]*?display:\s*block\s*!important/,
-    "dashboard summary and read-only wallet panel must be visible instead of suppressed by legacy CSS"
+    /SB_REFERENCE_DESIGN_SYSTEM[\s\S]*?\.coin-hero[\s\S]*?\.coin-stats[\s\S]*?#demoPanel[\s\S]*?@media\(max-width:760px\)/,
+    "one consolidated reference design system must style the token hero, metrics, bot panel, and mobile layout"
   );
   assert.match(
     html,
-    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\s\S]*?#liveTradingNotice[\s\S]*?display:\s*block\s*!important/,
-    "the dashboard must show its live-trading safety notice"
+    /class="brand-symbol"[\s\S]*class="header-copy"[\s\S]*class="header-trust"/,
+    "the redesigned header must use explicit brand, title, and trust markup"
   );
   assert.match(
     html,
-    /SB_REFERENCE_DESIGN_REBUILD[\s\S]*?grid-template-areas:\s*"input input"\s*"discover scan"[\s\S]*?#demoPanel[\s\S]*?grid-template-columns:\s*repeat\(\s*2,\s*minmax\(\s*0,\s*1fr\)\)/,
-    "dashboard must retain the reference brand header, RTL search order, two-column data cards, and paper-bot panel"
+    /class="search-panel"[\s\S]*id="mint"[\s\S]*id="scan"[\s\S]*id="autoDiscover"/,
+    "the redesigned search panel must preserve the Mint scan and discovery controls"
   );
   assert.match(
     html,
-    /SB_REFERENCE_DESIGN_REBUILD[\s\S]*?#demoPanel #walletPanel[\s\S]*?display:block[\s\S]*?#demoPanel \.bot-warning/,
-    "wallet and safety notices must remain visible in the rebuilt dashboard"
+    /class="section coin-overview"[\s\S]*id="tokenHero"[\s\S]*id="tokenStats"/,
+    "the token overview must preserve its live identity and four market statistics"
   );
   assert.match(
     html,
-    /SB_REFERENCE_RESPONSIVE_FINAL[\s\S]*?@media\s*\(min-width:\s*900px\)[\s\S]*?max-width:\s*1180px[\s\S]*?#result\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/,
-    "the final reference layout must retain the wide desktop canvas and three-column results grid"
+    /class="section data-card market-card"[\s\S]*id="market"[\s\S]*class="section data-card security-card"[\s\S]*id="security"/,
+    "market and security cards must follow the supplied two-column reference composition"
   );
   assert.match(
     html,
-    /SB_REFERENCE_RESPONSIVE_FINAL[\s\S]*?grid-template-rows:\s*auto auto auto[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?width:\s*110px[\s\S]*?white-space:\s*nowrap/,
-    "the final mobile reference layout must keep logout fixed-width and on one line"
+    /class="section data-card holders-card"[\s\S]*id="holders"[\s\S]*class="section data-card selling-card"[\s\S]*id="selling"/,
+    "holder distribution and sellability cards must remain in the dashboard"
   );
   assert.match(
     html,
-    /SB_ACCESSIBLE_VISUAL_POLISH[\s\S]*?:focus-visible[\s\S]*?outline:3px solid[\s\S]*?@media \(max-width:600px\)[\s\S]*?min-height:44px/,
-    "dashboard controls must have visible keyboard focus and comfortable mobile touch targets"
+    /id="risk"[\s\S]*id="conclusion"/,
+    "risk and final assessment details must remain available inside the security card"
+  );
+  assert.match(
+    html,
+    /demoPanel\.innerHTML = `[\s\S]*class="bot-controls"[\s\S]*id="demoBuy"[\s\S]*id="demoStatus"[\s\S]*id="demoHistory"[\s\S]*id="demoProfit"/,
+    "the redesigned bot panel must retain paper-buy, status, history, and profit controls"
+  );
+  assert.match(
+    html,
+    /const dashboardSection = document\.querySelector\("#extraInfo \.dashboard"\)[\s\S]*demoPanel\.insertBefore\(dashboardSection[\s\S]*const walletPanel = document\.getElementById\("walletPanel"\)[\s\S]*demoPanel\.appendChild\(walletPanel\)/,
+    "dashboard statistics and the read-only wallet panel must move into the new bot section without losing their elements"
+  );
+  assert.match(
+    html,
+    /headerActions\.appendChild\(button\)/,
+    "the administrator profile action must be integrated into the redesigned header"
+  );
+  assert.match(
+    html,
+    /id="walletPanel"[\s\S]*id="walletConnectButton"[\s\S]*id="walletOwnerInput"[\s\S]*id="walletCheckButton"[\s\S]*id="walletSnapshot"/,
+    "the read-only wallet panel and Phantom ownership verification must remain available"
+  );
+  assert.match(
+    html,
+    /id="liveTradingNotice"[\s\S]*مامەڵەی ڕاستەقینە ناچالاکە/,
+    "the live-trading-disabled safety notice must remain in the dashboard markup"
+  );
+  assert.match(
+    html,
+    /:where\(button,input,select,textarea,summary,a\):focus-visible[\s\S]*outline:3px solid/,
+    "all interactive controls must retain visible keyboard focus styling"
+  );
+  assert.equal(
+    (html.match(/<style\b/gi) || []).length,
+    1,
+    "the dashboard must use one consolidated stylesheet rather than stacked legacy overrides"
   );
   assert.match(html, /<h1>SOLANA <span>SMART BOT<\/span><\/h1>/,
     "dashboard header must use the SOLANA SMART BOT reference branding");
   assert.match(html, /id="tokenHero"[\s\S]*id="tokenSymbol"[\s\S]*id="tokenChange"[\s\S]*id="tokenStats"/,
     "dashboard must render the reference token identity and market summary card");
-  assert.match(html, /SB_REFERENCE_IMAGE_MATCH[\s\S]*?\.coin-hero[\s\S]*?\.coin-stats[\s\S]*?#demoPanel[\s\S]*?@media \(max-width:700px\)/,
-    "dashboard must preserve the supplied reference layout across desktop and mobile");
   assert.match(html, /const symbol=market\?\.baseToken\?\.symbol[\s\S]*?tokenSymbolNode\.textContent/,
     "token symbol must be initialized before the reference hero is rendered");
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
