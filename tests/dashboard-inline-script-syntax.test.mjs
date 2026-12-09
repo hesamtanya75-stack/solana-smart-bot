@@ -56,7 +56,7 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /SB_REFERENCE_DESIGN_REBUILD[\s\S]*?grid-template-areas:\s*"input input" "discover scan"[\s\S]*?#demoPanel[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0,1fr\)\)/,
+    /SB_REFERENCE_DESIGN_REBUILD[\s\S]*?grid-template-areas:\s*"input input"\s*"discover scan"[\s\S]*?#demoPanel[\s\S]*?grid-template-columns:\s*repeat\(\s*2,\s*minmax\(\s*0,\s*1fr\)\)/,
     "dashboard must retain the reference brand header, RTL search order, two-column data cards, and paper-bot panel"
   );
   assert.match(
