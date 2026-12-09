@@ -31,13 +31,13 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\s\S]*?grid-template-columns:\s*34px minmax\(0,\s*1fr\) 104px[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?width:\s*104px[\s\S]*?white-space:\s*nowrap/,
-    "effective mobile header must reserve a fixed-width, non-wrapping logout control"
+    /SB_REFERENCE_RESPONSIVE_FINAL[\s\S]*?@media \(max-width: 600px\)[\s\S]*?grid-template-rows: auto auto auto[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?grid-column: 2[\s\S]*?grid-row: 3[\s\S]*?width: 110px[\s\S]*?white-space: nowrap/,
+    "final reference mobile header must place a fixed-width, non-wrapping logout control below the title"
   );
   assert.match(
     html,
-    /@media\s*\(max-width:\s*380px\)[\s\S]*?grid-template-columns:\s*30px minmax\(0,\s*1fr\) 94px[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?width:\s*94px/,
-    "very narrow phones must retain a dedicated logout column without horizontal overflow"
+    /@media \(max-width:360px\)[\s\S]*?main > header \{[\s\S]*?grid-template-columns:32px minmax\(0,1fr\) 32px/,
+    "very narrow phones must keep the reference header's compact side columns"
   );
   assert.match(
     html,
