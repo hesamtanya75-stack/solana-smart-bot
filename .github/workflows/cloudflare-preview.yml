@@ -148,10 +148,12 @@ jobs:
           EXPECTED_BUILD_ID: ${{ github.event.pull_request.head.sha }}
         run: node scripts/preview-smoke-check.mjs
 
-      - name: Configure PR #47 Preview login secret (explicit opt-in only)
+      - name: Configure isolated PR Preview login secret (explicit opt-in only)
         if: >-
-          ${{ github.event.pull_request.number == 47 &&
-              github.event.pull_request.head.ref == 'migration/cloudflare-only' &&
+          ${{ ((github.event.pull_request.number == 47 &&
+              github.event.pull_request.head.ref == 'migration/cloudflare-only') ||
+              (github.event.pull_request.number == 133 &&
+              github.event.pull_request.head.ref == 'security/settlement-proof-ledger-enforcement')) &&
               vars.PREVIEW_LOGIN_SETUP == 'true' &&
               steps.preview_credentials.outputs.available == 'true' &&
               steps.publish_preview.outputs.preview_url != '' }}
@@ -166,5 +168,5 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$PREVIEW_BOT_LOGIN_PASSWORD"
-          printf '%s\\n' "$PREVIEW_BOT_LOGIN_PASSWORD" | npx --yes wrangler@4.135.0 preview secret put BOT_LOGIN_PASSWORD --name pr-47 --worker-name solana-smart-bot-new --config wrangler.jsonc
-          echo "PR #47 Preview login secret updated only. No Production deploy was requested."
+          printf '%s\\n' "$PREVIEW_BOT_LOGIN_PASSWORD" | npx --yes wrangler@4.135.0 preview secret put BOT_LOGIN_PASSWORD --name pr-${{ github.event.pull_request.number }} --worker-name solana-smart-bot-new --config wrangler.jsonc
+          echo "PR #${{ github.event.pull_request.number }} Preview login secret updated only. No Production deploy was requested."
