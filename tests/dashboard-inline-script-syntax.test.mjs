@@ -19,6 +19,16 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     /foundExtensions\.map\(safe\)\.join/,
     "RPC-supplied Token-2022 extension names must be HTML-escaped before innerHTML rendering"
   );
+  assert.match(
+    html,
+    /@media\\s*\\(min-width:\\s*900px\\)[\\s\\S]*?max-width:\\s*1180px[\\s\\S]*?grid-template-columns:\\s*repeat\\(3,\\s*minmax\\(0,\\s*1fr\\)\\)/,
+    "desktop dashboard must expand beyond the mobile 440px layout and use a three-column results grid"
+  );
+  assert.match(
+    html,
+    /@media\\s*\\(max-width:\\s*600px\\)/,
+    "the compact mobile dashboard layout must remain available"
+  );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
   assert.match(html, /provider\.signMessage\(/, "wallet proof must use Phantom message signing");
