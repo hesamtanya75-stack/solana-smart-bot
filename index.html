@@ -1159,6 +1159,242 @@ button {
 }
 </style>
 
+
+<style id="SB_REFERENCE_IMAGE_MATCH">
+/* Rebuild to match the supplied Solana Smart Bot dashboard reference. */
+:root {
+  --ref-bg:#050510;
+  --ref-card:rgba(8,15,42,.94);
+  --ref-border:rgba(132,65,255,.82);
+  --ref-purple:#8c3cff;
+  --ref-blue:#168cff;
+  --ref-green:#00d875;
+}
+html,body { background:var(--ref-bg) !important; }
+body {
+  padding:16px !important;
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(111,35,231,.34),transparent 42%),
+    radial-gradient(ellipse at 100% 55%,rgba(20,39,148,.24),transparent 42%),
+    linear-gradient(155deg,#050510,#0b0b27 55%,#050916) !important;
+}
+main { width:min(100%,1120px) !important; max-width:1120px !important; gap:12px !important; }
+main > header {
+  display:grid !important;
+  grid-template-columns:76px minmax(0,1fr) 76px !important;
+  grid-template-rows:auto auto !important;
+  min-height:100px !important;
+  padding:12px 16px !important;
+  gap:3px 12px !important;
+  border:1px solid rgba(104,74,255,.78) !important;
+  border-radius:20px !important;
+  background:linear-gradient(105deg,rgba(8,8,34,.98),rgba(9,17,49,.97) 58%,rgba(0,42,50,.95)) !important;
+  box-shadow:0 0 28px rgba(112,51,255,.28),inset 0 0 20px rgba(0,213,205,.06) !important;
+  text-align:center !important;
+}
+main > header:before {
+  content:"≋" !important;
+  grid-column:1 !important; grid-row:1 / 3 !important;
+  position:static !important; display:grid !important; place-items:center !important;
+  width:62px !important; height:62px !important; margin:0 !important;
+  border-radius:15px !important; clip-path:none !important;
+  color:#18e7cb !important; font-size:55px !important; font-weight:1000 !important;
+  background:linear-gradient(145deg,rgba(0,224,192,.2),rgba(140,55,255,.24)) !important;
+  text-shadow:0 0 16px #20e6d0 !important;
+}
+main > header:after {
+  content:"✓" !important;
+  grid-column:3 !important; grid-row:1 / 3 !important;
+  position:static !important; transform:none !important;
+  display:grid !important; place-items:center !important;
+  width:52px !important; height:52px !important; margin:auto !important;
+  border:1px solid rgba(0,230,133,.7) !important; border-radius:16px !important;
+  clip-path:none !important; color:#31ff9a !important; font-size:32px !important;
+  background:linear-gradient(145deg,rgba(0,220,120,.25),rgba(0,110,70,.18)) !important;
+  box-shadow:0 0 18px rgba(0,230,133,.22) !important;
+}
+main > header h1 {
+  grid-column:2 !important; grid-row:1 !important; margin:0 !important;
+  direction:ltr !important; color:#fff !important;
+  font-size:clamp(22px,4vw,36px) !important; font-weight:950 !important;
+  letter-spacing:.2px !important; text-shadow:0 0 14px rgba(141,75,255,.28) !important;
+}
+main > header h1 span {
+  background:linear-gradient(90deg,#a34cff,#6e9cff) !important;
+  -webkit-background-clip:text !important; background-clip:text !important;
+  color:transparent !important;
+}
+main > header p {
+  grid-column:2 !important; grid-row:2 !important;
+  margin:0 !important; color:#e6ddff !important; font-size:clamp(12px,2vw,17px) !important;
+}
+#adminProfileButton {
+  width:auto !important; min-width:100px !important; min-height:40px !important;
+  margin:0 auto !important; border-radius:12px !important;
+  border:1px solid rgba(175,130,255,.8) !important;
+  background:linear-gradient(110deg,#7545dc,#2878b8) !important;
+}
+main > .safety-strip {
+  display:flex !important; justify-content:center !important; align-items:center !important;
+  flex-wrap:wrap !important; gap:9px !important; min-height:38px !important;
+  border:1px solid rgba(0,213,139,.36) !important; border-radius:13px !important;
+  background:rgba(0,74,56,.2) !important; color:#d8fff0 !important;
+}
+main > .panel {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  grid-template-areas:"input input" "scan discover" "status status" "discoverstatus discoverstatus" "discoverlist discoverlist" !important;
+  gap:10px !important; padding:14px !important;
+  border:1px solid var(--ref-border) !important; border-radius:20px !important;
+  background:linear-gradient(135deg,rgba(20,13,59,.97),rgba(6,18,45,.98)) !important;
+  box-shadow:0 0 22px rgba(109,53,255,.22) !important;
+}
+#mint {
+  height:58px !important; padding:12px 18px !important;
+  border:1px solid #6548b5 !important; border-radius:16px !important;
+  background:#070d25 !important; color:#fff !important; font-size:17px !important;
+}
+#scan,#autoDiscover {
+  min-height:58px !important; border-radius:15px !important;
+  font-size:clamp(12px,1.7vw,16px) !important; font-weight:900 !important;
+}
+#scan { border:1px solid #36a5ff !important; background:linear-gradient(110deg,#155ce8,#078fff) !important; }
+#autoDiscover { border:1px solid #00ed93 !important; background:linear-gradient(110deg,#008a57,#00c878) !important; }
+#result {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:12px !important; align-items:stretch !important;
+}
+#result > .section {
+  min-width:0 !important; min-height:185px !important; padding:14px !important;
+  border:1px solid var(--ref-border) !important; border-radius:19px !important;
+  background:linear-gradient(145deg,rgba(17,18,57,.98),rgba(5,16,39,.99)) !important;
+  box-shadow:0 0 17px rgba(103,55,232,.16),inset 0 0 16px rgba(83,82,210,.06) !important;
+}
+#result > .section:first-child { grid-column:1/-1 !important; min-height:0 !important; }
+#result > .section:nth-child(2),#result > .section:nth-child(3),
+#result > .section:nth-child(4),#result > .section:nth-child(5) { grid-column:auto !important; }
+#result > .section:nth-child(6) { grid-column:1/-1 !important; }
+#result h2 {
+  margin:0 0 10px !important; padding:0 0 8px !important;
+  border-bottom:1px solid rgba(118,117,206,.45) !important;
+  color:#eee8ff !important; font-size:16px !important;
+}
+.coin-hero {
+  display:grid; grid-template-columns:104px minmax(0,1fr) 150px;
+  align-items:center; gap:14px; min-width:0; padding:4px 2px 14px;
+}
+.coin-avatar {
+  width:96px; height:96px; display:grid; place-items:center; overflow:hidden;
+  border:4px solid #8c3cff; border-radius:50%;
+  background:radial-gradient(circle,#30116d,#080d28);
+  color:#29e4d0; font-size:54px; box-shadow:0 0 18px rgba(142,61,255,.5);
+}
+.coin-avatar img { width:100%; height:100%; object-fit:cover; }
+.coin-identity { min-width:0; }
+.coin-identity h2 { margin:0 0 5px !important; padding:0 !important; border:0 !important; font-size:clamp(20px,3vw,30px) !important; }
+.coin-symbol { color:#d4d9f7; direction:ltr; text-align:right; font-size:17px; }
+.coin-safety {
+  display:inline-block; margin-top:8px; padding:6px 12px;
+  border-radius:30px; background:linear-gradient(90deg,#008e4d,#00bd64);
+  color:#fff; font-size:12px; font-weight:800;
+}
+.coin-change {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-height:70px; border:1px solid rgba(0,226,145,.4); border-radius:15px;
+  background:rgba(0,103,72,.28); color:#20f6a0;
+}
+.coin-change strong { font-size:25px; direction:ltr; }
+.coin-change small { color:#e0f8ef; font-size:12px; }
+.coin-change.negative { color:#ff738e; border-color:rgba(255,100,130,.45); background:rgba(112,18,45,.25); }
+.coin-stats {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  border-top:1px solid rgba(113,129,204,.24); padding-top:10px; gap:0;
+}
+.coin-stats > div {
+  min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:6px; padding:8px 5px; text-align:center;
+}
+.coin-stats > div + div { border-right:1px solid rgba(113,129,204,.42); }
+.coin-stats span { color:#c8d3f4; font-size:11px; }
+.coin-stats b { color:#fff; font-size:clamp(12px,1.8vw,17px); overflow-wrap:anywhere; }
+#risk { margin:10px 0 !important; padding:9px !important; border-radius:12px !important; }
+#basic { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:6px !important; }
+#basic .item,#result .item {
+  min-width:0 !important; padding:8px !important; border-radius:10px !important;
+  border:1px solid rgba(79,102,166,.35) !important; background:rgba(7,18,43,.78) !important;
+}
+#basic .item span,#result .item span { color:#c6c8e5 !important; }
+#market .market-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; }
+#market .market-metric { padding:10px !important; border-radius:12px !important; background:rgba(6,28,49,.8) !important; }
+#market .visual-card { border-radius:13px !important; background:rgba(4,32,42,.78) !important; }
+#security .item,#holders .item { margin:6px 0 !important; padding:8px 9px !important; }
+#conclusion { padding:12px !important; border-radius:12px !important; background:rgba(7,18,43,.78) !important; }
+#demoPanel {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:10px !important; padding:15px !important;
+  border:1px solid #8b42ff !important; border-radius:20px !important;
+  background:linear-gradient(135deg,rgba(23,12,67,.98),rgba(5,17,43,.98)) !important;
+  box-shadow:0 0 23px rgba(124,58,237,.24) !important;
+}
+#demoPanel > .bot-head { grid-column:1/-1 !important; display:flex !important; justify-content:space-between !important; align-items:center !important; flex-wrap:wrap !important; }
+#demoPanel .bot-head h2 { color:#f4edff !important; font-size:19px !important; }
+#demoPanel .demo-chip { padding:5px 10px !important; border:1px solid rgba(0,220,140,.35) !important; border-radius:20px !important; color:#61ffc0 !important; }
+#demoPanel .demo-metrics { grid-column:1/-1 !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; }
+#demoPanel .demo-metric { padding:11px !important; border:1px solid rgba(112,87,210,.5) !important; border-radius:12px !important; background:rgba(5,17,42,.82) !important; }
+#demoPanel #demoBuy,#demoPanel #autoDemoBuy,#demoPanel #pauseBuyBtn { min-height:48px !important; border-radius:13px !important; font-size:13px !important; }
+#demoPanel #demoBuy,#demoPanel #autoDemoBuy { background:linear-gradient(110deg,#008f5b,#00c979) !important; border-color:#00ec9b !important; }
+#demoPanel #pauseBuyBtn { background:linear-gradient(110deg,#d51f48,#f04459) !important; border-color:#ff647c !important; }
+#demoPanel #demoStatus,#demoPanel #demoProfit,#demoPanel #demoHistory { grid-column:1/-1 !important; }
+#demoPanel .dashboard,#demoPanel #walletPanel { grid-column:1/-1 !important; }
+#demoPanel .dashboard { border:1px solid rgba(117,81,226,.5) !important; border-radius:14px !important; background:rgba(9,16,47,.86) !important; }
+#demoPanel #walletPanel { border:1px solid rgba(26,203,175,.5) !important; border-radius:14px !important; background:rgba(3,27,39,.85) !important; }
+#demoPanel .bot-warning { grid-column:1/-1 !important; }
+@media (min-width:900px) {
+  main { width:min(calc(100% - 40px),1120px) !important; max-width:1120px !important; }
+  #result { gap:14px !important; }
+}
+@media (max-width:700px) {
+  body { padding:8px !important; }
+  main { width:100% !important; gap:9px !important; }
+  main > header { grid-template-columns:46px minmax(0,1fr) 46px !important; min-height:82px !important; padding:9px !important; gap:3px 7px !important; }
+  main > header:before { width:42px !important; height:42px !important; font-size:38px !important; }
+  main > header:after { width:39px !important; height:39px !important; font-size:24px !important; }
+  main > header h1 { font-size:clamp(15px,4.3vw,24px) !important; }
+  main > header p { font-size:10px !important; }
+  main > .panel { padding:9px !important; gap:8px !important; }
+  #mint { height:48px !important; font-size:13px !important; }
+  #scan,#autoDiscover { min-height:48px !important; padding:7px !important; font-size:11px !important; line-height:1.35 !important; }
+  #result { gap:8px !important; }
+  #result > .section { min-height:0 !important; padding:9px !important; border-radius:14px !important; }
+  .coin-hero { grid-template-columns:64px minmax(0,1fr) 88px; gap:8px; padding-bottom:9px; }
+  .coin-avatar { width:58px; height:58px; border-width:3px; font-size:32px; }
+  .coin-identity h2 { font-size:17px !important; }
+  .coin-symbol { font-size:12px; }
+  .coin-safety { margin-top:5px; padding:4px 7px; font-size:9px; }
+  .coin-change { min-height:56px; }
+  .coin-change strong { font-size:17px; }
+  .coin-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .coin-stats span { font-size:8px; }
+  .coin-stats b { font-size:10px; }
+  #result h2 { font-size:12px !important; }
+  #basic { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  #demoPanel { padding:9px !important; gap:7px !important; }
+  #demoPanel .bot-head h2 { font-size:14px !important; }
+  #demoPanel .demo-metric { padding:8px !important; }
+  #demoPanel .demo-metric b { font-size:15px !important; }
+  #demoPanel #demoBuy,#demoPanel #autoDemoBuy,#demoPanel #pauseBuyBtn { min-height:44px !important; font-size:10px !important; }
+  #demoPanel #demoHistory { grid-template-columns:minmax(0,1fr) !important; }
+}
+@media (max-width:390px) {
+  .coin-hero { grid-template-columns:52px minmax(0,1fr) 76px; gap:6px; }
+  .coin-avatar { width:48px; height:48px; font-size:26px; }
+  .coin-change strong { font-size:14px; }
+  .coin-stats span { font-size:7px; }
+  .coin-stats b { font-size:9px; }
+  #result { grid-template-columns:minmax(0,1fr) !important; }
+  #result > .section:nth-child(6) { grid-column:1 !important; }
+}
+</style>
+
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
@@ -1191,8 +1427,8 @@ button {
 </div>
 <main>
 <header>
-<h1>🔎 پشکنەری زیرەکی کۆینی سولانا 🚀</h1>
-<p>پشکنینی لیکوییدیتی، خاوەنەکان و مەترسی</p>
+<h1>SOLANA <span>SMART BOT</span></h1>
+<p>پشکنینی زیرەکی کۆینی سولانا 🚀</p>
 <button id="serverLogoutButton" type="button" hidden>چوونەدەرەوە</button>
 </header>
 <div class="safety-strip"><span class="safety-dot"></span><strong>پشکنینی سەلامەتیی Solana</strong><span>تەنها تاقیکردنەوەی خەیاڵی</span></div>
@@ -1238,8 +1474,22 @@ button {
 </div>
 
 <div id="result">
-<div class="section">
-<h2 id="coinName">زانیاری کۆین</h2>
+<div class="section coin-overview">
+<div class="coin-hero" id="tokenHero" aria-live="polite">
+  <div class="coin-avatar" id="tokenAvatar" aria-hidden="true">◎</div>
+  <div class="coin-identity">
+    <h2 id="coinName">زانیاری کۆین</h2>
+    <div class="coin-symbol" id="tokenSymbol">Solana token</div>
+    <span class="coin-safety" id="tokenSafety">🛡️ چاوەڕێی پشکنین</span>
+  </div>
+  <div class="coin-change" id="tokenChange"><strong>—</strong><small>24h</small></div>
+</div>
+<div class="coin-stats" id="tokenStats">
+  <div><span>💎 لیکوییدیتی</span><b>—</b></div>
+  <div><span>📊 قەبارەی 24h</span><b>—</b></div>
+  <div><span>🔁 کڕین / فرۆشتن</span><b>—</b></div>
+  <div><span>👥 هەژمارە گەورەکان</span><b>—</b></div>
+</div>
 <div id="risk"><p class="empty-hint">دوای پشکنینی کۆین، نمرەی مەترسی لێرە دەردەکەوێت.</p></div>
 <div id="basic"><p class="empty-hint">ناو، ناونیشان و زانیاریی سەرەکی کۆین لێرە دەردەکەوێت.</p></div>
 </div>
@@ -1542,6 +1792,43 @@ const sourceDiagnostic = [
 ].join(" | ");
 
 const name=market?.baseToken?.name||"کۆینی نەناسراو";
+  const tokenHero = document.getElementById("tokenHero");
+  const tokenSymbolNode = document.getElementById("tokenSymbol");
+  const tokenChangeNode = document.getElementById("tokenChange");
+  const tokenSafetyNode = document.getElementById("tokenSafety");
+  const tokenStatsNode = document.getElementById("tokenStats");
+  if (tokenSymbolNode) tokenSymbolNode.textContent = "$" + symbol;
+  if (tokenChangeNode) {
+    const change = Number(market?.priceChange?.h24);
+    tokenChangeNode.innerHTML = Number.isFinite(change)
+      ? "<strong>" + (change > 0 ? "+" : "") + change.toFixed(2) + "%</strong><small>24h</small>"
+      : "<strong>—</strong><small>24h</small>";
+    tokenChangeNode.classList.toggle("negative", Number.isFinite(change) && change < 0);
+  }
+  if (tokenSafetyNode) tokenSafetyNode.textContent = rug ? "🛡️ داتای RugCheck هەیە" : "🛡️ پشکنینی سەلامەتی";
+  if (tokenStatsNode) {
+    const buys = Number(market?.txns?.h24?.buys || 0);
+    const sells = Number(market?.txns?.h24?.sells || 0);
+    const topAccounts = Array.isArray(holderData) ? holderData.length : 0;
+    const stat = (label, value) => "<div><span>" + label + "</span><b>" + value + "</b></div>";
+    tokenStatsNode.innerHTML = [
+      stat("💎 لیکوییدیتی", money(market?.liquidity?.usd)),
+      stat("📊 قەبارەی 24h", money(market?.volume?.h24)),
+      stat("🔁 کڕین / فرۆشتن", number(buys) + " / " + number(sells)),
+      stat("👥 هەژمارە گەورەکان", topAccounts ? number(topAccounts) : "داتا نییە")
+    ].join("");
+  }
+  const tokenAvatar = document.getElementById("tokenAvatar");
+  const tokenImage = market?.info?.imageUrl;
+  if (tokenAvatar && typeof tokenImage === "string" && /^https:\/\//i.test(tokenImage)) {
+    const image = document.createElement("img");
+    image.src = tokenImage;
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.onerror = () => { image.remove(); };
+    tokenAvatar.replaceChildren(image);
+  }
+
   window.lastTokenPrice = Number(market?.priceUsd || 0);const symbol=market?.baseToken?.symbol||"---";
   el("coinName").textContent=name+" ("+symbol+")";
 
