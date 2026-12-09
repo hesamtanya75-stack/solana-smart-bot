@@ -70,8 +70,8 @@ body{padding:12px;background:radial-gradient(ellipse at 50% 0,#171047 0,transpar
 #demoPanel .dash-heading{margin-bottom:8px}#demoPanel .dash-heading h2{font-size:14px;margin:0}#demoPanel .eyebrow{display:none}#demoPanel .mode-pill{display:none}
 #demoPanel .dash-grid{display:grid;grid-template-columns:1fr;gap:2px}#demoPanel .metric{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 2px;background:transparent;border:0;border-radius:0}#demoPanel .metric span{font-size:10px;color:#cbd4eb}#demoPanel .metric strong{font-size:14px;margin:0;color:#00e9a0}#demoPanel .metric small{display:none}
 #demoPanel .dash-foot{display:none}#demoPanel .dash-note{display:none}
-#demoPanel .bot-head{grid-area:controls;direction:rtl;display:flex;align-items:center;justify-content:flex-start;padding:0;border:0}#demoPanel .bot-head h2{margin:0;font-size:18px}#demoPanel .bot-kicker,#demoPanel .demo-chip{display:none}
-#demoPanel .bot-controls{grid-area:controls;direction:rtl;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding-top:36px;min-width:0}
+#demoPanel .bot-head{grid-area:auto;direction:rtl;display:flex;align-items:center;justify-content:flex-start;padding:0;border:0}#demoPanel .bot-head h2{margin:0;font-size:18px}#demoPanel .bot-kicker,#demoPanel .demo-chip{display:none}
+#demoPanel .bot-controls{grid-area:controls;direction:rtl;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding-top:0;min-width:0}
 #demoPanel .demo-metrics{display:none}#demoPanel .bot-actions{display:contents}
 #demoPanel button{width:100%;min-height:52px;margin:0;padding:8px 5px;border-radius:13px;color:white;font-size:12px;font-weight:900;border:1px solid #00e78b;background:linear-gradient(110deg,#00a95d,#00d77a)}
 #demoPanel #demoBuy{grid-column:1;border-color:#00ec8c;background:linear-gradient(110deg,#00b66a,#00e47c)}
@@ -882,8 +882,8 @@ demoPanel.innerHTML = `
       <article class="metric"><span>کڕینەکان:</span><strong id="dashClosed">0</strong></article>
     </div>
   </div>
-  <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
   <div class="bot-controls">
+    <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
     <div class="bot-actions"><button id="demoBuy" type="button">▶ دەستپێکردنی کڕینی خەیاڵی</button></div>
     <div id="demoStatus" role="status" aria-live="polite"></div>
     <div id="demoHistory"></div><div id="demoProfit"></div>
