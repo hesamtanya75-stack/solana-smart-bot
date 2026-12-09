@@ -1395,6 +1395,19 @@ main > .panel {
   #result > .section:nth-child(6) { grid-column:1 !important; }
 }
 </style>
+<style id="SB_FINAL_MOBILE_CARD_DENSITY">
+/* Keep empty mobile data cards compact while preserving readable labels. */
+@media (max-width:700px) {
+  #result > .section { min-height:112px !important; }
+  #result > .section:first-child { min-height:0 !important; }
+  #result > .section:nth-child(6) { min-height:112px !important; }
+  #result .empty-hint { font-size:10px !important; line-height:1.5 !important; }
+}
+@media (max-width:390px) {
+  .coin-stats span { font-size:8px !important; }
+  .coin-stats b { font-size:10px !important; }
+}
+</style>
 
 </head>
 <body>
