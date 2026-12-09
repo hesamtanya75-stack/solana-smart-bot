@@ -77,6 +77,26 @@ jobs:
           # Remove all JavaScript and inline event handlers so this preview is inert.
           body = re.sub(r"<script\b[^>]*>[\s\S]*?</script\s*>", "", body_match.group(1), flags=re.I)
           body = re.sub(r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", "", body, flags=re.I)
+          # Inert chart and holder placeholders: layout only, never fabricated market data.
+          market_visual = '''<div class="visual-card preview-chart-card" style="grid-column:1/-1">
+            <b class="visual-title">📈 گرافی نرخ</b>
+            <svg viewBox="0 0 300 90" role="img" aria-label="چوارچێوەی گراف؛ داتا دوای پشکنین دەردەکەوێت" width="100%" height="90">
+              <path d="M0 18H300 M0 45H300 M0 72H300" fill="none" stroke="#304365" stroke-width="1"/>
+              <path d="M0 45H300" fill="none" stroke="#20e6a0" stroke-width="3" stroke-dasharray="7 7" opacity=".7"/>
+            </svg>
+            <small>داتای ڕاستەقینەی نرخ دوای پشکنینی کۆین دەردەکەوێت.</small>
+          </div>'''
+          holders_visual = '''<div class="visual-card holder-visual">
+            <b class="visual-title">👥 دابەشبوونی خاوەنەکان</b>
+            <div class="donut-wrap">
+              <div class="donut" style="background:conic-gradient(#34456f 0% 100%)"><div class="donut-hole"><b>—</b><small>داتا نییە</small></div></div>
+              <div class="donut-legend"><span>دابەشبوونی خاوەنەکان</span><span>دوای پشکنین دەردەکەوێت</span></div>
+            </div>
+          </div>'''
+          if '<div id="market">' in body:
+              body = body.replace('<div id="market">', '<div id="market">' + market_visual, 1)
+          if '<div id="holders">' in body:
+              body = body.replace('<div id="holders">', '<div id="holders">' + holders_visual, 1)
           # The live bot panel is created by JavaScript at runtime. Add an explicitly
           # inert, clearly labeled visual fixture so screenshots include its intended
           # layout without starting automation or displaying fabricated data.
@@ -111,11 +131,11 @@ jobs:
           </section>"""
           extra_info = re.search(r'<details id="extraInfo"[^>]*>', body)
           if extra_info:
-              body = body[:extra_info.start()] + bot_preview + "\\n" + body[extra_info.start():]
+              body = body[:extra_info.start()] + bot_preview + "\n" + body[extra_info.start():]
           else:
               live_notice = re.search(r'<div class="section" id="liveTradingNotice"[^>]*>', body)
               if live_notice:
-                  body = body[:live_notice.start()] + bot_preview + "\\n" + body[live_notice.start():]
+                  body = body[:live_notice.start()] + bot_preview + "\n" + body[live_notice.start():]
               else:
                   raise SystemExit("No safe insertion point found for static bot preview")
           css = "\n".join(styles)
