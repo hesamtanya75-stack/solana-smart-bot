@@ -51,6 +51,26 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
+    /\\.reference-dashboard>header\\{direction:ltr;display:grid/,
+    "the Solana mark must stay on the left and the trust shield on the right"
+  );
+  assert.match(
+    html,
+    /@media\\(max-width:600px\\)[\\s\\S]*?#result\\{grid-template-columns:minmax\\(0,1fr\\)\\}/,
+    "mobile result cards must stack at readable full width"
+  );
+  assert.match(
+    html,
+    /<div class="market-preview-chart"[\\s\\S]*?M0 18H360 M0 46H360 M0 74H360/,
+    "the initial market chart must show an empty grid rather than fabricated price movement"
+  );
+  assert.doesNotMatch(
+    html,
+    /M0 68 L22 62 38 66/,
+    "the dashboard must not ship a fabricated initial price curve"
+  );
+  assert.match(
+    html,
     /class="brand-symbol"[\s\S]*class="header-copy"[\s\S]*class="header-trust"/,
     "the redesigned header must use explicit brand, title, and trust markup"
   );
