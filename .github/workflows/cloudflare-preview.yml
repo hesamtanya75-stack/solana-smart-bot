@@ -59,7 +59,7 @@ jobs:
         run: |
           mkdir -p /tmp/solana-dashboard-preview
           python3 - <<'PY'
-          from pathlib import import Path
+          from pathlib import Path
           import re
 
           source = Path("index.html").read_text(encoding="utf-8")
