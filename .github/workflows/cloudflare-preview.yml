@@ -77,6 +77,27 @@ jobs:
           # Remove all JavaScript and inline event handlers so this preview is inert.
           body = re.sub(r"<script\b[^>]*>[\s\S]*?</script\s*>", "", body_match.group(1), flags=re.I)
           body = re.sub(r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", "", body, flags=re.I)
+          # The live bot panel is created by JavaScript at runtime. Add an explicitly
+          # inert, clearly labeled visual fixture so screenshots include its intended
+          # layout without starting automation or displaying fabricated data.
+          bot_preview = """<section id="demoPanel" class="section" aria-label="Static bot controls preview">
+            <div class="bot-head"><span class="bot-kicker">SOLANA SMART BOT</span><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2><span class="demo-chip">پێشبینینی دیزاین</span></div>
+            <div class="demo-metrics">
+              <div class="demo-metric"><span>باڵانسی خەیاڵی</span><b>—</b></div>
+              <div class="demo-metric"><span>بڕی هەر کڕین</span><b>—</b></div>
+            </div>
+            <button id="autoDemoBuy" type="button" disabled>▶ دەستپێکردن</button>
+            <button id="pauseBuyBtn" type="button" disabled>Ⅱ ڕاوەستاندن</button>
+            <div id="demoStatus" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
+            <div id="demoProfit" class="demo-metric">قازانج / زیان: —</div>
+            <div id="demoHistory" class="small">مێژووی مامەڵە: لەم پێشبینینەدا بەردەست نییە.</div>
+            <p class="small demo-disclaimer">هیچ داتای مامەڵە یان ئەنجامی ڕاستەقینە لێرە نیشان نادرێت.</p>
+          </section>"""
+          live_notice = re.search(r'<div class="section" id="liveTradingNotice"[^>]*>', body)
+          if live_notice:
+              body = body[:live_notice.start()] + bot_preview + "\n" + body[live_notice.start():]
+          else:
+              raise SystemExit("Live trading safety notice was not found for static preview placement")
           css = "\n".join(styles)
           fixture = """<!doctype html>
           <html lang="ckb" dir="rtl"><head><meta charset="utf-8">
