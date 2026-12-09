@@ -18,7 +18,7 @@
             exit 1
           fi
           echo "::add-mask::$PREVIEW_BOT_LOGIN_PASSWORD"
-          printf '%s\\n' "$PREVIEW_BOT_LOGIN_PASSWORD" | npx --yes wrangler@4.135.0 preview secret put BOT_LOGIN_PASSWORD --name pr-133 --worker-name solana-smart-bot-new --config wrangler.jsonc
+          printf '%s\n' "$PREVIEW_BOT_LOGIN_PASSWORD" | npx --yes wrangler@4.135.0 preview secret put BOT_LOGIN_PASSWORD --name pr-133 --worker-name solana-smart-bot-new --config wrangler.jsonc
           echo "PR #133 Preview login secret updated only. No Production deployment was requested."
 name: Cloudflare Worker Preview
 
