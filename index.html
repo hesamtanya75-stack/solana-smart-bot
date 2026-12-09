@@ -1119,6 +1119,46 @@ main > .panel {
 }
 </style>
 
+
+<style id="SB_ACCESSIBLE_VISUAL_POLISH">
+/* Accessible interaction polish; preserve the reference purple / blue / green identity. */
+:where(button, input, select, textarea, summary, a):focus-visible {
+  outline:3px solid #65e9ff !important;
+  outline-offset:3px !important;
+  box-shadow:0 0 0 5px rgba(101,233,255,.16) !important;
+}
+button {
+  transition:filter .16s ease, transform .16s ease, box-shadow .16s ease !important;
+}
+@media (hover:hover) and (pointer:fine) {
+  button:not(:disabled):hover {
+    filter:brightness(1.12) saturate(1.08) !important;
+    transform:translateY(-1px) !important;
+    box-shadow:0 7px 18px rgba(69,91,220,.22) !important;
+  }
+  #result > .section:hover {
+    border-color:rgba(154,112,255,.9) !important;
+    box-shadow:0 8px 22px rgba(79,56,170,.2) !important;
+  }
+}
+@media (max-width:600px) {
+  /* Give frequently used controls a comfortable touch target. */
+  main > .panel button,
+  #demoPanel button,
+  #walletPanel button,
+  #adminProfileButton,
+  #serverLogoutButton:not([hidden]) {
+    min-height:44px !important;
+  }
+  main > .panel { gap:9px 8px !important; }
+  #scan,#autoDiscover { line-height:1.4 !important; padding:8px 7px !important; }
+  #walletPanel .wallet-input { min-height:46px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  button { transition:none !important; }
+}
+</style>
+
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
