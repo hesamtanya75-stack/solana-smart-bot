@@ -62,10 +62,10 @@ jobs:
           from pathlib import Path
           import re
           source = Path("index.html").read_text(encoding="utf-8")
-          styles = re.findall(r"<style\\b[^>]*>([\\s\\S]*?)</style\\s*>", source, flags=re.I)
+          styles = re.findall(r"<style\b[^>]*>([\s\S]*?)</style\s*>", source, flags=re.I)
           if not styles:
               raise SystemExit("Dashboard CSS was not found")
-          css = "\\n".join(styles)
+          css = "\n".join(styles)
           # Render a static, non-interactive visual fixture using the real dashboard CSS.
           # No application scripts, API calls, wallet actions, or trading code are included.
           fixture = """<!doctype html>
