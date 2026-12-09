@@ -74,7 +74,7 @@ jobs:
           <title>Solana Smart Bot — Static Dashboard Preview</title>
           <style>""" + css + """</style>
           <style>
-          body{padding:12px}main{max-width:440px!important}
+          body{padding:18px}main{max-width:1180px!important}@media(max-width:600px){body{padding:7px}main{max-width:440px!important}}
           .preview-label{display:inline-block;padding:4px 9px;border:1px solid #22c55e66;border-radius:99px;color:#86efac;font-size:10px}
           .preview-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
           .preview-metric{padding:10px;border:1px solid #3b5285;border-radius:11px;background:#0b1930}
