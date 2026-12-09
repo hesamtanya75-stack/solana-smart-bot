@@ -46,7 +46,7 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /SB_REFERENCE_DESIGN_SYSTEM[\s\S]*?\.coin-hero[\s\S]*?\.coin-stats[\s\S]*?#demoPanel[\s\S]*?@media\(max-width:760px\)/,
+    /SB_REFERENCE_DESIGN_SYSTEM[\s\S]*?\.coin-hero[\s\S]*?\.coin-stats[\s\S]*?#demoPanel[\s\S]*?@media\(max-width:600px\)/,
     "one consolidated reference design system must style the token hero, metrics, bot panel, and mobile layout"
   );
   assert.match(
