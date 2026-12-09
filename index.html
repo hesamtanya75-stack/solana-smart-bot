@@ -34,272 +34,63 @@
 
 
 
-<style id="SB_REFERENCE_DESIGN_SYSTEM">
-*{box-sizing:border-box}
-:root{
- color-scheme:dark;
- --bg:#050510;--panel:#0a1028;--panel-2:#111436;--line:rgba(137,74,255,.78);
- --purple:#8c3cff;--purple-soft:#b58cff;--blue:#168cff;--green:#00d875;
- --cyan:#20e6d0;--text:#f8f7ff;--muted:#b7bddb;--gold:#ffd166;--red:#ff718c;
- font-family:Inter,"Noto Sans Arabic",-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
-}
-html,body{width:100%;min-height:100%;margin:0;background:var(--bg);color:var(--text)}
-body{
- padding:14px;
- background:
-  radial-gradient(ellipse 70% 28% at 50% 0,rgba(111,35,231,.34),transparent 70%),
-  radial-gradient(ellipse 55% 40% at 100% 48%,rgba(20,39,148,.22),transparent 75%),
-  radial-gradient(ellipse 55% 35% at 0 80%,rgba(83,25,157,.18),transparent 75%),
-  linear-gradient(155deg,#050510 0%,#0b0b27 55%,#050916 100%);
- overflow-x:hidden;
-}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.12;background-image:radial-gradient(rgba(154,105,255,.75) .7px,transparent .7px);background-size:28px 28px}
-main{width:min(100%,1120px);margin:0 auto;display:flex;flex-direction:column;gap:12px;min-width:0}
-main>header{
- display:grid;grid-template-columns:76px minmax(0,1fr) 126px;grid-template-rows:auto auto;
- align-items:center;gap:4px 12px;min-height:104px;padding:12px 16px;
- border:1px solid rgba(111,73,255,.82);border-radius:20px;
- background:linear-gradient(105deg,rgba(8,8,34,.98),rgba(9,17,49,.97) 58%,rgba(0,42,50,.95));
- box-shadow:0 0 28px rgba(112,51,255,.27),inset 0 0 20px rgba(0,213,205,.06);
- text-align:center;min-width:0;direction:ltr;
-}
-.brand-symbol{grid-column:1;grid-row:1/3;width:62px;height:62px;display:flex;flex-direction:column;justify-content:center;gap:5px}
-.brand-symbol i{display:block;width:56px;height:13px;border-radius:2px;background:linear-gradient(100deg,#20e6d0,#00c8a7);transform:skewX(-28deg)}
-.brand-symbol i:nth-child(2){width:48px;margin-left:5px;background:linear-gradient(100deg,#8b5cf6,#5d5bff)}
-.brand-symbol i:nth-child(3){width:56px;background:linear-gradient(100deg,#20e6d0,#00c8a7)}
-.header-copy{grid-column:2;grid-row:1/3;min-width:0;direction:rtl}
-.header-copy h1{margin:0;direction:ltr;font-size:clamp(21px,3.6vw,36px);font-weight:950;letter-spacing:.2px;line-height:1.2;color:#fff}
-.header-copy h1 span{background:linear-gradient(90deg,#a34cff,#6e9cff);-webkit-background-clip:text;background-clip:text;color:transparent}
-.header-copy p{margin:7px 0 0;color:#e6ddff;font-size:clamp(12px,1.8vw,16px);line-height:1.5}
-.header-actions{grid-column:3;grid-row:1/3;direction:rtl;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0}
-.header-trust{display:flex;flex-direction:column;align-items:center;gap:4px;color:#e6fff4;font-size:11px;font-weight:800}
-.header-trust span{width:48px;height:48px;display:grid;place-items:center;border:1px solid rgba(0,230,133,.65);border-radius:15px;background:linear-gradient(145deg,rgba(0,220,120,.25),rgba(0,110,70,.18));color:#31ff9a;font-size:30px;box-shadow:0 0 18px rgba(0,230,133,.22)}
-button{font:inherit;cursor:pointer}
-button:disabled{opacity:.48;cursor:not-allowed;filter:saturate(.5)}
-#serverLogoutButton:not([hidden]),#adminProfileButton{
- width:auto;min-width:104px;min-height:36px;margin:0;padding:7px 11px;border:1px solid rgba(175,130,255,.8);
- border-radius:11px;background:linear-gradient(110deg,#7545dc,#2878b8);color:#fff;font-size:11px;font-weight:800
-}
-#serverLogoutButton[hidden]{display:none!important}
-.search-panel{
- display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"heading heading" "input input" "scan discover" "status status" "discoverstatus discoverstatus" "discoverlist discoverlist";
- gap:10px;padding:14px;border:1px solid var(--line);border-radius:20px;direction:ltr;
- background:linear-gradient(135deg,rgba(20,13,59,.97),rgba(6,18,45,.98));
- box-shadow:0 0 22px rgba(109,53,255,.22),inset 0 0 18px rgba(60,130,255,.05);min-width:0
-}
-.search-panel h2{grid-area:heading;margin:0;color:#e8e0ff;font-size:15px;direction:rtl;text-align:right}
-#mint{grid-area:input;width:100%;min-width:0;height:56px;padding:12px 18px;border:1px solid #6548b5;border-radius:16px;background:#070d25;color:#fff;font-size:16px;direction:ltr;text-align:left;box-shadow:inset 0 0 14px rgba(108,65,255,.12)}
-#mint::placeholder{color:#9da1bd;opacity:1}
-#mint:focus-visible{outline:3px solid #65e9ff;outline-offset:2px}
-#scan,#autoDiscover{min-width:0;min-height:56px;padding:9px 12px;border-radius:15px;font-size:clamp(12px,1.5vw,16px);font-weight:900;white-space:normal;line-height:1.4}
-#scan{grid-area:scan;border:1px solid #36a5ff;background:linear-gradient(110deg,#155ce8,#078fff);color:#fff;box-shadow:0 0 15px rgba(0,129,255,.25)}
-#autoDiscover{grid-area:discover;border:1px solid #00ed93;background:linear-gradient(110deg,#008a57,#00c878);color:#fff;box-shadow:0 0 15px rgba(0,222,128,.2)}
-#status{grid-area:status;margin:0;padding:2px;color:#ffe18b;font-size:11px;line-height:1.5;text-align:center;white-space:pre-line;direction:rtl}
-#discoverStatus{grid-area:discoverstatus;min-width:0;color:#c4c8ed;font-size:11px;overflow-wrap:anywhere;direction:rtl}
-#discoverList{grid-area:discoverlist;direction:rtl;display:flex;flex-wrap:wrap;gap:6px;max-height:100px;overflow:auto}
-#discoverList button{width:auto;max-width:100%;padding:7px 10px;border:1px solid #4b5791;border-radius:9px;background:#111b3c;color:#e9e7ff;font-size:10px}
-#result{direction:ltr;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch;min-width:0}
-#result>.section{direction:rtl;min-width:0;min-height:190px;padding:14px;border:1px solid var(--line);border-radius:19px;background:linear-gradient(145deg,rgba(17,18,57,.98),rgba(5,16,39,.99));box-shadow:0 0 17px rgba(103,55,232,.16),inset 0 0 16px rgba(83,82,210,.06);overflow:hidden}
-#result>.coin-overview{grid-column:1/-1;min-height:0;border-color:#9a45ff;background:linear-gradient(115deg,rgba(30,13,75,.98),rgba(8,20,49,.98) 62%,rgba(0,43,50,.94));box-shadow:0 0 20px rgba(124,58,237,.22)}
-.coin-hero{direction:ltr;display:grid;grid-template-columns:112px minmax(0,1fr) 150px;align-items:center;gap:14px;min-width:0;padding:4px 2px 14px}
-.coin-avatar{width:100px;height:100px;display:grid;place-items:center;overflow:hidden;border:4px solid var(--purple);border-radius:50%;background:radial-gradient(circle,#30116d,#080d28);color:#29e4d0;font-size:52px;box-shadow:0 0 18px rgba(142,61,255,.5)}
-.coin-avatar img{width:100%;height:100%;object-fit:cover}
-.coin-identity{min-width:0;direction:rtl}
-.coin-identity h2{margin:0 0 4px;color:#fff;font-size:clamp(22px,3vw,32px);line-height:1.2}
-.coin-symbol{color:#d4d9f7;direction:ltr;text-align:left;font-size:17px;overflow-wrap:anywhere}
-.coin-safety{display:inline-block;max-width:100%;margin-top:8px;padding:6px 12px;border:1px solid rgba(0,230,133,.4);border-radius:30px;background:linear-gradient(90deg,rgba(0,142,77,.9),rgba(0,189,100,.85));color:#fff;font-size:12px;font-weight:800}
-.coin-change{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:78px;border:1px solid rgba(0,226,145,.4);border-radius:15px;background:rgba(0,103,72,.28);color:#20f6a0}
-.coin-change strong{font-size:clamp(20px,2.4vw,28px);direction:ltr}
-.coin-change small{color:#e0f8ef;font-size:12px}
-.coin-change.negative{color:#ff738e;border-color:rgba(255,100,130,.45);background:rgba(112,18,45,.25)}
-.coin-stats{direction:ltr;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid rgba(113,129,204,.24);padding-top:10px}
-.coin-stats>div{direction:rtl;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 5px;text-align:center}
-.coin-stats>div+div{border-right:1px solid rgba(113,129,204,.55)}
-.coin-stats span{color:#d2d5f2;font-size:11px;line-height:1.35}
-.coin-stats b{color:#fff;font-size:clamp(12px,1.6vw,18px);direction:ltr;overflow-wrap:anywhere}
-.token-details,.assessment-details{margin-top:10px;border:1px solid rgba(118,117,206,.3);border-radius:12px;background:rgba(5,10,31,.42)}
-.token-details summary,.assessment-details summary{padding:9px 11px;color:#cfc5ff;font-size:11px;font-weight:800;cursor:pointer}
-#basic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0 10px 10px;min-width:0}
-#result h2.card-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 11px;padding:0 0 9px;border-bottom:1px solid rgba(118,117,206,.45);color:#eee8ff;font-size:16px;line-height:1.35}
-#result h2.card-title span{font-size:19px}
-#result .item{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;margin:5px 0;padding:8px 9px;border:1px solid rgba(70,76,137,.42);border-radius:10px;background:linear-gradient(100deg,rgba(7,16,42,.82),rgba(16,23,57,.88));font-size:11px;line-height:1.5}
-#result .item span{min-width:0;color:#c4c9e6;overflow-wrap:anywhere}
-#result .value{max-width:68%;min-width:0;color:#f5f8ff;font-size:11px;direction:ltr;text-align:left;overflow-wrap:anywhere}
-.good{color:#39e7a4}.bad{color:#ff718c}.warn{color:#ffd166}
-#risk{margin:8px 10px;padding:8px 10px;border:1px solid rgba(0,223,140,.25);border-radius:11px;background:linear-gradient(90deg,rgba(4,34,37,.72),rgba(14,20,48,.8));font-size:11px;line-height:1.55}
-#conclusion{margin:8px 10px 10px;padding:8px 10px;border:1px solid rgba(255,209,102,.25);border-radius:11px;background:rgba(40,30,18,.36);font-size:11px;line-height:1.6}
-#result p{margin:5px 0;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
-#result .small,.empty-hint{color:var(--muted);font-size:10px;line-height:1.5}
-#market{direction:ltr;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
-#market .item{direction:rtl;display:flex;flex-direction:column;gap:4px;margin:0;padding:8px;font-size:10px}
-#market .value{max-width:100%;font-size:12px;text-align:right}
-.visual-card{min-width:0;margin:9px 0 0;padding:10px;border:1px solid rgba(70,89,151,.5);border-radius:12px;background:linear-gradient(145deg,rgba(4,22,39,.92),rgba(7,17,42,.95));overflow-wrap:anywhere}
-.visual-title{display:block;margin-bottom:8px;color:#a9f4e8;font-size:11px;font-weight:800}
-.trend-list{display:grid;gap:7px}
-.trend-row{display:grid;grid-template-columns:58px minmax(25px,1fr) 62px;align-items:center;gap:7px;font-size:10px}
-.trend-track{height:8px;border-radius:9px;background:#263758;overflow:hidden}
-.trend-track i{display:block;height:100%;border-radius:9px}
-.visual-card small{display:block;margin-top:7px;color:#aeb8d6;font-size:9px;line-height:1.45}
-#security .item{align-items:flex-start}
-#security .item span,#security .item .value{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal;unicode-bidi:plaintext}
-#holders .item{font-size:10px}
-.donut-wrap{direction:ltr;display:flex;align-items:center;justify-content:center;gap:13px;flex-wrap:wrap}
-.donut{width:108px;height:108px;flex:0 0 108px;border-radius:50%;display:grid;place-items:center}
-.donut-hole{width:70px;height:70px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a1730}
-.donut-hole b{font-size:16px}.donut-hole small,.donut-legend{font-size:9px;color:var(--muted)}
-.donut-legend{direction:rtl;display:grid;gap:6px;min-width:0}
-.legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#20e6a0;margin-left:4px}
-.legend-dot.rest{background:#34456f}
-#selling{direction:rtl;font-size:11px;line-height:1.6}
-#selling .item{display:block}
-#selling .value{max-width:100%;display:block;margin-top:4px;text-align:right;direction:rtl}
-#selling .bar,#selling .sell-bar,#selling .sellability-bar{height:10px;margin:9px 0;border-radius:99px;background:#263252;overflow:hidden}
-#selling .bar i,#selling .sell-bar i,#selling .sellability-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#00a85b,#00e46e)}
-#selling progress{width:100%;height:12px;accent-color:#00d875}
-#result .assessment-details #risk,#result .assessment-details #conclusion{margin:0 10px 10px}
-#demoPanel{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);grid-template-areas:"head head" "stats controls" "wallet wallet" "warning warning";gap:10px;min-width:0;margin:0;padding:14px;border:1px solid rgba(133,76,255,.86);direction:ltr;border-radius:20px;background:linear-gradient(135deg,rgba(23,13,63,.98),rgba(7,16,42,.98));box-shadow:0 0 22px rgba(124,58,237,.25)}
-#demoPanel .bot-head{grid-area:head;direction:rtl;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:9px;border-bottom:1px solid rgba(124,91,218,.28)}
-#demoPanel .bot-head h2{margin:0;color:#fff;font-size:18px}
-#demoPanel .bot-kicker{color:#a78bfa;font-size:10px;font-weight:900;letter-spacing:1.2px}
-#demoPanel .demo-chip,#demoPanel .mode-pill{padding:5px 9px;border:1px solid rgba(255,209,102,.35);border-radius:99px;color:#ffd166;font-size:10px}
-#demoPanel .dashboard{grid-area:stats;direction:rtl;min-width:0;margin:0;padding:12px;border:1px solid rgba(99,102,241,.42);border-radius:14px;background:linear-gradient(130deg,#171344,#0b1930)}
-#demoPanel .dash-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
-#demoPanel .dash-heading h2{margin:0;color:#fff;font-size:14px}
-#demoPanel .eyebrow{color:#a78bfa;font-size:9px;letter-spacing:1px}
-#demoPanel .dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#demoPanel .metric{min-width:0;padding:9px;border:1px solid rgba(129,140,248,.3);border-radius:11px;background:rgba(8,15,39,.82)}
-#demoPanel .metric span,#demoPanel .metric small{display:block;color:#c4c8e8;font-size:9px;line-height:1.4}
-#demoPanel .metric strong{display:block;margin:5px 0;color:#fff;font-size:18px;overflow-wrap:anywhere}
-#demoPanel .dash-foot{display:flex;justify-content:space-between;gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid rgba(129,140,248,.22);color:#d9d7f2;font-size:10px}
-#demoPanel .dash-note{margin:8px 0 0;color:#aab4d2;font-size:9px;line-height:1.55}
-#demoPanel .bot-controls{grid-area:controls;direction:rtl;display:flex;flex-direction:column;justify-content:center;gap:9px;min-width:0;padding:12px;border:1px solid rgba(99,102,241,.36);border-radius:14px;background:rgba(7,13,35,.64)}
-#demoPanel .demo-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#demoPanel .demo-metric{min-width:0;padding:9px;border:1px solid rgba(129,140,248,.28);border-radius:11px;background:#0b1930}
-#demoPanel .demo-metric span{display:block;color:#b8c8e6;font-size:10px}
-#demoPanel .demo-metric b{display:block;margin-top:4px;color:#fff;font-size:16px;overflow-wrap:anywhere}
-#demoPanel .bot-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#demoPanel button{width:100%;min-width:0;min-height:46px;margin:0;padding:9px 8px;border:1px solid #5b48a8;border-radius:13px;background:linear-gradient(135deg,#21194a,#182d59);color:#eeeaff;font-size:11px;font-weight:850;line-height:1.35}
-#demoPanel #demoBuy{grid-column:1/-1;border-color:#00d875;background:linear-gradient(110deg,#008d5c,#00ca78);color:#fff}
-#demoPanel #autoDemoBuy{border-color:#00e89a;background:linear-gradient(110deg,#008d5c,#00ca78)}
-#demoPanel #pauseBuyBtn{border-color:#ff5575;background:linear-gradient(110deg,#d91e48,#ff3b5f)}
-#demoPanel #demoStatus{min-height:18px;color:#ffe18b;font-size:10px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
-#demoPanel #demoHistory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:230px;overflow:auto}
-#demoPanel #demoHistory .item{display:block;min-width:0;margin:0;padding:8px;border:1px solid #34356d;border-radius:10px;background:#0a1730;overflow-wrap:anywhere}
-#demoPanel #demoHistory p{font-size:9px}
-#demoPanel #demoProfit{padding:8px 10px;border:1px solid rgba(0,216,117,.3);border-radius:10px;background:rgba(0,90,60,.15);color:#d7fff0;font-size:10px;line-height:1.5}
-#demoPanel .demo-disclaimer{margin:0;color:#ffd166;font-size:9px;line-height:1.5}
-#demoPanel .wallet-safety-note{margin:7px 0 0;padding-top:7px;border-top:1px solid rgba(255,209,102,.25);color:#ffe0a0;font-size:9px;line-height:1.55}
-#demoPanel #walletPanel{grid-area:wallet;direction:rtl;min-width:0;margin:0;border:1px solid rgba(45,212,191,.38);border-radius:14px;background:rgba(5,24,38,.82);overflow:hidden}
-#walletPanel>summary{padding:11px 13px;color:#c4fff3;font-size:13px;font-weight:850;cursor:pointer}
-#walletPanel .wallet-content{padding:0 12px 12px}
-#walletPanel .wallet-label{display:block;margin:9px 0 6px;color:#b8c8e6;font-size:10px}
-#walletPanel .wallet-input{width:100%;min-width:0;min-height:45px;padding:10px;border:1px solid #315b91;border-radius:10px;background:#050d1d;color:#fff;direction:ltr;text-align:left;font-size:12px}
-#walletPanel .wallet-input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
-#walletPanel button{min-height:44px;margin:7px 0;border:1px solid #20b9b0;border-radius:11px;background:linear-gradient(110deg,#126b72,#147f91);color:#fff;font-size:11px;font-weight:800}
-#walletPanel .item{display:flex;justify-content:space-between;gap:8px;margin:7px 0;padding:9px 10px;border:1px solid rgba(45,212,191,.18);border-radius:10px;background:rgba(6,17,35,.8);font-size:10px}
-#walletPanel .value{max-width:70%;direction:ltr;text-align:left;overflow-wrap:anywhere}
-#walletPanel .wallet-note{color:#ffd166;font-size:10px;line-height:1.5}
-#demoPanel .bot-warning{grid-area:warning;direction:rtl;margin:0;padding:9px 11px;border:1px solid rgba(255,209,102,.35);border-radius:11px;background:rgba(52,39,18,.62);color:#ffe0a0;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
-#extraInfo{margin:0;border:1px solid rgba(129,105,230,.4);border-radius:14px;background:rgba(10,16,40,.8)}
-#extraInfo>summary{padding:10px 13px;color:#c8baff;font-size:11px;cursor:pointer}
-#liveTradingNotice{margin:0;padding:13px;border:1px solid rgba(245,158,11,.45);border-radius:15px;background:linear-gradient(135deg,rgba(58,39,16,.7),rgba(24,22,31,.94))}
-#liveTradingNotice h2{margin:0 0 7px;color:#ffda83;font-size:14px}
-#liveTradingNotice p,main>p.small{display:block;color:#c3c6dc;font-size:10px;line-height:1.65}
-main>p.small{margin:0;padding:0 5px;text-align:center}
-#serverLogin{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px;background:#020611ee;backdrop-filter:blur(8px)}
-#serverLogin .login-card{width:min(420px,100%);padding:22px;border:1px solid #7045c7;border-radius:19px;background:linear-gradient(145deg,#17103d,#0a1028);box-shadow:0 15px 50px #0009;text-align:right}
-#serverLogin h2{margin:0 0 10px;color:#fff;font-size:18px}
-#serverLogin p{color:#c2d6ed;font-size:12px;line-height:1.7}
-#serverLogin input{width:100%;height:44px;margin:10px 0;padding:10px;border:1px solid #315b91;border-radius:10px;background:#050d1d;color:#fff;direction:ltr;text-align:left}
-#serverLogin button{width:100%;min-height:44px;border:1px solid #00d875;border-radius:11px;background:linear-gradient(110deg,#008d5c,#00ca78);color:#fff;font-weight:850}
-#serverLogin .login-error{min-height:18px;color:#ff9ba9;font-size:11px}
-:where(button,input,select,textarea,summary,a):focus-visible{outline:3px solid #65e9ff;outline-offset:3px}
-@media(hover:hover) and (pointer:fine){button:not(:disabled):hover{filter:brightness(1.12) saturate(1.08);transform:translateY(-1px);box-shadow:0 7px 18px rgba(69,91,220,.22)}#result>.section:hover{border-color:rgba(154,112,255,.9);box-shadow:0 8px 22px rgba(79,56,170,.2)}}
-@media(max-width:760px){
- body{padding:8px}
- main{gap:9px}
- main>header{grid-template-columns:56px minmax(0,1fr) 94px;min-height:88px;padding:9px;gap:4px 7px}
- .brand-symbol{width:48px;height:48px;gap:4px}
- .brand-symbol i{width:44px;height:10px}.brand-symbol i:nth-child(2){width:37px}
- .header-trust span{width:36px;height:36px;border-radius:11px;font-size:22px}
- .header-trust{font-size:9px}
- .header-copy h1{font-size:clamp(16px,4.2vw,24px)}
- .header-copy p{font-size:10px;margin-top:4px}
- #serverLogoutButton:not([hidden]),#adminProfileButton{min-width:84px;min-height:34px;padding:6px 7px;font-size:9px}
- .search-panel{gap:8px;padding:10px;border-radius:17px}
- .search-panel h2{font-size:13px}
- #mint{height:49px;padding:9px 12px;font-size:13px}
- #scan,#autoDiscover{min-height:47px;padding:7px 6px;font-size:clamp(10px,2.7vw,12px)}
- #result{gap:8px}
- #result>.section{min-height:145px;padding:10px;border-radius:15px}
- #result>.coin-overview{min-height:0}
- .coin-hero{grid-template-columns:76px minmax(0,1fr) 88px;gap:8px;padding-bottom:9px}
- .coin-avatar{width:70px;height:70px;border-width:3px;font-size:38px}
- .coin-identity h2{font-size:clamp(17px,4.5vw,23px)}
- .coin-symbol{font-size:13px}
- .coin-safety{margin-top:5px;padding:5px 7px;font-size:9px}
- .coin-change{min-height:60px;padding:4px}
- .coin-change strong{font-size:clamp(15px,4vw,21px)}
- .coin-change small{font-size:9px}
- .coin-stats{grid-template-columns:repeat(4,minmax(0,1fr));padding-top:7px}
- .coin-stats>div{gap:4px;padding:6px 3px}
- .coin-stats span{font-size:clamp(8px,2.25vw,10px)}
- .coin-stats b{font-size:clamp(9px,2.7vw,13px)}
- #result h2.card-title{font-size:13px;margin-bottom:8px}
- #result h2.card-title span{font-size:15px}
- #result .item{padding:6px;font-size:10px;gap:5px}
- #result .value{font-size:10px;max-width:70%}
- #result p{font-size:10px}
- #result .small,.empty-hint{font-size:10px}
- #market{grid-template-columns:1fr;gap:4px}
- #market .item{padding:6px}
- .visual-card{padding:8px;margin-top:7px}
- .visual-title{font-size:10px}
- .trend-row{grid-template-columns:43px minmax(18px,1fr) 48px;gap:5px;font-size:8px}
- .donut{width:82px;height:82px;flex-basis:82px}
- .donut-hole{width:54px;height:54px}
- .donut-hole b{font-size:13px}
- .donut-legend{font-size:8px}
- #demoPanel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px}
- #demoPanel .bot-head{grid-column:1/-1}
- #demoPanel .dashboard{padding:9px}
- #demoPanel .dash-grid{gap:5px}
- #demoPanel .metric{padding:6px}
- #demoPanel .metric strong{font-size:14px}
- #demoPanel .bot-controls{padding:8px}
- #demoPanel .demo-metrics{gap:5px}
- #demoPanel .demo-metric{padding:7px}
- #demoPanel .demo-metric span{font-size:8px}
- #demoPanel .demo-metric b{font-size:12px}
- #demoPanel button{min-height:42px;padding:7px 5px;font-size:9px}
- #demoPanel #demoHistory{grid-template-columns:1fr;max-height:180px}
- #walletPanel .wallet-content{padding:0 8px 9px}
-}
-@media(max-width:520px){
- #demoPanel{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "stats" "controls" "wallet" "warning"}
- #demoPanel .dashboard,#demoPanel .bot-controls{grid-column:1}
- #demoPanel .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- #demoPanel .bot-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(max-width:380px){
- main>header{grid-template-columns:38px minmax(0,1fr) 76px;gap:4px;padding:7px}
- .brand-symbol{width:34px;height:38px;gap:3px}.brand-symbol i{width:32px;height:8px}.brand-symbol i:nth-child(2){width:27px}
- .header-trust span{width:29px;height:29px;font-size:17px}
- .header-trust{font-size:8px}
- .header-copy h1{font-size:14px}
- .header-copy p{font-size:8px}
- #serverLogoutButton:not([hidden]),#adminProfileButton{min-width:70px;font-size:8px}
- #result{grid-template-columns:minmax(0,1fr)}
- #result>.coin-overview{grid-column:1}
- #result>.section{min-height:0}
- .coin-hero{grid-template-columns:64px minmax(0,1fr) 72px;gap:6px}
- .coin-avatar{width:60px;height:60px}
- .coin-stats span{font-size:8px}
- .coin-stats b{font-size:9px}
- #basic{grid-template-columns:1fr}
-}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
-</style>
+<style id="SB_REFERENCE_DESIGN_SYSTEM">*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#030716;--panel:#07132b;--purple:#8538ff;--blue:#168bff;--green:#00d66f;--cyan:#16caff;--muted:#b8c6e4;font-family:Inter,"Noto Sans Arabic",Arial,sans-serif}
+html,body{margin:0;min-height:100%;background:#02040c;color:#fff}
+body{padding:12px;background:radial-gradient(ellipse at 50% 0,#171047 0,transparent 54%),linear-gradient(145deg,#030713,#070b22 55%,#020711);overflow-x:hidden}
+.reference-dashboard{width:min(100%,1100px);margin:auto;display:flex;flex-direction:column;gap:12px}
+.reference-dashboard>header{display:grid;grid-template-columns:100px minmax(0,1fr) 120px;align-items:center;gap:10px;min-height:100px;padding:12px 16px;border:1px solid #3a3d87;border-radius:20px;background:linear-gradient(110deg,#090c23,#07152b 60%,#061d2b);box-shadow:0 0 20px #6525b755}
+.brand-symbol{width:76px;display:flex;flex-direction:column;gap:6px}.brand-symbol i{height:14px;border-radius:2px;transform:skewX(-28deg);background:linear-gradient(90deg,#8d39ff,#00dfba)}.brand-symbol i:nth-child(2){background:linear-gradient(90deg,#8d39ff,#4d56ff)}.brand-symbol i:nth-child(3){background:linear-gradient(90deg,#b332ff,#00d9b5)}
+.header-copy{text-align:center;direction:rtl}.header-copy h1{margin:0;font-size:clamp(21px,4vw,40px);font-weight:950;direction:ltr}.header-copy h1 span{background:linear-gradient(90deg,#a33cff,#728dff);color:transparent;background-clip:text}.header-copy p{margin:5px 0 0;font-size:clamp(12px,2vw,19px)}
+.header-actions{display:flex;flex-direction:column;align-items:center;gap:6px}.header-trust{display:flex;flex-direction:column;align-items:center;gap:4px;color:#e8fff5;font-size:11px}.header-trust span{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#00ec80,#007b4d);font-size:29px;box-shadow:0 0 18px #00db7955}
+#serverLogoutButton:not([hidden]),#adminProfileButton{padding:7px 10px;border-radius:10px;border:1px solid #a47bff;background:#35206e;color:#fff;font-size:11px}
+.search-panel{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"input input" "scan discover" "status status" "discoverstatus discoverstatus" "discoverlist discoverlist";gap:10px;padding:13px;border:1px solid #7540ef;border-radius:19px;background:linear-gradient(120deg,#151044,#07142e);box-shadow:0 0 20px #7836ff33}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.mint-wrap{grid-area:input;display:flex;align-items:center;gap:10px;height:58px;padding:0 18px;border:1px solid #5544a1;border-radius:18px;background:#07132c;color:#d6caff}.mint-wrap span{font-size:34px}.mint-wrap input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:white;font-size:16px;text-align:right}.mint-wrap input::placeholder{color:#9ba7c4}
+#scan,#autoDiscover{min-width:0;min-height:58px;border-radius:15px;font-size:clamp(12px,2vw,17px);font-weight:900;color:white;padding:8px;border:1px solid transparent}
+#scan{grid-area:scan;background:linear-gradient(110deg,#1764e9,#087eff);border-color:#4aa8ff;box-shadow:0 0 14px #147cff44}#autoDiscover{grid-area:discover;background:linear-gradient(110deg,#008b4c,#00d66b);border-color:#00f08a;box-shadow:0 0 14px #00d66b44}
+#status{grid-area:status;text-align:center;color:#ffdf89;font-size:11px;white-space:pre-line}#discoverStatus{grid-area:discoverstatus;color:#c4c8e9;font-size:11px}#discoverList{grid-area:discoverlist;display:flex;gap:6px;flex-wrap:wrap}#discoverList button{background:#101b3b;color:#fff;border:1px solid #5966a2;border-radius:9px;padding:7px}
+#result{direction:ltr;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+#result>.section{direction:rtl;min-width:0;padding:14px;border:1px solid #5942c3;border-radius:19px;background:linear-gradient(145deg,#11143b,#06142b);box-shadow:0 0 16px #6434ff24;overflow:hidden}
+#result>.coin-overview{grid-column:1/-1;border-color:#8b45ff;background:linear-gradient(115deg,#21104c,#07162f 65%,#062a31);padding:14px 17px}
+.coin-hero{direction:ltr;display:grid;grid-template-columns:130px minmax(0,1fr) 170px;gap:14px;align-items:center;padding:2px 4px 12px;border-bottom:1px solid #29345e}
+.coin-avatar{width:116px;height:116px;border:5px solid #8e36ff;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#32136c,#07102a);font-size:48px;overflow:hidden;box-shadow:0 0 17px #a22dff77}.coin-avatar img{width:100%;height:100%;object-fit:cover}
+.coin-identity{direction:ltr;text-align:left;min-width:0}.coin-identity h2{font-size:clamp(24px,3vw,36px);margin:0 0 4px}.coin-symbol{font-size:18px;color:#d4d9ef}.copy-token{border:0;background:transparent;color:#9c48ff;font-size:22px}
+.coin-safety{display:inline-block;margin-top:8px;padding:7px 15px;border-radius:22px;background:#008c42;color:#fff;font-weight:850;font-size:13px}
+.coin-change{min-height:78px;display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px solid #087b5b;border-radius:15px;background:#064537;color:#18f5a0}.coin-change strong{font-size:26px;direction:ltr}.coin-change small{color:#e0f7ee}
+.coin-stats{direction:ltr;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-top:10px}.coin-stats>div{direction:rtl;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:5px;border-right:1px solid #34416d;min-width:0}.coin-stats>div:first-child{border:0}.coin-stats span{font-size:12px;color:#e0e5f6}.coin-stats b{font-size:17px;direction:ltr;overflow-wrap:anywhere}
+.token-details,.assessment-details{margin-top:8px;border:1px solid #343c70;border-radius:11px;background:#08132b}.token-details summary,.assessment-details summary{padding:8px 10px;color:#d5c8ff;font-size:11px;cursor:pointer}
+#basic{padding:8px}#result h2.card-title{display:flex;justify-content:space-between;align-items:center;margin:0 0 9px;padding:0 0 8px;border-bottom:1px solid #34416e;font-size:17px}#result h2.card-title span{font-size:20px}
+#result .item{display:flex;justify-content:space-between;align-items:center;gap:7px;margin:5px 0;padding:7px 8px;border-radius:9px;background:#091832;border:1px solid #26365d;font-size:11px}#result .item span{color:#d2daf0}#result .value{max-width:68%;color:#fff;direction:ltr;overflow-wrap:anywhere}.good{color:#00e98b}.bad{color:#ff5579}.warn{color:#ffcc65}
+#market{direction:rtl}.market-preview-chart{height:82px;margin:8px 0;border-radius:11px;background:#061a2c;overflow:hidden}.market-preview-chart svg{width:100%;height:100%}.market-metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.market-metric{min-width:0}.visual-card{padding:9px;margin:7px 0;border:1px solid #263d68;border-radius:11px;background:#061a30}.visual-title{display:block;color:#b7fff0;font-size:11px;margin-bottom:7px}
+.trend-list{display:grid;gap:6px}.trend-row{display:grid;grid-template-columns:55px 1fr 55px;gap:6px;align-items:center;font-size:10px}.trend-track{height:7px;border-radius:8px;background:#263958;overflow:hidden}.trend-track i{display:block;height:100%;border-radius:8px}
+.donut-wrap{direction:ltr;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}.donut{width:108px;height:108px;flex:0 0 108px;border-radius:50%;display:grid;place-items:center}.donut-hole{width:70px;height:70px;border-radius:50%;background:#08152c;display:flex;flex-direction:column;align-items:center;justify-content:center}.donut-hole b{font-size:16px}.donut-hole small{font-size:9px;color:#b7c6e4}.donut-legend{direction:ltr;display:grid;gap:6px;font-size:10px;color:#dbe4f8}.legend-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#20e6a0}.legend-dot.rest{background:#34456f}
+#selling{direction:rtl;font-size:11px}#selling .value{max-width:100%}#selling .bar,#selling .sell-bar,#selling .sellability-bar{height:14px;border-radius:20px;background:#253553;overflow:hidden;margin:8px 0}#selling .bar i,#selling .sell-bar i,#selling .sellability-bar i{display:block;height:100%;background:#00d66b;border-radius:20px}
+#demoPanel{direction:ltr;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-areas:"stats controls" "wallet wallet" "warning warning";gap:10px;padding:12px;border:1px solid #8c3dff;border-radius:19px;background:linear-gradient(110deg,#190d48,#07132c);box-shadow:0 0 20px #8735ff33}
+#demoPanel .dashboard{grid-area:stats;direction:rtl;min-width:0;padding:10px;border:1px solid #5941b8;border-radius:14px;background:#080e27}
+#demoPanel .dash-heading{margin-bottom:8px}#demoPanel .dash-heading h2{font-size:14px;margin:0}#demoPanel .eyebrow{display:none}#demoPanel .mode-pill{display:none}
+#demoPanel .dash-grid{display:grid;grid-template-columns:1fr;gap:2px}#demoPanel .metric{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 2px;background:transparent;border:0;border-radius:0}#demoPanel .metric span{font-size:10px;color:#cbd4eb}#demoPanel .metric strong{font-size:14px;margin:0;color:#00e9a0}#demoPanel .metric small{display:none}
+#demoPanel .dash-foot{display:none}#demoPanel .dash-note{display:none}
+#demoPanel .bot-head{grid-area:controls;direction:rtl;display:flex;align-items:center;justify-content:flex-start;padding:0;border:0}#demoPanel .bot-head h2{margin:0;font-size:18px}#demoPanel .bot-kicker,#demoPanel .demo-chip{display:none}
+#demoPanel .bot-controls{grid-area:controls;direction:rtl;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding-top:36px;min-width:0}
+#demoPanel .demo-metrics{display:none}#demoPanel .bot-actions{display:contents}
+#demoPanel button{width:100%;min-height:52px;margin:0;padding:8px 5px;border-radius:13px;color:white;font-size:12px;font-weight:900;border:1px solid #00e78b;background:linear-gradient(110deg,#00a95d,#00d77a)}
+#demoPanel #demoBuy{grid-column:1;border-color:#00ec8c;background:linear-gradient(110deg,#00b66a,#00e47c)}
+#demoPanel #autoDemoBuy{grid-column:1;border-color:#00ec8c;background:linear-gradient(110deg,#00b66a,#00e47c)}
+#demoPanel #pauseBuyBtn{grid-column:2;border-color:#ff496a;background:linear-gradient(110deg,#dc234d,#f83c5b)}
+#demoPanel #demoStatus{grid-column:1/-1;color:#ffe18b;font-size:10px;min-height:0}
+#demoPanel #demoHistory,#demoPanel #demoProfit{display:none}
+#demoPanel .demo-disclaimer{display:none}
+#demoPanel #walletPanel{grid-area:wallet;direction:rtl;min-width:0;border:1px solid #28496b;border-radius:12px;background:#06182c}
+#demoPanel #walletPanel>summary{padding:9px;color:#c9fff3;font-size:12px;cursor:pointer}#demoPanel .wallet-content{padding:0 10px 10px}
+#demoPanel .bot-warning{grid-area:warning;direction:rtl;margin:0;padding:10px;border:1px solid #6035c2;border-radius:13px;background:#0a1230;color:#e3d9ff;font-size:10px;line-height:1.6}
+#demoPanel .wallet-safety-note{display:none}
+#extraInfo{display:none!important}
+#liveTradingNotice{display:none!important}
+.footer-note{margin:0;padding:9px;border:1px solid #7035cf;border-radius:24px;text-align:center;background:#0b0d2c;color:#e5dcff;font-size:10px}
+:where(button,input,summary):focus-visible{outline:3px solid #4cecff;outline-offset:3px}
+@media(max-width:600px){body{padding:7px}.reference-dashboard{gap:8px}.reference-dashboard>header{grid-template-columns:65px minmax(0,1fr) 75px;gap:6px;padding:9px;min-height:83px}.brand-symbol{width:55px;gap:5px}.brand-symbol i{height:11px}.header-trust span{width:38px;height:38px;font-size:22px}.header-trust{font-size:9px}.header-copy h1{font-size:clamp(17px,4.5vw,27px)}.header-copy p{font-size:11px}.search-panel{gap:7px;padding:9px}.mint-wrap{height:50px}.mint-wrap input{font-size:13px}#scan,#autoDiscover{min-height:49px;font-size:clamp(10px,2.8vw,13px)}#result{gap:8px}#result>.section{padding:9px;border-radius:15px}#result>.coin-overview{padding:10px}.coin-hero{grid-template-columns:78px minmax(0,1fr) 94px;gap:8px;padding-bottom:8px}.coin-avatar{width:72px;height:72px;border-width:3px;font-size:30px}.coin-identity h2{font-size:clamp(19px,5vw,26px)}.coin-symbol{font-size:13px}.coin-safety{font-size:10px;padding:5px 8px}.coin-change{min-height:60px}.coin-change strong{font-size:19px}.coin-stats{padding-top:7px}.coin-stats>div{padding:4px 2px}.coin-stats span{font-size:clamp(8px,2.4vw,10px)}.coin-stats b{font-size:clamp(9px,2.8vw,13px)}#result h2.card-title{font-size:13px}#result h2.card-title span{font-size:16px}#result .item{font-size:9px;padding:5px}#result .value{font-size:9px}.market-preview-chart{height:60px}.donut{width:82px;height:82px;flex-basis:82px}.donut-hole{width:54px;height:54px}.donut-hole b{font-size:13px}.donut-legend{font-size:8px}#demoPanel{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:7px;padding:8px}#demoPanel .dashboard{padding:7px}#demoPanel .dash-heading h2{font-size:12px}#demoPanel .metric span{font-size:9px}#demoPanel .metric strong{font-size:12px}#demoPanel .bot-head h2{font-size:14px}#demoPanel .bot-controls{padding-top:29px;gap:6px}#demoPanel button{min-height:44px;font-size:10px}#demoPanel #demoStatus{font-size:9px}}
+@media(max-width:350px){.reference-dashboard>header{grid-template-columns:44px minmax(0,1fr) 55px}.brand-symbol{width:40px}.header-trust span{width:30px;height:30px}.header-copy h1{font-size:15px}.header-copy p{font-size:9px}.coin-hero{grid-template-columns:60px minmax(0,1fr) 70px}.coin-avatar{width:56px;height:56px}.coin-stats span{font-size:7px}.coin-stats b{font-size:8px}#result .item{font-size:8px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}</style>
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
@@ -331,116 +122,45 @@ main>p.small{margin:0;padding:0 5px;text-align:center}
   </div>
 </div>
 
-<main>
+<main class="reference-dashboard">
 <header>
   <div class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="header-copy">
-    <h1>SOLANA <span>SMART BOT</span></h1>
-    <p>پشکنینی زیرەکی کۆینی سولانا 🚀</p>
-  </div>
-  <div class="header-actions">
-    <div class="header-trust"><span aria-hidden="true">✓</span><small>ئامان و پاراستن</small></div>
-    <button id="serverLogoutButton" type="button" hidden>چوونەدەرەوە</button>
-  </div>
+  <div class="header-copy"><h1>SOLANA <span>SMART BOT</span></h1><p>پشکنینی زیرەکی کۆینی سولانا 🚀</p></div>
+  <div class="header-actions"><div class="header-trust"><span aria-hidden="true">✓</span><small>ئامان و پاراستن</small></div><button id="serverLogoutButton" type="button" hidden>چوونەدەرەوە</button></div>
 </header>
-
 <section class="search-panel" aria-label="پشکنینی کۆین">
-  <h2>ناونیشانی کۆین</h2>
-  <input id="mint" placeholder="ناونیشانی Mint لێرە دابنێ" autocomplete="off" spellcheck="false">
+  <h2 class="sr-only">ناونیشانی کۆین</h2>
+  <label class="mint-wrap" for="mint"><span aria-hidden="true">⌕</span><input id="mint" placeholder="ناوی کۆین یان ناونیشانی بنووسە..." autocomplete="off" spellcheck="false"></label>
   <button id="scan" type="button">⚡ پشکنینی کۆین</button>
   <button id="autoDiscover" type="button">⟳ دۆزینەوەی خۆکاری کۆینە نوێیەکان</button>
-  <div id="status" role="status" aria-live="polite"></div>
-  <div id="discoverStatus"></div>
-  <div id="discoverList"></div>
+  <div id="status" role="status" aria-live="polite"></div><div id="discoverStatus"></div><div id="discoverList"></div>
 </section>
-
 <div id="result">
   <section class="section coin-overview">
     <div class="coin-hero" id="tokenHero" aria-live="polite">
       <div class="coin-avatar" id="tokenAvatar" aria-hidden="true">◎</div>
-      <div class="coin-identity">
-        <h2 id="coinName">زانیاری کۆین</h2>
-        <div class="coin-symbol" id="tokenSymbol">Solana token</div>
-        <span class="coin-safety" id="tokenSafety">🛡️ چاوەڕێی پشکنین</span>
-      </div>
+      <div class="coin-identity"><h2 id="coinName">ناوی کۆین</h2><div class="coin-symbol" id="tokenSymbol">$TOKEN <button class="copy-token" type="button" aria-label="کۆپیکردنی ناونیشانی کۆین">▣</button></div><span class="coin-safety" id="tokenSafety">🛡️ چاوەڕێی پشکنین</span></div>
       <div class="coin-change" id="tokenChange"><strong>—</strong><small>24h</small></div>
     </div>
     <div class="coin-stats" id="tokenStats">
-      <div><span>💎 لیکوییدیتی</span><b>—</b></div>
-      <div><span>📊 قەبارەی 24h</span><b>—</b></div>
-      <div><span>🔁 کڕین / فرۆشتن</span><b>—</b></div>
-      <div><span>👥 هەژمارە گەورەکان</span><b>—</b></div>
+      <div><span>💎 لیکوییدیتی</span><b>—</b></div><div><span>📊 حجم 24h</span><b>—</b></div><div><span>🔁 کرین / فرۆشتن</span><b>—</b></div><div><span>👥 خاوەنەکان</span><b>—</b></div>
     </div>
-    <details class="token-details">
-      <summary>زانیاریی بنەڕەتیی کۆین</summary>
-      <div id="basic"><p class="empty-hint">ناو، ناونیشان و زانیاریی سەرەکی کۆین لێرە دەردەکەوێت.</p></div>
-    </details>
+    <details class="token-details"><summary>زانیاریی بنەڕەتیی کۆین</summary><div id="basic"><p class="empty-hint">زانیاریی کۆین دوای پشکنین دەردەکەوێت.</p></div></details>
   </section>
-
-  <section class="section data-card market-card">
-    <h2 class="card-title">دۆخی بازاڕ <span aria-hidden="true">📊</span></h2>
-    <div id="market"><p class="empty-hint">نرخ، لیکوییدیتی و قەبارەی مامەڵەکان لێرە دەردەکەون.</p></div>
+  <section class="section data-card market-card"><h2 class="card-title">دۆخی بازاڕ <span>🟢</span></h2>
+    <div class="market-preview-chart" aria-hidden="true"><svg viewBox="0 0 360 92" preserveAspectRatio="none"><defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00e99a" stop-opacity=".42"/><stop offset="1" stop-color="#00e99a" stop-opacity="0"/></linearGradient></defs><path d="M0 68 L22 62 38 66 56 42 73 49 91 36 110 54 128 40 148 45 168 25 190 32 210 22 230 30 248 20 269 34 287 24 306 38 326 17 344 26 360 14 V92 H0Z" fill="url(#chartFill)"/><path d="M0 68 L22 62 38 66 56 42 73 49 91 36 110 54 128 40 148 45 168 25 190 32 210 22 230 30 248 20 269 34 287 24 306 38 326 17 344 26 360 14" fill="none" stroke="#00e99a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div id="market"><p class="empty-hint">نرخ و داتای بازاڕ دوای پشکنین دەردەکەون.</p></div>
   </section>
-
-  <section class="section data-card security-card">
-    <h2 class="card-title">پشکنینی سەلامەتی <span aria-hidden="true">🏅</span></h2>
-    <div id="security"><p class="empty-hint">دۆخی Mint و Freeze و نیشانەکانی مەترسی لێرە دەردەکەون.</p></div>
-    <details class="assessment-details">
-      <summary>کۆتایی هەڵسەنگاندن و نمرەی مەترسی</summary>
-      <div id="risk"><p class="empty-hint">دوای پشکنینی کۆین، نمرەی مەترسی لێرە دەردەکەوێت.</p></div>
-      <div id="conclusion"><p class="empty-hint">کۆتایی هەڵسەنگاندن دوای پشکنین لێرە دەردەکەوێت.</p></div>
-    </details>
-  </section>
-
-  <section class="section data-card holders-card">
-    <h2 class="card-title">دابەشبوونی خاوەنەکان <span aria-hidden="true">👥</span></h2>
-    <div id="holders"><p class="empty-hint">دابەشبوونی خاوەنەکان لێرە دەردەکەوێت.</p></div>
-  </section>
-
-  <section class="section data-card selling-card">
-    <h2 class="card-title">توانای فرۆشتن <span aria-hidden="true">⚠️</span></h2>
-    <div id="selling"><p class="empty-hint">داتای فرۆشتن و توانای فرۆشتن لێرە دەردەکەوێت.</p></div>
-  </section>
+  <section class="section data-card security-card"><h2 class="card-title">پشکنینی سەلامەتی <span>🏅</span></h2><div id="security"><p class="empty-hint">Mint Authority و Freeze Authority و RugCheck لێرە دەردەکەون.</p></div><details class="assessment-details"><summary>خطرەکەی زۆر کەم</summary><div id="risk"><p class="empty-hint">نمرەی مەترسی دوای پشکنین.</p></div><div id="conclusion"><p class="empty-hint">کۆتایی هەڵسەنگاندن.</p></div></details></section>
+  <section class="section data-card holders-card"><h2 class="card-title">دابەشبوونی خاوەنەکان <span>👥</span></h2><div id="holders"><p class="empty-hint">دابەشبوونی خاوەنەکان دوای پشکنین.</p></div></section>
+  <section class="section data-card selling-card"><h2 class="card-title">توانای فرۆشتن <span>⚠️</span></h2><div id="selling"><p class="empty-hint">توانای فرۆشتن دوای پشکنین.</p></div></section>
 </div>
-
-<details id="extraInfo">
-  <summary>زانیاریی زیادە و دۆخی وۆڵێت</summary>
-  <section class="dashboard" aria-label="پوختەی داشبۆرد">
-    <div class="dash-heading">
-      <div><span class="eyebrow">SOLANA SMART BOT</span><h2>پوختەی بۆت</h2></div>
-      <span class="mode-pill">دۆخی تاقیکردنەوە</span>
-    </div>
-    <div class="dash-grid">
-      <article class="metric"><span>باڵانسی خەیاڵی</span><strong id="dashBalance">$100.00</strong><small>دۆخی خەیاڵی · دۆلار</small></article>
-      <article class="metric"><span>مامەڵە کراوەکان</span><strong id="dashOpen">0</strong><small>مامەڵەی کراوە</small></article>
-      <article class="metric"><span>مامەڵە تەواوبووەکان</span><strong id="dashClosed">0</strong><small>مامەڵەی تەواوبوو</small></article>
-      <article class="metric"><span>ڕێژەی بردن</span><strong id="dashWinRate">0%</strong><small>لە مامەڵە تەواوبووەکان</small></article>
-    </div>
-    <div class="dash-foot"><span>قازانج / زیانی تەواوکراو</span><strong id="dashPnl">$0.00</strong></div>
-    <p class="dash-note">ئەم ئامارانە خەیاڵین؛ قازانج/زیان تەنها مامەڵە تۆمارکراوەکان دەژمێرێت. باڵانسی Phantom نین.</p>
-  </section>
-
-  <details class="section" id="walletPanel" aria-label="دۆخی وۆڵێتی تایبەتی بۆت">
-    <summary>👛 وۆڵێتی تایبەتی بۆت</summary>
-    <div class="wallet-content">
-      <div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div>
-      <div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div>
-      <button id="walletConnectButton" type="button">🔐 پەیوەندی Phantom و پشتڕاستکردنەوەی خاوەندارێتی</button>
-      <label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت (Public Address)</label>
-      <input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا">
-      <button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button>
-      <div id="walletStatus" role="status" aria-live="polite" class="small">تەنها ناونیشانی گشتی بنووسە. بۆ پشکنین پێویستە بە هەژماری داشبۆرد چووبیتە ژوورەوە. هیچ Seed Phrase یان Private Key مەنووسە.</div>
-      <div id="walletSnapshot" class="wallet-snapshot" aria-live="polite"></div>
-    </div>
-  </details>
-</details>
-
-<div class="section" id="liveTradingNotice">
-  <h2>🔒 مامەڵەی ڕاستەقینە ناچالاکە</h2>
-  <p>ئەم بۆتە لە Cloudflare Workers کار دەکات. پشکنین و کڕین و فرۆشتن تەنها بە شێوەی خەیاڵی (Paper Trading) ئەنجام دەدرێن؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت و هیچ مامەڵەیەکی ئۆن‌چەین ناکات.</p>
-  <p class="small">هیچ کلیلی نهێنی، Seed Phrase یان Private Key لێرە مەنووسە. بۆت تەنها ناونیشانی گشتی وۆڵێت دەخوێنێتەوە.</p>
-</div>
-<p class="small">تێبینی: هیچ پشکنینێک دڵنیایی تەواو نادات. ئەم بۆتە هیچ مامەڵەیەک ناکات و هیچ واژۆیەکت ناوێت.</p>
+<details id="extraInfo"><summary>زانیاریی زیادە و دۆخی وۆڵێت</summary>
+<section class="dashboard" aria-label="پوختەی داشبۆرد"><div class="dash-heading"><div><span class="eyebrow">SOLANA SMART BOT</span><h2>ئاماری بۆت 🏆</h2></div><span class="mode-pill">Paper Trading</span></div>
+<div class="dash-grid"><article class="metric"><span>قازانج</span><strong id="dashPnl">$0.00</strong></article><article class="metric"><span>زیان</span><strong id="dashLoss">$0.00</strong></article><article class="metric"><span>کڕینەکان</span><strong id="dashClosed">0</strong></article><article class="metric"><span>باڵانس</span><strong id="dashBalance">$100.00</strong></article></div><div class="dash-foot"><span>ڕێژەی بردن</span><strong id="dashWinRate">0%</strong><span>مامەڵە کراوەکان</span><strong id="dashOpen">0</strong></div><p class="dash-note">ئەم ئامارانە تەنها بۆ Paper Trading ـن.</p></section>
+<details class="section" id="walletPanel"><summary>👛 وۆڵێتی تایبەتی بۆت</summary><div class="wallet-content"><div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div><div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div><button id="walletConnectButton" type="button">🔐 پەیوەندی Phantom و پشتڕاستکردنەوەی خاوەندارێتی</button><label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت</label><input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا"><button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button><div id="walletStatus" role="status" aria-live="polite" class="small">هیچ Seed Phrase یان Private Key مەنووسە.</div><div id="walletSnapshot" class="wallet-snapshot"></div></div></details></details>
+<div class="section" id="liveTradingNotice"><h2>🔒 مامەڵەی ڕاستەقینە ناچالاکە</h2><p>تەنها Paper Trading؛ هیچ پارەی ڕاستەقینە، Signing یان Transaction Submission بەکارناهێنرێت.</p><p class="small">هیچ Seed Phrase یان Private Key مەنووسە.</p></div>
+<p class="small footer-note">تێبینی: ئەمە تاقیکردنەوەی خەیاڵییە و سەرمایەی ڕاستەقینە پێویستە بە ئاگاداری کاربکەیت. ❤️</p>
 </main>
 
 <script>
@@ -1154,28 +874,26 @@ const demoPanel = document.createElement("div");
 demoPanel.className = "section";
 demoPanel.id = "demoPanel";
 demoPanel.innerHTML = `
-  <div class="bot-head">
-    <div><span class="bot-kicker">SOLANA SMART BOT</span><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div>
-    <span class="demo-chip">دۆخی خەیاڵی</span>
+  <div class="dashboard">
+    <div class="dash-heading"><h2>ئاماری بۆت 🏆</h2></div>
+    <div class="dash-grid">
+      <article class="metric"><span>قازانج:</span><strong id="dashPnl">$0.00</strong></article>
+      <article class="metric"><span>زیان:</span><strong id="dashLoss">$0.00</strong></article>
+      <article class="metric"><span>کڕینەکان:</span><strong id="dashClosed">0</strong></article>
+    </div>
   </div>
+  <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
   <div class="bot-controls">
-    <div class="demo-metrics">
-      <div class="demo-metric"><span>باڵانسی خەیاڵی</span><b id="demoBalance">$100.00</b></div>
-      <div class="demo-metric"><span>بڕی هەر کڕین</span><b>$5.00</b></div>
-    </div>
-    <div class="bot-actions">
-      <button id="demoBuy">🧪 دەستپێکردنی کڕینی خەیاڵی</button>
-    </div>
-    <div id="demoStatus"></div>
-    <div id="demoHistory"></div>
-    <div id="demoProfit"></div>
-    <p class="small demo-disclaimer">تەنها تاقیکردنەوەیە؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت.</p>
+    <div class="bot-actions"><button id="demoBuy" type="button">▶ دەستپێکردنی کڕینی خەیاڵی</button></div>
+    <div id="demoStatus" role="status" aria-live="polite"></div>
+    <div id="demoHistory"></div><div id="demoProfit"></div>
+    <p class="small demo-disclaimer">تەنها Paper Trading ـە؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت.</p>
   </div>
 `;
 
 document.getElementById("result").insertAdjacentElement("afterend", demoPanel);
 const dashboardSection = document.querySelector("#extraInfo .dashboard");
-if (dashboardSection) demoPanel.insertBefore(dashboardSection, demoPanel.children[1] || null);
+if (dashboardSection) dashboardSection.remove();
 const walletPanel = document.getElementById("walletPanel");
 if (walletPanel) demoPanel.appendChild(walletPanel);
 const extraInfo = document.getElementById("extraInfo");
