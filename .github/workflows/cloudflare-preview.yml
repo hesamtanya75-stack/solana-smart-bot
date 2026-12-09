@@ -59,20 +59,20 @@ jobs:
         run: |
           mkdir -p /tmp/solana-dashboard-preview
           python3 - <<'PY'
-          from pathlib import Path
+          from pathlib import import Path
           import re
 
           source = Path("index.html").read_text(encoding="utf-8")
-          body_match = re.search(r"<body\\b[^>]*>([\\s\\S]*?)</body\\s*>", source, flags=re.I)
-          styles = re.findall(r"<style\\b[^>]*>([\\s\\S]*?)</style\\s*>", source, flags=re.I)
+          body_match = re.search(r"<body\b[^>]*>([\s\S]*?)</body\s*>", source, flags=re.I)
+          styles = re.findall(r"<style\b[^>]*>([\s\S]*?)</style\s*>", source, flags=re.I)
           if not body_match or not styles:
               raise SystemExit("The real dashboard body or CSS was not found")
 
           # Keep the actual dashboard markup and every original CSS block.
           # Remove all JavaScript and inline event handlers so this preview is inert.
-          body = re.sub(r"<script\\b[^>]*>[\\s\\S]*?</script\\s*>", "", body_match.group(1), flags=re.I)
-          body = re.sub(r"\\s+on[a-z]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", "", body, flags=re.I)
-          css = "\\n".join(styles)
+          body = re.sub(r"<script\b[^>]*>[\s\S]*?</script\s*>", "", body_match.group(1), flags=re.I)
+          body = re.sub(r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", "", body, flags=re.I)
+          css = "\n".join(styles)
           fixture = """<!doctype html>
           <html lang="ckb" dir="rtl"><head><meta charset="utf-8">
           <meta name="viewport" content="width=device-width,initial-scale=1">
