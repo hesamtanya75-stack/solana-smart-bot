@@ -55,18 +55,87 @@ jobs:
       - name: Run regression tests
         run: npm test
 
-      - name: Build static dashboard preview screenshots (no runtime, no deployment)
+      - name: Build safe static dashboard preview screenshots
         run: |
           mkdir -p /tmp/solana-dashboard-preview
           python3 - <<'PY'
           from pathlib import Path
           import re
-          html = Path("index.html").read_text(encoding="utf-8")
-          # Static visual capture only: hide the authentication overlay and remove scripts
-          # so no login, API calls, wallet connection, or trading controls can execute.
-          html = re.sub(r'<script\b[^>]*>[\s\S]*?</script\s*>', '', html, flags=re.I)
-          html = html.replace('<div id="serverLogin"', '<div id="serverLogin" style="display:none!important"')
-          Path("/tmp/solana-dashboard-preview/index.html").write_text(html, encoding="utf-8")
+          source = Path("index.html").read_text(encoding="utf-8")
+          styles = re.findall(r"<style\\b[^>]*>([\\s\\S]*?)</style\\s*>", source, flags=re.I)
+          if not styles:
+              raise SystemExit("Dashboard CSS was not found")
+          css = "\\n".join(styles)
+          # Render a static, non-interactive visual fixture using the real dashboard CSS.
+          # No application scripts, API calls, wallet actions, or trading code are included.
+          fixture = """<!doctype html>
+          <html lang="ckb" dir="rtl"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Solana Smart Bot — Static Dashboard Preview</title>
+          <style>""" + css + """</style>
+          <style>
+          body{padding:12px}main{max-width:440px!important}
+          .preview-label{display:inline-block;padding:4px 9px;border:1px solid #22c55e66;border-radius:99px;color:#86efac;font-size:10px}
+          .preview-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+          .preview-metric{padding:10px;border:1px solid #3b5285;border-radius:11px;background:#0b1930}
+          .preview-metric small{display:block;color:#a9bbd8;font-size:10px}
+          .preview-metric strong{display:block;margin-top:4px;font-size:17px}
+          .preview-bars{display:grid;gap:9px}
+          .preview-bar{height:8px;border-radius:9px;background:#263758;overflow:hidden}
+          .preview-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#8b5cf6,#20e6d0)}
+          .preview-list{display:grid;gap:6px}
+          .preview-row{display:flex;justify-content:space-between;gap:8px;padding:8px;border:1px solid #2b426d;border-radius:9px;background:#09172e;font-size:10px}
+          .preview-row span{color:#b9cbe5}
+          </style></head><body><main>
+          <header><h1>Solana Smart Bot</h1><p>پشکنین و چاودێری زیرەکی بازاڕی سولانا</p></header>
+          <section class="panel">
+            <h2>پشکنینی تۆکەن</h2>
+            <input id="mint" value="So11111111111111111111111111111111111111112" readonly>
+            <button id="scan" type="button">پشکنینی نموونەیی</button>
+            <button id="autoDiscover" type="button">دۆزینەوەی تۆکەن</button>
+            <p id="status">ئەمە تەنها پێشبینینی ستاتیکە؛ هیچ پەیوەندییەکی ڕاستەوخۆ نییە.</p>
+          </section>
+          <section id="result">
+            <article class="section">
+              <h2>📊 داشبۆردی سەرەکی</h2>
+              <div class="preview-label">● DEMO / READ-ONLY</div>
+              <div class="preview-metrics">
+                <div class="preview-metric"><small>باڵانسی نموونەیی</small><strong>$1,250.00</strong></div>
+                <div class="preview-metric"><small>مامەڵە کراوەکان</small><strong>02</strong></div>
+                <div class="preview-metric"><small>مامەڵە داخراوەکان</small><strong>08</strong></div>
+                <div class="preview-metric"><small>ڕێژەی سەرکەوتن</small><strong class="good">75%</strong></div>
+              </div>
+            </article>
+            <article class="section"><h2>🛡️ دۆخی مەترسی</h2><div class="preview-list">
+              <div class="preview-row"><span>پاراستنی مامەڵە</span><b class="good">چالاک</b></div>
+              <div class="preview-row"><span>پەسەندکردنی Mainnet</span><b class="warn">ناچالاک</b></div>
+              <div class="preview-row"><span>ناردنی تراکنش</span><b class="warn">قەدەغە</b></div>
+            </div></article>
+            <article class="section"><h2>📈 شیکاری بازاڕ</h2>
+              <div class="preview-list">
+                <div class="preview-row"><span>نرخی نموونەیی</span><b>$142.80</b></div>
+                <div class="preview-row"><span>گۆڕانی ٢٤ کاتژمێر</span><b class="good">+3.42%</b></div>
+                <div class="preview-row"><span>قەبارەی بازاڕ</span><b>$2.4B</b></div>
+              </div>
+              <div class="preview-bars"><div><small>هێزی بازاڕ</small><div class="preview-bar"><i style="width:72%"></i></div></div><div><small>ئاستی مەترسی</small><div class="preview-bar"><i style="width:28%"></i></div></div></div>
+            </article>
+            <article class="section"><h2>🔍 پشکنینی تۆکەن</h2>
+              <div class="preview-list">
+                <div class="preview-row"><span>پشکنینی هۆڵدەر</span><b class="good">باش</b></div>
+                <div class="preview-row"><span>پشکنینی Liquidity</span><b class="good">پەسەند</b></div>
+                <div class="preview-row"><span>پشکنینی Contract</span><b class="warn">پێویستی بە دڵنیاییە</b></div>
+              </div>
+            </article>
+            <article class="section" style="grid-column:1/-1">
+              <h2>🤖 Paper Trading — تەنها نموونە</h2>
+              <div class="preview-metrics">
+                <div class="preview-metric"><small>باڵانسی دەستپێک</small><strong>$1,000</strong></div>
+                <div class="preview-metric"><small>قازانجی نموونەیی</small><strong class="good">+$24.50</strong></div>
+              </div>
+              <p class="small">هیچ کڕین، فرۆشتن، Wallet connection یان ناردنی تراکنش لەم پێشبینینەدا ئەنجام نادرێت.</p>
+            </article>
+          </section></main></body></html>"""
+          Path("/tmp/solana-dashboard-preview/index.html").write_text(fixture, encoding="utf-8")
           PY
           python3 -m http.server 4173 --directory /tmp/solana-dashboard-preview >/tmp/solana-dashboard-preview/server.log 2>&1 &
           echo $! >/tmp/solana-dashboard-preview/server.pid
