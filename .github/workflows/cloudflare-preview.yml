@@ -2,6 +2,9 @@ name: Cloudflare Worker Validation (No Deploy)
 # PR validation only: no Cloudflare credentials, Preview publish, secret mutation, cleanup, or Production deployment.
 
 on:
+  push:
+    branches:
+      - security/settlement-proof-ledger-enforcement
   pull_request:
     branches:
       - main
@@ -24,18 +27,20 @@ concurrency:
 jobs:
   validate:
     name: Exact-head Worker tests and dry-run build
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: >-
+      ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/security/settlement-proof-ledger-enforcement') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Check out pull request head
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Verify exact pull request head checkout
         env:
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           actual_head="$(git rev-parse HEAD)"
           if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
