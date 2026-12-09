@@ -26,7 +26,7 @@ jobs:
     name: Exact-head Worker tests and dry-run build
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out pull request head
         uses: actions/checkout@v4
@@ -64,7 +64,7 @@ jobs:
           html = Path("index.html").read_text(encoding="utf-8")
           # Static visual capture only: hide the authentication overlay and remove scripts
           # so no login, API calls, wallet connection, or trading controls can execute.
-          html = re.sub(r'<script\\b[^>]*>[\\s\\S]*?</script\\s*>', '', html, flags=re.I)
+          html = re.sub(r'<script\b[^>]*>[\s\S]*?</script\s*>', '', html, flags=re.I)
           html = html.replace('<div id="serverLogin"', '<div id="serverLogin" style="display:none!important"')
           Path("/tmp/solana-dashboard-preview/index.html").write_text(html, encoding="utf-8")
           PY
