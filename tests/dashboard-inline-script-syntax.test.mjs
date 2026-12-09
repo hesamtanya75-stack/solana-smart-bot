@@ -76,7 +76,7 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /SB_ACCESSIBLE_VISUAL_POLISH[\\s\\S]*?:focus-visible[\\s\\S]*?outline:3px solid[\\s\\S]*?@media \\(max-width:600px\\)[\\s\\S]*?min-height:44px/,
+    /SB_ACCESSIBLE_VISUAL_POLISH[\s\S]*?:focus-visible[\s\S]*?outline:3px solid[\s\S]*?@media \(max-width:600px\)[\s\S]*?min-height:44px/,
     "dashboard controls must have visible keyboard focus and comfortable mobile touch targets"
   );
   assert.match(html, /<h1>SOLANA <span>SMART BOT<\/span><\/h1>/,
