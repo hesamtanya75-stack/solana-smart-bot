@@ -86,7 +86,7 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /const dashboardSection = document\.querySelector\("#extraInfo \.dashboard"\)[\s\S]*demoPanel\.insertBefore\(dashboardSection[\s\S]*const walletPanel = document\.getElementById\("walletPanel"\)[\s\S]*demoPanel\.appendChild\(walletPanel\)/,
+    /demoPanel\.innerHTML = \`[\s\S]*class="dashboard"[\s\S]*id="dashPnl"[\s\S]*id="dashClosed"[\s\S]*document\.getElementById\("result"\)\.insertAdjacentElement\("afterend", demoPanel\)[\s\S]*const dashboardSection = document\.querySelector\("#extraInfo \.dashboard"\)[\s\S]*dashboardSection\.remove\(\)[\s\S]*const walletPanel = document\.getElementById\("walletPanel"\)[\s\S]*demoPanel\.appendChild\(walletPanel\)/,
     "dashboard statistics and the read-only wallet panel must move into the new bot section without losing their elements"
   );
   assert.match(
