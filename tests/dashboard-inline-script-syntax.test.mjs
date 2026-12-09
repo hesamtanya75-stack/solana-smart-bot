@@ -34,6 +34,16 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     /SB_MOBILE_HEADER_LAYOUT_FIX[\\s\\S]*?grid-template-columns:\\s*38px minmax\\(0,\\s*1fr\\) 82px[\\s\\S]*?#serverLogoutButton:not\\(\\[hidden\\]\\)[\\s\\S]*?white-space:\\s*nowrap/,
     "mobile header must reserve a fixed-width, non-wrapping logout control"
   );
+  assert.match(
+    html,
+    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\\s\\S]*?grid-template-columns:\\s*34px minmax\\(0, 1fr\\) 104px[\\s\\S]*?width:\\s*104px/,
+    "mobile header must reserve enough width for a horizontal logout button"
+  );
+  assert.match(
+    html,
+    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\\s\\S]*?#result[\\s\\S]*?grid-template-columns:\\s*repeat\\(2, minmax\\(0, 1fr\\)\\)/,
+    "mobile results must remain a balanced two-column card grid"
+  );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
   assert.match(html, /provider\.signMessage\(/, "wallet proof must use Phantom message signing");
