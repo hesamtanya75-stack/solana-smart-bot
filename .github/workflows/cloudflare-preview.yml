@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - security/finalized-swap-balance-delta-proof
+      - security/settlement-proof-ledger-enforcement
     types:
       - opened
       - synchronize
