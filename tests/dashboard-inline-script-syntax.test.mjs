@@ -83,9 +83,9 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     "dashboard header must use the SOLANA SMART BOT reference branding");
   assert.match(html, /id="tokenHero"[\s\S]*id="tokenSymbol"[\s\S]*id="tokenChange"[\s\S]*id="tokenStats"/,
     "dashboard must render the reference token identity and market summary card");
-  assert.match(html, /SB_REFERENCE_IMAGE_MATCH[\\s\\S]*?\.coin-hero[\\s\\S]*?\.coin-stats[\\s\\S]*?#demoPanel[\\s\\S]*?@media \\(max-width:700px\\)/,
+  assert.match(html, /SB_REFERENCE_IMAGE_MATCH[\s\\S]*?\.coin-hero[\s\\S]*?\.coin-stats[\s\\S]*?#demoPanel[\s\\S]*?@media \(max-width:700px\)/,
     "dashboard must preserve the supplied reference layout across desktop and mobile");
-  assert.match(html, /const symbol=market\?\.baseToken\?\.symbol[\\s\\S]*?tokenSymbolNode\.textContent/,
+  assert.match(html, /const symbol=market\?\.baseToken\?\.symbol[\s\\S]*?tokenSymbolNode\.textContent/,
     "token symbol must be initialized before the reference hero is rendered");
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
