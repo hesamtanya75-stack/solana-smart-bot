@@ -44,6 +44,16 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
     /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\\s\\S]*?#result[\\s\\S]*?grid-template-columns:\\s*repeat\\(2, minmax\\(0, 1fr\\)\\)/,
     "mobile results must remain a balanced two-column card grid"
   );
+  assert.match(
+    html,
+    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\\s\\S]*?#extraInfo\\s*\\{[\\s\\S]*?display:\\s*block\\s*!important[\\s\\S]*?#walletPanel[\\s\\S]*?display:\\s*block\\s*!important/,
+    "dashboard summary and read-only wallet panel must be visible instead of suppressed by legacy CSS"
+  );
+  assert.match(
+    html,
+    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\\s\\S]*?#liveTradingNotice[\\s\\S]*?display:\\s*block\\s*!important/,
+    "the dashboard must show its live-trading safety notice"
+  );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
   assert.match(html, /provider\.signMessage\(/, "wallet proof must use Phantom message signing");
