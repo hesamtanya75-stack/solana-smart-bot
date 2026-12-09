@@ -31,38 +31,43 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /SB_MOBILE_HEADER_LAYOUT_FIX[\\s\\S]*?grid-template-columns:\\s*38px minmax\\(0,\\s*1fr\\) 82px[\\s\\S]*?#serverLogoutButton:not\\(\\[hidden\\]\\)[\\s\\S]*?white-space:\\s*nowrap/,
+    /SB_MOBILE_HEADER_LAYOUT_FIX[\s\S]*?grid-template-columns:\s*38px minmax\(0,\s*1fr\) 82px[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?white-space:\s*nowrap/,
     "mobile header must reserve a fixed-width, non-wrapping logout control"
   );
   assert.match(
     html,
-    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\\s\\S]*?grid-template-columns:\\s*34px minmax\\(0, 1fr\\) 104px[\\s\\S]*?width:\\s*104px/,
+    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\s\S]*?grid-template-columns:\s*34px minmax\(0, 1fr\) 104px[\s\S]*?width:\s*104px/,
     "mobile header must reserve enough width for a horizontal logout button"
   );
   assert.match(
     html,
-    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\\s\\S]*?#result[\\s\\S]*?grid-template-columns:\\s*repeat\\(2, minmax\\(0, 1fr\\)\\)/,
+    /SB_MOBILE_COMPACT_HEADER_AND_SPACING[\s\S]*?#result[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
     "mobile results must remain a balanced two-column card grid"
   );
   assert.match(
     html,
-    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\\s\\S]*?#extraInfo\\s*\\{[\\s\\S]*?display:\\s*block\\s*!important[\\s\\S]*?#walletPanel[\\s\\S]*?display:\\s*block\\s*!important/,
+    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\s\S]*?#extraInfo\s*\{[\s\S]*?display:\s*block\s*!important[\s\S]*?#walletPanel[\s\S]*?display:\s*block\s*!important/,
     "dashboard summary and read-only wallet panel must be visible instead of suppressed by legacy CSS"
   );
   assert.match(
     html,
-    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\\s\\S]*?#liveTradingNotice[\\s\\S]*?display:\\s*block\\s*!important/,
+    /SB_COMPLETE_DASHBOARD_VISUAL_RESTORE[\s\S]*?#liveTradingNotice[\s\S]*?display:\s*block\s*!important/,
     "the dashboard must show its live-trading safety notice"
   );
   assert.match(
     html,
-    /SB_REFERENCE_DESIGN_REBUILD[\\s\\S]*?grid-template-areas:\\s*"input input" "discover scan"[\\s\\S]*?#demoPanel[\\s\\S]*?grid-template-columns:\\s*repeat\\(2, minmax\\(0,1fr\\)\\)/,
+    /SB_REFERENCE_DESIGN_REBUILD[\s\S]*?grid-template-areas:\s*"input input" "discover scan"[\s\S]*?#demoPanel[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0,1fr\)\)/,
     "dashboard must retain the reference brand header, RTL search order, two-column data cards, and paper-bot panel"
   );
   assert.match(
     html,
-    /SB_REFERENCE_DESIGN_REBUILD[\\s\\S]*?#demoPanel #walletPanel[\\s\\S]*?display:block[\\s\\S]*?#demoPanel \\.bot-warning/,
+    /SB_REFERENCE_DESIGN_REBUILD[\s\S]*?#demoPanel #walletPanel[\s\S]*?display:block[\s\S]*?#demoPanel \.bot-warning/,
     "wallet and safety notices must remain visible in the rebuilt dashboard"
+  );
+  assert.match(
+    html,
+    /SB_REFERENCE_MOBILE_LOGOUT_FINAL[\s\S]*?grid-template-rows:\s*auto auto auto[\s\S]*?#serverLogoutButton:not\(\[hidden\]\)[\s\S]*?width:\s*110px[\s\S]*?white-space:\s*nowrap/,
+    "the final mobile reference layout must keep logout fixed-width and on one line"
   );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
   assert.match(html, /id="walletConnectButton"/, "dashboard must expose the Phantom ownership verification action");
