@@ -1,1036 +1,479 @@
-export { PaperStateCoordinator } from "./paper-state-coordinator.js";
-import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
-export { MfaRateLimiter } from "./mfa-rate-limiter.js";
+// live-bot.js — بۆتی ڕاستەقینەی Mainnet بۆ Cloudflare Worker
+//
+// - key ـی وۆڵێتی بۆت تەنها لە Cloudflare Secret ـدایە: LIVE_BOT_SECRET_KEY
+// - هەموو کڕین/فرۆشتنێک بە Jupiter Swap API v2 (/order + /execute)
+// - سنوورەکان لە کۆدەکەدا چەسپاون و لە ڕێکخستنەکانەوە ناتوانرێت تێپەڕێنرێن
+// - enabled=false  → بۆتەکە بە تەواوی ڕاوەستاوە
+// - paused=true    → کڕینی نوێ نییە، بەڵام فرۆشتنی مامەڵە کراوەکان بەردەوامە
 
-const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
-const DEFAULT_STATE = {
-  balance: 100,
-  trades: [],
-  autoEnabled: false,
+const SOL_MINT = "So11111111111111111111111111111111111111112";
+const JUP = "https://api.jup.ag/swap/v2";
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+const LIMITS = { buySolMax: 0.1, maxOpenMax: 5, dailyMaxSolMax: 0.5 };
+const DEFAULT_CONFIG = {
+  enabled: false,
   paused: false,
-  scannedMints: [],
-  deferredMints: [],
-  lastRunAt: null,
-  lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
-  lastScanReport: [],
-  updatedAt: null
+  buySol: 0.02,
+  maxOpen: 3,
+  dailyMaxSol: 0.1,
+  takeProfitPct: 25,
+  stopLossPct: 12,
+  maxHoldMin: 360,
+  minLiquidityUsd: 15000,
+  minPairAgeMin: 30
 };
-const RISKY_EXTENSIONS = new Set([6, 9, 12, 14, 26]);
-let rpcCursor = 0;
-let rpcDiagnostics = { successes: [], errors: [] };
+const DEFAULT_STATE = { positions: [], day: { date: "", spentSol: 0 }, seen: [], deferred: {}, lastRunAt: null, lastMessage: "", report: [] };
+const FEE_RESERVE_LAMPORTS = 10_000_000; // 0.01 SOL بۆ کرێی تۆڕ دەمێنێتەوە
+const MIN_ROUND_TRIP = 0.85;
+const MAX_FAILS = 6;
+const THROTTLE_MS = 2300;
 
-function getRpcEndpoints(env) {
-  const resolved = resolveSolanaRpcEndpoints(env);
-  const preferred = resolved.endpoints.filter(endpoint => !endpoint.fallback);
-  const fallbacks = resolved.endpoints.filter(endpoint => endpoint.fallback);
-  if (fallbacks.length) {
-    const offset = rpcCursor++ % fallbacks.length;
-    const rotated = fallbacks.slice(offset).concat(fallbacks.slice(0, offset));
-    return { endpoints: preferred.concat(rotated), errors: resolved.errors };
-  }
-  return { endpoints: preferred, errors: resolved.errors };
-}
+let lastJupCall = 0;
+let walletCache = null;
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
-    }
-  });
-}
-function cleanState(value) {
-  const s = value && typeof value === "object" ? value : {};
-  return {
-    ...DEFAULT_STATE,
-    ...s,
-    balance: Number.isFinite(Number(s.balance)) && Number(s.balance) >= 0 ? Number(s.balance) : 100,
-    trades: Array.isArray(s.trades) ? s.trades.slice(-500) : [],
-    autoEnabled: s.autoEnabled === true,
-    paused: s.paused === true,
-    scannedMints: Array.isArray(s.scannedMints) ? s.scannedMints.slice(-1000) : [],
-    deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000) : [],
-    lastScanReport: Array.isArray(s.lastScanReport) ? s.lastScanReport.slice(-20) : []
-  };
-}
-const STATE_VERSION = Symbol("paperStateVersion");
-async function coordinatorRequest(env, path, body) {
-  if (!env.PAPER_STATE_COORDINATOR) throw new Error("Paper State Coordinator binding is unavailable");
-  const id = env.PAPER_STATE_COORDINATOR.idFromName("paper-state");
-  const stub = env.PAPER_STATE_COORDINATOR.get(id);
-  const response = await stub.fetch("https://paper-state.internal/" + path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    const error = new Error(result.error || "Paper State Coordinator request failed");
-    error.status = response.status;
-    throw error;
-  }
-  return result;
-}
-async function authRateLimitRequest(env, path, body) {
-  if (!env.AUTH_RATE_LIMITER) {
-    const error = new Error("Authentication rate limiter binding is unavailable");
-    error.status = 503;
-    throw error;
-  }
-  try {
-    const id = env.AUTH_RATE_LIMITER.idFromName("auth-rate-limit");
-    const stub = env.AUTH_RATE_LIMITER.get(id);
-    const response = await stub.fetch("https://auth-rate-limit.internal" + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      const error = new Error(result.error || "Authentication rate limiter request failed");
-      error.status = response.status;
-      throw error;
-    }
-    return result;
-  } catch (error) {
-    if (error?.status) throw error;
-    const unavailable = new Error("Authentication rate limiter is unavailable");
-    unavailable.status = 503;
-    throw unavailable;
-  }
-}
-async function readStoredState(env) {
-  const snapshot = await coordinatorRequest(env, "snapshot");
-  if (!snapshot.initialized || !snapshot.state) return null;
-  const state = cleanState(snapshot.state);
-  Object.defineProperty(state, STATE_VERSION, { value: snapshot.version, writable: true });
-  return state;
-}
-async function readState(env) {
-  return (await readStoredState(env)) || cleanState(null);
-}
-async function saveState(env, state) {
-  const expectedVersion = state[STATE_VERSION];
-  const candidate = cleanState(state);
-  candidate.updatedAt = new Date().toISOString();
-  if (Number.isSafeInteger(expectedVersion)) {
-    const result = await coordinatorRequest(env, "commit", { expectedVersion, state: candidate });
-    Object.defineProperty(state, STATE_VERSION, { value: result.version, writable: true });
-    return result;
-  }
-  const result = await coordinatorRequest(env, "import", candidate);
-  Object.defineProperty(state, STATE_VERSION, { value: result.version, writable: true });
-  return result;
-}
-async function patchPaperState(env, patch) {
-  const snapshot = await coordinatorRequest(env, "snapshot");
-  if (!snapshot.initialized) {
-    const initial = { ...cleanState(null), ...patch };
-    try {
-      await coordinatorRequest(env, "import", initial);
-      return { ok: true, state: initial, version: 1 };
-    } catch (error) {
-      if (error.status !== 409) throw error;
-    }
-  }
-  return coordinatorRequest(env, "patch", patch);
-}
-async function authorized(request, env) {
-  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) return false;
-  const session = await env.BOT_STATE.get("session:" + token, "json");
-  if (!session || !(session.expiresAt > Date.now())) return false;
-  const profile = await readProfile(env);
-  return Number(session.authVersion || 0) === Number(profile.authVersion || 0);
-}
-async function rpc(method, params, env) {
-  const resolved = getRpcEndpoints(env);
-  const errors = [...resolved.errors];
-  for (const endpoint of resolved.endpoints) {
-    try {
-      const response = await fetch(endpoint.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        signal: AbortSignal.timeout(7000)
-      });
-      if (!response.ok) {
-        const retryAfter = response.headers.get("Retry-After");
-        throw new Error("HTTP " + response.status + (retryAfter ? " (Retry-After " + retryAfter + "s)" : ""));
-      }
-      const data = await response.json();
-      if (data.error) throw new Error(data.error.message || "RPC error");
-      if (!Object.prototype.hasOwnProperty.call(data, "result")) throw new Error("RPC result missing");
-      rpcDiagnostics.successes.push(endpoint.label);
-      return data.result;
-    } catch (error) {
-      const message = String(error?.message || error);
-      errors.push(endpoint.label + ": " + message);
-      rpcDiagnostics.errors.push(endpoint.label + ": " + message);
-    }
-  }
-  throw new Error("Solana RPC providers failed — " + errors.join(" | "));
-}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const msg = (e) => String(e && e.message ? e.message : e);
 
-async function rpcBatch(calls, env) {
-  const resolved = getRpcEndpoints(env);
-  const errors = [...resolved.errors];
-
-  // Some RPC gateways reject JSON-RPC batch payloads even though they support
-  // each underlying method. Retry that provider with bounded parallel singles
-  // before abandoning it; this is especially important for free/shared RPCs.
-  async function requestSingle(endpoint, call, id) {
-    const response = await fetch(endpoint.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id, method: call.method, params: call.params }),
-      signal: AbortSignal.timeout(7000)
-    });
-    if (!response.ok) {
-      const retryAfter = response.headers.get("Retry-After");
-      throw new Error("HTTP " + response.status + (retryAfter ? " (Retry-After " + retryAfter + "s)" : ""));
-    }
-    const item = await response.json();
-    if (item?.error) throw new Error(item.error.message || "RPC error");
-    if (!item || !Object.prototype.hasOwnProperty.call(item, "result")) {
-      throw new Error("RPC single response missing result");
-    }
-    return item.result;
+/* ---------------- base58 / base64 ---------------- */
+function b58decode(str) {
+  let n = 0n;
+  for (const c of str) {
+    const v = B58.indexOf(c);
+    if (v < 0) throw new Error("base58 نادروستە");
+    n = n * 58n + BigInt(v);
   }
-
-  for (const endpoint of resolved.endpoints) {
-    try {
-      const response = await fetch(endpoint.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(calls.map((call, index) => ({
-          jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params
-        }))),
-        signal: AbortSignal.timeout(7000)
-      });
-      if (!response.ok) {
-        const retryAfter = response.headers.get("Retry-After");
-        const statusError = new Error("HTTP " + response.status + (retryAfter ? " (Retry-After " + retryAfter + "s)" : ""));
-        statusError.batchUnsupported = [400, 405, 415, 501].includes(response.status);
-        throw statusError;
-      }
-      const data = await response.json();
-      if (!Array.isArray(data)) {
-        if (calls.length < 2) throw new Error("RPC batch response invalid");
-        const results = await Promise.all(calls.map((call, index) => requestSingle(endpoint, call, index + 1)));
-        rpcDiagnostics.successes.push(endpoint.label + " (single-request fallback)");
-        return results;
-      }
-      const byId = new Map(data.map(item => [item.id, item]));
-      const results = calls.map((_, index) => {
-        const item = byId.get(index + 1);
-        if (!item || item.error || !Object.prototype.hasOwnProperty.call(item, "result")) {
-          throw new Error(item?.error?.message || "RPC batch item missing result");
-        }
-        return item.result;
-      });
-      rpcDiagnostics.successes.push(endpoint.label);
-      return results;
-    } catch (error) {
-      const message = String(error?.message || error);
-      if (error?.batchUnsupported && calls.length > 1) {
-        try {
-          const results = await Promise.all(calls.map((call, index) => requestSingle(endpoint, call, index + 1)));
-          rpcDiagnostics.successes.push(endpoint.label + " (single-request fallback)");
-          return results;
-        } catch (fallbackError) {
-          const fallbackMessage = String(fallbackError?.message || fallbackError);
-          errors.push(endpoint.label + " batch unsupported; single requests failed: " + fallbackMessage);
-          rpcDiagnostics.errors.push(endpoint.label + " batch unsupported; single requests failed: " + fallbackMessage);
-          continue;
-        }
-      }
-      errors.push(endpoint.label + ": " + message);
-      rpcDiagnostics.errors.push(endpoint.label + ": " + message);
-    }
-  }
-  throw new Error("Solana RPC batch providers failed — " + errors.join(" | "));
+  const out = [];
+  while (n > 0n) { out.push(Number(n & 255n)); n >>= 8n; }
+  out.reverse();
+  let zeros = 0;
+  for (const c of str) { if (c === "1") zeros++; else break; }
+  return Uint8Array.from([...new Array(zeros).fill(0), ...out]);
 }
-
-async function getJson(url) {
-  const host = new URL(url).hostname;
-  let lastError;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let response;
-    try {
-      response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    } catch (error) {
-      lastError = new Error(host + " network error: " + String(error?.message || error));
-      if (attempt < 2) {
-        await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-        continue;
-      }
-      throw lastError;
-    }
-    if (response.ok) return response.json();
-    const status = response.status;
-    lastError = new Error(host + " HTTP " + status);
-    if (status !== 429 && status < 500) throw lastError;
-    if (attempt < 2) {
-      const retryHeader = response.headers.get("Retry-After");
-      let retryAfterMs = 0;
-      if (retryHeader) {
-        const seconds = Number(retryHeader);
-        retryAfterMs = Number.isFinite(seconds) && seconds > 0
-          ? seconds * 1000
-          : Math.max(0, Date.parse(retryHeader) - Date.now());
-      }
-      // Respect long provider cooldowns instead of retrying early and extending the rate limit.
-      if (status === 429 && retryAfterMs > 10000) {
-        throw new Error(host + " HTTP 429 (provider asks to retry after " + Math.ceil(retryAfterMs / 1000) + "s)");
-      }
-      const delay = retryAfterMs > 0 ? retryAfterMs : 1500 * (attempt + 1);
-      await new Promise(resolve => setTimeout(resolve, delay));
-    }
-  }
-  throw lastError || new Error(host + " request failed");
+function b58encode(bytes) {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let s = "";
+  while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; }
+  for (const b of bytes) { if (b === 0) s = "1" + s; else break; }
+  return s;
 }
-
-async function getDexJson(url, env, ttlSeconds = 30) {
-  // Cache responses and enforce a shared cooldown after HTTP 429.
-  // Stale cached discovery profiles are allowed during cooldown, but stale
-  // market data is never used for safety checks or simulated purchases.
-  let cacheKey, cached = null;
-  const discoveryOnly = url.includes("/token-profiles/latest/v1");
-  try {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
-    const hash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-    cacheKey = "dex_cache:" + hash;
-    cached = await env.BOT_STATE.get(cacheKey, "json");
-    if (cached?.savedAt && Date.now() - cached.savedAt < ttlSeconds * 1000) {
-      return cached.data;
-    }
-  } catch (error) {
-    console.warn("DexScreener cache read warning", String(error?.message || error));
-  }
-
-  try {
-    const cooldown = await env.BOT_STATE.get("dex_cooldown", "json");
-    if (cooldown?.until > Date.now()) {
-      if (discoveryOnly && cached?.data) return cached.data;
-      throw new Error("DexScreener cooldown active; retry in " +
-        Math.ceil((cooldown.until - Date.now()) / 1000) + "s");
-    }
-  } catch (error) {
-    if (String(error?.message || error).includes("cooldown active")) throw error;
-    console.warn("DexScreener cooldown read warning", String(error?.message || error));
-  }
-
-  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-  if (response.status === 429) {
-    const retryHeader = response.headers.get("Retry-After");
-    const seconds = Number(retryHeader);
-    const retryAfterMs = Number.isFinite(seconds) && seconds > 0
-      ? seconds * 1000
-      : Math.max(0, Date.parse(retryHeader || "") - Date.now());
-    const cooldownMs = Math.min(15 * 60 * 1000, Math.max(60 * 1000, retryAfterMs));
-    try {
-      await env.BOT_STATE.put("dex_cooldown", JSON.stringify({ until: Date.now() + cooldownMs }), {
-        expirationTtl: Math.ceil(cooldownMs / 1000) + 30
-      });
-    } catch (error) {
-      console.warn("DexScreener cooldown write warning", String(error?.message || error));
-    }
-    if (discoveryOnly && cached?.data) return cached.data;
-    throw new Error("api.dexscreener.com HTTP 429; cooldown " + Math.ceil(cooldownMs / 1000) + "s");
-  }
-  if (!response.ok) throw new Error("api.dexscreener.com HTTP " + response.status);
-  const data = await response.json();
-  if (cacheKey) {
-    try {
-      await env.BOT_STATE.put(cacheKey, JSON.stringify({ savedAt: Date.now(), data }), {
-        expirationTtl: Math.max(60, ttlSeconds * 2)
-      });
-    } catch (error) {
-      console.warn("DexScreener cache write warning", String(error?.message || error));
-    }
-  }
-  return data;
-}
-
-function mintDetails(account) {
-  const value = account?.value;
-  if (!value) throw new Error("Mint account unavailable");
-  let mintAuthority = null, freezeAuthority = null, extensions = [];
-  const parsed = value.data?.parsed?.info;
-  if (parsed) {
-    mintAuthority = !!parsed.mintAuthority;
-    freezeAuthority = !!parsed.freezeAuthority;
-  }
-  const raw = value.data;
-  if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
-      }
-    }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
-      }
-    }
-  }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
-}
-async function inspectMint(mint, env) {
-  // Check for a real Solana market first. New-token profile entries can exist
-  // before DexScreener has indexed a tradable pair; avoid spending RPC calls then.
-  const dex = await getDexJson(
-    "https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint), env, 90
-  );
-  const market = (dex.pairs || []).filter(p => p.chainId === "solana")
-    .sort((a,b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
-  if (!market) throw new Error("No Solana market pair");
-
-  const [rug, rpcResults] = await Promise.all([
-    getJson("https://api.rugcheck.xyz/v1/tokens/" + encodeURIComponent(mint) + "/report"),
-    rpcBatch([
-      { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "confirmed" }] },
-      { method: "getTokenLargestAccounts", params: [mint, { commitment: "confirmed" }] },
-      { method: "getTokenSupply", params: [mint, { commitment: "confirmed" }] }
-    ], env)
-  ]);
-  const [account, largest, supply] = rpcResults;
-  const details = mintDetails(account);
-  const supplyAmount = Number(supply?.value?.amount || 0);
-  const largestAccounts = (largest?.value || []).slice(0, 20);
-  if (!largestAccounts.length || !supplyAmount) throw new Error("Holder data unavailable");
-  // getTokenLargestAccounts returns token accounts, not wallet owners.
-  // Resolve their parsed owner fields and aggregate balances by unique wallet.
-  const accountDetails = await rpc(
-    "getMultipleAccounts",
-    [largestAccounts.map(account => account.address), { encoding: "jsonParsed", commitment: "confirmed" }],
-    env
-  );
-  const ownerBalances = new Map();
-  for (let i = 0; i < largestAccounts.length; i++) {
-    const account = accountDetails?.value?.[i];
-    const info = account?.data?.parsed?.info;
-    const owner = info?.owner;
-    const amount = Number(info?.tokenAmount?.amount ?? largestAccounts[i]?.amount ?? 0);
-    if (!owner || !Number.isFinite(amount)) continue;
-    ownerBalances.set(owner, (ownerBalances.get(owner) || 0) + amount);
-  }
-  if (!ownerBalances.size) throw new Error("Token account owners unavailable");
-  const ownerPercentages = [...ownerBalances.values()]
-    .map(amount => amount / supplyAmount * 100)
-    .sort((a, b) => b - a);
-  const largestPct = ownerPercentages[0] || 0;
-  const topTenPct = ownerPercentages.slice(0, 10).reduce((a, b) => a + b, 0);
-  const liquidity = Number(market.liquidity?.usd || 0);
-  const volume = Number(market.volume?.h24 || 0);
-  const sells = Number(market.txns?.h24?.sells || 0);
-  const reasons = [];
-  if (liquidity < 10000) reasons.push("Liquidity below $10,000");
-  if (volume < 1000) reasons.push("24h volume below $1,000");
-  if (sells <= 0) reasons.push("No 24h sells");
-  if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
-  if (largestPct > 30) reasons.push("Largest holder above 30%");
-  if (topTenPct > 50) reasons.push("Top 10 holders above 50%");
-  if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
-  if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
-  const price = Number(market.priceUsd || 0);
-  if (!(price > 0)) reasons.push("Price unavailable");
-  return { ok: reasons.length === 0, reasons, price, market, rugScore: rug?.score, largestPct, topTenPct };
-}
-async function refreshTrades(state, env) {
-  const open = state.trades.filter(t => !t.sold);
-  if (!open.length) return 0;
-  const addresses = [...new Set(open.map(t => t.mint).filter(Boolean))].slice(0, 30);
-  const data = await getDexJson("https://api.dexscreener.com/latest/dex/tokens/" + addresses.map(encodeURIComponent).join(","), env, 15);
-  const best = new Map();
-  for (const pair of (data.pairs || []).filter(p => p.chainId === "solana")) {
-    const mint = pair.baseToken?.address;
-    if (!mint) continue;
-    if (!best.has(mint) || Number(pair.liquidity?.usd || 0) > Number(best.get(mint).liquidity?.usd || 0)) best.set(mint, pair);
-  }
-  let sold = 0;
-  for (const trade of open) {
-    const price = Number(best.get(trade.mint)?.priceUsd || 0);
-    if (!(price > 0)) continue;
-    trade.currentPrice = price;
-    if (price >= Number(trade.buyPrice) * 1.10 || price <= Number(trade.buyPrice) * 0.95) {
-      const saleValue = Number((Number(trade.tokens) * price).toFixed(2));
-      state.balance = Number((state.balance + saleValue).toFixed(2));
-      Object.assign(trade, { sold: true, sellPrice: price, saleValue, soldAt: new Date().toISOString() });
-      sold++;
-    }
-  }
-  return sold;
-}
-async function autoBuy(state, env) {
-  if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) return "Auto-buy inactive, paused, or limit reached.";
-  const profiles = await getDexJson("https://api.dexscreener.com/token-profiles/latest/v1", env, 15);
-  const seen = new Set();
-  const tokens = Array.isArray(profiles) ? profiles.filter(t => {
-    const mint = String(t?.tokenAddress || "");
-    if (t?.chainId !== "solana" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || seen.has(mint)) return false;
-    seen.add(mint);
-    return true;
-  }) : [];
-  let checked = 0, bought = 0, skippedExisting = 0;
-  const report = [];
-  const scanned = new Set(state.scannedMints);
-  const traded = new Set(state.trades.map(t => t.mint));
-  for (const token of tokens) {
-    if (checked >= 10 || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) break;
-    const mint = token.tokenAddress;
-    if (scanned.has(mint) || traded.has(mint)) { skippedExisting++; continue; }
-    const deferred = state.deferredMints.find(item => item.mint === mint);
-    if (deferred && Number(deferred.retryAt) > Date.now()) continue;
-    state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
-    checked++;
-    try {
-      const result = await inspectMint(mint, env);
-      // Only mark a mint as scanned after a complete inspection.
-      // Temporary RPC/API failures remain eligible for a later retry.
-      state.scannedMints.push(mint);
-      if (!result.ok) {
-        report.push({ mint, status: "rejected", reasons: result.reasons });
-        continue;
-      }
-      state.balance = Number((state.balance - 5).toFixed(2));
-      state.trades.push({
-        mint, amount: 5, buyPrice: result.price, currentPrice: result.price,
-        tokens: 5 / result.price, sold: false, boughtAt: new Date().toISOString(),
-        mode: "paper", riskChecks: "passed"
-      });
-      bought++;
-      report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"] });
-    } catch (error) {
-      const message = String(error?.message || "داتای پشکنین بەردەست نییە");
-      if (message === "No Solana market pair") {
-        // Keep the token eligible, but don't let an unindexed profile consume
-        // every minute's scan slot. Recheck it after a short cooldown.
-        state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
-        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
-      } else {
-        report.push({ mint, status: "blocked-error", reasons: [message] });
-      }
-      // Unknown or unavailable data always means no simulated purchase.
-    }
-  }
-  state.scannedMints = state.scannedMints.slice(-1000);
-  state.deferredMints = state.deferredMints.slice(-1000);
-  state.lastScanReport = report.slice(-20);
-  const blocked = report.filter(x => x.status === "rejected" || x.status === "blocked-error").length;
-  const deferred = report.filter(x => x.status === "deferred").length;
-  const noNewTokens = checked === 0
-    ? " No unscanned new Solana tokens were available in the latest profile list; " + skippedExisting + " already-seen tokens skipped."
-    : "";
-  return "Checked " + checked + " new tokens (max 10 per cycle); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for a Solana market; reasons saved in scan report." + noNewTokens;
-}
-
-
-function base32Encode(bytes) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = 0, value = 0, out = "";
-  for (const byte of bytes) {
-    value = (value << 8) | byte; bits += 8;
-    while (bits >= 5) { out += alphabet[(value >>> (bits - 5)) & 31]; bits -= 5; }
-  }
-  if (bits) out += alphabet[(value << (5 - bits)) & 31];
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-function base32Decode(input) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = 0, value = 0; const out = [];
-  for (const char of String(input || "").toUpperCase().replace(/=|\s/g, "")) {
-    const n = alphabet.indexOf(char);
-    if (n < 0) throw new Error("Invalid authenticator secret");
-    value = (value << 5) | n; bits += 5;
-    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
-  }
-  return new Uint8Array(out);
+function bytesToB64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
 }
-async function totpCode(secret, time = Date.now()) {
-  const key = await crypto.subtle.importKey("raw", base32Decode(secret), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-  const counter = Math.floor(time / 30000);
-  const msg = new Uint8Array(8);
-  let n = counter;
-  for (let i = 7; i >= 0; i--) { msg[i] = n & 255; n = Math.floor(n / 256); }
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
-  const offset = mac[mac.length - 1] & 15;
-  const binary = ((mac[offset] & 127) << 24) | ((mac[offset + 1] & 255) << 16) | ((mac[offset + 2] & 255) << 8) | (mac[offset + 3] & 255);
-  return String(binary % 1000000).padStart(6, "0");
-}
-async function verifyTotp(secret, code) {
-  if (!/^\d{6}$/.test(String(code || ""))) return false;
-  for (const drift of [-30000, 0, 30000]) {
-    if (await totpCode(secret, Date.now() + drift) === String(code)) return true;
+
+/* ---------------- wallet (Ed25519 via WebCrypto) ---------------- */
+async function loadWallet(env) {
+  const raw = String(env.LIVE_BOT_SECRET_KEY || "").trim();
+  if (!raw) return null;
+  if (walletCache) return walletCache;
+  const key = b58decode(raw);
+  if (key.length !== 64) throw new Error("LIVE_BOT_SECRET_KEY دەبێت key ـی ٦٤-بایتی base58 بێت (وەک Phantom پیشانی دەدات)");
+  const seed = key.slice(0, 32);
+  const pub = key.slice(32);
+  const pkcs8 = new Uint8Array(48);
+  pkcs8.set([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
+  pkcs8.set(seed, 16);
+  const priv = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, false, ["sign"]);
+  const pubKey = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
+  const probe = new TextEncoder().encode("solana-smart-bot-key-check");
+  const sig = await crypto.subtle.sign("Ed25519", priv, probe);
+  if (!(await crypto.subtle.verify("Ed25519", pubKey, sig, probe))) {
+    throw new Error("Secret key لەگەڵ public key ـەکەی یەک ناگرێتەوە");
   }
+  walletCache = { address: b58encode(pub), pub, priv };
+  return walletCache;
+}
+
+function readCompactU16(bytes, off) {
+  let val = 0, shift = 0, i = off;
+  for (;;) {
+    const b = bytes[i++];
+    val |= (b & 0x7f) << shift;
+    if ((b & 0x80) === 0) break;
+    shift += 7;
+  }
+  return [val, i];
+}
+
+// مامەڵەی Jupiter واژۆ دەکات؛ تەنها شوێنی واژۆی وۆڵێتی خۆمان پڕ دەکاتەوە.
+async function signTransaction(txB64, wallet) {
+  const tx = b64ToBytes(txB64);
+  const [nSig, sigStart] = readCompactU16(tx, 0);
+  const msgStart = sigStart + 64 * nSig;
+  let p = msgStart;
+  if ((tx[p] & 0x80) !== 0) p += 1;           // version byte (v0)
+  const numRequired = tx[p];
+  p += 3;                                      // message header
+  const [, keysStart] = readCompactU16(tx, p);
+  let idx = -1;
+  for (let i = 0; i < numRequired; i++) {
+    const s = keysStart + 32 * i;
+    let same = true;
+    for (let j = 0; j < 32; j++) { if (tx[s + j] !== wallet.pub[j]) { same = false; break; } }
+    if (same) { idx = i; break; }
+  }
+  if (idx < 0 || idx >= nSig) throw new Error("مامەڵەکە داوای واژۆی وۆڵێتی بۆت ناکات");
+  const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", wallet.priv, tx.slice(msgStart)));
+  tx.set(sig, sigStart + 64 * idx);
+  return bytesToB64(tx);
+}
+
+/* ---------------- Jupiter ---------------- */
+async function jup(env, path, options = {}) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const wait = THROTTLE_MS - (Date.now() - lastJupCall);
+    if (wait > 0) await sleep(wait);
+    lastJupCall = Date.now();
+    const headers = { ...(options.headers || {}) };
+    if (env.JUPITER_API_KEY) headers["x-api-key"] = env.JUPITER_API_KEY;
+    const r = await fetch(JUP + path, { ...options, headers, signal: AbortSignal.timeout(20000) });
+    if (r.status === 429 && attempt === 0) { await sleep(4000); continue; }
+    const text = await r.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch (_) {}
+    if (!r.ok) throw new Error("Jupiter HTTP " + r.status + (data.error ? ": " + data.error : ""));
+    return data;
+  }
+  throw new Error("Jupiter زۆر داواکاری هەیە");
+}
+function orderPath(inputMint, outputMint, amount, taker) {
+  const q = new URLSearchParams({ inputMint, outputMint, amount: String(amount) });
+  if (taker) q.set("taker", taker);
+  return "/order?" + q.toString();
+}
+async function signAndExecute(env, wallet, order) {
+  if (!order.transaction) {
+    throw new Error("Jupiter مامەڵەی دروست نەکرد" + (order.errorMessage ? ": " + order.errorMessage : "") +
+      (order.errorCode != null ? " (code " + order.errorCode + ")" : ""));
+  }
+  const signed = await signTransaction(order.transaction, wallet);
+  return jup(env, "/execute", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ signedTransaction: signed, requestId: order.requestId })
+  });
+}
+
+/* ---------------- chain reads ---------------- */
+async function solBalanceLamports(deps, env, owner) {
+  const res = await deps.rpc("getBalance", [owner, { commitment: "confirmed" }], env);
+  return Number(res && res.value) || 0;
+}
+async function tokenBalanceRaw(deps, env, owner, mint) {
+  const res = await deps.rpc("getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed", commitment: "confirmed" }], env);
+  let total = 0n;
+  for (const acc of (res && res.value) || []) {
+    const amt = acc?.account?.data?.parsed?.info?.tokenAmount?.amount;
+    if (amt) total += BigInt(amt);
+  }
+  return total;
+}
+
+/* ---------------- storage ---------------- */
+async function getConfig(env) {
+  const saved = await env.BOT_STATE.get("live:config", "json");
+  return { ...DEFAULT_CONFIG, ...(saved && typeof saved === "object" ? saved : {}) };
+}
+async function saveConfig(env, cfg) { await env.BOT_STATE.put("live:config", JSON.stringify(cfg)); }
+async function getState(env) {
+  const saved = await env.BOT_STATE.get("live:state", "json");
+  const s = { ...DEFAULT_STATE, ...(saved && typeof saved === "object" ? saved : {}) };
+  s.positions = Array.isArray(s.positions) ? s.positions : [];
+  s.seen = Array.isArray(s.seen) ? s.seen : [];
+  s.deferred = s.deferred && typeof s.deferred === "object" ? s.deferred : {};
+  s.report = Array.isArray(s.report) ? s.report : [];
+  s.day = s.day && typeof s.day === "object" ? s.day : { date: "", spentSol: 0 };
+  const today = new Date().toISOString().slice(0, 10);
+  if (s.day.date !== today) s.day = { date: today, spentSol: 0 };
+  return s;
+}
+async function saveState(env, st) {
+  st.positions = st.positions.slice(-200);
+  st.seen = st.seen.slice(-400);
+  st.report = st.report.slice(-20);
+  await env.BOT_STATE.put("live:state", JSON.stringify(st));
+}
+async function acquireLock(env) {
+  const lock = await env.BOT_STATE.get("live:lock", "json");
+  if (lock && Date.now() - Number(lock.at || 0) < 240000) return false;
+  await env.BOT_STATE.put("live:lock", JSON.stringify({ at: Date.now() }), { expirationTtl: 300 });
+  return true;
+}
+async function releaseLock(env) { try { await env.BOT_STATE.delete("live:lock"); } catch (_) {} }
+
+/* ---------------- trading ---------------- */
+async function buyToken(env, deps, cfg, st, wallet, mint, price) {
+  const lamports = Math.round(cfg.buySol * 1e9);
+  const bal = await solBalanceLamports(deps, env, wallet.address);
+  if (bal < lamports + FEE_RESERVE_LAMPORTS) return { ok: false, reason: "SOL ی وۆڵێتی بۆت بەس نییە" };
+
+  const q1 = await jup(env, orderPath(SOL_MINT, mint, lamports, null));
+  const outRaw = String(q1.outAmount || "0");
+  if (!/^\d+$/.test(outRaw) || BigInt(outRaw) <= 0n) return { ok: false, reason: "ڕێگای کڕین نەدۆزرایەوە" };
+
+  let q2;
+  try { q2 = await jup(env, orderPath(mint, SOL_MINT, outRaw, null)); }
+  catch (e) { return { ok: false, reason: "ڕێگای فرۆشتن نییە: " + msg(e) }; }
+  const back = Number(q2.outAmount || 0);
+  if (!(back > 0)) return { ok: false, reason: "quote ی فرۆشتن بەتاڵە" };
+  const ratio = back / lamports;
+  if (ratio < MIN_ROUND_TRIP) return { ok: false, reason: "round-trip تەنها " + (ratio * 100).toFixed(1) + "%" };
+
+  const order = await jup(env, orderPath(SOL_MINT, mint, lamports, wallet.address));
+  let res = null, execError = "";
+  try { res = await signAndExecute(env, wallet, order); } catch (e) { execError = msg(e); }
+
+  await sleep(4000);
+  const raw = await tokenBalanceRaw(deps, env, wallet.address, mint);
+  if (raw <= 0n) {
+    return { ok: false, reason: "کڕین سەرکەوتوو نەبوو" + (res ? " (code " + res.code + ")" : "") + (execError ? ": " + execError : "") };
+  }
+  st.day.spentSol = Number((st.day.spentSol + cfg.buySol).toFixed(6));
+  st.positions.push({
+    mint, status: "open", buySol: cfg.buySol, tokensRaw: raw.toString(), buyPriceUsd: price,
+    openedAt: new Date().toISOString(), signature: res?.signature || null, failCount: 0
+  });
+  return { ok: true };
+}
+
+async function sellPosition(env, deps, wallet, pos, why) {
+  const raw = await tokenBalanceRaw(deps, env, wallet.address, pos.mint);
+  if (raw <= 0n) {
+    pos.status = "closed-empty";
+    pos.closedAt = new Date().toISOString();
+    pos.reason = why + " (باڵانس نەماوە)";
+    return true;
+  }
+  try {
+    const order = await jup(env, orderPath(pos.mint, SOL_MINT, raw.toString(), wallet.address));
+    const res = await signAndExecute(env, wallet, order);
+    if (res.status === "Success") {
+      pos.status = "sold";
+      pos.sellSol = Number(res.totalOutputAmount || 0) / 1e9;
+      pos.closedAt = new Date().toISOString();
+      pos.reason = why;
+      pos.sellSignature = res.signature || null;
+      return true;
+    }
+    pos.failCount = Number(pos.failCount || 0) + 1;
+    pos.lastError = "execute code " + res.code;
+  } catch (e) {
+    pos.failCount = Number(pos.failCount || 0) + 1;
+    pos.lastError = msg(e);
+  }
+  if (pos.failCount >= MAX_FAILS) pos.status = "stuck";
   return false;
 }
-async function hashText(value) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-async function readProfile(env) {
-  return await env.BOT_STATE.get("admin_profile", "json") || {
-    email: "", phone: "", emailVerified: false, phoneVerified: false,
-    totpEnabled: false, totpSecret: null, backupHash: null
+
+function summarize(st) {
+  const open = st.positions.filter((p) => p.status === "open");
+  const sold = st.positions.filter((p) => p.status === "sold");
+  const pnl = sold.reduce((s, p) => s + (Number(p.sellSol || 0) - Number(p.buySol || 0)), 0);
+  return {
+    openCount: open.length,
+    soldCount: sold.length,
+    stuckCount: st.positions.filter((p) => p.status === "stuck").length,
+    realizedPnlSol: Number(pnl.toFixed(6)),
+    todaySpentSol: st.day.spentSol
   };
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const buildId = env.BUILD_ID || env.CF_VERSION_METADATA?.id || "local-unversioned";
-    if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, mode: "paper-trading", scheduler: "Cloudflare Cron", storage: "Durable Object (paper state) + Workers KV (sessions/cache)", build: buildId });
-    }
-    if (url.pathname === "/version" && request.method === "GET") {
-      return json({ ok: true, build: buildId, frontend: "premium-dashboard-v2", asset: "index.html" });
-    }
-    if (url.pathname === "/asset-check" && request.method === "GET") {
-      try {
-        const assetUrl = new URL("/index.html", request.url);
-        const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
-        const html = await asset.clone().text();
-        return json({ ok: asset.ok, status: asset.status, contentType: asset.headers.get("Content-Type"), bytes: new TextEncoder().encode(html).length, hasDashboardTitle: html.includes("پشکنەری زیرەکی کۆینی سولانا"), hasPremiumDesign: html.includes('id="SB_FINAL_PURPLE_GLASS"') && html.includes("SOLANA SMART BOT"), hasFinalPurpleGlass: html.includes('id="SB_FINAL_PURPLE_GLASS"'), hasOldClaudeSkin: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINAL PREMIUM DASHBOARD V2"), styleTags: [...html.matchAll(/<style\b[^>]*>/gi)].map(match => match[0]), hasLoginPanel: html.includes("serverLogin") });
-      } catch (error) {
-        return json({ ok: false, error: String(error?.message || error) }, 500);
-      }
-    }
-    if (url.pathname === "/dashboard-test" && request.method === "GET" && env.ENABLE_DIAGNOSTIC_ROUTES === "true") {
-      const assetUrl = new URL("/index.html", request.url);
-      const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
-      if (!asset.ok) return new Response("Dashboard asset unavailable", { status: 502 });
-      let html = await asset.text();
-      const probe = `<div id="sb-page-probe" style="position:fixed;z-index:2147483647;left:8px;right:8px;bottom:8px;padding:12px;border:2px solid #27e7d3;border-radius:12px;background:#07152b;color:#fff;font:12px/1.45 system-ui;direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere">DASHBOARD TEST: checking visible elements…</div><script>(function(){var p=document.getElementById("sb-page-probe");function update(extra){try{var m=document.querySelector("main"),h=document.querySelector("header"),l=document.getElementById("serverLogin"),c=l&&l.querySelector(".login-card"),b=document.body;var cs=function(x){if(!x)return "missing";var s=getComputedStyle(x),r=x.getBoundingClientRect();return "display="+s.display+", visibility="+s.visibility+", opacity="+s.opacity+", rect="+Math.round(r.width)+"x"+Math.round(r.height)+", text="+(x.innerText||"").trim().slice(0,70)};var s=getComputedStyle(b);p.textContent="DASHBOARD TEST: HTML loaded\\nBody: "+s.backgroundColor+" / "+s.color+" / "+s.display+"\\nMain: "+cs(m)+"\\nHeader: "+cs(h)+"\\nLogin: "+cs(l)+"\\nLogin card: "+cs(c)+"\\nBody text length: "+(b.innerText||"").length+"\\n"+(extra||"Page scripts had time to run.");}catch(e){p.textContent="PROBE ERROR: "+e.message;}}window.addEventListener("error",function(e){update("JAVASCRIPT ERROR: "+e.message+" @ "+e.lineno+":"+e.colno);});window.addEventListener("unhandledrejection",function(e){update("PROMISE ERROR: "+String(e.reason&&e.reason.message||e.reason));});setTimeout(function(){update();},1800);})();</script>`;
-      html = html.replace(/<body[^>]*>/i, match => match + probe);
-      return new Response(html, {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
-      });
-    }
-    if (url.pathname === "/screen-test" && request.method === "GET" && env.ENABLE_DIAGNOSTIC_ROUTES === "true") {
-      return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Screen Test</title><style>html,body{margin:0;min-height:100%;background:#10152b;color:#fff;font:18px system-ui}main{margin:24px auto;padding:24px;max-width:520px;border:2px solid #27e7d3;border-radius:18px;background:linear-gradient(135deg,#24104d,#063b43);text-align:center}h1{color:#27e7d3}p{line-height:1.6}</style></head><body><main><h1>SCREEN TEST OK</h1><p>If you can read this, your browser can display a page from this Worker.</p><p>HTTP route: /screen-test</p></main></body></html>", {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
-      });
-    }
-    if (url.pathname === "/api/login" && request.method === "POST") {
-      try {
-        const { password } = await request.json();
-        const expected = env.BOT_LOGIN_PASSWORD;
-        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-        const ipHash = await hashText(ip);
-        const legacyFailures = await env.BOT_STATE.get("login_fail:" + ip, "json") || { count: 0 };
-        const loginLimit = await authRateLimitRequest(env, "/login-attempt", {
-          ipHash,
-          legacyCount: Number(legacyFailures.count || 0)
-        });
-        if (!loginLimit.allowed) {
-          return json({ error: "زۆر هەوڵی چوونەژوورەوە دراوە؛ ١٥ خولەک چاوەڕێ بکە." }, 429);
-        }
-        if (!expected || typeof password !== "string" || password !== expected) {
-          return json({ error: "وشەی نهێنی هەڵەیە" }, 401);
-        }
-        await authRateLimitRequest(env, "/login-clear", { ipHash });
-        await env.BOT_STATE.delete("login_fail:" + ip);
-        const profile = await readProfile(env);
-        // A damaged MFA profile must never downgrade to password-only login.
-        if (profile.totpEnabled && (typeof profile.totpSecret !== "string" || !profile.totpSecret.trim())) {
-          return json({ error: "Authenticator configuration is incomplete; administrator recovery is required." }, 503);
-        }
-        if (profile.totpEnabled) {
-          const challengeId = crypto.randomUUID();
-          await env.BOT_STATE.put("mfa_challenge:" + challengeId, JSON.stringify({ createdAt: Date.now(), attempts: 0 }), { expirationTtl: 300 });
-          return json({ ok: true, mfaRequired: true, challengeId });
-        }
-        const token = crypto.randomUUID();
-        const expiresAt = Date.now() + SESSION_MS;
-        await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
-        return json({ ok: true, token });
-      } catch (error) {
-        if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی چوونەژوورەوە بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
-        return json({ error: "داواکاری هەڵەیە" }, 400);
-      }
-    }
-    if (url.pathname === "/api/login/totp" && request.method === "POST") {
-      try {
-        const { challengeId, code } = await request.json();
-        if (typeof challengeId !== "string" || typeof code !== "string") return json({ error: "کۆدی پشتڕاستکردنەوە نادروستە" }, 400);
-        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-        const ipHash = await hashText(ip);
-        const ipFailureKey = "totp_fail:" + ip;
-        const key = "mfa_challenge:" + challengeId;
-        const challenge = await env.BOT_STATE.get(key, "json");
-        if (!challenge || Date.now() - Number(challenge.createdAt || 0) > 300000) return json({ error: "کاتی چوونەژوورەوە تەواو بوو؛ دووبارە هەوڵ بدە" }, 401);
-        if (Number(challenge.attempts || 0) >= 5) { await env.BOT_STATE.delete(key); return json({ error: "هەوڵەکان تەواو بوون؛ دووبارە بچۆ ژوورەوە" }, 429); }
-        const legacyIpFailures = await env.BOT_STATE.get(ipFailureKey, "json") || { count: 0 };
-        const mfaLimit = await authRateLimitRequest(env, "/mfa-attempt", {
-          ipHash,
-          challengeId,
-          legacyIpCount: Number(legacyIpFailures.count || 0),
-          legacyChallengeCount: Number(challenge.attempts || 0)
-        });
-        if (!mfaLimit.allowed) {
-          if (mfaLimit.reason === "challenge") {
-            await env.BOT_STATE.delete(key);
-            return json({ error: "هەوڵەکان تەواو بوون؛ دووبارە بچۆ ژوورەوە" }, 429);
-          }
-          return json({ error: "هەوڵەکانی Authenticator زۆر بوون؛ ١٥ خولەک چاوەڕێ بکە." }, 429);
-        }
-        const profile = await readProfile(env);
-        if (!profile.totpEnabled || typeof profile.totpSecret !== "string" || !profile.totpSecret.trim()) {
-          return json({ error: "Authenticator is not configured correctly" }, 401);
-        }
-        let valid = await verifyTotp(profile.totpSecret, code);
-        let credentialClaimHash = null;
-        let backupCodeUsed = false;
-        if (valid) {
-          // A TOTP value is claimable only once during its short validity window,
-          // including across separate login challenges.
-          credentialClaimHash = await hashText("totp:" + profile.totpSecret + ":" + code);
-        } else if (profile.backupHash) {
-          const submittedHash = await hashText(String(code).trim().toUpperCase());
-          if (submittedHash === profile.backupHash) {
-            valid = true;
-            backupCodeUsed = true;
-            credentialClaimHash = await hashText("backup:" + profile.backupHash);
-          }
-        }
-        if (!valid) {
-          return json({ error: "کۆدی Authenticator هەڵەیە" }, 401);
-        }
-        const credentialClaim = await authRateLimitRequest(env, "/mfa-credential-claim", { credentialHash: credentialClaimHash });
-        if (!credentialClaim.claimed) {
-          return json({ error: "ئەم کۆدە پێشتر بەکارهاتووە؛ کۆدێکی نوێ بەکاربهێنە." }, 409);
-        }
-        const challengeClaim = await authRateLimitRequest(env, "/mfa-challenge-claim", { challengeId });
-        if (!challengeClaim.claimed) {
-          try { await authRateLimitRequest(env, "/mfa-credential-release", { credentialHash: credentialClaimHash }); } catch {}
-          return json({ error: "ئەم داواکارییەی پشتڕاستکردنەوە پێشتر بەکارهاتووە؛ دووبارە بچۆ ژوورەوە." }, 409);
-        }
-        try {
-          if (backupCodeUsed) {
-            // The atomic credential claim prevents concurrent reuse while this
-            // one-time backup hash is removed from the profile.
-            profile.backupHash = null;
-            await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
-          }
-          await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId });
-          await env.BOT_STATE.delete(ipFailureKey);
-          await env.BOT_STATE.delete(key);
-          const token = crypto.randomUUID();
-          const expiresAt = Date.now() + SESSION_MS;
-          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
-          return json({ ok: true, token });
-        } catch (error) {
-          try { await authRateLimitRequest(env, "/mfa-credential-release", { credentialHash: credentialClaimHash }); } catch {}
-          try { await authRateLimitRequest(env, "/mfa-challenge-release", { challengeId }); } catch {}
-          throw error;
-        }
-      } catch (error) {
-        if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی MFA بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
-        return json({ error: "نەتوانرا کۆدی پشتڕاستکردنەوە بپشکنرێت" }, 400);
-      }
-    }
-    if (url.pathname.startsWith("/api/")) {
-      if (!(await authorized(request, env))) return json({ error: "Unauthorized" }, 401);
-      if (url.pathname === "/api/logout" && request.method === "POST") {
-        const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-        if (token) await env.BOT_STATE.delete("session:" + token);
-        return json({ ok: true });
-      }
-      if (url.pathname === "/api/profile" && request.method === "GET") {
-        const p = await readProfile(env);
-        return json({ email: p.email || "", phone: p.phone || "", emailVerified: !!p.emailVerified, phoneVerified: !!p.phoneVerified, totpEnabled: !!p.totpEnabled });
-      }
-      if (url.pathname === "/api/profile" && request.method === "PUT") {
-        try {
-          const body = await request.json();
-          const p = await readProfile(env);
-          if (typeof body.email === "string") {
-            const email = body.email.trim().slice(0, 254);
-            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "ئیمەیڵەکە دروست نییە" }, 400);
-            if (email !== p.email) p.emailVerified = false;
-            p.email = email;
-          }
-          if (typeof body.phone === "string") {
-            const phone = body.phone.trim().slice(0, 24);
-            if (phone && !/^\+?[0-9\s()-]{7,20}$/.test(phone)) return json({ error: "ژمارەی مۆبایل دروست نییە" }, 400);
-            if (phone !== p.phone) p.phoneVerified = false;
-            p.phone = phone;
-          }
-          await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
-          return json({ ok: true, email: p.email, phone: p.phone, emailVerified: !!p.emailVerified, phoneVerified: !!p.phoneVerified, totpEnabled: !!p.totpEnabled, message: "زانیاری پڕۆفایل پاشەکەوت کرا؛ ئیمەیڵ و مۆبایل هێشتا پشتڕاست نەکراونەتەوە." });
-        } catch { return json({ error: "زانیاری پڕۆفایل نادروستە" }, 400); }
-      }
-      if (url.pathname === "/api/totp/setup" && request.method === "POST") {
-        const p = await readProfile(env);
-        if (p.totpEnabled) return json({ error: "Google Authenticator پێشتر چالاک کراوە" }, 409);
-        const secretBytes = crypto.getRandomValues(new Uint8Array(20));
-        const secret = base32Encode(secretBytes);
-        p.pendingTotpSecret = secret;
-        p.pendingTotpAt = Date.now();
-        await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
-        const label = encodeURIComponent("Solana Smart Bot Admin");
-        const issuer = encodeURIComponent("Solana Smart Bot");
-        const uri = "otpauth://totp/" + label + "?secret=" + secret + "&issuer=" + issuer + "&algorithm=SHA1&digits=6&period=30";
-        return json({ ok: true, secret, otpauthUri: uri, message: "ئەم کلیلە لە Google Authenticator بە شێوەی دستی زیاد بکە؛ پاشان کۆدی ٦ ژمارەیی بنووسە." });
-      }
-      if (url.pathname === "/api/totp/confirm" && request.method === "POST") {
-        let claimedSecretHash = null;
-        try {
-          const { code } = await request.json();
-          const p = await readProfile(env);
-          if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
-          const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-          const ipHash = await hashText(ip);
-          const setupLimit = await authRateLimitRequest(env, "/totp-setup-attempt", { ipHash });
-          if (!setupLimit.allowed) return json({ error: "هەوڵی چالاککردنی Authenticator زۆر بوو؛ ١٥ خولەک چاوەڕێ بکە." }, 429);
-          if (!(await verifyTotp(p.pendingTotpSecret, code))) return json({ error: "کۆدی Authenticator هەڵەیە" }, 401);
-          claimedSecretHash = await hashText(p.pendingTotpSecret);
-          const claim = await authRateLimitRequest(env, "/totp-setup-claim", { secretHash: claimedSecretHash });
-          if (!claim.claimed) return json({ error: "ئەم setup ـە پێشتر پشتڕاست کراوەتەوە؛ تکایە دووبارە setup بکە." }, 409);
-          await authRateLimitRequest(env, "/totp-setup-clear", { ipHash });
-          const backupCode = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
-          p.totpSecret = p.pendingTotpSecret;
-          p.totpEnabled = true;
-          // Rotate the session generation so all previously issued sessions
-          // become invalid immediately after MFA is enabled.
-          p.authVersion = Number(p.authVersion || 0) + 1;
-          p.backupHash = await hashText(backupCode);
-          delete p.pendingTotpSecret;
-          delete p.pendingTotpAt;
-          await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
-          return json({ ok: true, backupCode, message: "Google Authenticator چالاک کرا. کۆدی گەڕاندنەوە تەنها یەکجار پیشان دەدرێت." });
-        } catch (error) {
-          if (claimedSecretHash) {
-            try { await authRateLimitRequest(env, "/totp-setup-release", { secretHash: claimedSecretHash }); } catch {}
-          }
-          if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی Authenticator بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
-          return json({ error: "نەتوانرا Authenticator چالاک بکرێت" }, 400);
-        }
-      }
-      if (url.pathname === "/api/market-prices" && request.method === "POST") {
-        try {
-          const state = await readState(env);
-          const open = state.trades.filter(t => !t.sold);
-          if (!open.length) return json({ ok: true, prices: {} });
-          const addresses = [...new Set(open.map(t => t.mint).filter(Boolean))].slice(0, 30);
-          const data = await getDexJson(
-            "https://api.dexscreener.com/latest/dex/tokens/" + addresses.map(encodeURIComponent).join(","),
-            env, 30
-          );
-          const best = new Map();
-          for (const pair of (data.pairs || []).filter(p => p.chainId === "solana")) {
-            const mint = pair.baseToken?.address;
-            if (!mint) continue;
-            if (!best.has(mint) || Number(pair.liquidity?.usd || 0) > Number(best.get(mint).liquidity?.usd || 0)) best.set(mint, pair);
-          }
-          const prices = {};
-          for (const trade of open) {
-            const price = Number(best.get(trade.mint)?.priceUsd || 0);
-            if (price > 0) prices[trade.mint] = price;
-          }
-          // Display-only prices: never change balance or close trades from a browser poll.
-          return json({ ok: true, prices });
-        } catch (error) {
-          return json({ error: "Market price lookup failed: " + String(error?.message || error) }, 503);
-        }
-      }
-      if (url.pathname === "/api/state/status" && request.method === "GET") {
-        return json(await coordinatorRequest(env, "status"));
-      }
-      if (url.pathname === "/api/state/import" && request.method === "POST") {
-        try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
-          const result = await coordinatorRequest(env, "import", body);
-          return json(result);
-        } catch (error) {
-          return json({ error: error.status === 409 ? "State is already initialized" : "Invalid state" }, error.status || 400);
-        }
-      }
-      if (url.pathname === "/api/state" && request.method === "GET") {
-        const state = await readStoredState(env);
-        return json(state || cleanState(null));
-      }
-      if (url.pathname === "/api/state" && request.method === "PUT") {
-        try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
-          const allowedKeys = new Set([
-            "balance", "trades", "autoEnabled", "paused", "scannedMints",
-            "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"
-          ]);
-          if (Object.keys(body).some(key => !allowedKeys.has(key))) {
-            return json({ error: "State contains unsupported fields" }, 400);
-          }
-          const stringFields = ["lastRunAt", "lastMessage", "updatedAt"];
-          for (const key of stringFields) {
-            if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
-              return json({ error: "Invalid " + key }, 400);
-            }
-          }
-          const limits = { trades: 500, scannedMints: 1000, deferredMints: 1000, lastScanReport: 20 };
-          for (const [key, limit] of Object.entries(limits)) {
-            if (body[key] !== undefined && (!Array.isArray(body[key]) || body[key].length > limit)) {
-              return json({ error: "Invalid or oversized " + key }, 400);
-            }
-          }
-          if (body.balance !== undefined && (typeof body.balance !== "number" || !Number.isFinite(body.balance) || body.balance < 0)) {
-            return json({ error: "Invalid balance" }, 400);
-          }
-          for (const key of ["autoEnabled", "paused"]) {
-            if (body[key] !== undefined && typeof body[key] !== "boolean") {
-              return json({ error: "Invalid " + key }, 400);
-            }
-          }
-          const current = await readState(env);
-          const expectedVersion = current[STATE_VERSION];
-          const state = cleanState({ ...current, ...body, lastScanReport: body.lastScanReport ?? current.lastScanReport });
-          if (Number.isSafeInteger(expectedVersion)) Object.defineProperty(state, STATE_VERSION, { value: expectedVersion, writable: true });
-          await saveState(env, state);
-          return json({ ok: true, state });
-        } catch (error) {
-          return json({ error: error.status === 409 ? "State changed; reload and retry" : "Invalid state" }, error.status || 400);
-        }
-      }
-      if (url.pathname === "/api/automation" && request.method === "POST") {
-        try {
-          const body = await request.json();
-          const patch = {};
-          if (typeof body.enabled === "boolean") patch.autoEnabled = body.enabled;
-          if (typeof body.paused === "boolean") patch.paused = body.paused;
-          if (!Object.keys(patch).length) return json({ error: "Invalid settings" }, 400);
-          const result = await patchPaperState(env, patch);
-          return json({ ok: true, state: result.state });
-        } catch (error) {
-          return json({ error: "Invalid settings" }, error.status || 400);
-        }
-      }
-      return json({ error: "Not found" }, 404);
-    }
-    const assetUrl = new URL(request.url);
-    const isDashboardHtml = assetUrl.pathname === "/" || assetUrl.pathname === "/index.html";
-    if (assetUrl.pathname === "/") assetUrl.pathname = "/index.html";
+/* ---------------- cron cycle ---------------- */
+export async function runLiveCycle(env, deps) {
+  const cfg = await getConfig(env);
+  if (!cfg.enabled) return;
+  if (!(await acquireLock(env))) return;
+  const st = await getState(env);
+  const notes = [];
+  try {
+    const wallet = await loadWallet(env);
+    if (!wallet) { st.lastMessage = "LIVE_BOT_SECRET_KEY دانەنراوە."; return; }
 
-    // Fetch the dashboard as a clean GET and rebuild its HTML response.
-    // This avoids forwarding browser navigation headers or stale encoding/length
-    // metadata from the incoming request to the static-assets binding.
-    const assetRequest = new Request(assetUrl, { method: "GET" });
-    const assetResponse = await env.ASSETS.fetch(assetRequest);
-    if (isDashboardHtml && assetResponse.ok) {
-      const html = await assetResponse.text();
-      return new Response(html, {
-        status: assetResponse.status,
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-          "Pragma": "no-cache",
-          "X-Solana-Smart-Bot-Build": buildId
+    // ١) دەرچوون: Take-profit / Stop-loss / کاتی زۆرترین ماوە
+    const open = st.positions.filter((p) => p.status === "open");
+    if (open.length) {
+      const mints = [...new Set(open.map((p) => p.mint))].slice(0, 30);
+      const data = await deps.getDexJson("https://api.dexscreener.com/latest/dex/tokens/" + mints.map(encodeURIComponent).join(","), env, 15);
+      const best = new Map();
+      for (const pair of (data.pairs || []).filter((p) => p.chainId === "solana")) {
+        const m = pair.baseToken?.address;
+        if (!m) continue;
+        if (!best.has(m) || Number(pair.liquidity?.usd || 0) > Number(best.get(m).liquidity?.usd || 0)) best.set(m, pair);
+      }
+      for (const pos of open) {
+        const price = Number(best.get(pos.mint)?.priceUsd || 0);
+        const ageMin = (Date.now() - Date.parse(pos.openedAt)) / 60000;
+        let why = "";
+        if (price > 0) {
+          pos.currentPriceUsd = price;
+          const pct = (price / Number(pos.buyPriceUsd) - 1) * 100;
+          pos.pnlPct = Number(pct.toFixed(2));
+          if (pct >= cfg.takeProfitPct) why = "take-profit";
+          else if (pct <= -cfg.stopLossPct) why = "stop-loss";
         }
-      });
+        if (!why && ageMin >= cfg.maxHoldMin) why = "max-hold";
+        if (why) {
+          const ok = await sellPosition(env, deps, wallet, pos, why);
+          notes.push((ok ? "فرۆشرا " : "فرۆشتن سەرنەکەوت ") + pos.mint.slice(0, 6) + " [" + why + "]");
+          await saveState(env, st);
+        }
+      }
     }
 
-    const assetHeaders = new Headers(assetResponse.headers);
-    assetHeaders.set("X-Solana-Smart-Bot-Build", buildId);
-    return new Response(assetResponse.body, {
-      status: assetResponse.status,
-      statusText: assetResponse.statusText,
-      headers: assetHeaders
-    });
-  },
-  async scheduled(_event, env, ctx) {
-    ctx.waitUntil((async () => {
-      const startedAt = Date.now();
-      rpcDiagnostics = { successes: [], errors: [] };
-      // Do not let a scheduled cycle create a timestamped default state.
-      // The dashboard uses the absence of initialized server state to detect
-      // whether legacy browser paper-trading data still needs migration.
-      const state = await readStoredState(env);
-      if (!state) {
-        console.info("Server cycle skipped: paper-trading state is not initialized.");
-        return;
-      }
-      let sold = 0;
-      let refreshWarning = "";
-      let buyMessage = "";
-      let buyWarning = "";
+    // ٢) کڕینی نوێ (تەنها یەک کڕین لە هەر خولێکدا)
+    const openCount = st.positions.filter((p) => p.status === "open").length;
+    if (cfg.paused) {
+      notes.push("کڕینی نوێ ڕاگیراوە (paused).");
+    } else if (openCount >= cfg.maxOpen) {
+      notes.push("گەیشتە سنووری مامەڵە کراوەکان.");
+    } else if (st.day.spentSol + cfg.buySol > cfg.dailyMaxSol) {
+      notes.push("گەیشتە سنووری ڕۆژانە.");
+    } else {
+      const profiles = await deps.getDexJson("https://api.dexscreener.com/token-profiles/latest/v1", env, 15);
+      const seen = new Set(st.seen);
+      const held = new Set(st.positions.map((p) => p.mint));
+      const list = (Array.isArray(profiles) ? profiles : []).filter((t) => {
+        const m = String(t?.tokenAddress || "");
+        return t?.chainId === "solana" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m) && !seen.has(m) && !held.has(m) &&
+          !(Number(st.deferred[m]) > Date.now());
+      }).filter((t, i, a) => a.findIndex((x) => x.tokenAddress === t.tokenAddress) === i).slice(0, 6);
 
-      // A temporary price-refresh failure must not prevent discovery and paper buys.
-      try {
-        sold = await refreshTrades(state, env);
-      } catch (error) {
-        refreshWarning = String(error?.message || error);
-        console.error("Trade refresh warning", {
-          error: refreshWarning,
-          durationMs: Date.now() - startedAt
-        });
-      }
+      const report = [];
+      for (const t of list) {
+        const mint = t.tokenAddress;
+        try {
+          const r = await deps.inspectMint(mint, env);
+          st.seen.push(mint);
+          const reasons = [...r.reasons];
+          const liq = Number(r.market?.liquidity?.usd || 0);
+          if (liq < cfg.minLiquidityUsd) reasons.push("لیکوییدیتی لە $" + cfg.minLiquidityUsd + " کەمترە");
+          const created = Number(r.market?.pairCreatedAt || 0);
+          const ageMin = created ? (Date.now() - created) / 60000 : 0;
+          if (!created || ageMin < cfg.minPairAgeMin) reasons.push("Pair زۆر نوێیە (کەمتر لە " + cfg.minPairAgeMin + " خولەک)");
+          if (reasons.length) { report.push({ mint, status: "rejected", reasons }); continue; }
 
-      // Run discovery independently so one subsystem cannot silently block the other.
-      try {
-        buyMessage = await autoBuy(state, env);
-      } catch (error) {
-        buyWarning = String(error?.message || error);
-        console.error("Auto-buy warning", {
-          error: buyWarning,
-          durationMs: Date.now() - startedAt
-        });
-      }
-
-      state.lastRunAt = new Date().toISOString();
-      const warnings = [
-        refreshWarning ? "Price refresh warning: " + refreshWarning : "",
-        buyWarning ? "Auto-buy warning: " + buyWarning : ""
-      ].filter(Boolean);
-      const rpcSummary = rpcDiagnostics.successes.length
-        ? " RPC responded: " + [...new Set(rpcDiagnostics.successes)].join(", ") + "."
-        : " No successful RPC response was confirmed in this cycle.";
-      const rpcErrors = rpcDiagnostics.errors.length
-        ? " RPC errors: " + [...new Set(rpcDiagnostics.errors)].join(" | ") + "."
-        : "";
-      state.lastMessage = (warnings.length
-        ? "Server cycle completed with warning. Sold: " + sold + ". " +
-          (buyMessage || "Auto-buy not completed.") + " " + warnings.join(" | ")
-        : "Server cycle complete. Sold: " + sold + ". " + buyMessage) + rpcSummary + rpcErrors;
-      try {
-        await saveState(env, state);
-      } catch (error) {
-        if (error?.status === 409) {
-          console.warn("Server cycle discarded: paper state changed while this cycle was running.", {
-            durationMs: Date.now() - startedAt
-          });
-          return;
+          const buy = await buyToken(env, deps, cfg, st, wallet, mint, r.price);
+          report.push({ mint, status: buy.ok ? "bought" : "buy-failed", reasons: [buy.ok ? "کڕدرا" : buy.reason] });
+          notes.push(buy.ok ? "کڕدرا " + mint.slice(0, 6) : "کڕین سەرنەکەوت: " + buy.reason);
+          await saveState(env, st);
+          break;
+        } catch (e) {
+          const m = msg(e);
+          if (m === "No Solana market pair") {
+            st.deferred[mint] = Date.now() + 5 * 60 * 1000;
+            report.push({ mint, status: "deferred", reasons: ["هێشتا بازاڕ نییە؛ ٥ خولەکی تر"] });
+          } else {
+            report.push({ mint, status: "error", reasons: [m] });
+          }
         }
-        throw error;
       }
-
-      // Safe operational log: never include secrets, wallet data, or API keys.
-      console.info("Server cycle finished", {
-        sold,
-        message: buyMessage,
-        warnings,
-        rpcResponded: [...new Set(rpcDiagnostics.successes)],
-        rpcErrors: [...new Set(rpcDiagnostics.errors)],
-        openTrades: state.trades.filter(t => !t.sold).length,
-        scannedMints: state.scannedMints.length,
-        durationMs: Date.now() - startedAt
-      });
-    })());
+      st.report = report;
+      notes.push("پشکنراو: " + list.length);
+    }
+    st.lastMessage = notes.join(" | ") || "هیچ کارێک نەبوو.";
+  } catch (e) {
+    st.lastMessage = "هەڵە: " + msg(e);
+  } finally {
+    st.lastRunAt = new Date().toISOString();
+    try { await saveState(env, st); } catch (_) {}
+    await releaseLock(env);
   }
-};
+}
+
+/* ---------------- API (پێویستی بە چوونەژوورەوە هەیە؛ لە worker.js پشکنراوە) ---------------- */
+function num(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export async function handleLiveApi(request, url, env, deps) {
+  const json = deps.json;
+
+  if (url.pathname === "/api/live/status" && request.method === "GET") {
+    const cfg = await getConfig(env);
+    const st = await getState(env);
+    let wallet = null, walletError = "", sol = null;
+    try {
+      wallet = await loadWallet(env);
+      if (wallet) sol = (await solBalanceLamports(deps, env, wallet.address)) / 1e9;
+    } catch (e) { walletError = msg(e); }
+    return json({
+      ok: true,
+      keyConfigured: !!wallet,
+      walletError,
+      wallet: wallet ? wallet.address : null,
+      solBalance: sol,
+      config: cfg,
+      limits: LIMITS,
+      summary: summarize(st),
+      positions: st.positions.slice(-15).reverse().map((p) => ({
+        mint: p.mint, status: p.status, buySol: p.buySol, sellSol: p.sellSol ?? null,
+        pnlPct: p.pnlPct ?? null, reason: p.reason || null, lastError: p.lastError || null, openedAt: p.openedAt
+      })),
+      lastRunAt: st.lastRunAt,
+      lastMessage: st.lastMessage,
+      report: st.report
+    });
+  }
+
+  if (url.pathname === "/api/live/config" && request.method === "POST") {
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "داواکاری نادروستە" }, 400); }
+    const cfg = await getConfig(env);
+    if (body.buySol !== undefined) cfg.buySol = num(body.buySol, 0.001, LIMITS.buySolMax, cfg.buySol);
+    if (body.maxOpen !== undefined) cfg.maxOpen = Math.round(num(body.maxOpen, 1, LIMITS.maxOpenMax, cfg.maxOpen));
+    if (body.dailyMaxSol !== undefined) cfg.dailyMaxSol = num(body.dailyMaxSol, 0.001, LIMITS.dailyMaxSolMax, cfg.dailyMaxSol);
+    if (body.takeProfitPct !== undefined) cfg.takeProfitPct = num(body.takeProfitPct, 5, 500, cfg.takeProfitPct);
+    if (body.stopLossPct !== undefined) cfg.stopLossPct = num(body.stopLossPct, 3, 50, cfg.stopLossPct);
+    if (body.maxHoldMin !== undefined) cfg.maxHoldMin = Math.round(num(body.maxHoldMin, 10, 2880, cfg.maxHoldMin));
+    if (body.minLiquidityUsd !== undefined) cfg.minLiquidityUsd = num(body.minLiquidityUsd, 5000, 10000000, cfg.minLiquidityUsd);
+    if (body.minPairAgeMin !== undefined) cfg.minPairAgeMin = Math.round(num(body.minPairAgeMin, 5, 1440, cfg.minPairAgeMin));
+    if (cfg.dailyMaxSol < cfg.buySol) cfg.dailyMaxSol = cfg.buySol;
+    if (typeof body.paused === "boolean") cfg.paused = body.paused;
+    if (typeof body.enabled === "boolean") {
+      if (body.enabled) {
+        if (body.confirmRealMoney !== true) return json({ error: "پشتڕاستکردنەوەی پارەی ڕاستەقینە پێویستە" }, 400);
+        let w = null;
+        try { w = await loadWallet(env); } catch (e) { return json({ error: msg(e) }, 400); }
+        if (!w) return json({ error: "LIVE_BOT_SECRET_KEY لە Cloudflare دانەنراوە" }, 400);
+      }
+      cfg.enabled = body.enabled;
+    }
+    await saveConfig(env, cfg);
+    return json({ ok: true, config: cfg });
+  }
+
+  if (url.pathname === "/api/live/sell-all" && request.method === "POST") {
+    if (!(await acquireLock(env))) return json({ error: "بۆتەکە ئێستا خەریکە؛ دوای ١ خولەک هەوڵ بدەوە" }, 409);
+    const st = await getState(env);
+    try {
+      const wallet = await loadWallet(env);
+      if (!wallet) return json({ error: "LIVE_BOT_SECRET_KEY دانەنراوە" }, 400);
+      const targets = st.positions.filter((p) => p.status === "open" || p.status === "stuck");
+      let sold = 0;
+      for (const pos of targets.slice(0, 5)) {
+        pos.status = "open";
+        pos.failCount = 0;
+        if (await sellPosition(env, deps, wallet, pos, "manual-sell-all")) sold++;
+        await saveState(env, st);
+      }
+      return json({ ok: true, attempted: Math.min(5, targets.length), sold });
+    } catch (e) {
+      return json({ error: msg(e) }, 500);
+    } finally {
+      await releaseLock(env);
+    }
+  }
+
+  return json({ error: "Not found" }, 404);
+}
