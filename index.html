@@ -586,6 +586,165 @@ main>header p{margin:0!important}
   }
 }
 </style>
+
+<style id="SB_COMPLETE_DASHBOARD_VISUAL_RESTORE">
+/* Restore the actual dashboard sections that were hidden by legacy CSS. */
+#extraInfo {
+  display: block !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(139,92,246,.58) !important;
+  border-radius: 18px !important;
+  background: linear-gradient(145deg,rgba(20,17,55,.96),rgba(7,15,36,.97)) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.035) !important;
+}
+#extraInfo > summary {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  min-height: 48px !important;
+  padding: 12px 15px !important;
+  color: #e8e2ff !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+  list-style-position: inside !important;
+}
+#extraInfo > summary::marker { color: #a78bfa !important; }
+#extraInfo .dashboard {
+  margin: 0 10px 10px !important;
+  padding: 14px !important;
+  border: 1px solid rgba(99,102,241,.35) !important;
+  border-radius: 15px !important;
+  background: linear-gradient(135deg,rgba(35,25,83,.75),rgba(7,25,47,.88)) !important;
+}
+#extraInfo .dash-heading { margin-bottom: 10px !important; }
+#extraInfo .dash-heading h2 { color: #fff !important; font-size: 16px !important; }
+#extraInfo .dash-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  gap: 9px !important;
+}
+#extraInfo .metric {
+  min-width: 0 !important;
+  padding: 12px !important;
+  border: 1px solid rgba(129,140,248,.3) !important;
+  border-radius: 12px !important;
+  background: rgba(8,15,39,.82) !important;
+}
+#extraInfo .metric span { color: #c4c8e8 !important; font-size: 11px !important; }
+#extraInfo .metric strong { display:block !important; margin:5px 0 !important; color:#fff !important; font-size:21px !important; }
+#extraInfo .metric small { color:#929dc2 !important; font-size:9px !important; }
+#extraInfo .dash-foot {
+  margin-top: 10px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid rgba(129,140,248,.22) !important;
+  color: #c9c8e8 !important;
+}
+#extraInfo .dash-note { margin:9px 0 0 !important; color:#aab4d2 !important; font-size:10px !important; line-height:1.6 !important; }
+#extraInfo #walletPanel {
+  display: block !important;
+  margin: 0 10px 10px !important;
+  padding: 13px !important;
+  border: 1px solid rgba(45,212,191,.35) !important;
+  border-radius: 15px !important;
+  background: rgba(5,24,38,.82) !important;
+}
+#walletPanel h2 { color:#c4fff3 !important; font-size:14px !important; }
+#walletPanel .item {
+  margin: 7px 0 !important;
+  padding: 9px 10px !important;
+  border: 1px solid rgba(45,212,191,.18) !important;
+  border-radius: 10px !important;
+  background: rgba(6,17,35,.8) !important;
+}
+#walletPanel button {
+  min-height: 44px !important;
+  margin: 7px 0 !important;
+  border-radius: 12px !important;
+}
+#walletPanel .wallet-label { margin: 10px 0 6px !important; font-size:11px !important; }
+#walletPanel .wallet-input { min-height:45px !important; border-radius:11px !important; }
+#liveTradingNotice {
+  display: block !important;
+  margin: 0 !important;
+  padding: 14px !important;
+  border: 1px solid rgba(245,158,11,.45) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg,rgba(58,39,16,.7),rgba(24,22,31,.94)) !important;
+}
+#liveTradingNotice h2 { color:#ffda83 !important; font-size:14px !important; }
+#liveTradingNotice p, main > p.small {
+  display: block !important;
+  color:#c3c6dc !important;
+  font-size:10px !important;
+  line-height:1.65 !important;
+}
+#result {
+  grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  grid-auto-rows: minmax(155px,auto) !important;
+  align-items: stretch !important;
+}
+#result > .section {
+  display: block !important;
+  min-width:0 !important;
+  min-height:155px !important;
+  height:auto !important;
+}
+#result > .section:first-child {
+  grid-column:1 / -1 !important;
+  min-height:170px !important;
+}
+#result > .section h2 {
+  display:flex !important;
+  align-items:center !important;
+  gap:7px !important;
+  min-height:30px !important;
+  font-size:14px !important;
+}
+#result .empty-hint {
+  padding:10px !important;
+  border:1px solid rgba(129,140,248,.24) !important;
+  border-radius:11px !important;
+  background:rgba(7,15,36,.58) !important;
+  line-height:1.65 !important;
+}
+#adminProfileButton {
+  width: auto !important;
+  min-width: 104px !important;
+  min-height: 40px !important;
+  margin: 0 0 0 auto !important;
+  border-radius: 12px !important;
+  background: linear-gradient(135deg,#7856dc,#386f9d) !important;
+}
+@media (min-width: 900px) {
+  main { max-width:1180px !important; width:calc(100% - 40px) !important; }
+  #extraInfo .dash-grid { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
+  #extraInfo .dashboard, #extraInfo #walletPanel { margin-left:14px !important; margin-right:14px !important; }
+  #result { grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:14px !important; }
+  #result > .section:first-child { grid-column:1/-1 !important; }
+  #result > .section { min-height:205px !important; padding:17px !important; }
+}
+@media (max-width: 600px) {
+  main { width:calc(100% - 20px) !important; max-width:440px !important; gap:10px !important; }
+  #extraInfo > summary { min-height:44px !important; padding:10px 12px !important; font-size:12px !important; }
+  #extraInfo .dashboard { margin:0 8px 8px !important; padding:11px !important; }
+  #extraInfo .metric { padding:9px !important; }
+  #extraInfo .metric strong { font-size:18px !important; }
+  #extraInfo #walletPanel { margin:0 8px 8px !important; padding:10px !important; }
+  #walletPanel button { font-size:10px !important; }
+  #result { grid-template-columns:repeat(2,minmax(0,1fr)) !important; grid-auto-rows:minmax(145px,auto) !important; gap:9px !important; }
+  #result > .section { min-height:145px !important; padding:10px !important; }
+  #result > .section:first-child { grid-column:1/-1 !important; min-height:155px !important; }
+  #result > .section h2 { font-size:12px !important; }
+  #result .item { flex-wrap:wrap !important; }
+  #liveTradingNotice { padding:11px !important; }
+}
+@media (max-width: 360px) {
+  #result { grid-template-columns:minmax(0,1fr) !important; }
+  #result > .section:first-child { grid-column:1 !important; }
+}
+</style>
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
