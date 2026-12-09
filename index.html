@@ -1081,6 +1081,30 @@ main > .panel {
   #result > .section:first-child { grid-column:1 !important; }
 }
 </style>
+<style id="SB_REFERENCE_MOBILE_LOGOUT_FINAL">
+/* Keep the logout action legible after the reference header's final mobile overrides. */
+@media (max-width: 600px) {
+  main > header {
+    grid-template-rows: auto auto auto !important;
+  }
+  #serverLogoutButton:not([hidden]) {
+    grid-column: 2 !important;
+    grid-row: 3 !important;
+    justify-self: center !important;
+    align-self: center !important;
+    width: 110px !important;
+    min-width: 110px !important;
+    max-width: 110px !important;
+    min-height: 38px !important;
+    margin: 4px 0 0 !important;
+    padding: 6px 10px !important;
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+    writing-mode: horizontal-tb !important;
+  }
+}
+</style>
+
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
