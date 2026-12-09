@@ -1,26 +1,6 @@
 
       
-      - name: Configure PR #133 Preview login secret from the dedicated workflow PR
-        if: >-
-          ${{ github.event.pull_request.number == 135 &&
-              github.event.pull_request.head.ref == 'fix/pr133-preview-login-workflow' &&
-              vars.PREVIEW_LOGIN_SETUP == 'true' &&
-              steps.preview_credentials.outputs.available == 'true' &&
-              steps.publish_preview.outputs.preview_url != '' }}
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_BOT_LOGIN_PASSWORD: ${{ secrets.PREVIEW_BOT_LOGIN_PASSWORD }}
-        run: |
-          set +x
-          if [ -z "$PREVIEW_BOT_LOGIN_PASSWORD" ]; then
-            echo "::error::PREVIEW_BOT_LOGIN_PASSWORD is missing; PR #133 Preview secret was not changed."
-            exit 1
-          fi
-          echo "::add-mask::$PREVIEW_BOT_LOGIN_PASSWORD"
-          printf '%s\n' "$PREVIEW_BOT_LOGIN_PASSWORD" | npx --yes wrangler@4.135.0 preview secret put BOT_LOGIN_PASSWORD --name pr-133 --worker-name solana-smart-bot-new --config wrangler.jsonc
-          echo "PR #133 Preview login secret updated only. No Production deployment was requested."
-name: Cloudflare Worker Preview
+      name: Cloudflare Worker Preview
 
 on:
   pull_request:
@@ -175,7 +155,9 @@ jobs:
           ${{ ((github.event.pull_request.number == 47 &&
               github.event.pull_request.head.ref == 'migration/cloudflare-only') ||
               (github.event.pull_request.number == 133 &&
-              github.event.pull_request.head.ref == 'security/settlement-proof-ledger-enforcement')) &&
+              github.event.pull_request.head.ref == 'security/settlement-proof-ledger-enforcement') ||
+              (github.event.pull_request.number == 135 &&
+              github.event.pull_request.head.ref == 'fix/pr133-preview-login-workflow')) &&
               vars.PREVIEW_LOGIN_SETUP == 'true' &&
               steps.preview_credentials.outputs.available == 'true' &&
               steps.publish_preview.outputs.preview_url != '' }}
