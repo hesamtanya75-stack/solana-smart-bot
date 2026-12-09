@@ -725,19 +725,6 @@ main>header p{margin:0!important}
   #result > .section:first-child { grid-column:1/-1 !important; }
   #result > .section { min-height:205px !important; padding:17px !important; }
 }
-/* Restore the wide desktop canvas after the reference skin's base-width rules. */
-@media (min-width: 900px) {
-  main {
-    width: min(calc(100% - 36px), 1180px) !important;
-    max-width: 1180px !important;
-  }
-  #result {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 14px !important;
-  }
-  #result > .section:first-child { grid-column: 1 / -1 !important; }
-  #result > .section:nth-child(6) { grid-column: auto !important; }
-}
 @media (max-width: 600px) {
   main { width:calc(100% - 20px) !important; max-width:440px !important; gap:10px !important; }
   #extraInfo > summary { min-height:44px !important; padding:10px 12px !important; font-size:12px !important; }
@@ -1095,6 +1082,20 @@ main > .panel {
 }
 </style>
 <style id="SB_REFERENCE_RESPONSIVE_FINAL">
+/* Restore the wide desktop canvas after the reference skin's base-width rules. */
+@media (min-width: 900px) {
+  main {
+    width: min(calc(100% - 36px), 1180px) !important;
+    max-width: 1180px !important;
+  }
+  #result {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+  #result > .section:first-child { grid-column: 1 / -1 !important; }
+  #result > .section:nth-child(6) { grid-column: auto !important; }
+}
+
 /* Keep the logout action legible after the reference header's final mobile overrides. */
 @media (max-width: 600px) {
   main > header {
