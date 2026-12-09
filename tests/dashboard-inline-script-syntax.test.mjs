@@ -21,12 +21,12 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /@media\\s*\\(min-width:\\s*900px\\)[\\s\\S]*?max-width:\\s*1180px[\\s\\S]*?grid-template-columns:\\s*repeat\\(3,\\s*minmax\\(0,\\s*1fr\\)\\)/,
+    /@media\s*\(min-width:\s*900px\)[\s\S]*?max-width:\s*1180px[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/,
     "desktop dashboard must expand beyond the mobile 440px layout and use a three-column results grid"
   );
   assert.match(
     html,
-    /@media\\s*\\(max-width:\\s*600px\\)/,
+    /@media\s*\(max-width:\s*600px\)/,
     "the compact mobile dashboard layout must remain available"
   );
   assert.ok(scripts.length > 0, "expected at least one inline dashboard script");
