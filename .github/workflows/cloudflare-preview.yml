@@ -171,6 +171,7 @@ jobs:
           echo $! >/tmp/solana-dashboard-preview/server.pid
           npx --yes playwright@1.56.1 install chromium
           npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="1440,1200" --full-page http://127.0.0.1:4173/index.html dashboard-desktop.png
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="720,1200" --full-page http://127.0.0.1:4173/index.html dashboard-reference-720.png
           npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:4173/index.html dashboard-mobile.png
 
       - name: Upload dashboard preview screenshots
@@ -179,6 +180,7 @@ jobs:
           name: solana-smart-bot-dashboard-preview
           path: |
             dashboard-desktop.png
+            dashboard-reference-720.png
             dashboard-mobile.png
           if-no-files-found: error
           retention-days: 7
