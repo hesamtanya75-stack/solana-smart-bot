@@ -38,7 +38,7 @@ if (version.ok !== true || version.build !== expectedBuild ||
 const asset = await getJson("/asset-check");
 if (asset.ok !== true || asset.status !== 200 ||
     !String(asset.contentType || "").toLowerCase().includes("text/html") ||
-    asset.hasPremiumDesign !== true || asset.hasFinalPurpleGlass !== true ||
+    asset.hasPremiumDesign !== true || asset.hasReferenceDesignSystem !== true ||
     asset.hasOldClaudeSkin !== false || asset.hasLegacyPremiumSection !== false ||
     asset.hasLoginPanel !== true) {
   throw new Error("/asset-check did not confirm the expected dashboard asset");
