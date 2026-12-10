@@ -101,11 +101,11 @@ jobs:
           # inert, clearly labeled visual fixture so screenshots include its intended
           # layout without starting automation or displaying fabricated data.
           # Reuse the real wallet and live-trading notice nodes, as runtime code does.
-          wallet_match = re.search(r'<details class="section" id="walletPanel"[\\s\\S]*?</details>', body)
+          wallet_match = re.search(r'<details class="section" id="walletPanel"[\s\S]*?</details>', body)
           wallet_preview = wallet_match.group(0) if wallet_match else ""
           if wallet_match:
               body = body[:wallet_match.start()] + body[wallet_match.end():]
-          notice_match = re.search(r'<div class="section" id="liveTradingNotice"[\\s\\S]*?</div>', body)
+          notice_match = re.search(r'<div class="section" id="liveTradingNotice"[\s\S]*?</div>', body)
           warning_preview = notice_match.group(0) if notice_match else ""
           if notice_match:
               body = body[:notice_match.start()] + body[notice_match.end():]
