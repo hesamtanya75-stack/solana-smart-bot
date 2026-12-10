@@ -100,34 +100,48 @@ jobs:
           # The live bot panel is created by JavaScript at runtime. Add an explicitly
           # inert, clearly labeled visual fixture so screenshots include its intended
           # layout without starting automation or displaying fabricated data.
+          # Reuse the real wallet and live-trading notice nodes, as runtime code does.
+          wallet_match = re.search(r'<details class="section" id="walletPanel"[\\s\\S]*?</details>', body)
+          wallet_preview = wallet_match.group(0) if wallet_match else ""
+          if wallet_match:
+              body = body[:wallet_match.start()] + body[wallet_match.end():]
+          notice_match = re.search(r'<div class="section" id="liveTradingNotice"[\\s\\S]*?</div>', body)
+          warning_preview = notice_match.group(0) if notice_match else ""
+          if notice_match:
+              body = body[:notice_match.start()] + body[notice_match.end():]
+              warning_preview = warning_preview.replace(
+                  '<div class="section" id="liveTradingNotice">',
+                  '<div class="bot-warning">',
+                  1,
+              )
+              warning_preview = warning_preview.replace(
+                  '</div>',
+                  '<p class="wallet-safety-note">پشتڕاستکردنەوەی Phantom تەنها خاوەندارێتی وۆڵێت دەسەلمێنێت؛ هیچ Transaction ـێک واژۆ یان نانێردرێت. هیچ Seed Phrase یان Private Key مەنووسە.</p></div>',
+                  1,
+              )
+          else:
+              warning_preview = '<p class="wallet-safety-note">هیچ Seed Phrase یان Private Key مەنووسە.</p>'
+          # Mirror the actual runtime-created DOM: dashboard first, then bot-controls
+          # containing the heading, one disabled Paper Trading action, and status.
+          # No extra stats or controls are invented for the screenshot.
           bot_preview = """<section id="demoPanel" class="section" aria-label="Static bot controls preview">
-            <div class="bot-head">
-              <div><span class="bot-kicker">SOLANA SMART BOT</span><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div>
-              <span class="demo-chip">پێشبینینی دیزاین</span>
-            </div>
             <section class="dashboard" aria-label="Paper trading statistics preview">
-              <div class="dash-heading"><div><span class="eyebrow">SOLANA SMART BOT</span><h2>ئاماری بۆت</h2></div><span class="mode-pill">Simulation Only</span></div>
+              <div class="dash-heading"><h2>ئاماری بۆت 🏆</h2></div>
               <div class="dash-grid">
-                <article class="metric"><span>قازانج</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
-                <article class="metric"><span>زیان</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
-                <article class="metric"><span>مامەڵەکان</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
-                <article class="metric"><span>باڵانسی خەیاڵی</span><strong>—</strong><small>داتای پێشبینین نییە</small></article>
+                <article class="metric"><span>قازانج:</span><strong>—</strong></article>
+                <article class="metric"><span>زیان:</span><strong>—</strong></article>
+                <article class="metric"><span>کڕینەکان:</span><strong>—</strong></article>
               </div>
             </section>
             <div class="bot-controls">
-              <div class="demo-metrics">
-                <div class="demo-metric"><span>دۆخی بۆت</span><b>ناچالاک</b></div>
-                <div class="demo-metric"><span>جۆری مامەڵە</span><b>Paper Trading</b></div>
-              </div>
-              <div class="bot-actions">
-                <button type="button" disabled>▶ دەستپێکردن</button>
-                <button type="button" disabled>Ⅱ ڕاوەستاندن</button>
-              </div>
-              <div id="demoStatus" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
+              <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
+              <div class="bot-actions"><button id="demoBuy" type="button" disabled>▶ دەستپێکردنی کڕینی خەیاڵی</button></div>
+              <div id="demoStatus" role="status" aria-live="polite" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
               <div id="demoHistory" class="small">مێژووی مامەڵە: لەم پێشبینینەدا بەردەست نییە.</div>
-              <div id="demoProfit" class="demo-metric">قازانج / زیان: —</div>
-              <p class="small demo-disclaimer">هیچ داتای مامەڵە یان ئەنجامی ڕاستەقینە لێرە نیشان نادرێت.</p>
+              <div id="demoProfit" class="small">قازانج / زیان: —</div>
+              <p class="small demo-disclaimer">تەنها Paper Trading ـە؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت.</p>
             </div>
+            """ + wallet_preview + warning_preview + """
           </section>"""
           extra_info = re.search(r'<details id="extraInfo"[^>]*>', body)
           if extra_info:
