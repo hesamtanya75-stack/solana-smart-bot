@@ -135,7 +135,9 @@ jobs:
             </section>
             <div class="bot-controls">
               <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
-              <div class="bot-actions"><button id="demoBuy" type="button" disabled>▶ دەستپێکردنی کڕینی خەیاڵی</button></div>
+              <button id="autoDemoBuy" type="button" disabled>🤖 دەستپێکردنی بۆتی خەیاڵی</button>
+              <button id="pauseBuyBtn" type="button" disabled>⏸ ڕاوەستاندن</button>
+              <div class="bot-actions"><button id="demoBuy" type="button" disabled>▶ کڕینی خەیاڵیی تاکەکەسی</button></div>
               <div id="demoStatus" role="status" aria-live="polite" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
               <div id="demoHistory" class="small">مێژووی مامەڵە: لەم پێشبینینەدا بەردەست نییە.</div>
               <div id="demoProfit" class="small">قازانج / زیان: —</div>
