@@ -233,10 +233,14 @@ test("static dashboard preview mirrors the runtime bot panel structure", () => {
     "the static preview must preserve the runtime dashboard and nested bot-controls order");
   assert.equal((previewMarkup.match(/<article class="metric"/g) || []).length, 3,
     "the static preview must not invent dashboard statistics");
-  assert.equal((previewMarkup.match(/<button\b/g) || []).length, 1,
-    "the static preview must not invent bot controls");
+  assert.equal((previewMarkup.match(/<button\b/g) || []).length, 3,
+    "the static preview must mirror the real automatic, pause, and manual Paper Trading controls");
+  assert.match(previewMarkup, /<button id="autoDemoBuy" type="button" disabled>/,
+    "the static preview must keep automatic Paper Trading inert");
+  assert.match(previewMarkup, /<button id="pauseBuyBtn" type="button" disabled>/,
+    "the static preview must keep the pause control inert");
   assert.match(previewMarkup, /<button id="demoBuy" type="button" disabled>/,
-    "the static preview must keep the real Paper Trading action inert");
+    "the static preview must keep the manual Paper Trading action inert");
   assert.match(workflow, /wallet_match = re\.search\(r'<details class="section" id="walletPanel"/,
     "the preview must move the real read-only wallet panel into the bot section");
   assert.match(workflow, /notice_match = re\.search\(r'<div class="section" id="liveTradingNotice"/,
