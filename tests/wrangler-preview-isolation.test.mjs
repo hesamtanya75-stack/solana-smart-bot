@@ -129,3 +129,12 @@ test("PR Worker validation is read-only and never consumes Cloudflare credential
   assert.doesNotMatch(workflow, /preview delete/);
   assert.doesNotMatch(workflow, /wrangler@4\.135\.0 deploy(?! --dry-run)/);
 });
+
+test("Preview asset diagnostics identify the current reference dashboard design system", async () => {
+  const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+  const smoke = await readFile(new URL("../scripts/preview-smoke-check.mjs", import.meta.url), "utf8");
+  assert.match(worker, /hasPremiumDesign: html\.includes\('id="SB_REFERENCE_DESIGN_SYSTEM"'\) && html\.includes\("SOLANA SMART BOT"\)/);
+  assert.match(worker, /hasReferenceDesignSystem: html\.includes\('id="SB_REFERENCE_DESIGN_SYSTEM"'\)/);
+  assert.match(smoke, /asset\.hasReferenceDesignSystem !== true/);
+  assert.doesNotMatch(smoke, /hasFinalPurpleGlass/);
+});
