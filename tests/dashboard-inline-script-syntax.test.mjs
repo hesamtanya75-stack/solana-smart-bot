@@ -210,6 +210,37 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
 });
 
 
+
+test("static dashboard preview mirrors the runtime bot panel structure", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const workflow = readFileSync(
+    new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url),
+    "utf8"
+  );
+  const runtimeStart = html.indexOf("demoPanel.innerHTML = `");
+  const runtimeEnd = html.indexOf("`;", runtimeStart);
+  assert.ok(runtimeStart >= 0 && runtimeEnd > runtimeStart, "expected runtime bot panel markup");
+  const runtimeMarkup = html.slice(runtimeStart, runtimeEnd);
+  const previewStart = workflow.indexOf('bot_preview = """');
+  const previewEnd = workflow.indexOf('""" + wallet_preview', previewStart);
+  assert.ok(previewStart >= 0 && previewEnd > previewStart, "expected static preview bot fixture");
+  const previewMarkup = workflow.slice(previewStart, previewEnd);
+
+  assert.match(runtimeMarkup, /class="dashboard"[\s\S]*class="bot-controls"[\s\S]*class="bot-head"/);
+  assert.match(previewMarkup, /<section class="dashboard"[\s\S]*<div class="bot-controls"[\s\S]*<div class="bot-head"/,
+    "the static preview must preserve the runtime dashboard and nested bot-controls order");
+  assert.equal((previewMarkup.match(/<article class="metric"/g) || []).length, 3,
+    "the static preview must not invent dashboard statistics");
+  assert.equal((previewMarkup.match(/<button\b/g) || []).length, 1,
+    "the static preview must not invent bot controls");
+  assert.match(previewMarkup, /<button id="demoBuy" type="button" disabled>/,
+    "the static preview must keep the real Paper Trading action inert");
+  assert.match(workflow, /wallet_match = re\.search\(r'<details class="section" id="walletPanel"/,
+    "the preview must move the real read-only wallet panel into the bot section");
+  assert.match(workflow, /notice_match = re\.search\(r'<div class="section" id="liveTradingNotice"/,
+    "the preview must preserve the live-trading-disabled notice in the bot section");
+});
+
 test("dashboard asset remains compatible with the strict nonce-based script CSP", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   // Ignore script source text: strings and JavaScript identifiers are not HTML
