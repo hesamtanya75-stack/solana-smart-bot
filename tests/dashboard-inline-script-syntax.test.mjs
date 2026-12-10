@@ -56,8 +56,8 @@ test("dashboard inline scripts parse as valid JavaScript", () => {
   );
   assert.match(
     html,
-    /@media\(max-width:600px\)[\s\S]*?#result\{grid-template-columns:minmax\(0,1fr\)\}/,
-    "mobile result cards must stack at readable full width"
+    /@media\(max-width:600px\)[\s\S]*?#result\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}#result>\.coin-overview\{grid-column:1\/-1\}/,
+    "mobile data cards must follow the supplied two-column reference while token overview stays full width"
   );
   assert.match(
     html,
@@ -227,8 +227,8 @@ test("static dashboard preview mirrors the runtime bot panel structure", () => {
   const previewMarkup = workflow.slice(previewStart, previewEnd);
 
   assert.match(runtimeMarkup, /class="dashboard"[\s\S]*class="bot-controls"[\s\S]*class="bot-head"/);
-  assert.match(html, /@media\(max-width:600px\)[\s\S]*?#demoPanel \.bot-controls\{grid-template-columns:minmax\(0,1fr\)/,
-    "mobile bot controls must use one full-width column so the Paper Trading action remains readable");
+  assert.match(html, /@media\(max-width:600px\)[\s\S]*?#demoPanel \.bot-controls\{grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/,
+    "mobile Paper Trading controls must use the compact two-button layout shown in the supplied reference");
   assert.match(previewMarkup, /<section class="dashboard"[\s\S]*<div class="bot-controls"[\s\S]*<div class="bot-head"/,
     "the static preview must preserve the runtime dashboard and nested bot-controls order");
   assert.equal((previewMarkup.match(/<article class="metric"/g) || []).length, 3,
