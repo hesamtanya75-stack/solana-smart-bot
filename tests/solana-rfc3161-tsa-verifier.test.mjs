@@ -308,3 +308,33 @@ test("rejects a SigningCertificate ESSCertID hash that does not identify the leg
   assert.equal(result.trustedTimeVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
+
+
+test("rejects duplicate CMS signed attribute types", () => {
+  const altered = Buffer.from(token);
+  const signer = signerInfoNode(altered);
+  const fields = derChildren(altered, signer);
+  const attrs = derChildren(altered, fields[3]);
+  const contentTypeOid = Buffer.from([
+    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x03
+  ]);
+  const messageDigestOid = Buffer.from([
+    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04
+  ]);
+  const contentTypeAttribute = attrs.find(attribute => {
+    const parts = derChildren(altered, attribute);
+    return parts[0]?.tag === 6 && oidBytes(parts[0], altered).equals(contentTypeOid);
+  });
+  assert.ok(contentTypeAttribute, "fixture must contain contentType signed attribute");
+  const oid = derChildren(altered, contentTypeAttribute)[0];
+  assert.equal(oid.length, messageDigestOid.length);
+  messageDigestOid.copy(altered, oid.headerEnd);
+  const result = verifyRfc3161TimestampToken({
+    token: altered, expectedMessage: payload, expectedNonce: nonce,
+    trustAnchors: [rootPem]
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicate CMS signed attribute type/i);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
