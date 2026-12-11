@@ -309,7 +309,7 @@ test("transitionInTransaction rejects a reservation bound to another wallet", as
   await ledger.reserve({ ...request(id), owner, sessionBinding });
   const result = await storage.transaction(txn =>
     ledger.transitionInTransaction(txn, id, "released", {
-      owner: "11111111111111111111111111111112"
+      owner: "11111111111111111111111111111112", maxFeeLamports: "1000000"
     })
   );
   assert.equal(result.ok, false);
