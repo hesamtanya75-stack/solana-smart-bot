@@ -343,7 +343,7 @@ test("terminal budget commit enforces both the immutable fee ceiling and finaliz
   ];
   for (const id of ids) {
     const reserved = await ledger.reserve({
-      ...request(id, "100000000", "5000"), owner, sessionBinding
+      ...request(id, "100000000", "5000"), maxOpenPositions: 4, owner, sessionBinding
     });
     assert.equal(reserved.ok, true);
   }
