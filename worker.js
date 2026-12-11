@@ -3,11 +3,9 @@ export { PaperStateCoordinator } from "./paper-state-coordinator.js";
 export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
-import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
+import { prepareLiveOrderEvidence, verifyPreparedLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
-import { verifyOrderEvidenceAttestation } from "./live-order-evidence-attestation.js";
-import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
-import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
+import { reconcileWalletReadOnly, isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
 import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
@@ -1133,7 +1131,7 @@ export default {
             outputMint: body.outputMint,
             amountAtomic: body.amountAtomic
           };
-          const verified = await verifyOrderEvidenceAttestation({
+          const verified = await verifyPreparedLiveOrderEvidence({
             attestation: body.attestation,
             expectedBinding,
             secret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
