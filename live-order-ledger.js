@@ -466,7 +466,13 @@ export class LiveOrderLedger {
           txn,
           orderId,
           terminal === "confirmed" ? "committed" : "released",
-          { owner: entry.record.settlementBinding.owner }
+          {
+            owner: entry.record.settlementBinding.owner,
+            maxFeeLamports: entry.record.settlementBinding.maxFeeLamports,
+            ...(terminal === "confirmed"
+              ? { actualFeeLamports: settlementProof.feeLamports }
+              : {})
+          }
         );
         if (!budgetResult.ok) {
           return {
