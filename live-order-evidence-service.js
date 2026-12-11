@@ -69,7 +69,5 @@ export async function prepareLiveOrderEvidence({
 }
 
 
-/** Verify server-issued quote/risk evidence at the coordinator boundary. */
-export async function verifyPreparedLiveOrderEvidence(args) {
-  return verifyOrderEvidenceAttestation(args);
-}
+/** Expose verification on the existing Worker service import without another runtime import. */
+prepareLiveOrderEvidence.verifyAttestation = verifyOrderEvidenceAttestation;
