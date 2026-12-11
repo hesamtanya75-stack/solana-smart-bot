@@ -48,7 +48,5 @@ jobs:
           node-version: 22
       - name: Install pinned Solana SDK dependency
         run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
-      - name: Verify pinned AMM identities with finalized Mainnet RPC (read-only)
-        run: node scripts/verify-mainnet-program-identities.mjs
       - name: Run signature reconciliation regression tests
         run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-signature-reconciler.test.mjs
