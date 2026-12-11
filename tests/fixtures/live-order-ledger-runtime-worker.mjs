@@ -305,6 +305,49 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
         });
       }
     }
+    if (url.pathname === "/__test/order-budget-recover") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      try {
+        const orderLedger = new LiveOrderLedger(this.ctx.storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const budgetLedger = new LiveOrderBudgetLedger(this.ctx.storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const coordinator = new OrderBudgetCoordinator(this.ctx.storage, { orderLedger, budgetLedger });
+        const result = await coordinator.recoverExpiredReservations();
+        return new Response(JSON.stringify(result), {
+          status: result.ok ? 200 : 409,
+          headers: { "Content-Type": "application/json" }
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, reason: "Reservation recovery failed closed" }), {
+          status: 503, headers: { "Content-Type": "application/json" }
+        });
+      }
+    }
+    if (url.pathname === "/__test/order-budget-cancel") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      try {
+        const body = await request.json();
+        const orderLedger = new LiveOrderLedger(this.ctx.storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const budgetLedger = new LiveOrderBudgetLedger(this.ctx.storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const coordinator = new OrderBudgetCoordinator(this.ctx.storage, { orderLedger, budgetLedger });
+        const result = await coordinator.cancelOrder(body);
+        return new Response(JSON.stringify(result), {
+          status: result.ok ? 200 : 409,
+          headers: { "Content-Type": "application/json" }
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, reason: "Reservation cancellation failed closed" }), {
+          status: 503, headers: { "Content-Type": "application/json" }
+        });
+      }
+    }
     if (url.pathname === "/__test/seed-budget") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
       const body = await request.json();
