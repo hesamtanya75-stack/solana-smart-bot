@@ -244,3 +244,75 @@ test("reserveInTransaction reuses the caller transaction without opening a neste
   assert.equal(storage.transactionCalls, 1);
   assert.equal((await ledger.snapshot()).reservedPositions, 1);
 });
+
+
+test("transitionInTransaction commits reservation accounting without opening a nested transaction", async () => {
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, { value: Date.UTC(2026, 11, 8, 12) });
+  const id = "budget-transaction-commit-0001";
+  await ledger.reserve(request(id));
+  const before = storage.transactionCalls;
+  const committed = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, id, "committed")
+  );
+  assert.equal(committed.ok, true);
+  assert.equal(storage.transactionCalls, before + 1);
+  assert.equal((await ledger.snapshot()).reservedPositions, 0);
+  assert.equal((await ledger.snapshot()).openPositions, 1);
+  assert.equal((await ledger.snapshot()).committedLamports, "101000000");
+});
+
+test("transitionInTransaction releases a failed order exactly once and rolls back with its caller", async () => {
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, { value: Date.UTC(2026, 11, 8, 12) });
+  const id = "budget-transaction-release-0001";
+  await ledger.reserve(request(id));
+  const before = await ledger.snapshot();
+  await assert.rejects(storage.transaction(async txn => {
+    const result = await ledger.transitionInTransaction(txn, id, "released");
+    assert.equal(result.ok, true);
+    throw new Error("simulated order-ledger write failure");
+  }), /simulated order-ledger write failure/);
+  assert.equal((await ledger.snapshot()).reservedPositions, before.reservedPositions);
+  assert.equal((await ledger.snapshot()).reservedLamports, before.reservedLamports);
+  const released = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, id, "released")
+  );
+  assert.equal(released.ok, true);
+  assert.equal(released.reservation.status, "released");
+  const duplicate = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, id, "released")
+  );
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal((await ledger.snapshot()).reservedPositions, 0);
+});
+
+test("transitionInTransaction rejects a reservation bound to another wallet", async () => {
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, { value: Date.UTC(2026, 11, 8, 12) });
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "a".repeat(64);
+  const id = "budget-transaction-wallet-0001";
+  const proof = {
+    owner, sessionBinding,
+    challengeId: "123e4567-e89b-42d3-a456-426614174000",
+    verifiedAt: new Date(Date.UTC(2026, 11, 8, 11, 59)).toISOString(),
+    expiresAt: new Date(Date.UTC(2026, 11, 8, 12, 10)).toISOString(),
+    evidenceClass: "ed25519-wallet-ownership-challenge",
+    transactionAuthorization: false
+  };
+  await storage.transaction(async txn => txn.put(
+    "wallet-ownership-proof:v1:" + owner,
+    await sealLedgerEntry(proof, secret)
+  ));
+  await ledger.reserve({ ...request(id), owner, sessionBinding });
+  const result = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, id, "released", {
+      owner: "11111111111111111111111111111112"
+    })
+  );
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /another wallet/i);
+  assert.equal((await ledger.snapshot()).reservedPositions, 1);
+});
