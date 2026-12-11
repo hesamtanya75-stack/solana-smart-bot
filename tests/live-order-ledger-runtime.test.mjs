@@ -1728,11 +1728,11 @@ test("Miniflare SQLite recovers only expired unsubmitted reservations atomically
   }
 });
 
-test("Miniflare SQLite rolls back every expiry release when a later submitted order cannot be cancelled", async t => {
-  const mf = createRuntime("live-order-budget-expiry-rollback", {});
+test("Miniflare SQLite skips submitted expired orders while recovering unrelated unsubmitted reservations", async t => {
+  const mf = createRuntime("live-order-budget-expiry-skip", {});
   t.after(async () => mf.dispose());
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
-  const stub = namespace.get(namespace.idFromName("budget-expiry-rollback"));
+  const stub = namespace.get(namespace.idFromName("budget-expiry-skip"));
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
   const firstId = "a-miniflare-expired-created-0001";
@@ -1756,17 +1756,45 @@ test("Miniflare SQLite rolls back every expiry release when a later submitted or
     assert.equal((await send(stub, "/__test/seed-budget", { orderId, reservation, state })).status, 200);
   }
   const response = await send(stub, "/__test/order-budget-recover", {});
-  assert.equal(response.status, 409);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.expired, 1);
+  assert.equal(result.skipped, 1);
   const firstAfter = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(firstId))).json();
   const secondAfter = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(secondId))).json();
-  assert.equal(firstAfter.order.record.status, "created");
-  assert.equal(firstAfter.reservation.status, "reserved");
+  assert.equal(firstAfter.order.record.status, "rejected");
+  assert.equal(firstAfter.reservation.status, "expired");
   assert.equal(secondAfter.order.record.status, "submitted");
   assert.equal(secondAfter.reservation.status, "reserved");
-  assert.equal(firstAfter.budgetState.reservedLamports, "202000000");
-  assert.equal(firstAfter.budgetState.reservedPositions, 2);
+  assert.equal(firstAfter.budgetState.reservedLamports, "101000000");
+  assert.equal(firstAfter.budgetState.reservedPositions, 1);
 });
 
+test("Miniflare SQLite rolls back budget release when the atomic order cancellation write fails", async t => {
+  const mf = createRuntime("live-order-budget-expiry-rollback", {});
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("budget-expiry-rollback"));
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const orderId = "miniflare-expiry-rollback-created-0001";
+  const seededOrder = await send(stub, "/__test/seed", {
+    orderId, entry: { requestHash: "e".repeat(64), version: 1, record: {
+      orderId, status: "created", createdAt: now, settlementBinding: coordinatorSettlementBinding
+    } }
+  });
+  assert.equal(seededOrder.status, 200);
+  const reservation = { id: orderId, day, amountLamports: "100000000", feeLamports: "1000000", totalLamports: "101000000", owner: coordinatorOwner, sessionBinding: coordinatorSessionBinding, expiresAt: now - 1, status: "reserved" };
+  const state = { day, committedLamports: "0", reservedLamports: "101000000", openPositions: 0, reservedPositions: 1, version: 1 };
+  assert.equal((await send(stub, "/__test/seed-budget", { orderId, reservation, state })).status, 200);
+  const response = await send(stub, "/__test/order-budget-recover-abort", {});
+  assert.equal(response.status, 409);
+  const stored = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId))).json();
+  assert.equal(stored.order.record.status, "created");
+  assert.equal(stored.reservation.status, "reserved");
+  assert.equal(stored.budgetState.reservedLamports, "101000000");
+  assert.equal(stored.budgetState.reservedPositions, 1);
+});
 test("Miniflare SQLite cancellation atomically rejects a created order and releases its reservation", async t => {
   const mf = createRuntime("live-order-budget-cancel-runtime", {});
   t.after(async () => mf.dispose());
