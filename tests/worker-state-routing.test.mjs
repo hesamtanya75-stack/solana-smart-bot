@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import worker, { PaperStateCoordinator, MfaRateLimiter } from "../worker.js";
 import { LiveOrderLedgerObject } from "../live-order-ledger-object.js";
+import { createOrderEvidenceAttestation } from "../live-order-evidence-attestation.js";
 
 class MemoryStorage {
   values = new Map();
@@ -1997,4 +1998,87 @@ test("wallet budget rate limiter enforces its bounded request window", async () 
   }));
   assert.equal(blocked.status, 200);
   assert.equal((await blocked.json()).allowed, false);
+});
+
+
+test("coordinator route derives minimum output from server-attested quote and authenticated session", async () => {
+  const { env } = environment();
+  const secret = "coordinator-route-test-secret-at-least-32-bytes";
+  env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = secret;
+  env.LIVE_ORDER_MAX_SLIPPAGE_BPS = "50";
+  env.LIVE_ORDER_MAX_FEE_LAMPORTS = "2000000";
+  let forwarded;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (input, init) => {
+        forwarded = { path: new URL(input).pathname, body: JSON.parse(init.body) };
+        return new Response(JSON.stringify({
+          ok: true, reservation: { duplicate: false }, execution: "not-authorized"
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+    })
+  };
+  const now = Date.now();
+  const binding = {
+    idempotencyKey: "coordinator-route-order-0001",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountAtomic: "100000000"
+  };
+  const attestation = await createOrderEvidenceAttestation({
+    binding,
+    quote: {
+      provider: "jupiter-swap-v2",
+      inputMint: binding.inputMint,
+      outputMint: binding.outputMint,
+      inputAmountAtomic: binding.amountAtomic,
+      outputAmountAtomic: "1000000000",
+      fetchedAt: now,
+      evidenceClass: "provider-response-unverified"
+    },
+    risk: {
+      passed: true,
+      mint: binding.outputMint,
+      checkedAt: now,
+      riskSource: "worker-inspectMint",
+      riskSummary: { rugScore: 10, largestHolderPct: 5, topTenHolderPct: 20 }
+    },
+    secret,
+    now
+  });
+  const response = await worker.fetch(request(
+    "/api/live-order/coordinator/reserve", "POST",
+    { ...binding, owner: "11111111111111111111111111111111", attestation }
+  ), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(forwarded.path, "/reserve-coordinated-order");
+  assert.equal(forwarded.body.record.settlementBinding.minimumOutputAtomic, "995000000");
+  assert.equal(forwarded.body.record.settlementBinding.maxFeeLamports, "2000000");
+  assert.equal(forwarded.body.budget.owner, "11111111111111111111111111111111");
+  assert.equal(forwarded.body.budget.sessionBinding,
+    createHash("sha256").update("test-session").digest("hex"));
+  assert.equal(result.policy.maxSlippageBps, 50);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("coordinator route fails closed when the server slippage policy is missing", async () => {
+  const { env } = environment();
+  env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "coordinator-route-test-secret-at-least-32-bytes";
+  env.LIVE_ORDER_LEDGER = { idFromName: name => name, get: () => ({ fetch: async () => {
+    throw new Error("ledger must not be reached");
+  } }) };
+  const response = await worker.fetch(request(
+    "/api/live-order/coordinator/reserve", "POST", {
+      idempotencyKey: "coordinator-route-order-0002",
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      amountAtomic: "100000000",
+      owner: "11111111111111111111111111111111",
+      attestation: {}
+    }
+  ), env);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /slippage or fee policy/i);
 });
