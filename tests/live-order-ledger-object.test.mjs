@@ -194,6 +194,7 @@ test("Durable Object atomically reserves trusted daily budget and open positions
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
     LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
     LIVE_ORDER_MAX_DAILY_LAMPORTS: "300000000",
+    LIVE_ORDER_MAX_FEE_LAMPORTS: "2000000",
     LIVE_ORDER_MAX_OPEN_POSITIONS: "2"
   });
   const reserve = reservationId => object.fetch(new Request(
@@ -227,8 +228,8 @@ test("Durable Object budget route rejects unconfigured trusted limits and unexpe
     reservationId: "do-budget-unconfigured-0001",
     amountLamports: "100000000", feeLamports: "1", ...walletBinding
   }));
-  assert.equal(unconfigured.status, 400);
-  assert.match((await unconfigured.json()).reason, /limits are invalid/i);
+  assert.equal(unconfigured.status, 503);
+  assert.match((await unconfigured.json()).error, /budget policy is not fully configured/i);
 
   const unexpected = await object.fetch(make({
     reservationId: "do-budget-unexpected-0001",
@@ -244,6 +245,7 @@ test("Durable Object can release a reserved budget idempotently", async () => {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
     LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
     LIVE_ORDER_MAX_DAILY_LAMPORTS: "300000000",
+    LIVE_ORDER_MAX_FEE_LAMPORTS: "2000000",
     LIVE_ORDER_MAX_OPEN_POSITIONS: "2"
   });
   const call = (path, body) => object.fetch(new Request("https://ledger.internal" + path, {
