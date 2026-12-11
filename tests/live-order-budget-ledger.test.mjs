@@ -298,7 +298,7 @@ test("transitionInTransaction rejects a reservation bound to another wallet", as
     owner, sessionBinding,
     challengeId: "123e4567-e89b-42d3-a456-426614174000",
     verifiedAt: new Date(Date.UTC(2026, 11, 8, 11, 59)).toISOString(),
-    expiresAt: new Date(Date.UTC(2026, 11, 8, 12, 10)).toISOString(),
+    expiresAt: new Date(Date.UTC(2026, 11, 8, 12, 8)).toISOString(),
     evidenceClass: "ed25519-wallet-ownership-challenge",
     transactionAuthorization: false
   };
