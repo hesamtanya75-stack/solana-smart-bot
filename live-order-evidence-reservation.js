@@ -36,7 +36,8 @@ export async function reservePreparedEvidence({
     idempotencyKey: binding.idempotencyKey,
     inputMint: binding.inputMint,
     outputMint: binding.outputMint,
-    amountAtomic: binding.amountAtomic
+    amountAtomic: binding.amountAtomic,
+    ...(binding.owner === undefined ? {} : { owner: binding.owner })
   }));
   const evidenceDigest = await sha256(JSON.stringify({ payload, signature: attestation.signature }));
   // Hashing and signature verification are asynchronous. Re-check the trusted

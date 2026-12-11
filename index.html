@@ -81,7 +81,7 @@ body{padding:12px;background:radial-gradient(ellipse at 50% 0,#171047 0,transpar
 #demoPanel #demoHistory,#demoPanel #demoProfit{display:none}
 #demoPanel .demo-disclaimer{display:none}
 #demoPanel #walletPanel{grid-area:wallet;direction:rtl;min-width:0;border:1px solid #28496b;border-radius:12px;background:#06182c}
-#demoPanel #walletPanel>summary{padding:9px;color:#c9fff3;font-size:12px;cursor:pointer}#demoPanel .wallet-content{padding:0 10px 10px}
+#demoPanel #walletPanel>summary{padding:9px;color:#c9fff3;font-size:12px;cursor:pointer}#demoPanel .wallet-content{padding:0 10px 10px}#liveOrderPreparationPanel{grid-column:1/-1;direction:rtl;min-width:0;padding:12px;border:1px solid #287c6b;border-radius:14px;background:#06182c}#liveOrderPreparationPanel .wallet-label{display:block;margin:8px 0 5px;color:#c9fff3}#liveOrderPreparationPanel .wallet-input{box-sizing:border-box;width:100%;min-height:42px;padding:8px;border:1px solid #28496b;border-radius:9px;background:#07132c;color:#fff}#liveOrderPreparationPanel button{margin-top:10px;min-height:46px}
 #demoPanel .bot-warning{grid-area:warning;direction:rtl;margin:0;padding:10px;border:1px solid #6035c2;border-radius:13px;background:#0a1230;color:#e3d9ff;font-size:10px;line-height:1.6}
 #demoPanel .wallet-safety-note{display:none}
 #extraInfo{display:none!important}
@@ -897,6 +897,21 @@ const dashboardSection = document.querySelector("#extraInfo .dashboard");
 if (dashboardSection) dashboardSection.remove();
 const walletPanel = document.getElementById("walletPanel");
 if (walletPanel) demoPanel.appendChild(walletPanel);
+const liveOrderPanel = document.createElement("section");
+liveOrderPanel.className = "section";
+liveOrderPanel.id = "liveOrderPreparationPanel";
+liveOrderPanel.innerHTML = `
+  <h2 class="card-title">ئامادەکردنی داواکاری وۆڵێت <span>🔐</span></h2>
+  <p class="small">تەنها Evidence و Atomic Budget Reservation ـە. هیچ Transaction، Signing یان Submission ناکات. پێویستە سەرەتا Phantom پشتڕاست بکرێتەوە.</p>
+  <label class="wallet-label" for="liveOrderOutputMint">Output Token Mint</label>
+  <input id="liveOrderOutputMint" class="wallet-input" type="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی تۆکنی مەبەست">
+  <label class="wallet-label" for="liveOrderAmountSol">بڕی SOL بۆ تەرخانکردن</label>
+  <input id="liveOrderAmountSol" class="wallet-input" type="text" inputmode="decimal" value="0.01" autocomplete="off" placeholder="0.01">
+  <button id="prepareLiveOrderButton" type="button">🛡️ پشکنین و تەرخانکردنی بودجە (بێ Transaction)</button>
+  <div id="liveOrderPreparationStatus" class="small" role="status" aria-live="polite">وۆڵێتی پشتڕاستکراو پێویستە.</div>
+  <div id="liveOrderPreparationResult"></div>
+`;
+demoPanel.appendChild(liveOrderPanel);
 const extraInfo = document.getElementById("extraInfo");
 if (extraInfo && !extraInfo.querySelector(".dashboard, #walletPanel")) extraInfo.remove();
 const liveNotice = document.getElementById("liveTradingNotice");
@@ -1378,6 +1393,7 @@ setInterval(() => {
 // ===== Cloudflare server mode: persistent paper trading =====
 let serverModeReady = false;
 let serverToken = localStorage.getItem("solanaBotSession") || "";
+let verifiedWalletOwner = "";
 let serverSaveTimer = null;
 let serverSyncIntervalsStarted = false;
 const serverLogin = document.getElementById("serverLogin") || document.createElement("div");
@@ -1430,6 +1446,7 @@ const walletConnectButton = document.getElementById("walletConnectButton");
 if (walletConnectButton) {
   let walletEventsAttached = false;
   walletConnectButton.addEventListener("click", async () => {
+    verifiedWalletOwner = "";
     const status = document.getElementById("walletStatus");
     const addressNode = document.getElementById("walletAddress");
     const ownerInput = document.getElementById("walletOwnerInput");
@@ -1486,18 +1503,21 @@ if (walletConnectButton) {
       if (!current?.ok || current.verified !== true) {
         throw new Error("دۆخی خاوەندارێتی لە لیجەری پارێزراو پشتڕاست نەکرایەوە.");
       }
+      verifiedWalletOwner = owner;
       addressNode.textContent = "خاوەندارێتی پشتڕاستکراوە · " + owner.slice(0, 6) + "…" + owner.slice(-6);
       addressNode.classList.remove("warn");
       status.textContent = "خاوەندارێتی وۆڵێت پشتڕاستکرایەوە. ئەم بەڵگەیە تەنها ١٠ خولەک بەردەوامە و هیچ مامەڵەیەک ڕێگەپێدراو ناکات.";
       if (!walletEventsAttached) {
         provider.on?.("accountChanged", nextPublicKey => {
           const nextOwner = nextPublicKey?.toBase58?.();
+          verifiedWalletOwner = "";
           ownerInput.value = nextOwner || "";
           addressNode.textContent = nextOwner ? "وۆڵێت گۆڕاوە؛ پێویستە دووبارە پشتڕاست بکرێتەوە." : "وۆڵێت پەیوەندی پچڕا.";
           addressNode.classList.add("warn");
           status.textContent = "گۆڕانی وۆڵێت هەبوو؛ بەڵگەی پێشوو بەکارهێنراو نییە.";
         });
         provider.on?.("disconnect", () => {
+          verifiedWalletOwner = "";
           ownerInput.value = "";
           addressNode.textContent = "وۆڵێت پەیوەندی پچڕا.";
           addressNode.classList.add("warn");
@@ -1506,6 +1526,7 @@ if (walletConnectButton) {
         walletEventsAttached = true;
       }
     } catch (error) {
+      verifiedWalletOwner = "";
       addressNode.textContent = "خاوەندارێتی پشتڕاست نەکراوەتەوە";
       addressNode.classList.add("warn");
       status.textContent = "پشتڕاستکردنەوەی وۆڵێت سەرکەوتوو نەبوو: " + String(error?.message || error);
@@ -1515,6 +1536,96 @@ if (walletConnectButton) {
     }
   });
 }
+
+const prepareLiveOrderButton = document.getElementById("prepareLiveOrderButton");
+if (prepareLiveOrderButton) {
+  let pendingLiveOrderIdempotencyKey = "";
+  const amountSolToLamports = value => {
+    const raw = String(value || "").trim();
+    if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,9})?$/.test(raw)) {
+      throw new Error("بڕی SOL دەبێت ژمارەیەکی دروست بێت بە تا ٩ ژمارەی دەهەمی.");
+    }
+    const [whole, fraction = ""] = raw.split(".");
+    const atomic = (BigInt(whole) * 1000000000n + BigInt((fraction + "000000000").slice(0, 9))).toString();
+    if (atomic === "0") throw new Error("بڕی SOL دەبێت لە سفر زیاتر بێت.");
+    return atomic;
+  };
+  prepareLiveOrderButton.addEventListener("click", async () => {
+    const status = document.getElementById("liveOrderPreparationStatus");
+    const resultNode = document.getElementById("liveOrderPreparationResult");
+    const ownerInput = document.getElementById("walletOwnerInput");
+    const owner = verifiedWalletOwner;
+    const provider = window.phantom?.solana || window.solana;
+    const providerOwner = provider?.publicKey?.toBase58?.();
+    if (!serverModeReady) {
+      status.textContent = "سەرەتا بە هەژماری داشبۆرد بچۆ ژوورەوە.";
+      serverLogin.style.display = "flex";
+      return;
+    }
+    if (!owner || ownerInput?.value !== owner || (providerOwner && providerOwner !== owner)) {
+      verifiedWalletOwner = "";
+      status.textContent = "وۆڵێتی ئێستا پشتڕاست نەکراوەتەوە؛ Phantom دووبارە پەیوەست بکە.";
+      return;
+    }
+    const outputMint = String(document.getElementById("liveOrderOutputMint")?.value || document.getElementById("mint")?.value || "").trim();
+    let amountAtomic;
+    try { amountAtomic = amountSolToLamports(document.getElementById("liveOrderAmountSol")?.value); }
+    catch (error) { status.textContent = error.message; return; }
+    if (!outputMint) {
+      status.textContent = "ناونیشانی Output Token Mint پێویستە.";
+      return;
+    }
+    prepareLiveOrderButton.disabled = true;
+    resultNode.replaceChildren();
+    status.textContent = "دۆخی بەڵگەی خاوەندارێتی لە سێرڤەر دووبارە پشتڕاست دەکرێتەوە...";
+    try {
+      const ownership = await serverRequest("/api/wallet/ownership/status", {
+        method: "POST", body: JSON.stringify({ owner })
+      });
+      if (!ownership?.ok || ownership.verified !== true ||
+          ownership.ownership?.owner !== owner ||
+          ownership.ownership?.transactionAuthorization !== false) {
+        verifiedWalletOwner = "";
+        throw new Error("بەڵگەی وۆڵێت بەسەرچووە یان بە هەژماری ئێستا نەبەستراوە.");
+      }
+      if (!pendingLiveOrderIdempotencyKey) pendingLiveOrderIdempotencyKey = "live-order-" + crypto.randomUUID();
+      status.textContent = "پشکنینی مەترسی و Quote و تەرخانکردنی atomic بودجە ئەنجام دەدرێت...";
+      const prepared = await serverRequest("/api/live-order/evidence", {
+        method: "POST",
+        body: JSON.stringify({
+          idempotencyKey: pendingLiveOrderIdempotencyKey,
+          owner,
+          inputMint: "So11111111111111111111111111111111111111112",
+          outputMint,
+          amountAtomic
+        })
+      });
+      if (prepared?.execution !== "not-authorized" ||
+          prepared?.evidence?.execution !== "not-authorized" ||
+          prepared?.reservation?.execution !== "not-authorized" ||
+          prepared?.reservation?.order?.record?.status !== "created") {
+        throw new Error("وەڵامی Atomic Coordinator یان execution guard پشتڕاست نەکرایەوە.");
+      }
+      const line = document.createElement("p");
+      line.className = "small";
+      line.textContent = "Reservation: created · Minimum output: " +
+        String(prepared.policy?.minimumOutputAtomic || "نەزانراو") + " · Execution: not-authorized";
+      resultNode.appendChild(line);
+      const quoteLine = document.createElement("p");
+      quoteLine.className = "small";
+      quoteLine.textContent = "Quote provenance: " + String(prepared.evidence.quote?.evidenceClass || "نەزانراو") +
+        " · Provider quote authenticity هێشتا پشتڕاست نەکراوەتەوە.";
+      resultNode.appendChild(quoteLine);
+      status.textContent = "Evidence و Atomic Budget Reservation سەرکەوتوو بوو. هیچ Transaction نەدروستکرا، نەواژۆکرا و نە نێردرا.";
+      pendingLiveOrderIdempotencyKey = "";
+    } catch (error) {
+      status.textContent = "ئامادەکردنی داواکاری ڕەتکرایەوە: " + String(error?.message || error);
+    } finally {
+      prepareLiveOrderButton.disabled = false;
+    }
+  });
+}
+
 const walletCheckButton = document.getElementById("walletCheckButton");
 if (walletCheckButton) {
   walletCheckButton.addEventListener("click", async () => {
@@ -1729,6 +1840,7 @@ function hasLegacyEmptyServerConflict(local, remote) {
 }
 
 async function finishServerLogin(token) {
+  verifiedWalletOwner = "";
   serverToken = token;
   localStorage.setItem("solanaBotSession", token);
   const remote = await serverRequest("/api/state");
@@ -1779,6 +1891,7 @@ if (serverLogoutButton) {
       await serverRequest("/api/logout", { method: "POST" });
       serverModeReady = false;
       serverToken = "";
+      verifiedWalletOwner = "";
       localStorage.removeItem("solanaBotSession");
       serverLogoutButton.hidden = true;
       serverLogin.style.display = "flex";
@@ -1795,6 +1908,7 @@ let serverMfaChallenge = "";
 function clearExpiredServerSession() {
   serverModeReady = false;
   serverToken = "";
+  verifiedWalletOwner = "";
   localStorage.removeItem("solanaBotSession");
   serverMfaChallenge = "";
   const logoutButton = document.getElementById("serverLogoutButton");

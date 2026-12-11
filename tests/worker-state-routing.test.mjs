@@ -1300,6 +1300,75 @@ test("live evidence endpoint rejects unexpected client evidence fields before pr
 });
 
 
+
+test("live evidence endpoint requires explicit wallet owner before provider or ledger access", async () => {
+  const { env } = environment();
+  env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  env.LIVE_ORDER_MAX_SLIPPAGE_BPS = "50";
+  env.LIVE_ORDER_MAX_FEE_LAMPORTS = "2000000";
+  let providerCalls = 0;
+  let ledgerCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("providers must not be reached"); };
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { ledgerCalls++; throw new Error("ledger must not be reached"); } })
+  };
+  try {
+    const response = await worker.fetch(request("/api/live-order/evidence", "POST", {
+      idempotencyKey: "evidence-owner-required-001",
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      amountAtomic: "1000000"
+    }), env);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Invalid evidence request fields/);
+    assert.equal(providerCalls, 0);
+    assert.equal(ledgerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("live evidence endpoint checks current wallet/session proof before provider access", async () => {
+  const { env } = environment();
+  env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  env.LIVE_ORDER_MAX_SLIPPAGE_BPS = "50";
+  env.LIVE_ORDER_MAX_FEE_LAMPORTS = "2000000";
+  let providerCalls = 0;
+  let forwarded;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("providers must not be reached"); };
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (input, init) => {
+        forwarded = { path: new URL(input).pathname, body: JSON.parse(init.body) };
+        return new Response(JSON.stringify({ ok: true, verified: false }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+    })
+  };
+  try {
+    const response = await worker.fetch(request("/api/live-order/evidence", "POST", {
+      idempotencyKey: "evidence-proof-required-001",
+      owner: "11111111111111111111111111111111",
+      inputMint: "So11111111111111111111111111111111111111112",
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      amountAtomic: "1000000"
+    }), env);
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).error, /wallet ownership proof/i);
+    assert.equal(forwarded.path, "/wallet-ownership-status");
+    assert.equal(forwarded.body.owner, "11111111111111111111111111111111");
+    assert.equal(forwarded.body.sessionBinding, createHash("sha256").update("test-session").digest("hex"));
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("live-order reconciliation requires an authenticated session and forwards only bounded identifiers", async () => {
   const { env } = environment();
   let forwarded;
@@ -2024,7 +2093,8 @@ test("coordinator route derives minimum output from server-attested quote and au
     idempotencyKey: "coordinator-route-order-0001",
     inputMint: "So11111111111111111111111111111111111111112",
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    amountAtomic: "100000000"
+    amountAtomic: "100000000",
+    owner: "11111111111111111111111111111111"
   };
   const attestation = await createOrderEvidenceAttestation({
     binding,
@@ -2049,7 +2119,7 @@ test("coordinator route derives minimum output from server-attested quote and au
   });
   const response = await worker.fetch(request(
     "/api/live-order/coordinator/reserve", "POST",
-    { ...binding, owner: "11111111111111111111111111111111", attestation }
+    { ...binding, attestation }
   ), env);
   const result = await response.json();
   assert.equal(response.status, 200);
@@ -2057,6 +2127,7 @@ test("coordinator route derives minimum output from server-attested quote and au
   assert.equal(forwarded.body.record.settlementBinding.minimumOutputAtomic, "995000000");
   assert.equal(forwarded.body.record.settlementBinding.maxFeeLamports, "2000000");
   assert.equal(forwarded.body.budget.owner, "11111111111111111111111111111111");
+  assert.equal(forwarded.body.record.settlementBinding.owner, binding.owner);
   assert.equal(forwarded.body.budget.sessionBinding,
     createHash("sha256").update("test-session").digest("hex"));
   assert.equal(result.policy.maxSlippageBps, 50);

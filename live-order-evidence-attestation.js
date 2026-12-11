@@ -38,7 +38,8 @@ function validateBinding(binding) {
       !isValidSolanaPublicKey(binding.inputMint) ||
       !isValidSolanaPublicKey(binding.outputMint) ||
       binding.inputMint === binding.outputMint ||
-      typeof binding.amountAtomic !== "string" || !AMOUNT_PATTERN.test(binding.amountAtomic)) {
+      typeof binding.amountAtomic !== "string" || !AMOUNT_PATTERN.test(binding.amountAtomic) ||
+      (binding.owner !== undefined && !isValidSolanaPublicKey(binding.owner))) {
     throw new TypeError("Attestation order binding is invalid");
   }
 }

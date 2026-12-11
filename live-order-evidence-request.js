@@ -1,5 +1,7 @@
 const MAX_BODY_BYTES = 2048;
-const ALLOWED_FIELDS = new Set(["idempotencyKey", "inputMint", "outputMint", "amountAtomic"]);
+import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+
+const ALLOWED_FIELDS = new Set(["idempotencyKey", "inputMint", "outputMint", "amountAtomic", "owner"]);
 
 function badRequest(message, status = 400) {
   const error = new Error(message);
@@ -23,13 +25,15 @@ export function parseLiveOrderEvidenceRequest({ rawBody, contentType, contentLen
   try { body = JSON.parse(rawBody); }
   catch { throw badRequest("Evidence request JSON is malformed"); }
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some(key => !ALLOWED_FIELDS.has(key))) {
+      Object.keys(body).some(key => !ALLOWED_FIELDS.has(key)) ||
+      !isValidSolanaPublicKey(body.owner)) {
     throw badRequest("Invalid evidence request fields");
   }
   return Object.freeze({
     idempotencyKey: body.idempotencyKey,
     inputMint: body.inputMint,
     outputMint: body.outputMint,
-    amountAtomic: body.amountAtomic
+    amountAtomic: body.amountAtomic,
+    owner: body.owner
   });
 }

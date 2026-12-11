@@ -5,7 +5,7 @@ import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
-import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
+import { reconcileWalletReadOnly, isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
 import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
@@ -656,6 +656,108 @@ async function hashText(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+
+async function coordinatePreparedLiveOrder({ request, env, body }) {
+  try {
+    if (!(await authorized(request, env))) return json({ error: "Authentication required for coordinated order reservation" }, 401);
+  } catch {
+    return json({ error: "Authentication service unavailable; coordinated reservation denied" }, 503);
+  }
+  if (!env.LIVE_ORDER_LEDGER ||
+      typeof env.LIVE_ORDER_EVIDENCE_HMAC_SECRET !== "string" ||
+      env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
+    return json({ error: "Coordinated order ledger or evidence integrity is not configured" }, 503);
+  }
+  const maxSlippageRaw = env.LIVE_ORDER_MAX_SLIPPAGE_BPS;
+  const maxFeeLamports = env.LIVE_ORDER_MAX_FEE_LAMPORTS;
+  if (typeof maxSlippageRaw !== "string" || !/^([1-9][0-9]{0,3})$/.test(maxSlippageRaw) ||
+      Number(maxSlippageRaw) > 3000 ||
+      typeof maxFeeLamports !== "string" || !/^[1-9][0-9]{0,39}$/.test(maxFeeLamports)) {
+    return json({ error: "Server slippage or fee policy is missing or invalid" }, 503);
+  }
+  try {
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        Object.keys(body).sort().join(",") !== "amountAtomic,attestation,idempotencyKey,inputMint,outputMint,owner" ||
+        typeof body.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.idempotencyKey) ||
+        !isValidSolanaPublicKey(body.inputMint) || !isValidSolanaPublicKey(body.outputMint) ||
+        body.inputMint !== "So11111111111111111111111111111111111111112" ||
+        body.inputMint === body.outputMint ||
+        typeof body.amountAtomic !== "string" || !/^[1-9][0-9]{0,39}$/.test(body.amountAtomic) ||
+        !isValidSolanaPublicKey(body.owner) ||
+        !body.attestation || typeof body.attestation !== "object" || Array.isArray(body.attestation)) {
+      return json({ error: "Coordinated reservation fields are invalid; only wrapped-SOL input is supported" }, 400);
+    }
+    const expectedBinding = {
+      idempotencyKey: body.idempotencyKey,
+      inputMint: body.inputMint,
+      outputMint: body.outputMint,
+      amountAtomic: body.amountAtomic,
+      owner: body.owner
+    };
+    const verified = await prepareLiveOrderEvidence.verifyAttestation({
+      attestation: body.attestation,
+      expectedBinding,
+      secret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+    });
+    if (!verified.ok) return json({ error: "Server-attested quote, risk evidence, or wallet binding is invalid or expired" }, 400);
+    const quote = verified.payload.quote;
+    const minimumOutput = (BigInt(quote.outputAmountAtomic) * (10000n - BigInt(maxSlippageRaw))) / 10000n;
+    if (minimumOutput <= 0n) return json({ error: "Trusted minimum output is zero under the configured slippage policy" }, 400);
+    const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
+    const sessionBinding = await hashText(sessionToken);
+    const now = Date.now();
+    const evidenceDigest = await hashText(JSON.stringify({
+      payload: verified.payload, signature: body.attestation.signature
+    }));
+    const record = {
+      orderId: body.idempotencyKey,
+      status: "created",
+      createdAt: now,
+      evidenceDigest,
+      evidencePreparedAt: verified.payload.issuedAt,
+      evidenceExpiresAt: verified.payload.expiresAt,
+      settlementBinding: {
+        owner: body.owner,
+        inputMint: body.inputMint,
+        outputMint: body.outputMint,
+        inputAmountAtomic: body.amountAtomic,
+        minimumOutputAtomic: minimumOutput.toString(),
+        maxFeeLamports
+      }
+    };
+    const budget = {
+      reservationId: body.idempotencyKey,
+      amountLamports: body.amountAtomic,
+      feeLamports: maxFeeLamports,
+      owner: body.owner,
+      sessionBinding
+    };
+    const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+    const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+    const response = await ledgerStub.fetch("https://live-order-ledger.internal/reserve-coordinated-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ record, budget })
+    });
+    let result;
+    try { result = await response.json(); } catch {
+      return json({ error: "Atomic coordinator returned an invalid response" }, 503);
+    }
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
+      return json({ error: "Atomic coordinator returned an invalid response" }, 503);
+    }
+    return json({
+      ...result,
+      policy: { maxSlippageBps: Number(maxSlippageRaw), minimumOutputAtomic: minimumOutput.toString() },
+      execution: "not-authorized"
+    }, response.status);
+  } catch (error) {
+    if (error?.code === "BODY_TOO_LARGE") return json({ error: "Coordinated reservation body is too large" }, 413);
+    return json({ error: "Coordinated order reservation failed closed; no transaction was authorized" }, 503);
+  }
+}
+
 async function readProfile(env) {
   return await env.BOT_STATE.get("admin_profile", "json") || {
     email: "", phone: "", emailVerified: false, phoneVerified: false,
@@ -1079,32 +1181,17 @@ export default {
         }
       }
       if (url.pathname === "/api/live-order/coordinator/reserve" && request.method === "POST") {
-        // Server-only coordination: derive settlement floor and session binding here.
-        // This route reserves bookkeeping only; it never authorizes signing or submission.
+        // Compatibility route; evidence preparation below calls the same
+        // helper directly so evidence and budget cannot be reserved separately.
         try {
-          if (!(await authorized(request, env))) {
-            return json({ error: "Authentication required for coordinated order reservation" }, 401);
-          }
+          if (!(await authorized(request, env))) return json({ error: "Authentication required for coordinated order reservation" }, 401);
         } catch {
           return json({ error: "Authentication service unavailable; coordinated reservation denied" }, 503);
-        }
-        if (!env.LIVE_ORDER_LEDGER ||
-            typeof env.LIVE_ORDER_EVIDENCE_HMAC_SECRET !== "string" ||
-            env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
-          return json({ error: "Coordinated order ledger or evidence integrity is not configured" }, 503);
-        }
-        const maxSlippageRaw = env.LIVE_ORDER_MAX_SLIPPAGE_BPS;
-        const maxFeeLamports = env.LIVE_ORDER_MAX_FEE_LAMPORTS;
-        if (typeof maxSlippageRaw !== "string" || !/^([1-9][0-9]{0,3})$/.test(maxSlippageRaw) ||
-            Number(maxSlippageRaw) > 3000 ||
-            typeof maxFeeLamports !== "string" || !/^[1-9][0-9]{0,39}$/.test(maxFeeLamports)) {
-          return json({ error: "Server slippage or fee policy is missing or invalid" }, 503);
         }
         try {
           const { text: raw, byteLength } = await readBoundedRequestText(request, 8192);
           const declaredLength = request.headers.get("Content-Length");
-          if (declaredLength !== null &&
-              (!/^\d+$/.test(declaredLength) || Number(declaredLength) !== byteLength)) {
+          if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) !== byteLength)) {
             return json({ error: "Coordinated reservation body length is malformed" }, 400);
           }
           if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
@@ -1114,82 +1201,7 @@ export default {
           try { body = JSON.parse(raw); } catch {
             return json({ error: "Coordinated reservation JSON is malformed" }, 400);
           }
-          if (!body || typeof body !== "object" || Array.isArray(body) ||
-              Object.keys(body).sort().join(",") !== "amountAtomic,attestation,idempotencyKey,inputMint,outputMint,owner" ||
-              typeof body.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.idempotencyKey) ||
-              !/^([1-9A-HJ-NP-Za-km-z]{32,44})$/.test(body.inputMint || "") || !/^([1-9A-HJ-NP-Za-km-z]{32,44})$/.test(body.outputMint || "") ||
-              body.inputMint !== "So11111111111111111111111111111111111111112" ||
-              body.inputMint === body.outputMint ||
-              typeof body.amountAtomic !== "string" || !/^[1-9][0-9]{0,39}$/.test(body.amountAtomic) ||
-              !/^([1-9A-HJ-NP-Za-km-z]{32,44})$/.test(body.owner || "") ||
-              !body.attestation || typeof body.attestation !== "object" || Array.isArray(body.attestation)) {
-            return json({ error: "Coordinated reservation fields are invalid; only wrapped-SOL input is supported" }, 400);
-          }
-          const expectedBinding = {
-            idempotencyKey: body.idempotencyKey,
-            inputMint: body.inputMint,
-            outputMint: body.outputMint,
-            amountAtomic: body.amountAtomic
-          };
-          const verified = await prepareLiveOrderEvidence.verifyAttestation({
-            attestation: body.attestation,
-            expectedBinding,
-            secret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
-          });
-          if (!verified.ok) return json({ error: "Server-attested quote and risk evidence is invalid or expired" }, 400);
-          const quote = verified.payload.quote;
-          const slippageBps = BigInt(maxSlippageRaw);
-          const quotedOutput = BigInt(quote.outputAmountAtomic);
-          const minimumOutput = (quotedOutput * (10000n - slippageBps)) / 10000n;
-          if (minimumOutput <= 0n) {
-            return json({ error: "Trusted minimum output is zero under the configured slippage policy" }, 400);
-          }
-          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-          if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
-          const sessionBinding = await hashText(sessionToken);
-          const now = Date.now();
-          const evidenceDigest = await hashText(JSON.stringify({
-            payload: verified.payload, signature: body.attestation.signature
-          }));
-          const record = {
-            orderId: body.idempotencyKey,
-            status: "created",
-            createdAt: now,
-            evidenceDigest,
-            evidencePreparedAt: verified.payload.issuedAt,
-            evidenceExpiresAt: verified.payload.expiresAt,
-            settlementBinding: {
-              owner: body.owner,
-              inputMint: body.inputMint,
-              outputMint: body.outputMint,
-              inputAmountAtomic: body.amountAtomic,
-              minimumOutputAtomic: minimumOutput.toString(),
-              maxFeeLamports
-            }
-          };
-          const budget = {
-            reservationId: body.idempotencyKey,
-            amountLamports: body.amountAtomic,
-            feeLamports: maxFeeLamports,
-            owner: body.owner,
-            sessionBinding
-          };
-          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
-          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
-          const response = await ledgerStub.fetch("https://live-order-ledger.internal/reserve-coordinated-order", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ record, budget })
-          });
-          let result;
-          try { result = await response.json(); } catch {
-            return json({ error: "Atomic coordinator returned an invalid response" }, 503);
-          }
-          return json({
-            ...result,
-            policy: { maxSlippageBps: Number(maxSlippageRaw), minimumOutputAtomic: minimumOutput.toString() },
-            execution: "not-authorized"
-          }, response.status);
+          return await coordinatePreparedLiveOrder({ request, env, body });
         } catch (error) {
           if (error?.code === "BODY_TOO_LARGE") return json({ error: "Coordinated reservation body is too large" }, 413);
           return json({ error: "Coordinated order reservation failed closed; no transaction was authorized" }, 503);
@@ -1349,6 +1361,16 @@ export default {
             env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
           return json({ error: "Server-side evidence attestation is not configured" }, 503);
         }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Atomic order/budget coordinator is unavailable; no evidence providers were called" }, 503);
+        }
+        if (typeof env.LIVE_ORDER_MAX_SLIPPAGE_BPS !== "string" ||
+            !/^[1-9][0-9]{0,3}$/.test(env.LIVE_ORDER_MAX_SLIPPAGE_BPS) ||
+            Number(env.LIVE_ORDER_MAX_SLIPPAGE_BPS) > 3000 ||
+            typeof env.LIVE_ORDER_MAX_FEE_LAMPORTS !== "string" ||
+            !/^[1-9][0-9]{0,39}$/.test(env.LIVE_ORDER_MAX_FEE_LAMPORTS)) {
+          return json({ error: "Atomic order/budget policy is unavailable; no evidence providers were called" }, 503);
+        }
         let evidenceLimit;
         try {
           const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
@@ -1377,8 +1399,34 @@ export default {
             idempotencyKey: body.idempotencyKey,
             inputMint: body.inputMint,
             outputMint: body.outputMint,
-            amountAtomic: body.amountAtomic
+            amountAtomic: body.amountAtomic,
+            owner: body.owner
           };
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+          if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
+          const sessionBinding = await hashText(sessionToken);
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          let proofResponse;
+          try {
+            proofResponse = await ledgerStub.fetch("https://live-order-ledger.internal/wallet-ownership-status", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ owner: body.owner, sessionBinding })
+            });
+          } catch {
+            return json({ error: "Wallet ownership proof service unavailable; evidence preparation denied" }, 503);
+          }
+          let proof;
+          try { proof = await proofResponse.json(); } catch {
+            return json({ error: "Wallet ownership proof response invalid; evidence preparation denied" }, 503);
+          }
+          if (!proofResponse.ok || proof?.ok !== true || proof.verified !== true ||
+              proof.ownership?.owner !== body.owner ||
+              proof.ownership?.sessionBinding !== sessionBinding ||
+              proof.ownership?.transactionAuthorization !== false) {
+            return json({ error: "Current wallet ownership proof is missing, expired, or bound to another session" }, 403);
+          }
           const evidence = await prepareLiveOrderEvidence({
             binding,
             secret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
@@ -1388,21 +1436,23 @@ export default {
               apiKey: env.JUPITER_API_KEY
             })
           });
-          if (!env.LIVE_ORDER_LEDGER) {
-            return json({ error: "Durable evidence reservation is unavailable; no order was submitted" }, 503);
-          }
-          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
-          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
-          const reservationResponse = await ledgerStub.fetch("https://live-order-ledger.internal/reserve-evidence", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ binding, attestation: evidence.attestation })
+          const coordinated = await coordinatePreparedLiveOrder({
+            request,
+            env,
+            body: { ...binding, attestation: evidence.attestation }
           });
-          const reservation = await reservationResponse.json();
-          if (!reservationResponse.ok) {
-            return json({ error: reservation.error || reservation.reason || "Evidence reservation rejected" }, reservationResponse.status);
+          const coordinatedData = await coordinated.json();
+          if (!coordinated.ok) {
+            return json({
+              error: coordinatedData.error || coordinatedData.reason || "Atomic order/budget reservation rejected"
+            }, coordinated.status);
           }
-          return json({ ok: true, evidence, reservation: reservation.reservation });
+          return json({
+            ok: true,
+            evidence,
+            ...coordinatedData,
+            execution: "not-authorized"
+          });
         } catch (error) {
           if (error?.code === "BODY_TOO_LARGE") {
             return json({ error: "Evidence request is too large" }, 413);

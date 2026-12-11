@@ -266,3 +266,16 @@ test("dashboard asset remains compatible with the strict nonce-based script CSP"
     "dashboard navigation and form attributes must not use javascript: URLs"
   );
 });
+
+test("dashboard evidence preparation is wallet-bound and non-authorizing", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="liveOrderOutputMint"[\s\S]*id="liveOrderAmountSol"[\s\S]*id="prepareLiveOrderButton"/);
+  assert.match(html, /serverRequest\("\/api\/live-order\/evidence"[\s\S]*owner,[\s\S]*inputMint:[\s\S]*outputMint,[\s\S]*amountAtomic/);
+  assert.match(html, /verifiedWalletOwner = owner/);
+  assert.match(html, /provider\.on\?\.\("accountChanged"[\s\S]*verifiedWalletOwner = ""/);
+  assert.match(html, /prepared\?\.execution !== "not-authorized"[\s\S]*prepared\?\.reservation\?\.order\?\.record\?\.status !== "created"/);
+  const start = html.indexOf("const prepareLiveOrderButton");
+  const end = html.indexOf("const walletCheckButton", start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(html.slice(start, end), /signTransaction|sendTransaction/);
+});
