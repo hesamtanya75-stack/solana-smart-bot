@@ -183,52 +183,73 @@ export class LiveOrderBudgetLedger {
     return this.#transition(reservationId, "released", { owner, sessionBinding });
   }
 
-  async #transition(reservationId, target, walletBinding = null) {
+  /**
+   * Apply a reservation terminal transition inside a caller-owned transaction.
+   * The order ledger uses this boundary so its terminal state and budget
+   * accounting are committed or rolled back together.
+   */
+  async transitionInTransaction(transaction, reservationId, target, walletBinding = null) {
+    if (!transaction || typeof transaction.get !== "function" ||
+        typeof transaction.put !== "function" ||
+        !["committed", "released"].includes(target)) {
+      return { ok: false, reason: "A valid caller-owned budget transition is required" };
+    }
     if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId)) {
       return { ok: false, reason: "Invalid budget reservation ID" };
+    }
+    if (walletBinding !== null &&
+        (!walletBinding || typeof walletBinding.owner !== "string" ||
+         !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletBinding.owner))) {
+      return { ok: false, reason: "Budget wallet binding is invalid" };
     }
     const now = this.now();
     if (!Number.isSafeInteger(now) || now <= 0) {
       return { ok: false, reason: "Budget ledger clock is invalid" };
     }
-    return this.storage.transaction(async txn => {
-      const key = RESERVATION_PREFIX + reservationId;
-      const reservation = await readAuthenticated(
-        txn, key, value => validReservationShape(value, reservationId), this.secret
-      );
-      if (!reservation) return { ok: false, reason: "Budget reservation not found" };
-      if (walletBinding && (reservation.owner !== walletBinding.owner ||
-          reservation.sessionBinding !== walletBinding.sessionBinding)) {
-        return { ok: false, reason: "Budget reservation belongs to another wallet session" };
-      }
-      if (reservation.status === target) return { ok: true, duplicate: true, reservation };
-      if (reservation.status !== "reserved") {
-        return { ok: false, conflict: true, reason: "Budget reservation is already terminal" };
-      }
-      const storedState = await readAuthenticated(txn, STATE_KEY, validStateShape, this.secret);
-      if (!storedState) return { ok: false, reason: "Budget state is unavailable" };
-      const state = storedState;
-      if (state.reservedPositions < 1) return { ok: false, reason: "Reserved-position counter is inconsistent" };
-      state.reservedPositions -= 1;
-      if (reservation.day === state.day) {
-        const remaining = BigInt(state.reservedLamports) - BigInt(reservation.totalLamports);
-        if (remaining < 0n) return { ok: false, reason: "Reserved budget counter is inconsistent" };
-        state.reservedLamports = remaining.toString();
-      }
-      if (target === "committed") {
-        if (now >= reservation.expiresAt || reservation.day !== utcDay(now)) {
-          return { ok: false, reason: "Budget reservation expired; release and reserve again" };
-        }
-        state.committedLamports = (BigInt(state.committedLamports) +
-          BigInt(reservation.totalLamports)).toString();
-        state.openPositions += 1;
-      }
-      state.version += 1;
-      const updated = { ...reservation, status: target };
-      await txn.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
-      await txn.put(key, await sealLedgerEntry(updated, this.secret));
-      return { ok: true, duplicate: false, reservation: updated, snapshot: state };
-    });
+    const key = RESERVATION_PREFIX + reservationId;
+    const reservation = await readAuthenticated(
+      transaction, key, value => validReservationShape(value, reservationId), this.secret
+    );
+    if (!reservation) return { ok: false, reason: "Budget reservation not found" };
+    if (walletBinding && reservation.owner !== walletBinding.owner) {
+      return { ok: false, reason: "Budget reservation belongs to another wallet" };
+    }
+    if (reservation.status === target) return { ok: true, duplicate: true, reservation };
+    if (reservation.status !== "reserved") {
+      return { ok: false, conflict: true, reason: "Budget reservation is already terminal" };
+    }
+    const storedState = await readAuthenticated(transaction, STATE_KEY, validStateShape, this.secret);
+    if (!storedState) return { ok: false, reason: "Budget state is unavailable" };
+    const state = { ...storedState };
+    if (state.reservedPositions < 1) {
+      return { ok: false, reason: "Reserved-position counter is inconsistent" };
+    }
+    if (target === "committed" &&
+        (now >= reservation.expiresAt || reservation.day !== utcDay(now))) {
+      return { ok: false, reason: "Budget reservation expired; release and reserve again" };
+    }
+    state.reservedPositions -= 1;
+    if (reservation.day === state.day) {
+      const remaining = BigInt(state.reservedLamports) - BigInt(reservation.totalLamports);
+      if (remaining < 0n) return { ok: false, reason: "Reserved budget counter is inconsistent" };
+      state.reservedLamports = remaining.toString();
+    }
+    if (target === "committed") {
+      state.committedLamports = (BigInt(state.committedLamports) +
+        BigInt(reservation.totalLamports)).toString();
+      state.openPositions += 1;
+    }
+    state.version += 1;
+    const updated = { ...reservation, status: target };
+    await transaction.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
+    await transaction.put(key, await sealLedgerEntry(updated, this.secret));
+    return { ok: true, duplicate: false, reservation: updated, snapshot: state };
+  }
+
+  async #transition(reservationId, target, walletBinding = null) {
+    return this.storage.transaction(txn =>
+      this.transitionInTransaction(txn, reservationId, target, walletBinding)
+    );
   }
 
   async closePosition() {
