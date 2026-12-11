@@ -61,6 +61,14 @@ function createRuntime(name, vars = {}, outboundService, resourcePersistencePath
       value: vars.LIVE_ORDER_RUNTIME_TEST_RECONCILER
     };
   }
+  for (const key of [
+    "LIVE_ORDER_MAX_ORDER_LAMPORTS",
+    "LIVE_ORDER_MAX_DAILY_LAMPORTS",
+    "LIVE_ORDER_MAX_FEE_LAMPORTS",
+    "LIVE_ORDER_MAX_OPEN_POSITIONS"
+  ]) {
+    if (vars[key] !== undefined) env[key] = { type: "text", value: String(vars[key]) };
+  }
   const config = {
     name,
     compatibilityDate: "2026-08-06",
@@ -160,6 +168,113 @@ async function seedRuntimeWalletProof(stub) {
   });
   assert.equal(response.status, 200);
 }
+
+function coordinatedReservationPayload(orderId, now = Date.now()) {
+  const record = {
+    orderId,
+    status: "created",
+    createdAt: now,
+    evidenceDigest: "a".repeat(64),
+    evidencePreparedAt: now - 1000,
+    evidenceExpiresAt: now + 12000,
+    settlementBinding: { ...coordinatorSettlementBinding }
+  };
+  return {
+    record,
+    requestHash: "c".repeat(64),
+    budget: {
+      reservationId: orderId,
+      amountLamports: coordinatorSettlementBinding.inputAmountAtomic,
+      feeLamports: coordinatorSettlementBinding.maxFeeLamports,
+      owner: coordinatorOwner,
+      sessionBinding: coordinatorSessionBinding
+    }
+  };
+}
+
+const coordinatedPolicy = {
+  LIVE_ORDER_MAX_ORDER_LAMPORTS: "200000000",
+  LIVE_ORDER_MAX_DAILY_LAMPORTS: "500000000",
+  LIVE_ORDER_MAX_FEE_LAMPORTS: "2000000",
+  LIVE_ORDER_MAX_OPEN_POSITIONS: "3"
+};
+
+
+test("Miniflare SQLite atomically reserves coordinated wrapped-SOL order and budget with idempotent concurrency", async t => {
+  const mf = createRuntime("live-order-coordinated-reservation", coordinatedPolicy);
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("coordinated-order-budget"));
+  await seedRuntimeWalletProof(stub);
+  const payload = coordinatedReservationPayload("miniflare-coordinated-order-0001");
+
+  const responses = await Promise.all([
+    send(stub, "/reserve-coordinated-order", payload),
+    send(stub, "/reserve-coordinated-order", payload)
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 200]);
+  assert.deepEqual(results.map(result => result.reservation.duplicate).sort(), [false, true]);
+  assert.ok(results.every(result => result.execution === "not-authorized"));
+
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" +
+      encodeURIComponent(payload.record.orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.order.record.status, "created");
+  assert.equal(stored.order.record.evidenceDigest, "a".repeat(64));
+  assert.equal(stored.reservation.status, "reserved");
+  assert.equal(stored.budgetState.reservedLamports, "102000000");
+  assert.equal(stored.budgetState.reservedPositions, 1);
+});
+
+test("Miniflare SQLite rolls back budget writes when the coordinated order idempotency check conflicts", async t => {
+  const mf = createRuntime("live-order-coordinated-rollback", coordinatedPolicy);
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("coordinated-order-budget-rollback"));
+  await seedRuntimeWalletProof(stub);
+  const payload = coordinatedReservationPayload("miniflare-coordinated-rollback-0001");
+  const existing = {
+    ...payload.record,
+    evidenceDigest: "b".repeat(64)
+  };
+  const seeded = await send(stub, "/__test/seed", {
+    orderId: existing.orderId,
+    entry: { requestHash: "d".repeat(64), record: existing, version: 1 }
+  });
+  assert.equal(seeded.status, 200);
+
+  const response = await send(stub, "/reserve-coordinated-order", payload);
+  assert.equal(response.status, 409);
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" +
+      encodeURIComponent(payload.record.orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.order.record.evidenceDigest, "b".repeat(64));
+  assert.equal(stored.reservation, null);
+  assert.equal(stored.budgetState, null);
+});
+
+test("Miniflare SQLite coordinated reservation fails closed without policy or wallet proof", async t => {
+  const mf = createRuntime("live-order-coordinated-policy-required", {});
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("coordinated-order-budget-policy"));
+  const payload = coordinatedReservationPayload("miniflare-coordinated-policy-0001");
+  const noPolicy = await send(stub, "/reserve-coordinated-order", payload);
+  assert.equal(noPolicy.status, 503);
+
+  const configured = createRuntime("live-order-coordinated-proof-required", coordinatedPolicy);
+  t.after(async () => configured.dispose());
+  const configuredNamespace = await configured.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const configuredStub = configuredNamespace.get(configuredNamespace.idFromName("coordinated-order-proof"));
+  const noProof = await send(configuredStub, "/reserve-coordinated-order", payload);
+  assert.equal(noProof.status, 400);
+  assert.match((await noProof.json()).reason, /wallet ownership proof/i);
+});
 
 test("Miniflare SQLite Durable Object serializes concurrent evidence reservations", async t => {
   const mf = createRuntime("live-order-ledger-runtime-tests", {
