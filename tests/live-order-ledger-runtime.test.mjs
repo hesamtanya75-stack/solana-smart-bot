@@ -181,7 +181,6 @@ function coordinatedReservationPayload(orderId, now = Date.now()) {
   };
   return {
     record,
-    requestHash: "c".repeat(64),
     budget: {
       reservationId: orderId,
       amountLamports: coordinatorSettlementBinding.inputAmountAtomic,
@@ -271,6 +270,29 @@ test("Miniflare SQLite coordinated reservation rejects a fee below the configure
   const response = await send(stub, "/reserve-coordinated-order", payload);
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /fee policy is invalid/i);
+
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" +
+      encodeURIComponent(payload.record.orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.order, null);
+  assert.equal(stored.reservation, null);
+  assert.equal(stored.budgetState, null);
+});
+
+test("Miniflare SQLite coordinated reservation rejects caller-supplied request fingerprints", async t => {
+  const mf = createRuntime("live-order-coordinated-request-hash", coordinatedPolicy);
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("coordinated-order-request-hash"));
+  await seedRuntimeWalletProof(stub);
+  const payload = coordinatedReservationPayload("miniflare-coordinated-request-hash-0001");
+  payload.requestHash = "c".repeat(64);
+
+  const response = await send(stub, "/reserve-coordinated-order", payload);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /invalid coordinated reservation payload/i);
 
   const storedResponse = await stub.fetch(
     "https://ledger-runtime.internal/__test/order-budget-read?orderId=" +
