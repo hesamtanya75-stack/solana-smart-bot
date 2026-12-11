@@ -10,6 +10,8 @@ const OID = Object.freeze({
   tstInfo: "1.2.840.113549.1.9.16.1.4",
   contentType: "1.2.840.113549.1.9.3",
   messageDigest: "1.2.840.113549.1.9.4",
+  signingCertificate: "1.2.840.113549.1.9.16.2.12",
+  signingCertificateV2: "1.2.840.113549.1.9.16.2.47",
   timestamping: "1.3.6.1.5.5.7.3.8",
   sha256: "2.16.840.1.101.3.4.2.1",
   sha384: "2.16.840.1.101.3.4.2.2",
@@ -165,6 +167,8 @@ function parseAttributes(bytes, attrsNode) {
   }
   let digest = null;
   let contentType = null;
+  let signingCertificate = null;
+  let signingCertificateV2 = null;
   for (const attr of attrs) {
     const pair = one(bytes, attr, 48);
     if (pair.length !== 2) throw new Error("malformed CMS attribute");
@@ -176,11 +180,17 @@ function parseAttributes(bytes, attrsNode) {
       digest = values[0].content;
     } else if (oid === OID.contentType) {
       contentType = decodeOid(values[0]);
+    } else if (oid === OID.signingCertificate) {
+      if (signingCertificate) throw new Error("duplicate SigningCertificate attribute");
+      signingCertificate = pair[1];
+    } else if (oid === OID.signingCertificateV2) {
+      if (signingCertificateV2) throw new Error("duplicate SigningCertificateV2 attribute");
+      signingCertificateV2 = pair[1];
     }
   }
   if (!digest || contentType !== OID.tstInfo) throw new Error("required CMS signed attributes are missing");
   const setBytes = Buffer.concat([Buffer.from([49]), encodeLength(attrsNode.length), attrsNode.content]);
-  return { digest, setBytes };
+  return { digest, setBytes, signingCertificate, signingCertificateV2 };
 }
 
 function encodeLength(length) {
@@ -218,6 +228,75 @@ function findSignerCertificate(certs, sidBytes, sidNode) {
   });
   if (!match) throw new Error("CMS signer certificate is absent");
   return match;
+}
+
+function verifyEssIssuerSerial(bytes, issuerSerialNode, signer) {
+  const fields = one(bytes, issuerSerialNode, 48);
+  if (fields.length !== 2 || fields[0].tag !== 48) {
+    throw new Error("ESS issuerSerial is malformed");
+  }
+  const serial = integer(fields[1]);
+  const identity = certificateIssuerAndSerial(signer);
+  if (serial !== BigInt("0x" + identity.serial)) {
+    throw new Error("ESS certificate serial identifier does not match the CMS signer");
+  }
+  const names = children(bytes, fields[0]);
+  const issuerMatches = names.some(name =>
+    name.tag === 164 && Buffer.from(name.content).equals(identity.issuer)
+  );
+  if (!issuerMatches) {
+    throw new Error("ESS certificate issuer identifier does not match the CMS signer");
+  }
+}
+
+function verifyEssCertId(bytes, certIdNode, signer, version) {
+  const fields = one(bytes, certIdNode, 48);
+  let index = 0;
+  let hashName = "sha256";
+  if (version === 1) {
+    hashName = "sha1";
+  } else if (fields[index]?.tag === 48) {
+    hashName = DIGESTS.get(algOid(bytes, fields[index]))?.[0];
+    if (!hashName) throw new Error("SigningCertificateV2 uses an unsupported certificate hash algorithm");
+    index++;
+  }
+  const certHashNode = fields[index++];
+  if (!certHashNode || certHashNode.tag !== 4) {
+    throw new Error("ESS certificate identifier is missing certHash");
+  }
+  const expectedHash = createHash(hashName).update(signer.raw).digest();
+  if (!expectedHash.equals(certHashNode.content)) {
+    throw new Error("ESS certificate hash identifier does not match the CMS signer");
+  }
+  if (fields.length > index) {
+    if (fields.length !== index + 1) throw new Error("ESS certificate identifier has unexpected fields");
+    verifyEssIssuerSerial(bytes, fields[index], signer);
+  }
+}
+
+function verifySigningCertificateAttribute(bytes, valueSetNode, signer, version) {
+  const values = one(bytes, valueSetNode, 49);
+  if (values.length !== 1) throw new Error("SigningCertificate attribute must have exactly one value");
+  const signingCertificate = one(bytes, values[0], 48);
+  if (signingCertificate.length < 1 || signingCertificate[0].tag !== 48) {
+    throw new Error("SigningCertificate certs sequence is missing");
+  }
+  const certIds = one(bytes, signingCertificate[0], 48);
+  if (certIds.length < 1) throw new Error("SigningCertificate has no certificate identifier");
+  // RFC 2634 / RFC 5035 require the first ESSCertID to identify the signer.
+  verifyEssCertId(bytes, certIds[0], signer, version);
+}
+
+function verifySigningCertificateIdentifiers(attributes, signer, bytes) {
+  if (!attributes.signingCertificate && !attributes.signingCertificateV2) {
+    throw new Error("CMS signed attributes require SigningCertificate or SigningCertificateV2");
+  }
+  if (attributes.signingCertificate) {
+    verifySigningCertificateAttribute(bytes, attributes.signingCertificate, signer, 1);
+  }
+  if (attributes.signingCertificateV2) {
+    verifySigningCertificateAttribute(bytes, attributes.signingCertificateV2, signer, 2);
+  }
 }
 
 function certificateExtensions(cert) {
@@ -381,16 +460,15 @@ export function verifyRfc3161TimestampToken({
     if (!digest || !digest[0] || !signedDigestAlgorithms.some(algorithm => algOid(token, algorithm) === digestOid)) {
       throw new Error("CMS SignerInfo digest is not declared in SignedData.digestAlgorithms");
     }
-    const hasSignedAttrs = si[3].tag === 160;
-    const signatureAlgorithmIndex = hasSignedAttrs ? 4 : 3;
-    const signatureIndex = hasSignedAttrs ? 5 : 4;
-    let signedBytes = tstBytes;
-    if (hasSignedAttrs) {
-      const attrs = parseAttributes(token, si[3]);
-      const contentDigest = createHash(digest[0]).update(tstBytes).digest();
-      if (!contentDigest.equals(attrs.digest)) throw new Error("CMS messageDigest attribute mismatch");
-      signedBytes = attrs.setBytes;
+    if (si[3].tag !== 160) {
+      throw new Error("CMS SignerInfo must contain signedAttrs");
     }
+    const signatureAlgorithmIndex = 4;
+    const signatureIndex = 5;
+    const attrs = parseAttributes(token, si[3]);
+    const contentDigest = createHash(digest[0]).update(tstBytes).digest();
+    if (!contentDigest.equals(attrs.digest)) throw new Error("CMS messageDigest attribute mismatch");
+    const signedBytes = attrs.setBytes;
     const signatureOid = algOid(token, si[signatureAlgorithmIndex]);
     let signatureAlgorithm = SIGNATURES.get(signatureOid);
     if (signatureAlgorithm === "RSA") signatureAlgorithm = "RSA-" + digest[0].toUpperCase();
@@ -399,6 +477,7 @@ export function verifyRfc3161TimestampToken({
     }
     if (si[signatureIndex].tag !== 4) throw new Error("CMS signature must be an OCTET STRING");
     const signer = findSignerCertificate(certs, token, si[1]);
+    verifySigningCertificateIdentifiers(attrs, signer, token);
     if (!verifySignature(signatureAlgorithm, signedBytes, signer.publicKey, si[signatureIndex].content)) {
       throw new Error("CMS SignerInfo signature verification failed");
     }
