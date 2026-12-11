@@ -35,6 +35,7 @@ export class LiveOrderLedgerObject {
       }) : null;
     this.ledger = new LiveOrderLedger(ctx.storage, {
       integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
+      requireBudgetLedger: true,
       ...(this.budgetLedger ? { budgetLedger: this.budgetLedger } : {}),
       ...(configuredRpc ? {
         reconcileSignature: signature => reconcileFinalizedSwapSettlement({
