@@ -128,3 +128,118 @@ test("producer registry path derives its validity instant from nonce-bound RFC31
   assert.equal(callerClock.ok, false);
   assert.match(callerClock.reason, /caller-supplied time/i);
 });
+
+
+function derChildren(buffer, node) {
+  const result = [];
+  let offset = node.headerEnd;
+  while (offset < node.end) {
+    const start = offset;
+    const tag = buffer[offset++];
+    let length = buffer[offset++];
+    if (length & 128) {
+      const count = length & 127;
+      length = 0;
+      for (let i = 0; i < count; i++) length = length * 256 + buffer[offset++];
+    }
+    const headerEnd = offset;
+    const end = offset + length;
+    if (end > node.end) throw new Error("invalid test DER");
+    result.push({ tag, start, headerEnd, end, length });
+    offset = end;
+  }
+  return result;
+}
+
+function derRoot(buffer) {
+  const node = { start: 0, end: buffer.length, headerEnd: 0 };
+  const roots = derChildren(buffer, node);
+  assert.equal(roots.length, 1);
+  return roots[0];
+}
+
+function walkDer(buffer, node, visit) {
+  visit(node);
+  if (node.tag & 32) {
+    for (const child of derChildren(buffer, node)) walkDer(buffer, child, visit);
+  }
+}
+
+function oidBytes(node, buffer) {
+  return buffer.subarray(node.headerEnd, node.end);
+}
+
+function signerInfoNode(buffer) {
+  const contentInfo = derChildren(buffer, derRoot(buffer));
+  const signedDataWrapper = derChildren(buffer, contentInfo[1])[0];
+  const signedData = derChildren(buffer, signedDataWrapper);
+  const signerSet = signedData.filter(node => node.tag === 49).at(-1);
+  return derChildren(buffer, signerSet)[0];
+}
+
+const SIGNING_CERTIFICATE_V2_OID = Buffer.from([
+  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x2f
+]);
+
+function signingCertificateV2Attribute(buffer) {
+  let found = null;
+  walkDer(buffer, derRoot(buffer), node => {
+    if (found || node.tag !== 48) return;
+    const fields = derChildren(buffer, node);
+    if (fields.length === 2 && fields[0].tag === 6 &&
+        oidBytes(fields[0], buffer).equals(SIGNING_CERTIFICATE_V2_OID)) {
+      found = node;
+    }
+  });
+  return found;
+}
+
+test("rejects CMS SignerInfo without signedAttrs", () => {
+  const altered = Buffer.from(token);
+  const signer = signerInfoNode(altered);
+  const fields = derChildren(altered, signer);
+  assert.equal(fields[3].tag, 160);
+  altered[fields[3].start] = 161;
+  const result = verifyRfc3161TimestampToken({
+    token: altered, expectedMessage: payload, expectedNonce: nonce,
+    trustAnchors: [rootPem]
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /must contain signedAttrs/i);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("rejects a CMS signer without SigningCertificate or SigningCertificateV2", () => {
+  const altered = Buffer.from(token);
+  const attribute = signingCertificateV2Attribute(altered);
+  assert.ok(attribute, "positive fixture must carry SigningCertificateV2");
+  const oid = derChildren(altered, attribute)[0];
+  altered[oid.end - 1] = 0x2e;
+  const result = verifyRfc3161TimestampToken({
+    token: altered, expectedMessage: payload, expectedNonce: nonce,
+    trustAnchors: [rootPem]
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /SigningCertificate/i);
+});
+
+test("rejects a SigningCertificateV2 certHash that does not identify the CMS signer", () => {
+  const altered = Buffer.from(token);
+  const attribute = signingCertificateV2Attribute(altered);
+  assert.ok(attribute, "positive fixture must carry SigningCertificateV2");
+  const valueSet = derChildren(altered, attribute)[1];
+  const signingCertificate = derChildren(altered, valueSet)[0];
+  const certs = derChildren(altered, signingCertificate)[0];
+  const signerCertId = derChildren(altered, certs)[0];
+  const certHash = derChildren(altered, signerCertId).find(node => node.tag === 4);
+  assert.ok(certHash, "ESSCertIDv2 must contain certHash");
+  altered[certHash.headerEnd] ^= 0x01;
+  const result = verifyRfc3161TimestampToken({
+    token: altered, expectedMessage: payload, expectedNonce: nonce,
+    trustAnchors: [rootPem]
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /certificate hash identifier/i);
+  assert.equal(result.execution, "not-authorized");
+});
