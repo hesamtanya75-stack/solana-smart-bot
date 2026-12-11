@@ -305,6 +305,40 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
         });
       }
     }
+    if (url.pathname === "/__test/order-budget-recover-abort") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      try {
+        const storage = {
+          get: (...args) => this.ctx.storage.get(...args),
+          transaction: callback => this.ctx.storage.transaction(txn => callback({
+            get: key => txn.get(key),
+            list: options => txn.list(options),
+            put: async (key, value) => {
+              if (key.startsWith("live-order:") && value?.record?.status === "rejected") {
+                throw new Error("simulated order cancellation write failure");
+              }
+              return txn.put(key, value);
+            }
+          }))
+        };
+        const orderLedger = new LiveOrderLedger(storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const budgetLedger = new LiveOrderBudgetLedger(storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const coordinator = new OrderBudgetCoordinator(storage, { orderLedger, budgetLedger });
+        const result = await coordinator.recoverExpiredReservations();
+        return new Response(JSON.stringify(result), {
+          status: result.ok ? 200 : 409,
+          headers: { "Content-Type": "application/json" }
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, reason: "Injected recovery failure" }), {
+          status: 503, headers: { "Content-Type": "application/json" }
+        });
+      }
+    }
     if (url.pathname === "/__test/order-budget-recover") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
       try {
