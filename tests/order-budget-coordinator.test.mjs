@@ -77,12 +77,13 @@ async function setup() {
     transactionAuthorization: false
   }, secret);
   storage.values.set("wallet-ownership-proof:v1:" + owner, ownershipProof);
+  const clock = { value: order.createdAt };
   const orderLedger = new LiveOrderLedger(storage, { integritySecret: secret });
   const budgetLedger = new LiveOrderBudgetLedger(storage, {
-    integritySecret: secret, now: () => order.createdAt
+    integritySecret: secret, now: () => clock.value
   });
   return {
-    storage, orderLedger, budgetLedger,
+    storage, orderLedger, budgetLedger, clock,
     coordinator: new OrderBudgetCoordinator(storage, { orderLedger, budgetLedger })
   };
 }
@@ -147,6 +148,52 @@ test("coordinator rejects mismatched IDs before opening a transaction", async ()
   });
   assert.equal(result.ok, false);
   assert.equal(storage.transactionCalls, 0);
+});
+
+test("expiry recovery atomically rejects only an expired unsubmitted order and releases its capacity", async () => {
+  const { clock, orderLedger, budgetLedger, coordinator } = await setup();
+  const reserved = await coordinator.reserveOrder({ record: order, requestHash: hash, budget: budgetRequest });
+  assert.equal(reserved.ok, true);
+  clock.value += 5 * 60 * 1000;
+  const recovered = await coordinator.recoverExpiredReservations();
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.expired, 1);
+  const storedOrder = await orderLedger.get(order.orderId);
+  assert.equal(storedOrder.record.status, "rejected");
+  assert.match(storedOrder.record.failureReason, /expired/i);
+  const storedReservation = await budgetLedger.storage.get("live-budget:reservation:" + order.orderId);
+  assert.equal(storedReservation.status, "expired");
+  const snapshot = await budgetLedger.snapshot();
+  assert.equal(snapshot.reservedPositions, 0);
+  assert.equal(snapshot.reservedLamports, "0");
+});
+
+test("explicit cancellation rejects a created order and releases its budget atomically", async () => {
+  const { orderLedger, budgetLedger, coordinator } = await setup();
+  await coordinator.reserveOrder({ record: order, requestHash: hash, budget: budgetRequest });
+  const cancelled = await coordinator.cancelOrder({ orderId: order.orderId, expectedVersion: 1 });
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.record.status, "rejected");
+  assert.equal((await budgetLedger.storage.get("live-budget:reservation:" + order.orderId)).status, "released");
+  assert.equal((await budgetLedger.snapshot()).reservedPositions, 0);
+});
+
+test("expiry recovery never releases capacity for a submitted or uncertain order", async () => {
+  const { clock, orderLedger, budgetLedger, coordinator } = await setup();
+  await coordinator.reserveOrder({ record: order, requestHash: hash, budget: budgetRequest });
+  const validated = await orderLedger.transition(order.orderId, 1, "validated");
+  assert.equal(validated.ok, true);
+  const signature = "1".repeat(63) + "2";
+  const submitted = await orderLedger.transition(order.orderId, validated.version, "submitted", {
+    signature, settlementBinding: order.settlementBinding
+  });
+  assert.equal(submitted.ok, true);
+  clock.value += 5 * 60 * 1000;
+  const recovered = await coordinator.recoverExpiredReservations();
+  assert.equal(recovered.ok, false);
+  assert.equal((await orderLedger.get(order.orderId)).record.status, "submitted");
+  assert.equal((await budgetLedger.storage.get("live-budget:reservation:" + order.orderId)).status, "reserved");
+  assert.equal((await budgetLedger.snapshot()).reservedPositions, 1);
 });
 
 test("coordinator rejects partially duplicated order/budget state and rolls back", async () => {
