@@ -398,6 +398,13 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.pathname === "/__test/corrupt-budget-reservation") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const body = await request.json();
+      if (!body || typeof body.orderId !== "string") return new Response("Invalid reservation ID", { status: 400 });
+      await this.ctx.storage.put("live-budget:reservation:" + body.orderId, { id: body.orderId, status: "reserved" });
+      return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
+    }
     if (url.pathname === "/__test/order-budget-read") {
       const orderId = url.searchParams.get("orderId");
       if (!orderId) return new Response("Missing order ID", { status: 400 });
