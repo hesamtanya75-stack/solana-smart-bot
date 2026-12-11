@@ -1382,12 +1382,12 @@ test("Miniflare SQLite atomically releases the budget with a failed order and pr
     const seededBudget = await send(stub, "/__test/seed-budget", {
       orderId,
       reservation: {
-        id: orderId, day, amountLamports: "100000000", feeLamports: "1000000",
-        totalLamports: "101000000", owner, sessionBinding,
+        id: orderId, day, amountLamports: "100000000", feeLamports: "5000",
+        totalLamports: "100005000", owner, sessionBinding,
         expiresAt: now + 60_000, status: "reserved"
       },
       state: {
-        day, committedLamports: "0", reservedLamports: "101000000",
+        day, committedLamports: "0", reservedLamports: "100005000",
         openPositions: 0, reservedPositions: 1, version: 1
       }
     });
