@@ -310,27 +310,50 @@ test("rejects a SigningCertificate ESSCertID hash that does not identify the leg
 });
 
 
+function encodeTestDer(tag, content) {
+  if (content.length < 128) return Buffer.concat([Buffer.from([tag, content.length]), content]);
+  const bytes = [];
+  let length = content.length;
+  while (length) { bytes.unshift(length & 255); length >>>= 8; }
+  return Buffer.concat([Buffer.from([tag, 0x80 | bytes.length, ...bytes]), content]);
+}
+
+function rebuildTestDer(buffer, node, target, replacement) {
+  if (node.start === target.start && node.end === target.end) return replacement;
+  if (!(node.tag & 32)) return buffer.subarray(node.start, node.end);
+  const parts = derChildren(buffer, node);
+  const rebuilt = parts.map(part => rebuildTestDer(buffer, part, target, replacement));
+  if (rebuilt.every((part, index) =>
+    part.equals(buffer.subarray(parts[index].start, parts[index].end)))) {
+    return buffer.subarray(node.start, node.end);
+  }
+  return encodeTestDer(node.tag, Buffer.concat(rebuilt));
+}
+
 test("rejects duplicate CMS signed attribute types", () => {
   const altered = Buffer.from(token);
   const signer = signerInfoNode(altered);
   const fields = derChildren(altered, signer);
-  const attrs = derChildren(altered, fields[3]);
-  const contentTypeOid = Buffer.from([
-    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x03
-  ]);
+  const signedAttrs = fields[3];
+  const attrs = derChildren(altered, signedAttrs);
   const messageDigestOid = Buffer.from([
     0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04
   ]);
-  const contentTypeAttribute = attrs.find(attribute => {
+  const messageDigestAttribute = attrs.find(attribute => {
     const parts = derChildren(altered, attribute);
-    return parts[0]?.tag === 6 && oidBytes(parts[0], altered).equals(contentTypeOid);
+    return parts[0]?.tag === 6 && oidBytes(parts[0], altered).equals(messageDigestOid);
   });
-  assert.ok(contentTypeAttribute, "fixture must contain contentType signed attribute");
-  const oid = derChildren(altered, contentTypeAttribute)[0];
-  assert.equal(oid.length, messageDigestOid.length);
-  messageDigestOid.copy(altered, oid.headerEnd);
+  assert.ok(messageDigestAttribute, "fixture must contain messageDigest signed attribute");
+  const duplicate = altered.subarray(messageDigestAttribute.start, messageDigestAttribute.end);
+  const sortedAttributes = [
+    ...attrs.map(attribute => altered.subarray(attribute.start, attribute.end)),
+    duplicate
+  ].sort(Buffer.compare);
+  const replacement = encodeTestDer(160, Buffer.concat(sortedAttributes));
+  const root = derRoot(altered);
+  const rebuilt = rebuildTestDer(altered, root, signedAttrs, replacement);
   const result = verifyRfc3161TimestampToken({
-    token: altered, expectedMessage: payload, expectedNonce: nonce,
+    token: rebuilt, expectedMessage: payload, expectedNonce: nonce,
     trustAnchors: [rootPem]
   });
   assert.equal(result.ok, false);
