@@ -1663,3 +1663,132 @@ test("Miniflare SQLite rolls back both budget and order when the terminal order 
   assert.equal(stored.budgetState.reservedPositions, 1);
   assert.equal(stored.budgetState.committedLamports, "0");
 });
+
+test("Miniflare SQLite recovers only expired unsubmitted reservations atomically across concurrent requests and restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-budget-expiry-restart-"));
+  const runtimeName = "live-order-budget-expiry-restart";
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const oldId = "miniflare-budget-expiry-old-0001";
+  const newId = "miniflare-budget-expiry-new-0002";
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+  try {
+    first = createRuntime(runtimeName, {}, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("budget-expiry-selective-recovery"));
+    for (const orderId of [oldId, newId]) {
+      const seeded = await send(stub, "/__test/seed", {
+        orderId, entry: { requestHash: "a".repeat(64), version: 1, record: {
+          orderId, status: "created", createdAt: now, settlementBinding: coordinatorSettlementBinding
+        } }
+      });
+      assert.equal(seeded.status, 200);
+    }
+    const state = { day, committedLamports: "0", reservedLamports: "202000000", openPositions: 0, reservedPositions: 2, version: 1 };
+    const oldReservation = { id: oldId, day, amountLamports: "100000000", feeLamports: "1000000", totalLamports: "101000000", owner: coordinatorOwner, sessionBinding: coordinatorSessionBinding, expiresAt: now - 1, status: "reserved" };
+    const newReservation = { ...oldReservation, id: newId, expiresAt: now + 60_000 };
+    assert.equal((await send(stub, "/__test/seed-budget", { orderId: oldId, reservation: oldReservation, state })).status, 200);
+    assert.equal((await send(stub, "/__test/seed-budget", { orderId: newId, reservation: newReservation, state })).status, 200);
+
+    const responses = await Promise.all([
+      send(stub, "/__test/order-budget-recover", {}),
+      send(stub, "/__test/order-budget-recover", {})
+    ]);
+    const results = await Promise.all(responses.map(response => response.json()));
+    assert.ok(responses.every(response => response.status === 200), JSON.stringify(results));
+    assert.equal(results.reduce((sum, result) => sum + result.expired, 0), 1);
+
+    const oldState = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(oldId))).json();
+    const newState = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(newId))).json();
+    assert.equal(oldState.order.record.status, "rejected");
+    assert.equal(oldState.reservation.status, "expired");
+    assert.equal(newState.order.record.status, "created");
+    assert.equal(newState.reservation.status, "reserved");
+    assert.equal(oldState.budgetState.reservedLamports, "101000000");
+    assert.equal(oldState.budgetState.reservedPositions, 1);
+
+    await first.dispose();
+    first = undefined;
+    restarted = createRuntime(runtimeName, {}, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("budget-expiry-selective-recovery"));
+    const restored = await (await restoredStub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(oldId))).json();
+    assert.equal(restored.order.record.status, "rejected");
+    assert.equal(restored.reservation.status, "expired");
+    assert.equal(restored.budgetState.reservedPositions, 1);
+    assert.equal(restored.budgetState.reservedLamports, "101000000");
+  } finally {
+    if (first) { await first.dispose(); first = undefined; }
+  }
+});
+
+test("Miniflare SQLite rolls back every expiry release when a later submitted order cannot be cancelled", async t => {
+  const mf = createRuntime("live-order-budget-expiry-rollback", {});
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("budget-expiry-rollback"));
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const firstId = "a-miniflare-expired-created-0001";
+  const secondId = "z-miniflare-expired-submitted-0002";
+  const signature = testSignature("T");
+  const created = await send(stub, "/__test/seed", {
+    orderId: firstId, entry: { requestHash: "b".repeat(64), version: 1, record: {
+      orderId: firstId, status: "created", createdAt: now, settlementBinding: coordinatorSettlementBinding
+    } }
+  });
+  assert.equal(created.status, 200);
+  const submitted = await send(stub, "/__test/seed", {
+    orderId: secondId, entry: { requestHash: "c".repeat(64), version: 3, record: {
+      orderId: secondId, status: "submitted", createdAt: now, signature, settlementBinding: coordinatorSettlementBinding
+    } }
+  });
+  assert.equal(submitted.status, 200);
+  const state = { day, committedLamports: "0", reservedLamports: "202000000", openPositions: 0, reservedPositions: 2, version: 1 };
+  for (const orderId of [firstId, secondId]) {
+    const reservation = { id: orderId, day, amountLamports: "100000000", feeLamports: "1000000", totalLamports: "101000000", owner: coordinatorOwner, sessionBinding: coordinatorSessionBinding, expiresAt: now - 1, status: "reserved" };
+    assert.equal((await send(stub, "/__test/seed-budget", { orderId, reservation, state })).status, 200);
+  }
+  const response = await send(stub, "/__test/order-budget-recover", {});
+  assert.equal(response.status, 409);
+  const firstAfter = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(firstId))).json();
+  const secondAfter = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(secondId))).json();
+  assert.equal(firstAfter.order.record.status, "created");
+  assert.equal(firstAfter.reservation.status, "reserved");
+  assert.equal(secondAfter.order.record.status, "submitted");
+  assert.equal(secondAfter.reservation.status, "reserved");
+  assert.equal(firstAfter.budgetState.reservedLamports, "202000000");
+  assert.equal(firstAfter.budgetState.reservedPositions, 2);
+});
+
+test("Miniflare SQLite cancellation atomically rejects a created order and releases its reservation", async t => {
+  const mf = createRuntime("live-order-budget-cancel-runtime", {});
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("budget-cancel-runtime"));
+  const orderId = "miniflare-budget-cancel-order-0001";
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const seededOrder = await send(stub, "/__test/seed", {
+    orderId, entry: { requestHash: "d".repeat(64), version: 1, record: {
+      orderId, status: "created", createdAt: now, settlementBinding: coordinatorSettlementBinding
+    } }
+  });
+  assert.equal(seededOrder.status, 200);
+  const reservation = { id: orderId, day, amountLamports: "100000000", feeLamports: "1000000", totalLamports: "101000000", owner: coordinatorOwner, sessionBinding: coordinatorSessionBinding, expiresAt: now + 60_000, status: "reserved" };
+  const state = { day, committedLamports: "0", reservedLamports: "101000000", openPositions: 0, reservedPositions: 1, version: 1 };
+  assert.equal((await send(stub, "/__test/seed-budget", { orderId, reservation, state })).status, 200);
+  const response = await send(stub, "/__test/order-budget-cancel", { orderId, expectedVersion: 1 });
+  assert.equal(response.status, 200);
+  const stored = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId))).json();
+  assert.equal(stored.order.record.status, "rejected");
+  assert.equal(stored.reservation.status, "released");
+  assert.equal(stored.budgetState.reservedLamports, "0");
+  assert.equal(stored.budgetState.reservedPositions, 0);
+});
