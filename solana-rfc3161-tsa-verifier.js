@@ -169,10 +169,13 @@ function parseAttributes(bytes, attrsNode) {
   let contentType = null;
   let signingCertificate = null;
   let signingCertificateV2 = null;
+  const seenAttributeOids = new Set();
   for (const attr of attrs) {
     const pair = one(bytes, attr, 48);
     if (pair.length !== 2) throw new Error("malformed CMS attribute");
     const oid = decodeOid(pair[0]);
+    if (seenAttributeOids.has(oid)) throw new Error("duplicate CMS signed attribute type");
+    seenAttributeOids.add(oid);
     const values = one(bytes, pair[1], 49);
     if (values.length !== 1) throw new Error("CMS attribute must have one value");
     if (oid === OID.messageDigest) {
