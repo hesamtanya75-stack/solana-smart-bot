@@ -85,6 +85,7 @@ export class LiveOrderBudgetLedger {
     const storedState = await readAuthenticated(transaction, STATE_KEY, validStateShape, this.secret);
     if (!storedState && rows.size > 0) return { ok: false, reason: "Budget state is unavailable for reservation recovery" };
     let expired = 0;
+    let skipped = 0;
     for (const [key] of rows) {
       if (typeof key !== "string" || !key.startsWith(RESERVATION_PREFIX)) return { ok: false, reason: "Budget reservation index contains an invalid key" };
       const id = key.slice(RESERVATION_PREFIX.length);
@@ -92,13 +93,14 @@ export class LiveOrderBudgetLedger {
       if (!reservation || reservation.status !== "reserved" || (reservation.expiresAt > now && reservation.day === today)) continue;
       const recovered = await onExpire(transaction, reservation);
       if (!recovered || recovered.ok !== true) {
-        throw new Error(recovered?.reason || "Expired reservation could not be safely recovered with its order");
+        skipped += 1;
+        continue;
       }
       const after = await readAuthenticated(transaction, key, value => validReservationShape(value, id), this.secret);
       if (!after || after.status === "reserved") throw new Error("Expiry recovery did not release the budget reservation");
       expired += 1;
     }
-    return { ok: true, expired };
+    return { ok: true, expired, skipped };
   }
 
   async expireReservations({ limit = 1000, onExpire } = {}) {
