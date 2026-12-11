@@ -152,7 +152,7 @@ export class LiveOrderLedgerObject {
         return reply({ error: "Atomic order/budget policy is not fully configured" }, 503);
       }
       const length = request.headers.get("Content-Length");
-      if (length !== null && (!/^\\d+$/.test(length) || Number(length) > 8192)) {
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > 8192)) {
         return reply({ error: "Coordinated reservation request is too large or malformed" }, 413);
       }
       if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
