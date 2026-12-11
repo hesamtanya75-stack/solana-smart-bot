@@ -316,3 +316,59 @@ test("transitionInTransaction rejects a reservation bound to another wallet", as
   assert.match(result.reason, /another wallet/i);
   assert.equal((await ledger.snapshot()).reservedPositions, 1);
 });
+
+
+test("terminal budget commit enforces both the immutable fee ceiling and finalized fee", async () => {
+  const clock = { value: Date.UTC(2026, 11, 8, 12) };
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, clock);
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "b".repeat(64);
+  const proof = {
+    owner, sessionBinding,
+    challengeId: "123e4567-e89b-42d3-a456-426614174000",
+    verifiedAt: new Date(clock.value - 1000).toISOString(),
+    expiresAt: new Date(clock.value + 60_000).toISOString(),
+    evidenceClass: "ed25519-wallet-ownership-challenge",
+    transactionAuthorization: false
+  };
+  await storage.transaction(async txn => txn.put(
+    "wallet-ownership-proof:v1:" + owner,
+    await sealLedgerEntry(proof, secret)
+  ));
+  const ids = [
+    "budget-fee-ceiling-reject-001",
+    "budget-fee-actual-reject-001",
+    "budget-fee-valid-commit-001"
+  ];
+  for (const id of ids) {
+    const reserved = await ledger.reserve({
+      ...request(id, "100000000", "5000"), owner, sessionBinding
+    });
+    assert.equal(reserved.ok, true);
+  }
+  const ceilingRejected = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, ids[0], "committed", {
+      owner, maxFeeLamports: "4000", actualFeeLamports: 3500
+    })
+  );
+  assert.equal(ceilingRejected.ok, false);
+  assert.match(ceilingRejected.reason, /fee ceiling/i);
+
+  const actualRejected = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, ids[1], "committed", {
+      owner, maxFeeLamports: "6000", actualFeeLamports: 5001
+    })
+  );
+  assert.equal(actualRejected.ok, false);
+  assert.match(actualRejected.reason, /exceeds the reserved fee/i);
+
+  const committed = await storage.transaction(txn =>
+    ledger.transitionInTransaction(txn, ids[2], "committed", {
+      owner, maxFeeLamports: "6000", actualFeeLamports: 4500
+    })
+  );
+  assert.equal(committed.ok, true);
+  assert.equal(committed.reservation.status, "committed");
+  assert.equal((await ledger.snapshot()).openPositions, 1);
+});
