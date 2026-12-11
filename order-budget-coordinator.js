@@ -16,9 +16,14 @@ export class OrderBudgetCoordinator {
         !orderLedger || typeof orderLedger.createInTransaction !== "function" ||
         typeof orderLedger.rejectInTransaction !== "function" ||
         !budgetLedger || typeof budgetLedger.reserveInTransaction !== "function" ||
-        orderLedger.storage !== storage || budgetLedger.storage !== storage) {
+        orderLedger.storage !== storage || budgetLedger.storage !== storage ||
+        (orderLedger.budgetLedger && orderLedger.budgetLedger !== budgetLedger)) {
       throw new TypeError("Order and budget ledgers must share the same transactional storage");
     }
+    // Ensure later reconciliation and cancellation use the same budget ledger
+    // that reserveOrder updates; terminal order and budget writes stay atomic.
+    orderLedger.budgetLedger = budgetLedger;
+    orderLedger.requireBudgetLedger = true;
     this.storage = storage;
     this.orderLedger = orderLedger;
     this.budgetLedger = budgetLedger;
