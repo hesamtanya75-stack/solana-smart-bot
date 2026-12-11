@@ -230,7 +230,7 @@ export class LiveOrderBudgetLedger {
   async transitionInTransaction(transaction, reservationId, target, walletBinding = null) {
     if (!transaction || typeof transaction.get !== "function" ||
         typeof transaction.put !== "function" ||
-        !["committed", "released"].includes(target)) {
+        !["committed", "released", "expired"].includes(target)) {
       return { ok: false, reason: "A valid caller-owned budget transition is required" };
     }
     if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId)) {
