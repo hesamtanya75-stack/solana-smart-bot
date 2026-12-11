@@ -200,7 +200,11 @@ export class LiveOrderBudgetLedger {
     if (walletBinding !== null &&
         (!walletBinding || typeof walletBinding.owner !== "string" ||
          !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletBinding.owner) ||
-         !validInteger(walletBinding.maxFeeLamports, { positive: true }) ||
+         (walletBinding.sessionBinding !== undefined &&
+          (typeof walletBinding.sessionBinding !== "string" || !/^[a-f0-9]{64}$/.test(walletBinding.sessionBinding))) ||
+         (walletBinding.maxFeeLamports !== undefined &&
+          !validInteger(walletBinding.maxFeeLamports, { positive: true })) ||
+         (walletBinding.sessionBinding === undefined && walletBinding.maxFeeLamports === undefined) ||
          (walletBinding.actualFeeLamports !== undefined &&
           (!Number.isSafeInteger(walletBinding.actualFeeLamports) || walletBinding.actualFeeLamports < 0)))) {
       return { ok: false, reason: "Budget wallet or fee binding is invalid" };
@@ -217,7 +221,12 @@ export class LiveOrderBudgetLedger {
     if (walletBinding && reservation.owner !== walletBinding.owner) {
       return { ok: false, reason: "Budget reservation belongs to another wallet" };
     }
-    if (walletBinding && BigInt(reservation.feeLamports) > BigInt(walletBinding.maxFeeLamports)) {
+    if (walletBinding?.sessionBinding !== undefined &&
+        reservation.sessionBinding !== walletBinding.sessionBinding) {
+      return { ok: false, reason: "Budget reservation belongs to another wallet session" };
+    }
+    if (walletBinding?.maxFeeLamports !== undefined &&
+        BigInt(reservation.feeLamports) > BigInt(walletBinding.maxFeeLamports)) {
       return { ok: false, reason: "Reserved fee exceeds the order's immutable fee ceiling" };
     }
     if (walletBinding && walletBinding.actualFeeLamports !== undefined &&
