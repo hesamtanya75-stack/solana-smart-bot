@@ -117,15 +117,19 @@ export class LiveOrderLedger {
     this.reconciliationCooldownMs = reconciliationCooldownMs;
   }
 
-  async create(record, requestHash) {
+  async create(record, requestHash, transaction = null) {
     if (!validateOrderRecord(record).ok || record.status !== "created") {
       throw new TypeError("Only a valid created order may enter the ledger");
     }
     if (typeof requestHash !== "string" || !HASH_PATTERN.test(requestHash)) {
       throw new TypeError("A SHA-256 request fingerprint is required");
     }
+    if (transaction !== null && (!transaction || typeof transaction.get !== "function" ||
+        typeof transaction.put !== "function" || typeof transaction.list !== "function")) {
+      return { ok: false, reason: "A valid caller-owned ledger transaction is required" };
+    }
     const normalizedHash = requestHash.toLowerCase();
-    return this.storage.transaction(async txn => {
+    const run = async txn => {
       const key = PREFIX + record.orderId;
       const existing = await txn.get(key);
       if (existing !== undefined) {
@@ -173,7 +177,12 @@ export class LiveOrderLedger {
       }
       await txn.put(key, authenticated);
       return { ok: true, duplicate: false, record: copyEntry(entry).record, version: entry.version };
-    });
+    };
+    return transaction ? run(transaction) : this.storage.transaction(run);
+  }
+
+  async createInTransaction(transaction, record, requestHash) {
+    return this.create(record, requestHash, transaction);
   }
 
   async get(orderId) {

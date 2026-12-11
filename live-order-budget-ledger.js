@@ -71,7 +71,7 @@ export class LiveOrderBudgetLedger {
     reservationId, amountLamports, feeLamports = "0",
     maxOrderLamports, maxDailyLamports, maxOpenPositions,
     owner = null, sessionBinding = null
-  }) {
+  }, transaction = null) {
     if (typeof reservationId !== "string" || !ID_PATTERN.test(reservationId) ||
         !validInteger(amountLamports, { positive: true }) || !validInteger(feeLamports) ||
         !validInteger(maxOrderLamports, { positive: true }) ||
@@ -93,8 +93,12 @@ export class LiveOrderBudgetLedger {
       return { ok: false, reason: "Order amount and fee exceed the trusted budget limit" };
     }
     const day = utcDay(now);
+    if (transaction !== null && (!transaction || typeof transaction.get !== "function" ||
+        typeof transaction.put !== "function")) {
+      return { ok: false, reason: "A valid caller-owned budget transaction is required" };
+    }
     const reservationKey = RESERVATION_PREFIX + reservationId;
-    return this.storage.transaction(async txn => {
+    const run = async txn => {
       const [storedState, storedReservation] = await Promise.all([
         readAuthenticated(txn, STATE_KEY, validStateShape, this.secret),
         readAuthenticated(txn, reservationKey, value => validReservationShape(value, reservationId), this.secret)
@@ -157,7 +161,12 @@ export class LiveOrderBudgetLedger {
       await txn.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
       await txn.put(reservationKey, await sealLedgerEntry(reservation, this.secret));
       return { ok: true, duplicate: false, reservation, snapshot: state, execution: "not-authorized" };
-    });
+    };
+    return transaction ? run(transaction) : this.storage.transaction(run);
+  }
+
+  async reserveInTransaction(transaction, options) {
+    return this.reserve(options, transaction);
   }
 
   async commit(reservationId) {

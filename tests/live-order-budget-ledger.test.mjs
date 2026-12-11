@@ -12,9 +12,13 @@ const limits = {
 function mockStorage() {
   const values = new Map();
   let tail = Promise.resolve();
+  let transactionCalls = 0;
   return {
+    values,
+    get transactionCalls() { return transactionCalls; },
     async get(key) { return values.get(key); },
     async transaction(fn) {
+      transactionCalls += 1;
       const previous = tail;
       let unlock;
       tail = new Promise(resolve => { unlock = resolve; });
@@ -226,4 +230,17 @@ test("wallet-bound budget reservation rejects expired or tampered ownership proo
   });
   assert.equal(tampered.ok, false);
   assert.match(tampered.reason, /unavailable/i);
+});
+
+
+test("reserveInTransaction reuses the caller transaction without opening a nested transaction", async () => {
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, { value: Date.UTC(2026, 11, 8, 12) });
+  const result = await storage.transaction(txn =>
+    ledger.reserveInTransaction(txn, request("budget-shared-transaction-001"))
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.duplicate, false);
+  assert.equal(storage.transactionCalls, 1);
+  assert.equal((await ledger.snapshot()).reservedPositions, 1);
 });

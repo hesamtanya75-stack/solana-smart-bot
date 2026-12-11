@@ -89,10 +89,13 @@ test("ledger creation fails closed without an integrity secret and writes nothin
 function fakeStorage() {
   const data = new Map();
   let tail = Promise.resolve();
+  let transactionCalls = 0;
   return {
     data,
+    get transactionCalls() { return transactionCalls; },
     async get(key) { return data.get(key); },
     async transaction(fn) {
+      transactionCalls += 1;
       // Serialized transaction mock: useful for race tests, not Cloudflare runtime proof.
       const previous = tail;
       let release;
@@ -1444,4 +1447,17 @@ test("durable sell ledger keeps an uncertain order when finalized fee exceeds it
   assert.equal(stored.record.status, "reconciliation_required");
   assert.equal(stored.record.settlementBinding.maxFeeLamports, "50000");
   assert.equal(stored.record.settlementProof, undefined);
+});
+
+
+test("createInTransaction reuses the caller transaction without opening a nested transaction", async () => {
+  const storage = fakeStorage();
+  const ledger = makeLedger(storage);
+  const result = await storage.transaction(txn =>
+    ledger.createInTransaction(txn, order, hash)
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.duplicate, false);
+  assert.equal(storage.transactionCalls, 1);
+  assert.equal((await ledger.get(order.orderId)).version, 1);
 });
