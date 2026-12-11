@@ -264,6 +264,22 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.pathname === "/__test/seed-wallet-proof") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const body = await request.json();
+      if (!body || typeof body.owner !== "string" || !body.proof ||
+          typeof body.proof !== "object" || Array.isArray(body.proof) ||
+          body.proof.owner !== body.owner) {
+        return new Response("Invalid test wallet proof", { status: 400 });
+      }
+      const authenticated = await sealLedgerEntry(
+        body.proof, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+      );
+      await this.ctx.storage.put("wallet-ownership-proof:v1:" + body.owner, authenticated);
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     if (url.pathname === "/__test/order-budget-reserve") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
       try {
