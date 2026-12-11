@@ -13,6 +13,22 @@ import { OrderBudgetCoordinator } from "./order-budget-coordinator.js";
 import { resolveLiveOrderBudgetPolicy } from "./live-order-budget-policy.js";
 import { validateOrderRecord } from "./live-order-lifecycle.js";
 
+function canonicalJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key =>
+      JSON.stringify(key) + ":" + canonicalJson(value[key])
+    ).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+async function coordinatedRequestHash(record, budget) {
+  const canonical = canonicalJson({ budget, record });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function reply(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -165,7 +181,7 @@ export class LiveOrderLedgerObject {
         }
         const body = JSON.parse(raw);
         if (!body || typeof body !== "object" || Array.isArray(body) ||
-            Object.keys(body).sort().join(",") !== "budget,record,requestHash" ||
+            Object.keys(body).sort().join(",") !== "budget,record" ||
             !body.budget || typeof body.budget !== "object" || Array.isArray(body.budget) ||
             Object.keys(body.budget).sort().join(",") !== "amountLamports,feeLamports,owner,reservationId,sessionBinding" ||
             !body.record || typeof body.record !== "object" || Array.isArray(body.record)) {
@@ -192,9 +208,13 @@ export class LiveOrderLedgerObject {
             !/^[a-f0-9]{64}$/.test(body.requestHash)) {
           return reply({ error: "Order evidence, wrapped-SOL denomination, wallet binding, or fee policy is invalid" }, 400);
         }
+        // The Durable Object derives the idempotency fingerprint from the
+        // complete validated order and wallet/session-bound budget payload.
+        // Never trust a caller-supplied hash that may omit settlement fields.
+        const requestHash = await coordinatedRequestHash(record, body.budget);
         const result = await this.orderBudgetCoordinator.reserveOrder({
           record,
-          requestHash: body.requestHash,
+          requestHash,
           budget: {
             reservationId: body.budget.reservationId,
             amountLamports: body.budget.amountLamports,
