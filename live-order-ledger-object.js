@@ -9,6 +9,9 @@ import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
 import { reconcileFinalizedSwapSettlement } from "./solana-swap-settlement.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { readBoundedRequestText } from "./bounded-request-body.js";
+import { OrderBudgetCoordinator } from "./order-budget-coordinator.js";
+import { resolveLiveOrderBudgetPolicy } from "./live-order-budget-policy.js";
+import { validateOrderRecord } from "./live-order-lifecycle.js";
 
 function reply(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -44,6 +47,13 @@ export class LiveOrderLedgerObject {
         })
       } : {})
     });
+    this.budgetPolicy = resolveLiveOrderBudgetPolicy(env);
+    this.orderBudgetCoordinator = this.budgetLedger
+      ? new OrderBudgetCoordinator(ctx.storage, {
+        orderLedger: this.ledger,
+        budgetLedger: this.budgetLedger
+      })
+      : null;
   }
 
   async fetch(request) {
@@ -137,6 +147,73 @@ export class LiveOrderLedgerObject {
       }
     }
 
+    if (url.pathname === "/reserve-coordinated-order") {
+      if (!this.orderBudgetCoordinator || !this.budgetPolicy) {
+        return reply({ error: "Atomic order/budget policy is not fully configured" }, 503);
+      }
+      const length = request.headers.get("Content-Length");
+      if (length !== null && (!/^\\d+$/.test(length) || Number(length) > 8192)) {
+        return reply({ error: "Coordinated reservation request is too large or malformed" }, 413);
+      }
+      if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        return reply({ error: "JSON content type required" }, 415);
+      }
+      try {
+        const { text: raw, byteLength } = await readBoundedRequestText(request, 8192);
+        if (length !== null && Number(length) !== byteLength) {
+          return reply({ error: "Content-Length does not match request body" }, 400);
+        }
+        const body = JSON.parse(raw);
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).sort().join(",") !== "budget,record,requestHash" ||
+            !body.budget || typeof body.budget !== "object" || Array.isArray(body.budget) ||
+            Object.keys(body.budget).sort().join(",") !== "amountLamports,feeLamports,owner,reservationId,sessionBinding" ||
+            !body.record || typeof body.record !== "object" || Array.isArray(body.record)) {
+          return reply({ error: "Invalid coordinated reservation payload" }, 400);
+        }
+        const record = body.record;
+        const binding = record.settlementBinding;
+        const policy = this.budgetPolicy;
+        const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+        if (!validateOrderRecord(record).ok || record.status !== "created" ||
+            typeof record.evidenceDigest !== "string" || !/^[a-f0-9]{64}$/.test(record.evidenceDigest) ||
+            !Number.isSafeInteger(record.evidenceExpiresAt) || record.evidenceExpiresAt <= Date.now() ||
+            !binding || binding.inputMint !== WRAPPED_SOL_MINT ||
+            typeof binding.inputAmountAtomic !== "string" ||
+            typeof binding.maxFeeLamports !== "string" ||
+            BigInt(binding.maxFeeLamports) > BigInt(policy.maxFeeLamports) ||
+            body.budget.reservationId !== record.orderId ||
+            body.budget.owner !== binding.owner ||
+            body.budget.amountLamports !== binding.inputAmountAtomic ||
+            body.budget.feeLamports !== binding.maxFeeLamports ||
+            typeof body.budget.sessionBinding !== "string" ||
+            !/^[a-f0-9]{64}$/.test(body.budget.sessionBinding) ||
+            typeof body.requestHash !== "string" ||
+            !/^[a-f0-9]{64}$/.test(body.requestHash)) {
+          return reply({ error: "Order evidence, wrapped-SOL denomination, wallet binding, or fee policy is invalid" }, 400);
+        }
+        const result = await this.orderBudgetCoordinator.reserveOrder({
+          record,
+          requestHash: body.requestHash,
+          budget: {
+            reservationId: body.budget.reservationId,
+            amountLamports: body.budget.amountLamports,
+            feeLamports: body.budget.feeLamports,
+            maxOrderLamports: policy.maxOrderLamports,
+            maxDailyLamports: policy.maxDailyLamports,
+            maxOpenPositions: policy.maxOpenPositions,
+            owner: body.budget.owner,
+            sessionBinding: body.budget.sessionBinding
+          }
+        });
+        if (!result.ok) return reply(result, result.conflict ? 409 : 400);
+        return reply({ ok: true, reservation: result, execution: "not-authorized" });
+      } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return reply({ error: "Coordinated reservation request is too large" }, 413);
+        return reply({ error: "Atomic order/budget reservation failed closed" }, 503);
+      }
+    }
+
     if (url.pathname === "/reserve-budget" || url.pathname === "/release-budget") {
       if (!this.budgetLedger) return reply({ error: "Budget ledger integrity is not configured" }, 503);
       const maxBytes = 1024;
@@ -162,14 +239,18 @@ export class LiveOrderLedgerObject {
               typeof body.owner !== "string" || typeof body.sessionBinding !== "string") {
             return reply({ error: "Invalid wallet-bound budget reservation fields" }, 400);
           }
-          const maxOpenPositions = Number(this.env.LIVE_ORDER_MAX_OPEN_POSITIONS);
+          const policy = this.budgetPolicy;
+          if (!policy) return reply({ error: "Server-side budget policy is not fully configured" }, 503);
+          if (BigInt(body.feeLamports) > BigInt(policy.maxFeeLamports)) {
+            return reply({ error: "Budget fee exceeds the server-side fee ceiling" }, 400);
+          }
           result = await this.budgetLedger.reserve({
             reservationId: body.reservationId,
             amountLamports: body.amountLamports,
             feeLamports: body.feeLamports,
-            maxOrderLamports: this.env.LIVE_ORDER_MAX_ORDER_LAMPORTS,
-            maxDailyLamports: this.env.LIVE_ORDER_MAX_DAILY_LAMPORTS,
-            maxOpenPositions,
+            maxOrderLamports: policy.maxOrderLamports,
+            maxDailyLamports: policy.maxDailyLamports,
+            maxOpenPositions: policy.maxOpenPositions,
             owner: body.owner,
             sessionBinding: body.sessionBinding
           });
