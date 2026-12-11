@@ -4,7 +4,7 @@ import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
  * Read-only live-order evidence preparation service.
  * Inject trusted server functions; this module never signs or submits transactions.
  */
-import { createOrderEvidenceAttestation } from "./live-order-evidence-attestation.js";
+import { createOrderEvidenceAttestation, verifyOrderEvidenceAttestation } from "./live-order-evidence-attestation.js";
 
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
@@ -66,4 +66,10 @@ export async function prepareLiveOrderEvidence({
     risk,
     attestation
   });
+}
+
+
+/** Verify server-issued quote/risk evidence at the coordinator boundary. */
+export async function verifyPreparedLiveOrderEvidence(args) {
+  return verifyOrderEvidenceAttestation(args);
 }
