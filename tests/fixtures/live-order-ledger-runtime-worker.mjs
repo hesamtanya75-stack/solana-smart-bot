@@ -57,6 +57,19 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           };
         }
       });
+    } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-budget-fail") {
+      this.ledger = new LiveOrderLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
+        budgetLedger: this.budgetLedger,
+        reconciliationCooldownMs: 0,
+        reconcileSignature: async signature => ({
+          signature,
+          outcome: "failed",
+          observedAt: Date.now(),
+          slot: 99,
+          chainError: { InstructionError: [0, "Custom"] }
+        })
+      });
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-fail-once") {
       let transactionCount = 0;
       let failFinalCommit = true;
@@ -210,6 +223,22 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           headers: { "Content-Type": "application/json" }
         });
       }
+    }
+    if (url.pathname === "/__test/seed-budget") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const body = await request.json();
+      if (!body || typeof body.orderId !== "string" || !body.reservation || !body.state) {
+        return new Response("Invalid budget seed", { status: 400 });
+      }
+      const reservation = await sealLedgerEntry(body.reservation, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
+      const state = await sealLedgerEntry(body.state, this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET);
+      await this.ctx.storage.transaction(async txn => {
+        await txn.put("live-budget:reservation:" + body.orderId, reservation);
+        await txn.put("live-budget:state", state);
+      });
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
     }
     if (url.pathname === "/__test/order-budget-read") {
       const orderId = url.searchParams.get("orderId");
