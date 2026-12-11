@@ -181,6 +181,24 @@ const SIGNING_CERTIFICATE_V2_OID = Buffer.from([
   0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x2f
 ]);
 
+const SIGNING_CERTIFICATE_V1_OID = Buffer.from([
+  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x0c
+]);
+
+function signingCertificateV1Attribute(buffer) {
+  let found = null;
+  walkDer(buffer, derRoot(buffer), node => {
+    if (found || node.tag !== 48) return;
+    const fields = derChildren(buffer, node);
+    if (fields.length === 2 && fields[0].tag === 6 &&
+        oidBytes(fields[0], buffer).equals(SIGNING_CERTIFICATE_V1_OID)) {
+      found = node;
+    }
+  });
+  return found;
+}
+
+
 function signingCertificateV2Attribute(buffer) {
   let found = null;
   walkDer(buffer, derRoot(buffer), node => {
@@ -265,6 +283,28 @@ test("verifies the legacy RFC 2634 SigningCertificate ESSCertID fixture", () => 
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.cmsSignatureVerified, true);
   assert.equal(result.tsaCertificateChainVerified, true);
+  assert.equal(result.trustedTimeVerified, false);
+  assert.equal(result.execution, "not-authorized");
+});
+
+
+test("rejects a SigningCertificate ESSCertID hash that does not identify the legacy CMS signer", () => {
+  const altered = Buffer.from(tokenV1);
+  const attribute = signingCertificateV1Attribute(altered);
+  assert.ok(attribute, "legacy positive fixture must carry SigningCertificate");
+  const valueSet = derChildren(altered, attribute)[1];
+  const signingCertificate = derChildren(altered, valueSet)[0];
+  const certs = derChildren(altered, signingCertificate)[0];
+  const signerCertId = derChildren(altered, certs)[0];
+  const certHash = derChildren(altered, signerCertId).find(node => node.tag === 4);
+  assert.ok(certHash, "ESSCertID must contain certHash");
+  altered[certHash.headerEnd] ^= 0x01;
+  const result = verifyRfc3161TimestampToken({
+    token: altered, expectedMessage: payload, expectedNonce: "5808300551223507723",
+    trustAnchors: [rootPemV1]
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /certificate hash identifier/i);
   assert.equal(result.trustedTimeVerified, false);
   assert.equal(result.execution, "not-authorized");
 });
