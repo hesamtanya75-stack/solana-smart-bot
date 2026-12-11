@@ -203,9 +203,7 @@ export class LiveOrderLedgerObject {
             body.budget.amountLamports !== binding.inputAmountAtomic ||
             body.budget.feeLamports !== binding.maxFeeLamports ||
             typeof body.budget.sessionBinding !== "string" ||
-            !/^[a-f0-9]{64}$/.test(body.budget.sessionBinding) ||
-            typeof body.requestHash !== "string" ||
-            !/^[a-f0-9]{64}$/.test(body.requestHash)) {
+            !/^[a-f0-9]{64}$/.test(body.budget.sessionBinding)) {
           return reply({ error: "Order evidence, wrapped-SOL denomination, wallet binding, or fee policy is invalid" }, 400);
         }
         // The Durable Object derives the idempotency fingerprint from the
