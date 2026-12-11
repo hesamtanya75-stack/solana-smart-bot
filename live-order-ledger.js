@@ -98,6 +98,7 @@ export class LiveOrderLedger {
     reconcileSignature,
     integritySecret,
     budgetLedger,
+    requireBudgetLedger = false,
     now = Date.now,
     reconciliationCooldownMs = RECONCILIATION_COOLDOWN_MS
   } = {}) {
@@ -107,10 +108,11 @@ export class LiveOrderLedger {
     if (reconcileSignature !== undefined && typeof reconcileSignature !== "function") {
       throw new TypeError("A server-side signature reconciler must be a function");
     }
-    if (budgetLedger !== undefined &&
-        (!budgetLedger || budgetLedger.storage !== storage ||
-         typeof budgetLedger.transitionInTransaction !== "function")) {
-      throw new TypeError("Budget ledger must share storage and support caller-owned transactions");
+    if (typeof requireBudgetLedger !== "boolean" ||
+        (budgetLedger !== undefined &&
+         (!budgetLedger || budgetLedger.storage !== storage ||
+          typeof budgetLedger.transitionInTransaction !== "function"))) {
+      throw new TypeError("Budget ledger configuration must share storage and support caller-owned transactions");
     }
     if (typeof now !== "function" || !Number.isSafeInteger(reconciliationCooldownMs) ||
         reconciliationCooldownMs < 0 || reconciliationCooldownMs > 300_000) {
@@ -120,6 +122,7 @@ export class LiveOrderLedger {
     this.reconcileSignature = reconcileSignature;
     this.integritySecret = integritySecret;
     this.budgetLedger = budgetLedger;
+    this.requireBudgetLedger = requireBudgetLedger;
     this.now = now;
     this.reconciliationCooldownMs = reconciliationCooldownMs;
   }
@@ -461,6 +464,9 @@ export class LiveOrderLedger {
         ...(terminal === "failed" ? { failureReason } : {})
       });
       if (!result.ok) return result;
+      if (this.requireBudgetLedger && !this.budgetLedger) {
+        return { ok: false, reason: "Atomic order/budget settlement is unavailable" };
+      }
       if (this.budgetLedger) {
         const budgetResult = await this.budgetLedger.transitionInTransaction(
           txn,
