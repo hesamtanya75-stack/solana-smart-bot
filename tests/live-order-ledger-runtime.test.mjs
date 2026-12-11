@@ -1468,3 +1468,98 @@ test("Miniflare SQLite refuses terminal order reconciliation when its budget res
   assert.equal(stored.record.status, "reconciliation_required");
   assert.equal(stored.version, 4);
 });
+
+
+test("Miniflare SQLite atomically commits finalized settlement and budget, preserving both after restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-budget-confirmed-"));
+  const runtimeName = "live-order-budget-confirmed-atomic";
+  const orderId = "miniflare-budget-terminal-confirmed-001";
+  const signature = testSignature("2");
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "c".repeat(64);
+  const settlementBinding = {
+    owner,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000",
+    maxFeeLamports: "10000"
+  };
+  const record = {
+    orderId, status: "reconciliation_required", createdAt: now,
+    signature, settlementBinding
+  };
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-budget-confirmed"
+    }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("atomic-budget-confirmed-order"));
+    const seededOrder = await send(stub, "/__test/seed", {
+      orderId, entry: { requestHash: "d".repeat(64), record, version: 4 }
+    });
+    assert.equal(seededOrder.status, 200);
+    const seededBudget = await send(stub, "/__test/seed-budget", {
+      orderId,
+      reservation: {
+        id: orderId, day, amountLamports: "100000000", feeLamports: "5000",
+        totalLamports: "100005000", owner, sessionBinding,
+        expiresAt: now + 60_000, status: "reserved"
+      },
+      state: {
+        day, committedLamports: "0", reservedLamports: "100005000",
+        openPositions: 0, reservedPositions: 1, version: 1
+      }
+    });
+    assert.equal(seededBudget.status, 200);
+
+    const response = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.reconciliation.record.status, "confirmed");
+    assert.equal(result.reconciliation.record.settlementProof.feeLamports, 5000);
+
+    const beforeRestartResponse = await stub.fetch(
+      "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+    );
+    const beforeRestart = await beforeRestartResponse.json();
+    assert.equal(beforeRestart.order.record.status, "confirmed");
+    assert.equal(beforeRestart.order.version, 5);
+    assert.equal(beforeRestart.reservation.status, "committed");
+    assert.equal(beforeRestart.budgetState.reservedLamports, "0");
+    assert.equal(beforeRestart.budgetState.committedLamports, "100005000");
+    assert.equal(beforeRestart.budgetState.reservedPositions, 0);
+    assert.equal(beforeRestart.budgetState.openPositions, 1);
+
+    await first.dispose();
+    first = undefined;
+    restarted = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-budget-confirmed"
+    }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("atomic-budget-confirmed-order"));
+    const afterRestartResponse = await restoredStub.fetch(
+      "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+    );
+    const afterRestart = await afterRestartResponse.json();
+    assert.equal(afterRestart.order.record.status, "confirmed");
+    assert.equal(afterRestart.reservation.status, "committed");
+    assert.equal(afterRestart.budgetState.committedLamports, "100005000");
+    assert.equal(afterRestart.budgetState.openPositions, 1);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
