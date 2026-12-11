@@ -1334,3 +1334,137 @@ test("Miniflare SQLite rolls back the budget reservation when order creation fai
   assert.equal(stored.reservation, null);
   assert.equal(stored.budgetState, null);
 });
+
+
+test("Miniflare SQLite atomically releases the budget with a failed order and preserves both after restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-budget-terminal-"));
+  const runtimeName = "live-order-budget-terminal-atomic";
+  const orderId = "miniflare-budget-terminal-failed-001";
+  const signature = testSignature("R");
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "a".repeat(64);
+  const settlementBinding = {
+    owner,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000",
+    maxFeeLamports: "10000"
+  };
+  const record = {
+    orderId,
+    status: "reconciliation_required",
+    createdAt: now,
+    signature,
+    settlementBinding
+  };
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-budget-fail"
+    }, undefined, persistencePath);
+    const namespace = await first.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const stub = namespace.get(namespace.idFromName("atomic-budget-failed-order"));
+    const seededOrder = await send(stub, "/__test/seed", {
+      orderId,
+      entry: { requestHash: "b".repeat(64), record, version: 4 }
+    });
+    assert.equal(seededOrder.status, 200);
+    const seededBudget = await send(stub, "/__test/seed-budget", {
+      orderId,
+      reservation: {
+        id: orderId, day, amountLamports: "100000000", feeLamports: "1000000",
+        totalLamports: "101000000", owner, sessionBinding,
+        expiresAt: now + 60_000, status: "reserved"
+      },
+      state: {
+        day, committedLamports: "0", reservedLamports: "101000000",
+        openPositions: 0, reservedPositions: 1, version: 1
+      }
+    });
+    assert.equal(seededBudget.status, 200);
+
+    const response = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+    assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+    const result = await response.json();
+    assert.equal(result.reconciliation.record.status, "failed");
+    assert.equal(result.reconciliation.record.reconciliationResult, "failed");
+
+    const beforeRestartResponse = await stub.fetch(
+      "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+    );
+    const beforeRestart = await beforeRestartResponse.json();
+    assert.equal(beforeRestart.order.record.status, "failed");
+    assert.equal(beforeRestart.order.version, 5);
+    assert.equal(beforeRestart.reservation.status, "released");
+    assert.equal(beforeRestart.budgetState.reservedLamports, "0");
+    assert.equal(beforeRestart.budgetState.reservedPositions, 0);
+    assert.equal(beforeRestart.budgetState.openPositions, 0);
+
+    await first.dispose();
+    first = undefined;
+    restarted = createRuntime(runtimeName, {
+      LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-budget-fail"
+    }, undefined, persistencePath);
+    const restoredNamespace = await restarted.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+    const restoredStub = restoredNamespace.get(restoredNamespace.idFromName("atomic-budget-failed-order"));
+    const afterRestartResponse = await restoredStub.fetch(
+      "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+    );
+    const afterRestart = await afterRestartResponse.json();
+    assert.equal(afterRestart.order.record.status, "failed");
+    assert.equal(afterRestart.reservation.status, "released");
+    assert.equal(afterRestart.budgetState.reservedLamports, "0");
+    assert.equal(afterRestart.budgetState.reservedPositions, 0);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+test("Miniflare SQLite refuses terminal order reconciliation when its budget reservation is missing", async t => {
+  const mf = createRuntime("live-order-budget-terminal-missing", {
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-budget-fail"
+  });
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("missing-budget-terminal-order"));
+  const orderId = "miniflare-budget-terminal-missing-001";
+  const signature = testSignature("Q");
+  const settlementBinding = {
+    owner: "11111111111111111111111111111111",
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000",
+    maxFeeLamports: "10000"
+  };
+  const record = {
+    orderId, status: "reconciliation_required", createdAt: Date.now(),
+    signature, settlementBinding
+  };
+  const seeded = await send(stub, "/__test/seed", {
+    orderId, entry: { requestHash: "c".repeat(64), record, version: 4 }
+  });
+  assert.equal(seeded.status, 200);
+  const response = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).reason, /atomic order\/budget settlement failed.*not found/i);
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/read?orderId=" + encodeURIComponent(orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.record.status, "reconciliation_required");
+  assert.equal(stored.version, 4);
+});
