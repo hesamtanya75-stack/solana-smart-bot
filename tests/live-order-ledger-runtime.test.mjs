@@ -1563,3 +1563,63 @@ test("Miniflare SQLite atomically commits finalized settlement and budget, prese
     }
   }
 });
+
+
+test("Miniflare SQLite rolls back both budget and order when the terminal order write aborts", async t => {
+  const mf = createRuntime("live-order-budget-terminal-rollback", {
+    LIVE_ORDER_RUNTIME_TEST_RECONCILER: "atomic-budget-abort-order-write"
+  });
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("atomic-budget-terminal-rollback"));
+  const orderId = "miniflare-budget-terminal-rollback-001";
+  const signature = testSignature("T");
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const owner = "11111111111111111111111111111111";
+  const sessionBinding = "e".repeat(64);
+  const settlementBinding = {
+    owner,
+    inputMint: "So11111111111111111111111111111111111111112",
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inputAmountAtomic: "1000",
+    minimumOutputAtomic: "2000",
+    maxFeeLamports: "10000"
+  };
+  const record = {
+    orderId, status: "reconciliation_required", createdAt: now,
+    signature, settlementBinding
+  };
+  const seededOrder = await send(stub, "/__test/seed", {
+    orderId, entry: { requestHash: "e".repeat(64), record, version: 4 }
+  });
+  assert.equal(seededOrder.status, 200);
+  const seededBudget = await send(stub, "/__test/seed-budget", {
+    orderId,
+    reservation: {
+      id: orderId, day, amountLamports: "100000000", feeLamports: "5000",
+      totalLamports: "100005000", owner, sessionBinding,
+      expiresAt: now + 60_000, status: "reserved"
+    },
+    state: {
+      day, committedLamports: "0", reservedLamports: "100005000",
+      openPositions: 0, reservedPositions: 1, version: 1
+    }
+  });
+  assert.equal(seededBudget.status, 200);
+
+  const response = await send(stub, "/reconcile", { orderId, expectedVersion: 4 });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /failed closed/i);
+
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.order.record.status, "reconciliation_required");
+  assert.equal(stored.order.version, 4);
+  assert.equal(stored.reservation.status, "reserved");
+  assert.equal(stored.budgetState.reservedLamports, "100005000");
+  assert.equal(stored.budgetState.reservedPositions, 1);
+  assert.equal(stored.budgetState.committedLamports, "0");
+});
