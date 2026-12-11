@@ -1261,3 +1261,76 @@ test("Miniflare SQLite Durable Object preserves pending reconciliation cooldown 
     }
   }
 });
+
+
+test("Miniflare SQLite atomically reserves an order and budget once under concurrent duplicate requests", async t => {
+  const mf = createRuntime("live-order-budget-coordinator-runtime", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("sqlite-order-budget-coordinator"));
+  const orderId = "miniflare-order-budget-coordinator-0001";
+  const payload = {
+    record: { orderId, status: "created", createdAt: Date.now() },
+    requestHash: "c".repeat(64),
+    budget: {
+      reservationId: orderId,
+      amountLamports: "100000000",
+      feeLamports: "1000000",
+      maxOrderLamports: "200000000",
+      maxDailyLamports: "500000000",
+      maxOpenPositions: 2
+    }
+  };
+
+  const responses = await Promise.all([
+    send(stub, "/__test/order-budget-reserve", payload),
+    send(stub, "/__test/order-budget-reserve", payload)
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 200]);
+  assert.deepEqual(results.map(result => result.duplicate).sort(), [false, true]);
+  assert.ok(results.every(result => result.execution === "not-authorized"));
+
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.ok(stored.order);
+  assert.ok(stored.reservation);
+  assert.ok(stored.budgetState);
+});
+
+test("Miniflare SQLite rolls back the budget reservation when order creation fails", async t => {
+  const mf = createRuntime("live-order-budget-coordinator-rollback", {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  t.after(async () => mf.dispose());
+
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("sqlite-order-budget-coordinator-rollback"));
+  const orderId = "miniflare-order-budget-rollback-0001";
+  const response = await send(stub, "/__test/order-budget-reserve", {
+    record: { orderId, status: "submitted", createdAt: Date.now() },
+    requestHash: "d".repeat(64),
+    budget: {
+      reservationId: orderId,
+      amountLamports: "100000000",
+      feeLamports: "1000000",
+      maxOrderLamports: "200000000",
+      maxDailyLamports: "500000000",
+      maxOpenPositions: 2
+    }
+  });
+  assert.equal(response.status, 503);
+
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.order, null);
+  assert.equal(stored.reservation, null);
+  assert.equal(stored.budgetState, null);
+});
