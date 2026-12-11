@@ -117,7 +117,9 @@ test("expiry recovery releases only expired reservations and preserves newer res
   clock.value += 4 * 60 * 1000;
   await ledger.reserve(request("budget-expire-new-reservation-002"));
   clock.value += 60 * 1000;
-  const recovered = await ledger.expireReservations();
+  const recovered = await ledger.expireReservations({
+    onExpire: (txn, reservation) => ledger.transitionInTransaction(txn, reservation.id, "expired")
+  });
   assert.equal(recovered.ok, true);
   assert.equal(recovered.expired, 1);
   const snapshot = await ledger.snapshot();
@@ -132,6 +134,10 @@ test("new reservations recover expired capacity before checking limits and prese
   const ledger = makeLedger(mockStorage(), clock);
   await ledger.reserve(request("budget-expire-capacity-old-0001"));
   clock.value += 5 * 60 * 1000;
+  const recovered = await ledger.expireReservations({
+    onExpire: (txn, reservation) => ledger.transitionInTransaction(txn, reservation.id, "expired")
+  });
+  assert.equal(recovered.ok, true);
   const replacement = await ledger.reserve(request("budget-expire-capacity-new-0002"));
   assert.equal(replacement.ok, true);
   assert.equal((await ledger.snapshot()).reservedPositions, 1);
