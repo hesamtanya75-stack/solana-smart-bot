@@ -1,6 +1,8 @@
 import { LiveOrderLedgerObject } from "../../live-order-ledger-object.js";
 import { LiveOrderLedger } from "../../live-order-ledger.js";
 import { sealLedgerEntry } from "../../live-order-ledger-integrity.js";
+import { LiveOrderBudgetLedger } from "../../live-order-budget-ledger.js";
+import { OrderBudgetCoordinator } from "../../order-budget-coordinator.js";
 
 let reconciliationCalls = 0;
 
@@ -181,6 +183,41 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
       const orderId = url.searchParams.get("orderId");
       const entry = await this.ctx.storage.get("live-order:" + orderId);
       return new Response(JSON.stringify(entry ?? null), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/__test/order-budget-reserve") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      try {
+        const body = await request.json();
+        const orderLedger = new LiveOrderLedger(this.ctx.storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const budgetLedger = new LiveOrderBudgetLedger(this.ctx.storage, {
+          integritySecret: this.env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+        });
+        const coordinator = new OrderBudgetCoordinator(this.ctx.storage, {
+          orderLedger, budgetLedger
+        });
+        const result = await coordinator.reserveOrder(body);
+        return new Response(JSON.stringify(result), {
+          status: result.ok ? 200 : 409,
+          headers: { "Content-Type": "application/json" }
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, reason: "Coordinator failed closed" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    }
+    if (url.pathname === "/__test/order-budget-read") {
+      const orderId = url.searchParams.get("orderId");
+      if (!orderId) return new Response("Missing order ID", { status: 400 });
+      const order = await this.ctx.storage.get("live-order:" + orderId);
+      const reservation = await this.ctx.storage.get("live-budget:reservation:" + orderId);
+      const budgetState = await this.ctx.storage.get("live-budget:state");
+      return new Response(JSON.stringify({ order: order ?? null, reservation: reservation ?? null, budgetState: budgetState ?? null }), {
         headers: { "Content-Type": "application/json" }
       });
     }
