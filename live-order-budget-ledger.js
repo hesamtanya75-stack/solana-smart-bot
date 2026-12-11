@@ -199,8 +199,11 @@ export class LiveOrderBudgetLedger {
     }
     if (walletBinding !== null &&
         (!walletBinding || typeof walletBinding.owner !== "string" ||
-         !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletBinding.owner))) {
-      return { ok: false, reason: "Budget wallet binding is invalid" };
+         !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletBinding.owner) ||
+         !validInteger(walletBinding.maxFeeLamports, { positive: true }) ||
+         (walletBinding.actualFeeLamports !== undefined &&
+          (!Number.isSafeInteger(walletBinding.actualFeeLamports) || walletBinding.actualFeeLamports < 0)))) {
+      return { ok: false, reason: "Budget wallet or fee binding is invalid" };
     }
     const now = this.now();
     if (!Number.isSafeInteger(now) || now <= 0) {
@@ -213,6 +216,13 @@ export class LiveOrderBudgetLedger {
     if (!reservation) return { ok: false, reason: "Budget reservation not found" };
     if (walletBinding && reservation.owner !== walletBinding.owner) {
       return { ok: false, reason: "Budget reservation belongs to another wallet" };
+    }
+    if (walletBinding && BigInt(reservation.feeLamports) > BigInt(walletBinding.maxFeeLamports)) {
+      return { ok: false, reason: "Reserved fee exceeds the order's immutable fee ceiling" };
+    }
+    if (walletBinding && walletBinding.actualFeeLamports !== undefined &&
+        BigInt(walletBinding.actualFeeLamports) > BigInt(reservation.feeLamports)) {
+      return { ok: false, reason: "Finalized transaction fee exceeds the reserved fee amount" };
     }
     if (reservation.status === target) return { ok: true, duplicate: true, reservation };
     if (reservation.status !== "reserved") {
