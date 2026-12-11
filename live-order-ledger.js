@@ -278,6 +278,50 @@ export class LiveOrderLedger {
     });
   }
 
+  /**
+   * Reject an unsubmitted order and release its budget in the caller's
+   * transaction. Submitted or uncertain orders are never expiry-released.
+   */
+  async rejectInTransaction(transaction, orderId, expectedVersion, failureReason, budgetTarget = "released") {
+    if (!transaction || typeof transaction.get !== "function" || typeof transaction.put !== "function" ||
+        typeof orderId !== "string" || !KEY_PATTERN.test(orderId) ||
+        (expectedVersion !== null && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) ||
+        typeof failureReason !== "string" || failureReason.length < 1 || failureReason.length > 500 ||
+        !["released", "expired"].includes(budgetTarget)) {
+      return { ok: false, reason: "Invalid atomic order cancellation request" };
+    }
+    const key = PREFIX + orderId;
+    const entry = await transaction.get(key);
+    if (entry === undefined) return { ok: false, reason: "Order not found for budget recovery" };
+    if (!(await validStoredEntry(entry, orderId, this.integritySecret))) {
+      return { ok: false, reason: "Stored order record is invalid" };
+    }
+    if (expectedVersion !== null && entry.version !== expectedVersion) {
+      return { ok: false, conflict: true, reason: "Order version conflict", version: entry.version };
+    }
+    if (!["created", "validated"].includes(entry.record.status)) {
+      return { ok: false, conflict: true, reason: "Submitted or terminal orders cannot be cancelled by reservation expiry" };
+    }
+    const result = transitionOrder(entry.record, "rejected", { failureReason });
+    if (!result.ok) return result;
+    if (this.requireBudgetLedger && !this.budgetLedger) {
+      return { ok: false, reason: "Atomic order/budget cancellation is unavailable" };
+    }
+    if (this.budgetLedger) {
+      const binding = entry.record.settlementBinding;
+      if (!binding || typeof binding.owner !== "string" || typeof binding.maxFeeLamports !== "string") {
+        return { ok: false, reason: "Order has no immutable wallet and fee binding for budget release" };
+      }
+      const budgetResult = await this.budgetLedger.transitionInTransaction(
+        transaction, orderId, budgetTarget,
+        { owner: binding.owner, maxFeeLamports: binding.maxFeeLamports }
+      );
+      if (!budgetResult.ok) return { ...budgetResult, reason: "Atomic order/budget cancellation failed: " + budgetResult.reason };
+    }
+    const updated = { ...entry, record: result.record, version: entry.version + 1 };
+    await transaction.put(key, await sealLedgerEntry(updated, this.integritySecret));
+    return { ok: true, record: copyEntry(updated).record, version: updated.version, budgetStatus: budgetTarget };
+  }
   async reconcile(orderId, expectedVersion) {
     if (!this.reconcileSignature) {
       return { ok: false, reason: "Server-side signature reconciler is not configured" };
