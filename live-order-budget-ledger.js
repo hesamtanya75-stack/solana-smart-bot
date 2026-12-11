@@ -272,6 +272,9 @@ export class LiveOrderBudgetLedger {
         BigInt(walletBinding.actualFeeLamports) > BigInt(reservation.feeLamports)) {
       return { ok: false, reason: "Finalized transaction fee exceeds the reserved fee amount" };
     }
+    if (target === "expired" && reservation.expiresAt > now && reservation.day === utcDay(now)) {
+      return { ok: false, reason: "Budget reservation has not expired" };
+    }
     if (reservation.status === target || (reservation.status === "expired" && target === "released")) {
       return { ok: true, duplicate: true, reservation };
     }
