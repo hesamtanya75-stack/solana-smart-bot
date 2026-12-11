@@ -57,6 +57,36 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           };
         }
       });
+    } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-budget-abort-order-write") {
+      const storage = {
+        get: (...args) => ctx.storage.get(...args),
+        transaction: callback => ctx.storage.transaction(txn => callback({
+          get: key => txn.get(key),
+          put: async (key, value) => {
+            if (key.startsWith("live-order:") && value?.record?.status === "failed") {
+              throw new Error("simulated terminal order write failure");
+            }
+            return txn.put(key, value);
+          },
+          list: options => txn.list(options)
+        }))
+      };
+      this.budgetLedger = new LiveOrderBudgetLedger(storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+      });
+      this.ledger = new LiveOrderLedger(storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
+        budgetLedger: this.budgetLedger,
+        requireBudgetLedger: true,
+        reconciliationCooldownMs: 0,
+        reconcileSignature: async signature => ({
+          signature,
+          outcome: "failed",
+          observedAt: Date.now(),
+          slot: 99,
+          chainError: { InstructionError: [0, "Custom"] }
+        })
+      });
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-budget-confirmed") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
         integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
