@@ -190,7 +190,9 @@ test("expiry recovery never releases capacity for a submitted or uncertain order
   assert.equal(submitted.ok, true);
   clock.value += 5 * 60 * 1000;
   const recovered = await coordinator.recoverExpiredReservations();
-  assert.equal(recovered.ok, false);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.expired, 0);
+  assert.equal(recovered.skipped, 1);
   assert.equal((await orderLedger.get(order.orderId)).record.status, "submitted");
   assert.equal((await budgetLedger.storage.get("live-budget:reservation:" + order.orderId)).status, "reserved");
   assert.equal((await budgetLedger.snapshot()).reservedPositions, 1);
