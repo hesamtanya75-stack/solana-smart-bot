@@ -97,6 +97,7 @@ export class LiveOrderLedger {
   constructor(storage, {
     reconcileSignature,
     integritySecret,
+    budgetLedger,
     now = Date.now,
     reconciliationCooldownMs = RECONCILIATION_COOLDOWN_MS
   } = {}) {
@@ -106,6 +107,11 @@ export class LiveOrderLedger {
     if (reconcileSignature !== undefined && typeof reconcileSignature !== "function") {
       throw new TypeError("A server-side signature reconciler must be a function");
     }
+    if (budgetLedger !== undefined &&
+        (!budgetLedger || budgetLedger.storage !== storage ||
+         typeof budgetLedger.transitionInTransaction !== "function")) {
+      throw new TypeError("Budget ledger must share storage and support caller-owned transactions");
+    }
     if (typeof now !== "function" || !Number.isSafeInteger(reconciliationCooldownMs) ||
         reconciliationCooldownMs < 0 || reconciliationCooldownMs > 300_000) {
       throw new TypeError("Reconciliation rate-limit configuration is invalid");
@@ -113,6 +119,7 @@ export class LiveOrderLedger {
     this.storage = storage;
     this.reconcileSignature = reconcileSignature;
     this.integritySecret = integritySecret;
+    this.budgetLedger = budgetLedger;
     this.now = now;
     this.reconciliationCooldownMs = reconciliationCooldownMs;
   }
@@ -454,6 +461,20 @@ export class LiveOrderLedger {
         ...(terminal === "failed" ? { failureReason } : {})
       });
       if (!result.ok) return result;
+      if (this.budgetLedger) {
+        const budgetResult = await this.budgetLedger.transitionInTransaction(
+          txn,
+          orderId,
+          terminal === "confirmed" ? "committed" : "released",
+          { owner: entry.record.settlementBinding.owner }
+        );
+        if (!budgetResult.ok) {
+          return {
+            ...budgetResult,
+            reason: "Atomic order/budget settlement failed: " + budgetResult.reason
+          };
+        }
+      }
       const updated = { ...entry, record: result.record, version: entry.version + 1 };
       const authenticated = await sealLedgerEntry(updated, this.integritySecret);
       await txn.put(key, authenticated);
