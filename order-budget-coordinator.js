@@ -14,6 +14,7 @@ export class OrderBudgetCoordinator {
   constructor(storage, { orderLedger, budgetLedger } = {}) {
     if (!storage || typeof storage.transaction !== "function" ||
         !orderLedger || typeof orderLedger.createInTransaction !== "function" ||
+        typeof orderLedger.rejectInTransaction !== "function" ||
         !budgetLedger || typeof budgetLedger.reserveInTransaction !== "function" ||
         orderLedger.storage !== storage || budgetLedger.storage !== storage) {
       throw new TypeError("Order and budget ledgers must share the same transactional storage");
@@ -23,6 +24,31 @@ export class OrderBudgetCoordinator {
     this.budgetLedger = budgetLedger;
   }
 
+  async cancelOrder({ orderId, expectedVersion, reason = "Order reservation cancelled by wallet owner" }) {
+    try {
+      return await this.storage.transaction(transaction => this.orderLedger.rejectInTransaction(
+        transaction, orderId, expectedVersion, reason, "released"
+      ));
+    } catch {
+      return { ok: false, reason: "Atomic order cancellation failed closed" };
+    }
+  }
+
+  async recoverExpiredReservations({ limit = 1000 } = {}) {
+    try {
+      return await this.storage.transaction(transaction =>
+        this.budgetLedger.expireReservationsInTransaction(transaction, {
+          limit,
+          onExpire: (txn, reservation) => this.orderLedger.rejectInTransaction(
+            txn, reservation.id, null, "Budget reservation expired before submission", "expired",
+            { owner: reservation.owner, sessionBinding: reservation.sessionBinding }
+          )
+        })
+      );
+    } catch {
+      return { ok: false, reason: "Expired reservation recovery failed closed; no partial cancellation was committed" };
+    }
+  }
   async reserveOrder({ record, requestHash, budget }) {
     if (!record || typeof record !== "object" || !budget ||
         typeof budget !== "object" || record.orderId !== budget.reservationId) {
@@ -51,6 +77,13 @@ export class OrderBudgetCoordinator {
     }
     try {
       return await this.storage.transaction(async txn => {
+        const recovery = await this.budgetLedger.expireReservationsInTransaction(txn, {
+          onExpire: (transaction, reservation) => this.orderLedger.rejectInTransaction(
+            transaction, reservation.id, null, "Budget reservation expired before submission", "expired",
+            { owner: reservation.owner, sessionBinding: reservation.sessionBinding }
+          )
+        });
+        if (!recovery?.ok) throw new ReservationAbort(recovery || { ok: false, reason: "Reservation recovery failed closed" });
         const budgetResult = await this.budgetLedger.reserveInTransaction(txn, budget);
         if (!budgetResult?.ok) throw new ReservationAbort(budgetResult);
         const orderResult = await this.orderLedger.createInTransaction(txn, record, requestHash);
