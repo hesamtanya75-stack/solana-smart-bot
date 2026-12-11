@@ -27,6 +27,11 @@ function mockStorage() {
       try {
         const result = await fn({
           get: async key => writes.has(key) ? writes.get(key) : values.get(key),
+          list: async ({ prefix = "", limit = 1000 } = {}) => {
+            const merged = new Map(values);
+            for (const [key, value] of writes) merged.set(key, value);
+            return new Map([...merged.entries()].filter(([key]) => key.startsWith(prefix)).slice(0, limit));
+          },
           put: async (key, value) => writes.set(key, value)
         });
         for (const [key, value] of writes) values.set(key, value);
@@ -102,6 +107,39 @@ test("expired reservations cannot be committed and can be released", async () =>
   clock.value += 5 * 60 * 1000;
   assert.match((await ledger.commit("budget-expiry-key-000001")).reason, /expired/i);
   assert.equal((await ledger.release("budget-expiry-key-000001")).ok, true);
+});
+
+test("expiry recovery releases only expired reservations and preserves newer reservations", async () => {
+  const clock = { value: Date.UTC(2026, 11, 8, 12) };
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, clock);
+  await ledger.reserve(request("budget-expire-old-reservation-001"));
+  clock.value += 4 * 60 * 1000;
+  await ledger.reserve(request("budget-expire-new-reservation-002"));
+  clock.value += 60 * 1000;
+  const recovered = await ledger.expireReservations();
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.expired, 1);
+  const snapshot = await ledger.snapshot();
+  assert.equal(snapshot.reservedPositions, 1);
+  assert.equal(snapshot.reservedLamports, "101000000");
+  assert.equal(storage.values.get("live-budget:reservation:budget-expire-old-reservation-001").status, "expired");
+  assert.equal(storage.values.get("live-budget:reservation:budget-expire-new-reservation-002").status, "reserved");
+});
+
+test("new reservations recover expired capacity before checking limits and preserve expired idempotency", async () => {
+  const clock = { value: Date.UTC(2026, 11, 8, 12) };
+  const ledger = makeLedger(mockStorage(), clock);
+  await ledger.reserve(request("budget-expire-capacity-old-0001"));
+  clock.value += 5 * 60 * 1000;
+  const replacement = await ledger.reserve(request("budget-expire-capacity-new-0002"));
+  assert.equal(replacement.ok, true);
+  assert.equal((await ledger.snapshot()).reservedPositions, 1);
+  const retry = await ledger.reserve(request("budget-expire-capacity-old-0001"));
+  assert.equal(retry.ok, true);
+  assert.equal(retry.duplicate, true);
+  assert.equal(retry.status, "expired");
+  assert.equal((await ledger.snapshot()).reservedPositions, 1);
 });
 
 test("UTC day rollover resets daily spend but preserves open positions", async () => {
