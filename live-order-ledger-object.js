@@ -181,7 +181,7 @@ export class LiveOrderLedgerObject {
             !binding || binding.inputMint !== WRAPPED_SOL_MINT ||
             typeof binding.inputAmountAtomic !== "string" ||
             typeof binding.maxFeeLamports !== "string" ||
-            BigInt(binding.maxFeeLamports) > BigInt(policy.maxFeeLamports) ||
+            binding.maxFeeLamports !== policy.maxFeeLamports ||
             body.budget.reservationId !== record.orderId ||
             body.budget.owner !== binding.owner ||
             body.budget.amountLamports !== binding.inputAmountAtomic ||
