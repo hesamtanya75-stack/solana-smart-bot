@@ -110,6 +110,8 @@ on:
       - "wrangler.jsonc"
       - "tests/live-order-ledger-object.test.mjs"
       - "mfa-rate-limiter.js"
+      - "order-budget-coordinator.js"
+      - "tests/order-budget-coordinator.test.mjs"
       - "live-order-budget-ledger.js"
       - "tests/live-order-budget-ledger.test.mjs"
       - "solana-wallet-ownership-proof.js"
