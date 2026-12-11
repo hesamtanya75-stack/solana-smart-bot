@@ -68,14 +68,14 @@ export class LiveOrderBudgetLedger {
   }
 
   /**
-   * Expire stale reservations and return their capacity in this transaction.
-   * Corrupt records abort the sweep without partial release.
+   * Recover expired reservations only when the owning order is atomically
+   * cancelled by the caller in this same storage transaction.
    */
-  async expireReservationsInTransaction(transaction, { limit = 1000 } = {}) {
+  async expireReservationsInTransaction(transaction, { limit = 1000, onExpire } = {}) {
     if (!transaction || typeof transaction.get !== "function" ||
         typeof transaction.put !== "function" || typeof transaction.list !== "function" ||
-        !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
-      return { ok: false, reason: "A valid caller-owned expiry transaction and bounded limit are required" };
+        typeof onExpire !== "function" || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
+      return { ok: false, reason: "A caller-owned transaction, recovery callback, and bounded limit are required" };
     }
     const now = this.now();
     if (!Number.isSafeInteger(now) || now <= 0) return { ok: false, reason: "Budget ledger clock is invalid" };
@@ -84,41 +84,27 @@ export class LiveOrderBudgetLedger {
     if (!(rows instanceof Map)) return { ok: false, reason: "Budget reservation index is unavailable" };
     const storedState = await readAuthenticated(transaction, STATE_KEY, validStateShape, this.secret);
     if (!storedState && rows.size > 0) return { ok: false, reason: "Budget state is unavailable for reservation recovery" };
-    if (!storedState) return { ok: true, expired: 0, snapshot: null };
-    const state = { ...storedState };
-    let changed = false;
-    if (state.day !== today) {
-      state.day = today;
-      state.committedLamports = "0";
-      state.reservedLamports = "0";
-      changed = true;
-    }
     let expired = 0;
     for (const [key] of rows) {
       if (typeof key !== "string" || !key.startsWith(RESERVATION_PREFIX)) return { ok: false, reason: "Budget reservation index contains an invalid key" };
       const id = key.slice(RESERVATION_PREFIX.length);
       const reservation = await readAuthenticated(transaction, key, value => validReservationShape(value, id), this.secret);
       if (!reservation || reservation.status !== "reserved" || (reservation.expiresAt > now && reservation.day === today)) continue;
-      if (state.reservedPositions < 1) return { ok: false, reason: "Reserved-position counter is inconsistent during expiry recovery" };
-      state.reservedPositions -= 1;
-      if (reservation.day === state.day) {
-        const remaining = BigInt(state.reservedLamports) - BigInt(reservation.totalLamports);
-        if (remaining < 0n) return { ok: false, reason: "Reserved budget counter is inconsistent during expiry recovery" };
-        state.reservedLamports = remaining.toString();
+      const recovered = await onExpire(transaction, reservation);
+      if (!recovered || recovered.ok !== true) {
+        throw new Error(recovered?.reason || "Expired reservation could not be safely recovered with its order");
       }
-      await transaction.put(key, await sealLedgerEntry({ ...reservation, status: "expired" }, this.secret));
+      const after = await readAuthenticated(transaction, key, value => validReservationShape(value, id), this.secret);
+      if (!after || after.status === "reserved") throw new Error("Expiry recovery did not release the budget reservation");
       expired += 1;
-      changed = true;
     }
-    if (changed) {
-      state.version += 1;
-      await transaction.put(STATE_KEY, await sealLedgerEntry(state, this.secret));
-    }
-    return { ok: true, expired, snapshot: state };
+    return { ok: true, expired };
   }
 
-  async expireReservations({ limit = 1000 } = {}) {
-    return this.storage.transaction(transaction => this.expireReservationsInTransaction(transaction, { limit }));
+  async expireReservations({ limit = 1000, onExpire } = {}) {
+    return this.storage.transaction(transaction =>
+      this.expireReservationsInTransaction(transaction, { limit, onExpire })
+    );
   }
   async reserve({
     reservationId, amountLamports, feeLamports = "0",
@@ -152,8 +138,6 @@ export class LiveOrderBudgetLedger {
     }
     const reservationKey = RESERVATION_PREFIX + reservationId;
     const run = async txn => {
-      const recovery = await this.expireReservationsInTransaction(txn);
-      if (!recovery.ok) return recovery;
       const [storedState, storedReservation] = await Promise.all([
         readAuthenticated(txn, STATE_KEY, validStateShape, this.secret),
         readAuthenticated(txn, reservationKey, value => validReservationShape(value, reservationId), this.secret)
