@@ -258,6 +258,30 @@ test("Miniflare SQLite rolls back budget writes when the coordinated order idemp
   assert.equal(stored.budgetState, null);
 });
 
+test("Miniflare SQLite coordinated reservation rejects a fee below the configured conservative ceiling", async t => {
+  const mf = createRuntime("live-order-coordinated-fee-ceiling", coordinatedPolicy);
+  t.after(async () => mf.dispose());
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  const stub = namespace.get(namespace.idFromName("coordinated-order-fee-ceiling"));
+  await seedRuntimeWalletProof(stub);
+  const payload = coordinatedReservationPayload("miniflare-coordinated-fee-ceiling-0001");
+  payload.record.settlementBinding.maxFeeLamports = "1000000";
+  payload.budget.feeLamports = "1000000";
+
+  const response = await send(stub, "/reserve-coordinated-order", payload);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /fee policy is invalid/i);
+
+  const storedResponse = await stub.fetch(
+    "https://ledger-runtime.internal/__test/order-budget-read?orderId=" +
+      encodeURIComponent(payload.record.orderId)
+  );
+  const stored = await storedResponse.json();
+  assert.equal(stored.order, null);
+  assert.equal(stored.reservation, null);
+  assert.equal(stored.budgetState, null);
+});
+
 test("Miniflare SQLite coordinated reservation fails closed without policy or wallet proof", async t => {
   const mf = createRuntime("live-order-coordinated-policy-required", {});
   t.after(async () => mf.dispose());
