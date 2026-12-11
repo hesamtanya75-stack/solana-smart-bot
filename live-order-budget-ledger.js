@@ -87,10 +87,15 @@ export class LiveOrderBudgetLedger {
     let expired = 0;
     let skipped = 0;
     for (const [key] of rows) {
-      if (typeof key !== "string" || !key.startsWith(RESERVATION_PREFIX)) return { ok: false, reason: "Budget reservation index contains an invalid key" };
+      if (typeof key !== "string" || !key.startsWith(RESERVATION_PREFIX)) {
+        throw new Error("Budget reservation index contains an invalid key; expiry recovery aborted");
+      }
       const id = key.slice(RESERVATION_PREFIX.length);
       const reservation = await readAuthenticated(transaction, key, value => validReservationShape(value, id), this.secret);
-      if (!reservation || reservation.status !== "reserved" || (reservation.expiresAt > now && reservation.day === today)) continue;
+      if (!reservation) {
+        throw new Error("Budget reservation record is invalid; expiry recovery aborted");
+      }
+      if (reservation.status !== "reserved" || (reservation.expiresAt > now && reservation.day === today)) continue;
       const recovered = await onExpire(transaction, reservation);
       if (!recovered || recovered.ok !== true) {
         skipped += 1;
