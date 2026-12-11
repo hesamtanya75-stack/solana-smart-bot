@@ -28,6 +28,27 @@ export class OrderBudgetCoordinator {
         typeof budget !== "object" || record.orderId !== budget.reservationId) {
       return { ok: false, reason: "Order and budget reservation IDs must match" };
     }
+
+    // The reservation is meaningful only when it is bound to the same
+    // authenticated wallet and cannot exceed the order's immutable fee cap.
+    // The budget ledger separately verifies the HMAC-authenticated,
+    // session-bound wallet ownership proof inside this same transaction.
+    const binding = record.settlementBinding;
+    if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
+        typeof binding.owner !== "string" ||
+        typeof budget.owner !== "string" || budget.owner !== binding.owner ||
+        typeof budget.sessionBinding !== "string" ||
+        !/^[a-f0-9]{64}$/.test(budget.sessionBinding) ||
+        typeof binding.maxFeeLamports !== "string" ||
+        !/^[1-9][0-9]{0,39}$/.test(binding.maxFeeLamports) ||
+        typeof budget.feeLamports !== "string" ||
+        !/^(0|[1-9][0-9]{0,39})$/.test(budget.feeLamports) ||
+        BigInt(budget.feeLamports) > BigInt(binding.maxFeeLamports)) {
+      return {
+        ok: false,
+        reason: "Order settlement wallet, authenticated session, or fee ceiling does not match the budget reservation"
+      };
+    }
     try {
       return await this.storage.transaction(async txn => {
         const budgetResult = await this.budgetLedger.reserveInTransaction(txn, budget);
