@@ -1106,7 +1106,7 @@ export default {
           const { text: raw, byteLength } = await readBoundedRequestText(request, 8192);
           const declaredLength = request.headers.get("Content-Length");
           if (declaredLength !== null &&
-              (!/^\\d+$/.test(declaredLength) || Number(declaredLength) !== byteLength)) {
+              (!/^\d+$/.test(declaredLength) || Number(declaredLength) !== byteLength)) {
             return json({ error: "Coordinated reservation body length is malformed" }, 400);
           }
           if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
@@ -1146,7 +1146,7 @@ export default {
           if (minimumOutput <= 0n) {
             return json({ error: "Trusted minimum output is zero under the configured slippage policy" }, 400);
           }
-          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
           if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
           const sessionBinding = await hashText(sessionToken);
           const now = Date.now();
