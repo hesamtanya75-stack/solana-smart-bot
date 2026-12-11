@@ -109,6 +109,18 @@ test("expired reservations cannot be committed and can be released", async () =>
   assert.equal((await ledger.release("budget-expiry-key-000001")).ok, true);
 });
 
+test("a reservation cannot be marked expired before its TTL or day boundary", async () => {
+  const clock = { value: Date.UTC(2026, 11, 8, 12) };
+  const storage = mockStorage();
+  const ledger = makeLedger(storage, clock);
+  const id = "budget-premature-expiry-000001";
+  await ledger.reserve(request(id));
+  const premature = await storage.transaction(txn => ledger.transitionInTransaction(txn, id, "expired"));
+  assert.equal(premature.ok, false);
+  assert.match(premature.reason, /has not expired/i);
+  assert.equal(storage.values.get("live-budget:reservation:" + id).status, "reserved");
+  assert.equal((await ledger.snapshot()).reservedPositions, 1);
+});
 test("expiry recovery releases only expired reservations and preserves newer reservations", async () => {
   const clock = { value: Date.UTC(2026, 11, 8, 12) };
   const storage = mockStorage();
