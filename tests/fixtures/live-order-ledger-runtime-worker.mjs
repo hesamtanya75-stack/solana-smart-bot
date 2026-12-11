@@ -57,6 +57,41 @@ export class TestableLiveOrderLedgerObject extends LiveOrderLedgerObject {
           };
         }
       });
+    } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-budget-confirmed") {
+      this.ledger = new LiveOrderLedger(ctx.storage, {
+        integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
+        budgetLedger: this.budgetLedger,
+        reconciliationCooldownMs: 0,
+        reconcileSignature: async signature => ({
+          signature,
+          outcome: "confirmed",
+          observedAt: Date.now(),
+          slot: 99,
+          transaction: {
+            slot: 99,
+            transaction: {
+              signatures: [signature],
+              message: { accountKeys: [
+                { pubkey: "11111111111111111111111111111111", signer: true },
+                { pubkey: "So11111111111111111111111111111111111111112", signer: false },
+                { pubkey: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", signer: false }
+              ] }
+            },
+            meta: {
+              err: null,
+              fee: 5000,
+              preTokenBalances: [
+                { accountIndex: 1, mint: "So11111111111111111111111111111111111111112", owner: "11111111111111111111111111111111", uiTokenAmount: { amount: "5000", decimals: 9 } },
+                { accountIndex: 2, mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", owner: "11111111111111111111111111111111", uiTokenAmount: { amount: "100", decimals: 6 } }
+              ],
+              postTokenBalances: [
+                { accountIndex: 1, mint: "So11111111111111111111111111111111111111112", owner: "11111111111111111111111111111111", uiTokenAmount: { amount: "4000", decimals: 9 } },
+                { accountIndex: 2, mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", owner: "11111111111111111111111111111111", uiTokenAmount: { amount: "2600", decimals: 6 } }
+              ]
+            }
+          }
+        })
+      });
     } else if (env.LIVE_ORDER_RUNTIME_TEST_RECONCILER === "atomic-budget-fail") {
       this.ledger = new LiveOrderLedger(ctx.storage, {
         integritySecret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
