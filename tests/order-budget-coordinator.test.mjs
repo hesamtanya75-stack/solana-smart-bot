@@ -150,7 +150,7 @@ test("coordinator rejects mismatched IDs before opening a transaction", async ()
 });
 
 test("coordinator rejects partially duplicated order/budget state and rolls back", async () => {
-  const { storage, budgetLedger, coordinator } = setup();
+  const { storage, budgetLedger, coordinator } = await setup();
   await budgetLedger.reserve(budgetRequest);
   const result = await coordinator.reserveOrder({ record: order, requestHash: hash, budget: budgetRequest });
   assert.equal(result.ok, false);
