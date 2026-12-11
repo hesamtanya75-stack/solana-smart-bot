@@ -1817,7 +1817,7 @@ test("Miniflare SQLite rolls back earlier expiry releases when a later reservati
   }
   assert.equal((await send(stub, "/__test/corrupt-budget-reservation", { orderId: secondId })).status, 200);
   const response = await send(stub, "/__test/order-budget-recover", {});
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 409);
   const firstAfter = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(firstId))).json();
   const secondAfter = await (await stub.fetch("https://ledger-runtime.internal/__test/order-budget-read?orderId=" + encodeURIComponent(secondId))).json();
   assert.equal(firstAfter.order.record.status, "created");
