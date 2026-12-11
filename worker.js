@@ -5,7 +5,7 @@ import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
-import { reconcileWalletReadOnly, isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
+import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
 import { parseRpcBatchResponse, parseRpcSingleResponse } from "./solana-rpc-response.js";
 import { calculateCompleteHolderConcentration } from "./holder-concentration.js";
 import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
@@ -657,6 +657,10 @@ async function hashText(value) {
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+function isSolanaPublicKeyShape(value) {
+  return typeof value === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value);
+}
+
 async function coordinatePreparedLiveOrder({ request, env, body }) {
   try {
     if (!(await authorized(request, env))) return json({ error: "Authentication required for coordinated order reservation" }, 401);
@@ -679,11 +683,11 @@ async function coordinatePreparedLiveOrder({ request, env, body }) {
     if (!body || typeof body !== "object" || Array.isArray(body) ||
         Object.keys(body).sort().join(",") !== "amountAtomic,attestation,idempotencyKey,inputMint,outputMint,owner" ||
         typeof body.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.idempotencyKey) ||
-        !isValidSolanaPublicKey(body.inputMint) || !isValidSolanaPublicKey(body.outputMint) ||
+        !isSolanaPublicKeyShape(body.inputMint) || !isSolanaPublicKeyShape(body.outputMint) ||
         body.inputMint !== "So11111111111111111111111111111111111111112" ||
         body.inputMint === body.outputMint ||
         typeof body.amountAtomic !== "string" || !/^[1-9][0-9]{0,39}$/.test(body.amountAtomic) ||
-        !isValidSolanaPublicKey(body.owner) ||
+        !isSolanaPublicKeyShape(body.owner) ||
         !body.attestation || typeof body.attestation !== "object" || Array.isArray(body.attestation)) {
       return json({ error: "Coordinated reservation fields are invalid; only wrapped-SOL input is supported" }, 400);
     }

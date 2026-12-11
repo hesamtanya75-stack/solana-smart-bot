@@ -1211,6 +1211,8 @@ test("live evidence endpoint fails closed when server HMAC secret is absent", as
 test("live evidence endpoint rate limits before calling remote providers or ledger", async () => {
   const { env } = environment();
   env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  env.LIVE_ORDER_MAX_SLIPPAGE_BPS = "50";
+  env.LIVE_ORDER_MAX_FEE_LAMPORTS = "2000000";
   const expectedIpHash = createHash("sha256").update("unknown").digest("hex");
   let limiterCalls = 0;
   let providerCalls = 0;
@@ -1253,6 +1255,9 @@ test("live evidence endpoint rate limits before calling remote providers or ledg
 test("live evidence endpoint fails closed when its global rate limiter is unavailable", async () => {
   const { env } = environment();
   env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  env.LIVE_ORDER_MAX_SLIPPAGE_BPS = "50";
+  env.LIVE_ORDER_MAX_FEE_LAMPORTS = "2000000";
+  env.LIVE_ORDER_LEDGER = { idFromName: name => name, get: () => ({ fetch: async () => { throw new Error("ledger must not be reached"); } }) };
   delete env.AUTH_RATE_LIMITER;
   let providerCalls = 0;
   const originalFetch = globalThis.fetch;
@@ -1275,6 +1280,9 @@ test("live evidence endpoint fails closed when its global rate limiter is unavai
 test("live evidence endpoint rejects unexpected client evidence fields before provider access", async () => {
   const { env, coordinator } = environment();
   env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+  env.LIVE_ORDER_MAX_SLIPPAGE_BPS = "50";
+  env.LIVE_ORDER_MAX_FEE_LAMPORTS = "2000000";
+  env.LIVE_ORDER_LEDGER = { idFromName: name => name, get: () => ({ fetch: async () => { throw new Error("ledger must not be reached"); } }) };
   let providerCalled = false;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => {
