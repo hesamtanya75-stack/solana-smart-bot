@@ -748,3 +748,17 @@ This phase is an isolated library and mock-test boundary only. It is not wired t
 
 ### Safety disposition
 Keep PR #133 Open/Draft/unmerged. No merge, Production deployment, Preview publication, Mainnet trading, signing, submission, funded Devnet lifecycle, Cloudflare namespace/KV/Durable Object/secret/state mutation, or live-state migration. Preserve Paper Trading and Dashboard.
+
+## Phase 160 — authenticated atomic coordinator reservation (preparation only)
+
+The Worker now exposes `POST /api/live-order/coordinator/reserve` as a server-side, authenticated preparation route. Its strict request contains only the order idempotency key, wrapped-SOL input mint, output mint, atomic input amount, public wallet owner, and the server-issued evidence attestation. Client-supplied session bindings, quote output floors, fees, and slippage values are not accepted.
+
+The route verifies the HMAC attestation against the exact order binding, then derives the settlement floor from the attested server-fetched Jupiter quote using integer arithmetic:
+
+`minimumOutputAtomic = floor(quotedOutputAtomic * (10000 - LIVE_ORDER_MAX_SLIPPAGE_BPS) / 10000)`
+
+`LIVE_ORDER_MAX_SLIPPAGE_BPS` is a required server-side policy value in the range 1–3000 bps. `LIVE_ORDER_MAX_FEE_LAMPORTS` is also required and is reserved conservatively as the fee ceiling. Missing or malformed policy fails closed. No Cloudflare configuration or production secret was changed as part of this code commit.
+
+The authenticated bearer token is hashed server-side to produce the session binding. The Worker sends the derived owner/session-bound order and budget payload to the internal Durable Object coordinator. In the coordinator's shared SQLite transaction, the budget ledger verifies the durable wallet-ownership proof for that exact owner and session, reserves the fee-inclusive SOL budget, and the order ledger creates the immutable evidence-bound order. The existing coordinator transaction tests cover concurrent idempotent reservation, conflicting order rollback, and invalid fee/proof cases.
+
+This is a reservation and accounting boundary only. It does not sign, build, submit, or authorize a Solana transaction. `execution` remains `not-authorized`. Jupiter responses are still explicitly classified as `provider-response-unverified`; the HMAC proves that the Worker attested the fetched evidence and bound it to the request, not that Jupiter cryptographically signed its quote. Do not treat this phase as execution readiness or Mainnet authorization.
