@@ -133,6 +133,34 @@ function send(stub, path, body) {
   return stub.fetch(url, init);
 }
 
+const coordinatorOwner = "11111111111111111111111111111111";
+const coordinatorSessionBinding = "b".repeat(64);
+const coordinatorSettlementBinding = {
+  owner: coordinatorOwner,
+  inputMint: "So11111111111111111111111111111111111111112",
+  outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  inputAmountAtomic: "100000000",
+  minimumOutputAtomic: "500000",
+  maxFeeLamports: "2000000"
+};
+
+async function seedRuntimeWalletProof(stub) {
+  const now = Date.now();
+  const proof = {
+    owner: coordinatorOwner,
+    sessionBinding: coordinatorSessionBinding,
+    challengeId: "123e4567-e89b-42d3-a456-426614174000",
+    verifiedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 9 * 60 * 1000).toISOString(),
+    evidenceClass: "ed25519-wallet-ownership-challenge",
+    transactionAuthorization: false
+  };
+  const response = await send(stub, "/__test/seed-wallet-proof", {
+    owner: coordinatorOwner, proof
+  });
+  assert.equal(response.status, 200);
+}
+
 test("Miniflare SQLite Durable Object serializes concurrent evidence reservations", async t => {
   const mf = createRuntime("live-order-ledger-runtime-tests", {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
@@ -1272,8 +1300,12 @@ test("Miniflare SQLite atomically reserves an order and budget once under concur
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const stub = namespace.get(namespace.idFromName("sqlite-order-budget-coordinator"));
   const orderId = "miniflare-order-budget-coordinator-0001";
+  await seedRuntimeWalletProof(stub);
   const payload = {
-    record: { orderId, status: "created", createdAt: Date.now() },
+    record: {
+      orderId, status: "created", createdAt: Date.now(),
+      settlementBinding: coordinatorSettlementBinding
+    },
     requestHash: "c".repeat(64),
     budget: {
       reservationId: orderId,
@@ -1281,7 +1313,9 @@ test("Miniflare SQLite atomically reserves an order and budget once under concur
       feeLamports: "1000000",
       maxOrderLamports: "200000000",
       maxDailyLamports: "500000000",
-      maxOpenPositions: 2
+      maxOpenPositions: 2,
+      owner: coordinatorOwner,
+      sessionBinding: coordinatorSessionBinding
     }
   };
 
@@ -1312,8 +1346,12 @@ test("Miniflare SQLite rolls back the budget reservation when order creation fai
   const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
   const stub = namespace.get(namespace.idFromName("sqlite-order-budget-coordinator-rollback"));
   const orderId = "miniflare-order-budget-rollback-0001";
+  await seedRuntimeWalletProof(stub);
   const response = await send(stub, "/__test/order-budget-reserve", {
-    record: { orderId, status: "submitted", createdAt: Date.now() },
+    record: {
+      orderId, status: "submitted", createdAt: Date.now(),
+      settlementBinding: coordinatorSettlementBinding
+    },
     requestHash: "d".repeat(64),
     budget: {
       reservationId: orderId,
@@ -1321,7 +1359,9 @@ test("Miniflare SQLite rolls back the budget reservation when order creation fai
       feeLamports: "1000000",
       maxOrderLamports: "200000000",
       maxDailyLamports: "500000000",
-      maxOpenPositions: 2
+      maxOpenPositions: 2,
+      owner: coordinatorOwner,
+      sessionBinding: coordinatorSessionBinding
     }
   });
   assert.equal(response.status, 503);
