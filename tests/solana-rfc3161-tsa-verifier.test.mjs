@@ -259,7 +259,7 @@ const tokenV1 = Buffer.from(
 
 test("verifies the legacy RFC 2634 SigningCertificate ESSCertID fixture", () => {
   const result = verifyRfc3161TimestampToken({
-    token: tokenV1, expectedMessage: payload, expectedNonce: nonce,
+    token: tokenV1, expectedMessage: payload, expectedNonce: "5808300551223507723",
     trustAnchors: [rootPemV1]
   });
   assert.equal(result.ok, true, result.reason);
