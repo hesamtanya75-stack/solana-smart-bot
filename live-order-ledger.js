@@ -282,7 +282,7 @@ export class LiveOrderLedger {
    * Reject an unsubmitted order and release its budget in the caller's
    * transaction. Submitted or uncertain orders are never expiry-released.
    */
-  async rejectInTransaction(transaction, orderId, expectedVersion, failureReason, budgetTarget = "released") {
+  async rejectInTransaction(transaction, orderId, expectedVersion, failureReason, budgetTarget = "released", walletBinding = null) {
     if (!transaction || typeof transaction.get !== "function" || typeof transaction.put !== "function" ||
         typeof orderId !== "string" || !KEY_PATTERN.test(orderId) ||
         (expectedVersion !== null && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) ||
@@ -309,12 +309,14 @@ export class LiveOrderLedger {
     }
     if (this.budgetLedger) {
       const binding = entry.record.settlementBinding;
-      if (!binding || typeof binding.owner !== "string" || typeof binding.maxFeeLamports !== "string") {
-        return { ok: false, reason: "Order has no immutable wallet and fee binding for budget release" };
+      if (!binding || typeof binding.owner !== "string" || typeof binding.maxFeeLamports !== "string" ||
+          (walletBinding !== null && (!walletBinding || walletBinding.owner !== binding.owner ||
+           (walletBinding.sessionBinding !== undefined && typeof walletBinding.sessionBinding !== "string")))) {
+        return { ok: false, reason: "Order has no matching immutable wallet and fee binding for budget release" };
       }
       const budgetResult = await this.budgetLedger.transitionInTransaction(
         transaction, orderId, budgetTarget,
-        { owner: binding.owner, maxFeeLamports: binding.maxFeeLamports }
+        walletBinding ?? { owner: binding.owner, maxFeeLamports: binding.maxFeeLamports }
       );
       if (!budgetResult.ok) return { ...budgetResult, reason: "Atomic order/budget cancellation failed: " + budgetResult.reason };
     }
