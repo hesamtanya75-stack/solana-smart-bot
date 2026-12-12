@@ -13,7 +13,11 @@ const DEFAULT_STATE = {
   lastScanReport: [],
   updatedAt: null
 };
-const RISKY_EXTENSIONS = new Set([6, 9, 12, 14, 26]);
+const TOKEN_PROGRAM_IDS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+]);
+const RISKY_EXTENSIONS = new Set([1, 3, 4, 6, 9, 12, 14, 26]);
 // Keep only the provider that has recently succeeded from this Worker.
  // The two public endpoints below repeatedly returned HTTP 403 in production.
 // Solana Vibe Station repeatedly returned HTTP 429; use the confirmed Alchemy provider only.
@@ -21,7 +25,6 @@ const RPCS = [];
 let rpcNextAt = 0;
 let rpcStartIndex = 0;
 const rpcCooldowns = new Map();
-let alchemyUnauthorized = false;
 let rpcDiagnostics = { successes: [], errors: [] };
 // Per-isolate DexScreener cache and single-flight requests prevent duplicate calls.
 const dexMemoryCache = new Map();
@@ -76,7 +79,7 @@ async function rpc(method, params, env) {
   const errors = [];
   const endpoints = [];
   const alchemyConfig = String(env?.ALCHEMY_API_KEY || "").trim();
-  if (alchemyConfig && !alchemyUnauthorized) {
+  if (alchemyConfig) {
     const alchemyUrl = /^https:\/\//i.test(alchemyConfig)
       ? alchemyConfig.replace(/\/+$/, "")
       : "https://solana-mainnet.g.alchemy.com/v2/" + alchemyConfig;
@@ -128,7 +131,6 @@ async function rpc(method, params, env) {
         const status = response.status;
         let cooldownMs = 0;
         if (status === 401 && endpoint.label === "Alchemy Solana RPC") {
-          alchemyUnauthorized = true;
           cooldownMs = 10 * 60 * 1000;
         } else if (status === 403) {
           cooldownMs = 5 * 60 * 1000;
@@ -445,40 +447,55 @@ async function getLatestSolanaProfiles(env) {
 function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
-  let mintAuthority = null, freezeAuthority = null, extensions = [];
+  const owner = String(value.owner || "");
+  if (!TOKEN_PROGRAM_IDS.has(owner)) {
+    throw new Error("Mint account is not owned by the official Solana Token Program");
+  }
+  let mintAuthority = null, freezeAuthority = null, extensions = [], decimals = null;
   const parsed = value.data?.parsed?.info;
   if (parsed) {
-    // Null means the authority was explicitly revoked. Missing or malformed
-    // fields remain unknown and must never be treated as safe.
     mintAuthority = parsed.mintAuthority === null ? false :
       typeof parsed.mintAuthority === "string" ? true : null;
     freezeAuthority = parsed.freezeAuthority === null ? false :
       typeof parsed.freezeAuthority === "string" ? true : null;
   }
   const raw = value.data;
-  if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
-      }
+  if (!Array.isArray(raw) || typeof raw[0] !== "string") {
+    throw new Error("Mint account binary data unavailable");
+  }
+  const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
+  if (bytes.length < 82 || bytes[45] !== 1) {
+    throw new Error("Mint account data is incomplete or not initialized");
+  }
+  const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
+  const ma = u32(0), fa = u32(46);
+  if (ma > 1 || fa > 1) throw new Error("Mint authority data is malformed");
+  mintAuthority = ma === 1;
+  freezeAuthority = fa === 1;
+  decimals = bytes[44];
+  if (bytes.length > 82 && bytes.length < 166) {
+    throw new Error("Token-2022 mint extension header is incomplete");
+  }
+  if (bytes.length >= 166) {
+    if (owner !== "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" || bytes[165] !== 1) {
+      throw new Error("Mint extension account type is invalid");
     }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
+    let offset = 166;
+    while (offset + 4 <= bytes.length) {
+      const type = bytes[offset] | (bytes[offset+1] << 8);
+      const length = bytes[offset+2] | (bytes[offset+3] << 8);
+      if (type === 0 && length === 0) break;
+      if (offset + 4 + length > bytes.length) {
+        throw new Error("Mint extension data is malformed");
       }
+      extensions.push(type);
+      offset += 4 + length;
+    }
+    if (offset < bytes.length && bytes.slice(offset).some(byte => byte !== 0)) {
+      throw new Error("Mint extension padding is malformed");
     }
   }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
+  return { mintAuthority, freezeAuthority, extensions, owner, decimals };
 }
 async function getJupiterMarketForMint(mint, env) {
   const cached = jupiterMarketCache.get(mint);
@@ -682,6 +699,9 @@ async function inspectMint(mint, env) {
   const supplyAmount = Number(supply?.value?.amount || 0);
   const largestAccounts = (largest?.value || []).slice(0, 20);
   if (!largestAccounts.length || !supplyAmount) throw new Error("Holder data unavailable");
+  if (Number(supply?.value?.decimals) !== details.decimals) {
+    throw new Error("Mint decimals do not match the RPC token supply response");
+  }
   // getTokenLargestAccounts returns only the 20 largest token accounts, not a
   // complete wallet-holder list. Aggregate these accounts by wallet owner and
   // conservatively assign ALL unobserved supply to the largest wallet / top 10.
@@ -698,6 +718,9 @@ async function inspectMint(mint, env) {
   for (let i = 0; i < largestAccounts.length; i++) {
     const account = accountDetails.value[i];
     const info = account?.data?.parsed?.info;
+    if (account?.owner !== details.owner || info?.mint !== mint) {
+      throw new Error("Holder token account does not match the inspected mint and Token Program");
+    }
     const owner = info?.owner;
     const rawAmount = info?.tokenAmount?.amount;
     const amount = Number(rawAmount);
@@ -731,6 +754,9 @@ async function inspectMint(mint, env) {
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
   if (largestPct > 30) reasons.push("Conservative largest-holder upper bound above 30% (includes all unobserved supply)");
   if (topTenPct > 50) reasons.push("Conservative top-10-holder upper bound above 50% (includes all unobserved supply)");
+  if (rugResult.status !== "fulfilled" || rugSummaryResult.status !== "fulfilled") {
+    reasons.push("RugCheck full report or summary unavailable");
+  }
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
 
   // Additional fail-closed checks from RugCheck's structured report.
@@ -754,7 +780,7 @@ async function inspectMint(mint, env) {
   const riskText = rugRisks.map(item =>
     String(item?.name || "") + " " + String(item?.description || "")
   ).join(" ");
-  if (/honeypot|high\\s*tax|transfer\\s*tax|blacklist|transfer\\s*hook|permanent\\s*delegate|rug\\s*pull|fake\\s*token/i.test(riskText)) {
+  if (/honeypot|high\s*tax|transfer\s*tax|blacklist|transfer\s*hook|permanent\s*delegate|rug\s*pull|fake\s*token/i.test(riskText)) {
     reasons.push("RugCheck detected a honeypot, transfer restriction, or token-control warning");
   }
   if (rug?.tokenMeta?.mutable === true) {
@@ -865,7 +891,7 @@ async function autoBuy(state, env) {
       newlyQueued++;
     }
   }
-  // Two full inspections per five-minute cron run protects RPC and Worker limits.
+  // Two full inspections per 15-minute cron run protects RPC and Worker limits.
   // The bounded FIFO queue prevents old candidates from growing without limit.
   let queueChecksRemaining = state.pendingMints.length;
   while (checked < 2 && queueChecksRemaining-- > 0 && state.balance >= 5 &&
@@ -904,12 +930,12 @@ async function autoBuy(state, env) {
     } catch (error) {
       const message = String(error?.message || "داتای پشکنین بەردەست نییە");
       // Keep temporary market/RPC failures in the persistent queue for retry.
-      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
+      state.deferredMints.push({ mint, retryAt: Date.now() + 15 * 60 * 1000 });
       state.pendingMints.push(mint);
       if (message === "No Solana market pair") {
-        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
+        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ١٥ خولەک دووبارە پشکنین دەکرێت"] });
       } else {
-        report.push({ mint, status: "blocked-error", reasons: [message, "دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
+        report.push({ mint, status: "blocked-error", reasons: [message, "دوای ١٥ خولەک دووبارە پشکنین دەکرێت"] });
       }
       // Unknown or unavailable data always means no simulated purchase.
     }
@@ -927,7 +953,7 @@ async function autoBuy(state, env) {
   const noNewTokens = checked === 0
     ? " No unscanned candidates were processed; " + skippedExisting + " already-seen tokens skipped."
     : "";
-  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max 2 per 5-minute cycle; up to 10 candidates are processed across five cycles); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
+  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max 2 per 15-minute cron cycle; up to 10 candidates are processed across five cycles); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
 }
 
 

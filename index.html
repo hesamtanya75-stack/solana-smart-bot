@@ -88,7 +88,8 @@ li:first-child{border-top:0}
 
 <script>
 const RPCS=["https://solana-rpc.publicnode.com","https://solana.drpc.org"];
-const RISKY_EXT={6:"دۆخی بنەڕەتی هەژمار",9:"نەگواستراوە",12:"دەسەڵاتی هەمیشەیی",14:"Transfer Hook",26:"توانای وەستاندن"};
+const TOKEN_PROGRAMS=new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
+const RISKY_EXT={1:"دەسەڵاتی گۆڕینی باجی گواستنەوە",3:"دەسەڵاتی داخستنی Mint",4:"گواستنەوەی نهێنی",6:"دۆخی بنەڕەتی هەژمار",9:"نەگواستراوە",12:"دەسەڵاتی هەمیشەیی",14:"Transfer Hook",26:"توانای وەستاندن"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const usd=v=>Number(v)>0?"$"+Number(v).toLocaleString("en-US",{maximumFractionDigits:Number(v)<1?10:0}):"—";
@@ -112,13 +113,23 @@ async function rpc(method,params){
   }
   throw err;
 }
-function readMint(b64){
+function readMint(b64,owner){
   const b=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  if(b.length<82||b[45]!==1)throw new Error("داتای Mint ناتەواوە یان چالاک نییە");
   const u32=i=>(b[i]|b[i+1]<<8|b[i+2]<<16|b[i+3]<<24)>>>0;
-  const out={mint:u32(0)===1,freeze:u32(46)===1,ext:[]};
-  for(let o=166;o+4<=b.length;){
-    const t=b[o]|b[o+1]<<8,l=b[o+2]|b[o+3]<<8;
-    if(!t&&!l)break; out.ext.push(t); o+=4+l;
+  const ma=u32(0),fa=u32(46);
+  if(ma>1||fa>1)throw new Error("دۆخی دەسەڵاتی Mint نادیارە");
+  const out={mint:ma===1,freeze:fa===1,decimals:b[44],ext:[]};
+  if(b.length>82&&b.length<166)throw new Error("Token extension header is incomplete");
+  if(b.length>=166){
+    if(owner!=="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"||b[165]!==1)throw new Error("Mint extension account type is invalid");
+    for(let o=166;o+4<=b.length;){
+      const t=b[o]|b[o+1]<<8,l=b[o+2]|b[o+3]<<8;
+      if(!t&&!l)break;
+      if(o+4+l>b.length)throw new Error("Token extension data is incomplete");
+      out.ext.push(t);o+=4+l;
+    }
+    if(b.slice(166).length&&b.slice(o).some(x=>x!==0))throw new Error("Token extension padding is malformed");
   }
   return out;
 }
@@ -128,61 +139,90 @@ async function scan(){
   if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)){$("status").textContent="ناونیشانەکە دروست نییە. ناونیشانی Mint ی کۆینەکە کۆپی بکە.";return}
   $("scan").disabled=true;$("status").textContent="پشکنین دەکرێت…";
   try{
-    const [dex,rug,acc,largest,supply]=await Promise.allSettled([
+    const [dex,rug,rugSummary,acc,largest,supply]=await Promise.allSettled([
       getJSON("https://api.dexscreener.com/latest/dex/tokens/"+mint),
       getJSON("https://api.rugcheck.xyz/v1/tokens/"+mint+"/report"),
-      rpc("getAccountInfo",[mint,{encoding:"base64"}]),
-      rpc("getTokenLargestAccounts",[mint]),
-      rpc("getTokenSupply",[mint])
+      getJSON("https://api.rugcheck.xyz/v1/tokens/"+mint+"/report/summary"),
+      rpc("getAccountInfo",[mint,{encoding:"base64",commitment:"confirmed"}]),
+      rpc("getTokenLargestAccounts",[mint,{commitment:"confirmed"}]),
+      rpc("getTokenSupply",[mint,{commitment:"confirmed"}])
     ]);
-    const m=(dex.value?.pairs||[]).filter(p=>p.chainId==="solana")
-      .sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0))[0];
-    const r=rug.value;
-    const info=acc.value?.value?.data?.[0]?readMint(acc.value.value.data[0]):null;
+    const required=[["DexScreener",dex],["RugCheck",rug],["RugCheck summary",rugSummary],["Mint account",acc],["Largest holders",largest],["Token supply",supply]];
+    const unavailable=required.filter(([,r])=>r.status!=="fulfilled").map(([name])=>name);
+    if(unavailable.length)throw new Error("داتای گرنگ بەردەست نییە: "+unavailable.join("، ")+". بۆ سەلامەتی پشکنینەکە ڕەتکراوەتەوە.");
+    const m=(dex.value?.pairs||[]).filter(p=>p.chainId==="solana"&&p.baseToken?.address===mint)
+      .sort((a,b)=>Number(b.liquidity?.usd||0)-Number(a.liquidity?.usd||0))[0];
+    const r=rug.value||{},rs=rugSummary.value||{};
+    if(!TOKEN_PROGRAMS.has(acc.value?.value?.owner))throw new Error("ئەم Mint ـە لەلایەن Token Program ـی فەرمی Solana ـەوە خاوەندارێتی ناکرێت");
+    const info=acc.value?.value?.data?.[0]?readMint(acc.value.value.data[0],acc.value.value.owner):null;
     const total=Number(supply.value?.value?.amount);
-    let hs=(largest.value?.value||[]).slice(0,10).map(x=>({a:x.address,p:Number(x.amount)/total*100})).filter(x=>Number.isFinite(x.p));
-    if(!hs.length&&Array.isArray(r?.topHolders))hs=r.topHolders.slice(0,10).map(x=>({a:x.address,p:Number(x.pct)}));
-    const top1=hs.length?Math.max(...hs.map(x=>x.p)):NaN;
-    const top10=hs.reduce((s,x)=>s+x.p,0);
-    const liq=Number(m?.liquidity?.usd||0),vol=Number(m?.volume?.h24||0);
-    const buys=Number(m?.txns?.h24?.buys||0),sells=Number(m?.txns?.h24?.sells||0);
-    const score=Number(r?.score);
-    const risky=(info?.ext||[]).filter(t=>RISKY_EXT[t]);
-
+    if(!m)throw new Error("بازاڕی Solana بۆ ئەم Mint ـە نەدۆزرایەوە");
+    if(!info||!(total>0)||Number(supply.value?.value?.decimals)!==info.decimals)throw new Error("داتای Mint یان دابەشبوونی کۆین ناتەواوە");
+    const largestRows=(largest.value?.value||[]).slice(0,20);
+    if(!largestRows.length)throw new Error("داتای خاوەنەکانی کۆین بەردەست نییە");
+    const holderAccounts=await rpc("getMultipleAccounts",[
+      largestRows.map(x=>x.address),{encoding:"jsonParsed",commitment:"confirmed"}
+    ]);
+    if(!Array.isArray(holderAccounts?.value)||holderAccounts.value.length!==largestRows.length)
+      throw new Error("داتای هەژمارەکانی خاوەن ناتەواوە");
+    const owners=new Map();let sampled=0;
+    for(const account of holderAccounts.value){
+      const parsed=account?.data?.parsed?.info;
+      if(account?.owner!==acc.value.value.owner||parsed?.mint!==mint)throw new Error("هەژماری خاوەن بە Mint ی پشکنراو ناگونجێت");
+      const owner=parsed?.owner,raw=parsed?.tokenAmount?.amount,amount=Number(raw);
+      if(!owner||raw==null||!Number.isFinite(amount)||amount<0)
+        throw new Error("زانیاری خاوەن یان بڕی کۆین ناتەواوە");
+      sampled+=amount;owners.set(owner,(owners.get(owner)||0)+amount);
+    }
+    if(!owners.size||sampled>total*1.001)throw new Error("داتای خاوەنەکان لەگەڵ کۆی کۆین ناگونجێت");
+    const holderPct=[...owners.values()].map(v=>v/total*100).sort((a,b)=>b-a);
+    const coverage=Math.min(100,sampled/total*100),unobserved=Math.max(0,100-coverage);
+    const top1=Math.min(100,(holderPct[0]||0)+unobserved);
+    const top10=Math.min(100,holderPct.slice(0,10).reduce((a,b)=>a+b,0)+unobserved);
+    const liq=Number(m.liquidity?.usd||0),vol=Number(m.volume?.h24||0);
+    const buys=Number(m.txns?.h24?.buys||0),sells=Number(m.txns?.h24?.sells||0);
+    const score=Number(r.score??rs.score);
+    const lpLocked=Number(rs.lpLockedPct??r.lpLockedPct);
+    const risks=Array.isArray(r.risks)?r.risks:(Array.isArray(rs.risks)?rs.risks:[]);
+    const severe=risks.filter(x=>["danger","critical"].includes(String(x?.level||"").toLowerCase()));
+    const riskText=risks.map(x=>String(x?.name||"")+" "+String(x?.description||"")).join(" ");
+    const risky=(info.ext||[]).filter(t=>RISKY_EXT[t]);
     const checks=[
-      [!!m,"بازاڕی Solana دۆزرایەوە","هیچ بازاڕێکی Solana نەدۆزرایەوە"],
-      [liq>=10000,"لیکوییدیتی "+ltr(usd(liq)),"لیکوییدیتی کەمترە لە "+ltr("$10,000")+" ("+ltr(usd(liq))+")"],
-      [vol>=1000,"قەبارەی ٢٤ کاتژمێر "+ltr(usd(vol)),"قەبارەی ٢٤ کاتژمێر کەمترە لە "+ltr("$1,000")],
+      [liq>=10000,"لیکوییدیتی "+ltr(usd(liq)),"لیکوییدیتی کەمترە لە $10,000 ("+ltr(usd(liq))+")"],
+      [vol>=1000,"قەبارەی ٢٤ کاتژمێر "+ltr(usd(vol)),"قەبارەی ٢٤ کاتژمێر کەمترە لە $1,000"],
       [sells>0,"فرۆشتن تۆمار کراوە ("+sells+")","هیچ فرۆشتنێک لە ٢٤ کاتژمێردا نییە"],
-      [info&&!info.mint,"Mint Authority ناچالاکە",info?"Mint Authority چالاکە: دەتوانرێت کۆینی زیاتر دروست بکرێت":"دۆخی Mint نەخوێندرایەوە"],
-      [info&&!info.freeze,"Freeze Authority ناچالاکە",info?"Freeze Authority چالاکە: دەتوانرێت کۆینەکەت بەستێنرێت":"دۆخی Freeze نەخوێندرایەوە"],
-      [top1<=30,"گەورەترین هەژمار "+ltr(pct(top1)),hs.length?"گەورەترین هەژمار "+ltr(pct(top1))+" ی هەیە (زیاتر لە ٣٠٪)":"داتای خاوەنەکان نییە"],
-      [hs.length&&top10<=50,"١٠ هەژماری گەورە "+ltr(pct(top10)),hs.length?"١٠ هەژماری گەورە "+ltr(pct(top10))+" یان هەیە (زیاتر لە ٥٠٪)":"داتای خاوەنەکان نییە"],
-      [Number.isFinite(score)&&score<=2500,"نمرەی RugCheck "+ltr(score)+" (کەمتر باشترە)",Number.isFinite(score)?"نمرەی RugCheck بەرزە: "+ltr(score):"RugCheck وەڵامی نەدایەوە"],
+      [info&&!info.mint,"Mint Authority ناچالاکە",info?"Mint Authority چالاکە":"دۆخی Mint نادیارە"],
+      [info&&!info.freeze,"Freeze Authority ناچالاکە",info?"Freeze Authority چالاکە":"دۆخی Freeze نادیارە"],
+      [top1<=30,"گەورەترین هەژمار (بە هەژمارکردنی داتای نەبینراو) "+ltr(pct(top1)),"گەورەترین هەژمار لە سنووری مەترسی زیاترە: "+ltr(pct(top1))],
+      [top10<=50,"١٠ هەژماری گەورە "+ltr(pct(top10)),"١٠ هەژماری گەورە لە سنووری مەترسی زیاترە: "+ltr(pct(top10))],
+      [Number.isFinite(score)&&score<=2500,"نمرەی RugCheck "+ltr(score),"نمرەی RugCheck بەرزە یان بەردەست نییە"],
+      [Number.isFinite(lpLocked)&&lpLocked>=80,"لیکوییدیتیی قوفڵکراو "+ltr(pct(lpLocked)),"دۆخی قوفڵکردنی LP نادیارە یان کەمترە لە ٨٠٪"],
+      [!severe.length&&!/honeypot|high\\s*tax|transfer\\s*tax|blacklist|transfer\\s*hook|permanent\\s*delegate|rug\\s*pull|fake\\s*token/i.test(riskText),"هیچ مەترسییەکی توندی RugCheck نەدۆزرایەوە","RugCheck ئاگادارییەکی مەترسیداری تۆمار کردووە"],
+      [r.tokenMeta?.mutable!==true,"Metadata ناگۆڕدرێت یان نیشانەی گۆڕانکاری نییە","Metadata ـی کۆین دەکرێت بگۆڕدرێت"],
       [!risky.length,"هیچ Extension ـێکی مەترسیدار نییە","Extension ـی مەترسیدار: "+risky.map(t=>RISKY_EXT[t]).join("، ")]
     ];
-    const failed=checks.filter(c=>!c[0]).length;
-
+    const failed=checks.filter(x=>!x[0]).length;
     $("verdict").className="verdict "+(failed?"no":"ok");
     $("verdict").innerHTML=failed
       ?`<b>مەکڕە</b>${failed} پشکنین لە ${checks.length} سەرکەوتوو نەبوو`
       :`<b>هەموو پشکنینەکان تێپەڕین</b>ئەمە گەرەنتی نییە؛ تەنها بڕێکی کەم بەکاربهێنە`;
-    $("name").textContent=m?.baseToken?.name||"کۆینی نەناسراو";
-    $("symbol").textContent=m?.baseToken?.symbol?"$"+m.baseToken.symbol:"";
-    const img=m?.info?.imageUrl;$("logo").hidden=!img;if(img)$("logo").src=img;
-    const ch=Number(m?.priceChange?.h24);
+    $("name").textContent=m.baseToken?.name||"کۆینی نەناسراو";
+    $("symbol").textContent=m.baseToken?.symbol?"$"+m.baseToken.symbol:"";
+    const img=m.info?.imageUrl||m.baseToken?.logoURI;
+    $("logo").hidden=!img;if(img)$("logo").src=img;
+    const ch=Number(m.priceChange?.h24);
     $("stats").innerHTML=[
-      ["نرخ",usd(m?.priceUsd)],
+      ["نرخ",usd(m.priceUsd)],
       ["گۆڕانی ٢٤ کاتژمێر",Number.isFinite(ch)?`<span class="${ch>=0?"up":"down"}">${(ch>0?"+":"")+ch.toFixed(2)}%</span>`:"—"],
       ["لیکوییدیتی",usd(liq)],
       ["کڕین / فرۆشتن",buys+" / "+sells]
     ].map(([k,v])=>`<div class="stat"><span>${k}</span><b>${ltr(v)}</b></div>`).join("");
     $("checks").innerHTML=checks.map(([ok,y,n])=>`<li class="${ok?"pass":"fail"}"><span class="ic">${ok?"✓":"✕"}</span><span>${ok?y:n}</span></li>`).join("");
-    $("holders").innerHTML=hs.length?hs.map(h=>`<li><span class="ic">${ltr(pct(h.p))}</span><span class="addr">${esc(h.a)}</span></li>`).join(""):"<li>داتا نییە</li>";
-    $("result").hidden=false;
-    $("status").textContent="";
+    const displayHolders=holderPct.slice(0,10);
+    $("holders").innerHTML=displayHolders.map((p,i)=>`<li><span class="ic">${ltr(pct(p))}</span><span class="addr">خاوەنی ${i+1}</span></li>`).join("");
+    $("result").hidden=false;$("status").textContent="";
   }catch(e){
-    $("status").textContent="پشکنین شکستی هێنا: "+e.message+". چەند چرکەیەکی تر دووبارە هەوڵ بدە.";
+    $("status").textContent="پشکنین شکستی هێنا: "+e.message+". بۆ سەلامەتی هیچ بڕیارێکی کڕین مەدە.";
   }finally{$("scan").disabled=false}
 }
 
