@@ -88,7 +88,8 @@ li:first-child{border-top:0}
 
 <script>
 const RPCS=["https://solana-rpc.publicnode.com","https://solana.drpc.org"];
-const RISKY_EXT={6:"دۆخی بنەڕەتی هەژمار",9:"نەگواستراوە",12:"دەسەڵاتی هەمیشەیی",14:"Transfer Hook",26:"توانای وەستاندن"};
+const TOKEN_PROGRAMS=new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
+const RISKY_EXT={1:"دەسەڵاتی گۆڕینی باجی گواستنەوە",3:"دەسەڵاتی داخستنی Mint",4:"گواستنەوەی نهێنی",6:"دۆخی بنەڕەتی هەژمار",9:"نەگواستراوە",12:"دەسەڵاتی هەمیشەیی",14:"Transfer Hook",26:"توانای وەستاندن"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const usd=v=>Number(v)>0?"$"+Number(v).toLocaleString("en-US",{maximumFractionDigits:Number(v)<1?10:0}):"—";
@@ -114,18 +115,21 @@ async function rpc(method,params){
 }
 function readMint(b64){
   const b=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
-  if(b.length<82)throw new Error("داتای Mint تەواو نییە");
+  if(b.length<82||b[45]!==1)throw new Error("داتای Mint ناتەواوە یان چالاک نییە");
   const u32=i=>(b[i]|b[i+1]<<8|b[i+2]<<16|b[i+3]<<24)>>>0;
   const ma=u32(0),fa=u32(46);
   if(ma>1||fa>1)throw new Error("دۆخی دەسەڵاتی Mint نادیارە");
-  const out={mint:ma===1,freeze:fa===1,ext:[]};
+  const out={mint:ma===1,freeze:fa===1,decimals:b[44],ext:[]};
+  if(b.length>82&&b.length<166)throw new Error("Token extension header is incomplete");
   if(b.length>=166){
+    if(b[165]!==1)throw new Error("Mint extension account type is invalid");
     for(let o=166;o+4<=b.length;){
       const t=b[o]|b[o+1]<<8,l=b[o+2]|b[o+3]<<8;
       if(!t&&!l)break;
       if(o+4+l>b.length)throw new Error("Token extension data is incomplete");
       out.ext.push(t);o+=4+l;
     }
+    if(b.slice(166).length&&b.slice(o).some(x=>x!==0))throw new Error("Token extension padding is malformed");
   }
   return out;
 }
@@ -149,10 +153,11 @@ async function scan(){
     const m=(dex.value?.pairs||[]).filter(p=>p.chainId==="solana"&&p.baseToken?.address===mint)
       .sort((a,b)=>Number(b.liquidity?.usd||0)-Number(a.liquidity?.usd||0))[0];
     const r=rug.value||{},rs=rugSummary.value||{};
+    if(!TOKEN_PROGRAMS.has(acc.value?.value?.owner))throw new Error("ئەم Mint ـە لەلایەن Token Program ـی فەرمی Solana ـەوە خاوەندارێتی ناکرێت");
     const info=acc.value?.value?.data?.[0]?readMint(acc.value.value.data[0]):null;
     const total=Number(supply.value?.value?.amount);
     if(!m)throw new Error("بازاڕی Solana بۆ ئەم Mint ـە نەدۆزرایەوە");
-    if(!info||!(total>0))throw new Error("داتای Mint یان دابەشبوونی کۆین ناتەواوە");
+    if(!info||!(total>0)||Number(supply.value?.value?.decimals)!==info.decimals)throw new Error("داتای Mint یان دابەشبوونی کۆین ناتەواوە");
     const largestRows=(largest.value?.value||[]).slice(0,20);
     if(!largestRows.length)throw new Error("داتای خاوەنەکانی کۆین بەردەست نییە");
     const holderAccounts=await rpc("getMultipleAccounts",[
@@ -163,6 +168,7 @@ async function scan(){
     const owners=new Map();let sampled=0;
     for(const account of holderAccounts.value){
       const parsed=account?.data?.parsed?.info;
+      if(account?.owner!==acc.value.value.owner||parsed?.mint!==mint)throw new Error("هەژماری خاوەن بە Mint ی پشکنراو ناگونجێت");
       const owner=parsed?.owner,raw=parsed?.tokenAmount?.amount,amount=Number(raw);
       if(!owner||raw==null||!Number.isFinite(amount)||amount<0)
         throw new Error("زانیاری خاوەن یان بڕی کۆین ناتەواوە");
