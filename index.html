@@ -113,7 +113,7 @@ async function rpc(method,params){
   }
   throw err;
 }
-function readMint(b64){
+function readMint(b64,owner){
   const b=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   if(b.length<82||b[45]!==1)throw new Error("داتای Mint ناتەواوە یان چالاک نییە");
   const u32=i=>(b[i]|b[i+1]<<8|b[i+2]<<16|b[i+3]<<24)>>>0;
@@ -122,7 +122,7 @@ function readMint(b64){
   const out={mint:ma===1,freeze:fa===1,decimals:b[44],ext:[]};
   if(b.length>82&&b.length<166)throw new Error("Token extension header is incomplete");
   if(b.length>=166){
-    if(b[165]!==1)throw new Error("Mint extension account type is invalid");
+    if(owner!=="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"||b[165]!==1)throw new Error("Mint extension account type is invalid");
     for(let o=166;o+4<=b.length;){
       const t=b[o]|b[o+1]<<8,l=b[o+2]|b[o+3]<<8;
       if(!t&&!l)break;
@@ -154,7 +154,7 @@ async function scan(){
       .sort((a,b)=>Number(b.liquidity?.usd||0)-Number(a.liquidity?.usd||0))[0];
     const r=rug.value||{},rs=rugSummary.value||{};
     if(!TOKEN_PROGRAMS.has(acc.value?.value?.owner))throw new Error("ئەم Mint ـە لەلایەن Token Program ـی فەرمی Solana ـەوە خاوەندارێتی ناکرێت");
-    const info=acc.value?.value?.data?.[0]?readMint(acc.value.value.data[0]):null;
+    const info=acc.value?.value?.data?.[0]?readMint(acc.value.value.data[0],acc.value.value.owner):null;
     const total=Number(supply.value?.value?.amount);
     if(!m)throw new Error("بازاڕی Solana بۆ ئەم Mint ـە نەدۆزرایەوە");
     if(!info||!(total>0)||Number(supply.value?.value?.decimals)!==info.decimals)throw new Error("داتای Mint یان دابەشبوونی کۆین ناتەواوە");
