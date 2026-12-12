@@ -2161,3 +2161,41 @@ test("coordinator route fails closed when the server slippage policy is missing"
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /slippage or fee policy/i);
 });
+
+
+test("authenticated Worker reconciliation route reaches the production ledger Durable Object and fails closed for an unknown order", async () => {
+  const { env } = environment();
+  const ledgerStorage = new MemoryStorage();
+  const ledger = new LiveOrderLedgerObject(
+    { storage: ledgerStorage },
+    { LIVE_ORDER_EVIDENCE_HMAC_SECRET: "worker-do-integration-test-secret-at-least-32-characters" }
+  );
+  let forwarded = 0;
+  env.LIVE_ORDER_LEDGER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: (input, init) => {
+        forwarded += 1;
+        return ledger.fetch(new Request(input, init));
+      }
+    })
+  };
+
+  const unauthenticated = await worker.fetch(new Request("https://worker.test/api/live-order/reconcile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId: "integration-route-order-0001", expectedVersion: 1 })
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(forwarded, 0);
+  assert.equal(await ledgerStorage.get("live-order:integration-route-order-0001"), undefined);
+
+  const authenticated = await worker.fetch(request("/api/live-order/reconcile", "POST", {
+    orderId: "integration-route-order-0001",
+    expectedVersion: 1
+  }), env);
+  assert.equal(authenticated.status, 400);
+  assert.match((await authenticated.json()).reason, /order not found/i);
+  assert.equal(forwarded, 1);
+  assert.equal(await ledgerStorage.get("live-order:integration-route-order-0001"), undefined);
+});
