@@ -754,6 +754,9 @@ async function inspectMint(mint, env) {
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
   if (largestPct > 30) reasons.push("Conservative largest-holder upper bound above 30% (includes all unobserved supply)");
   if (topTenPct > 50) reasons.push("Conservative top-10-holder upper bound above 50% (includes all unobserved supply)");
+  if (rugResult.status !== "fulfilled" || rugSummaryResult.status !== "fulfilled") {
+    reasons.push("RugCheck full report or summary unavailable");
+  }
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
 
   // Additional fail-closed checks from RugCheck's structured report.
