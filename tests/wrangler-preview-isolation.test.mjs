@@ -61,6 +61,7 @@ test("root asset publishing excludes repository internals and diagnostic pages",
   const requiredPatterns = [
     ".git", ".git/**",
     ".wrangler", ".wrangler/**",
+    "node_modules", "node_modules/**",
     ".github", ".github/**",
     "docs", "docs/**",
     "scripts", "scripts/**",
@@ -83,66 +84,57 @@ test("root asset publishing excludes repository internals and diagnostic pages",
   }
 });
 
-test("Preview CI performs read-only runtime and public asset boundary checks", async () => {
+test("read-only Preview smoke helper is retained for inspection but never auto-executed", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url), "utf8");
+  const workerTestsWorkflow = await readFile(new URL("../.github/workflows/worker-state-tests.yml", import.meta.url), "utf8");
   const smoke = await readFile(new URL("../scripts/preview-smoke-check.mjs", import.meta.url), "utf8");
-  const extractor = await readFile(new URL("../scripts/extract-preview-url.mjs", import.meta.url), "utf8");
-  assert.ok(workflow.includes("Verify Preview runtime and public asset boundary (read-only)"));
-  assert.ok(workflow.includes("run: node scripts/preview-smoke-check.mjs"));
-  assert.ok(workflow.includes("scripts/extract-preview-url.mjs"));
-  assert.ok(extractor.includes("payload?.deployment?.urls?.[0]"));
-  assert.ok(extractor.includes("Captured the exact immutable Wrangler Preview deployment URL."));
+  assert.ok(workerTestsWorkflow.includes("node --check scripts/preview-smoke-check.mjs"),
+    "CI must syntax-check the read-only smoke helper");
   assert.match(smoke, /Refusing to smoke-test a non-Preview URL/);
   assert.match(smoke, /EXPECTED_BUILD_ID/);
-  assert.match(smoke, /redirect: "manual"/, "health/version/asset checks must not follow redirects off the Preview origin");
-  assert.match(smoke, /refusing to follow redirect from the Preview origin/i);
-  assert.ok(smoke.includes(String.raw`solana-smart-bot-new\.hesamtanya75\.workers\.dev`), "smoke test must restrict host to the Preview worker domain");
+  assert.match(smoke, /nonce-only script policy/);
   assert.match(smoke, /redirect: "manual"/);
-  assert.match(smoke, /response\.status !== 404/);
   assert.match(smoke, /Read-only only; no login, state mutation, Cron, Deno import, or chain transaction was performed/);
-  assert.doesNotMatch(smoke, /method:\\s*["']POST|method:\\s*["']PUT|method:\\s*["']DELETE/i,
-    "Preview smoke test must not send mutating HTTP requests");
-  for (const path of ["/.git/config", "/.wrangler/", "/worker.js", "/paper-state-coordinator.js", "/mfa-rate-limiter.js", "/display-test.html", "/wrangler.jsonc", "/package.json", "/.dev.vars", "/deno-bot-state-backup.json"]) {
-    assert.ok(smoke.includes(path), `Preview smoke check must test ${path}`);
-  }
+  assert.doesNotMatch(workflow, /preview-smoke-check\.mjs/);
+  assert.doesNotMatch(workflow, /extract-preview-url\.mjs/);
 });
 
-test("closed PRs clean up only their isolated Preview and are not redeployed", async () => {
+test("PR validation does not run Preview cleanup or workflow-dispatch deletion", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url), "utf8");
-  assert.match(workflow, /- closed/);
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /preview_pr_number:/);
-  assert.match(workflow, /github\.event\.action != 'closed'/);
-  assert.match(workflow, /github\.event\.action == 'closed'/);
-  assert.ok(workflow.includes('preview delete --name "$preview_name"'));
-  assert.match(workflow, /inputs\.preview_pr_number/);
-  assert.match(workflow, /github\.event\.pull_request\.number/);
-  assert.match(workflow, /Check whether the selected pull request is closed/);
+  assert.doesNotMatch(workflow, /- closed/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /preview_pr_number:/);
+  assert.doesNotMatch(workflow, /preview delete/);
+  assert.doesNotMatch(workflow, /github\.event\.action == 'closed'/);
 });
 
-test("Preview namespace quota cannot be reported as a runtime validation pass", async () => {
+test("Worker validation has no Preview namespace provisioning path", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url), "utf8");
-  assert.match(workflow, /Preview runtime validation did not run/);
-  assert.match(workflow, /exit 1/);
+  assert.doesNotMatch(workflow, /Preview runtime validation did not run/);
+  assert.doesNotMatch(workflow, /preview --name/);
+  assert.match(workflow, /deploy --dry-run/);
 });
 
-
-test("Preview publishing and runtime smoke remain gated by explicit opt-in and credentials", async () => {
+test("PR Worker validation is read-only and never consumes Cloudflare credentials", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cloudflare-preview.yml", import.meta.url), "utf8");
-  assert.match(workflow, /vars\.CLOUDFLARE_PREVIEW_ENABLED == 'true'/,
-    "Preview publishing must require explicit repository opt-in");
-  assert.match(workflow, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
-    "do not publish previews for fork PRs with repository secrets");
-  assert.match(workflow, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
-  assert.match(workflow, /CLOUDFLARE_ACCOUNT_ID: \$\{\{ secrets\.CLOUDFLARE_ACCOUNT_ID \}\}/);
-  assert.match(workflow, /echo "available=false" >> "\$GITHUB_OUTPUT"/,
-    "missing credentials must disable publishing");
-  assert.match(workflow, /if: steps\.preview_credentials\.outputs\.available == 'true'/,
-    "publishing must be conditional on both credentials");
-  assert.match(workflow, /if: steps\.preview_credentials\.outputs\.available == 'true' && steps\.publish_preview\.outputs\.preview_url != ''/,
-    "runtime smoke must require an actual published Preview URL");
-  assert.match(workflow, /npx --yes wrangler@4\.135\.0 preview --name pr-/,
-    "workflow must publish isolated PR Preview, not Production");
-  assert.doesNotMatch(workflow, /wrangler@4\.135\.0 deploy(?! --dry-run)/,
-    "Preview workflow must not contain a production deploy command");
+  assert.ok(workflow.includes("Cloudflare Worker Validation (No Deploy)"));
+  assert.ok(workflow.includes("npm test"));
+  assert.ok(workflow.includes("deploy --dry-run"));
+  assert.ok(workflow.includes("EXPECTED_HEAD_SHA"));
+  assert.ok(workflow.includes("github.event.pull_request.head.sha"));
+  assert.doesNotMatch(workflow, /secrets\.CLOUDFLARE_/);
+  assert.doesNotMatch(workflow, /CLOUDFLARE_API_TOKEN/);
+  assert.doesNotMatch(workflow, /preview --name/);
+  assert.doesNotMatch(workflow, /secret put/);
+  assert.doesNotMatch(workflow, /preview delete/);
+  assert.doesNotMatch(workflow, /wrangler@4\.135\.0 deploy(?! --dry-run)/);
+});
+
+test("Preview asset diagnostics identify the current reference dashboard design system", async () => {
+  const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+  const smoke = await readFile(new URL("../scripts/preview-smoke-check.mjs", import.meta.url), "utf8");
+  assert.match(worker, /hasPremiumDesign: html\.includes\('id="SB_REFERENCE_DESIGN_SYSTEM"'\) && html\.includes\("SOLANA SMART BOT"\)/);
+  assert.match(worker, /hasReferenceDesignSystem: html\.includes\('id="SB_REFERENCE_DESIGN_SYSTEM"'\)/);
+  assert.match(smoke, /asset\.hasReferenceDesignSystem !== true/);
+  assert.doesNotMatch(smoke, /hasFinalPurpleGlass/);
 });

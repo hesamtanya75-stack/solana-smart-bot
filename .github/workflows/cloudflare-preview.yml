@@ -2,6 +2,9 @@ name: Cloudflare Worker Validation (No Deploy)
 # PR validation only: no Cloudflare credentials, Preview publish, secret mutation, cleanup, or Production deployment.
 
 on:
+  push:
+    branches:
+      - security/settlement-proof-ledger-enforcement
   pull_request:
     branches:
       - main
@@ -24,18 +27,20 @@ concurrency:
 jobs:
   validate:
     name: Exact-head Worker tests and dry-run build
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    if: >-
+      ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/security/settlement-proof-ledger-enforcement') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - name: Check out pull request head
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Verify exact pull request head checkout
         env:
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           actual_head="$(git rev-parse HEAD)"
           if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
@@ -47,13 +52,140 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install project dependencies
         run: npm install --no-audit --no-fund
 
       - name: Run regression tests
         run: npm test
+
+      - name: Build safe static dashboard preview screenshots
+        run: |
+          mkdir -p /tmp/solana-dashboard-preview
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          source = Path("index.html").read_text(encoding="utf-8")
+          body_match = re.search(r"<body\b[^>]*>([\s\S]*?)</body\s*>", source, flags=re.I)
+          styles = re.findall(r"<style\b[^>]*>([\s\S]*?)</style\s*>", source, flags=re.I)
+          if not body_match or not styles:
+              raise SystemExit("The real dashboard body or CSS was not found")
+
+          # Keep the actual dashboard markup and every original CSS block.
+          # Remove all JavaScript and inline event handlers so this preview is inert.
+          body = re.sub(r"<script\b[^>]*>[\s\S]*?</script\s*>", "", body_match.group(1), flags=re.I)
+          body = re.sub(r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", "", body, flags=re.I)
+          # Inert chart and holder placeholders: layout only, never fabricated market data.
+          market_visual = '''<div class="visual-card preview-chart-card" style="grid-column:1/-1">
+            <b class="visual-title">📈 گرافی نرخ</b>
+            <svg viewBox="0 0 300 90" role="img" aria-label="چوارچێوەی گراف؛ داتا دوای پشکنین دەردەکەوێت" width="100%" height="90">
+              <path d="M0 18H300 M0 45H300 M0 72H300" fill="none" stroke="#304365" stroke-width="1"/>
+              <path d="M0 45H300" fill="none" stroke="#20e6a0" stroke-width="3" stroke-dasharray="7 7" opacity=".7"/>
+            </svg>
+            <small>داتای ڕاستەقینەی نرخ دوای پشکنینی کۆین دەردەکەوێت.</small>
+          </div>'''
+          holders_visual = '''<div class="visual-card holder-visual">
+            <b class="visual-title">👥 دابەشبوونی خاوەنەکان</b>
+            <div class="donut-wrap">
+              <div class="donut" style="background:conic-gradient(#34456f 0% 100%)"><div class="donut-hole"><b>—</b><small>داتا نییە</small></div></div>
+              <div class="donut-legend"><span>دابەشبوونی خاوەنەکان</span><span>دوای پشکنین دەردەکەوێت</span></div>
+            </div>
+          </div>'''
+          if '<div id="market">' in body:
+              body = body.replace('<div id="market">', '<div id="market">' + market_visual, 1)
+          if '<div id="holders">' in body:
+              body = body.replace('<div id="holders">', '<div id="holders">' + holders_visual, 1)
+          # The live bot panel is created by JavaScript at runtime. Add an explicitly
+          # inert, clearly labeled visual fixture so screenshots include its intended
+          # layout without starting automation or displaying fabricated data.
+          # Reuse the real wallet and live-trading notice nodes, as runtime code does.
+          wallet_match = re.search(r'<details class="section" id="walletPanel"[\s\S]*?</details>', body)
+          wallet_preview = wallet_match.group(0) if wallet_match else ""
+          if wallet_match:
+              body = body[:wallet_match.start()] + body[wallet_match.end():]
+          notice_match = re.search(r'<div class="section" id="liveTradingNotice"[\s\S]*?</div>', body)
+          warning_preview = notice_match.group(0) if notice_match else ""
+          if notice_match:
+              body = body[:notice_match.start()] + body[notice_match.end():]
+              warning_preview = warning_preview.replace(
+                  '<div class="section" id="liveTradingNotice">',
+                  '<div class="bot-warning">',
+                  1,
+              )
+              warning_preview = warning_preview.replace(
+                  '</div>',
+                  '<p class="wallet-safety-note">پشتڕاستکردنەوەی Phantom تەنها خاوەندارێتی وۆڵێت دەسەلمێنێت؛ هیچ Transaction ـێک واژۆ یان نانێردرێت. هیچ Seed Phrase یان Private Key مەنووسە.</p></div>',
+                  1,
+              )
+          else:
+              warning_preview = '<p class="wallet-safety-note">هیچ Seed Phrase یان Private Key مەنووسە.</p>'
+          # Mirror the actual runtime-created DOM: dashboard first, then bot-controls
+          # containing the heading, one disabled Paper Trading action, and status.
+          # No extra stats or controls are invented for the screenshot.
+          bot_preview = """<section id="demoPanel" class="section" aria-label="Static bot controls preview">
+            <section class="dashboard" aria-label="Paper trading statistics preview">
+              <div class="dash-heading"><h2>ئاماری بۆت 🏆</h2></div>
+              <div class="dash-grid">
+                <article class="metric"><span>قازانج:</span><strong>—</strong></article>
+                <article class="metric"><span>زیان:</span><strong>—</strong></article>
+                <article class="metric"><span>کڕینەکان:</span><strong>—</strong></article>
+              </div>
+            </section>
+            <div class="bot-controls">
+              <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
+              <button id="autoDemoBuy" type="button" disabled>🤖 دەستپێکردنی بۆتی خەیاڵی</button>
+              <button id="pauseBuyBtn" type="button" disabled>⏸ ڕاوەستاندن</button>
+              <div class="bot-actions"><button id="demoBuy" type="button" disabled>▶ کڕینی خەیاڵیی تاکەکەسی</button></div>
+              <div id="demoStatus" role="status" aria-live="polite" class="small">ئەمە تەنها پێشبینینی دیزاینە؛ هیچ بۆتێک کار ناکات.</div>
+              <div id="demoHistory" class="small">مێژووی مامەڵە: لەم پێشبینینەدا بەردەست نییە.</div>
+              <div id="demoProfit" class="small">قازانج / زیان: —</div>
+              <p class="small demo-disclaimer">تەنها Paper Trading ـە؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت.</p>
+            </div>
+            """ + wallet_preview + warning_preview + """
+          </section>"""
+          extra_info = re.search(r'<details id="extraInfo"[^>]*>', body)
+          if extra_info:
+              body = body[:extra_info.start()] + bot_preview + "\n" + body[extra_info.start():]
+          else:
+              live_notice = re.search(r'<div class="section" id="liveTradingNotice"[^>]*>', body)
+              if live_notice:
+                  body = body[:live_notice.start()] + bot_preview + "\n" + body[live_notice.start():]
+              else:
+                  raise SystemExit("No safe insertion point found for static bot preview")
+          css = "\n".join(styles)
+          fixture = """<!doctype html>
+          <html lang="ckb" dir="rtl"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Solana Smart Bot — Actual Dashboard Static Preview</title>
+          <style>""" + css + """</style>
+          <style>
+          /* Hide only the login overlay in this non-interactive visual capture. */
+          #serverLogin{display:none!important}\n          #extraInfo{display:none!important}
+          body{padding:18px}
+          main{max-width:1180px!important}
+          @media(max-width:600px){body{padding:7px}main{max-width:440px!important}}
+          </style></head><body>""" + body + """</body></html>"""
+          Path("/tmp/solana-dashboard-preview/index.html").write_text(fixture, encoding="utf-8")
+          PY
+          python3 -m http.server 4173 --directory /tmp/solana-dashboard-preview >/tmp/solana-dashboard-preview/server.log 2>&1 &
+          echo $! >/tmp/solana-dashboard-preview/server.pid
+          npx --yes playwright@1.56.1 install chromium
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="1440,1200" --full-page http://127.0.0.1:4173/index.html dashboard-desktop.png
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="720,1200" --full-page http://127.0.0.1:4173/index.html dashboard-reference-720.png
+          npx --yes playwright@1.56.1 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:4173/index.html dashboard-mobile.png
+
+      - name: Upload dashboard preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: solana-smart-bot-dashboard-preview
+          path: |
+            dashboard-desktop.png
+            dashboard-reference-720.png
+            dashboard-mobile.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify Worker build without deploying
         run: npx --yes wrangler@4.135.0 deploy --dry-run --config wrangler.jsonc

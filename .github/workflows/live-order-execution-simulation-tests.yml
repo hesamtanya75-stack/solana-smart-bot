@@ -1,4 +1,6 @@
 name: Live Order Execution Simulation Tests
+# Includes read-only transaction decoding, pinned AMM IDL semantics, and untrusted runtime CPI privilege-binding regressions.
+# PR path trigger intentionally includes this workflow so expanded evidence tests run on exact heads.
 
 on:
   push:
@@ -7,11 +9,64 @@ on:
     paths:
       - "solana-execution-simulator.js"
       - "tests/solana-execution-simulator.test.mjs"
+      - "solana-unsigned-swap-builder.js"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "jupiter-swap-build-client.js"
+      - "tests/jupiter-swap-build-client.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
+      - "solana-runtime-cpi-trace-evidence.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
+      - "tests/solana-runtime-cpi-trace-evidence.test.mjs"
+      - "solana-jupiter-inner-instruction-evidence.js"
+      - "tests/solana-jupiter-inner-instruction-evidence.test.mjs"
+      - "amm-idl-layouts.json"
+      - "amm-cpi-layout-verifier.js"
+      - "amm-cpi-semantic-verifier.js"
+      - "tests/amm-idl-account-layout.test.mjs"
+      - "tests/amm-cpi-layout-verifier.test.mjs"
+      - "tests/amm-cpi-semantic-verifier.test.mjs"
+      - "tests/amm-idl-layouts-integrity.test.mjs"
+      - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
+      - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"
+      - "docs/phase-113-historical-replay-failed-transaction-boundary-audit.md"
+      - "docs/phase-87-jupiter-route-plan-runtime-cpi-mapping.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
+      - "tests/solana-readonly-lookup-table-rpc.test.mjs"
+      - "solana-readonly-lookup-table-rpc.js"
+      - "tests/solana-readonly-token-account-rpc.test.mjs"
+      - "solana-readonly-token-account-rpc.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
+      - "solana-runtime-cpi-trace-evidence.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
+      - "solana-runtime-cpi-trace-evidence.js"
+      - "tests/solana-jupiter-inner-instruction-evidence.test.mjs"
+      - "solana-jupiter-inner-instruction-evidence.js"
+      - "tests/solana-jupiter-runtime-cpi-binding.test.mjs"
       - "solana-execution-simulator.js"
       - "tests/solana-execution-simulator.test.mjs"
+      - "solana-unsigned-swap-builder.js"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "jupiter-swap-build-client.js"
+      - "tests/jupiter-swap-build-client.test.mjs"
+      - "amm-idl-layouts.json"
+      - "amm-cpi-layout-verifier.js"
+      - "amm-cpi-semantic-verifier.js"
+      - "tests/amm-idl-account-layout.test.mjs"
+      - "tests/amm-cpi-layout-verifier.test.mjs"
+      - "tests/amm-cpi-semantic-verifier.test.mjs"
+      - "agave-patches/phase-62-runtime-instruction-trace.patch"
+      - "tests/phase-62-runtime-trace-patch-contract.test.mjs"
+      - "docs/phase-62-agave-historical-replay-producer-design.md"
+      - "docs/phase-110-runtime-cpi-amm-evidence-boundary-audit.md"
+      - "docs/phase-113-historical-replay-failed-transaction-boundary-audit.md"
+      - "scripts/apply-phase-62-agave-runtime-trace-patch.py"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
@@ -23,9 +78,84 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact pull request head checkout
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run read-only execution simulation tests
-        run: node --test tests/solana-execution-simulator.test.mjs
+      - name: Install pinned Solana SDK decoder dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
+      - name: Run read-only execution simulation, Jupiter inner-CPI diagnostics, SDK inspector, and pinned AMM layout tests
+        run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-unsigned-swap-builder.test.mjs tests/jupiter-swap-build-client.test.mjs tests/solana-execution-simulator.test.mjs tests/solana-sdk-transaction-inspector.test.mjs tests/solana-readonly-lookup-table-rpc.test.mjs tests/solana-readonly-token-account-rpc.test.mjs tests/amm-idl-account-layout.test.mjs tests/amm-cpi-layout-verifier.test.mjs tests/amm-cpi-semantic-verifier.test.mjs tests/amm-idl-layouts-integrity.test.mjs tests/solana-jupiter-inner-instruction-evidence.test.mjs tests/solana-jupiter-runtime-cpi-binding.test.mjs tests/solana-runtime-cpi-trace-evidence.test.mjs
+
+  agave-runtime-instrumentation-patch:
+    name: Apply and compile pinned Agave runtime trace patch
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Check out Solana Smart Bot patch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact pull request head checkout
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+      - name: Check out the exact pinned Agave source
+        uses: actions/checkout@v4
+        with:
+          repository: anza-xyz/agave
+          ref: 1e809a7adad6b413f70c3e2171ab7a89b4fa9e87
+          path: agave
+          persist-credentials: false
+      - name: Install pinned Agave Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Cache pinned Agave Cargo build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "agave -> target"
+          shared-key: "phase-62-agave-runtime-trace"
+      - name: Install native LLVM and Clang development dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang libclang-dev llvm-dev
+      - name: Apply and validate exact-context Agave runtime trace patch
+        run: python3 scripts/apply-phase-62-agave-runtime-trace-patch.py
+      - name: Compile patched SVM and Bank trace-propagation crates (no deployment)
+        run: cargo +1.99.1 check --manifest-path agave/Cargo.toml -p solana-svm -p solana-runtime -p solana-rpc -p solana-ledger -p solana-unified-scheduler-pool --features solana-unified-scheduler-pool/agave-unstable-api --lib --locked
+      - name: Run direct, nested, and failed-CPI invoke_signed runtime regressions
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-program-runtime --lib test_native_invoke_signed_ --locked
+      - name: Run explicit opt-in runtime trace capture regression
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-svm --lib test_execute_loaded_transaction_recordings --locked
+      - name: Run bounded Runtime Sink regressions
+        timeout-minutes: 30
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-runtime --lib bounded_sink_ --locked
+      - name: Run Scheduler completion sink regression
+        timeout-minutes: 30
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-unified-scheduler-pool --features agave-unstable-api --lib test_replay_completion_sink --locked
+      - name: Run Local Ledger replay capture regression
+        timeout-minutes: 30
+        run: cargo +1.99.1 test --manifest-path agave/Cargo.toml -p solana-ledger --lib test_offline_ledger_replay_capture --locked

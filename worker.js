@@ -12,6 +12,85 @@ import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+async function readBoundedRequestText(request, maxBytes) {
+  const reader = request?.body?.getReader?.();
+  if (!reader) {
+    if (request?.body === null) return { text: "", byteLength: 0 };
+    throw new Error("Request body stream is unavailable");
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new Error("Request body stream is invalid");
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        const error = new Error("Request body exceeds the safe size limit");
+        error.code = "BODY_TOO_LARGE";
+        error.status = 413;
+        throw error;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error?.code === "BODY_TOO_LARGE") throw error;
+    throw new Error("Request body could not be read");
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return {
+      text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      byteLength: total
+    };
+  } catch {
+    throw new Error("Request body is not valid UTF-8");
+  }
+}
+async function readBoundedJsonRequest(request, maxBytes) {
+  const contentType = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    const error = new Error("JSON content type required");
+    error.status = 415;
+    throw error;
+  }
+  const declaredLength = request.headers.get("Content-Length");
+  if (declaredLength !== null &&
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+    const error = new Error("Request body is too large or malformed");
+    error.status = 413;
+    throw error;
+  }
+  const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+  if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+    const error = new Error("Content-Length does not match request body");
+    error.status = 400;
+    throw error;
+  }
+  let body;
+  try { body = JSON.parse(raw); } catch {
+    const error = new Error("Request body is not valid JSON");
+    error.status = 400;
+    throw error;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const error = new Error("JSON request body must be an object");
+    error.status = 400;
+    throw error;
+  }
+  return body;
+}
+
+
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -577,6 +656,112 @@ async function hashText(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+
+function isSolanaPublicKeyShape(value) {
+  return typeof value === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value);
+}
+
+async function coordinatePreparedLiveOrder({ request, env, body }) {
+  try {
+    if (!(await authorized(request, env))) return json({ error: "Authentication required for coordinated order reservation" }, 401);
+  } catch {
+    return json({ error: "Authentication service unavailable; coordinated reservation denied" }, 503);
+  }
+  if (!env.LIVE_ORDER_LEDGER ||
+      typeof env.LIVE_ORDER_EVIDENCE_HMAC_SECRET !== "string" ||
+      env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
+    return json({ error: "Coordinated order ledger or evidence integrity is not configured" }, 503);
+  }
+  const maxSlippageRaw = env.LIVE_ORDER_MAX_SLIPPAGE_BPS;
+  const maxFeeLamports = env.LIVE_ORDER_MAX_FEE_LAMPORTS;
+  if (typeof maxSlippageRaw !== "string" || !/^([1-9][0-9]{0,3})$/.test(maxSlippageRaw) ||
+      Number(maxSlippageRaw) > 3000 ||
+      typeof maxFeeLamports !== "string" || !/^[1-9][0-9]{0,39}$/.test(maxFeeLamports)) {
+    return json({ error: "Server slippage or fee policy is missing or invalid" }, 503);
+  }
+  try {
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        Object.keys(body).sort().join(",") !== "amountAtomic,attestation,idempotencyKey,inputMint,outputMint,owner" ||
+        typeof body.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.idempotencyKey) ||
+        !isSolanaPublicKeyShape(body.inputMint) || !isSolanaPublicKeyShape(body.outputMint) ||
+        body.inputMint !== "So11111111111111111111111111111111111111112" ||
+        body.inputMint === body.outputMint ||
+        typeof body.amountAtomic !== "string" || !/^[1-9][0-9]{0,39}$/.test(body.amountAtomic) ||
+        !isSolanaPublicKeyShape(body.owner) ||
+        !body.attestation || typeof body.attestation !== "object" || Array.isArray(body.attestation)) {
+      return json({ error: "Coordinated reservation fields are invalid; only wrapped-SOL input is supported" }, 400);
+    }
+    const expectedBinding = {
+      idempotencyKey: body.idempotencyKey,
+      inputMint: body.inputMint,
+      outputMint: body.outputMint,
+      amountAtomic: body.amountAtomic,
+      owner: body.owner
+    };
+    const verified = await prepareLiveOrderEvidence.verifyAttestation({
+      attestation: body.attestation,
+      expectedBinding,
+      secret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET
+    });
+    if (!verified.ok) return json({ error: "Server-attested quote, risk evidence, or wallet binding is invalid or expired" }, 400);
+    const quote = verified.payload.quote;
+    const minimumOutput = (BigInt(quote.outputAmountAtomic) * (10000n - BigInt(maxSlippageRaw))) / 10000n;
+    if (minimumOutput <= 0n) return json({ error: "Trusted minimum output is zero under the configured slippage policy" }, 400);
+    const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
+    const sessionBinding = await hashText(sessionToken);
+    const now = Date.now();
+    const evidenceDigest = await hashText(JSON.stringify({
+      payload: verified.payload, signature: body.attestation.signature
+    }));
+    const record = {
+      orderId: body.idempotencyKey,
+      status: "created",
+      createdAt: now,
+      evidenceDigest,
+      evidencePreparedAt: verified.payload.issuedAt,
+      evidenceExpiresAt: verified.payload.expiresAt,
+      settlementBinding: {
+        owner: body.owner,
+        inputMint: body.inputMint,
+        outputMint: body.outputMint,
+        inputAmountAtomic: body.amountAtomic,
+        minimumOutputAtomic: minimumOutput.toString(),
+        maxFeeLamports
+      }
+    };
+    const budget = {
+      reservationId: body.idempotencyKey,
+      amountLamports: body.amountAtomic,
+      feeLamports: maxFeeLamports,
+      owner: body.owner,
+      sessionBinding
+    };
+    const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+    const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+    const response = await ledgerStub.fetch("https://live-order-ledger.internal/reserve-coordinated-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ record, budget })
+    });
+    let result;
+    try { result = await response.json(); } catch {
+      return json({ error: "Atomic coordinator returned an invalid response" }, 503);
+    }
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
+      return json({ error: "Atomic coordinator returned an invalid response" }, 503);
+    }
+    return json({
+      ...result,
+      policy: { maxSlippageBps: Number(maxSlippageRaw), minimumOutputAtomic: minimumOutput.toString() },
+      execution: "not-authorized"
+    }, response.status);
+  } catch (error) {
+    if (error?.code === "BODY_TOO_LARGE") return json({ error: "Coordinated reservation body is too large" }, 413);
+    return json({ error: "Coordinated order reservation failed closed; no transaction was authorized" }, 503);
+  }
+}
+
 async function readProfile(env) {
   return await env.BOT_STATE.get("admin_profile", "json") || {
     email: "", phone: "", emailVerified: false, phoneVerified: false,
@@ -599,7 +784,7 @@ export default {
         const assetUrl = new URL("/index.html", request.url);
         const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
         const html = await asset.clone().text();
-        return json({ ok: asset.ok, status: asset.status, contentType: asset.headers.get("Content-Type"), bytes: new TextEncoder().encode(html).length, hasDashboardTitle: html.includes("پشکنەری زیرەکی کۆینی سولانا"), hasPremiumDesign: html.includes('id="SB_FINAL_PURPLE_GLASS"') && html.includes("SOLANA SMART BOT"), hasFinalPurpleGlass: html.includes('id="SB_FINAL_PURPLE_GLASS"'), hasOldClaudeSkin: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINAL PREMIUM DASHBOARD V2"), styleTags: [...html.matchAll(/<style\b[^>]*>/gi)].map(match => match[0]), hasLoginPanel: html.includes("serverLogin") });
+        return json({ ok: asset.ok, status: asset.status, contentType: asset.headers.get("Content-Type"), bytes: new TextEncoder().encode(html).length, hasDashboardTitle: html.includes("پشکنەری زیرەکی کۆینی سولانا"), hasPremiumDesign: html.includes('id="SB_REFERENCE_DESIGN_SYSTEM"') && html.includes("SOLANA SMART BOT"), hasReferenceDesignSystem: html.includes('id="SB_REFERENCE_DESIGN_SYSTEM"'), hasOldClaudeSkin: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINAL PREMIUM DASHBOARD V2"), styleTags: [...html.matchAll(/<style\b[^>]*>/gi)].map(match => match[0]), hasLoginPanel: html.includes("serverLogin") });
       } catch (error) {
         return json({ ok: false, error: String(error?.message || error) }, 500);
       }
@@ -622,7 +807,7 @@ export default {
     }
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
-        const { password } = await request.json();
+        const { password } = await readBoundedJsonRequest(request, 1024);
         const expected = env.BOT_LOGIN_PASSWORD;
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const ipHash = await hashText(ip);
@@ -654,13 +839,15 @@ export default {
         await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
         return json({ ok: true, token });
       } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
+        if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی چوونەژوورەوە بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "داواکاری هەڵەیە" }, 400);
       }
     }
     if (url.pathname === "/api/login/totp" && request.method === "POST") {
       try {
-        const { challengeId, code } = await request.json();
+        const { challengeId, code } = await readBoundedJsonRequest(request, 1024);
         if (typeof challengeId !== "string" || typeof code !== "string") return json({ error: "کۆدی پشتڕاستکردنەوە نادروستە" }, 400);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const ipHash = await hashText(ip);
@@ -715,18 +902,29 @@ export default {
           return json({ error: "ئەم داواکارییەی پشتڕاستکردنەوە پێشتر بەکارهاتووە؛ دووبارە بچۆ ژوورەوە." }, 409);
         }
         try {
+          // Persist the authenticated session before consuming a one-time backup
+          // code. If session persistence fails, the user can safely retry with
+          // the still-valid backup credential.
+          const token = crypto.randomUUID();
+          const expiresAt = Date.now() + SESSION_MS;
+          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
           if (backupCodeUsed) {
             // The atomic credential claim prevents concurrent reuse while this
             // one-time backup hash is removed from the profile.
             profile.backupHash = null;
-            await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+            try {
+              await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+            } catch (error) {
+              try { await env.BOT_STATE.delete("session:" + token); } catch {}
+              throw error;
+            }
           }
-          await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId });
-          await env.BOT_STATE.delete(ipFailureKey);
-          await env.BOT_STATE.delete(key);
-          const token = crypto.randomUUID();
-          const expiresAt = Date.now() + SESSION_MS;
-          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
+          // These operations only clear stale throttling/challenge records. A
+          // cleanup outage must not consume a credential and strand a valid
+          // login after its session has already been persisted.
+          try { await authRateLimitRequest(env, "/mfa-clear", { ipHash, challengeId }); } catch {}
+          try { await env.BOT_STATE.delete(ipFailureKey); } catch {}
+          try { await env.BOT_STATE.delete(key); } catch {}
           return json({ ok: true, token });
         } catch (error) {
           try { await authRateLimitRequest(env, "/mfa-credential-release", { credentialHash: credentialClaimHash }); } catch {}
@@ -734,12 +932,20 @@ export default {
           throw error;
         }
       } catch (error) {
+        if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
+        if (error?.status && error.status !== 503) return json({ error: error.message }, error.status);
         if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی MFA بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
         return json({ error: "نەتوانرا کۆدی پشتڕاستکردنەوە بپشکنرێت" }, 400);
       }
     }
     if (url.pathname.startsWith("/api/")) {
-      if (!(await authorized(request, env))) return json({ error: "Unauthorized" }, 401);
+      let sessionAuthorized = false;
+      try {
+        sessionAuthorized = await authorized(request, env);
+      } catch {
+        return json({ error: "Authentication service unavailable; request denied" }, 503);
+      }
+      if (!sessionAuthorized) return json({ error: "Unauthorized" }, 401);
       if (url.pathname === "/api/logout" && request.method === "POST") {
         const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
         if (token) await env.BOT_STATE.delete("session:" + token);
@@ -751,7 +957,11 @@ export default {
       }
       if (url.pathname === "/api/profile" && request.method === "PUT") {
         try {
-          const body = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          if (Object.keys(body).some(key => !["email", "phone"].includes(key)) ||
+              Object.keys(body).some(key => typeof body[key] !== "string")) {
+            return json({ error: "Profile contains unsupported or invalid fields" }, 400);
+          }
           const p = await readProfile(env);
           if (typeof body.email === "string") {
             const email = body.email.trim().slice(0, 254);
@@ -767,7 +977,10 @@ export default {
           }
           await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
           return json({ ok: true, email: p.email, phone: p.phone, emailVerified: !!p.emailVerified, phoneVerified: !!p.phoneVerified, totpEnabled: !!p.totpEnabled, message: "زانیاری پڕۆفایل پاشەکەوت کرا؛ ئیمەیڵ و مۆبایل هێشتا پشتڕاست نەکراونەتەوە." });
-        } catch { return json({ error: "زانیاری پڕۆفایل نادروستە" }, 400); }
+        } catch (error) {
+          if (error?.status) return json({ error: "Profile request is invalid or too large" }, error.status);
+          return json({ error: "Profile service unavailable" }, 503);
+        }
       }
       if (url.pathname === "/api/totp/setup" && request.method === "POST") {
         const p = await readProfile(env);
@@ -785,8 +998,19 @@ export default {
       if (url.pathname === "/api/totp/confirm" && request.method === "POST") {
         let claimedSecretHash = null;
         try {
-          const { code } = await request.json();
-          const p = await readProfile(env);
+          const body = await readBoundedJsonRequest(request, 1024);
+          if (Object.keys(body).length !== 1 || typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) {
+            return json({ error: "Authenticator confirmation code is invalid" }, 400);
+          }
+          const { code } = body;
+          let p;
+          try {
+            p = await readProfile(env);
+          } catch {
+            const error = new Error("Authenticator profile storage is unavailable");
+            error.status = 503;
+            throw error;
+          }
           if (!p.pendingTotpSecret || Date.now() - Number(p.pendingTotpAt || 0) > 600000) return json({ error: "کلیلی کاتی بەسەرچووە؛ setup دووبارە بکە" }, 400);
           const ip = request.headers.get("CF-Connecting-IP") || "unknown";
           const ipHash = await hashText(ip);
@@ -796,7 +1020,6 @@ export default {
           claimedSecretHash = await hashText(p.pendingTotpSecret);
           const claim = await authRateLimitRequest(env, "/totp-setup-claim", { secretHash: claimedSecretHash });
           if (!claim.claimed) return json({ error: "ئەم setup ـە پێشتر پشتڕاست کراوەتەوە؛ تکایە دووبارە setup بکە." }, 409);
-          await authRateLimitRequest(env, "/totp-setup-clear", { ipHash });
           const backupCode = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase();
           p.totpSecret = p.pendingTotpSecret;
           p.totpEnabled = true;
@@ -806,14 +1029,104 @@ export default {
           p.backupHash = await hashText(backupCode);
           delete p.pendingTotpSecret;
           delete p.pendingTotpAt;
-          await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
+          try {
+            await env.BOT_STATE.put("admin_profile", JSON.stringify(p));
+          } catch {
+            const error = new Error("Authenticator profile storage is unavailable");
+            error.status = 503;
+            throw error;
+          }
+          // Clear failed setup attempts only after the MFA profile commit succeeds.
+          // A limiter cleanup outage must not undo an otherwise durable activation.
+          try { await authRateLimitRequest(env, "/totp-setup-clear", { ipHash }); } catch {}
           return json({ ok: true, backupCode, message: "Google Authenticator چالاک کرا. کۆدی گەڕاندنەوە تەنها یەکجار پیشان دەدرێت." });
         } catch (error) {
           if (claimedSecretHash) {
             try { await authRateLimitRequest(env, "/totp-setup-release", { secretHash: claimedSecretHash }); } catch {}
           }
+          if (error?.code === "BODY_TOO_LARGE") return json({ error: "Request body is too large" }, 413);
           if (error?.status === 503) return json({ error: "خزمەتگوزاری پاراستنی Authenticator بەردەست نییە؛ دواتر هەوڵ بدە." }, 503);
+          if ([400, 413, 415].includes(error?.status)) {
+            return json({ error: "Authenticator confirmation request is invalid or too large" }, error.status);
+          }
           return json({ error: "نەتوانرا Authenticator چالاک بکرێت" }, 400);
+        }
+      }
+      if ((url.pathname === "/api/wallet/ownership/challenge" ||
+           url.pathname === "/api/wallet/ownership/verify" ||
+           url.pathname === "/api/wallet/ownership/status") && request.method === "POST") {
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for wallet ownership verification" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; wallet ownership denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Wallet ownership ledger binding is unavailable" }, 503);
+        }
+        const isIssue = url.pathname === "/api/wallet/ownership/challenge";
+        const isVerify = url.pathname === "/api/wallet/ownership/verify";
+        const maxBytes = isVerify ? 4096 : 256;
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+          return json({ error: "Wallet ownership request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+          if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return json({ error: "Invalid wallet ownership request" }, 400);
+          }
+          if (isIssue || !isVerify) {
+            if (Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
+              return json({ error: "Only the public wallet address is accepted" }, 400);
+            }
+          } else if (Object.keys(body).sort().join(",") !== "challengeId,message,owner,signature" ||
+              typeof body.owner !== "string" || typeof body.challengeId !== "string" ||
+              typeof body.message !== "string" || body.message.length > 2048 ||
+              typeof body.signature !== "string" || body.signature.length > 88) {
+            return json({ error: "Invalid wallet ownership proof fields" }, 400);
+          }
+          let limit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            limit = await authRateLimitRequest(env, "/wallet-reconcile-attempt", { ipHash });
+          } catch {
+            return json({ error: "Wallet ownership rate limiter unavailable; request denied" }, 503);
+          }
+          if (!limit.allowed) {
+            return json({ error: "Too many wallet ownership attempts; retry after the rate-limit window" }, 429);
+          }
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+          if (!sessionToken) return json({ error: "Authenticated wallet ownership session is required" }, 401);
+          const sessionBinding = await hashText(sessionToken);
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const path = isIssue ? "/wallet-ownership-issue" :
+            isVerify ? "/wallet-ownership-verify" : "/wallet-ownership-status";
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal" + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...body, sessionBinding })
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Wallet ownership ledger returned an invalid response" }, 503);
+          }
+          return json(result, response.status);
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Wallet ownership request is too large" }, 413);
+          }
+          return json({ error: "Wallet ownership verification unavailable; no transaction was authorized" }, 503);
         }
       }
       if (url.pathname === "/api/wallet/reconcile" && request.method === "POST") {
@@ -827,26 +1140,40 @@ export default {
         }
         let raw, body;
         try {
-          raw = await request.text();
-          const actualLength = new TextEncoder().encode(raw).length;
-          if (actualLength > 128) return json({ error: "Wallet request is too large" }, 413);
-          if (declaredLength !== null && Number(declaredLength) !== actualLength) {
+          const bounded = await readBoundedRequestText(request, 128);
+          raw = bounded.text;
+          if (declaredLength !== null && Number(declaredLength) !== bounded.byteLength) {
             return json({ error: "Content-Length does not match request body" }, 400);
           }
           body = JSON.parse(raw);
-        } catch {
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Wallet request is too large" }, 413);
+          }
           return json({ error: "Wallet request JSON is malformed" }, 400);
         }
         if (!body || typeof body !== "object" || Array.isArray(body) ||
             Object.keys(body).join(",") !== "owner" || typeof body.owner !== "string") {
           return json({ error: "Only a public wallet owner address is accepted" }, 400);
         }
+        let walletLimit;
+        try {
+          const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+          walletLimit = await authRateLimitRequest(env, "/wallet-reconcile-attempt", { ipHash });
+        } catch {
+          return json({ error: "Wallet reconciliation rate limiter unavailable; request denied" }, 503);
+        }
+        if (!walletLimit.allowed) {
+          return json({ error: "Too many wallet reconciliation requests; retry after the rate-limit window" }, 429);
+        }
         try {
           const snapshot = await reconcileWalletReadOnly({
             owner: body.owner,
             getBalance: (owner, config) => rpc("getBalance", [owner, config], env),
             getTokenAccountsByOwner: (owner, programId, config) =>
-              rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env)
+              rpc("getTokenAccountsByOwner", [owner, { ...config, programId }], env),
+            getMultipleAccounts: (addresses, config) =>
+              rpc("getMultipleAccounts", [addresses, config], env)
           });
           if (!snapshot.ok) {
             const status = snapshot.reason.includes("RPC reconciliation unavailable") ? 503 : 400;
@@ -855,6 +1182,171 @@ export default {
           return json({ ok: true, wallet: snapshot });
         } catch {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
+        }
+      }
+      if (url.pathname === "/api/live-order/coordinator/reserve" && request.method === "POST") {
+        // Compatibility route; evidence preparation below calls the same
+        // helper directly so evidence and budget cannot be reserved separately.
+        try {
+          if (!(await authorized(request, env))) return json({ error: "Authentication required for coordinated order reservation" }, 401);
+        } catch {
+          return json({ error: "Authentication service unavailable; coordinated reservation denied" }, 503);
+        }
+        try {
+          const { text: raw, byteLength } = await readBoundedRequestText(request, 8192);
+          const declaredLength = request.headers.get("Content-Length");
+          if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) !== byteLength)) {
+            return json({ error: "Coordinated reservation body length is malformed" }, 400);
+          }
+          if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+            return json({ error: "JSON content type required" }, 415);
+          }
+          let body;
+          try { body = JSON.parse(raw); } catch {
+            return json({ error: "Coordinated reservation JSON is malformed" }, 400);
+          }
+          return await coordinatePreparedLiveOrder({ request, env, body });
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") return json({ error: "Coordinated reservation body is too large" }, 413);
+          return json({ error: "Coordinated order reservation failed closed; no transaction was authorized" }, 503);
+        }
+      }
+      if ((url.pathname === "/api/live-order/budget/reserve" ||
+           url.pathname === "/api/live-order/budget/release") && request.method === "POST") {
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for wallet-bound budget reservation" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; budget request denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Durable budget ledger binding is unavailable" }, 503);
+        }
+        const isReserve = url.pathname === "/api/live-order/budget/reserve";
+        const maxBytes = 1024;
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+          return json({ error: "Budget request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const { text: raw, byteLength } = await readBoundedRequestText(request, maxBytes);
+          if (declaredLength !== null && Number(declaredLength) !== byteLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return json({ error: "Invalid budget request" }, 400);
+          }
+          const expectedKeys = isReserve
+            ? "amountLamports,feeLamports,owner,reservationId"
+            : "owner,reservationId";
+          if (Object.keys(body).sort().join(",") !== expectedKeys ||
+              typeof body.owner !== "string" || typeof body.reservationId !== "string" ||
+              (isReserve && (typeof body.amountLamports !== "string" ||
+                typeof body.feeLamports !== "string"))) {
+            return json({ error: "Invalid wallet-bound budget request fields" }, 400);
+          }
+          let limit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            limit = await authRateLimitRequest(env, "/live-order-budget-attempt", { ipHash });
+          } catch {
+            return json({ error: "Budget rate limiter unavailable; request denied" }, 503);
+          }
+          if (!limit.allowed) {
+            return json({ error: "Too many budget requests; retry after the rate-limit window" }, 429);
+          }
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+          if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
+          const sessionBinding = await hashText(sessionToken);
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const path = isReserve ? "/reserve-budget" : "/release-budget";
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal" + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...body, sessionBinding })
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Budget ledger returned an invalid response" }, 503);
+          }
+          return json({
+            ...result,
+            execution: "not-authorized",
+            message: "Budget reservation is bookkeeping only; it does not authorize or submit a transaction"
+          }, response.status);
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Budget request is too large" }, 413);
+          }
+          return json({ error: "Wallet-bound budget reservation failed closed; no transaction was authorized" }, 503);
+        }
+      }
+      if (url.pathname === "/api/live-order/reconcile" && request.method === "POST") {
+        // Authenticated, read-only chain reconciliation; it cannot sign or submit.
+        try {
+          if (!(await authorized(request, env))) {
+            return json({ error: "Authentication required for live-order reconciliation" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; reconciliation denied" }, 503);
+        }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Live-order ledger binding is unavailable" }, 503);
+        }
+        const declaredLength = request.headers.get("Content-Length");
+        if (declaredLength !== null &&
+            (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 1024)) {
+          return json({ error: "Reconciliation request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        try {
+          const { text: raw, byteLength: actualLength } = await readBoundedRequestText(request, 1024);
+          if (declaredLength !== null && Number(declaredLength) !== actualLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          const body = JSON.parse(raw);
+          if (!body || typeof body !== "object" || Array.isArray(body) ||
+              Object.keys(body).sort().join(",") !== "expectedVersion,orderId" ||
+              typeof body.orderId !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(body.orderId) ||
+              !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) {
+            return json({ error: "Invalid reconciliation request fields" }, 400);
+          }
+          let reconcileLimit;
+          try {
+            const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+            reconcileLimit = await authRateLimitRequest(env, "/live-order-reconcile-attempt", { ipHash });
+          } catch {
+            return json({ error: "Live-order reconciliation rate limiter unavailable; request denied" }, 503);
+          }
+          if (!reconcileLimit.allowed) {
+            return json({ error: "Too many live-order reconciliation requests; retry after the rate-limit window" }, 429);
+          }
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          const response = await ledgerStub.fetch("https://live-order-ledger.internal/reconcile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+          let result;
+          try { result = await response.json(); } catch {
+            return json({ error: "Ledger reconciliation returned an invalid response" }, 503);
+          }
+          return json(result, response.status);
+        } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Reconciliation request is too large" }, 413);
+          }
+          return json({ error: "Live-order reconciliation unavailable; no transaction was submitted" }, 503);
         }
       }
       if (url.pathname === "/api/live-order/evidence" && request.method === "POST") {
@@ -873,15 +1365,35 @@ export default {
             env.LIVE_ORDER_EVIDENCE_HMAC_SECRET.length < 32) {
           return json({ error: "Server-side evidence attestation is not configured" }, 503);
         }
+        if (!env.LIVE_ORDER_LEDGER) {
+          return json({ error: "Atomic order/budget coordinator is unavailable; no evidence providers were called" }, 503);
+        }
+        if (typeof env.LIVE_ORDER_MAX_SLIPPAGE_BPS !== "string" ||
+            !/^[1-9][0-9]{0,3}$/.test(env.LIVE_ORDER_MAX_SLIPPAGE_BPS) ||
+            Number(env.LIVE_ORDER_MAX_SLIPPAGE_BPS) > 3000 ||
+            typeof env.LIVE_ORDER_MAX_FEE_LAMPORTS !== "string" ||
+            !/^[1-9][0-9]{0,39}$/.test(env.LIVE_ORDER_MAX_FEE_LAMPORTS)) {
+          return json({ error: "Atomic order/budget policy is unavailable; no evidence providers were called" }, 503);
+        }
+        let evidenceLimit;
+        try {
+          const ipHash = await hashText(request.headers.get("CF-Connecting-IP") || "unknown");
+          evidenceLimit = await authRateLimitRequest(env, "/live-order-evidence-attempt", { ipHash });
+        } catch {
+          return json({ error: "Live-order evidence rate limiter unavailable; request denied" }, 503);
+        }
+        if (!evidenceLimit.allowed) {
+          return json({ error: "Too many live-order evidence requests; retry after the rate-limit window" }, 429);
+        }
         const contentLengthHeader = request.headers.get("Content-Length");
         if (contentLengthHeader !== null &&
-            (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
+            (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
           return json({ error: "Evidence request is too large or malformed" }, 413);
         }
         try {
           // Read and validate actual bytes, content type, declared length, JSON,
           // and the strict field allowlist in a separately unit-tested parser.
-          const rawBody = await request.text();
+          const { text: rawBody } = await readBoundedRequestText(request, 2048);
           const body = parseLiveOrderEvidenceRequest({
             rawBody,
             contentType: request.headers.get("Content-Type"),
@@ -891,8 +1403,34 @@ export default {
             idempotencyKey: body.idempotencyKey,
             inputMint: body.inputMint,
             outputMint: body.outputMint,
-            amountAtomic: body.amountAtomic
+            amountAtomic: body.amountAtomic,
+            owner: body.owner
           };
+          const sessionToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+          if (!sessionToken) return json({ error: "Authenticated wallet session is required" }, 401);
+          const sessionBinding = await hashText(sessionToken);
+          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
+          let proofResponse;
+          try {
+            proofResponse = await ledgerStub.fetch("https://live-order-ledger.internal/wallet-ownership-status", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ owner: body.owner, sessionBinding })
+            });
+          } catch {
+            return json({ error: "Wallet ownership proof service unavailable; evidence preparation denied" }, 503);
+          }
+          let proof;
+          try { proof = await proofResponse.json(); } catch {
+            return json({ error: "Wallet ownership proof response invalid; evidence preparation denied" }, 503);
+          }
+          if (!proofResponse.ok || proof?.ok !== true || proof.verified !== true ||
+              proof.ownership?.owner !== body.owner ||
+              proof.ownership?.sessionBinding !== sessionBinding ||
+              proof.ownership?.transactionAuthorization !== false) {
+            return json({ error: "Current wallet ownership proof is missing, expired, or bound to another session" }, 403);
+          }
           const evidence = await prepareLiveOrderEvidence({
             binding,
             secret: env.LIVE_ORDER_EVIDENCE_HMAC_SECRET,
@@ -902,22 +1440,27 @@ export default {
               apiKey: env.JUPITER_API_KEY
             })
           });
-          if (!env.LIVE_ORDER_LEDGER) {
-            return json({ error: "Durable evidence reservation is unavailable; no order was submitted" }, 503);
-          }
-          const ledgerId = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
-          const ledgerStub = env.LIVE_ORDER_LEDGER.get(ledgerId);
-          const reservationResponse = await ledgerStub.fetch("https://live-order-ledger.internal/reserve-evidence", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ binding, attestation: evidence.attestation })
+          const coordinated = await coordinatePreparedLiveOrder({
+            request,
+            env,
+            body: { ...binding, attestation: evidence.attestation }
           });
-          const reservation = await reservationResponse.json();
-          if (!reservationResponse.ok) {
-            return json({ error: reservation.error || reservation.reason || "Evidence reservation rejected" }, reservationResponse.status);
+          const coordinatedData = await coordinated.json();
+          if (!coordinated.ok) {
+            return json({
+              error: coordinatedData.error || coordinatedData.reason || "Atomic order/budget reservation rejected"
+            }, coordinated.status);
           }
-          return json({ ok: true, evidence, reservation: reservation.reservation });
+          return json({
+            ok: true,
+            evidence,
+            ...coordinatedData,
+            execution: "not-authorized"
+          });
         } catch (error) {
+          if (error?.code === "BODY_TOO_LARGE") {
+            return json({ error: "Evidence request is too large" }, 413);
+          }
           if (error?.code === "RISK_REJECTED") {
             return json({ ok: false, error: "Token risk checks rejected this evidence request", reasons: error.reasons || [] }, 422);
           }
@@ -959,14 +1502,12 @@ export default {
       }
       if (url.pathname === "/api/state/import" && request.method === "POST") {
         try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
+          const body = await readBoundedJsonRequest(request, 1024 * 1024);
           const result = await coordinatorRequest(env, "import", body);
           return json(result);
         } catch (error) {
-          return json({ error: error.status === 409 ? "State is already initialized" : "Invalid state" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 409 ? "State is already initialized" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
       if (url.pathname === "/api/state" && request.method === "GET") {
@@ -975,10 +1516,7 @@ export default {
       }
       if (url.pathname === "/api/state" && request.method === "PUT") {
         try {
-          const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
+          const body = await readBoundedJsonRequest(request, 1024 * 1024);
           const allowedKeys = new Set([
             "balance", "trades", "autoEnabled", "paused", "scannedMints",
             "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"
@@ -1013,20 +1551,26 @@ export default {
           await saveState(env, state);
           return json({ ok: true, state });
         } catch (error) {
-          return json({ error: error.status === 409 ? "State changed; reload and retry" : "Invalid state" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 409 ? "State changed; reload and retry" : status === 503 ? "State storage unavailable" : "Invalid state" }, status);
         }
       }
       if (url.pathname === "/api/automation" && request.method === "POST") {
         try {
-          const body = await request.json();
+          const body = await readBoundedJsonRequest(request, 1024);
+          const allowed = new Set(["enabled", "paused"]);
+          if (!Object.keys(body).length || Object.keys(body).some(key => !allowed.has(key)) ||
+              Object.values(body).some(value => typeof value !== "boolean")) {
+            return json({ error: "Invalid settings" }, 400);
+          }
           const patch = {};
-          if (typeof body.enabled === "boolean") patch.autoEnabled = body.enabled;
-          if (typeof body.paused === "boolean") patch.paused = body.paused;
-          if (!Object.keys(patch).length) return json({ error: "Invalid settings" }, 400);
+          if (body.enabled !== undefined) patch.autoEnabled = body.enabled;
+          if (body.paused !== undefined) patch.paused = body.paused;
           const result = await patchPaperState(env, patch);
           return json({ ok: true, state: result.state });
         } catch (error) {
-          return json({ error: "Invalid settings" }, error.status || 400);
+          const status = error.status || 503;
+          return json({ error: status === 503 ? "Settings service unavailable" : "Invalid settings" }, status);
         }
       }
       return json({ error: "Not found" }, 404);
@@ -1042,13 +1586,27 @@ export default {
     const assetResponse = await env.ASSETS.fetch(assetRequest);
     if (isDashboardHtml && assetResponse.ok) {
       const html = await assetResponse.text();
-      return new Response(html, {
+      // Give every inline script a fresh per-response nonce. The dashboard's
+      // inline event-handler attributes are removed in the asset so script-src
+      // can stay strict without unsafe-inline or unsafe-eval.
+      const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const securedHtml = html.replace(
+        /<script\b(?![^>]*\bsrc\s*=)([^>]*)>/gi,
+        (_match, attributes) => '<script' + attributes + ' nonce="' + nonce + '">'
+      );
+      return new Response(securedHtml, {
         status: assetResponse.status,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           "Pragma": "no-cache",
-          "X-Solana-Smart-Bot-Build": buildId
+          "X-Solana-Smart-Bot-Build": buildId,
+          "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://solana.drpc.org https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com https://api.dexscreener.com https://api.rugcheck.xyz; font-src 'self' data:; form-action 'self'; upgrade-insecure-requests",
+          "X-Frame-Options": "DENY",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "strict-origin-when-cross-origin",
+          "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
         }
       });
     }

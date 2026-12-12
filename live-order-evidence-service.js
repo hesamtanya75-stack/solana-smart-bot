@@ -4,7 +4,7 @@ import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
  * Read-only live-order evidence preparation service.
  * Inject trusted server functions; this module never signs or submits transactions.
  */
-import { createOrderEvidenceAttestation } from "./live-order-evidence-attestation.js";
+import { createOrderEvidenceAttestation, verifyOrderEvidenceAttestation } from "./live-order-evidence-attestation.js";
 
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
@@ -17,7 +17,8 @@ export async function prepareLiveOrderEvidence({
       !isValidSolanaPublicKey(binding.inputMint) ||
       !isValidSolanaPublicKey(binding.outputMint) ||
       binding.inputMint === binding.outputMint ||
-      typeof binding.amountAtomic !== "string" || !AMOUNT_PATTERN.test(binding.amountAtomic)) {
+      typeof binding.amountAtomic !== "string" || !AMOUNT_PATTERN.test(binding.amountAtomic) ||
+      (binding.owner !== undefined && !isValidSolanaPublicKey(binding.owner))) {
     throw new TypeError("Order evidence request is invalid");
   }
   if (typeof inspectRisk !== "function" || typeof fetchQuote !== "function" ||
@@ -67,3 +68,7 @@ export async function prepareLiveOrderEvidence({
     attestation
   });
 }
+
+
+/** Expose verification on the existing Worker service import without another runtime import. */
+prepareLiveOrderEvidence.verifyAttestation = verifyOrderEvidenceAttestation;

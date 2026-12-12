@@ -6,7 +6,8 @@ const request = {
   idempotencyKey: "safe-order-key-123456",
   inputMint: "So11111111111111111111111111111111111111112",
   outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-  amountAtomic: "12000000"
+  amountAtomic: "12000000",
+  owner: "11111111111111111111111111111111"
 };
 const raw = JSON.stringify(request);
 const parse = overrides => parseLiveOrderEvidenceRequest({
@@ -37,4 +38,16 @@ test("rejects malformed JSON, arrays, and unexpected fields", () => {
       rawBody, contentType: "application/json", contentLength: null
     }), e => e.status === 400);
   }
+});
+
+test("requires an explicit valid Solana owner in the evidence request", () => {
+  const withoutOwner = { ...request };
+  delete withoutOwner.owner;
+  assert.throws(() => parseLiveOrderEvidenceRequest({
+    rawBody: JSON.stringify(withoutOwner), contentType: "application/json", contentLength: null
+  }), /Invalid evidence request fields/);
+  assert.throws(() => parseLiveOrderEvidenceRequest({
+    rawBody: JSON.stringify({ ...request, owner: "not-a-solana-public-key" }),
+    contentType: "application/json", contentLength: null
+  }), /Invalid evidence request fields/);
 });

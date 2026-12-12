@@ -5,274 +5,92 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>پشکنەری زیرەکی کۆینی سولانا</title>
-<style>
-*{box-sizing:border-box}
-:root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--violet:#8b5cf6;--cyan:#20e6d0;--muted:#a9bbd8}
-html,body{width:100%;min-height:100%;margin:0}
-html{scroll-behavior:smooth}
-body{padding:12px;background:radial-gradient(ellipse at 8% 2%,#351078 0,transparent 30%),radial-gradient(ellipse at 95% 15%,#005b62 0,transparent 27%),linear-gradient(145deg,#020611,#08152b 55%,#080b20);color:#f7f9ff;overflow-x:hidden;overflow-y:auto}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.13;background-image:radial-gradient(#8b5cf6 1px,transparent 1px),radial-gradient(#20e6d0 1px,transparent 1px);background-position:0 0,21px 21px;background-size:42px 42px}
-main{position:relative;width:100%;max-width:1180px;min-height:calc(100vh - 24px);margin:0 auto;display:flex;flex-direction:column;gap:12px}
-header{position:relative;min-width:0;min-height:78px;padding:10px 76px 10px 16px;display:flex;flex-direction:column;justify-content:center;text-align:right;border:1px solid #5740a7;border-radius:18px;background:linear-gradient(105deg,#170e42 0%,#0b1b3a 54%,#00353d 100%);box-shadow:0 0 24px #7139df30,inset 0 0 22px #00c9b51a;overflow:hidden}
-header:before{content:"SOLANA  SMART BOT";display:block;margin:0 0 3px;color:var(--cyan);font-size:11px;font-weight:900;letter-spacing:2px}
-header:after{content:"";position:absolute;right:16px;top:50%;transform:translateY(-50%);width:45px;height:45px;background:linear-gradient(145deg,#16e5d3 0 32%,#8b5cf6 34% 67%,#16e5d3 69%);clip-path:polygon(0 18%,100% 0,75% 33%,0 40%,75% 57%,100% 78%,0 100%,24% 70%,72% 54%,24% 36%);filter:drop-shadow(0 0 8px #8b5cf6)}
-h1{margin:0;color:#fff;font-size:clamp(18px,2.6vw,27px);line-height:1.25;text-shadow:0 0 15px #8b5cf655}
-header p{margin:4px 0 0;color:#c2d6ed;font-size:11px}
-main>.panel{min-width:0;margin:0;padding:10px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"input input" "scan discover" "status status" "discoverstatus discoverstatus" "discoverlist discoverlist";gap:7px 9px;border:1px solid #28659b;border-radius:16px;background:linear-gradient(120deg,#15103d,#0a1b37 58%,#032e39);box-shadow:0 0 19px #116bca24,inset 0 0 20px #00c8c515}
-main>.panel>h2{display:none}
-#mint{grid-area:input;width:100%;min-width:0;height:42px;padding:8px 12px;border:1px solid #315b91;border-radius:11px;background:#050d1d;color:#fff;font-size:14px;direction:ltr;text-align:left}
-#mint:focus{outline:2px solid var(--violet);outline-offset:1px}
-#scan{grid-area:scan;border-color:#25a9ff;background:linear-gradient(110deg,#1855df,#078bff);box-shadow:0 0 13px #168bff35}
-#autoDiscover{grid-area:discover}
-button{width:100%;min-width:0;min-height:38px;margin:0;padding:7px 9px;border:1px solid #00e89a;border-radius:11px;background:linear-gradient(110deg,#008d5c,#00ca78);color:#fff;font-size:12px;font-weight:850;cursor:pointer}
-button:disabled{opacity:.5}button:active{filter:brightness(1.15);transform:scale(.99)}
-#status{grid-area:status;min-width:0;margin:0;padding:2px;color:#ffd166;font-size:10px;line-height:1.4;text-align:center;white-space:pre-line}
-#discoverStatus{grid-area:discoverstatus;display:block;min-width:0;color:#b9c9e8;font-size:10px;overflow-wrap:anywhere}
-#discoverList{grid-area:discoverlist;display:flex;flex-wrap:wrap;gap:6px;max-height:100px;overflow:auto}
-#discoverList button{width:auto;max-width:48%;font-size:10px}
-#result{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(150px,auto);gap:10px;min-width:0;min-height:0;margin:0;overflow:visible;align-items:stretch}
-#result>.section{position:relative;min-width:0;min-height:150px;margin:0;padding:13px;border:1px solid #284a7b;border-radius:15px;background:linear-gradient(145deg,#111c3c 0%,#081329 75%,#071c2b);box-shadow:0 5px 15px #0005,inset 0 0 15px #5131a51a;overflow:visible}
-#result>.section:first-child{grid-column:1/-1;border-color:#8148dc;background:linear-gradient(110deg,#1b0d4c,#0b1935 58%,#00343c);box-shadow:0 0 17px #793be82b}
-#result h2{margin:0 0 8px;padding:0 0 7px;border-bottom:1px solid #30446f;color:#9cf4e6;font-size:14px;line-height:1.35}
-#result>.section:first-child h2{font-size:18px;color:#fff}
-#risk{margin:0 0 7px;padding:7px 9px;border:1px solid #31517d;border-radius:10px;background:linear-gradient(90deg,#08162d,#121b3a)}
-#risk h2{margin:0;padding:0;border:0;font-size:15px}#risk h3{margin:4px 0 0;font-size:12px}
-#basic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-#basic .item{min-width:0;margin:0;padding:7px;display:flex;flex-direction:column;gap:3px;border:1px solid #29456f;border-radius:9px;background:#0a1931;font-size:10px}
-.item{display:flex;justify-content:space-between;align-items:flex-start;gap:7px;margin:5px 0;padding:7px 8px;border:1px solid #2b426d;border-radius:9px;background:linear-gradient(100deg,#09172f,#101c39);font-size:11px;line-height:1.4}
-.item span{color:#b9cbe5}.market-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
-.market-metric{min-width:0!important;border-color:#3b5285!important;background:linear-gradient(135deg,#14264a,#0b1930)!important}
-.visual-card{min-width:0;margin:8px 0;padding:9px;border:1px solid #354d7a;border-radius:11px;background:#09172e;overflow-wrap:anywhere}
-.visual-title{display:block;margin-bottom:7px;color:#a9f4e8;font-size:11px}
-.trend-list{display:grid;gap:6px}
-.trend-row{display:grid;grid-template-columns:62px minmax(25px,1fr) 64px;align-items:center;gap:7px;font-size:10px}
-.trend-track{height:7px;border-radius:9px;background:#263758;overflow:hidden}
-.trend-track i{display:block;height:100%;border-radius:9px}
-.donut-wrap{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
-.donut{width:112px;height:112px;border-radius:50%;display:grid;place-items:center}
-.donut-hole{width:72px;height:72px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a1730}
-.donut-hole b{font-size:16px}.donut-hole small,.donut-legend{font-size:9px;color:var(--muted)}
-.donut-legend{display:grid;gap:6px}.legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#20e6a0;margin-left:4px}.legend-dot.rest{background:#34456f}
-.value{max-width:68%;direction:ltr;text-align:left;overflow-wrap:anywhere;color:#f5f8ff;font-size:11px}
-#basic .value{max-width:100%;text-align:right}
-.good{color:#39e7a4}.bad{color:#ff718c}.warn{color:#ffd166}
-#result p{margin:5px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
-#result .small,.empty-hint{color:var(--muted);font-size:10px;line-height:1.45}
-#market{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-#market .item{min-width:0;margin:0;padding:7px;display:flex;flex-direction:column;gap:3px;font-size:10px}
-#market .value{max-width:100%;font-size:11px;text-align:right}
-#security .item,#holders .item{margin:4px 0;padding:6px 7px;font-size:10px}
-#security .value,#holders .value{font-size:10px}
-#selling{font-size:11px;line-height:1.5}
-#conclusion{padding:7px;border:1px solid #3c4b7a;border-radius:10px;background:#0a1730}
-#conclusion p{font-size:10px!important;margin:4px 0!important}
-#extraInfo,#liveTradingNotice,main>p.small{display:none!important}
-main>#demoPanel{grid-column:1/-1;min-width:0;min-height:0;padding:12px!important;border:1px solid #16bdbd!important;border-radius:15px!important;background:linear-gradient(130deg,#101b3b,#07172c)!important;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;overflow:visible}
-#demoPanel .bot-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-#demoPanel .bot-head h2{margin:0;padding:0;border:0;font-size:16px}
-#demoPanel .bot-kicker,#demoPanel .eyebrow{color:#a78bfa;font-size:10px;letter-spacing:1px}
-#demoPanel .demo-chip,#demoPanel .mode-pill{color:#ffd166;font-size:10px}
-#demoPanel .dashboard{grid-column:1/-1;padding:10px;border:1px solid #3d4b80;border-radius:12px;background:linear-gradient(130deg,#171344,#0b1930)}
-#demoPanel .dash-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
-#demoPanel .dash-heading h2{margin:0;padding:0;border:0;font-size:13px}
-#demoPanel .dash-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:8px}
-#demoPanel .metric{min-width:0;padding:8px;border:1px solid #2d3b68;border-radius:9px;background:#0b1930}
-#demoPanel .metric span,#demoPanel .metric small{display:block;color:#b8c8e6;font-size:9px}
-#demoPanel .metric strong{display:block;color:#fff;font-size:16px;overflow-wrap:anywhere}
-#demoPanel .dash-foot{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:11px}
-#demoPanel .dash-note,#demoPanel .bot-warning{color:#ffd166;font-size:10px!important}
-#demoPanel .demo-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-#demoPanel .demo-metric{padding:8px;border:1px solid #2d3b68;border-radius:9px;background:#0b1930}
-#demoPanel .demo-metric span{display:block;color:#b8c8e6;font-size:10px}
-#demoPanel .demo-metric b{font-size:15px}
-#demoPanel button{margin:0;min-height:38px}
-#demoPanel #demoBuy{grid-column:1/-1}
-#demoPanel #autoDemoBuy{grid-column:1}
-#demoPanel #pauseBuyBtn{grid-column:2}
-#demoPanel #demoStatus{grid-column:1/-1;white-space:pre-line;overflow-wrap:anywhere;font-size:11px}
-#demoPanel #demoStats{grid-column:1/-1;padding:9px;border:1px solid #2d3b68;border-radius:10px;background:#0a1730}
-#demoPanel #demoHistory{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#demoPanel .section{min-width:0;margin:0;padding:9px;border:1px solid #34356d;border-radius:10px;background:#0a1730}
-#demoPanel .item{display:block;overflow-wrap:anywhere}
-#demoPanel .bot-warning{grid-column:1/-1;padding:8px;border:1px solid #775a31;border-radius:9px;background:#251d19}
-#demoPanel .demo-disclaimer{grid-column:1/-1;color:#ffd166}
-#walletPanel{border-color:#2b806e!important}
-@media(min-width:900px){body{padding:18px}main{min-height:calc(100vh - 36px);gap:14px}#result{gap:12px}#result>.section{padding:16px}}
-@media(max-width:600px){
- html,body{height:auto;min-height:100%;overflow-y:auto}
- body{padding:7px;min-height:100dvh;overflow-x:hidden;overflow-y:auto}
- main{height:auto;min-height:0;gap:8px}
- header{min-height:68px;padding:8px 62px 8px 10px;border-radius:15px}header:after{right:10px;width:38px;height:38px}
- h1{font-size:clamp(16px,4.5vw,21px)}header p{font-size:9px}
- main>.panel{padding:8px;gap:5px 6px;border-radius:13px}#mint{height:38px;font-size:12px}
- button{min-height:35px;padding:6px 5px;font-size:10px}#status,#discoverStatus{font-size:9px}#discoverList{max-height:85px}
- #result{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(135px,auto);gap:7px}
- #result>.section{min-height:135px;padding:9px;border-radius:12px}#result>.section:first-child{grid-column:1/-1}
- #result h2{font-size:11px;margin-bottom:6px;padding-bottom:5px}#result>.section:first-child h2{font-size:15px}
- #result p{font-size:9px;line-height:1.4}#result .small,.empty-hint{font-size:8px}
- .item{font-size:9px;padding:5px;gap:4px}.value{font-size:9px;max-width:65%}
- #basic{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
- #basic .item,#market .item{font-size:8px;padding:5px}#basic .value,#market .value{font-size:8px}
- #security .item,#holders .item{font-size:8px;padding:4px}#security .value,#holders .value{font-size:8px}
- main>#demoPanel{grid-column:1/-1;padding:9px!important;gap:7px}
- #demoPanel .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#demoPanel .metric{padding:6px}#demoPanel .metric strong{font-size:14px}
- #demoPanel #demoHistory{grid-template-columns:minmax(0,1fr)}#demoPanel .bot-head h2{font-size:13px}
- #demoPanel .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- #demoPanel .market-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- #demoPanel .trend-row{grid-template-columns:48px minmax(20px,1fr) 54px}
- #demoPanel .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- #demoPanel .market-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- #demoPanel .trend-row{grid-template-columns:48px minmax(20px,1fr) 54px}
- #demoPanel button{min-height:35px;font-size:9px}
-}
-@media(max-width:360px){#result{grid-template-columns:minmax(0,1fr)}#result>.section:first-child,main>#demoPanel{grid-column:1}#demoPanel .demo-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
-
-#serverLogin{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px;background:#020611ee;backdrop-filter:blur(8px)}
-#serverLogin .login-card{width:min(420px,100%);padding:22px;border:1px solid #5b48a8;border-radius:18px;background:linear-gradient(145deg,#17103d,#0a1b35);box-shadow:0 15px 50px #0009;text-align:right}
-#serverLogin h2{margin:0 0 10px;color:#fff;font-size:18px}
-#serverLogin p{color:#c2d6ed;font-size:12px;line-height:1.7}
-#serverLogin input{width:100%;height:44px;margin:10px 0;padding:10px;border:1px solid #315b91;border-radius:10px;background:#050d1d;color:#fff;direction:ltr;text-align:left}
-#serverLogin .login-error{min-height:18px;color:#ff9ba9;font-size:11px}
 
 
 
 
 
-</style>
-<style id="SB_FINAL_PURPLE_GLASS">
-/* ===== USER DESIGN ADAPTATION: purple glass / compact mobile ===== */
-:root{
-  --sb-card:rgba(14,16,46,.88);
-  --sb-line:rgba(99,102,241,.5);
-  --sb-text:#f5f5ff;
-  --sb-muted:#a9aed6;
-}
-html{background:#070816!important}
-body{
-  font-family:"Noto Sans Arabic",-apple-system,system-ui,sans-serif!important;
-  background:
-    radial-gradient(ellipse 80% 30% at 100% 0,rgba(124,58,237,.35),transparent),
-    radial-gradient(ellipse 70% 30% at 0 55%,rgba(37,99,235,.22),transparent),
-    radial-gradient(ellipse 80% 30% at 100% 100%,rgba(124,58,237,.3),transparent),
-    #070816!important;
-}
-main{max-width:440px!important;gap:10px!important}
-main>header{
-  display:grid!important;
-  grid-template-columns:38px minmax(0,1fr) 38px!important;
-  grid-template-rows:auto auto!important;
-  align-items:center!important;
-  gap:2px 8px!important;
-  min-height:72px!important;
-  padding:9px 10px!important;
-  text-align:center!important;
-  border:1px solid var(--sb-line)!important;
-  border-radius:18px!important;
-  background:linear-gradient(135deg,rgba(30,20,75,.96),rgba(10,19,54,.96) 60%,rgba(3,48,52,.94))!important;
-  box-shadow:0 0 18px rgba(99,102,241,.2),inset 0 0 18px rgba(99,102,241,.06)!important;
-}
-main>header:before{
-  content:"≋"!important;
-  grid-column:1!important;grid-row:1/3!important;
-  display:grid!important;place-items:center!important;
-  width:36px!important;height:36px!important;
-  margin:0!important;border-radius:11px!important;
-  color:#14f195!important;font-size:31px!important;font-weight:900!important;
-  background:linear-gradient(145deg,rgba(153,69,255,.35),rgba(20,241,149,.12))!important;
-}
-main>header h1{grid-column:2!important;grid-row:1!important;margin:0!important;font-size:clamp(15px,4.4vw,20px)!important;direction:ltr!important}
-main>header p{grid-column:2!important;grid-row:2!important;margin:0!important;font-size:10px!important}
-main>header:after{
-  content:"✓"!important;grid-column:3!important;grid-row:1/3!important;
-  position:static!important;display:grid!important;place-items:center!important;
-  width:34px!important;height:34px!important;margin:0!important;
-  clip-path:none!important;border:1px solid rgba(34,197,94,.5)!important;
-  border-radius:50%!important;background:rgba(34,197,94,.18)!important;
-  color:#4ade80!important;font-size:20px!important;font-weight:900!important;
-  box-shadow:0 0 12px rgba(34,197,94,.22)!important;
-}
-main>.panel{
-  padding:12px!important;gap:9px!important;
-  border:1px solid var(--sb-line)!important;border-radius:18px!important;
-  background:var(--sb-card)!important;
-  box-shadow:0 0 16px rgba(99,102,241,.2),inset 0 0 18px rgba(99,102,241,.06)!important;
-}
-#mint{height:49px!important;font-size:14px!important;border-radius:15px!important;background:rgba(10,12,36,.82)!important}
-#autoDiscover,#scan{min-height:48px!important;border-radius:14px!important;font-size:11px!important}
-#result{gap:10px!important;grid-auto-rows:minmax(120px,auto)!important}
-#result>.section{
-  padding:12px!important;border-radius:17px!important;
-  border:1px solid var(--sb-line)!important;
-  background:var(--sb-card)!important;
-  box-shadow:0 0 16px rgba(99,102,241,.17),inset 0 0 18px rgba(99,102,241,.05)!important;
-}
-#result>.section:first-child{
-  border-color:rgba(168,85,247,.65)!important;
-  background:linear-gradient(135deg,rgba(31,19,75,.96),rgba(11,20,51,.96))!important;
-}
-#result h2{font-size:13px!important;margin-bottom:10px!important;color:#e2dcff!important}
-#risk,#conclusion{border-radius:12px!important}
-#demoPanel{
-  border-color:var(--sb-line)!important;border-radius:18px!important;
-  background:var(--sb-card)!important;
-  box-shadow:0 0 16px rgba(99,102,241,.2)!important;
-}
-#demoPanel .dashboard,#demoPanel .metric,#demoPanel .demo-metric{
-  border-radius:12px!important;
-}
-#serverLogin .login-card{
-  border-color:var(--sb-line)!important;
-  background:linear-gradient(145deg,#17103d,#0a1028)!important;
-}
-@media(max-width:390px){
-  main{max-width:100%!important}
-  main>header{grid-template-columns:32px minmax(0,1fr) 32px!important;padding:8px!important}
-  main>header:before{width:30px!important;height:30px!important;font-size:27px!important}
-  main>header:after{width:29px!important;height:29px!important;font-size:17px!important}
-  #result{gap:7px!important}
-  #result>.section{padding:8px!important}
-}
 
 
-</style>
 
-<style id="SB_MOBILE_RTL_OVERFLOW_FIX">
-/* Mobile-only layout correction: preserve the existing purple-glass design. */
-.safety-strip{min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px 9px;padding:7px 10px;line-height:1.45;overflow-wrap:anywhere}
-#adminProfileButton{align-self:flex-end;max-width:100%;white-space:normal}
-#serverLogoutButton{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-#result,#result>.section,#security,#holders,#selling,#conclusion{min-width:0;max-width:100%;}
-#security .item,#holders .item{min-width:0;align-items:flex-start;flex-wrap:wrap;overflow-wrap:anywhere;word-break:normal}
-#security .item span,#holders .item span,#security .value,#holders .value{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
-#result .section *{max-width:100%;}
-@media(max-width:600px){
- .safety-strip{font-size:10px}
- #adminProfileButton{margin:0!important;padding:7px 12px!important}
- #result>.section{overflow:hidden!important}
- #security .item,#holders .item{display:flex!important;gap:5px!important;line-height:1.45!important}
- #security .item span,#holders .item span{flex:1 1 100%;}
- #security .value,#holders .value{flex:1 1 100%;font-size:9px!important;text-align:right!important;direction:auto!important}
- #result .value{overflow-wrap:anywhere!important}
-}
-/* Correct mixed Sorani/English safety evidence wrapping on narrow screens. */
-#security .item{min-width:0;align-items:flex-start}
-#security .item span,
-#security .item .value{
-  unicode-bidi:plaintext;
-  direction:auto;
-  text-align:start;
-  overflow-wrap:anywhere;
-  word-break:normal;
-}
-#security .item span{line-height:1.45}
-#security .item .value{flex:1 1 100%;max-width:100%;white-space:normal}
-@media(max-width:600px){
-  #security .item{display:grid!important;grid-template-columns:24px minmax(0,1fr)!important;align-items:start!important;gap:5px!important}
-  #security .item span{grid-column:2;min-width:0;max-width:100%;font-size:clamp(9px,2.7vw,11px)!important}
-  #security .item .value{grid-column:2;min-width:0;max-width:100%;font-size:clamp(9px,2.7vw,11px)!important}
-}
-</style>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<style id="SB_REFERENCE_DESIGN_SYSTEM">*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#030716;--panel:#07132b;--purple:#8538ff;--blue:#168bff;--green:#00d66f;--cyan:#16caff;--muted:#b8c6e4;font-family:Inter,"Noto Sans Arabic",Arial,sans-serif}
+html,body{margin:0;min-height:100%;background:#02040c;color:#fff}
+body{padding:12px;background:radial-gradient(ellipse at 50% 0,#171047 0,transparent 54%),linear-gradient(145deg,#030713,#070b22 55%,#020711);overflow-x:hidden}
+.reference-dashboard{width:min(100%,1100px);margin:auto;display:flex;flex-direction:column;gap:12px}
+.reference-dashboard>header{direction:ltr;display:grid;grid-template-columns:100px minmax(0,1fr) 120px;align-items:center;gap:10px;min-height:100px;padding:12px 16px;border:1px solid #3a3d87;border-radius:20px;background:linear-gradient(110deg,#090c23,#07152b 60%,#061d2b);box-shadow:0 0 20px #6525b755}
+.brand-symbol{width:76px;display:flex;flex-direction:column;gap:6px}.brand-symbol i{height:14px;border-radius:2px;transform:skewX(-28deg);background:linear-gradient(90deg,#8d39ff,#00dfba)}.brand-symbol i:nth-child(2){background:linear-gradient(90deg,#8d39ff,#4d56ff)}.brand-symbol i:nth-child(3){background:linear-gradient(90deg,#b332ff,#00d9b5)}
+.header-copy{text-align:center;direction:rtl}.header-copy h1{margin:0;font-size:clamp(21px,4vw,40px);font-weight:950;direction:ltr}.header-copy h1 span{background:linear-gradient(90deg,#a33cff,#728dff);color:transparent;background-clip:text}.header-copy p{margin:5px 0 0;font-size:clamp(12px,2vw,19px)}
+.header-actions{display:flex;flex-direction:column;align-items:center;gap:6px}.header-trust{display:flex;flex-direction:column;align-items:center;gap:4px;color:#e8fff5;font-size:11px}.header-trust span{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#00ec80,#007b4d);font-size:29px;box-shadow:0 0 18px #00db7955}
+#serverLogoutButton:not([hidden]),#adminProfileButton{padding:7px 10px;border-radius:10px;border:1px solid #a47bff;background:#35206e;color:#fff;font-size:11px}
+.search-panel{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"input input" "scan discover" "status status" "discoverstatus discoverstatus" "discoverlist discoverlist";gap:10px;padding:13px;border:1px solid #7540ef;border-radius:19px;background:linear-gradient(120deg,#151044,#07142e);box-shadow:0 0 20px #7836ff33}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.mint-wrap{grid-area:input;display:flex;align-items:center;gap:10px;height:58px;padding:0 18px;border:1px solid #5544a1;border-radius:18px;background:#07132c;color:#d6caff}.mint-wrap span{font-size:34px}.mint-wrap input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:white;font-size:16px;text-align:right}.mint-wrap input::placeholder{color:#9ba7c4}
+#scan,#autoDiscover{min-width:0;min-height:58px;border-radius:15px;font-size:clamp(12px,2vw,17px);font-weight:900;color:white;padding:8px;border:1px solid transparent}
+#scan{grid-area:scan;background:linear-gradient(110deg,#1764e9,#087eff);border-color:#4aa8ff;box-shadow:0 0 14px #147cff44}#autoDiscover{grid-area:discover;background:linear-gradient(110deg,#008b4c,#00d66b);border-color:#00f08a;box-shadow:0 0 14px #00d66b44}
+#status{grid-area:status;text-align:center;color:#ffdf89;font-size:11px;white-space:pre-line}#discoverStatus{grid-area:discoverstatus;color:#c4c8e9;font-size:11px}#discoverList{grid-area:discoverlist;display:flex;gap:6px;flex-wrap:wrap}#discoverList button{background:#101b3b;color:#fff;border:1px solid #5966a2;border-radius:9px;padding:7px}
+#result{direction:ltr;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+#result>.section{direction:rtl;min-width:0;padding:14px;border:1px solid #5942c3;border-radius:19px;background:linear-gradient(145deg,#11143b,#06142b);box-shadow:0 0 16px #6434ff24;overflow:hidden}
+#result>.coin-overview{grid-column:1/-1;border-color:#8b45ff;background:linear-gradient(115deg,#21104c,#07162f 65%,#062a31);padding:14px 17px}
+.coin-hero{direction:ltr;display:grid;grid-template-columns:130px minmax(0,1fr) 170px;gap:14px;align-items:center;padding:2px 4px 12px;border-bottom:1px solid #29345e}
+.coin-avatar{width:116px;height:116px;border:5px solid #8e36ff;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#32136c,#07102a);font-size:48px;overflow:hidden;box-shadow:0 0 17px #a22dff77}.coin-avatar img{width:100%;height:100%;object-fit:cover}
+.coin-identity{direction:ltr;text-align:left;min-width:0}.coin-identity h2{font-size:clamp(24px,3vw,36px);margin:0 0 4px}.coin-symbol{font-size:18px;color:#d4d9ef}.copy-token{border:0;background:transparent;color:#9c48ff;font-size:22px}
+.coin-safety{display:inline-block;margin-top:8px;padding:7px 15px;border-radius:22px;background:#008c42;color:#fff;font-weight:850;font-size:13px}
+.coin-change{min-height:78px;display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px solid #087b5b;border-radius:15px;background:#064537;color:#18f5a0}.coin-change strong{font-size:26px;direction:ltr}.coin-change small{color:#e0f7ee}
+.coin-stats{direction:ltr;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-top:10px}.coin-stats>div{direction:rtl;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:5px;border-right:1px solid #34416d;min-width:0}.coin-stats>div:first-child{border:0}.coin-stats span{font-size:12px;color:#e0e5f6}.coin-stats b{font-size:17px;direction:ltr;overflow-wrap:anywhere}
+.token-details,.assessment-details{margin-top:8px;border:1px solid #343c70;border-radius:11px;background:#08132b}.token-details summary,.assessment-details summary{padding:8px 10px;color:#d5c8ff;font-size:11px;cursor:pointer}
+#basic{padding:8px}#result h2.card-title{display:flex;justify-content:space-between;align-items:center;margin:0 0 9px;padding:0 0 8px;border-bottom:1px solid #34416e;font-size:17px}#result h2.card-title span{font-size:20px}
+#result .item{display:flex;justify-content:space-between;align-items:center;gap:7px;margin:5px 0;padding:7px 8px;border-radius:9px;background:#091832;border:1px solid #26365d;font-size:11px}#result .item span{color:#d2daf0}#result .value{max-width:68%;color:#fff;direction:ltr;overflow-wrap:anywhere}.good{color:#00e98b}.bad{color:#ff5579}.warn{color:#ffcc65}
+#market{direction:rtl}.market-preview-chart{height:82px;margin:8px 0;border-radius:11px;background:#061a2c;overflow:hidden}.market-preview-chart svg{width:100%;height:100%}.market-metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.market-metric{min-width:0}.visual-card{padding:9px;margin:7px 0;border:1px solid #263d68;border-radius:11px;background:#061a30}.visual-title{display:block;color:#b7fff0;font-size:11px;margin-bottom:7px}
+.trend-list{display:grid;gap:6px}.trend-row{display:grid;grid-template-columns:55px 1fr 55px;gap:6px;align-items:center;font-size:10px}.trend-track{height:7px;border-radius:8px;background:#263958;overflow:hidden}.trend-track i{display:block;height:100%;border-radius:8px}
+.donut-wrap{direction:ltr;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}.donut{width:108px;height:108px;flex:0 0 108px;border-radius:50%;display:grid;place-items:center}.donut-hole{width:70px;height:70px;border-radius:50%;background:#08152c;display:flex;flex-direction:column;align-items:center;justify-content:center}.donut-hole b{font-size:16px}.donut-hole small{font-size:9px;color:#b7c6e4}.donut-legend{direction:ltr;display:grid;gap:6px;font-size:10px;color:#dbe4f8}.legend-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#20e6a0}.legend-dot.rest{background:#34456f}
+#selling{direction:rtl;font-size:11px}#selling .value{max-width:100%}#selling .bar,#selling .sell-bar,#selling .sellability-bar{height:14px;border-radius:20px;background:#253553;overflow:hidden;margin:8px 0}#selling .bar i,#selling .sell-bar i,#selling .sellability-bar i{display:block;height:100%;background:#00d66b;border-radius:20px}
+#demoPanel{direction:ltr;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-areas:"stats controls" "wallet wallet" "warning warning";gap:10px;padding:12px;border:1px solid #8c3dff;border-radius:19px;background:linear-gradient(110deg,#190d48,#07132c);box-shadow:0 0 20px #8735ff33}
+#demoPanel .dashboard{grid-area:stats;direction:rtl;min-width:0;padding:10px;border:1px solid #5941b8;border-radius:14px;background:#080e27}
+#demoPanel .dash-heading{margin-bottom:8px}#demoPanel .dash-heading h2{font-size:14px;margin:0}#demoPanel .eyebrow{display:none}#demoPanel .mode-pill{display:none}
+#demoPanel .dash-grid{display:grid;grid-template-columns:1fr;gap:2px}#demoPanel .metric{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 2px;background:transparent;border:0;border-radius:0}#demoPanel .metric span{font-size:10px;color:#cbd4eb}#demoPanel .metric strong{font-size:14px;margin:0;color:#00e9a0}#demoPanel .metric small{display:none}
+#demoPanel .dash-foot{display:none}#demoPanel .dash-note{display:none}
+#demoPanel .bot-head{grid-area:auto;direction:rtl;display:flex;align-items:center;justify-content:flex-start;padding:0;border:0}#demoPanel .bot-head h2{margin:0;font-size:18px}#demoPanel .bot-kicker,#demoPanel .demo-chip{display:none}
+#demoPanel .bot-controls{grid-area:controls;direction:rtl;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding-top:0;min-width:0}
+#demoPanel .demo-metrics{display:none}#demoPanel .bot-actions{display:contents}
+#demoPanel button{width:100%;min-height:52px;margin:0;padding:8px 5px;border-radius:13px;color:white;font-size:12px;font-weight:900;border:1px solid #00e78b;background:linear-gradient(110deg,#00a95d,#00d77a)}
+#demoPanel #demoBuy{grid-column:1;border-color:#00ec8c;background:linear-gradient(110deg,#00b66a,#00e47c)}
+#demoPanel #autoDemoBuy{grid-column:1;border-color:#00ec8c;background:linear-gradient(110deg,#00b66a,#00e47c)}
+#demoPanel #pauseBuyBtn{grid-column:2;border-color:#ff496a;background:linear-gradient(110deg,#dc234d,#f83c5b)}
+#demoPanel #demoStatus{grid-column:1/-1;color:#ffe18b;font-size:10px;min-height:0}
+#demoPanel #demoHistory,#demoPanel #demoProfit{display:none}
+#demoPanel .demo-disclaimer{display:none}
+#demoPanel #walletPanel{grid-area:wallet;direction:rtl;min-width:0;border:1px solid #28496b;border-radius:12px;background:#06182c}
+#demoPanel #walletPanel>summary{padding:9px;color:#c9fff3;font-size:12px;cursor:pointer}#demoPanel .wallet-content{padding:0 10px 10px}#liveOrderPreparationPanel{grid-column:1/-1;direction:rtl;min-width:0;padding:12px;border:1px solid #287c6b;border-radius:14px;background:#06182c}#liveOrderPreparationPanel .wallet-label{display:block;margin:8px 0 5px;color:#c9fff3}#liveOrderPreparationPanel .wallet-input{box-sizing:border-box;width:100%;min-height:42px;padding:8px;border:1px solid #28496b;border-radius:9px;background:#07132c;color:#fff}#liveOrderPreparationPanel button{margin-top:10px;min-height:46px}
+#demoPanel .bot-warning{grid-area:warning;direction:rtl;margin:0;padding:10px;border:1px solid #6035c2;border-radius:13px;background:#0a1230;color:#e3d9ff;font-size:10px;line-height:1.6}
+#demoPanel .wallet-safety-note{display:none}
+#extraInfo{display:none!important}
+#liveTradingNotice{display:none!important}
+.footer-note{margin:0;padding:9px;border:1px solid #7035cf;border-radius:24px;text-align:center;background:#0b0d2c;color:#e5dcff;font-size:10px}
+:where(button,input,select,textarea,summary,a):focus-visible,.mint-wrap input:focus-visible{outline:3px solid #4cecff;outline-offset:3px}
+@media(max-width:600px){body{padding:7px}.reference-dashboard{gap:8px}#result{grid-template-columns:repeat(2,minmax(0,1fr))}#result>.coin-overview{grid-column:1/-1}.reference-dashboard>header{grid-template-columns:65px minmax(0,1fr) 75px;gap:6px;padding:9px;min-height:83px}.brand-symbol{width:55px;gap:5px}.brand-symbol i{height:11px}.header-trust span{width:38px;height:38px;font-size:22px}.header-trust{font-size:9px}.header-copy h1{font-size:clamp(17px,4.5vw,27px)}.header-copy p{font-size:11px}.search-panel{gap:7px;padding:9px}.mint-wrap{height:50px}.mint-wrap input{font-size:13px}#scan,#autoDiscover{min-height:49px;font-size:clamp(10px,2.8vw,13px)}#result{gap:8px}#result>.section{padding:9px;border-radius:15px}#result>.coin-overview{padding:10px}.coin-hero{grid-template-columns:78px minmax(0,1fr) 94px;gap:8px;padding-bottom:8px}.coin-avatar{width:72px;height:72px;border-width:3px;font-size:30px}.coin-identity h2{font-size:clamp(19px,5vw,26px)}.coin-symbol{font-size:13px}.coin-safety{font-size:10px;padding:5px 8px}.coin-change{min-height:60px}.coin-change strong{font-size:19px}.coin-stats{padding-top:7px}.coin-stats>div{padding:4px 2px}.coin-stats span{font-size:clamp(8px,2.4vw,10px)}.coin-stats b{font-size:clamp(9px,2.8vw,13px)}#result h2.card-title{font-size:13px}#result h2.card-title span{font-size:16px}#result .item{font-size:9px;padding:5px}#result .value{font-size:9px}.market-preview-chart{height:60px}.donut{width:82px;height:82px;flex-basis:82px}.donut-hole{width:54px;height:54px}.donut-hole b{font-size:13px}.donut-legend{font-size:8px}#demoPanel{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:7px;padding:8px}#demoPanel .dashboard{padding:7px}#demoPanel .dash-heading h2{font-size:12px}#demoPanel .metric span{font-size:9px}#demoPanel .metric strong{font-size:12px}#demoPanel .bot-head h2{font-size:14px}#demoPanel .bot-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-top:0;gap:6px}#demoPanel .bot-head{grid-column:1/-1}#demoPanel #demoBuy,#demoPanel #autoDemoBuy,#demoPanel #pauseBuyBtn{grid-column:auto}#demoPanel #demoStatus{grid-column:1/-1}#demoPanel button{min-height:44px;font-size:10px}#demoPanel #demoStatus{font-size:9px}}
+@media(max-width:350px){.reference-dashboard>header{grid-template-columns:44px minmax(0,1fr) 55px}.brand-symbol{width:40px}.header-trust span{width:30px;height:30px}.header-copy h1{font-size:15px}.header-copy p{font-size:9px}.coin-hero{grid-template-columns:60px minmax(0,1fr) 70px}.coin-avatar{width:56px;height:56px}.coin-stats span{font-size:7px}.coin-stats b{font-size:8px}#result .item{font-size:8px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}</style>
 </head>
 <body>
 <script id="SB_RUNTIME_DIAGNOSTICS">
@@ -303,88 +121,46 @@ main>.panel{
     <p class="small">تەنها تاقیکردنەوەی خەیاڵییە؛ هیچ مامەڵەی ڕاستەقینە یان پەیوەندیی Phantom ناکرێت.</p>
   </div>
 </div>
-<main>
+
+<main class="reference-dashboard">
 <header>
-<h1>🔎 پشکنەری زیرەکی کۆینی سولانا 🚀</h1>
-<p>پشکنینی لیکوییدیتی، خاوەنەکان و مەترسی</p>
-<button id="serverLogoutButton" type="button" hidden>چوونەدەرەوە</button>
+  <div class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="header-copy"><h1>SOLANA <span>SMART BOT</span></h1><p>پشکنینی زیرەکی کۆینی سولانا 🚀</p></div>
+  <div class="header-actions"><div class="header-trust"><span aria-hidden="true">✓</span><small>ئامان و پاراستن</small></div><button id="serverLogoutButton" type="button" hidden>چوونەدەرەوە</button></div>
 </header>
-<div class="safety-strip"><span class="safety-dot"></span><strong>پشکنینی سەلامەتیی Solana</strong><span>تەنها تاقیکردنەوەی خەیاڵی</span></div>
-
-<details id="extraInfo" open><summary>➕ بەشی زانیارییە زیادەکان (باڵانس و ئاماری تاقیکردنەوە)</summary>
-<section class="dashboard" aria-label="پوختەی داشبۆرد">
-  <div class="dash-heading">
-    <div><span class="eyebrow">SOLANA SMART BOT</span><h2>پوختەی بۆت</h2></div>
-    <span class="mode-pill"><i></i> دۆخی تاقیکردنەوە</span>
-  </div>
-  <div class="dash-grid">
-    <article class="metric"><span>باڵانسی خەیاڵی</span><strong id="dashBalance">$100.00</strong><small>دۆخی خەیاڵی · دۆلار</small></article>
-    <article class="metric"><span>مامەڵە کراوەکان</span><strong id="dashOpen">0</strong><small>مامەڵەی کراوە</small></article>
-    <article class="metric"><span>مامەڵە تەواوبووەکان</span><strong id="dashClosed">0</strong><small>مامەڵەی تەواوبوو</small></article>
-    <article class="metric"><span>ڕێژەی بردن</span><strong id="dashWinRate">0%</strong><small>لە مامەڵە تەواوبووەکان</small></article>
-  </div>
-  <div class="dash-foot"><span>قازانج / زیانی تەواوکراو</span><strong id="dashPnl">$0.00</strong></div>
-  <p class="dash-note">ئەم ئامارانە خەیاڵین؛ قازانج/زیان تەنها مامەڵە تۆمارکراوەکان دەژمێرێت. ئەگەر مێژووی کۆن سڕابێتەوە، باڵانس دەتوانێت لە کۆی قازانج/زیان جیاواز بێت. باڵانسی Phantom نین.</p>
+<section class="search-panel" aria-label="پشکنینی کۆین">
+  <h2 class="sr-only">ناونیشانی کۆین</h2>
+  <label class="mint-wrap" for="mint"><span aria-hidden="true">⌕</span><input id="mint" placeholder="ناوی کۆین یان ناونیشانی بنووسە..." autocomplete="off" spellcheck="false"></label>
+  <button id="scan" type="button">⚡ پشکنینی کۆین</button>
+  <button id="autoDiscover" type="button">⟳ دۆزینەوەی خۆکاری کۆینە نوێیەکان</button>
+  <div id="status" role="status" aria-live="polite"></div><div id="discoverStatus"></div><div id="discoverList"></div>
 </section>
-
-<section class="section" id="walletPanel" aria-label="دۆخی وۆڵێتی تایبەتی بۆت">
-  <h2>👛 وۆڵێتی تایبەتی بۆت</h2>
-  <div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div>
-  <div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div>
-  <div id="walletStatus" role="status" aria-live="polite" class="small">هیچ وۆڵێتێک پەیوەست نییە. دوای دروستکردنی وۆڵێتی نوێی Phantom، تەنها ناونیشانی گشتییەکەی لێرە زیاد دەکرێت. Seed Phrase و Private Key مەنووسە.</div>
-</section>
-
-
-</details>
-
-<div class="panel">
-<h2>ناونیشانی کۆین</h2>
-<button id="autoDiscover">🔎 دۆزینەوەی خۆکاری کۆینە نوێیەکان</button>
-<div id="discoverStatus"></div>
-<div id="discoverList"></div><input id="mint" placeholder="ناونیشانی Mint لێرە دابنێ" autocomplete="off">
-<button id="scan" onclick="scanToken()">پشکنینی کۆین</button>
-<div id="status"></div>
-</div>
-
 <div id="result">
-<div class="section">
-<h2 id="coinName">زانیاری کۆین</h2>
-<div id="risk"><p class="empty-hint">دوای پشکنینی کۆین، نمرەی مەترسی لێرە دەردەکەوێت.</p></div>
-<div id="basic"><p class="empty-hint">ناو، ناونیشان و زانیاریی سەرەکی کۆین لێرە دەردەکەوێت.</p></div>
+  <section class="section coin-overview">
+    <div class="coin-hero" id="tokenHero" aria-live="polite">
+      <div class="coin-avatar" id="tokenAvatar" aria-hidden="true">◎</div>
+      <div class="coin-identity"><h2 id="coinName">ناوی کۆین</h2><div class="coin-symbol" id="tokenSymbol">$TOKEN <button class="copy-token" type="button" aria-label="کۆپیکردنی ناونیشانی کۆین">▣</button></div><span class="coin-safety" id="tokenSafety">🛡️ چاوەڕێی پشکنین</span></div>
+      <div class="coin-change" id="tokenChange"><strong>—</strong><small>24h</small></div>
+    </div>
+    <div class="coin-stats" id="tokenStats">
+      <div><span>💎 لیکوییدیتی</span><b>—</b></div><div><span>📊 حجم 24h</span><b>—</b></div><div><span>🔁 کرین / فرۆشتن</span><b>—</b></div><div><span>👥 خاوەنەکان</span><b>—</b></div>
+    </div>
+    <details class="token-details"><summary>زانیاریی بنەڕەتیی کۆین</summary><div id="basic"><p class="empty-hint">زانیاریی کۆین دوای پشکنین دەردەکەوێت.</p></div></details>
+  </section>
+  <section class="section data-card market-card"><h2 class="card-title">دۆخی بازاڕ <span>🟢</span></h2>
+    <div class="market-preview-chart" aria-hidden="true"><svg viewBox="0 0 360 92" preserveAspectRatio="none"><path d="M0 18H360 M0 46H360 M0 74H360" fill="none" stroke="#304365" stroke-width="1"/><path d="M0 46H360" fill="none" stroke="#20e6a0" stroke-width="3" stroke-dasharray="7 7" opacity=".7"/></svg></div>
+    <div id="market"><p class="empty-hint">نرخ و داتای بازاڕ دوای پشکنین دەردەکەون.</p></div>
+  </section>
+  <section class="section data-card security-card"><h2 class="card-title">پشکنینی سەلامەتی <span>🏅</span></h2><div id="security"><p class="empty-hint">Mint Authority و Freeze Authority و RugCheck لێرە دەردەکەون.</p></div><details class="assessment-details"><summary>خطرەکەی زۆر کەم</summary><div id="risk"><p class="empty-hint">نمرەی مەترسی دوای پشکنین.</p></div><div id="conclusion"><p class="empty-hint">کۆتایی هەڵسەنگاندن.</p></div></details></section>
+  <section class="section data-card holders-card"><h2 class="card-title">دابەشبوونی خاوەنەکان <span>👥</span></h2><div id="holders"><p class="empty-hint">دابەشبوونی خاوەنەکان دوای پشکنین.</p></div></section>
+  <section class="section data-card selling-card"><h2 class="card-title">توانای فرۆشتن <span>⚠️</span></h2><div id="selling"><p class="empty-hint">توانای فرۆشتن دوای پشکنین.</p></div></section>
 </div>
-
-<div class="section">
-<h2>📊 دۆخی بازاڕ</h2>
-<div id="market"><p class="empty-hint">نرخ، لیکوییدیتی و قەبارەی مامەڵەکان لێرە دەردەکەون.</p></div>
-</div>
-
-<div class="section">
-<h2>🛡️ پشکنینی سەلامەتی</h2>
-<div id="security"><p class="empty-hint">دۆخی Mint و Freeze و نیشانەکانی مەترسی لێرە دەردەکەون.</p></div>
-</div>
-
-<div class="section">
-<h2>👥 دابەشبوونی خاوەنەکان</h2>
-<div id="holders"><p class="empty-hint">دابەشبوونی خاوەنەکان لێرە دەردەکەوێت.</p></div>
-</div>
-
-<div class="section">
-<h2>💱 توانای فرۆشتن</h2>
-<div id="selling"><p class="empty-hint">داتای فرۆشتن و توانای فرۆشتن لێرە دەردەکەوێت.</p></div>
-</div>
-
-<div class="section">
-<h2>⚠️ کۆتایی هەڵسەنگاندن</h2>
-<div id="conclusion"><p class="empty-hint">کۆتایی هەڵسەنگاندن دوای پشکنین لێرە دەردەکەوێت.</p></div>
-</div>
-</div>
-
-<div class="section" id="liveTradingNotice" style="border-color:#a66a35;background:#302417">
-  <h2 style="color:#ffd166">🔒 مامەڵەی ڕاستەقینە ناچالاکە</h2>
-  <p>ئەم بۆتە لە Cloudflare Workers کار دەکات. پشکنین و کڕین و فرۆشتن تەنها بە شێوەی خەیاڵی (Paper Trading) ئەنجام دەدرێن؛ دەتوانێت لە سێرڤەرەوە بەبێ کراوەبوونی مۆبایل کار بکات. هیچ پارەی ڕاستەقینە بەکارناهێنێت و هیچ مامەڵەیەکی ئۆن‌چەین ناکات.</p>
-  <p class="small">هیچ کلیلی نهێنی، Seed Phrase یان Private Key لێرە مەنووسە. بۆت تەنها ناونیشانی گشتی وۆڵێت دەخوێنێتەوە.</p>
-</div>
-<p class="small">تێبینی: هیچ پشکنینێک دڵنیایی تەواو نادات. ئەم بۆتە هیچ مامەڵەیەک ناکات و هیچ واژۆیەکت ناوێت.</p>
+<details id="extraInfo"><summary>زانیاریی زیادە و دۆخی وۆڵێت</summary>
+<section class="dashboard" aria-label="پوختەی داشبۆرد"><div class="dash-heading"><div><span class="eyebrow">SOLANA SMART BOT</span><h2>ئاماری بۆت 🏆</h2></div><span class="mode-pill">Paper Trading</span></div>
+<div class="dash-grid"><article class="metric"><span>قازانج</span><strong id="dashPnl">$0.00</strong></article><article class="metric"><span>زیان</span><strong id="dashLoss">$0.00</strong></article><article class="metric"><span>کڕینەکان</span><strong id="dashClosed">0</strong></article><article class="metric"><span>باڵانس</span><strong id="dashBalance">$100.00</strong></article></div><div class="dash-foot"><span>ڕێژەی بردن</span><strong id="dashWinRate">0%</strong><span>مامەڵە کراوەکان</span><strong id="dashOpen">0</strong></div><p class="dash-note">ئەم ئامارانە تەنها بۆ Paper Trading ـن.</p></section>
+<details class="section" id="walletPanel"><summary>👛 وۆڵێتی تایبەتی بۆت</summary><div class="wallet-content"><div class="item"><span>دۆخی پەیوەندی</span><b class="value warn" id="walletAddress">هێشتا پەیوەست نەکراوە</b></div><div class="item"><span>باڵانسی SOL</span><b class="value" id="walletSol">پشکنین نەکراوە</b></div><button id="walletConnectButton" type="button">🔐 پەیوەندی Phantom و پشتڕاستکردنەوەی خاوەندارێتی</button><label class="wallet-label" for="walletOwnerInput">ناونیشانی گشتیی وۆڵێت</label><input id="walletOwnerInput" class="wallet-input" type="text" inputmode="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی گشتیی سولانا"><button id="walletCheckButton" type="button">🔍 پشکنینی باڵانس و پۆرتفۆلیۆ</button><div id="walletStatus" role="status" aria-live="polite" class="small">هیچ Seed Phrase یان Private Key مەنووسە.</div><div id="walletSnapshot" class="wallet-snapshot"></div></div></details></details>
+<div class="section" id="liveTradingNotice"><h2>🔒 مامەڵەی ڕاستەقینە ناچالاکە</h2><p>تەنها Paper Trading؛ هیچ پارەی ڕاستەقینە، Signing یان Transaction Submission بەکارناهێنرێت.</p><p class="small">هیچ Seed Phrase یان Private Key مەنووسە.</p></div>
+<p class="small footer-note">تێبینی: ئەمە تاقیکردنەوەی خەیاڵییە و سەرمایەی ڕاستەقینە پێویستە بە ئاگاداری کاربکەیت. ❤️</p>
 </main>
 
 <script>
@@ -393,6 +169,7 @@ const RPCS=[
  "https://api.mainnet-beta.solana.com",
  "https://solana-rpc.publicnode.com"
 ];
+document.getElementById("scan").addEventListener("click", scanToken);
 
 function el(id){return document.getElementById(id)}
 function show(id,value){el(id).innerHTML=value}
@@ -650,7 +427,45 @@ const sourceDiagnostic = [
 ].join(" | ");
 
 const name=market?.baseToken?.name||"کۆینی نەناسراو";
-  window.lastTokenPrice = Number(market?.priceUsd || 0);const symbol=market?.baseToken?.symbol||"---";
+  const symbol=market?.baseToken?.symbol||"---";
+  const tokenHero = document.getElementById("tokenHero");
+  const tokenSymbolNode = document.getElementById("tokenSymbol");
+  const tokenChangeNode = document.getElementById("tokenChange");
+  const tokenSafetyNode = document.getElementById("tokenSafety");
+  const tokenStatsNode = document.getElementById("tokenStats");
+  if (tokenSymbolNode) tokenSymbolNode.textContent = "$" + symbol;
+  if (tokenChangeNode) {
+    const change = Number(market?.priceChange?.h24);
+    tokenChangeNode.innerHTML = Number.isFinite(change)
+      ? "<strong>" + (change > 0 ? "+" : "") + change.toFixed(2) + "%</strong><small>24h</small>"
+      : "<strong>—</strong><small>24h</small>";
+    tokenChangeNode.classList.toggle("negative", Number.isFinite(change) && change < 0);
+  }
+  if (tokenSafetyNode) tokenSafetyNode.textContent = rug ? "🛡️ داتای RugCheck هەیە" : "🛡️ پشکنینی سەلامەتی";
+  if (tokenStatsNode) {
+    const buys = Number(market?.txns?.h24?.buys || 0);
+    const sells = Number(market?.txns?.h24?.sells || 0);
+    const topAccounts = Array.isArray(holderData) ? holderData.length : 0;
+    const stat = (label, value) => "<div><span>" + label + "</span><b>" + value + "</b></div>";
+    tokenStatsNode.innerHTML = [
+      stat("💎 لیکوییدیتی", money(market?.liquidity?.usd)),
+      stat("📊 قەبارەی 24h", money(market?.volume?.h24)),
+      stat("🔁 کڕین / فرۆشتن", number(buys) + " / " + number(sells)),
+      stat("👥 هەژمارە گەورەکان", topAccounts ? number(topAccounts) : "داتا نییە")
+    ].join("");
+  }
+  const tokenAvatar = document.getElementById("tokenAvatar");
+  const tokenImage = market?.info?.imageUrl;
+  if (tokenAvatar && typeof tokenImage === "string" && /^https:\/\//i.test(tokenImage)) {
+    const image = document.createElement("img");
+    image.src = tokenImage;
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.onerror = () => { image.remove(); };
+    tokenAvatar.replaceChildren(image);
+  }
+
+  window.lastTokenPrice = Number(market?.priceUsd || 0);
   el("coinName").textContent=name+" ("+symbol+")";
 
   if(!market){
@@ -816,10 +631,10 @@ if(!mintChecked){
          show("security",
     row("Mint Authority",mintStatus)+
     row("Freeze Authority",freezeStatus)+
-    row("Token Program",programOwner||"داتا نییە")+
+    row("Token Program",safe(programOwner||"داتا نییە"))+
 row("Token-2022 Extensions",
   foundExtensions.length
-    ? foundExtensions.join("، ")
+    ? foundExtensions.map(safe).join("، ")
     : "هیچ Extension ـێک نەدۆزرایەوە"
 )+    (rpcErrors.length
       ? row("هەڵەی RPC",safe(rpcDiagnostic))
@@ -1059,23 +874,46 @@ const demoPanel = document.createElement("div");
 demoPanel.className = "section";
 demoPanel.id = "demoPanel";
 demoPanel.innerHTML = `
-  <div class="bot-head"><span class="bot-kicker">SOLANA SMART BOT</span><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2><span class="demo-chip">دۆخی خەیاڵی</span></div>
-  <div class="demo-metrics">
-    <div class="demo-metric"><span>باڵانسی خەیاڵی</span><b id="demoBalance">$100.00</b></div>
-    <div class="demo-metric"><span>بڕی هەر کڕین</span><b>$5.00</b></div>
+  <div class="dashboard">
+    <div class="dash-heading"><h2>ئاماری بۆت 🏆</h2></div>
+    <div class="dash-grid">
+      <article class="metric"><span>قازانج:</span><strong id="dashPnl">$0.00</strong></article>
+      <article class="metric"><span>زیان:</span><strong id="dashLoss">$0.00</strong></article>
+      <article class="metric"><span>کڕینەکان:</span><strong id="dashClosed">0</strong></article>
+      <article class="metric"><span>باڵانسی خەیاڵی:</span><strong id="demoBalance">$100.00</strong></article>
+    </div>
   </div>
-  <button id="demoBuy">🧪 دەستپێکردنی کڕینی خەیاڵی</button>
-  <div id="demoStatus"></div>
-  <div id="demoHistory"></div>
-  <div id="demoProfit"></div>
-  <p class="small demo-disclaimer">تەنها تاقیکردنەوەیە؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت.</p>
+  <div class="bot-controls">
+    <div class="bot-head"><div><h2>🤖 ڕۆبۆتی ئۆتۆماتیکی</h2></div></div>
+    <div class="bot-actions"><button id="demoBuy" type="button">▶ دەستپێکردنی کڕینی خەیاڵی</button></div>
+    <div id="demoStatus" role="status" aria-live="polite"></div>
+    <div id="demoHistory"></div><div id="demoProfit"></div>
+    <p class="small demo-disclaimer">تەنها Paper Trading ـە؛ هیچ پارەی ڕاستەقینە بەکارناهێنێت.</p>
+  </div>
 `;
 
 document.getElementById("result").insertAdjacentElement("afterend", demoPanel);
 const dashboardSection = document.querySelector("#extraInfo .dashboard");
-if (dashboardSection) demoPanel.insertBefore(dashboardSection, demoPanel.children[1] || null);
+if (dashboardSection) dashboardSection.remove();
 const walletPanel = document.getElementById("walletPanel");
 if (walletPanel) demoPanel.appendChild(walletPanel);
+const liveOrderPanel = document.createElement("section");
+liveOrderPanel.className = "section";
+liveOrderPanel.id = "liveOrderPreparationPanel";
+liveOrderPanel.innerHTML = `
+  <h2 class="card-title">ئامادەکردنی داواکاری وۆڵێت <span>🔐</span></h2>
+  <p class="small">تەنها Evidence و Atomic Budget Reservation ـە. هیچ Transaction، Signing یان Submission ناکات. پێویستە سەرەتا Phantom پشتڕاست بکرێتەوە.</p>
+  <label class="wallet-label" for="liveOrderOutputMint">Output Token Mint</label>
+  <input id="liveOrderOutputMint" class="wallet-input" type="text" maxlength="44" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ناونیشانی تۆکنی مەبەست">
+  <label class="wallet-label" for="liveOrderAmountSol">بڕی SOL بۆ تەرخانکردن</label>
+  <input id="liveOrderAmountSol" class="wallet-input" type="text" inputmode="decimal" value="0.01" autocomplete="off" placeholder="0.01">
+  <button id="prepareLiveOrderButton" type="button">🛡️ پشکنین و تەرخانکردنی بودجە (بێ Transaction)</button>
+  <div id="liveOrderPreparationStatus" class="small" role="status" aria-live="polite">وۆڵێتی پشتڕاستکراو پێویستە.</div>
+  <div id="liveOrderPreparationResult"></div>
+`;
+demoPanel.appendChild(liveOrderPanel);
+const extraInfo = document.getElementById("extraInfo");
+if (extraInfo && !extraInfo.querySelector(".dashboard, #walletPanel")) extraInfo.remove();
 const liveNotice = document.getElementById("liveTradingNotice");
 if (liveNotice) {
   liveNotice.className = "bot-warning";
@@ -1083,9 +921,10 @@ if (liveNotice) {
   demoPanel.appendChild(liveNotice);
 }
 const walletNotice = document.createElement("p");
-walletNotice.className = "bot-warning";
-walletNotice.textContent = "Phantom: پەیوەندیی وۆڵێت لەم وێبسایتەدا چالاک نییە؛ ناونیشانی گشتیی دانراوی کۆن وەک وۆڵێتی تۆ پیشان نادرێت. هیچ Seed Phrase یان Private Key مەنووسە.";
-demoPanel.appendChild(walletNotice);
+walletNotice.className = "wallet-safety-note";
+walletNotice.textContent = "پشتڕاستکردنەوەی Phantom تەنها خاوەندارێتی وۆڵێت دەسەلمێنێت؛ هیچ Transaction ـێک واژۆ یان نانێردرێت. هیچ Seed Phrase یان Private Key مەنووسە.";
+if (liveNotice) liveNotice.appendChild(walletNotice);
+else demoPanel.appendChild(walletNotice);
 document.getElementById("demoBalance").innerText =
   "$" + demoBalance.toFixed(2);
 
@@ -1554,6 +1393,7 @@ setInterval(() => {
 // ===== Cloudflare server mode: persistent paper trading =====
 let serverModeReady = false;
 let serverToken = localStorage.getItem("solanaBotSession") || "";
+let verifiedWalletOwner = "";
 let serverSaveTimer = null;
 let serverSyncIntervalsStarted = false;
 const serverLogin = document.getElementById("serverLogin") || document.createElement("div");
@@ -1582,6 +1422,287 @@ async function serverRequest(path, options = {}) {
   }
   if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
   return data;
+}
+function walletSignatureToBase58(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 64) {
+    throw new Error("واژۆی Phantom دەبێت ٦٤ byte بێت.");
+  }
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = number * 256n + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    const digit = Number(number % 58n);
+    number /= 58n;
+    encoded = alphabet[digit] + encoded;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    encoded = "1" + encoded;
+  }
+  return encoded || "1";
+}
+const walletConnectButton = document.getElementById("walletConnectButton");
+if (walletConnectButton) {
+  let walletEventsAttached = false;
+  walletConnectButton.addEventListener("click", async () => {
+    verifiedWalletOwner = "";
+    const status = document.getElementById("walletStatus");
+    const addressNode = document.getElementById("walletAddress");
+    const ownerInput = document.getElementById("walletOwnerInput");
+    if (!serverModeReady) {
+      status.textContent = "بۆ پشتڕاستکردنەوەی وۆڵێت، تکایە سەرەتا بە هەژماری داشبۆرد بچۆ ژوورەوە.";
+      serverLogin.style.display = "flex";
+      return;
+    }
+    const provider = window.phantom?.solana || window.solana;
+    if (!provider?.isPhantom || typeof provider.connect !== "function" ||
+        typeof provider.signMessage !== "function") {
+      status.textContent = "Phantom Wallet لەم وێبگەڕەدا نەدۆزرایەوە. تکایە لە وێبگەڕی پشتگیریکراوی Phantom بکەرەوە.";
+      return;
+    }
+    walletConnectButton.disabled = true;
+    walletConnectButton.textContent = "⏳ پشتڕاستکردنەوە دەکرێت...";
+    try {
+      const connection = await provider.connect();
+      const owner = connection?.publicKey?.toBase58?.() || provider.publicKey?.toBase58?.();
+      if (typeof owner !== "string" || !owner) {
+        throw new Error("ناونیشانی گشتیی وۆڵێت لە Phantom وەرنەگیرا.");
+      }
+      ownerInput.value = owner;
+      status.textContent = "Challenge ـی پارێزراو لە سێرڤەر وەردەگیرێت...";
+      const issued = await serverRequest("/api/wallet/ownership/challenge", {
+        method: "POST", body: JSON.stringify({ owner })
+      });
+      if (!issued?.ok || issued.challenge?.owner !== owner ||
+          issued.challenge?.status !== "pending" || typeof issued.message !== "string") {
+        throw new Error("Challenge ـی وۆڵێت پشتڕاست نەکرایەوە.");
+      }
+      status.textContent = "تکایە لە Phantom تەنها ئەم نامەیە واژۆ بکە؛ Transaction نییە...";
+      const signed = await provider.signMessage(new TextEncoder().encode(issued.message), "utf8");
+      const signedOwner = signed?.publicKey?.toBase58?.();
+      if (signedOwner && signedOwner !== owner) {
+        throw new Error("واژۆکەر لەگەڵ وۆڵێتی پەیوەستکراو یەک ناگرێتەوە.");
+      }
+      const signatureBytes = signed?.signature || signed;
+      const signature = walletSignatureToBase58(signatureBytes);
+      const verified = await serverRequest("/api/wallet/ownership/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          owner, challengeId: issued.challenge.challengeId,
+          message: issued.message, signature
+        })
+      });
+      if (!verified?.ok || verified.ownership?.owner !== owner ||
+          verified.ownership?.transactionAuthorization !== false) {
+        throw new Error("بەڵگەی خاوەندارێتی وۆڵێت پشتڕاست نەکرایەوە.");
+      }
+      const current = await serverRequest("/api/wallet/ownership/status", {
+        method: "POST", body: JSON.stringify({ owner })
+      });
+      if (!current?.ok || current.verified !== true) {
+        throw new Error("دۆخی خاوەندارێتی لە لیجەری پارێزراو پشتڕاست نەکرایەوە.");
+      }
+      verifiedWalletOwner = owner;
+      addressNode.textContent = "خاوەندارێتی پشتڕاستکراوە · " + owner.slice(0, 6) + "…" + owner.slice(-6);
+      addressNode.classList.remove("warn");
+      status.textContent = "خاوەندارێتی وۆڵێت پشتڕاستکرایەوە. ئەم بەڵگەیە تەنها ١٠ خولەک بەردەوامە و هیچ مامەڵەیەک ڕێگەپێدراو ناکات.";
+      if (!walletEventsAttached) {
+        provider.on?.("accountChanged", nextPublicKey => {
+          const nextOwner = nextPublicKey?.toBase58?.();
+          verifiedWalletOwner = "";
+          ownerInput.value = nextOwner || "";
+          addressNode.textContent = nextOwner ? "وۆڵێت گۆڕاوە؛ پێویستە دووبارە پشتڕاست بکرێتەوە." : "وۆڵێت پەیوەندی پچڕا.";
+          addressNode.classList.add("warn");
+          status.textContent = "گۆڕانی وۆڵێت هەبوو؛ بەڵگەی پێشوو بەکارهێنراو نییە.";
+        });
+        provider.on?.("disconnect", () => {
+          verifiedWalletOwner = "";
+          ownerInput.value = "";
+          addressNode.textContent = "وۆڵێت پەیوەندی پچڕا.";
+          addressNode.classList.add("warn");
+          status.textContent = "پەیوەندی Phantom پچڕا.";
+        });
+        walletEventsAttached = true;
+      }
+    } catch (error) {
+      verifiedWalletOwner = "";
+      addressNode.textContent = "خاوەندارێتی پشتڕاست نەکراوەتەوە";
+      addressNode.classList.add("warn");
+      status.textContent = "پشتڕاستکردنەوەی وۆڵێت سەرکەوتوو نەبوو: " + String(error?.message || error);
+    } finally {
+      walletConnectButton.disabled = false;
+      walletConnectButton.textContent = "🔐 دووبارە پشتڕاستکردنەوەی Phantom";
+    }
+  });
+}
+
+const prepareLiveOrderButton = document.getElementById("prepareLiveOrderButton");
+if (prepareLiveOrderButton) {
+  let pendingLiveOrderIdempotencyKey = "";
+  const amountSolToLamports = value => {
+    const raw = String(value || "").trim();
+    if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,9})?$/.test(raw)) {
+      throw new Error("بڕی SOL دەبێت ژمارەیەکی دروست بێت بە تا ٩ ژمارەی دەهەمی.");
+    }
+    const [whole, fraction = ""] = raw.split(".");
+    const atomic = (BigInt(whole) * 1000000000n + BigInt((fraction + "000000000").slice(0, 9))).toString();
+    if (atomic === "0") throw new Error("بڕی SOL دەبێت لە سفر زیاتر بێت.");
+    return atomic;
+  };
+  prepareLiveOrderButton.addEventListener("click", async () => {
+    const status = document.getElementById("liveOrderPreparationStatus");
+    const resultNode = document.getElementById("liveOrderPreparationResult");
+    const ownerInput = document.getElementById("walletOwnerInput");
+    const owner = verifiedWalletOwner;
+    const provider = window.phantom?.solana || window.solana;
+    const providerOwner = provider?.publicKey?.toBase58?.();
+    if (!serverModeReady) {
+      status.textContent = "سەرەتا بە هەژماری داشبۆرد بچۆ ژوورەوە.";
+      serverLogin.style.display = "flex";
+      return;
+    }
+    if (!owner || ownerInput?.value !== owner || (providerOwner && providerOwner !== owner)) {
+      verifiedWalletOwner = "";
+      status.textContent = "وۆڵێتی ئێستا پشتڕاست نەکراوەتەوە؛ Phantom دووبارە پەیوەست بکە.";
+      return;
+    }
+    const outputMint = String(document.getElementById("liveOrderOutputMint")?.value || document.getElementById("mint")?.value || "").trim();
+    let amountAtomic;
+    try { amountAtomic = amountSolToLamports(document.getElementById("liveOrderAmountSol")?.value); }
+    catch (error) { status.textContent = error.message; return; }
+    if (!outputMint) {
+      status.textContent = "ناونیشانی Output Token Mint پێویستە.";
+      return;
+    }
+    prepareLiveOrderButton.disabled = true;
+    resultNode.replaceChildren();
+    status.textContent = "دۆخی بەڵگەی خاوەندارێتی لە سێرڤەر دووبارە پشتڕاست دەکرێتەوە...";
+    try {
+      const ownership = await serverRequest("/api/wallet/ownership/status", {
+        method: "POST", body: JSON.stringify({ owner })
+      });
+      if (!ownership?.ok || ownership.verified !== true ||
+          ownership.ownership?.owner !== owner ||
+          ownership.ownership?.transactionAuthorization !== false) {
+        verifiedWalletOwner = "";
+        throw new Error("بەڵگەی وۆڵێت بەسەرچووە یان بە هەژماری ئێستا نەبەستراوە.");
+      }
+      if (!pendingLiveOrderIdempotencyKey) pendingLiveOrderIdempotencyKey = "live-order-" + crypto.randomUUID();
+      status.textContent = "پشکنینی مەترسی و Quote و تەرخانکردنی atomic بودجە ئەنجام دەدرێت...";
+      const prepared = await serverRequest("/api/live-order/evidence", {
+        method: "POST",
+        body: JSON.stringify({
+          idempotencyKey: pendingLiveOrderIdempotencyKey,
+          owner,
+          inputMint: "So11111111111111111111111111111111111111112",
+          outputMint,
+          amountAtomic
+        })
+      });
+      if (prepared?.execution !== "not-authorized" ||
+          prepared?.evidence?.execution !== "not-authorized" ||
+          prepared?.reservation?.execution !== "not-authorized" ||
+          prepared?.reservation?.order?.record?.status !== "created") {
+        throw new Error("وەڵامی Atomic Coordinator یان execution guard پشتڕاست نەکرایەوە.");
+      }
+      const line = document.createElement("p");
+      line.className = "small";
+      line.textContent = "Reservation: created · Minimum output: " +
+        String(prepared.policy?.minimumOutputAtomic || "نەزانراو") + " · Execution: not-authorized";
+      resultNode.appendChild(line);
+      const quoteLine = document.createElement("p");
+      quoteLine.className = "small";
+      quoteLine.textContent = "Quote provenance: " + String(prepared.evidence.quote?.evidenceClass || "نەزانراو") +
+        " · Provider quote authenticity هێشتا پشتڕاست نەکراوەتەوە.";
+      resultNode.appendChild(quoteLine);
+      status.textContent = "Evidence و Atomic Budget Reservation سەرکەوتوو بوو. هیچ Transaction نەدروستکرا، نەواژۆکرا و نە نێردرا.";
+      pendingLiveOrderIdempotencyKey = "";
+    } catch (error) {
+      status.textContent = "ئامادەکردنی داواکاری ڕەتکرایەوە: " + String(error?.message || error);
+    } finally {
+      prepareLiveOrderButton.disabled = false;
+    }
+  });
+}
+
+const walletCheckButton = document.getElementById("walletCheckButton");
+if (walletCheckButton) {
+  walletCheckButton.addEventListener("click", async () => {
+    const ownerInput = document.getElementById("walletOwnerInput");
+    const status = document.getElementById("walletStatus");
+    const snapshot = document.getElementById("walletSnapshot");
+    const solBalance = document.getElementById("walletSol");
+    const owner = String(ownerInput?.value || "").trim();
+    if (!serverModeReady) {
+      status.textContent = "بۆ پشکنینی وۆڵێت، تکایە سەرەتا بە هەژماری داشبۆرد بچۆ ژوورەوە.";
+      serverLogin.style.display = "flex";
+      return;
+    }
+    if (!owner) {
+      status.textContent = "ناونیشانی گشتیی وۆڵێتی سولانا بنووسە.";
+      ownerInput?.focus();
+      return;
+    }
+    walletCheckButton.disabled = true;
+    walletCheckButton.textContent = "⏳ پشکنین دەکرێت...";
+    status.textContent = "باڵانس و هەژمارەکانی تۆکنی لە RPC ـی finalized دەخوێندرێنەوە...";
+    snapshot.replaceChildren();
+    solBalance.textContent = "پشکنین دەکرێت...";
+    try {
+      const response = await serverRequest("/api/wallet/reconcile", {
+        method: "POST",
+        body: JSON.stringify({ owner })
+      });
+      const wallet = response.wallet;
+      if (!wallet || wallet.ok !== true ||
+          wallet.mode !== "read-only-wallet-reconciliation" ||
+          wallet.execution !== "not-authorized" ||
+          wallet.owner !== owner || wallet.commitment !== "finalized" ||
+          !wallet.native || typeof wallet.native.amount !== "string" ||
+          !Array.isArray(wallet.positions) ||
+          !Number.isSafeInteger(wallet.tokenAccountCount) || wallet.tokenAccountCount < 0) {
+        throw new Error("وەڵامی پشکنینی وۆڵێت پشتڕاست نەکرایەوە.");
+      }
+      solBalance.textContent = wallet.native.amount + " SOL";
+      const addLine = (label, value) => {
+        const line = document.createElement("div");
+        line.className = "item";
+        const name = document.createElement("span");
+        name.textContent = label;
+        const content = document.createElement("b");
+        content.className = "value";
+        content.textContent = value;
+        line.append(name, content);
+        snapshot.appendChild(line);
+      };
+      addLine("ناونیشانی گشتی", wallet.owner.slice(0, 7) + "…" + wallet.owner.slice(-7));
+      addLine("ژمارەی Token Account", String(wallet.tokenAccountCount));
+      addLine("ژمارەی جۆری تۆکن", String(wallet.positions.length));
+      for (const position of wallet.positions.slice(0, 30)) {
+        const item = document.createElement("div");
+        item.className = "wallet-token";
+        const mint = document.createElement("code");
+        mint.dir = "ltr";
+        mint.textContent = position.mint;
+        const amount = document.createElement("div");
+        amount.textContent = "بڕ: " + position.amount + " · decimals: " + position.decimals;
+        item.append(mint, amount);
+        snapshot.appendChild(item);
+      }
+      const note = document.createElement("p");
+      note.className = "wallet-note";
+      note.textContent = "تەنها خوێندنەوەی finalized ـە؛ خوێندنەوەکان جیاجیا ئەنجام دەدرێن و snapshot ـێکی atomic نین. هیچ signing، submission یان گۆڕینی داتای Paper Trading ناکرێت.";
+      snapshot.appendChild(note);
+      status.textContent = "پشکنین تەواو بوو · " + new Date(wallet.observedAt).toLocaleString();
+    } catch (error) {
+      solBalance.textContent = "بەردەست نییە";
+      status.textContent = "پشکنینی وۆڵێت سەرکەوتوو نەبوو: " + String(error?.message || error);
+    } finally {
+      walletCheckButton.disabled = false;
+      walletCheckButton.textContent = "🔍 دووبارە پشکنین";
+    }
+  });
 }
 function renderServerControls(state) {
   autoDemoBuyEnabled = state.autoEnabled === true;
@@ -1719,6 +1840,7 @@ function hasLegacyEmptyServerConflict(local, remote) {
 }
 
 async function finishServerLogin(token) {
+  verifiedWalletOwner = "";
   serverToken = token;
   localStorage.setItem("solanaBotSession", token);
   const remote = await serverRequest("/api/state");
@@ -1769,6 +1891,7 @@ if (serverLogoutButton) {
       await serverRequest("/api/logout", { method: "POST" });
       serverModeReady = false;
       serverToken = "";
+      verifiedWalletOwner = "";
       localStorage.removeItem("solanaBotSession");
       serverLogoutButton.hidden = true;
       serverLogin.style.display = "flex";
@@ -1785,6 +1908,7 @@ let serverMfaChallenge = "";
 function clearExpiredServerSession() {
   serverModeReady = false;
   serverToken = "";
+  verifiedWalletOwner = "";
   localStorage.removeItem("solanaBotSession");
   serverMfaChallenge = "";
   const logoutButton = document.getElementById("serverLogoutButton");
@@ -1905,7 +2029,9 @@ if (serverToken) {
   button.id="adminProfileButton";
   button.textContent="👤 پڕۆفایل";
   const header=document.querySelector("header");
-  if(header) header.insertAdjacentElement("afterend",button);
+  const headerActions=header?.querySelector(".header-actions");
+  if(headerActions) headerActions.appendChild(button);
+  else if(header) header.insertAdjacentElement("afterend",button);
   const modal=document.createElement("div");
   modal.id="adminProfileModal";
   modal.innerHTML=`

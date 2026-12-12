@@ -1,0 +1,45 @@
+name: Mainnet Read-only Program Identity
+
+on:
+  pull_request:
+    paths:
+      - "scripts/verify-mainnet-program-identities.mjs"
+      - "solana-account-ownership-audit.js"
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - ".github/workflows/mainnet-readonly-identity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mainnet-readonly-program-identity:
+    name: Verify Solana Mainnet program identities (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out exact pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact pull request head checkout
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned read-only Solana SDK dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
+      - name: Verify Mainnet cluster and deployed program account identities
+        env:
+          SOLANA_READONLY_RPC_URL: https://api.mainnet-beta.solana.com
+        run: |
+          node scripts/verify-mainnet-program-identities.mjs
