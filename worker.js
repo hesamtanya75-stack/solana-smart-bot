@@ -754,7 +754,7 @@ async function inspectMint(mint, env) {
   const riskText = rugRisks.map(item =>
     String(item?.name || "") + " " + String(item?.description || "")
   ).join(" ");
-  if (/honeypot|high\\s*tax|transfer\\s*tax|blacklist|transfer\\s*hook|permanent\\s*delegate|rug\\s*pull|fake\\s*token/i.test(riskText)) {
+  if (/honeypot|high\s*tax|transfer\s*tax|blacklist|transfer\s*hook|permanent\s*delegate|rug\s*pull|fake\s*token/i.test(riskText)) {
     reasons.push("RugCheck detected a honeypot, transfer restriction, or token-control warning");
   }
   if (rug?.tokenMeta?.mutable === true) {
@@ -865,7 +865,7 @@ async function autoBuy(state, env) {
       newlyQueued++;
     }
   }
-  // Two full inspections per five-minute cron run protects RPC and Worker limits.
+  // Two full inspections per 15-minute cron run protects RPC and Worker limits.
   // The bounded FIFO queue prevents old candidates from growing without limit.
   let queueChecksRemaining = state.pendingMints.length;
   while (checked < 2 && queueChecksRemaining-- > 0 && state.balance >= 5 &&
@@ -904,12 +904,12 @@ async function autoBuy(state, env) {
     } catch (error) {
       const message = String(error?.message || "داتای پشکنین بەردەست نییە");
       // Keep temporary market/RPC failures in the persistent queue for retry.
-      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
+      state.deferredMints.push({ mint, retryAt: Date.now() + 15 * 60 * 1000 });
       state.pendingMints.push(mint);
       if (message === "No Solana market pair") {
-        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
+        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ١٥ خولەک دووبارە پشکنین دەکرێت"] });
       } else {
-        report.push({ mint, status: "blocked-error", reasons: [message, "دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
+        report.push({ mint, status: "blocked-error", reasons: [message, "دوای ١٥ خولەک دووبارە پشکنین دەکرێت"] });
       }
       // Unknown or unavailable data always means no simulated purchase.
     }
@@ -927,7 +927,7 @@ async function autoBuy(state, env) {
   const noNewTokens = checked === 0
     ? " No unscanned candidates were processed; " + skippedExisting + " already-seen tokens skipped."
     : "";
-  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max 2 per 5-minute cycle; up to 10 candidates are processed across five cycles); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
+  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max 2 per 15-minute cron cycle; up to 10 candidates are processed across five cycles); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
 }
 
 
