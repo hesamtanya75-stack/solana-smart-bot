@@ -169,6 +169,8 @@ details p{margin-top:6px;color:var(--muted);overflow-wrap:anywhere;font-size:11.
     <div id="trades"></div>
     <details><summary>👛 وۆڵێتی تایبەتی بۆت (تەنها خوێندنەوە)</summary>
       <div class="wallet" style="margin-top:8px"><span id="wInfo" class="note">Phantom نەبەستراوە. ئەگەر دوگمەکە ئەپەکە نەکردەوە، لینکی ئەم لاپەڕەیە لە براوزەری ناو Phantom (🌐) بکەرەوە.</span><button id="wBtn">بەستنەوەی Phantom</button></div>
+      <div style="display:flex;gap:6px;margin-top:10px;direction:ltr"><input id="wAddr" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 10px;font:inherit;font-size:12px"><button id="wView" style="height:38px;padding:0 12px;border-radius:10px;background:#252058;border:1px solid var(--line);font-size:12px;font-weight:800">باڵانس</button></div>
+      <p class="note" style="margin-top:4px">بۆ تەنها بینینی باڵانس، ناونیشانی گشتی (Public Address) ی وۆڵێتەکەت لێرە دابنێ؛ پێویست بە بەستنەوە نییە. هەرگیز Seed Phrase مەنووسە.</p>
       <div id="wBal" style="margin-top:10px;font-size:20px;font-weight:900;direction:ltr;text-align:center"></div><div id="wHint" class="note" style="text-align:center"></div>
       <p class="note" style="margin-top:6px">تەنها ناونیشان و باڵانسی SOL دەخوێنرێتەوە. هیچ واژۆیەک یان مامەڵەیەک داوا ناکرێت.</p>
     </details>
@@ -350,13 +352,13 @@ async function refreshPaper(){
 /* Phantom: read-only (address + SOL balance) */
 let wKey=null;
 const phantom=()=>{const p=window.phantom?.solana||window.solana;return p?.isPhantom?p:null};
-async function showBal(){
-  const key=wKey;
+async function showBal(k){
+  const key=k||wKey;
   $("wInfo").innerHTML=ltr(esc(key.slice(0,4)+"…"+key.slice(-4)));
   $("wBal").textContent="⏳ …";$("wHint").textContent="";
   try{
     const r=await rpc("getBalance",[key,{commitment:"confirmed"}]);
-    if(key!==wKey)return;
+    if(!k&&key!==wKey)return;
     const sol=r.value/1e9;
     $("wBal").textContent=sol.toFixed(4)+" SOL";
     $("wHint").textContent=sol===0?"باڵانسی SOL سفرە؛ بۆ کڕین و کرێی مامەڵە پێویستت بە SOL هەیە.":(sol<0.02?"باڵانسەکەت زۆر کەمە؛ کرێی مامەڵە پێویستی بە SOL هەیە.":"");
@@ -464,6 +466,11 @@ async function liveSell(){
   finally{updateLive()}
 }
 $("liveBuy").onclick=liveBuy;$("liveSell").onclick=liveSell;
+$("wView").onclick=()=>{
+  const a=$("wAddr").value.trim();
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)){$("wBal").textContent="—";$("wHint").textContent="ناونیشانەکە دروست نییە.";return}
+  showBal(a);
+};
 $("scan").onclick=scan;$("discover").onclick=discover;
 $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
 updateLive();renderP();refreshPaper();setInterval(refreshPaper,30000);
