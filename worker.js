@@ -13,7 +13,11 @@ const DEFAULT_STATE = {
   lastScanReport: [],
   updatedAt: null
 };
-const RISKY_EXTENSIONS = new Set([6, 9, 12, 14, 26]);
+const TOKEN_PROGRAM_IDS = new Set([
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+]);
+const RISKY_EXTENSIONS = new Set([1, 3, 4, 6, 9, 12, 14, 26]);
 // Keep only the provider that has recently succeeded from this Worker.
  // The two public endpoints below repeatedly returned HTTP 403 in production.
 // Solana Vibe Station repeatedly returned HTTP 429; use the confirmed Alchemy provider only.
@@ -443,40 +447,55 @@ async function getLatestSolanaProfiles(env) {
 function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
-  let mintAuthority = null, freezeAuthority = null, extensions = [];
+  const owner = String(value.owner || "");
+  if (!TOKEN_PROGRAM_IDS.has(owner)) {
+    throw new Error("Mint account is not owned by the official Solana Token Program");
+  }
+  let mintAuthority = null, freezeAuthority = null, extensions = [], decimals = null;
   const parsed = value.data?.parsed?.info;
   if (parsed) {
-    // Null means the authority was explicitly revoked. Missing or malformed
-    // fields remain unknown and must never be treated as safe.
     mintAuthority = parsed.mintAuthority === null ? false :
       typeof parsed.mintAuthority === "string" ? true : null;
     freezeAuthority = parsed.freezeAuthority === null ? false :
       typeof parsed.freezeAuthority === "string" ? true : null;
   }
   const raw = value.data;
-  if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
-      }
+  if (!Array.isArray(raw) || typeof raw[0] !== "string") {
+    throw new Error("Mint account binary data unavailable");
+  }
+  const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
+  if (bytes.length < 82 || bytes[45] !== 1) {
+    throw new Error("Mint account data is incomplete or not initialized");
+  }
+  const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
+  const ma = u32(0), fa = u32(46);
+  if (ma > 1 || fa > 1) throw new Error("Mint authority data is malformed");
+  mintAuthority = ma === 1;
+  freezeAuthority = fa === 1;
+  decimals = bytes[44];
+  if (bytes.length > 82 && bytes.length < 166) {
+    throw new Error("Token-2022 mint extension header is incomplete");
+  }
+  if (bytes.length >= 166) {
+    if (owner !== "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" || bytes[165] !== 1) {
+      throw new Error("Mint extension account type is invalid");
     }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
+    let offset = 166;
+    while (offset + 4 <= bytes.length) {
+      const type = bytes[offset] | (bytes[offset+1] << 8);
+      const length = bytes[offset+2] | (bytes[offset+3] << 8);
+      if (type === 0 && length === 0) break;
+      if (offset + 4 + length > bytes.length) {
+        throw new Error("Mint extension data is malformed");
       }
+      extensions.push(type);
+      offset += 4 + length;
+    }
+    if (offset < bytes.length && bytes.slice(offset).some(byte => byte !== 0)) {
+      throw new Error("Mint extension padding is malformed");
     }
   }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
+  return { mintAuthority, freezeAuthority, extensions, owner, decimals };
 }
 async function getJupiterMarketForMint(mint, env) {
   const cached = jupiterMarketCache.get(mint);
@@ -680,6 +699,9 @@ async function inspectMint(mint, env) {
   const supplyAmount = Number(supply?.value?.amount || 0);
   const largestAccounts = (largest?.value || []).slice(0, 20);
   if (!largestAccounts.length || !supplyAmount) throw new Error("Holder data unavailable");
+  if (Number(supply?.value?.decimals) !== details.decimals) {
+    throw new Error("Mint decimals do not match the RPC token supply response");
+  }
   // getTokenLargestAccounts returns only the 20 largest token accounts, not a
   // complete wallet-holder list. Aggregate these accounts by wallet owner and
   // conservatively assign ALL unobserved supply to the largest wallet / top 10.
@@ -696,6 +718,9 @@ async function inspectMint(mint, env) {
   for (let i = 0; i < largestAccounts.length; i++) {
     const account = accountDetails.value[i];
     const info = account?.data?.parsed?.info;
+    if (account?.owner !== details.owner || info?.mint !== mint) {
+      throw new Error("Holder token account does not match the inspected mint and Token Program");
+    }
     const owner = info?.owner;
     const rawAmount = info?.tokenAmount?.amount;
     const amount = Number(rawAmount);
