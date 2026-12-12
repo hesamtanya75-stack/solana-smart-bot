@@ -357,9 +357,18 @@ async function showBal(){
 function setW(k){wKey=k||null;updateLive();$("wBtn").textContent=wKey?"دابڕان":"بەستنەوەی Phantom";if(wKey)showBal();else $("wInfo").textContent="Phantom نەبەستراوە"}
 $("wBtn").onclick=async()=>{
   const p=phantom();
-  if(!p){location.href="https://phantom.app/ul/browse/"+encodeURIComponent(location.href)+"?ref="+encodeURIComponent(location.origin);return}
-  try{if(wKey){await p.disconnect();setW(null)}else{const r=await p.connect();setW(r.publicKey.toString())}}
-  catch(e){$("wInfo").textContent="بەستنەوە سەرکەوتوو نەبوو"}
+  if(!p){
+    const link="https://phantom.app/ul/browse/"+encodeURIComponent(location.href)+"?ref="+encodeURIComponent(location.origin);
+    $("wInfo").innerHTML="❌ Phantom لەم براوزەرەدا نەدۆزرایەوە ("+esc(typeof window.phantom)+" / "+esc(typeof window.solana)+"). <a style='color:#93c5fd' href='"+link+"'>کردنەوە لە براوزەری Phantom</a>";
+    return;
+  }
+  $("wInfo").textContent="⏳ داوای بەستنەوە لە Phantom دەکرێت…";
+  try{
+    if(wKey){await p.disconnect();setW(null)}
+    else{const r=await p.connect();setW(r.publicKey.toString())}
+  }catch(e){
+    $("wInfo").textContent="❌ بەستنەوە سەرکەوتوو نەبوو: "+(e&&e.message?e.message:String(e))+(e&&e.code?" (کۆد "+e.code+")":"");
+  }
 };
 (()=>{const p=phantom();if(!p)return;p.on?.("accountChanged",k=>setW(k?k.toString():null));p.connect({onlyIfTrusted:true}).then(r=>setW(r.publicKey.toString())).catch(()=>{})})();
 
