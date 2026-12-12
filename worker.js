@@ -21,7 +21,6 @@ const RPCS = [];
 let rpcNextAt = 0;
 let rpcStartIndex = 0;
 const rpcCooldowns = new Map();
-let alchemyUnauthorized = false;
 let rpcDiagnostics = { successes: [], errors: [] };
 // Per-isolate DexScreener cache and single-flight requests prevent duplicate calls.
 const dexMemoryCache = new Map();
@@ -76,7 +75,7 @@ async function rpc(method, params, env) {
   const errors = [];
   const endpoints = [];
   const alchemyConfig = String(env?.ALCHEMY_API_KEY || "").trim();
-  if (alchemyConfig && !alchemyUnauthorized) {
+  if (alchemyConfig) {
     const alchemyUrl = /^https:\/\//i.test(alchemyConfig)
       ? alchemyConfig.replace(/\/+$/, "")
       : "https://solana-mainnet.g.alchemy.com/v2/" + alchemyConfig;
@@ -128,7 +127,6 @@ async function rpc(method, params, env) {
         const status = response.status;
         let cooldownMs = 0;
         if (status === 401 && endpoint.label === "Alchemy Solana RPC") {
-          alchemyUnauthorized = true;
           cooldownMs = 10 * 60 * 1000;
         } else if (status === 403) {
           cooldownMs = 5 * 60 * 1000;
