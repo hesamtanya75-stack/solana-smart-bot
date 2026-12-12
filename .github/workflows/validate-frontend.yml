@@ -2,15 +2,16 @@ name: Validate frontend
 
 on:
   push:
-    branches: [main, new-bot-design]
+    branches: [main, new-bot-design, "bugfix/**"]
     paths:
       - "index.html"
       - "worker.js"
       - ".github/workflows/validate-frontend.yml"
   pull_request:
-    branches: [main]
+    branches: [main, new-bot-design]
     paths:
       - "index.html"
+      - "worker.js"
       - ".github/workflows/validate-frontend.yml"
 
 jobs:
