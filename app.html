@@ -168,7 +168,7 @@ details p{margin-top:6px;color:var(--muted);overflow-wrap:anywhere;font-size:11.
     </div>
     <div id="trades"></div>
     <details><summary>👛 وۆڵێتی تایبەتی بۆت (تەنها خوێندنەوە)</summary>
-      <div class="wallet" style="margin-top:8px"><span id="wInfo" class="note">Phantom نەبەستراوە</span><button id="wBtn">بەستنەوەی Phantom</button></div>
+      <div class="wallet" style="margin-top:8px"><span id="wInfo" class="note">Phantom نەبەستراوە. ئەگەر دوگمەکە ئەپەکە نەکردەوە، لینکی ئەم لاپەڕەیە لە براوزەری ناو Phantom (🌐) بکەرەوە.</span><button id="wBtn">بەستنەوەی Phantom</button></div>
       <p class="note" style="margin-top:6px">تەنها ناونیشان و باڵانسی SOL دەخوێنرێتەوە. هیچ واژۆیەک یان مامەڵەیەک داوا ناکرێت.</p>
     </details>
   </section>
@@ -357,7 +357,7 @@ async function showBal(){
 function setW(k){wKey=k||null;updateLive();$("wBtn").textContent=wKey?"دابڕان":"بەستنەوەی Phantom";if(wKey)showBal();else $("wInfo").textContent="Phantom نەبەستراوە"}
 $("wBtn").onclick=async()=>{
   const p=phantom();
-  if(!p){location.href="https://phantom.app/ul/browse/"+encodeURIComponent(location.href);return}
+  if(!p){location.href="https://phantom.app/ul/browse/"+encodeURIComponent(location.href)+"?ref="+encodeURIComponent(location.origin);return}
   try{if(wKey){await p.disconnect();setW(null)}else{const r=await p.connect();setW(r.publicKey.toString())}}
   catch(e){$("wInfo").textContent="بەستنەوە سەرکەوتوو نەبوو"}
 };
