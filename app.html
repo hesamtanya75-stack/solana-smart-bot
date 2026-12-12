@@ -169,6 +169,7 @@ details p{margin-top:6px;color:var(--muted);overflow-wrap:anywhere;font-size:11.
     <div id="trades"></div>
     <details><summary>👛 وۆڵێتی تایبەتی بۆت (تەنها خوێندنەوە)</summary>
       <div class="wallet" style="margin-top:8px"><span id="wInfo" class="note">Phantom نەبەستراوە. ئەگەر دوگمەکە ئەپەکە نەکردەوە، لینکی ئەم لاپەڕەیە لە براوزەری ناو Phantom (🌐) بکەرەوە.</span><button id="wBtn">بەستنەوەی Phantom</button></div>
+      <div id="wBal" style="margin-top:10px;font-size:20px;font-weight:900;direction:ltr;text-align:center"></div><div id="wHint" class="note" style="text-align:center"></div>
       <p class="note" style="margin-top:6px">تەنها ناونیشان و باڵانسی SOL دەخوێنرێتەوە. هیچ واژۆیەک یان مامەڵەیەک داوا ناکرێت.</p>
     </details>
   </section>
@@ -350,16 +351,33 @@ async function refreshPaper(){
 let wKey=null;
 const phantom=()=>{const p=window.phantom?.solana||window.solana;return p?.isPhantom?p:null};
 async function showBal(){
-  try{const r=await rpc("getBalance",[wKey,{commitment:"confirmed"}]);
-    $("wInfo").innerHTML=ltr(esc(wKey.slice(0,4)+"…"+wKey.slice(-4)))+" · "+ltr((r.value/1e9).toFixed(4)+" SOL")}
-  catch(e){$("wInfo").textContent="باڵانس نەخوێندرایەوە"}
+  const key=wKey;
+  $("wInfo").innerHTML=ltr(esc(key.slice(0,4)+"…"+key.slice(-4)));
+  $("wBal").textContent="⏳ …";$("wHint").textContent="";
+  try{
+    const r=await rpc("getBalance",[key,{commitment:"confirmed"}]);
+    if(key!==wKey)return;
+    const sol=r.value/1e9;
+    $("wBal").textContent=sol.toFixed(4)+" SOL";
+    $("wHint").textContent=sol===0?"باڵانسی SOL سفرە؛ بۆ کڕین و کرێی مامەڵە پێویستت بە SOL هەیە.":(sol<0.02?"باڵانسەکەت زۆر کەمە؛ کرێی مامەڵە پێویستی بە SOL هەیە.":"");
+  }catch(e){
+    $("wBal").textContent="—";
+    $("wHint").innerHTML="❌ باڵانس نەخوێندرایەوە: "+esc(e.message||e)+" · <a href='#' id='wRetry' style='color:#93c5fd'>دووبارە هەوڵ بدە</a>";
+    const rt=$("wRetry");if(rt)rt.onclick=ev=>{ev.preventDefault();showBal()};
+  }
 }
-function setW(k){wKey=k||null;updateLive();$("wBtn").textContent=wKey?"دابڕان":"بەستنەوەی Phantom";if(wKey)showBal();else $("wInfo").textContent="Phantom نەبەستراوە"}
+function setW(k){
+  wKey=k||null;updateLive();
+  $("wBtn").textContent=wKey?"دابڕان":"بەستنەوەی Phantom";
+  if(wKey)showBal();else{$("wInfo").textContent="Phantom نەبەستراوە";$("wBal").textContent="";$("wHint").textContent=""}
+}
 $("wBtn").onclick=async()=>{
   const p=phantom();
   if(!p){
-    const link="https://phantom.app/ul/browse/"+encodeURIComponent(location.href)+"?ref="+encodeURIComponent(location.origin);
-    $("wInfo").innerHTML="❌ Phantom لەم براوزەرەدا نەدۆزرایەوە ("+esc(typeof window.phantom)+" / "+esc(typeof window.solana)+"). <a style='color:#93c5fd' href='"+link+"'>کردنەوە لە براوزەری Phantom</a>";
+    const enc=encodeURIComponent(location.href),ref=encodeURIComponent(location.origin);
+    const link1="https://phantom.app/ul/browse/"+enc+"?ref="+ref;
+    const link2="phantom://browse/"+enc+"?ref="+ref;
+    $("wInfo").innerHTML="❌ Phantom لەم براوزەرەدا نەدۆزرایەوە. یەکێک لەم دوو لینکە دابگرە:<br><a style='color:#93c5fd;font-size:15px' href='"+link2+"'>① کردنەوە لە Phantom (ڕاستەوخۆ)</a><br><a style='color:#93c5fd;font-size:15px' href='"+link1+"'>② کردنەوە لە Phantom (لینکی فەرمی)</a>";
     return;
   }
   $("wInfo").textContent="⏳ داوای بەستنەوە لە Phantom دەکرێت…";
@@ -451,3 +469,4 @@ $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
 updateLive();renderP();refreshPaper();setInterval(refreshPaper,30000);
 </script>
 </body>
+</html>
