@@ -196,9 +196,18 @@ export function createReadOnlyProgramIdentityResolver({
       try { payload = JSON.parse(await readBoundedText(response, maxResponseBytes)); } catch {
         throw new Error("Read-only Solana program identity RPC returned malformed JSON");
       }
-      if (payload?.jsonrpc !== "2.0" || payload.id !== id || payload.error ||
-          !Object.prototype.hasOwnProperty.call(payload, "result")) {
-        throw new Error("Read-only Solana program identity RPC response shape is invalid");
+      if (payload?.jsonrpc !== "2.0" || payload.id !== id) {
+        throw new Error(`Read-only Solana program identity RPC envelope mismatch for ${method}`);
+      }
+      if (payload.error) {
+        const code = Number.isSafeInteger(payload.error.code) ? payload.error.code : "unknown";
+        const message = typeof payload.error.message === "string"
+          ? payload.error.message.replace(/[\\r\\n\\t]+/g, " ").slice(0, 160)
+          : "provider returned a JSON-RPC error";
+        throw new Error(`Read-only Solana program identity RPC ${method} failed (code ${code}): ${message}`);
+      }
+      if (!Object.prototype.hasOwnProperty.call(payload, "result")) {
+        throw new Error(`Read-only Solana program identity RPC result is missing for ${method}`);
       }
       return payload.result;
     }

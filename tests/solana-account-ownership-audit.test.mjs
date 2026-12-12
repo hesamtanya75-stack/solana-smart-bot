@@ -192,6 +192,28 @@ test("fails closed for wrong cluster genesis hash and mismatched RPC envelope", 
   await assert.rejects(verifyBad({ programId: PROGRAM.toBase58() }), /response shape/);
 });
 
+
+test("reports bounded JSON-RPC provider errors with method and code without accepting them", async () => {
+  const fx = await fixture();
+  const fetchImpl = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    if (request.method === "getGenesisHash") {
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: GENESIS }));
+    }
+    return new Response(JSON.stringify({
+      jsonrpc: "2.0", id: request.id,
+      error: { code: -32007, message: "Account data temporarily unavailable\\nretry later" }
+    }));
+  };
+  const verify = createReadOnlyProgramIdentityResolver({
+    rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl
+  });
+  await assert.rejects(
+    verify({ programId: PROGRAM.toBase58() }),
+    /getAccountInfo failed \\(code -32007\\): Account data temporarily unavailable retry later/
+  );
+});
+
 test("fails closed for wrong program owner, wrong ProgramData owner and executable ProgramData", async () => {
   for (const options of [{ wrongProgramOwner: true }, { wrongDataOwner: true }, { executableData: true }]) {
     const mock = mockFetch(await fixture(options));
