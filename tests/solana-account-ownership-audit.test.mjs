@@ -189,7 +189,7 @@ test("fails closed for wrong cluster genesis hash and mismatched RPC envelope", 
   const verifyBad = createReadOnlyProgramIdentityResolver({
     rpcUrl: "https://rpc.example.invalid", expectedGenesisHash: GENESIS, fetchImpl: bad.fetchImpl
   });
-  await assert.rejects(verifyBad({ programId: PROGRAM.toBase58() }), /response shape/);
+  await assert.rejects(verifyBad({ programId: PROGRAM.toBase58() }), /envelope mismatch/);
 });
 
 
@@ -210,7 +210,7 @@ test("reports bounded JSON-RPC provider errors with method and code without acce
   });
   await assert.rejects(
     verify({ programId: PROGRAM.toBase58() }),
-    /getAccountInfo failed \\(code -32007\\): Account data temporarily unavailable retry later/
+    error => error.message.includes("getAccountInfo failed (code -32007): Account data temporarily unavailable retry later")
   );
 });
 

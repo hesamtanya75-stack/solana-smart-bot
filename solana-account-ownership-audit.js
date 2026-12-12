@@ -202,7 +202,7 @@ export function createReadOnlyProgramIdentityResolver({
       if (payload.error) {
         const code = Number.isSafeInteger(payload.error.code) ? payload.error.code : "unknown";
         const message = typeof payload.error.message === "string"
-          ? payload.error.message.replace(/[\\r\\n\\t]+/g, " ").slice(0, 160)
+          ? payload.error.message.replace(/[\r\n\t]+/g, " ").slice(0, 160)
           : "provider returned a JSON-RPC error";
         throw new Error(`Read-only Solana program identity RPC ${method} failed (code ${code}): ${message}`);
       }
