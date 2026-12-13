@@ -8,7 +8,7 @@
     "run_worker_first": ["/api/*"]
   },
   "kv_namespaces": [
-    { "binding": "BOT_STATE", "id": "2e205fdb0eff44f78786e7500ae401a1" }
+    { "binding": "BOT_STATE", "id": "51fcdc7feb284b54b76e7487f44fd0f1" }
   ],
   "triggers": { "crons": ["*/10 * * * *"] }
 }
