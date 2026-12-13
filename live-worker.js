@@ -6,6 +6,17 @@ import { liveBuy, liveSweep } from "./live-trading.js";
 
 export default {
   fetch(request, env, ctx) {
+    // TEMPORARY diagnostic: shows only the LENGTH of the login password secret and
+    // whether it has stray spaces/non-English characters. Remove after fixing login.
+    if (new URL(request.url).pathname === "/pw-check") {
+      const p = String(env.BOT_LOGIN_PASSWORD || "");
+      return new Response(JSON.stringify({
+        configured: p.length > 0,
+        length: p.length,
+        hasEdgeWhitespace: p !== p.trim(),
+        hasNonAscii: /[^\x20-\x7e]/.test(p)
+      }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    }
     return base.fetch(request, env, ctx);
   },
   async scheduled(event, env, ctx) {
