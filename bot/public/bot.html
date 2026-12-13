@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auto Bot</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#07061a;color:#f4f2ff;font-family:system-ui,sans-serif;padding:12px;line-height:1.6}
+main{max-width:560px;margin:0 auto;display:grid;gap:10px}.box{background:#12103a;border:1px solid #3b3380;border-radius:14px;padding:12px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}.note{color:#a7a3d4;font-size:12px}
+input{width:100%;height:42px;border-radius:10px;border:1px solid #3b3380;background:#0b0a26;color:#fff;padding:0 10px;font:inherit}
+button{height:44px;border:0;border-radius:10px;color:#fff;font:inherit;font-weight:800;padding:0 12px;cursor:pointer}
+.g{background:#15803d}.r{background:#be123c}.b{background:#1d4ed8}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.l{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}.bad{color:#fb7185}.good{color:#4ade80}
+.item{border-top:1px solid #2b2766;padding:6px 0;font-size:12px;direction:ltr;text-align:left;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>🤖 Auto Bot (ڕاستەقینە)</h1>
+<section class="box" id="login"><h2>چوونەژوورەوە</h2><input id="pw" type="password" placeholder="BOT_LOGIN_PASSWORD" autocomplete="current-password"><button class="b" id="go" style="width:100%;margin-top:8px">چوونەژوورەوە</button><p class="note" id="lerr"></p></section>
+<div id="app" hidden style="display:none;gap:10px;grid-template-columns:1fr">
+<section class="box"><h2>👛 وۆڵێتی بۆت</h2><div class="l" id="wallet">—</div><div style="font-size:24px;font-weight:900" class="l" id="sol">—</div><p class="note" id="werr"></p>
+<p class="note">تەنها نزیکەی 0.1 SOL بنێرە بۆ ئەم ناونیشانە. وۆڵێتێکی تایبەت بێت، نەک وۆڵێتی سەرەکیت.</p></section>
+<section class="box"><h2>⚙️ ڕێکخستن</h2><p id="state" style="font-weight:800"></p>
+<div class="row"><div><span class="note">بڕی هەر کڕین (SOL، زۆرترین 0.02)</span><input id="mt" inputmode="decimal"></div><div><span class="note">زۆرترین پۆزیشن (≤3)</span><input id="mo" inputmode="numeric"></div><div><span class="note">سنووری ڕۆژانە (≤0.05)</span><input id="md" inputmode="decimal"></div></div>
+<div class="row" style="margin-top:8px"><button class="g" id="on">▶ چالاککردن</button><button class="r" id="off">⏸ وەستاندن</button></div>
+<div class="row" style="margin-top:8px"><button class="b" id="run">🔁 یەکجار جێبەجێ بکە</button><button class="r" id="sellall">🛑 فرۆشتنی هەموو + وەستاندن</button></div></section>
+<section class="box"><h2>📌 پۆزیشنە کراوەکان</h2><div id="pos" class="note">—</div></section>
+<section class="box"><h2>📒 دواین مامەڵەکان</h2><div id="closed" class="note">—</div></section>
+<section class="box"><h2>🧾 لۆگ</h2><div id="log"></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);let pw=sessionStorage.getItem("botpw")||"";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(p,b){const r=await fetch("/api/bot/"+p,{method:b?"POST":"GET",headers:{Authorization:"Bearer "+pw,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
+async function refresh(){
+  try{const s=await api("status");$("login").style.display="none";$("app").style.display="grid";$("app").hidden=false;
+  $("wallet").textContent=s.wallet||"—";$("sol").textContent=s.sol==null?"—":s.sol.toFixed(4)+" SOL";
+  $("werr").textContent=s.configured?(s.err||""):"BOT_WALLET_KEY دانەنراوە (Cloudflare Secrets)";
+  $("state").innerHTML=s.cfg.enabled?'<span class="good">🟢 چالاکە</span>':'<span class="bad">🔴 ناچالاکە (هیچ کڕینێک ناکات)</span>';
+  if(document.activeElement.tagName!=="INPUT"){$("mt").value=s.cfg.maxTradeSol;$("mo").value=s.cfg.maxOpen;$("md").value=s.cfg.dailyMaxSol}
+  $("pos").innerHTML=s.positions.length?s.positions.map(p=>`<div class="item">${esc(p.symbol)} · in ${p.buySol} SOL · now ${p.lastValue??"?"} SOL</div>`).join(""):"هیچ پۆزیشنێک نییە";
+  $("closed").innerHTML=s.closed.length?s.closed.map(c=>`<div class="item">${esc(c.symbol)} · ${esc(c.why)} · pnl <b class="${c.pnl>=0?"good":"bad"}">${c.pnl}</b> SOL</div>`).join(""):"—";
+  $("log").innerHTML=s.log.map(l=>`<div class="item">${esc(l.t.slice(11,19))} ${esc(l.msg)}</div>`).join("");
+  }catch(e){if(String(e.message).includes("unauthorized")){$("lerr").textContent="وشەی نهێنی هەڵەیە";sessionStorage.removeItem("botpw");$("login").style.display="block";$("app").style.display="none"}else $("lerr").textContent=e.message}
+}
+$("go").onclick=()=>{pw=$("pw").value;sessionStorage.setItem("botpw",pw);refresh()};
+const cfgBody=en=>({enabled:en,maxTradeSol:$("mt").value,maxOpen:$("mo").value,dailyMaxSol:$("md").value});
+$("on").onclick=async()=>{if(confirm("بۆتەکە بە پارەی ڕاستەقینە دەست دەکات بە کڕین. دڵنیایت؟")){await api("config",cfgBody(true));refresh()}};
+$("off").onclick=async()=>{await api("config",cfgBody(false));refresh()};
+$("run").onclick=async()=>{$("run").disabled=true;try{await api("run",{})}catch(e){alert(e.message)}$("run").disabled=false;refresh()};
+$("sellall").onclick=async()=>{if(confirm("هەموو پۆزیشنەکان دەفرۆشرێن و بۆت دەوەستێت. دڵنیایت؟")){try{await api("sellall",{})}catch(e){alert(e.message)}refresh()}};
+if(pw)refresh();setInterval(()=>{if(pw)refresh()},20000);
+</script></body></html>
