@@ -17,6 +17,38 @@ export default {
         hasNonAscii: /[^\x20-\x7e]/.test(p)
       }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
+    // TEMPORARY diagnostic: tests the Alchemy secret exactly as the Worker sees it.
+    // Shows only length/format flags and the HTTP result, never the key itself.
+    if (new URL(request.url).pathname === "/rpc-check") {
+      return (async () => {
+        const raw = String(env.ALCHEMY_API_KEY || "");
+        const key = raw.trim();
+        const info = {
+          configured: raw.length > 0,
+          length: raw.length,
+          isUrl: /^https:\/\//i.test(key),
+          hasEdgeWhitespace: raw !== key,
+          startsWithAlch: key.startsWith("alch_"),
+          hostLooksRight: false
+        };
+        try {
+          const url = info.isUrl ? key.replace(/\/+$/, "") : "https://solana-mainnet.g.alchemy.com/v2/" + key;
+          const u = new URL(url);
+          info.hostLooksRight = u.hostname === "solana-mainnet.g.alchemy.com" && u.pathname.startsWith("/v2/");
+          const r = await fetch(url, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot", params: [] }),
+            signal: AbortSignal.timeout(8000)
+          });
+          info.httpStatus = r.status;
+          const text = await r.text();
+          info.responseStart = text.slice(0, 120).split(key).join("[KEY]");
+        } catch (e) {
+          info.error = String(e?.message || e).slice(0, 120);
+        }
+        return new Response(JSON.stringify(info), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+      })();
+    }
     return base.fetch(request, env, ctx);
   },
   async scheduled(event, env, ctx) {
