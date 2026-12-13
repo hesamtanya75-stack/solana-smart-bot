@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ckb" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auto Control</title>
+<style>
+  body{margin:0;font:17px system-ui,sans-serif;background:#0b0a22;color:#fff;padding:16px}
+  .card{max-width:480px;margin:16px auto;padding:18px;border:1px solid #3b2f8f;border-radius:16px;background:#15133a}
+  h1{font-size:20px;margin:0 0 12px}
+  input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #4b3fb0;background:#0b0a22;color:#fff;font-size:17px;margin-bottom:10px;direction:ltr}
+  button{width:100%;padding:14px;margin-top:8px;border:0;border-radius:12px;font-size:17px;color:#fff;background:#6d4aff}
+  button.green{background:#1f9d62}.red{background:#c23b4f}.gray{background:#3a3868}
+  pre{white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;background:#0b0a22;padding:10px;border-radius:10px;font-size:13px}
+  .msg{margin-top:10px;color:#ffd166}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="card" id="loginBox">
+  <h1>چوونەژوورەوە</h1>
+  <input id="pw" type="password" placeholder="وشەی نهێنی" autocomplete="current-password">
+  <input id="totp" class="hidden" inputmode="numeric" placeholder="کۆدی Authenticator">
+  <button id="loginBtn">چوونەژوورەوە</button>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div class="card hidden" id="panel">
+  <h1>کۆنتڕۆڵی بۆت</h1>
+  <pre id="status">...</pre>
+  <button class="green" id="enableBtn">▶ چالاککردنی کڕینی خۆکار (paper)</button>
+  <button class="red" id="disableBtn">⏹ ناچالاککردنی کڕینی خۆکار</button>
+  <button class="gray" id="pauseBtn">⏸ وەستاندنی کاتی</button>
+  <button class="gray" id="resumeBtn">▶ بەردەوامبوون</button>
+  <button id="refreshBtn">↻ نوێکردنەوەی دۆخ</button>
+  <button class="gray" id="logoutBtn">دەرچوون</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+var token = null;
+try { token = sessionStorage.getItem("tok"); } catch (e) {}
+var challengeId = null;
+function $(id){ return document.getElementById(id); }
+
+async function api(path, method, body, auth) {
+  var headers = { "Content-Type": "application/json" };
+  if (auth && token) headers["Authorization"] = "Bearer " + token;
+  var res = await fetch(path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  var data = await res.json().catch(function(){ return {}; });
+  return { status: res.status, data: data };
+}
+
+function show(loggedIn) {
+  $("loginBox").classList.toggle("hidden", loggedIn);
+  $("panel").classList.toggle("hidden", !loggedIn);
+}
+
+async function loadState() {
+  var r = await api("/api/state", "GET", null, true);
+  if (r.status === 401) { token = null; try { sessionStorage.removeItem("tok"); } catch (e) {} show(false); return; }
+  var s = r.data;
+  var open = Array.isArray(s.trades) ? s.trades.filter(function(t){ return !t.sold; }).length : 0;
+  $("status").textContent =
+    "autoEnabled: " + s.autoEnabled + "\n" +
+    "paused: " + s.paused + "\n" +
+    "paper balance: $" + s.balance + "\n" +
+    "open paper trades: " + open + "\n" +
+    "last run: " + (s.lastRunAt || "never") + "\n" +
+    "message: " + (s.lastMessage || "");
+}
+
+async function setAuto(payload) {
+  var r = await api("/api/automation", "POST", payload, true);
+  $("msg").textContent = r.status === 200 ? "ئەنجامدرا ✓" : ("هەڵە: " + (r.data.error || r.status));
+  await loadState();
+}
+
+$("loginBtn").onclick = async function () {
+  $("loginMsg").textContent = "";
+  var r;
+  if (challengeId) {
+    r = await api("/api/login/totp", "POST", { challengeId: challengeId, code: $("totp").value.trim() });
+  } else {
+    r = await api("/api/login", "POST", { password: $("pw").value });
+  }
+  if (r.data && r.data.mfaRequired) {
+    challengeId = r.data.challengeId;
+    $("totp").classList.remove("hidden");
+    $("loginMsg").textContent = "کۆدی Authenticator بنووسە";
+    return;
+  }
+  if (r.data && r.data.token) {
+    token = r.data.token;
+    try { sessionStorage.setItem("tok", token); } catch (e) {}
+    show(true);
+    await loadState();
+    return;
+  }
+  $("loginMsg").textContent = (r.data && r.data.error) ? r.data.error : ("هەڵە " + r.status);
+};
+
+$("enableBtn").onclick = function(){ setAuto({ enabled: true, paused: false }); };
+$("disableBtn").onclick = function(){ setAuto({ enabled: false }); };
+$("pauseBtn").onclick = function(){ setAuto({ paused: true }); };
+$("resumeBtn").onclick = function(){ setAuto({ paused: false }); };
+$("refreshBtn").onclick = loadState;
+$("logoutBtn").onclick = async function () {
+  await api("/api/logout", "POST", null, true);
+  token = null; try { sessionStorage.removeItem("tok"); } catch (e) {}
+  show(false);
+};
+
+if (token) { show(true); loadState(); } else { show(false); }
+</script>
+</body>
+</html>
