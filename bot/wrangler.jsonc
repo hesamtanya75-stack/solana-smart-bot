@@ -1,0 +1,14 @@
+{
+  "name": "solana-bot-trader",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-06",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "BOT_STATE", "id": "2e205fdb0eff44f78786e7500ae401a1" }
+  ],
+  "triggers": { "crons": ["*/10 * * * *"] }
+}
