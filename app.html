@@ -8,17 +8,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#07061a;--line:rgba(124,77,255,.55);--text:#f4f2ff;--muted:#b3afe0;
+:root{--bg:#010014;--line:#4a2ba8;--text:#f4f2ff;--muted:#b3afe0;
 --violet:#8b5cf6;--green:#22c55e;--blue:#3b82f6;--red:#f43f5e;--amber:#fbbf24;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
 body{font-family:"Noto Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--text);line-height:1.5;
-background:radial-gradient(ellipse 90% 26% at 100% 0,rgba(124,58,237,.4),transparent),radial-gradient(ellipse 80% 28% at 0 55%,rgba(37,99,235,.24),transparent),var(--bg);
-min-height:100vh;padding:max(10px,env(safe-area-inset-top)) 10px max(18px,env(safe-area-inset-bottom))}
+background:radial-gradient(ellipse 130% 22% at 50% 0,#1d055a,transparent),radial-gradient(ellipse 70% 20% at 100% 8%,rgba(40,70,200,.25),transparent),var(--bg);
+min-height:100vh;padding:max(10px,env(safe-area-inset-top)) 10px calc(96px + env(safe-area-inset-bottom))}
 .wrap{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .full{grid-column:1/-1}
-.box{background:linear-gradient(180deg,rgba(22,18,72,.96),rgba(10,12,42,.96));border:1px solid var(--line);border-radius:16px;padding:12px;min-width:0;box-shadow:0 0 20px rgba(124,77,255,.32),inset 0 0 18px rgba(99,102,241,.07)}
-.box.half{padding:10px}
+.box{background:linear-gradient(180deg,#0a0c34,#040b26);border:1.5px solid var(--line);border-radius:16px;padding:12px;min-width:0;box-shadow:0 0 14px rgba(88,40,200,.45),inset 0 0 22px rgba(70,30,190,.35)}
+.box.half{padding:10px;background:linear-gradient(180deg,#21196a,#06122e);border:1px solid #46349f;box-shadow:0 0 10px rgba(70,50,200,.3)}
 bdi{unicode-bidi:isolate}
 h2{font-size:14.5px;font-weight:800;margin-bottom:9px;display:flex;align-items:center;gap:6px}
 .ic{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -30,27 +30,29 @@ header.box{background:none;border:0;box-shadow:none;padding:2px 2px 0;display:fl
 .sol{width:50px;flex:none}
 .title{flex:1;text-align:center;min-width:0}
 .title h1{font-size:clamp(15px,4.8vw,27px);font-weight:900;letter-spacing:.2px;line-height:1.15;white-space:nowrap;direction:ltr}
-.title h1 b{color:#a855f7}
+.title h1 b{color:#8a35f6}
 .title p{font-size:13px;color:#fff;direction:rtl;margin-top:3px;font-weight:600}
 .shield{width:64px;flex:none;text-align:center;font-size:10px;color:#cfd2ff;line-height:1.3}
-.shield svg{display:block;width:36px;height:36px;margin:0 auto 3px;fill:none;stroke:#4ade80;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.search{display:flex;align-items:center;gap:8px;height:48px;border:1px solid rgba(124,77,255,.6);border-radius:14px;padding:0 12px;background:rgba(6,7,28,.85);margin-bottom:8px}
+.shield svg{display:block;width:36px;height:36px;margin:0 auto 3px;fill:none;stroke:#0ccd62;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.search{display:flex;align-items:center;gap:8px;height:48px;border:1.5px solid #3b2299;border-radius:14px;padding:0 12px;background:#020a1e;margin-bottom:8px}
 .search .ic{color:#cfd2ff;width:24px;height:24px}
 .search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:15px;direction:ltr;text-align:right}
 .search input::placeholder{color:#9894c8;direction:rtl}
-.btns{display:grid;grid-template-columns:1fr 1.3fr;gap:8px}
-.btn{min-height:48px;border-radius:12px;font-weight:800;font-size:13.5px;padding:6px 8px;display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.3;font-family:inherit}
+.btns{display:grid;grid-template-columns:.85fr 1.15fr;gap:8px}
+.btn{min-height:48px;border-radius:12px;font-weight:800;font-size:12.5px;padding:6px 8px;display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.3;font-family:inherit}
 .btn .ic{width:18px;height:18px}
-.btn.blue{background:linear-gradient(90deg,#2563eb,#2f8bff);box-shadow:0 0 14px rgba(47,139,255,.5)}
-.btn.green{background:linear-gradient(90deg,#16a34a,#22d36b);color:#03170c;box-shadow:0 0 14px rgba(34,211,107,.4)}
-.btn.red{background:linear-gradient(90deg,#e11d48,#f0436f);box-shadow:0 0 14px rgba(240,67,111,.4)}
+.btn.blue{background:linear-gradient(90deg,#1260e2,#1a6cf0);box-shadow:0 0 14px rgba(20,100,235,.55)}
+.btn.green{background:linear-gradient(90deg,#02b862,#03cc72);color:#fff;box-shadow:0 0 14px rgba(3,200,110,.4)}
+.btn.red{background:linear-gradient(90deg,#e02844,#ec3450);box-shadow:0 0 14px rgba(236,52,80,.45)}
+#discover{order:-1;font-size:10.5px;white-space:nowrap;padding:4px 6px;gap:5px;background:linear-gradient(90deg,#157a3e,#1d9a4c);border:1.5px solid #34d27a;box-shadow:0 0 14px rgba(34,200,100,.35)}
 .btn.sm{min-height:46px;font-size:12.5px;padding:4px 6px;flex-direction:row}
-#status{min-height:1.4em;margin-top:8px;font-size:12px;color:var(--amber)}
+#status{font-size:12px;color:var(--amber)}
+#status:not(:empty){margin-top:8px}
 #found{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 #found button{background:rgba(139,92,246,.22);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;min-height:36px}
 .tok{display:flex;align-items:center;gap:12px;direction:ltr}
 .avw{position:relative;flex:none}
-.av{width:70px;height:70px;border-radius:50%;border:3px solid var(--violet);background:#1a1260;display:grid;place-items:center;font-size:30px;overflow:hidden;box-shadow:0 0 16px rgba(139,92,246,.7)}
+.av{width:70px;height:70px;border-radius:50%;border:3px solid #7a2ad0;background:#1a1260;display:grid;place-items:center;font-size:30px;overflow:hidden;box-shadow:0 0 16px rgba(139,92,246,.7)}
 .av img{width:100%;height:100%;object-fit:cover}
 .badge{position:absolute;right:-3px;bottom:-1px;width:26px;height:26px;border-radius:50%;background:#120c4a;border:2px solid #8b5cf6;display:grid;place-items:center}
 .badge svg{width:14px}
@@ -61,9 +63,9 @@ header.box{background:none;border:0;box-shadow:none;padding:2px 2px 0;display:fl
 .symrow .ic{width:17px;height:17px}
 .pill{display:inline-flex;align-items:center;gap:5px;margin-top:4px;padding:3px 13px;border-radius:99px;font-size:12.5px;font-weight:800;border:1px solid;direction:rtl}
 .pill.none{background:rgba(139,92,246,.18);color:#c4b5fd;border-color:rgba(139,92,246,.5)}
-.pill.ok{background:rgba(34,197,94,.24);color:#4ade80;border-color:rgba(34,197,94,.65)}
+.pill.ok{background:#067a1c;color:#fff;border-color:#1fbf4a}
 .pill.no{background:rgba(244,63,94,.2);color:#fb7185;border-color:rgba(244,63,94,.6)}
-.chg{flex:none;min-width:92px;text-align:center;padding:9px 8px;border-radius:12px;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.5);color:#4ade80;font-weight:800;font-size:19px;direction:ltr;align-self:flex-start}
+.chg{flex:none;min-width:92px;text-align:center;padding:9px 8px;border-radius:12px;background:#04503a;border:1px solid #0f6b55;color:#1ee07a;font-weight:800;font-size:19px;direction:ltr;align-self:flex-start}
 .chg small{display:block;font-size:12.5px;font-weight:600;color:var(--muted)}
 .chg.neg{background:rgba(244,63,94,.14);border-color:rgba(244,63,94,.5);color:#fb7185}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);margin-top:12px;padding-top:12px;border-top:1px solid rgba(124,92,255,.3)}
@@ -84,8 +86,8 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
 .chk .n em{background:rgba(244,63,94,.2);border:1.5px solid var(--red);color:#fb7185}
 .chk li>span{min-width:0;overflow-wrap:anywhere;text-align:start}
 .chk.key{font-size:10.8px}
-.risk{margin-top:8px;text-align:center;padding:8px 4px;border-radius:10px;font-size:13px;font-weight:800;border:1px solid}
-.risk.ok{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(34,197,94,.55)}
+.risk{margin-top:8px;text-align:center;padding:8px 4px;border-radius:99px;font-size:13px;font-weight:800;border:1px solid}
+.risk.ok{background:#044b30;color:#d9ffe8;border-color:#0b6b45}
 .risk.warn{background:rgba(251,191,36,.14);color:#fbbf24;border-color:rgba(251,191,36,.55)}
 .risk.no{background:rgba(244,63,94,.16);color:#fb7185;border-color:rgba(244,63,94,.55)}
 .hint{color:var(--muted);font-size:12px;line-height:1.7}
@@ -105,8 +107,8 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
 .okline{display:flex;gap:6px;align-items:center;font-size:12px;color:#e4e0ff;line-height:1.4}
 .okline .ic{width:15px;height:15px;margin-top:0}
 .okline.ok .ic{color:#4ade80}.okline.warn .ic{color:#fbbf24}.okline.no .ic{color:#fb7185}
-.meter{height:24px;border-radius:8px;background:#26234f;overflow:hidden;margin:9px 0}
-.meter div{height:100%;display:grid;place-items:center;font-size:12.5px;font-weight:800;min-width:46px;background:linear-gradient(90deg,#16a34a,#22d36b);color:#03170c}
+.meter{height:24px;border-radius:8px;background:#0a5a22;overflow:hidden;margin:9px 0}
+.meter div{height:100%;display:grid;place-items:center;font-size:12.5px;font-weight:800;min-width:46px;background:#04bc1c;color:#03170c}
 .meter div.warn{background:linear-gradient(90deg,#d97706,#fbbf24)}
 .meter div.no{background:linear-gradient(90deg,#e11d48,#f0436f);color:#fff}
 .sellst{font-size:12.5px;color:var(--muted)}
@@ -114,7 +116,7 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
 .botcard .bot{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center}
 .bot h2{margin-bottom:10px;font-size:15px}
 .btns2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.bs{border:1px solid var(--line);border-radius:12px;padding:9px;font-size:12px;background:rgba(5,6,26,.7)}
+.bs{border:1px solid var(--line);border-radius:12px;padding:9px;font-size:12px;background:#0c0933}
 .bs h3{font-size:13px;display:flex;gap:6px;align-items:center;margin-bottom:7px;color:#fff;font-weight:800}
 .bs h3 .ic{color:#fbbf24;width:17px;height:17px}
 .bs p{display:flex;justify-content:space-between;gap:6px;margin-bottom:4px;font-size:12px}
@@ -132,21 +134,137 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
 .live label.chk2 input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:#f43f5e}
 #liveOut{font-size:12px;line-height:1.7;overflow-wrap:anywhere;margin-top:6px}
 #liveOut a{color:#93c5fd}
-.foot{display:flex;gap:10px;align-items:center;font-size:12px;line-height:1.6;color:#e4e0ff;padding:10px 12px}
+.foot{display:flex;gap:10px;align-items:center;font-size:12px;line-height:1.6;color:#e4e0ff;padding:10px 12px;background:#180361;border-color:#3d12b8}
 .foot i{flex:none;width:34px;height:34px;border-radius:50%;background:rgba(244,63,94,.22);border:1px solid rgba(244,63,94,.5);display:grid;place-items:center}
 .foot i svg{width:18px;height:18px;fill:#f43f5e}
 .foot b{color:#fff}
+
+.botcard{order:1;background:linear-gradient(180deg,#2e0788,#17055a)}
+.box:has(#mint){background:linear-gradient(180deg,#160753,#0a0835)}
+.box:has(.tok){background:#030d27;box-shadow:0 0 12px rgba(70,50,200,.35),inset 0 0 18px 2px #1a1060}
+.foot{order:2}
+.live{order:3}
+body:not([data-tab="bot"]) .extra,body:not([data-tab="bot"]) #trades{display:none}
+body[data-tab="hist"] .botcard,body[data-tab="set"] .botcard{display:none}
+/* ---- tabs + bottom bar ---- */
+body:not([data-tab="scan"]) [data-t="scan"],
+body:not([data-tab="bot"]) [data-t="bot"],
+body:not([data-tab="hist"]) [data-t="hist"],
+body:not([data-tab="set"]) [data-t="set"]{display:none}
+.hl{list-style:none}
+.hl li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0;border-bottom:1px solid rgba(124,92,255,.25)}
+.hl li:last-child{border:0}
+.hl button{flex:1;min-width:0;background:none;text-align:start;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
+.hl small{display:block;color:var(--muted);font-weight:400;font-size:11px;direction:ltr;text-align:start}
+.hl .st{flex:none;font-size:11.5px;padding:2px 10px;border-radius:99px;border:1px solid;font-weight:800}
+.hl .st.ok{background:rgba(34,197,94,.2);color:#4ade80;border-color:rgba(34,197,94,.55)}
+.hl .st.no{background:rgba(244,63,94,.18);color:#fb7185;border-color:rgba(244,63,94,.55)}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid rgba(124,92,255,.25);font-size:13.5px}
+.setrow:last-child{border:0}
+.sw{position:relative;width:48px;height:28px;flex:none;border-radius:99px;background:#2a2766;padding:0}
+.sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:inset-inline-start .15s}
+.sw[aria-pressed="true"]{background:var(--green)}
+.sw[aria-pressed="true"]::after{inset-inline-start:23px}
+.mini{height:38px;padding:0 14px;border-radius:10px;font-size:12.5px;font-weight:800;background:#252058;border:1px solid var(--line)}
+nav.bar{position:fixed;inset:auto 0 0;z-index:30;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(1,0,20,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+nav.bar>div{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;border:1px solid var(--line);border-radius:20px;background:rgba(12,10,48,.95);box-shadow:0 0 18px rgba(124,77,255,.3)}
+nav.bar button{background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0;border-radius:14px;font-size:12px;font-weight:700}
+nav.bar .ic{width:24px;height:24px}
+nav.bar button[aria-selected="true"]{background:#2b1fa3;color:#fff}
+/* compact, same density as the reference */
+body{padding-left:6px;padding-right:6px}
+.wrap{zoom:.74;gap:9px}
+.box{padding:10px;border-radius:14px}
+.box.half{padding:9px}
+h2{font-size:16px;margin-bottom:7px;gap:7px}
+.ic{width:22px;height:22px}
+.sol{width:51px}
+.title h1{font-size:27px}
+.title p{font-size:17px;margin-top:2px}
+.shield{width:90px;font-size:13px}
+.shield svg{width:48px;height:48px}
+.search{height:43px;margin-bottom:8px;border-radius:12px}
+.search .ic{width:28px;height:28px}
+.search input{font-size:15px}
+.btn{min-height:40px;font-size:15px;border-radius:10px;padding:4px 8px}
+#discover{font-size:13px;gap:6px}
+.btn .ic{width:22px;height:22px}
+.av{width:92px;height:92px}
+.badge{width:34px;height:34px}
+.badge svg{width:19px}
+.tm h3{font-size:26px}
+.symrow{font-size:20px}
+.symrow .ic{width:22px;height:22px}
+.pill{font-size:15px;padding:3px 16px}
+.chg{font-size:21px;min-width:120px;padding:8px}
+.chg small{font-size:15px}
+.stats{margin-top:10px;padding-top:9px}
+.stats span{font-size:14px}
+.stats b{font-size:18px}
+.stats .ic{width:28px;height:28px}
+.chk.key{font-size:13.5px}
+.chk li{margin-bottom:6px}
+.chk .y em{background:#22c55e;border:0;color:#fff;width:20px;height:20px;font-size:12px}
+.risk{font-size:15px;padding:6px 4px}
+.price{font-size:19px}
+.pl{font-size:13px;margin-top:3px}
+.spark{height:70px}
+.ring{width:82px;height:82px}
+.ring div{inset:13px;font-size:13px}
+.lg{font-size:14px}
+.lg p{margin-bottom:3px}
+.okline{font-size:14px}
+.meter{height:21px;margin:7px 0}
+.meter div{font-size:14px}
+.sellst{font-size:15px}
+.botcard .bot{grid-template-columns:minmax(0,1fr) 178px;gap:10px}
+.bot h2{font-size:16px;margin-bottom:8px}
+.btn.sm{min-height:42px;font-size:15px}
+.bs{padding:8px;font-size:14px}
+.bs h3{font-size:15px;margin-bottom:4px}
+.bs p{font-size:14px;margin-bottom:2px}
+.bs b{font-size:15px}
+.foot{font-size:13.5px;padding:7px 10px;line-height:1.5}
+.foot i{width:32px;height:32px}
+.foot i svg{width:17px;height:17px}
+.title h1{font-size:25px}
+.av{width:84px;height:84px}
+.stats{margin-top:8px;padding-top:7px}
+.stats span{font-size:13px}
+.stats b{font-size:16px}
+.stats .ic{width:24px;height:24px}
+.spark{height:58px}
+#spark{background:linear-gradient(180deg,#0c4a3a,#0a2b2c);border-radius:8px;overflow:hidden}
+.pl{margin-top:2px}
+.price{font-size:18px}
+.ring{width:74px;height:74px}
+.ring div{inset:12px;font-size:12px}
+.lg{font-size:13px;line-height:1.2}
+.lg p{margin-bottom:2px}
+.chk li{margin-bottom:4px}
+.bs h3{font-size:14px}
+.bs p{font-size:13px;margin-bottom:1px}
+.bs b{font-size:14px}
+.btn.sm{min-height:38px}
+.foot{font-size:12.5px}
+.note,.hint,.extra,#liveOut,.trade,details,summary,.wallet,.wallet button{font-size:15px}
+.hl button{font-size:18px}
+.hl small,.hl .st{font-size:14px}
+.setrow{font-size:18px}
+.mini{height:46px;font-size:16px}
+.live .hint,.live .note{font-size:14px}
+nav.bar,.hl,.setrow{zoom:1}
 </style>
 </head>
-<body>
+<body data-tab="scan">
 <main class="wrap">
   <header class="box full">
     <svg class="sol" viewBox="0 0 52 40" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9945ff"/><stop offset="1" stop-color="#14f195"/></linearGradient></defs><path d="M10 2h40l-8 9H2z" fill="url(#g)"/><path d="M10 15h40l-8 9H2z" fill="url(#g)"/><path d="M2 28h40l8 9H10z" fill="url(#g)"/></svg>
-    <div class="title"><h1>SOLANA <b>SMART BOT</b></h1><p>پشکنینی زیرەکی کۆینی سۆڵانا 🚀</p></div>
+    <div class="title"><h1>SOLANA <b>SMART BOT</b></h1><p>🚀 پشکنینی زیرەکی کۆینی سولانا</p></div>
     <div class="shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>ئامان و پاراستن</div>
   </header>
 
-  <section class="box full">
+  <section class="box full" data-t="scan">
     <label class="search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="mint" placeholder="ناوی کۆین یان ئادرس بنووسە..." autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="ناوی کۆین یان ئادرس"></label>
     <div class="btns">
       <button id="scan" class="btn blue"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg>پشکنینی کۆین</button>
@@ -156,7 +274,7 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
     <div id="found"></div>
   </section>
 
-  <section class="box full">
+  <section class="box full" data-t="scan">
     <div class="tok">
       <div class="avw"><div class="av" id="av">◎</div><span class="badge"><svg viewBox="0 0 52 40" aria-hidden="true"><path d="M10 2h40l-8 9H2z" fill="url(#g)"/><path d="M10 15h40l-8 9H2z" fill="url(#g)"/><path d="M2 28h40l8 9H10z" fill="url(#g)"/></svg></span></div>
       <div class="tm">
@@ -172,35 +290,39 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
       <div><svg class="ic" viewBox="0 0 24 24" style="color:#38bdf8" aria-hidden="true"><path d="M5 20V12"/><path d="M12 20V5"/><path d="M19 20v-9"/></svg><span>حجم 24h</span><b id="sVol">—</b></div>
       <div><svg class="ic" viewBox="0 0 24 24" style="color:#7dd3fc" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg><span>لیکویدیتی</span><b id="sLiq">—</b></div>
     </div>
-    <details><summary>زانیاری سەرجەمی کۆین و هەموو پشکنینەکان</summary><div id="info"><p>دوای پشکنین دەردەکەوێت.</p></div></details>
+    
   </section>
 
-  <section class="box half"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 21l5-3 5 3-1.5-6.5"/></svg>پشکنینی سەلامەتی</h2>
+  <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 21l5-3 5 3-1.5-6.5"/></svg>پشکنینی سەلامەتی</h2>
     <ul class="chk key" id="checks"><li class="hint">Mint Authority و Freeze Authority و RugCheck لێرە دەردەکەون.</li></ul>
     <div id="riskPill"></div>
   </section>
 
-  <section class="box half"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ</h2>
+  <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ</h2>
     <div id="spark"><p class="hint">هێڵکاری نرخ دوای پشکنین دەردەکەوێت.</p></div>
     <div class="pl">نرخی ئێستا</div>
     <div class="price" id="price">—</div>
   </section>
 
-  <section class="box half"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>توانای فرۆشتن</h2>
+  <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>توانای فرۆشتن</h2>
     <div id="sellBox" class="hint">توانای فرۆشتن دوای پشکنین.</div>
   </section>
 
-  <section class="box half"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#60a5fa" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg>دابەشبوونی خاوەنەکان</h2>
+  <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#60a5fa" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg>دابەشبوونی خاوەنەکان</h2>
     <div id="holdBox" class="hint">دابەشبوونی خاوەنەکان دوای پشکنین.</div>
   </section>
+
+  <section class="box full foot" data-t="scan"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.8 5 6.1 5c2 0 3.4 1 4.4 2.5h3C14.5 6 15.9 5 17.9 5c3.3 0 5.2 3.4 3.7 6.8C19.5 16.4 12 21 12 21z"/></svg></i><p><b>تێبینی:</b> ئەمە تاقیکردنەوەی خەیاڵیه و سەرمایەی ڕاستەقینە پێویستە بە ئاگاداری کار بکەیت.</p></section>
+
+  <section class="box full" data-t="scan" style="order:3"><details style="margin-top:0"><summary>زانیاری سەرجەمی کۆین و هەموو پشکنینەکان</summary><div id="info"><p>دوای پشکنین دەردەکەوێت.</p></div></details></section>
 
   <section class="box full botcard">
     <div class="bot">
       <div class="ctl">
-        <h2><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa;width:23px;height:23px" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M2 13v3"/><path d="M22 13v3"/></svg>ڕۆبۆتی خەیاڵی</h2>
+        <h2><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa;width:23px;height:23px" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M2 13v3"/><path d="M22 13v3"/></svg>ڕۆبۆتی ئۆتۆماتیکی</h2>
         <div class="btns2">
-          <button id="paperReset" class="btn red sm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>ڕێسێت</button>
-          <button id="paperBuy" class="btn green sm" disabled><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>کڕینی $5</button>
+          <button id="botStop" class="btn red sm"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>ڕاوەستاندن</button>
+          <button id="botStart" class="btn green sm"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>دەستپێکردنەوە</button>
         </div>
       </div>
       <div class="bs"><h3><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/></svg>ئاماری بۆت</h3>
@@ -208,24 +330,12 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
         <p><span>زیان:</span><b class="bad" id="pLoss">$0.00</b></p>
         <p><span>کڕینەکان:</span><b id="pTotal">0</b></p></div>
     </div>
-    <p class="extra">باڵانسی خەیاڵی: <b id="pBal">$100.00</b> · کراوە / داخراو: <b id="pCount">0 / 0</b> · ڕێژەی بردن: <b id="pWin">0%</b><br>کڕینی خەیاڵی تەنها دوای ئەوە دەکرێت کە کۆینەکە هەموو پشکنینەکان تێپەڕێنێت. فرۆشتنی خۆکار: +10٪ یان −5٪.</p>
+    <p class="extra">باڵانسی خەیاڵی: <b id="pBal">$100.00</b> · کراوە / داخراو: <b id="pCount">0 / 0</b> · ڕێژەی بردن: <b id="pWin">0%</b><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +10٪ یان −5٪.</p>
     <div id="trades"></div>
   </section>
 
-  <section class="box full foot"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.8 5 6.1 5c2 0 3.4 1 4.4 2.5h3C14.5 6 15.9 5 17.9 5c3.3 0 5.2 3.4 3.7 6.8C19.5 16.4 12 21 12 21z"/></svg></i><p><b>تێبینی:</b> هیچ پشکنینێک گەرەنتی نییە. کۆینە نوێیەکان دەتوانن هەموو بەهاکەیان لەدەست بدەن.</p></section>
-
-  <section class="box full">
-    <details style="margin-top:0"><summary>وۆڵێتی تایبەتی بۆت (تەنها خوێندنەوە)</summary>
-      <div class="wallet" style="margin-top:8px"><span id="wInfo" class="note">Phantom نەبەستراوە. ئەگەر دوگمەکە ئەپەکە نەکردەوە، لینکی ئەم لاپەڕەیە لە براوزەری ناو Phantom (🌐) بکەرەوە.</span><button id="wBtn">بەستنەوەی Phantom</button></div>
-      <div style="display:flex;gap:6px;margin-top:10px;direction:ltr"><input id="wAddr" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 10px;font:inherit;font-size:12px"><button id="wView" style="height:40px;padding:0 12px;border-radius:10px;background:#252058;border:1px solid var(--line);font-size:12px;font-weight:800">باڵانس</button></div>
-      <p class="note" style="margin-top:4px">بۆ تەنها بینینی باڵانس، ناونیشانی گشتی (Public Address) ی وۆڵێتەکەت لێرە دابنێ؛ پێویست بە بەستنەوە نییە. هەرگیز Seed Phrase مەنووسە.</p>
-      <div id="wBal" style="margin-top:10px;font-size:20px;font-weight:900;direction:ltr;text-align:center"></div><div id="wHint" class="note" style="text-align:center"></div>
-      <p class="note" style="margin-top:6px">تەنها ناونیشان و باڵانسی SOL دەخوێنرێتەوە. هیچ واژۆیەک یان مامەڵەیەک داوا ناکرێت.</p>
-    </details>
-  </section>
-
-  <section class="box full live"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fb7185" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>کڕین و فرۆشتنی ڕاستەقینە (Mainnet)</h2>
-    <p class="hint">پارەی ڕاستەقینە بەکاردێت. پێویستە Phantom ببەستیتەوە؛ هەر مامەڵەیەک تۆ خۆت لە Phantom واژۆی دەکەیت و ئەم ماڵپەڕە هیچ کلیلێکت نابینێت. کڕین تەنها بۆ ئەو کۆینانەیە کە هەموو پشکنینەکان تێدەپەڕێنن.</p>
+  <section class="box full live" data-t="bot"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fb7185" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>کڕین و فرۆشتنی ڕاستەقینە (Mainnet)</h2>
+    <p class="hint">پارەی ڕاستەقینە بەکاردێت. پێویستە Phantom ببەستیتەوە (لە بەشی ڕێکخستن)؛ هەر مامەڵەیەک تۆ خۆت لە Phantom واژۆی دەکەیت و ئەم ماڵپەڕە هیچ کلیلێکت نابینێت. کڕین تەنها بۆ ئەو کۆینانەیە کە هەموو پشکنینەکان تێدەپەڕێنن.</p>
     <div class="row"><span class="note">بڕی کڕین:</span>
       <select id="liveAmt" aria-label="بڕی کڕین"><option value="0.01">0.01 SOL</option><option value="0.05" selected>0.05 SOL</option><option value="0.1">0.1 SOL</option><option value="0.25">0.25 SOL</option></select>
       <span class="note">Slippage: 3٪</span></div>
@@ -233,7 +343,36 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
     <div class="btns" style="grid-template-columns:1fr 1fr"><button id="liveBuy" class="btn green" disabled>کڕینی ڕاستەقینە</button><button id="liveSell" class="btn red" disabled>فرۆشتنی هەموو</button></div>
     <div id="liveOut" role="status"></div>
   </section>
+
+  <section class="box full" data-t="hist">
+    <h2><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>مێژووی پشکنینەکان</h2>
+    <ul class="hl" id="histList"></ul>
+  </section>
+
+  <section class="box full" data-t="set">
+    <h2><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>ڕێکخستن</h2>
+    <div class="setrow"><span>پاشەکەوتکردنی مێژووی پشکنین</span><button class="sw" id="swHist" aria-pressed="true" aria-label="پاشەکەوتکردنی مێژوو"></button></div>
+    <div class="setrow"><span>سڕینەوەی مێژووی پشکنین</span><button class="mini" id="clearHist">سڕینەوە</button></div>
+    <div class="setrow"><span>ڕێسێتی بۆتی خەیاڵی ($100)</span><button class="mini" id="paperReset">ڕێسێت</button></div>
+  </section>
+
+  <section class="box full" data-t="set">
+    <details open style="margin-top:0"><summary>وۆڵێتی تایبەتی بۆت (تەنها خوێندنەوە)</summary>
+      <div class="wallet" style="margin-top:8px"><span id="wInfo" class="note">Phantom نەبەستراوە. ئەگەر دوگمەکە ئەپەکە نەکردەوە، لینکی ئەم لاپەڕەیە لە براوزەری ناو Phantom (🌐) بکەرەوە.</span><button id="wBtn">بەستنەوەی Phantom</button></div>
+      <div style="display:flex;gap:6px;margin-top:10px;direction:ltr"><input id="wAddr" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 10px;font:inherit;font-size:12px"><button id="wView" style="height:40px;padding:0 12px;border-radius:10px;background:#252058;border:1px solid var(--line);font-size:12px;font-weight:800">باڵانس</button></div>
+      <p class="note" style="margin-top:4px">بۆ تەنها بینینی باڵانس، ناونیشانی گشتی (Public Address) ی وۆڵێتەکەت لێرە دابنێ؛ پێویست بە بەستنەوە نییە. هەرگیز Seed Phrase مەنووسە.</p>
+      <div id="wBal" style="margin-top:10px;font-size:20px;font-weight:900;direction:ltr;text-align:center"></div><div id="wHint" class="note" style="text-align:center"></div>
+      <p class="note" style="margin-top:6px">تەنها ناونیشان و باڵانسی SOL دەخوێنرێتەوە. هیچ واژۆیەک یان مامەڵەیەک داوا ناکرێت.</p>
+    </details>
+  </section>
 </main>
+
+<nav class="bar" aria-label="بەشەکان"><div role="tablist">
+  <button role="tab" data-go="scan" aria-selected="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>پشکنین</button>
+  <button role="tab" data-go="bot" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/></svg>بۆت</button>
+  <button role="tab" data-go="hist" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>مێژوو</button>
+  <button role="tab" data-go="set" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>ڕێکخستن</button>
+</div></nav>
 
 <script>
 const RPCS=["https://solana-rpc.publicnode.com","https://solana.drpc.org"];
@@ -247,6 +386,38 @@ const fmtPrice=v=>!(v>0)?"—":"$"+(v>=1?v.toLocaleString("en-US",{maximumFracti
 const pct=v=>Number.isFinite(v)?v.toFixed(2)+"%":"—";
 const CHECK_SVG='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 let last=null,foundNote="";
+
+/* ---- tabs ---- */
+function goTab(t){
+  document.body.dataset.tab=t;
+  document.querySelectorAll("nav.bar button").forEach(b=>b.setAttribute("aria-selected",b.dataset.go===t));
+  if(t==="hist")renderHist();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll("nav.bar button").forEach(b=>b.onclick=()=>goTab(b.dataset.go));
+
+/* ---- scan history (stored in this browser only) ---- */
+let H={on:true,items:[]};
+try{const s=JSON.parse(localStorage.getItem("ssb_hist")||"null");if(s&&Array.isArray(s.items))H=s}catch(e){}
+const saveH=()=>{try{localStorage.setItem("ssb_hist",JSON.stringify(H))}catch(e){}};
+function pushHist(it){
+  if(!H.on)return;
+  H.items=[it,...H.items.filter(x=>x.mint!==it.mint)].slice(0,30);
+  saveH();
+}
+function renderHist(){
+  const el=$("histList");
+  if(!H.items.length){el.innerHTML='<li class="hint">هێشتا هیچ کۆینێکت نەپشکنیوە. لە بەشی پشکنین دەست پێبکە.</li>';return}
+  el.innerHTML=H.items.map((x,i)=>`<li><button data-i="${i}"><span>${esc(x.name)} <bdi dir="ltr">${esc(x.symbol?"$"+x.symbol:"")}</bdi><small>${esc(x.mint.slice(0,6))}…${esc(x.mint.slice(-4))} · ${esc(x.time)}</small></span><span class="st ${x.ok?"ok":"no"}">${x.ok?"سەلامەت":"مەترسیدار"}</span></button></li>`).join("");
+}
+$("histList").onclick=e=>{
+  const b=e.target.closest("button[data-i]");if(!b)return;
+  const it=H.items[b.dataset.i];if(!it)return;
+  $("mint").value=it.mint;goTab("scan");scan();
+};
+$("swHist").onclick=()=>{H.on=!H.on;$("swHist").setAttribute("aria-pressed",H.on);saveH()};
+$("clearHist").onclick=()=>{if(confirm("هەموو مێژووی پشکنین دەسڕدرێتەوە؟")){H.items=[];saveH();renderHist()}};
+$("swHist").setAttribute("aria-pressed",H.on);
 
 async function getJSON(url,opt={}){
   const r=await fetch(url,{...opt,signal:AbortSignal.timeout(12000)});
@@ -392,7 +563,8 @@ async function scan(){
     $("sellBox").innerHTML=`<div class="okline ${lv[0]}">${CHECK_SVG}<span>${lv[1]}</span></div><div class="meter"><div class="${lv[0]==="ok"?"":lv[0]}" style="width:${Math.max(sc,14)}%">${ltr(sc+"%")}</div></div><div class="sellst">سەلامەتی فرۆشتن: <b class="${stc}" ${lv[0]==="warn"?'style="color:#fbbf24"':""}>${lv[2]}</b></div><div class="tiny">هەڵسەنگاندنێکی ئەندازەییە لە داتای بازاڕ؛ گەرەنتی نییە.</div>`;
 
     last={ok,mint,price,decimals:info?info.decimals:null,name:m?.baseToken?.name||"?",symbol:m?.baseToken?.symbol||""};updateLive();
-    $("paperBuy").disabled=!ok;
+    pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
+    if(autoOn&&ok)paperBuyNow();
     status("پشکنین تەواو بوو."+(foundNote?" "+foundNote:""));
   }catch(e){status("پشکنین شکستی هێنا: "+e.message+". دووبارە هەوڵ بدە.")}
   finally{$("scan").disabled=false}
@@ -429,14 +601,17 @@ function renderP(){
     const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
     return `<div class="trade"><div><b>${esc(t.name)} ${esc(t.symbol?"($"+t.symbol+")":"")}</b><b class="${pnl>=0?"good":"bad"}">${pnl>=0?"+":"-"}$${Math.abs(pnl).toFixed(2)}</b></div><div><span>${t.sold?"closed":"open"}</span><span>$${v.toFixed(2)}</span></div></div>`}).join("");
 }
-$("paperBuy").onclick=()=>{
+let autoOn=false;
+function paperBuyNow(){
   if(!last||!last.ok||!(last.price>0))return;
   if(P.balance<5){status("باڵانسی خەیاڵی بەس نییە.");return}
   if(P.trades.some(t=>!t.sold&&t.mint===last.mint)){status("ئەم کۆینە پێشتر کڕدراوە و هێشتا نەفرۆشراوە.");return}
   P.balance=+(P.balance-5).toFixed(2);
   P.trades.push({mint:last.mint,name:last.name,symbol:last.symbol,amount:5,buy:last.price,cur:last.price,tokens:5/last.price,sold:false});
   saveP();renderP();status("کڕینی خەیاڵی ($5) ئەنجام درا؛ هیچ پارەی ڕاستەقینە نەچووە.");
-};
+}
+function setAuto(v){autoOn=v;$("botStart").style.opacity=v?.55:1;$("botStop").style.opacity=v?1:.55;status(v?"بۆت چالاک بوو: کۆینی سەلامەت بە $5ـی خەیاڵی دەکڕدرێت.":"بۆت ڕاوەستا.")}
+$("botStart").onclick=()=>setAuto(true);$("botStop").onclick=()=>setAuto(false);
 $("paperReset").onclick=()=>{if(confirm("باڵانس دەگەڕێتەوە بۆ $100 و هەموو مامەڵەکان دەسڕدرێنەوە؟")){P={balance:100,trades:[]};saveP();renderP()}};
 async function refreshPaper(){
   const open=P.trades.filter(t=>!t.sold);if(!open.length)return;
@@ -504,7 +679,7 @@ function liveMsg(h){$("liveOut").innerHTML=h}
 function updateLive(){
   $("liveBuy").disabled=!(wKey&&last&&last.ok);
   $("liveSell").disabled=!(wKey&&last&&last.mint);
-  if(!wKey)liveMsg("سەرەتا Phantom ببەستەوە (بەشی وۆڵێت لە سەرەوە).");
+  if(!wKey)liveMsg("سەرەتا Phantom ببەستەوە (بەشی ڕێکخستن).");
   else if(!last)liveMsg("سەرەتا کۆینێک پشکنین بکە.");
   else if(!last.ok)liveMsg("ئەم کۆینە پشکنینەکانی تێنەپەڕاندووە؛ کڕین ناچالاکە. فرۆشتن ڕێگەپێدراوە ئەگەر هەتە.");
   else liveMsg("");
@@ -574,7 +749,7 @@ $("wView").onclick=()=>{
 };
 $("scan").onclick=scan;$("discover").onclick=discover;
 $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
-updateLive();renderP();refreshPaper();setInterval(refreshPaper,30000);
+updateLive();renderP();renderHist();refreshPaper();setInterval(refreshPaper,30000);
 </script>
 </body>
 </html>
