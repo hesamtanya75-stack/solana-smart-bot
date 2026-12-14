@@ -570,12 +570,66 @@ async function scan(){
   finally{$("scan").disabled=false}
 }
 
+/* ---- safe-only discovery ----
+   quickCheck uses exactly the same 10 safety checks as scan(); discover() lists only coins that pass all of them. */
+const safeCache=new Map();
+async function quickCheck(mint){
+  const [dex,rug,acc,largest,supply]=await Promise.allSettled([
+    getJSON("https://api.dexscreener.com/latest/dex/tokens/"+mint),
+    getJSON("https://api.rugcheck.xyz/v1/tokens/"+mint+"/report"),
+    rpc("getAccountInfo",[mint,{encoding:"base64"}]),
+    rpc("getTokenLargestAccounts",[mint]),
+    rpc("getTokenSupply",[mint])
+  ]);
+  const m=(dex.value?.pairs||[]).filter(p=>p.chainId==="solana"&&p.baseToken?.address===mint).sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0))[0];
+  if(!m)return {ok:false,why:"no-market",at:Date.now()};
+  const r=rug.value;
+  const info=acc.value?.value?.data?.[0]?readMint(acc.value.value.data[0]):null;
+  const total=Number(supply.value?.value?.amount);
+  let hs=(largest.value?.value||[]).slice(0,10).map(x=>({p:Number(x.amount)/total*100})).filter(x=>Number.isFinite(x.p));
+  if(!hs.length&&Array.isArray(r?.topHolders))hs=r.topHolders.slice(0,10).map(x=>({p:Number(x.pct)}));
+  const top1=hs.length?Math.max(...hs.map(x=>x.p)):NaN;
+  const top10=hs.reduce((s,x)=>s+x.p,0);
+  const liq=Number(m.liquidity?.usd||0),vol=Number(m.volume?.h24||0),sells=Number(m.txns?.h24?.sells||0);
+  const score=Number(r?.score);
+  const risky=(info?.ext||[]).filter(t=>RISKY[t]);
+  const price=Number(m.priceUsd||0);
+  const ok=price>0&&liq>=10000&&vol>=1000&&sells>0&&!!info&&!info.mint&&!info.freeze&&
+    top1<=30&&hs.length>0&&top10<=50&&Number.isFinite(score)&&score<=2500&&!risky.length;
+  return {ok,at:Date.now(),name:m.baseToken?.name||"",symbol:m.baseToken?.symbol||"",liq,price};
+}
+function renderFound(addrs){
+  const box=$("found");box.replaceChildren();
+  addrs.forEach(a=>{
+    const c=safeCache.get(a);if(!c||!c.ok)return;
+    const b=document.createElement("button");
+    b.textContent=(c.symbol?"$"+c.symbol:a.slice(0,6)+"…")+" · "+usd(c.liq);
+    b.onclick=()=>{$("mint").value=a;scan()};
+    box.appendChild(b);
+  });
+}
 async function discover(){
   $("discover").disabled=true;status("کۆینە نوێیەکان دەدۆزرێنەوە…");$("found").replaceChildren();
   try{
-    const list=(await getJSON("https://api.dexscreener.com/token-profiles/latest/v1")).filter(t=>t.chainId==="solana"&&t.tokenAddress).slice(0,12);
-    list.forEach(t=>{const b=document.createElement("button");b.textContent=t.tokenAddress.slice(0,6)+"…"+t.tokenAddress.slice(-4);b.onclick=()=>{$("mint").value=t.tokenAddress;scan()};$("found").appendChild(b)});
-    status(list.length?"یەکێک هەڵبژێرە بۆ پشکنین.":"هیچ کۆینێکی نوێ نەدۆزرایەوە.");
+    const list=(await getJSON("https://api.dexscreener.com/token-profiles/latest/v1")).filter(t=>t.chainId==="solana"&&t.tokenAddress);
+    const addrs=[...new Set(list.map(t=>t.tokenAddress))].slice(0,30);
+    const fresh=a=>{const c=safeCache.get(a);return c&&(c.ok||Date.now()-c.at<30*60*1000)};
+    const todo=addrs.filter(a=>!fresh(a)).slice(0,8);
+    renderFound(addrs);
+    let idx=0,done=0;
+    const worker=async()=>{
+      while(idx<todo.length){
+        const a=todo[idx++];
+        try{safeCache.set(a,await quickCheck(a))}catch(e){safeCache.set(a,{ok:false,why:"error",at:Date.now()-25*60*1000})}
+        done++;status("پشکنینی ئاسایش… "+done+"/"+todo.length);renderFound(addrs);
+      }
+    };
+    await Promise.all([worker(),worker()]);
+    const safeN=addrs.filter(a=>safeCache.get(a)?.ok).length;
+    const waiting=addrs.filter(a=>!fresh(a)).length;
+    status(safeN
+      ?"تەنها کۆینە سەلامەتەکان نیشان دراون ("+safeN+"). یەکێک هەڵبژێرە بۆ پشکنینی وردتر."+(waiting?" "+waiting+" ماون؛ دووبارە دابگرە بۆ پشکنینی زیاتر.":"")
+      :"هیچ کۆینێکی سەلامەت نەدۆزرایەوە."+(waiting?" "+waiting+" ماون بۆ پشکنین؛ دووبارە دوگمەکە دابگرە.":" کۆینە نوێیەکان زۆربەیان مەترسیدارن؛ دواتر دووبارە هەوڵ بدە."));
   }catch(e){status("دۆزینەوە شکستی هێنا: "+e.message)}
   finally{$("discover").disabled=false}
 }
