@@ -66,9 +66,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function toB64(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); }
 
 // ---------- wallet ----------
+// Reads LIVE_WALLET_KEY (base58 64-byte secret key, or a JSON array of 64 numbers).
+// Error messages only mention lengths, never the key itself.
+function parseSecret(value) {
+  const s = String(value || "").trim().replace(/^["']|["']$/g, "");
+  if (!s) throw new Error("LIVE_WALLET_KEY is empty / not set");
+  if (s.startsWith("[")) {
+    let arr = null;
+    try { arr = JSON.parse(s); } catch { throw new Error("LIVE_WALLET_KEY looks like a JSON array but is not valid JSON"); }
+    if (!Array.isArray(arr) || arr.length !== 64) throw new Error("LIVE_WALLET_KEY JSON array must contain 64 numbers");
+    return Uint8Array.from(arr);
+  }
+  let bytes;
+  try { bytes = b58decode(s.replace(/\s+/g, "")); }
+  catch { throw new Error("LIVE_WALLET_KEY is not valid base58 (" + s.length + " characters)"); }
+  if (bytes.length === 32) throw new Error("LIVE_WALLET_KEY is only 32 bytes (" + s.length + " chars): this looks like a wallet ADDRESS, not the private key");
+  if (bytes.length !== 64) throw new Error("LIVE_WALLET_KEY decodes to " + bytes.length + " bytes (" + s.length + " chars); need 64 bytes (about 87-88 chars)");
+  return bytes;
+}
 export async function loadWallet(env) {
-  const raw = b58decode(String(env.LIVE_WALLET_KEY || "").trim());
-  if (raw.length !== 64) throw new Error("LIVE_WALLET_KEY must be a 64-byte base58 secret key");
+  const raw = parseSecret(env.LIVE_WALLET_KEY);
   const pkcs8 = new Uint8Array(48);
   pkcs8.set([0x30,0x2e,0x02,0x01,0x00,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x04,0x22,0x04,0x20]);
   pkcs8.set(raw.slice(0, 32), 16);
