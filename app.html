@@ -261,11 +261,14 @@ nav.bar,.hl,.setrow{zoom:1}
 .tfs{display:flex;gap:6px;margin-bottom:8px;direction:ltr}
 .tfs button{flex:1;min-width:0;height:42px;border-radius:9px;background:#14124a;border:1px solid var(--line);font-size:16px;font-weight:800;color:var(--muted)}
 .tfs button[aria-pressed="true"]{background:#2b1fa3;color:#fff;border-color:#7c5cff}
-#chart{direction:ltr;background:#050a22;border-radius:10px;border:1px solid rgba(124,92,255,.25);overflow:hidden;min-height:120px}
+#chart{touch-action:pan-y;user-select:none;-webkit-user-select:none;direction:ltr;background:#050a22;border-radius:10px;border:1px solid rgba(124,92,255,.25);overflow:hidden;min-height:120px}
 #chart svg{display:block;width:100%;height:auto}
 .mk2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .srv input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 10px;font:inherit;font-size:16px;margin-top:8px;direction:ltr}
 .srv .btn{width:100%;margin-top:8px}
+.price{transition:color .2s,text-shadow .3s}
+.price.flu{color:#86efac;text-shadow:0 0 12px #22c55e}
+.price.fld{color:#fda4af;text-shadow:0 0 12px #f43f5e}
 </style>
 </head>
 <body data-tab="scan">
@@ -308,6 +311,7 @@ nav.bar,.hl,.setrow{zoom:1}
   <section class="box full" data-t="scan" id="mktBox"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ <span class="ld" id="liveDot" title="LIVE"></span></h2>
     <div class="tfs" id="tfs" role="group" aria-label="ماوەی چارت"><button type="button" data-tf="1m" aria-pressed="false">1m</button><button type="button" data-tf="5m" aria-pressed="true">5m</button><button type="button" data-tf="15m" aria-pressed="false">15m</button><button type="button" data-tf="1h" aria-pressed="false">1h</button><button type="button" data-tf="4h" aria-pressed="false">4h</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
     <div id="chart"><p class="hint" style="padding:14px">چارتی شەمع دوای پشکنین دەردەکەوێت.</p></div>
+    <p class="tiny" style="margin-top:4px">بە ڕاکێشان بۆ ڕاست/چەپ بجووڵێنە، بە دوو پەنجە گەورە/بچووکی بکە، دووجار لێدان = گەڕانەوە.</p>
     <div class="mk2"><div><div class="pl">نرخی ئێستا</div><div class="price" id="price">—</div></div><div><div class="pl">Market Cap</div><div class="price" id="mcap" style="color:#fff">—</div></div></div>
   </section>
 
@@ -847,13 +851,13 @@ $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
 
 /* ===== exchange-style candlestick chart (own SVG, no library) ===== */
 const TFS={"1m":["minute",1,60],"5m":["minute",5,300],"15m":["minute",15,900],"1h":["hour",1,3600],"4h":["hour",4,14400],"1d":["day",1,86400]};
-let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false};
+let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false,n:60,off:0};
 function axisNum(v){const d=v>=1?4:Math.min(12,Math.max(4,2-Math.floor(Math.log10(v||1))));return v.toFixed(d)}
 function compactN(v){return v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(2)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v.toFixed(0)}
 function drawChart(){
   const el=$("chart"),all=CH.candles;
   if(!all.length){el.innerHTML='<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
-  const c=all.slice(-60),n=c.length,W=360,H=215,R=62,T=8,volH=36,axisH=16,priceH=H-T-volH-axisH-6,plotW=W-R,step=plotW/n,bw=Math.max(1.2,step*.66);
+  const nn=Math.max(8,Math.min(CH.n,all.length));CH.n=nn;CH.off=Math.max(0,Math.min(CH.off,all.length-nn));const c=all.slice(all.length-CH.off-nn,all.length-CH.off),n=c.length,W=360,H=215,R=62,T=8,volH=36,axisH=16,priceH=H-T-volH-axisH-6,plotW=W-R,step=plotW/n,bw=Math.max(1.2,step*.66);
   let lo=Math.min(...c.map(x=>x.l)),hi=Math.max(...c.map(x=>x.h));
   const padv=(hi-lo)*.06||hi*.02||1e-12;lo-=padv;hi+=padv;
   const y=p=>T+(hi-p)/(hi-lo)*priceH,vmax=Math.max(...c.map(x=>x.v))||1,f=v=>v.toFixed(1);
@@ -874,7 +878,7 @@ async function loadCandles(){
   if(!CH.pool||CH.busy)return;
   const pool=CH.pool,tf=CH.tf,fr=TFS[tf];CH.busy=true;
   try{
-    const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/pools/"+encodeURIComponent(pool)+"/ohlcv/"+fr[0]+"?aggregate="+fr[1]+"&limit=100&currency=usd",{headers:{Accept:"application/json;version=20230302"}});
+    const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/pools/"+encodeURIComponent(pool)+"/ohlcv/"+fr[0]+"?aggregate="+fr[1]+"&limit=300&currency=usd",{headers:{Accept:"application/json;version=20230302"}});
     const list=j?.data?.attributes?.ohlcv_list;
     if(!Array.isArray(list))throw new Error("no data");
     if(pool!==CH.pool||tf!==CH.tf)return;
@@ -886,17 +890,47 @@ async function loadCandles(){
   }finally{CH.busy=false}
 }
 function initChart(m,pc,price,mint){
-  CH.mint=mint;CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;
+  CH.mint=mint;CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;CH.n=60;CH.off=0;
   if(!CH.pool){$("chart").innerHTML=sparkSvg(price,pc)||'<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
   $("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';
   loadCandles();
 }
 $("tfs").onclick=e=>{
   const b=e.target.closest("button[data-tf]");if(!b||b.dataset.tf===CH.tf)return;
-  CH.tf=b.dataset.tf;CH.candles=[];
+  CH.tf=b.dataset.tf;CH.candles=[];CH.n=60;CH.off=0;
   document.querySelectorAll("#tfs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   if(CH.pool){$("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';loadCandles()}
 };
+
+/* chart gestures: drag = pan left/right, two fingers / wheel = zoom, double tap = reset */
+(()=>{
+  const el=$("chart"),ps=new Map();let pinch0=1,n0=60,acc=0,moved=false,lastTap=0;
+  const clampN=()=>{CH.n=Math.max(8,Math.min(CH.n,Math.max(8,CH.candles.length)))};
+  const dist=()=>{const [a,b]=[...ps.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1};
+  el.addEventListener("pointerdown",e=>{
+    ps.set(e.pointerId,{x:e.clientX,y:e.clientY});try{el.setPointerCapture(e.pointerId)}catch(_){}
+    if(ps.size===2){pinch0=dist();n0=CH.n}
+    acc=0;if(ps.size===1)moved=false;
+  });
+  el.addEventListener("pointermove",e=>{
+    const p=ps.get(e.pointerId);if(!p||!CH.candles.length)return;
+    const dx=e.clientX-p.x;p.x=e.clientX;p.y=e.clientY;
+    if(Math.abs(dx)>1)moved=true;
+    if(ps.size>=2){moved=true;CH.n=Math.round(n0*pinch0/dist());clampN()}
+    else{
+      const w=el.getBoundingClientRect().width*(298/360);
+      acc+=dx/(w/Math.max(CH.n,1));const k=Math.trunc(acc);if(k){acc-=k;CH.off+=k}
+    }
+    drawChart();
+  });
+  const up=e=>{
+    const had=ps.delete(e.pointerId);
+    if(had&&ps.size===0&&!moved){const now=Date.now();if(now-lastTap<320){CH.n=60;CH.off=0;drawChart();lastTap=0}else lastTap=now}
+    acc=0;if(ps.size===1)moved=true;
+  };
+  el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
+  el.addEventListener("wheel",e=>{if(!CH.candles.length)return;e.preventDefault();CH.n=Math.round(CH.n*(e.deltaY>0?1.15:.87));clampN();drawChart()},{passive:false});
+})();
 
 /* ===== live refresh: price, stats and the last candle update every 3 seconds ===== */
 let ltBusy=false;
@@ -908,10 +942,8 @@ async function liveTick(){
     const m=(d.pairs||[]).filter(p=>p.chainId==="solana"&&p.baseToken?.address===mint).sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0))[0];
     const price=Number(m?.priceUsd||0);
     if(!(price>0)||!last||last.mint!==mint)return;
-    last.price=price;
-    const ch=Number(m.priceChange?.h24);
-    $("price").className="price"+(ch<0?" neg":"");
-    $("price").textContent=fmtPrice(price)+(Number.isFinite(ch)?(ch>=0?" ▲":" ▼"):"");
+    const ch=Number(m.priceChange?.h24);ch24=ch;
+    if(Date.now()-fastAt>4000)applyPrice(mint,price);
     $("chg").className="chg"+(ch<0?" neg":"");
     $("chg").innerHTML=Number.isFinite(ch)?(ch>=0?"↑ +":"↓ ")+ch.toFixed(2)+"%<small>24h</small>":"—<small>24h</small>";
     $("sBs").textContent=Number(m.txns?.h24?.buys||0)+" / "+Number(m.txns?.h24?.sells||0);
@@ -919,16 +951,38 @@ async function liveTick(){
     const liq=Number(m.liquidity?.usd||0);$("sLiq").textContent=usd2(liq);$("sLiq").className=liq<10000?"bad":"";
     const mcN=Number(m.marketCap||0),mv=mcN>0?mcN:Number(m.fdv||0);
     if(mv>0)$("mcap").textContent="$"+compactN(mv)+(mcN>0?"":" (FDV)");
-    const cs=CH.candles;
-    if(cs.length&&CH.mint===mint){
-      const k=cs[cs.length-1],b=Math.floor(Date.now()/1000/TFS[CH.tf][2])*TFS[CH.tf][2];
-      if(b>k.t)cs.push({t:b,o:k.c,h:Math.max(k.c,price),l:Math.min(k.c,price),c:price,v:0});
-      else{k.c=price;if(price>k.h)k.h=price;if(price<k.l)k.l=price}
-      drawChart();
-    }
     if(CH.pool&&Date.now()-CH.at>30000)loadCandles();
   }catch(e){}
   finally{ltBusy=false}
+}
+
+let fastAt=0,jupBackoff=0,fastBusy=false,ch24=NaN;
+function applyPrice(mint,price){
+  if(!last||last.mint!==mint||!(price>0))return;
+  const prev=last.price;last.price=price;
+  const el=$("price");el.className="price"+(ch24<0?" neg":"");
+  el.textContent=fmtPrice(price)+(Number.isFinite(ch24)?(ch24>=0?" ▲":" ▼"):"");
+  if(prev&&price!==prev){el.classList.add(price>prev?"flu":"fld");setTimeout(()=>el.classList.remove("flu","fld"),450)}
+  const cs=CH.candles;
+  if(cs.length&&CH.mint===mint){
+    const st=TFS[CH.tf][2],k=cs[cs.length-1],b=Math.floor(Date.now()/1000/st)*st;
+    if(b>k.t){if(CH.off>0)CH.off++;cs.push({t:b,o:k.c,h:Math.max(k.c,price),l:Math.min(k.c,price),c:price,v:0})}
+    else{k.c=price;if(price>k.h)k.h=price;if(price<k.l)k.l=price}
+    drawChart();
+  }
+}
+/* fastest source: Jupiter price (~every 1.2s); DexScreener (every 2.5s) is the fallback and supplies the stats */
+async function fastTick(){
+  if(fastBusy||document.hidden||document.body.dataset.tab!=="scan"||!last||!last.mint||Date.now()<jupBackoff)return;
+  const mint=last.mint;fastBusy=true;
+  try{
+    const r=await fetch("https://lite-api.jup.ag/price/v3?ids="+encodeURIComponent(mint),{signal:AbortSignal.timeout(4000),cache:"no-store"});
+    if(r.status===429){jupBackoff=Date.now()+20000;return}
+    if(!r.ok){jupBackoff=Date.now()+10000;return}
+    const pr=Number((await r.json())?.[mint]?.usdPrice||0);
+    if(pr>0){fastAt=Date.now();applyPrice(mint,pr)}
+  }catch(e){jupBackoff=Date.now()+5000}
+  finally{fastBusy=false}
 }
 
 /* ===== server bot: keeps running after refresh / leaving the site ===== */
@@ -994,7 +1048,7 @@ $("srvBtn").onclick=async()=>{
 };
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
-updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(liveTick,3000);srvInit();
+updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
