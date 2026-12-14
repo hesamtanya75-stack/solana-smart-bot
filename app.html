@@ -1052,5 +1052,116 @@ updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refre
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
+
+<script>
+/* ===== REAL BOT CARD =====
+   Turns the "ڕۆبۆتی ئۆتۆماتیکی" card (paper stats) into the real bot card:
+   real wallet balance / profit / loss, and start + stop control the real bot.
+   Runs after the main script, so it replaces the paper-bot button handlers. */
+(function () {
+  var card = document.querySelector(".botcard");
+  if (!card || window.__liveCard) return;
+  window.__liveCard = 1;
+
+  var bs = card.querySelector(".bs");
+  var extra = card.querySelector(".extra");
+  var trades = document.getElementById("trades");
+  if (extra) extra.style.display = "none";
+  if (trades) trades.style.display = "none";
+
+  var h2 = card.querySelector("h2");
+  if (h2 && h2.lastChild && h2.lastChild.nodeType === 3) h2.lastChild.nodeValue = "ڕۆبۆتی ڕاستەقینە";
+
+  var nb = document.createElement("div");
+  nb.className = "bs";
+  nb.innerHTML =
+    '<h3>🏆 ئاماری بۆتی ڕاستەقینە</h3>' +
+    '<p><span>باڵانس:</span><b id="lvBal">—</b></p>' +
+    '<p><span>قازانج:</span><b class="good" id="lvProfit">—</b></p>' +
+    '<p><span>زیان:</span><b class="bad" id="lvLoss">—</b></p>' +
+    '<p><span>مامەڵە:</span><b id="lvCnt">—</b></p>';
+  if (bs) { bs.style.display = "none"; bs.parentNode.insertBefore(nb, bs); }
+
+  var msg = document.createElement("p");
+  msg.className = "note";
+  msg.style.cssText = "margin-top:8px;font-size:15px";
+  card.appendChild(msg);
+
+  // Replace the buttons with clones so the old paper-bot click handlers are gone.
+  function fresh(id) {
+    var o = document.getElementById(id);
+    if (!o) return null;
+    var n = o.cloneNode(true);
+    o.parentNode.replaceChild(n, o);
+    return n;
+  }
+  var start = fresh("botStart");
+  var stop = fresh("botStop");
+
+  function tok() { try { return localStorage.getItem("ssb_token") || ""; } catch (e) { return ""; } }
+  function call(path, method, body) {
+    return fetch(path, {
+      method: method,
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok() },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store"
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, data: j }; });
+    });
+  }
+  function f4(n) { return (Math.round(n * 10000) / 10000).toFixed(4); }
+  function put(id, t) { var e = document.getElementById(id); if (e) e.textContent = t; }
+
+  function refresh() {
+    if (!tok()) {
+      msg.textContent = "بۆ بینینی ئاماری ڕاستەقینە لە بەشی «بۆت» بچۆ ژوورەوە.";
+      return Promise.resolve();
+    }
+    return call("/live/status", "GET").then(function (r) {
+      var s = r.data;
+      if (r.status === 401) { msg.textContent = "سێشنەکە بەسەرچووە؛ لە بەشی «بۆت» دووبارە بچۆ ژوورەوە."; return; }
+      if (!s || s.error) { msg.textContent = "هەڵە: " + ((s && s.error) || r.status); return; }
+      var profit = 0, loss = 0, n = 0;
+      (s.positions || []).forEach(function (p) {
+        n++;
+        if (p.sold && p.receivedSol != null) {
+          var d = p.receivedSol - p.spentSol;
+          if (d > 0) profit += d; else loss -= d;
+        }
+      });
+      put("lvBal", s.sol == null ? "—" : f4(s.sol) + " SOL");
+      put("lvProfit", "+" + f4(profit) + " SOL");
+      put("lvLoss", f4(loss) + " SOL");
+      put("lvCnt", n + " (دوایین ١٠)");
+      if (start) start.style.opacity = s.armed ? 0.55 : 1;
+      if (stop) stop.style.opacity = s.armed ? 1 : 0.55;
+      var w = [];
+      if (!s.masterOn) w.push("LIVE_TRADING لە Cloudflare off ـە");
+      if (s.halted) w.push("وەستێنراوە: " + s.haltReason);
+      if (s.sol != null && s.sol < Number(s.buySol) + 0.02) w.push("باڵانس کەمە");
+      msg.textContent = (s.armed ? "✅ بۆتی ڕاستەقینە چالاکە" : "⛔ بۆتی ڕاستەقینە ڕاوەستاوە") + (w.length ? " · " + w.join(" · ") : "");
+    }).catch(function (e) { msg.textContent = "هەڵە: " + e.message; });
+  }
+
+  if (start) start.addEventListener("click", function () {
+    if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
+    if (!confirm("بۆتی ڕاستەقینە دەست پێدەکات و بە پارەی ڕاستەقینە دەکڕێت. دڵنیایت؟")) return;
+    call("/live/settings", "POST", { enabled: true }).then(function (r) {
+      if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
+      return call("/api/automation", "POST", { enabled: true, paused: false }).then(refresh);
+    });
+  });
+  if (stop) stop.addEventListener("click", function () {
+    if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
+    call("/live/settings", "POST", { enabled: false }).then(function (r) {
+      if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
+      return call("/api/automation", "POST", { enabled: false }).then(refresh);
+    });
+  });
+
+  refresh();
+  setInterval(refresh, 6000);
+})();
+</script>
 </body>
 </html>
