@@ -410,11 +410,11 @@ const pct=v=>Number.isFinite(v)?v.toFixed(2)+"%":"—";
 const CHECK_SVG='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 let last=null,foundNote="";
 let TOKEN="";try{TOKEN=localStorage.getItem("ssb_token")||""}catch(e){}
-let MFA="",livePx={};
+let MFA="",livePx={},restoring=false;
 
 /* ---- tabs ---- */
 function goTab(t){
-  document.body.dataset.tab=t;
+  document.body.dataset.tab=t;try{localStorage.setItem("ssb_tab",t)}catch(e){}
   document.querySelectorAll("nav.bar button").forEach(b=>b.setAttribute("aria-selected",b.dataset.go===t));
   if(t==="hist")renderHist();
   window.scrollTo(0,0);
@@ -591,8 +591,8 @@ async function scan(){
     $("sellBox").innerHTML=`<div class="okline ${lv[0]}">${CHECK_SVG}<span>${lv[1]}</span></div><div class="meter"><div class="${lv[0]==="ok"?"":lv[0]}" style="width:${Math.max(sc,14)}%">${ltr(sc+"%")}</div></div><div class="sellst">سەلامەتی فرۆشتن: <b class="${stc}" ${lv[0]==="warn"?'style="color:#fbbf24"':""}>${lv[2]}</b></div><div class="tiny">هەڵسەنگاندنێکی ئەندازەییە لە داتای بازاڕ؛ گەرەنتی نییە.</div>`;
 
     last={ok,mint,price,decimals:info?info.decimals:null,name:m?.baseToken?.name||"?",symbol:m?.baseToken?.symbol||""};updateLive();
-    pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
-    if(autoOn&&ok&&!TOKEN)paperBuyNow();
+    try{localStorage.setItem("ssb_last",mint)}catch(e){}pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
+    if(autoOn&&ok&&!TOKEN&&!restoring)paperBuyNow();
     status("پشکنین تەواو بوو."+(foundNote?" "+foundNote:""));
   }catch(e){status("پشکنین شکستی هێنا: "+e.message+". دووبارە هەوڵ بدە.")}
   finally{$("scan").disabled=false}
@@ -995,6 +995,8 @@ $("srvBtn").onclick=async()=>{
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
 updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(liveTick,3000);srvInit();
+/* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
+try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
 </body>
 </html>
