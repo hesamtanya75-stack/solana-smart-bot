@@ -254,6 +254,18 @@ h2{font-size:16px;margin-bottom:7px;gap:7px}
 .mini{height:46px;font-size:16px}
 .live .hint,.live .note{font-size:14px}
 nav.bar,.hl,.setrow{zoom:1}
+
+/* ---- exchange-style market card + server login ---- */
+.ld{display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e;animation:ldp 1.2s infinite}
+@keyframes ldp{50%{opacity:.25}}
+.tfs{display:flex;gap:6px;margin-bottom:8px;direction:ltr}
+.tfs button{flex:1;min-width:0;height:42px;border-radius:9px;background:#14124a;border:1px solid var(--line);font-size:16px;font-weight:800;color:var(--muted)}
+.tfs button[aria-pressed="true"]{background:#2b1fa3;color:#fff;border-color:#7c5cff}
+#chart{direction:ltr;background:#050a22;border-radius:10px;border:1px solid rgba(124,92,255,.25);overflow:hidden;min-height:120px}
+#chart svg{display:block;width:100%;height:auto}
+.mk2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.srv input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 10px;font:inherit;font-size:16px;margin-top:8px;direction:ltr}
+.srv .btn{width:100%;margin-top:8px}
 </style>
 </head>
 <body data-tab="scan">
@@ -293,24 +305,22 @@ nav.bar,.hl,.setrow{zoom:1}
     
   </section>
 
+  <section class="box full" data-t="scan" id="mktBox"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ <span class="ld" id="liveDot" title="LIVE"></span></h2>
+    <div class="tfs" id="tfs" role="group" aria-label="ماوەی چارت"><button type="button" data-tf="1m" aria-pressed="false">1m</button><button type="button" data-tf="5m" aria-pressed="true">5m</button><button type="button" data-tf="15m" aria-pressed="false">15m</button><button type="button" data-tf="1h" aria-pressed="false">1h</button><button type="button" data-tf="4h" aria-pressed="false">4h</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
+    <div id="chart"><p class="hint" style="padding:14px">چارتی شەمع دوای پشکنین دەردەکەوێت.</p></div>
+    <div class="mk2"><div><div class="pl">نرخی ئێستا</div><div class="price" id="price">—</div></div><div><div class="pl">Market Cap</div><div class="price" id="mcap" style="color:#fff">—</div></div></div>
+  </section>
+
   <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 21l5-3 5 3-1.5-6.5"/></svg>پشکنینی سەلامەتی</h2>
     <ul class="chk key" id="checks"><li class="hint">Mint Authority و Freeze Authority و RugCheck لێرە دەردەکەون.</li></ul>
     <div id="riskPill"></div>
-  </section>
-
-  <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ</h2>
-    <div id="spark"><p class="hint">هێڵکاری نرخ دوای پشکنین دەردەکەوێت.</p></div>
-    <div class="pl">نرخی ئێستا</div>
-    <div class="price" id="price">—</div>
-    <div class="pl">Market Cap</div>
-    <div class="price" id="mcap" style="color:#fff">—</div>
   </section>
 
   <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>توانای فرۆشتن</h2>
     <div id="sellBox" class="hint">توانای فرۆشتن دوای پشکنین.</div>
   </section>
 
-  <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#60a5fa" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg>دابەشبوونی خاوەنەکان</h2>
+  <section class="box full" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#60a5fa" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg>دابەشبوونی خاوەنەکان</h2>
     <div id="holdBox" class="hint">دابەشبوونی خاوەنەکان دوای پشکنین.</div>
   </section>
 
@@ -334,6 +344,13 @@ nav.bar,.hl,.setrow{zoom:1}
     </div>
     <p class="extra">باڵانسی خەیاڵی: <b id="pBal">$100.00</b> · کراوە / داخراو: <b id="pCount">0 / 0</b> · ڕێژەی بردن: <b id="pWin">0%</b><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +10٪ یان −5٪.</p>
     <div id="trades"></div>
+  </section>
+
+  <section class="box full srv" data-t="bot" id="srvBox"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#4ade80" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>بۆتی سێرڤەر (بەردەوام)</h2>
+    <p class="hint" id="srvHint">بۆ ئەوەی بۆت دوای ڕیفرێش و دەرچوون لە سایت بەردەوام کار بکات، بە وشەی نهێنی خاوەنەکە بچۆ ژوورەوە. دوای ئەوە دوگمەکانی ڕاگرتن و دەستپێکردن بۆتی سێرڤەر کۆنترۆڵ دەکەن.</p>
+    <div id="srvLogin"><input id="srvPw" type="password" placeholder="وشەی نهێنی" autocomplete="current-password"><input id="srvCode" inputmode="numeric" maxlength="12" placeholder="کۆدی Authenticator" autocomplete="one-time-code" hidden><button id="srvBtn" class="btn blue" type="button">چوونەژوورەوە</button></div>
+    <div id="srvOn" hidden><p id="srvInfo" class="note"></p><button id="srvOut" class="mini" type="button" style="margin-top:8px">دەرچوون</button></div>
+    <p id="srvMsg" class="note" role="status" style="margin-top:6px"></p>
   </section>
 
   <section class="box full live" data-t="bot"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fb7185" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>کڕین و فرۆشتنی ڕاستەقینە (Mainnet)</h2>
@@ -392,6 +409,8 @@ const fmtPrice=v=>!(v>0)?"—":"$"+(v>=1?v.toLocaleString("en-US",{maximumFracti
 const pct=v=>Number.isFinite(v)?v.toFixed(2)+"%":"—";
 const CHECK_SVG='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 let last=null,foundNote="";
+let TOKEN="";try{TOKEN=localStorage.getItem("ssb_token")||""}catch(e){}
+let MFA="",livePx={};
 
 /* ---- tabs ---- */
 function goTab(t){
@@ -548,7 +567,7 @@ async function scan(){
     $("riskPill").innerHTML=`<div class="risk ${rk[0]}">${rk[1]}</div>`;
 
     /* market card */
-    $("spark").innerHTML=sparkSvg(price,pc)||'<p class="hint">داتای گۆڕانی نرخ نییە.</p>';
+    initChart(m,pc,price,mint);
     $("price").className="price"+(ch<0?" neg":"");
     $("price").textContent=fmtPrice(price)+(Number.isFinite(ch)?(ch>=0?" ▲":" ▼"):"");
     const mcN=Number(m?.marketCap||0),fdN=Number(m?.fdv||0),mv=mcN>0?mcN:fdN;
@@ -573,7 +592,7 @@ async function scan(){
 
     last={ok,mint,price,decimals:info?info.decimals:null,name:m?.baseToken?.name||"?",symbol:m?.baseToken?.symbol||""};updateLive();
     pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
-    if(autoOn&&ok)paperBuyNow();
+    if(autoOn&&ok&&!TOKEN)paperBuyNow();
     status("پشکنین تەواو بوو."+(foundNote?" "+foundNote:""));
   }catch(e){status("پشکنین شکستی هێنا: "+e.message+". دووبارە هەوڵ بدە.")}
   finally{$("scan").disabled=false}
@@ -651,7 +670,7 @@ $("copyMint").onclick=async()=>{
 /* paper trading: stored in this browser only */
 let P={balance:100,trades:[]};
 try{const s=JSON.parse(localStorage.getItem("ssb_paper")||"null");if(s&&Array.isArray(s.trades))P=s}catch(e){}
-const saveP=()=>{try{localStorage.setItem("ssb_paper",JSON.stringify(P))}catch(e){}};
+const saveP=()=>{if(TOKEN)return;try{localStorage.setItem("ssb_paper",JSON.stringify(P))}catch(e){}};
 function renderP(){
   const closed=P.trades.filter(t=>t.sold),open=P.trades.filter(t=>!t.sold);
   const profit=closed.reduce((a,t)=>a+Math.max(0,t.saleValue-t.amount),0),loss=closed.reduce((a,t)=>a+Math.max(0,t.amount-t.saleValue),0);
@@ -664,7 +683,7 @@ function renderP(){
     const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
     return `<div class="trade"><div><b>${esc(t.name)} ${esc(t.symbol?"($"+t.symbol+")":"")}</b><b class="${pnl>=0?"good":"bad"}">${pnl>=0?"+":"-"}$${Math.abs(pnl).toFixed(2)}</b></div><div><span>${t.sold?"closed":"open"}</span><span>$${v.toFixed(2)}</span></div></div>`}).join("");
 }
-let autoOn=false;
+let autoOn=false;try{autoOn=localStorage.getItem("ssb_auto")==="1"}catch(e){}
 function paperBuyNow(){
   if(!last||!last.ok||!(last.price>0))return;
   if(P.balance<5){status("باڵانسی خەیاڵی بەس نییە.");return}
@@ -673,10 +692,23 @@ function paperBuyNow(){
   P.trades.push({mint:last.mint,name:last.name,symbol:last.symbol,amount:5,buy:last.price,cur:last.price,tokens:5/last.price,sold:false});
   saveP();renderP();status("کڕینی خەیاڵی ($5) ئەنجام درا؛ هیچ پارەی ڕاستەقینە نەچووە.");
 }
-function setAuto(v){autoOn=v;$("botStart").style.opacity=v?.55:1;$("botStop").style.opacity=v?1:.55;status(v?"بۆت چالاک بوو: کۆینی سەلامەت بە $5ـی خەیاڵی دەکڕدرێت.":"بۆت ڕاوەستا.")}
+function paintAuto(){$("botStart").style.opacity=autoOn?.55:1;$("botStop").style.opacity=autoOn?1:.55}
+async function setAuto(v){
+  if(TOKEN){
+    try{
+      const j=await api("/api/automation",{method:"POST",body:JSON.stringify({enabled:v,paused:false})});
+      applyServerState(j.state);
+      status(v?"بۆتی سێرڤەر چالاک بوو؛ دوای دەرچوون لە سایتیش کار دەکات.":"بۆتی سێرڤەر ڕاوەستا.");
+    }catch(e){status("گۆڕینی بۆت سەرکەوتوو نەبوو: "+e.message)}
+    return;
+  }
+  autoOn=v;try{localStorage.setItem("ssb_auto",v?"1":"0")}catch(e){}
+  paintAuto();
+  status(v?"بۆت چالاک بوو (تەنها لەم براوزەرەدا؛ بۆ کارکردنی بەردەوام لە بەشی بۆت بچۆ ژوورەوە).":"بۆت ڕاوەستا.");
+}
 $("botStart").onclick=()=>setAuto(true);$("botStop").onclick=()=>setAuto(false);
-$("paperReset").onclick=()=>{if(confirm("باڵانس دەگەڕێتەوە بۆ $100 و هەموو مامەڵەکان دەسڕدرێنەوە؟")){P={balance:100,trades:[]};saveP();renderP()}};
-async function refreshPaper(){
+$("paperReset").onclick=()=>{if(TOKEN){status("ڕێسێت تەنها بۆ دۆخی ناوخۆییە؛ بۆتی سێرڤەر باڵانسی خۆی هەیە.");return}if(confirm("باڵانس دەگەڕێتەوە بۆ $100 و هەموو مامەڵەکان دەسڕدرێنەوە؟")){P={balance:100,trades:[]};saveP();renderP()}};
+async function refreshPaper(){if(TOKEN)return;
   const open=P.trades.filter(t=>!t.sold);if(!open.length)return;
   try{
     const d=await getJSON("https://api.dexscreener.com/latest/dex/tokens/"+[...new Set(open.map(t=>t.mint))].slice(0,30).join(","));
@@ -812,7 +844,157 @@ $("wView").onclick=()=>{
 };
 $("scan").onclick=scan;$("discover").onclick=discover;
 $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
-updateLive();renderP();renderHist();refreshPaper();setInterval(refreshPaper,30000);
+
+/* ===== exchange-style candlestick chart (own SVG, no library) ===== */
+const TFS={"1m":["minute",1,60],"5m":["minute",5,300],"15m":["minute",15,900],"1h":["hour",1,3600],"4h":["hour",4,14400],"1d":["day",1,86400]};
+let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false};
+function axisNum(v){const d=v>=1?4:Math.min(12,Math.max(4,2-Math.floor(Math.log10(v||1))));return v.toFixed(d)}
+function compactN(v){return v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(2)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v.toFixed(0)}
+function drawChart(){
+  const el=$("chart"),all=CH.candles;
+  if(!all.length){el.innerHTML='<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
+  const c=all.slice(-60),n=c.length,W=360,H=215,R=62,T=8,volH=36,axisH=16,priceH=H-T-volH-axisH-6,plotW=W-R,step=plotW/n,bw=Math.max(1.2,step*.66);
+  let lo=Math.min(...c.map(x=>x.l)),hi=Math.max(...c.map(x=>x.h));
+  const padv=(hi-lo)*.06||hi*.02||1e-12;lo-=padv;hi+=padv;
+  const y=p=>T+(hi-p)/(hi-lo)*priceH,vmax=Math.max(...c.map(x=>x.v))||1,f=v=>v.toFixed(1);
+  let g="",s="",tl="";
+  for(let i=0;i<=4;i++){const p=hi-(hi-lo)*i/4,yy=T+priceH*i/4;
+    g+=`<line x1="0" x2="${plotW}" y1="${f(yy)}" y2="${f(yy)}" stroke="#fff" stroke-opacity=".07"/><text x="${W-2}" y="${f(yy+3)}" text-anchor="end" font-size="9" fill="#9894c8">${axisNum(p)}</text>`}
+  c.forEach((k,i)=>{
+    const x=i*step+step/2,col=k.c>=k.o?"#22c55e":"#f43f5e",yo=y(k.o),yc=y(k.c),vh=k.v/vmax*volH;
+    s+=`<line x1="${f(x)}" x2="${f(x)}" y1="${f(y(k.h))}" y2="${f(y(k.l))}" stroke="${col}" stroke-width="1"/><rect x="${f(x-bw/2)}" y="${f(Math.min(yo,yc))}" width="${f(bw)}" height="${f(Math.max(1,Math.abs(yo-yc)))}" fill="${col}"/><rect x="${f(x-bw/2)}" y="${f(H-axisH-vh)}" width="${f(bw)}" height="${f(Math.max(.5,vh))}" fill="${col}" fill-opacity=".45"/>`});
+  const lp=c[n-1].c,ly=y(lp),lc=lp>=c[n-1].o?"#22c55e":"#f43f5e";
+  s+=`<line x1="0" x2="${plotW}" y1="${f(ly)}" y2="${f(ly)}" stroke="${lc}" stroke-dasharray="3 3" stroke-width=".8"/><rect x="${plotW+1}" y="${f(ly-7)}" width="${R-2}" height="14" rx="3" fill="${lc}"/><text x="${W-3}" y="${f(ly+3.2)}" text-anchor="end" font-size="9" font-weight="700" fill="#fff">${axisNum(lp)}</text>`;
+  [0,Math.floor((n-1)/2),n-1].forEach((i,j)=>{
+    const d=new Date(c[i].t*1000),lab=CH.tf==="1d"?(d.getMonth()+1)+"/"+d.getDate():String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+    tl+=`<text x="${f(i*step+step/2)}" y="${H-3}" text-anchor="${j===0?"start":j===2?"end":"middle"}" font-size="9" fill="#9894c8">${lab}</text>`});
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="چارتی نرخ">${g}${s}${tl}</svg>`;
+}
+async function loadCandles(){
+  if(!CH.pool||CH.busy)return;
+  const pool=CH.pool,tf=CH.tf,fr=TFS[tf];CH.busy=true;
+  try{
+    const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/pools/"+encodeURIComponent(pool)+"/ohlcv/"+fr[0]+"?aggregate="+fr[1]+"&limit=100&currency=usd",{headers:{Accept:"application/json;version=20230302"}});
+    const list=j?.data?.attributes?.ohlcv_list;
+    if(!Array.isArray(list))throw new Error("no data");
+    if(pool!==CH.pool||tf!==CH.tf)return;
+    CH.candles=list.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]})).filter(k=>[k.t,k.o,k.h,k.l,k.c].every(Number.isFinite)).sort((a,b)=>a.t-b.t);
+    CH.at=Date.now();drawChart();
+  }catch(e){
+    CH.at=Date.now()-15000;
+    if(!CH.candles.length)$("chart").innerHTML='<p class="hint" style="padding:14px">چارت نەهات ('+esc(e.message)+')؛ دووبارە هەوڵ دەدرێتەوە.</p>';
+  }finally{CH.busy=false}
+}
+function initChart(m,pc,price,mint){
+  CH.mint=mint;CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;
+  if(!CH.pool){$("chart").innerHTML=sparkSvg(price,pc)||'<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
+  $("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';
+  loadCandles();
+}
+$("tfs").onclick=e=>{
+  const b=e.target.closest("button[data-tf]");if(!b||b.dataset.tf===CH.tf)return;
+  CH.tf=b.dataset.tf;CH.candles=[];
+  document.querySelectorAll("#tfs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  if(CH.pool){$("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';loadCandles()}
+};
+
+/* ===== live refresh: price, stats and the last candle update every 3 seconds ===== */
+let ltBusy=false;
+async function liveTick(){
+  if(ltBusy||document.hidden||document.body.dataset.tab!=="scan"||!last||!last.mint)return;
+  const mint=last.mint;ltBusy=true;
+  try{
+    const d=await getJSON("https://api.dexscreener.com/latest/dex/tokens/"+mint);
+    const m=(d.pairs||[]).filter(p=>p.chainId==="solana"&&p.baseToken?.address===mint).sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0))[0];
+    const price=Number(m?.priceUsd||0);
+    if(!(price>0)||!last||last.mint!==mint)return;
+    last.price=price;
+    const ch=Number(m.priceChange?.h24);
+    $("price").className="price"+(ch<0?" neg":"");
+    $("price").textContent=fmtPrice(price)+(Number.isFinite(ch)?(ch>=0?" ▲":" ▼"):"");
+    $("chg").className="chg"+(ch<0?" neg":"");
+    $("chg").innerHTML=Number.isFinite(ch)?(ch>=0?"↑ +":"↓ ")+ch.toFixed(2)+"%<small>24h</small>":"—<small>24h</small>";
+    $("sBs").textContent=Number(m.txns?.h24?.buys||0)+" / "+Number(m.txns?.h24?.sells||0);
+    $("sVol").textContent=usd2(Number(m.volume?.h24||0));
+    const liq=Number(m.liquidity?.usd||0);$("sLiq").textContent=usd2(liq);$("sLiq").className=liq<10000?"bad":"";
+    const mcN=Number(m.marketCap||0),mv=mcN>0?mcN:Number(m.fdv||0);
+    if(mv>0)$("mcap").textContent="$"+compactN(mv)+(mcN>0?"":" (FDV)");
+    const cs=CH.candles;
+    if(cs.length&&CH.mint===mint){
+      const k=cs[cs.length-1],b=Math.floor(Date.now()/1000/TFS[CH.tf][2])*TFS[CH.tf][2];
+      if(b>k.t)cs.push({t:b,o:k.c,h:Math.max(k.c,price),l:Math.min(k.c,price),c:price,v:0});
+      else{k.c=price;if(price>k.h)k.h=price;if(price<k.l)k.l=price}
+      drawChart();
+    }
+    if(CH.pool&&Date.now()-CH.at>30000)loadCandles();
+  }catch(e){}
+  finally{ltBusy=false}
+}
+
+/* ===== server bot: keeps running after refresh / leaving the site ===== */
+async function post(path,body){
+  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+  return j;
+}
+async function api(path,opt={}){
+  const r=await fetch(path,{...opt,headers:{"Content-Type":"application/json",Authorization:"Bearer "+TOKEN,...(opt.headers||{})},signal:AbortSignal.timeout(12000)});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){setToken("");throw new Error("سێشنەکە بەسەرچوو؛ دووبارە بچۆ ژوورەوە")}
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+  return j;
+}
+function paintSrv(){
+  $("srvLogin").hidden=!!TOKEN;$("srvOn").hidden=!TOKEN;$("srvCode").hidden=!MFA;$("srvPw").hidden=!!MFA;
+  $("srvBtn").textContent=MFA?"پشتڕاستکردنەوە":"چوونەژوورەوە";
+}
+function setToken(t){
+  TOKEN=t||"";
+  try{t?localStorage.setItem("ssb_token",t):localStorage.removeItem("ssb_token")}catch(e){}
+  if(!TOKEN){
+    try{const s=JSON.parse(localStorage.getItem("ssb_paper")||"null");P=s&&Array.isArray(s.trades)?s:{balance:100,trades:[]}}catch(e){P={balance:100,trades:[]}}
+    try{autoOn=localStorage.getItem("ssb_auto")==="1"}catch(e){autoOn=false}
+    paintAuto();renderP();
+  }
+  paintSrv();
+}
+function applyServerState(s){
+  if(!s)return;
+  P={balance:Number(s.balance)||0,trades:(s.trades||[]).map(t=>({mint:t.mint,name:t.name,symbol:t.symbol,amount:Number(t.amount)||5,buy:Number(t.buyPrice),cur:livePx[t.mint]||Number(t.currentPrice)||Number(t.buyPrice),tokens:Number(t.tokens),sold:!!t.sold,saleValue:Number(t.saleValue)}))};
+  autoOn=!!s.autoEnabled&&!s.paused;paintAuto();
+  const when=s.lastRunAt?new Date(s.lastRunAt).toLocaleTimeString("en-GB"):"—";
+  $("srvInfo").textContent="✅ بەستراوە بە سێرڤەر · بۆت: "+(autoOn?"چالاک":"ڕاوەستاو")+" · دوایین خولی سێرڤەر: "+when;
+  renderP();
+}
+let syncBusy=false;
+async function syncServer(){
+  if(!TOKEN||syncBusy||document.hidden)return;
+  syncBusy=true;
+  try{
+    const s=await api("/api/state");
+    try{Object.assign(livePx,(await api("/api/market-prices",{method:"POST",body:"{}"})).prices||{})}catch(e){}
+    applyServerState(s);
+  }catch(e){$("srvMsg").textContent=e.message}
+  finally{syncBusy=false}
+}
+$("srvBtn").onclick=async()=>{
+  const b=$("srvBtn");b.disabled=true;$("srvMsg").textContent="";
+  try{
+    let j;
+    if(MFA)j=await post("/api/login/totp",{challengeId:MFA,code:$("srvCode").value.trim()});
+    else{
+      j=await post("/api/login",{password:$("srvPw").value});
+      if(j.mfaRequired){MFA=j.challengeId;paintSrv();$("srvMsg").textContent="کۆدی Google Authenticator بنووسە.";return}
+    }
+    MFA="";$("srvPw").value="";$("srvCode").value="";
+    setToken(j.token);$("srvMsg").textContent="";syncServer();
+  }catch(e){$("srvMsg").textContent="❌ "+e.message;if(MFA&&/بەسەرچوو|تەواو بوون/.test(e.message)){MFA="";paintSrv()}}
+  finally{b.disabled=false}
+};
+$("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
+function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
+updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(liveTick,3000);srvInit();
 </script>
 </body>
 </html>
