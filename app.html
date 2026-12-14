@@ -302,6 +302,8 @@ nav.bar,.hl,.setrow{zoom:1}
     <div id="spark"><p class="hint">هێڵکاری نرخ دوای پشکنین دەردەکەوێت.</p></div>
     <div class="pl">نرخی ئێستا</div>
     <div class="price" id="price">—</div>
+    <div class="pl">Market Cap</div>
+    <div class="price" id="mcap" style="color:#fff">—</div>
   </section>
 
   <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>توانای فرۆشتن</h2>
@@ -549,6 +551,9 @@ async function scan(){
     $("spark").innerHTML=sparkSvg(price,pc)||'<p class="hint">داتای گۆڕانی نرخ نییە.</p>';
     $("price").className="price"+(ch<0?" neg":"");
     $("price").textContent=fmtPrice(price)+(Number.isFinite(ch)?(ch>=0?" ▲":" ▼"):"");
+    const mcN=Number(m?.marketCap||0),fdN=Number(m?.fdv||0),mv=mcN>0?mcN:fdN;
+    const compact=v=>v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(2)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v.toFixed(0);
+    $("mcap").textContent=mv>0?"$"+compact(mv)+(mcN>0?"":" (FDV)"):"—";
 
     /* holders card */
     if(hs.length){
