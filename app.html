@@ -375,6 +375,10 @@ nav.bar,.hl,.setrow{zoom:1}
 </div></nav>
 
 <script>
+/* compatibility for older iPhones/Safari (iOS 14-15) */
+if(typeof AbortSignal!=="undefined"&&!AbortSignal.timeout){AbortSignal.timeout=function(ms){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}
+window.addEventListener("error",function(e){var s=document.getElementById("status");if(s)s.textContent="هەڵە: "+(e.message||"نەزانراو")});
+window.addEventListener("unhandledrejection",function(e){var s=document.getElementById("status");if(s)s.textContent="هەڵە: "+((e.reason&&e.reason.message)||e.reason||"نەزانراو")});
 const RPCS=["https://solana-rpc.publicnode.com","https://solana.drpc.org"];
 const RISKY={6:"دۆخی بنەڕەتی هەژمار",9:"نەگواستراوە",12:"دەسەڵاتی هەمیشەیی",14:"Transfer Hook",26:"توانای وەستاندن"};
 const $=id=>document.getElementById(id);
