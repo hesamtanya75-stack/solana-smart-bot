@@ -1336,7 +1336,74 @@ export default {
           return json({ ok: true, totpEnabled: false });
         } catch { return json({ error: "ناچالاککردنی Authenticator سەرکەوتوو نەبوو" }, 400); }
       }
+      // ===== SAFE-ONLY DISCOVERY: only coins that pass every safety check are returned =====
       if (url.pathname === "/api/discover" && request.method === "GET") {
+        try {
+          const profiles = await getLatestSolanaProfiles(env);
+          const diagnostics = profiles.discoveryDiagnostics || { sources: [], errors: [], totalCandidates: profiles.length };
+          const MAX_NEW_CHECKS = 3;
+          const SAFE_TTL = 30 * 60 * 1000, REJECT_TTL = 60 * 60 * 1000, ERROR_TTL = 5 * 60 * 1000;
+          const now = Date.now();
+          let cache = await env.BOT_STATE.get("safe_discover_cache", "json");
+          if (!cache || typeof cache !== "object") cache = {};
+          for (const [m, e] of Object.entries(cache)) {
+            if (!e) { delete cache[m]; continue; }
+            const ttl = e.err ? ERROR_TTL : (e.ok ? SAFE_TTL : REJECT_TTL);
+            if (now - Number(e.at || 0) > ttl) delete cache[m];
+          }
+          const seen = new Set();
+          const candidates = [];
+          for (const item of (Array.isArray(profiles) ? profiles : [])) {
+            const mint = String(item?.tokenAddress || "");
+            if (item?.chainId !== "solana" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || seen.has(mint)) continue;
+            seen.add(mint);
+            candidates.push(mint);
+          }
+          let checkedNow = 0, waiting = 0;
+          for (const mint of candidates) {
+            if (cache[mint]) continue;
+            if (checkedNow >= MAX_NEW_CHECKS) { waiting++; continue; }
+            checkedNow++;
+            try {
+              const r = await inspectMint(mint, env);
+              const mk = r.market || {};
+              cache[mint] = {
+                at: Date.now(), ok: r.ok === true,
+                reasons: r.ok ? [] : (r.reasons || []).slice(0, 3),
+                name: mk.baseToken?.name || "Unknown token",
+                symbol: mk.baseToken?.symbol || "",
+                price: r.price,
+                liq: Number(mk.liquidity?.usd || 0),
+                vol: Number(mk.volume?.h24 || 0),
+                url: mk.url || ("https://dexscreener.com/solana/" + mint)
+              };
+            } catch (e) {
+              cache[mint] = { at: Date.now(), ok: false, err: true };
+            }
+          }
+          cache = Object.fromEntries(
+            Object.entries(cache).sort((a, b) => Number(b[1].at) - Number(a[1].at)).slice(0, 150)
+          );
+          await env.BOT_STATE.put("safe_discover_cache", JSON.stringify(cache), { expirationTtl: 7200 });
+          const safeEntries = Object.entries(cache).filter(([, e]) => e.ok === true)
+            .sort((a, b) => Number(b[1].liq) - Number(a[1].liq)).slice(0, 10);
+          const tokens = safeEntries.map(([mint, e]) => ({
+            mint,
+            name: (e.name || "Unknown token") + (e.symbol ? " (" + e.symbol + ")" : ""),
+            url: e.url, price: e.price, liquidity: e.liq, volume24h: e.vol, safe: true
+          }));
+          const rejectedCount = candidates.filter(m => cache[m] && !cache[m].ok && !cache[m].err).length;
+          const errorCount = candidates.filter(m => cache[m]?.err).length;
+          const message = tokens.length
+            ? "تەنها ئەو کۆینانە نیشان دراون کە هەموو پشکنینەکانی ئاسایشیان تێپەڕاندووە."
+            : "هیچ کۆینێکی سەلامەت نەدۆزرایەوە؛ " + rejectedCount + " ڕەتکرایەوە، " + waiting + " چاوەڕێی پشکنینن. دووبارە دوگمەکە دابگرە.";
+          return json({ ok: true, tokens, diagnostics, filter: { checkedNow, rejected: rejectedCount, errors: errorCount, waiting }, message });
+        } catch (error) {
+          return json({ error: "نەتوانرا کۆینی نوێ بدۆزرێتەوە: " + String(error?.message || error) }, 503);
+        }
+      }
+      // ===== Original unfiltered discovery (kept as a backup) =====
+      if (url.pathname === "/api/discover-raw" && request.method === "GET") {
         try {
           const profiles = await getLatestSolanaProfiles(env);
           const state = await readState(env);
