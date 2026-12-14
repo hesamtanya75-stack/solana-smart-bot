@@ -16,12 +16,17 @@
   input,select{width:100%;padding:12px;margin-top:8px;border-radius:10px;border:1px solid #4b3fb0;background:#0b0a22;color:#fff;font-size:16px;direction:ltr}
   button{width:100%;padding:13px;margin-top:8px;border:0;border-radius:12px;font-size:16px;color:#fff;background:#6d4aff}
   button.green{background:#1f9d62}button.red{background:#c23b4f}button.gray{background:#3a3868}
+  button:disabled{opacity:.5}
   .msg{margin-top:8px;color:#ffd166;word-break:break-word}
   .ok{color:#6ee7a8}.bad{color:#ff7b8a}
   .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px}
   .hidden{display:none}
   a{color:#9ad1ff}
   .warn{background:#2b1630;border:1px solid #7a2a52;border-radius:12px;padding:10px;margin-top:8px;font-size:14px}
+  .verdict{margin-top:10px;padding:10px;border-radius:12px;font-weight:600}
+  .verdict.ok{background:#0f2a1f;border:1px solid #1f9d62}
+  .verdict.bad{background:#2b1630;border:1px solid #7a2a52}
+  .reason{font-size:14px;margin-top:4px;direction:ltr;text-align:left}
 </style>
 </head>
 <body>
@@ -43,6 +48,8 @@
 <div class="card hidden" id="paperCard"><h2>بۆتی خەیاڵی (paper)</h2><div id="paperBody">...</div></div>
 
   <div class="card" id="liveCard"><h2>💱 بۆتی ڕاستەقینە</h2><div id="liveBody">...</div></div>
+
+  <div class="card" id="scanCard"><h2>🔍 پشکنین و کڕین</h2><div id="scanBody"></div></div>
 
   <div class="card" id="recvCard"><h2>📥 وەرگرتن</h2><div id="recvBody">...</div></div>
 
@@ -165,6 +172,110 @@ function renderLive(s) {
   }
 }
 
+// ---------- scan + buy ----------
+var scanBuilt = false;
+var MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+function usd(n) {
+  n = Number(n) || 0;
+  if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
+  if (n >= 1e3) return "$" + (n / 1e3).toFixed(1) + "K";
+  return "$" + n.toFixed(0);
+}
+function liveText(s) {
+  s = String(s || "");
+  if (s.indexOf("bought") === 0) {
+    return s.indexOf("unconfirmed") > -1
+      ? "ناردرا، بەڵام هێشتا پشتڕاست نەبووەتەوە (لە Solscan بپشکنە)"
+      : "✓ بە ڕاستەقینە کڕدرا";
+  }
+  if (s.indexOf("halted") === 0) return "⛔ وەستێنراوە: " + s.slice(8);
+  var m = {
+    "live off (master secret)": "LIVE_TRADING لە Cloudflare ڕێکنەخراوە بە on",
+    "not armed in dashboard": "سەرەتا «چالاککردنی کڕینی ڕاستەقینە» بکە",
+    "wallet balance too low": "باڵانسی وۆڵێت کەمە",
+    "daily buy limit": "سنووری کڕینی ئەمڕۆ تەواو بووە",
+    "max open positions": "زۆرترین پۆزیشنی کراوە پڕە",
+    "already traded": "ئەم کۆینە پێشتر کڕدراوە",
+    "buy tx failed": "مامەڵەی کڕین سەرکەوتوو نەبوو",
+    "no wallet": "وۆڵێت نییە"
+  };
+  return m[s] || s;
+}
+function buildScan() {
+  if (scanBuilt) return; scanBuilt = true;
+  var b = $("scanBody"); b.textContent = "";
+  var mint = el("input"); mint.placeholder = "ئەدرەسی کۆین (Mint)";
+  mint.autocapitalize = "off"; mint.autocomplete = "off"; mint.spellcheck = false;
+  var found = el("div"); var res = el("div");
+  b.appendChild(mint);
+  b.appendChild(btn("🔍 پشکنینی کۆین", "", function () { doScan(mint.value.trim(), res); }));
+  b.appendChild(btn("🔄 دۆزینەوەی کۆینی سەلامەت", "gray", function () { doDiscover(found, mint, res); }));
+  b.appendChild(found); b.appendChild(res);
+}
+async function doScan(mint, res) {
+  res.textContent = "";
+  if (!MINT_RE.test(mint)) { res.appendChild(el("div", "ئەدرەسی کۆین دروست نییە", "msg bad")); return; }
+  res.appendChild(el("div", "پشکنین دەکرێت...", "msg"));
+  var r = await api("/api/scan", "POST", { mint: mint }, true);
+  if (r.status === 401) { tok = null; try { sessionStorage.removeItem("tok"); } catch (e) {} showApp(false); return; }
+  res.textContent = "";
+  if (!r.data || !r.data.ok) { res.appendChild(el("div", "هەڵە: " + ((r.data && r.data.error) || r.status), "msg bad")); return; }
+  renderScanResult(r.data.data, mint, res);
+}
+function renderScanResult(d, mint, res) {
+  res.appendChild(row("ناو", String(d.name || "?") + (d.tick ? " (" + d.tick + ")" : "")));
+  res.appendChild(row("نرخ", "$" + Number(d.price || 0).toPrecision(4)));
+  res.appendChild(row("لیکویدیتی", usd(d.liq)));
+  res.appendChild(row("حجمی 24h", usd(d.vol)));
+  res.appendChild(row("کڕین / فرۆشتن", d.buys + " / " + d.sells));
+  res.appendChild(row("گەورەترین خاوەن", Number(d.largestPct || 0).toFixed(1) + "%"));
+  res.appendChild(row("RugCheck", d.rugScore == null ? "—" : String(d.rugScore)));
+  if (!d.ok) {
+    var v = el("div", null, "verdict bad");
+    v.appendChild(el("div", "⛔ پشکنینی ئاسایشی تێنەپەڕاند"));
+    (d.reasons || []).forEach(function (x) { v.appendChild(el("div", String(x), "reason")); });
+    res.appendChild(v);
+    return;
+  }
+  var v2 = el("div", null, "verdict ok");
+  v2.appendChild(el("div", "✅ هەموو پشکنینەکانی ئاسایشی تێپەڕاند"));
+  res.appendChild(v2);
+  var sol = lastStatus ? lastStatus.buySol : 0.01;
+  var out = el("div", "", "msg");
+  var buy = btn("🟢 کڕینی ڕاستەقینە (" + sol + " SOL)", "green", async function () {
+    if (!confirm("بە " + sol + " SOL ی ڕاستەقینە " + String(d.name || mint) + " بکڕدرێت؟\nدەکرێت هەموو پارەکە لەدەست بچێت.")) return;
+    buy.disabled = true; out.className = "msg"; out.textContent = "دەکڕدرێت...";
+    var r = await api("/live/buy", "POST", { mint: mint }, true);
+    buy.disabled = false;
+    if (r.data && r.data.ok) {
+      var good = String(r.data.live || "").indexOf("bought") === 0;
+      out.className = "msg " + (good ? "ok" : "bad");
+      out.textContent = liveText(r.data.live);
+      loadLive();
+    } else {
+      out.className = "msg bad";
+      out.textContent = "هەڵە: " + ((r.data && r.data.error) || r.status);
+    }
+  });
+  res.appendChild(buy);
+  res.appendChild(out);
+}
+async function doDiscover(found, mintInput, res) {
+  found.textContent = "";
+  found.appendChild(el("div", "دەگەڕێت... (دەکرێت چەند چرکەیەک بخایەنێت)", "msg"));
+  var r = await api("/api/discover", "GET", null, true);
+  found.textContent = "";
+  if (r.status === 401) { tok = null; try { sessionStorage.removeItem("tok"); } catch (e) {} showApp(false); return; }
+  if (!r.data || !r.data.ok) { found.appendChild(el("div", "هەڵە: " + ((r.data && r.data.error) || r.status), "msg bad")); return; }
+  if (r.data.message) found.appendChild(el("div", r.data.message, "msg"));
+  (r.data.tokens || []).forEach(function (t) {
+    found.appendChild(btn(String(t.name).slice(0, 28) + " · " + usd(t.liquidity), "gray", function () {
+      mintInput.value = t.mint;
+      doScan(t.mint, res);
+    }));
+  });
+}
+
 // ---------- receive / send ----------
 function renderRecv(s) {
   var b = $("recvBody"); b.textContent = "";
@@ -215,6 +326,7 @@ async function loadAll() {
   if (r.status === 401) { tok = null; try { sessionStorage.removeItem("tok"); } catch (e) {} showApp(false); return; }
   renderPaper(r.data);
   await loadLive();
+  buildScan();
 }
 
 if (tok) { showApp(true); loadAll(); } else { showApp(false); }
