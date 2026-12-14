@@ -36,6 +36,30 @@ async function handleLive(request, env, path) {
     if (path === "/live/sell-all") {
       return jsonRes({ ok: true, results: await sellAll(env) });
     }
+    // Manual real buy of one coin typed in /bot. Order matters:
+    //   1) cheap live pre-checks (so no orphan paper trade is created),
+    //   2) worker.js /api/paper-buy runs the full safety inspection and opens the paper trade,
+    //   3) liveBuy makes the real swap. The existing liveSweep sells it when the paper trade exits.
+    if (path === "/live/buy") {
+      const mint = String(body.mint || "").trim();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return jsonRes({ error: "ئەدرەسی کۆین دروست نییە" }, 400);
+      const st = await liveStatus(env);
+      if (!st.masterOn) return jsonRes({ error: "LIVE_TRADING لە Cloudflare ڕێکنەخراوە بە on" }, 409);
+      if (!st.armed) return jsonRes({ error: "سەرەتا «چالاککردنی کڕینی ڕاستەقینە» بکە" }, 409);
+      if (st.halted) return jsonRes({ error: "بۆتەکە وەستێنراوە: " + st.haltReason }, 409);
+      if (st.walletError || st.sol == null) return jsonRes({ error: "وۆڵێت ئامادە نییە: " + (st.walletError || "") }, 409);
+      const need = Number(st.buySol) + 0.02;
+      if (st.sol < need) return jsonRes({ error: "باڵانسی وۆڵێت کەمە؛ پێویستە لانیکەم " + need.toFixed(3) + " SOL" }, 409);
+      const pr = await base.fetch(new Request(new URL("/api/paper-buy", request.url), {
+        method: "POST",
+        headers: { "Authorization": request.headers.get("Authorization") || "", "Content-Type": "application/json" },
+        body: JSON.stringify({ mint })
+      }), env, {});
+      const pdata = await pr.json().catch(() => ({}));
+      if (!pr.ok) return jsonRes({ error: pdata.error || ("پشکنین تێنەپەڕی (" + pr.status + ")") }, pr.status);
+      const live = await liveBuy(env, mint, pdata.trade?.symbol || "");
+      return jsonRes({ ok: true, live });
+    }
     if (path === "/live/send") {
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
       const failKey = "send_fail:" + ip;
