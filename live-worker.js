@@ -111,7 +111,8 @@ export default {
 
     const res = await base.fetch(request, env, ctx);
     const type = res.headers.get("Content-Type") || "";
-    if (request.method === "GET" && (path === "/" || path === "/index.html") && res.ok && type.includes("text/html")) {
+    const isPage = path === "/" || path === "/index.html" || path === "/app" || path === "/app.html";
+    if (request.method === "GET" && isPage && res.ok && type.includes("text/html")) {
       const headers = new Headers(res.headers);
       headers.delete("content-length");
       return new HTMLRewriter()
