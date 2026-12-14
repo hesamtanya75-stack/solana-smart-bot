@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ckb" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bot</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#07061a;color:#fff;font:16px system-ui,sans-serif;padding:14px 14px 90px}
+  .card{max-width:520px;margin:12px auto;padding:16px;border:1px solid #3b2f8f;border-radius:16px;background:#12103a}
+  h1{font-size:20px;margin:0}
+  h2{font-size:17px;margin:0 0 10px}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #26225e}
+  .row span:first-child{color:#b8b2ff}
+  .ltr{direction:ltr;text-align:left;word-break:break-all}
+  input,select{width:100%;padding:12px;margin-top:8px;border-radius:10px;border:1px solid #4b3fb0;background:#0b0a22;color:#fff;font-size:16px;direction:ltr}
+  button{width:100%;padding:13px;margin-top:8px;border:0;border-radius:12px;font-size:16px;color:#fff;background:#6d4aff}
+  button.green{background:#1f9d62}button.red{background:#c23b4f}button.gray{background:#3a3868}
+  .msg{margin-top:8px;color:#ffd166;word-break:break-word}
+  .ok{color:#6ee7a8}.bad{color:#ff7b8a}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px}
+  .hidden{display:none}
+  a{color:#9ad1ff}
+  .warn{background:#2b1630;border:1px solid #7a2a52;border-radius:12px;padding:10px;margin-top:8px;font-size:14px}
+</style>
+</head>
+<body>
+
+<div class="card" id="loginBox">
+  <h2>چوونەژوورەوە</h2>
+  <input id="pw" type="password" placeholder="وشەی نهێنی" autocomplete="current-password">
+  <input id="totp" class="hidden" inputmode="numeric" placeholder="کۆدی Authenticator">
+  <button id="loginBtn">چوونەژوورەوە</button>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+    <h1>🤖 بۆت</h1>
+    <div><a href="/">پشکنین</a> · <a href="#" id="logoutLink">دەرچوون</a></div>
+  </div>
+
+  <div class="card" id="paperCard"><h2>بۆتی خەیاڵی (paper)</h2><div id="paperBody">...</div></div>
+
+  <div class="card" id="liveCard"><h2>💱 بۆتی ڕاستەقینە</h2><div id="liveBody">...</div></div>
+
+  <div class="card" id="recvCard"><h2>📥 وەرگرتن</h2><div id="recvBody">...</div></div>
+
+  <div class="card" id="sendCard"><h2>📤 ناردن</h2><div id="sendBody"></div></div>
+</div>
+
+<script>
+var tok = null;
+try { tok = sessionStorage.getItem("tok"); } catch (e) {}
+var challengeId = null;
+function $(id) { return document.getElementById(id); }
+function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
+function row(k, v, cls) { var d = el("div", null, "row"); d.appendChild(el("span", k)); d.appendChild(el("span", v, "ltr" + (cls ? " " + cls : ""))); return d; }
+function btn(text, cls, fn) { var b = el("button", text, cls || ""); b.onclick = fn; return b; }
+function fmtTime(ms) { return ms ? new Date(ms).toLocaleString() : "—"; }
+
+async function api(path, method, body, auth) {
+  var h = { "Content-Type": "application/json" };
+  if (auth !== false && tok) h["Authorization"] = "Bearer " + tok;
+  var r = await fetch(path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  var j = await r.json().catch(function () { return {}; });
+  return { status: r.status, data: j };
+}
+function showApp(on) { $("loginBox").classList.toggle("hidden", on); $("app").classList.toggle("hidden", !on); }
+
+$("loginBtn").onclick = async function () {
+  $("loginMsg").textContent = "";
+  var r = challengeId
+    ? await api("/api/login/totp", "POST", { challengeId: challengeId, code: $("totp").value.trim() }, false)
+    : await api("/api/login", "POST", { password: $("pw").value }, false);
+  if (r.data && r.data.mfaRequired) { challengeId = r.data.challengeId; $("totp").classList.remove("hidden"); $("loginMsg").textContent = "کۆدی Authenticator بنووسە"; return; }
+  if (r.data && r.data.token) {
+    tok = r.data.token;
+    try { sessionStorage.setItem("tok", tok); } catch (e) {}
+    showApp(true); loadAll(); return;
+  }
+  $("loginMsg").textContent = (r.data && r.data.error) || ("هەڵە " + r.status);
+};
+$("logoutLink").onclick = async function (e) {
+  e.preventDefault();
+  await api("/api/logout", "POST", null, true);
+  tok = null; try { sessionStorage.removeItem("tok"); } catch (x) {}
+  showApp(false);
+};
+
+// ---------- paper ----------
+async function setPaper(p) { await api("/api/automation", "POST", p, true); loadAll(); }
+function renderPaper(s) {
+  var b = $("paperBody"); b.textContent = "";
+  var trades = Array.isArray(s.trades) ? s.trades : [];
+  var open = trades.filter(function (t) { return !t.sold; });
+  var closed = trades.filter(function (t) { return t.sold; });
+  var wins = closed.filter(function (t) { return Number(t.saleValue) > Number(t.amount); }).length;
+  var on = s.autoEnabled === true && s.paused !== true;
+  b.appendChild(row("دۆخ", on ? "✅ چالاک" : (s.autoEnabled ? "⏸ وەستێنراو" : "⛔ ناچالاک"), on ? "ok" : "bad"));
+  b.appendChild(row("باڵانسی خەیاڵی", "$" + Number(s.balance || 0).toFixed(2)));
+  b.appendChild(row("کراوە / داخراو", open.length + " / " + closed.length));
+  b.appendChild(row("ڕێژەی بردن", closed.length ? Math.round(wins / closed.length * 100) + "%" : "—"));
+  b.appendChild(row("دوایین cron", s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : "—"));
+  closed.slice(-5).reverse().forEach(function (t) {
+    var pl = Number(t.saleValue) - Number(t.amount);
+    b.appendChild(row(String(t.symbol || t.name || t.mint).slice(0, 18), (pl >= 0 ? "+$" : "-$") + Math.abs(pl).toFixed(2), pl >= 0 ? "ok" : "bad"));
+  });
+  b.appendChild(btn("▶ چالاککردنی کڕینی خۆکار", "green", function () { setPaper({ enabled: true, paused: false }); }));
+  b.appendChild(btn("⏹ ناچالاککردن", "red", function () { setPaper({ enabled: false }); }));
+}
+
+// ---------- live ----------
+var lastStatus = null;
+async function liveAct(path, body) {
+  var r = await api(path, "POST", body || {}, true);
+  var m = $("liveMsg"); if (m) m.textContent = r.data && r.data.error ? ("هەڵە: " + r.data.error) : "ئەنجامدرا ✓";
+  await loadLive();
+}
+function renderLive(s) {
+  lastStatus = s;
+  var b = $("liveBody"); b.textContent = "";
+  if (s.walletError) b.appendChild(el("div", "وۆڵێت: " + s.walletError, "msg bad"));
+  b.appendChild(row("LIVE_TRADING (Cloudflare)", s.masterOn ? "on ✓" : "off", s.masterOn ? "ok" : "bad"));
+  b.appendChild(row("چالاککراو لێرە", s.armed ? "✅ بەڵێ" : "⛔ نەخێر", s.armed ? "ok" : "bad"));
+  b.appendChild(row("باڵانسی وۆڵێت", s.sol == null ? "—" : s.sol.toFixed(4) + " SOL"));
+  b.appendChild(row("بڕی هەر کڕین", s.buySol + " SOL"));
+  b.appendChild(row("ئەمڕۆ کڕدراو", s.buysToday + " / " + s.limits.maxBuysPerDay));
+  b.appendChild(row("زیانی بەدوای یەک", s.consecutiveLosses + " / " + s.limits.maxLosses));
+  if (s.halted) {
+    b.appendChild(el("div", "⛔ وەستێنراوە: " + s.haltReason, "warn"));
+    b.appendChild(btn("بەردەوامبوون دوای پشکنین", "gray", function () { liveAct("/live/resume"); }));
+  }
+  var sel = el("select"); [0.01, 0.02, 0.05].forEach(function (v) {
+    var o = el("option", v + " SOL"); o.value = String(v); if (Number(s.buySol) === v) o.selected = true; sel.appendChild(o);
+  });
+  sel.onchange = function () { liveAct("/live/settings", { buySol: Number(sel.value) }); };
+  b.appendChild(el("div", "بڕی هەر کڕین (کرێی هەژماری token نزیکەی ٠.٠٠٢ SOL ـە، بۆیە ٠.٠١ زۆر بچووکە)", "msg"));
+  b.appendChild(sel);
+
+  if (!s.armed) {
+    b.appendChild(btn("🔓 چالاککردنی کڕینی ڕاستەقینە", "green", function () {
+      if (!confirm("پارەی ڕاستەقینە بەکاردێت و دەکرێت هەمووی لەدەست بچێت. دڵنیایت؟")) return;
+      liveAct("/live/settings", { enabled: true });
+    }));
+  } else {
+    b.appendChild(btn("🔒 ناچالاککردنی کڕین", "red", function () { liveAct("/live/settings", { enabled: false }); }));
+  }
+  b.appendChild(btn("🛑 فرۆشتنی هەموو پۆزیشنەکان ئێستا", "red", function () {
+    if (!confirm("هەموو پۆزیشنە ڕاستەقینەکان بفرۆشرێن؟")) return;
+    liveAct("/live/sell-all");
+  }));
+  b.appendChild(el("div", "", "msg")).id = "liveMsg";
+
+  if (s.positions.length) {
+    b.appendChild(el("div", "دواین پۆزیشنەکان", "msg"));
+    s.positions.slice().reverse().forEach(function (p) {
+      var name = String(p.symbol || p.mint).slice(0, 12);
+      var txt = p.sold
+        ? (p.receivedSol != null ? ((p.receivedSol - p.spentSol >= 0 ? "+" : "") + (p.receivedSol - p.spentSol).toFixed(4) + " SOL") : (p.note || "داخراو"))
+        : "کراوە (" + p.spentSol + " SOL)";
+      var cls = p.sold && p.receivedSol != null ? (p.receivedSol >= p.spentSol ? "ok" : "bad") : "";
+      b.appendChild(row(name, txt, cls));
+    });
+  }
+}
+
+// ---------- receive / send ----------
+function renderRecv(s) {
+  var b = $("recvBody"); b.textContent = "";
+  if (!s.address) { b.appendChild(el("div", "ناونیشانی وۆڵێت نییە (LIVE_WALLET_KEY بپشکنە)", "msg bad")); return; }
+  b.appendChild(el("div", s.address, "ltr"));
+  b.appendChild(btn("کۆپیکردنی ناونیشان", "gray", function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(s.address).then(function () { alert("کۆپی کرا"); });
+  }));
+  b.appendChild(el("div", "تەنها SOL بنێرە بۆ ئەم ناونیشانە (Solana). بڕێکی کەم، بۆ نموونە ٠.٣ SOL.", "msg"));
+}
+function renderSend(s) {
+  var b = $("sendBody"); b.textContent = "";
+  var to = el("input"); to.placeholder = "ناونیشانی وەرگر (Solana)"; to.autocapitalize = "off"; to.autocomplete = "off";
+  var amt = el("input"); amt.placeholder = "بڕ بە SOL (نموونە 0.05)"; amt.inputMode = "decimal";
+  var pw = el("input"); pw.type = "password"; pw.placeholder = "وشەی نهێنی (دووبارە)";
+  var out = el("div", "", "msg");
+  if (s.withdrawLocked) b.appendChild(el("div", "ناردن تەنها بۆ ناونیشانی پاراستراو (WITHDRAW_ADDRESS) ڕێگەپێدراوە.", "msg"));
+  b.appendChild(to); b.appendChild(amt); b.appendChild(pw);
+  b.appendChild(btn("ناردن", "red", async function () {
+    var a = Number(amt.value);
+    if (!to.value.trim() || !(a > 0)) { out.textContent = "ناونیشان و بڕ بنووسە"; return; }
+    if (!confirm("بنێردرێت " + a + " SOL بۆ:\n" + to.value.trim() + "\nگەڕانەوەی نییە. دڵنیایت؟")) return;
+    out.textContent = "...";
+    var r = await api("/live/send", "POST", { to: to.value.trim(), amountSol: a, password: pw.value }, true);
+    pw.value = "";
+    if (r.data && r.data.ok) {
+      out.textContent = "";
+      out.appendChild(document.createTextNode("ئەنجامدرا (" + r.data.status + ") "));
+      var link = el("a", "Solscan"); link.href = "https://solscan.io/tx/" + encodeURIComponent(r.data.signature); link.target = "_blank"; link.rel = "noopener";
+      out.appendChild(link);
+      loadLive();
+    } else {
+      out.textContent = "هەڵە: " + ((r.data && r.data.error) || r.status);
+    }
+  }));
+  b.appendChild(out);
+}
+
+async function loadLive() {
+  var r = await api("/live/status", "GET", null, true);
+  if (r.status === 401) { tok = null; try { sessionStorage.removeItem("tok"); } catch (e) {} showApp(false); return; }
+  if (!r.data || r.data.error) { $("liveBody").textContent = "هەڵە: " + ((r.data && r.data.error) || r.status); return; }
+  renderLive(r.data); renderRecv(r.data);
+  if (!$("sendBody").firstChild) renderSend(r.data);
+}
+async function loadAll() {
+  var r = await api("/api/state", "GET", null, true);
+  if (r.status === 401) { tok = null; try { sessionStorage.removeItem("tok"); } catch (e) {} showApp(false); return; }
+  renderPaper(r.data);
+  await loadLive();
+}
+
+if (tok) { showApp(true); loadAll(); } else { showApp(false); }
+setInterval(function () { if (tok && !document.hidden) loadAll(); }, 45000);
+</script>
+</body>
+</html>
