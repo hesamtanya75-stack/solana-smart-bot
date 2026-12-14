@@ -8,7 +8,7 @@ import { liveBuy, liveSweep } from "./live-trading.js";
 // Floating panel injected at the end of <body> of "/" and "/index.html".
 // NOTE: no backticks or dollar-brace sequences inside the script below.
 const PANEL = `
-<div id="abp" dir="rtl" style="position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483000;font:14px system-ui,sans-serif;color:#fff">
+<div id="abp" dir="rtl" style="position:fixed;left:8px;right:8px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483000;font:14px system-ui,sans-serif;color:#fff">
   <div id="abpBar" style="background:#1b1650;border:1px solid #6d4aff;border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;cursor:pointer">
     <span id="abpTitle">🤖 بۆتی ئۆتۆماتیک</span><span id="abpArrow">▲</span>
   </div>
