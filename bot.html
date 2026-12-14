@@ -40,7 +40,7 @@
 </div>
 
 <div id="app" class="hidden">
-  <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+  <div class="card" id="topCard" style="display:flex;justify-content:space-between;align-items:center">
     <h1>🤖 بۆت</h1>
     <div><a href="/">پشکنین</a> · <a href="#" id="logoutLink">دەرچوون</a></div>
   </div>
@@ -59,7 +59,27 @@
 <script>
 var tok = null;
 try { tok = sessionStorage.getItem("tok"); } catch (e) {}
+// Same login as the main page's "بۆتی سێرڤەر" box (same site, same session token).
+try { if (!tok) tok = localStorage.getItem("ssb_token") || null; } catch (e) {}
 var challengeId = null;
+var EMBEDDED = /[?&]embed=1/.test(location.search);
+if (EMBEDDED) {
+  // Inside the main project page: the scanner already lives there, so show only the real bot.
+  var st = document.createElement("style");
+  st.textContent = "#scanCard,#topCard{display:none!important}body{padding:8px 8px 16px}";
+  document.head.appendChild(st);
+  var sendH = function () {
+    try { parent.postMessage({ botH: document.documentElement.scrollHeight }, location.origin); } catch (e) {}
+  };
+  setInterval(function () {
+    sendH();
+    // Logged in on the main page after this frame loaded: pick the session up.
+    if (!tok) {
+      var t = null; try { t = localStorage.getItem("ssb_token"); } catch (e) {}
+      if (t) { tok = t; showApp(true); loadAll(); }
+    }
+  }, 1500);
+}
 function $(id) { return document.getElementById(id); }
 function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
 function row(k, v, cls) { var d = el("div", null, "row"); d.appendChild(el("span", k)); d.appendChild(el("span", v, "ltr" + (cls ? " " + cls : ""))); return d; }
