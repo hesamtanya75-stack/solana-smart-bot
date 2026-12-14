@@ -27,6 +27,9 @@ let rpcDiagnostics = { successes: [], errors: [] };
 const dexMemoryCache = new Map();
 const dexInFlight = new Map();
 let dexCooldownUntil = 0;
+// Exchange-style chart timeframes: [GeckoTerminal unit, aggregate].
+const OHLCV_FRAMES = { "1m": ["minute", 1], "5m": ["minute", 5], "15m": ["minute", 15], "1h": ["hour", 1], "4h": ["hour", 4], "1d": ["day", 1] };
+const ohlcvCache = new Map();
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -54,7 +57,7 @@ function cleanState(value) {
   };
 }
 async function readState(env) {
-  return cleanState(await env.BOT_STATE.get("bot_state", "json"));
+  return cleanState(await env.BOT_STATE.get("bot_state", { type: "json", cacheTtl: 30 }));
 }
 async function saveState(env, state) {
   state.updatedAt = new Date().toISOString();
@@ -122,7 +125,7 @@ async function rpc(method, params, env) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        signal: AbortSignal.timeout(6000)
+        signal: AbortSignal.timeout(4000)
       });
       if (!response.ok) {
         const status = response.status;
@@ -178,7 +181,7 @@ async function getJson(url) {
     } catch (error) {
       lastError = new Error(host + " network error: " + String(error?.message || error));
       if (attempt < 2) {
-        await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+        await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
         continue;
       }
       throw lastError;
@@ -225,9 +228,10 @@ async function writeProviderCooldown(env, name, until) {
     console.warn("Could not persist provider cooldown", name, String(error?.message || error));
   }
 }
-async function readDexCache(url, env) {
+async function readDexCache(url, env, useKv = true) {
   const memory = dexMemoryCache.get(url) || null;
   if (memory) return memory;
+  if (!useKv) return null;
   try {
     const key = "provider_cache:dex:" + await hashText(url);
     const stored = await env?.BOT_STATE?.get(key, "json");
@@ -244,9 +248,10 @@ async function getDexJson(url, env, ttlSeconds = 30) {
   // Reuse fresh isolate/KV results, share in-flight requests, and honor
   // provider-wide cooldowns across separate Cloudflare Worker isolates.
   const now = Date.now();
-  const cached = await readDexCache(url, env);
+  const useKv = ttlSeconds >= 30;
+  const cached = await readDexCache(url, env, useKv);
   if (cached && now - cached.savedAt < ttlSeconds * 1000) return cached.data;
-  const storedCooldown = await readProviderCooldown(env, "dexscreener");
+  const storedCooldown = useKv ? await readProviderCooldown(env, "dexscreener") : 0;
   dexCooldownUntil = Math.max(dexCooldownUntil, storedCooldown);
   if (dexCooldownUntil > now) {
     if (cached?.data) return cached.data;
@@ -275,13 +280,13 @@ async function getDexJson(url, env, ttlSeconds = 30) {
       const cacheEntry = { savedAt: Date.now(), data };
       dexMemoryCache.set(url, cacheEntry);
       while (dexMemoryCache.size > 100) dexMemoryCache.delete(dexMemoryCache.keys().next().value);
-      try {
+      if (useKv) try {
         await env?.BOT_STATE?.put("provider_cache:dex:" + await hashText(url),
           JSON.stringify(cacheEntry), { expirationTtl: 300 });
       } catch (error) {
         console.warn("DexScreener cache write failed", String(error?.message || error));
       }
-      await env?.BOT_STATE?.delete("provider_cooldown:dexscreener").catch(() => {});
+      if (storedCooldown > 0) await env?.BOT_STATE?.delete("provider_cooldown:dexscreener").catch(() => {});
       dexCooldownUntil = 0;
       return data;
     } finally {
@@ -779,7 +784,7 @@ async function refreshTrades(state, env) {
   const best = new Map();
   let dexFailure = null;
   try {
-    const data = await getDexJson("https://api.dexscreener.com/latest/dex/tokens/" + addresses.map(encodeURIComponent).join(","), env, 15);
+    const data = await getDexJson("https://api.dexscreener.com/latest/dex/tokens/" + addresses.map(encodeURIComponent).join(","), env, 5);
     for (const pair of (data.pairs || []).filter(p => p.chainId === "solana")) {
       const mint = pair.baseToken?.address;
       if (!mint) continue;
@@ -865,11 +870,12 @@ async function autoBuy(state, env) {
       newlyQueued++;
     }
   }
-  // Two full inspections per five-minute cron run protects RPC and Worker limits.
-  // The bounded FIFO queue prevents old candidates from growing without limit.
+  // Inspect several candidates IN PARALLEL each cycle (default 4; set the
+  // MAX_INSPECT variable to 2 on the Workers Free plan: 50 subrequests/run).
+  const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || 4));
+  const batch = [];
   let queueChecksRemaining = state.pendingMints.length;
-  while (checked < 2 && queueChecksRemaining-- > 0 && state.balance >= 5 &&
-         state.trades.filter(t => !t.sold).length < 10 && state.pendingMints.length) {
+  while (batch.length < maxInspect && queueChecksRemaining-- > 0 && state.pendingMints.length) {
     const mint = state.pendingMints.shift();
     if (scanned.has(mint) || traded.has(mint)) { skippedExisting++; continue; }
     const deferred = state.deferredMints.find(item => item.mint === mint);
@@ -878,31 +884,15 @@ async function autoBuy(state, env) {
       continue;
     }
     state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
-    checked++;
-    try {
-      const result = await inspectMint(mint, env);
-      // Only mark a mint as scanned after a complete inspection.
-      // Temporary RPC/API failures remain eligible for a later retry.
-      state.scannedMints.push(mint);
-      scanned.add(mint);
-      if (!result.ok) {
-        report.push({ mint, status: "rejected", reasons: result.reasons });
-        continue;
-      }
-      state.balance = Number((state.balance - 5).toFixed(2));
-      state.trades.push({
-        mint, name: result.market?.baseToken?.name || "Unknown token",
-        symbol: result.market?.baseToken?.symbol || "",
-        imageUrl: result.market?.imageUrl || result.market?.info?.imageUrl || null,
-        amount: 5, buyPrice: result.price, currentPrice: result.price,
-        tokens: 5 / result.price, sold: false, boughtAt: new Date().toISOString(),
-        mode: "paper", riskChecks: "passed"
-      });
-      traded.add(mint);
-      bought++;
-      report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکان تێپەڕاند"] });
-    } catch (error) {
-      const message = String(error?.message || "داتای پشکنین بەردەست نییە");
+    batch.push(mint);
+  }
+  checked = batch.length;
+  const settled = await Promise.allSettled(batch.map(mint => inspectMint(mint, env)));
+  for (let i = 0; i < batch.length; i++) {
+    const mint = batch[i];
+    const outcome = settled[i];
+    if (outcome.status === "rejected") {
+      const message = String(outcome.reason?.message || "داتای پشکنین بەردەست نییە");
       // Keep temporary market/RPC failures in the persistent queue for retry.
       state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
       state.pendingMints.push(mint);
@@ -912,7 +902,34 @@ async function autoBuy(state, env) {
         report.push({ mint, status: "blocked-error", reasons: [message, "دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
       }
       // Unknown or unavailable data always means no simulated purchase.
+      continue;
     }
+    const result = outcome.value;
+    if (result.ok && (state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10)) {
+      // Passed, but no room for another position: keep it queued, do not mark scanned.
+      state.pendingMints.push(mint);
+      report.push({ mint, status: "deferred", reasons: ["پشکنین تێپەڕی؛ چاوەڕێی شوێنی پۆزیشنی بەتاڵ"] });
+      continue;
+    }
+    // Only mark a mint as scanned after a complete inspection.
+    state.scannedMints.push(mint);
+    scanned.add(mint);
+    if (!result.ok) {
+      report.push({ mint, status: "rejected", reasons: result.reasons });
+      continue;
+    }
+    state.balance = Number((state.balance - 5).toFixed(2));
+    state.trades.push({
+      mint, name: result.market?.baseToken?.name || "Unknown token",
+      symbol: result.market?.baseToken?.symbol || "",
+      imageUrl: result.market?.imageUrl || result.market?.info?.imageUrl || null,
+      amount: 5, buyPrice: result.price, currentPrice: result.price,
+      tokens: 5 / result.price, sold: false, boughtAt: new Date().toISOString(),
+      mode: "paper", riskChecks: "passed"
+    });
+    traded.add(mint);
+    bought++;
+    report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکانی تێپەڕاند"] });
   }
   state.scannedMints = state.scannedMints.slice(-1000);
   state.deferredMints = [...new Map(state.deferredMints.map(item => [item.mint, item])).values()].slice(-1000);
@@ -1466,7 +1483,7 @@ export default {
           const addresses = [...new Set(open.map(t => t.mint).filter(Boolean))].slice(0, 30);
           const data = await getDexJson(
             "https://api.dexscreener.com/latest/dex/tokens/" + addresses.map(encodeURIComponent).join(","),
-            env, 30
+            env, 5
           );
           const best = new Map();
           for (const pair of (data.pairs || []).filter(p => p.chainId === "solana")) {
@@ -1483,6 +1500,82 @@ export default {
           return json({ ok: true, prices });
         } catch (error) {
           return json({ error: "Market price lookup failed: " + String(error?.message || error) }, 503);
+        }
+      }
+      // ===== Live price (polled every few seconds by the dashboard / chart) =====
+      if (url.pathname === "/api/live" && request.method === "GET") {
+        try {
+          const mint = String(url.searchParams.get("mint") || "").trim();
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return json({ error: "ئادرەسی کۆین دروست نییە" }, 400);
+          const dex = await getDexJson("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint), env, 4);
+          const pair = (dex.pairs || []).filter(p => p.chainId === "solana" && p.baseToken?.address === mint)
+            .sort((a, b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
+          if (!pair) return json({ error: "بازاڕی ئەم کۆینە نەدۆزرایەوە" }, 404);
+          return json({
+            ok: true, mint, ts: Date.now(), pairAddress: pair.pairAddress || null,
+            price: Number(pair.priceUsd || 0),
+            change: {
+              m5: Number(pair.priceChange?.m5 || 0), h1: Number(pair.priceChange?.h1 || 0),
+              h6: Number(pair.priceChange?.h6 || 0), h24: Number(pair.priceChange?.h24 || 0)
+            },
+            volume: { h1: Number(pair.volume?.h1 || 0), h24: Number(pair.volume?.h24 || 0) },
+            liquidity: Number(pair.liquidity?.usd || 0),
+            txns: { h1: pair.txns?.h1 || null, h24: pair.txns?.h24 || null }
+          });
+        } catch (error) {
+          return json({ error: "Live price lookup failed: " + String(error?.message || error) }, 503);
+        }
+      }
+      // ===== OHLCV candles for the exchange-style chart =====
+      if (url.pathname === "/api/ohlcv" && request.method === "GET") {
+        try {
+          const mint = String(url.searchParams.get("mint") || "").trim();
+          const tf = String(url.searchParams.get("tf") || "5m");
+          const frame = OHLCV_FRAMES[tf];
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return json({ error: "ئادرەسی کۆین دروست نییە" }, 400);
+          if (!frame) return json({ error: "ماوەی چارت دروست نییە" }, 400);
+          const cacheKey = mint + "|" + tf;
+          const hit = ohlcvCache.get(cacheKey);
+          if (hit && Date.now() - hit.at < (tf === "1m" ? 10000 : 30000)) return json(hit.body);
+          let pool = String(url.searchParams.get("pool") || "").trim();
+          if (pool && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool)) pool = "";
+          if (!pool) {
+            const dex = await getDexJson("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint), env, 30);
+            const pair = (dex.pairs || []).filter(p => p.chainId === "solana" && p.baseToken?.address === mint)
+              .sort((a, b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
+            pool = String(pair?.pairAddress || "");
+            if (!pool) return json({ error: "پۆڵی بازاڕ نەدۆزرایەوە" }, 404);
+          }
+          const cooldown = await readProviderCooldown(env, "gecko_ohlcv");
+          if (cooldown > Date.now()) {
+            if (hit) return json(hit.body);
+            return json({ error: "چارت کاتی پشوویە؛ دوای چەند چرکەیەک دووبارە هەوڵ بدە" }, 429);
+          }
+          const response = await fetch(
+            "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pool) +
+              "/ohlcv/" + frame[0] + "?aggregate=" + frame[1] + "&limit=200&currency=usd",
+            { headers: { "Accept": "application/json;version=20230302" }, signal: AbortSignal.timeout(8000) }
+          );
+          if (response.status === 429) {
+            await writeProviderCooldown(env, "gecko_ohlcv", Date.now() + 60 * 1000);
+            if (hit) return json(hit.body);
+            return json({ error: "GeckoTerminal HTTP 429" }, 429);
+          }
+          if (!response.ok) throw new Error("GeckoTerminal HTTP " + response.status);
+          const payload = await response.json();
+          const list = payload?.data?.attributes?.ohlcv_list;
+          if (!Array.isArray(list)) throw new Error("no candle data");
+          const candles = list.map(r => ({
+            time: Number(r[0]), open: Number(r[1]), high: Number(r[2]),
+            low: Number(r[3]), close: Number(r[4]), volume: Number(r[5])
+          })).filter(c => [c.time, c.open, c.high, c.low, c.close].every(Number.isFinite))
+            .sort((a, b) => a.time - b.time);
+          const body = { ok: true, mint, pool, tf, candles };
+          ohlcvCache.set(cacheKey, { at: Date.now(), body });
+          while (ohlcvCache.size > 60) ohlcvCache.delete(ohlcvCache.keys().next().value);
+          return json(body);
+        } catch (error) {
+          return json({ error: "Chart data failed: " + String(error?.message || error) }, 503);
         }
       }
       if (url.pathname === "/api/state" && request.method === "GET") return json(await readState(env));
@@ -1573,31 +1666,46 @@ export default {
       const startedAt = Date.now();
       rpcDiagnostics = { successes: [], errors: [] };
       const state = await readState(env);
+      const loadedUpdatedAt = state.updatedAt;
+      // Only meaningful changes are persisted (KV writes are limited); prices are
+      // served live by /api/live and /api/market-prices.
+      const signature = s => JSON.stringify([
+        s.balance, s.trades.length, s.trades.filter(t => t.sold).length,
+        s.scannedMints.length, s.pendingMints.length, s.deferredMints.length,
+        s.autoEnabled, s.paused
+      ]);
+      const before = signature(state);
       let sold = 0;
       let refreshWarning = "";
       let buyMessage = "";
       let buyWarning = "";
+      const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const priceTick = async () => {
+        try {
+          sold += await refreshTrades(state, env);
+          refreshWarning = "";
+        } catch (error) {
+          refreshWarning = String(error?.message || error);
+          console.error("Trade refresh warning", { error: refreshWarning });
+        }
+      };
 
       // A temporary price-refresh failure must not prevent discovery and paper buys.
-      try {
-        sold = await refreshTrades(state, env);
-      } catch (error) {
-        refreshWarning = String(error?.message || error);
-        console.error("Trade refresh warning", {
-          error: refreshWarning,
-          durationMs: Date.now() - startedAt
-        });
-      }
-
-      // Run discovery independently so one subsystem cannot silently block the other.
+      await priceTick();
       try {
         buyMessage = await autoBuy(state, env);
       } catch (error) {
         buyWarning = String(error?.message || error);
-        console.error("Auto-buy warning", {
-          error: buyWarning,
-          durationMs: Date.now() - startedAt
-        });
+        console.error("Auto-buy warning", { error: buyWarning, durationMs: Date.now() - startedAt });
+      }
+
+      // Fast take-profit / stop-loss checks: one cron run (every minute) re-checks
+      // open positions every ~10 seconds. Stops before the next cron run starts so
+      // two runs never overlap.
+      const TICK_MS = 10000, MAX_RUN_MS = 48000;
+      while (Date.now() - startedAt + TICK_MS < MAX_RUN_MS && state.trades.some(t => !t.sold)) {
+        await sleep(TICK_MS);
+        await priceTick();
       }
 
       state.lastRunAt = new Date().toISOString();
@@ -1615,9 +1723,29 @@ export default {
         ? "Server cycle completed with warning. Sold: " + sold + ". " +
           (buyMessage || "Auto-buy not completed.") + " " + warnings.join(" | ")
         : "Server cycle complete. Sold: " + sold + ". " + buyMessage) + rpcSummary + rpcErrors;
-      await saveState(env, state);
 
-      // Safe operational log: never include secrets, wallet data, or API keys.
+      const changed = signature(state) !== before;
+      const lastSave = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+      if (changed || Date.now() - lastSave > 5 * 60 * 1000) {
+        // The run can last ~50s. Merge anything the owner did meanwhile
+        // (toggles, manual paper buys) so a cron save never overwrites it.
+        const latest = await readState(env);
+        if (latest.updatedAt !== loadedUpdatedAt) {
+          state.autoEnabled = latest.autoEnabled;
+          state.paused = latest.paused;
+          const have = new Set(state.trades.map(t => t.mint + "|" + t.boughtAt));
+          let added = 0;
+          for (const trade of latest.trades) {
+            if (!have.has(trade.mint + "|" + trade.boughtAt) && !trade.sold) {
+              state.trades.push(trade);
+              added++;
+            }
+          }
+          if (added) state.balance = Number((state.balance - 5 * added).toFixed(2));
+        }
+        await saveState(env, state);
+      }
+
       console.info("Server cycle finished", {
         sold,
         message: buyMessage,
