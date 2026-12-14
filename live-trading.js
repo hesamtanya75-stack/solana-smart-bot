@@ -17,7 +17,15 @@ export const LIVE = {
   MAX_PRIORITY_LAMPORTS: 1_000_000,
   BUY_MIN_SOL: 0.005,
   BUY_MAX_SOL: 0.05,
-  BUY_DEFAULT_SOL: 0.01
+  BUY_DEFAULT_SOL: 0.01,
+  // --- safety filters (checked before every buy) ---
+  MIN_MCAP_SOL: 100,                 // rough market-cap floor, estimated from a sell quote
+  MAX_SELL_IMPACT: 0.15,             // test-sell price impact must be < 15%
+  // --- exits ---
+  STOP_LOSS: 0.15,                   // sell if position value falls 15% (live exits are independent of paper exits)
+  TAKE_PROFIT: 0.30,                 // sell if position value rises 30%
+  MAX_HOLD_MS: 30 * 60 * 1000,       // sell anyway after 30 minutes
+  MAX_DAILY_LOSS_LAMPORTS: 30_000_000 // halt buying after losing 0.03 SOL in one day
 };
 
 // ---------- RPC (uses the same ALCHEMY_API_KEY secret as worker.js) ----------
@@ -163,9 +171,42 @@ async function solBalanceLamports(address, env) {
   return Number(r?.value ?? 0);
 }
 
+// ---------- safety checks ----------
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+// Returns null if the token looks safe, otherwise a short reason string.
+export async function checkSafety(env, mint) {
+  const mi = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }], env);
+  const info = mi?.value?.data?.parsed?.info;
+  if (!info) return "not a valid token mint";
+  if (info.mintAuthority) return "mint authority not revoked";
+  if (info.freezeAuthority) return "freeze authority not revoked";
+  const supply = Number(info.supply);
+  if (!(supply > 0)) return "zero supply";
+
+  // holder concentration is already checked by worker.js (inspectMint), so it is not repeated here.
+
+  // sell test: can 0.1% of supply be sold back to SOL? (basic honeypot / liquidity check)
+  const testAmt = Math.max(1, Math.floor(supply / 1000));
+  let q;
+  try { q = await jupQuote(env, mint, SOL_MINT, String(testAmt)); }
+  catch { return "no sell route (possible honeypot / no liquidity)"; }
+  if (Number(q.priceImpactPct || 0) > LIVE.MAX_SELL_IMPACT) return "sell price impact too high";
+  const mcapSol = (Number(q.outAmount || 0) * 1000) / 1e9;
+  if (mcapSol < LIVE.MIN_MCAP_SOL) return "market cap too low (~" + Math.round(mcapSol) + " SOL)";
+  return null;
+}
+
+async function jupQuote(env, inMint, outMint, amount) {
+  const url = JUP + "/quote?inputMint=" + inMint + "&outputMint=" + outMint +
+    "&amount=" + amount + "&slippageBps=" + LIVE.SLIPPAGE_BPS + "&restrictIntermediateTokens=true";
+  const r = await fetch(url, { headers: jupHeaders(env), signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error("Jupiter quote HTTP " + r.status);
+  return r.json();
+}
+
 // ---------- state (KV) ----------
 const DEFAULT_LIVE = { positions: [], halted: false, haltReason: "", day: "", buysToday: 0,
-  consecutiveLosses: 0, enabled: false, buySol: LIVE.BUY_DEFAULT_SOL };
+  consecutiveLosses: 0, lossToday: 0, enabled: false, buySol: LIVE.BUY_DEFAULT_SOL };
 async function readLive(env) {
   const st = await env.BOT_STATE.get("live_state", "json");
   return { ...DEFAULT_LIVE, ...(st && typeof st === "object" ? st : {}) };
@@ -179,12 +220,14 @@ export async function liveBuy(env, mint, symbol) {
   if (!env.LIVE_WALLET_KEY) return "no wallet";
   const st = await readLive(env);
   if (!st.enabled) return "not armed in dashboard";
-  if (st.day !== today()) { st.day = today(); st.buysToday = 0; }
+  if (st.day !== today()) { st.day = today(); st.buysToday = 0; st.lossToday = 0; }
   if (st.halted) return "halted: " + st.haltReason;
   if (st.buysToday >= LIVE.MAX_BUYS_PER_DAY) return "daily buy limit";
   if (st.positions.filter(p => !p.sold).length >= LIVE.MAX_OPEN) return "max open positions";
   if (st.positions.some(p => p.mint === mint)) return "already traded";
   const buyLamports = Math.round(Math.min(LIVE.BUY_MAX_SOL, Math.max(LIVE.BUY_MIN_SOL, Number(st.buySol) || LIVE.BUY_DEFAULT_SOL)) * 1e9);
+  const unsafe = await checkSafety(env, mint);
+  if (unsafe) return "skipped, unsafe: " + unsafe;
   const wallet = await loadWallet(env);
   const bal = await solBalanceLamports(wallet.address, env);
   if (bal < buyLamports + LIVE.MIN_RESERVE_LAMPORTS) return "wallet balance too low";
@@ -213,7 +256,12 @@ export async function liveSell(env, mint) {
   const res = await jupSwap(env, wallet, mint, SOL_MINT, raw.toString());
   if (res.status !== "confirmed") return "sell " + res.status + " (will retry)";
   pos.sold = true; pos.sellSig = res.sig; pos.soldAt = Date.now(); pos.receivedLamports = res.outAmount;
-  if (res.outAmount < pos.spentLamports) st.consecutiveLosses++; else st.consecutiveLosses = 0;
+  if (st.day !== today()) { st.day = today(); st.buysToday = 0; st.lossToday = 0; }
+  if (res.outAmount < pos.spentLamports) { st.consecutiveLosses++; st.lossToday += pos.spentLamports - res.outAmount; }
+  else st.consecutiveLosses = 0;
+  if (st.lossToday >= LIVE.MAX_DAILY_LOSS_LAMPORTS && !st.halted) {
+    st.halted = true; st.haltReason = "daily loss limit reached";
+  }
   if (st.consecutiveLosses >= LIVE.MAX_CONSECUTIVE_LOSSES) {
     st.halted = true; st.haltReason = LIVE.MAX_CONSECUTIVE_LOSSES + " losses in a row";
   }
@@ -221,14 +269,27 @@ export async function liveSell(env, mint) {
   return "sold";
 }
 
-// Every cron run: sell live positions whose paper trade has exited (also retries failures).
+// Every cron run: sell live positions on stop-loss, take-profit or max hold time (also retries failures).
 export async function liveSweep(env, state) {
   if (!env.LIVE_WALLET_KEY) return;
   const st = await readLive(env);
   for (const pos of st.positions.filter(p => !p.sold)) {
-    const paper = state.trades.find(t => t.mint === pos.mint);
-    if (paper?.sold) {
-      try { console.info("live sell", pos.mint, await liveSell(env, pos.mint)); }
+    let exit = "";
+    if (Date.now() - pos.boughtAt > LIVE.MAX_HOLD_MS) exit = "max hold time";
+    if (!exit) {
+      try {
+        const w = await loadWallet(env);
+        const raw = await tokenBalanceRaw(w.address, pos.mint, env);
+        if (raw > 0n) {
+          const q = await jupQuote(env, pos.mint, SOL_MINT, raw.toString());
+          const ratio = Number(q.outAmount || 0) / pos.spentLamports;
+          if (ratio <= 1 - LIVE.STOP_LOSS) exit = "stop-loss";
+          else if (ratio >= 1 + LIVE.TAKE_PROFIT) exit = "take-profit";
+        }
+      } catch (e) { console.error("value check failed", pos.mint, String(e?.message || e)); }
+    }
+    if (exit) {
+      try { console.info("live sell", exit, pos.mint, await liveSell(env, pos.mint)); }
       catch (e) { console.error("live sell failed", pos.mint, String(e?.message || e)); }
     }
   }
