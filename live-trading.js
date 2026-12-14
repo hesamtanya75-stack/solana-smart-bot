@@ -1,23 +1,27 @@
-// live-trading.js — real Jupiter swaps, mirroring the paper strategy.
-// OFF unless the Cloudflare secret LIVE_TRADING === "on".
-// Secrets (set in Cloudflare, never in GitHub): LIVE_WALLET_KEY (base58 64-byte secret key of a NEW dedicated wallet),
-// LIVE_TRADING ("on"), optional JUPITER_API_KEY.
+// live-trading.js — real Jupiter swaps + SOL transfers for the bot wallet.
+// Secrets (Cloudflare, never GitHub): LIVE_WALLET_KEY (base58 64-byte secret key of a NEW dedicated wallet),
+// LIVE_TRADING ("on" = master permission to BUY), optional JUPITER_API_KEY, optional WITHDRAW_ADDRESS.
+// Buying also needs the "armed" switch inside the dashboard (stored in KV, default OFF).
+// Selling/exiting works whenever the wallet key exists, so positions can always be closed.
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
-const JUP = "https://api.jup.ag/swap/v1"; // verify against current Jupiter docs
-const LIVE = {
-  BUY_LAMPORTS: 10_000_000,        // 0.01 SOL per buy
-  MIN_RESERVE_LAMPORTS: 20_000_000, // always keep 0.02 SOL for fees
+const JUP = "https://lite-api.jup.ag/swap/v1"; // same free endpoint your dashboard (index.html) already uses
+export const LIVE = {
+  MIN_RESERVE_LAMPORTS: 20_000_000,  // keep 0.02 SOL for fees before buying
+  SEND_RESERVE_LAMPORTS: 5_000_000,  // keep 0.005 SOL after a withdrawal
   MAX_BUYS_PER_DAY: 5,
   MAX_OPEN: 3,
-  MAX_CONSECUTIVE_LOSSES: 3,       // then bot halts buying
-  SLIPPAGE_BPS: 300,               // 3%
-  MAX_PRICE_IMPACT: 0.05,          // 5%
-  MAX_PRIORITY_LAMPORTS: 1_000_000
+  MAX_CONSECUTIVE_LOSSES: 3,         // then buying halts until you resume
+  SLIPPAGE_BPS: 300,                 // 3%
+  MAX_PRICE_IMPACT: 0.05,            // 5%
+  MAX_PRIORITY_LAMPORTS: 1_000_000,
+  BUY_MIN_SOL: 0.005,
+  BUY_MAX_SOL: 0.05,
+  BUY_DEFAULT_SOL: 0.01
 };
 
-// Own minimal RPC client (uses the same ALCHEMY_API_KEY secret as worker.js).
-async function rpcRef(method, params, env) {
+// ---------- RPC (uses the same ALCHEMY_API_KEY secret as worker.js) ----------
+export async function rpc(method, params, env) {
   const key = String(env.ALCHEMY_API_KEY || "").trim();
   if (!key) throw new Error("ALCHEMY_API_KEY missing");
   const url = /^https:\/\//i.test(key) ? key : "https://solana-mainnet.g.alchemy.com/v2/" + key;
@@ -32,8 +36,9 @@ async function rpcRef(method, params, env) {
   return d.result;
 }
 
+// ---------- base58 ----------
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-function b58decode(str) {
+export function b58decode(str) {
   const bytes = [];
   for (const c of str) {
     const v = B58.indexOf(c);
@@ -45,7 +50,7 @@ function b58decode(str) {
   for (let i = 0; i < str.length && str[i] === "1"; i++) bytes.push(0);
   return Uint8Array.from(bytes.reverse());
 }
-function b58encode(buf) {
+export function b58encode(buf) {
   const digits = [];
   for (const b of buf) {
     let carry = b;
@@ -58,8 +63,10 @@ function b58encode(buf) {
   return out;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+function toB64(bytes) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); }
 
-async function loadWallet(env) {
+// ---------- wallet ----------
+export async function loadWallet(env) {
   const raw = b58decode(String(env.LIVE_WALLET_KEY || "").trim());
   if (raw.length !== 64) throw new Error("LIVE_WALLET_KEY must be a 64-byte base58 secret key");
   const pkcs8 = new Uint8Array(48);
@@ -69,31 +76,27 @@ async function loadWallet(env) {
   return { key, address: b58encode(raw.slice(32)) };
 }
 
-// Signs only if OUR wallet is the fee payer (first account) of the transaction.
+// Signs a Jupiter transaction only if OUR wallet is its fee payer.
 async function signAndEncode(txB64, wallet) {
   const tx = Uint8Array.from(atob(txB64), c => c.charCodeAt(0));
   const n = tx[0];
   if (n >= 128 || n < 1) throw new Error("unexpected signature count");
-  const msgStart = 1 + 64 * n;
-  const msg = tx.slice(msgStart);
+  const msg = tx.slice(1 + 64 * n);
   let o = 0;
-  if (msg[0] & 0x80) o += 1;        // versioned message prefix
-  o += 3;                           // header
+  if (msg[0] & 0x80) o += 1;
+  o += 3;
   if (msg[o] >= 128) throw new Error("unexpected account count");
-  o += 1;                           // compact-u16 account count
-  const feePayer = b58encode(msg.slice(o, o + 32));
-  if (feePayer !== wallet.address) throw new Error("fee payer mismatch; refusing to sign");
+  o += 1;
+  if (b58encode(msg.slice(o, o + 32)) !== wallet.address) throw new Error("fee payer mismatch; refusing to sign");
   const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", wallet.key, msg));
   tx.set(sig, 1);
-  let s = "";
-  for (const b of tx) s += String.fromCharCode(b);
-  return btoa(s);
+  return toB64(tx);
 }
 
 async function confirmSig(sig, env) {
   for (let i = 0; i < 15; i++) {
     await sleep(2000);
-    const r = await rpcRef("getSignatureStatuses", [[sig], { searchTransactionHistory: true }], env);
+    const r = await rpc("getSignatureStatuses", [[sig], { searchTransactionHistory: true }], env);
     const s = r?.value?.[0];
     if (s) {
       if (s.err) return "failed";
@@ -103,12 +106,12 @@ async function confirmSig(sig, env) {
   return "unconfirmed";
 }
 
+// ---------- Jupiter swap ----------
 function jupHeaders(env) {
   const h = { "Accept": "application/json", "Content-Type": "application/json" };
   if (env.JUPITER_API_KEY) h["x-api-key"] = String(env.JUPITER_API_KEY).trim();
   return h;
 }
-
 async function jupSwap(env, wallet, inputMint, outputMint, amount) {
   const qUrl = JUP + "/quote?inputMint=" + inputMint + "&outputMint=" + outputMint +
     "&amount=" + amount + "&slippageBps=" + LIVE.SLIPPAGE_BPS + "&restrictIntermediateTokens=true";
@@ -127,40 +130,50 @@ async function jupSwap(env, wallet, inputMint, outputMint, amount) {
   const { swapTransaction } = await s.json();
   if (!swapTransaction) throw new Error("Jupiter returned no transaction");
   const signed = await signAndEncode(swapTransaction, wallet);
-  const sig = await rpcRef("sendTransaction",
+  const sig = await rpc("sendTransaction",
     [signed, { encoding: "base64", skipPreflight: false, maxRetries: 3, preflightCommitment: "confirmed" }], env);
   const status = await confirmSig(sig, env);
   return { sig, status, outAmount: Number(quote.outAmount || 0) };
 }
-
 async function tokenBalanceRaw(owner, mint, env) {
-  const r = await rpcRef("getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed" }], env);
+  const r = await rpc("getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed" }], env);
   let total = 0n;
   for (const a of r?.value || []) total += BigInt(a?.account?.data?.parsed?.info?.tokenAmount?.amount || "0");
   return total;
 }
+async function solBalanceLamports(address, env) {
+  const r = await rpc("getBalance", [address, { commitment: "confirmed" }], env);
+  return Number(r?.value ?? 0);
+}
 
+// ---------- state (KV) ----------
+const DEFAULT_LIVE = { positions: [], halted: false, haltReason: "", day: "", buysToday: 0,
+  consecutiveLosses: 0, enabled: false, buySol: LIVE.BUY_DEFAULT_SOL };
 async function readLive(env) {
-  return (await env.BOT_STATE.get("live_state", "json")) ||
-    { positions: [], halted: false, haltReason: "", day: "", buysToday: 0, consecutiveLosses: 0 };
+  const st = await env.BOT_STATE.get("live_state", "json");
+  return { ...DEFAULT_LIVE, ...(st && typeof st === "object" ? st : {}) };
 }
 async function saveLive(env, st) { await env.BOT_STATE.put("live_state", JSON.stringify(st)); }
 const today = () => new Date().toISOString().slice(0, 10);
 
+// ---------- trading ----------
 export async function liveBuy(env, mint, symbol) {
-  if (env.LIVE_TRADING !== "on") return "live off";
+  if (env.LIVE_TRADING !== "on") return "live off (master secret)";
+  if (!env.LIVE_WALLET_KEY) return "no wallet";
   const st = await readLive(env);
+  if (!st.enabled) return "not armed in dashboard";
   if (st.day !== today()) { st.day = today(); st.buysToday = 0; }
   if (st.halted) return "halted: " + st.haltReason;
   if (st.buysToday >= LIVE.MAX_BUYS_PER_DAY) return "daily buy limit";
   if (st.positions.filter(p => !p.sold).length >= LIVE.MAX_OPEN) return "max open positions";
   if (st.positions.some(p => p.mint === mint)) return "already traded";
+  const buyLamports = Math.round(Math.min(LIVE.BUY_MAX_SOL, Math.max(LIVE.BUY_MIN_SOL, Number(st.buySol) || LIVE.BUY_DEFAULT_SOL)) * 1e9);
   const wallet = await loadWallet(env);
-  const bal = Number(await rpcRef("getBalance", [wallet.address, { commitment: "confirmed" }], env).then(r => r?.value ?? r));
-  if (bal < LIVE.BUY_LAMPORTS + LIVE.MIN_RESERVE_LAMPORTS) return "wallet balance too low";
-  const res = await jupSwap(env, wallet, SOL_MINT, mint, LIVE.BUY_LAMPORTS);
+  const bal = await solBalanceLamports(wallet.address, env);
+  if (bal < buyLamports + LIVE.MIN_RESERVE_LAMPORTS) return "wallet balance too low";
+  const res = await jupSwap(env, wallet, SOL_MINT, mint, buyLamports);
   if (res.status === "failed") return "buy tx failed";
-  st.positions.push({ mint, symbol: symbol || "", spentLamports: LIVE.BUY_LAMPORTS, expectedOut: res.outAmount,
+  st.positions.push({ mint, symbol: symbol || "", spentLamports: buyLamports, expectedOut: res.outAmount,
     buySig: res.sig, status: res.status, boughtAt: Date.now(), sold: false });
   st.buysToday++;
   await saveLive(env, st);
@@ -168,7 +181,7 @@ export async function liveBuy(env, mint, symbol) {
 }
 
 export async function liveSell(env, mint) {
-  if (env.LIVE_TRADING !== "on") return "live off";
+  if (!env.LIVE_WALLET_KEY) return "no wallet";
   const st = await readLive(env);
   const pos = st.positions.find(p => p.mint === mint && !p.sold);
   if (!pos) return "no live position";
@@ -176,7 +189,7 @@ export async function liveSell(env, mint) {
   const raw = await tokenBalanceRaw(wallet.address, mint, env);
   if (raw <= 0n) {
     if (pos.status === "unconfirmed" && Date.now() - pos.boughtAt < 3 * 60 * 1000) return "waiting for buy";
-    pos.sold = true; pos.note = "no token balance (buy never landed)";
+    pos.sold = true; pos.note = "no token balance (buy never landed)"; pos.soldAt = Date.now();
     await saveLive(env, st);
     return "closed empty";
   }
@@ -191,9 +204,9 @@ export async function liveSell(env, mint) {
   return "sold";
 }
 
-// Called every cron run: sells any live position whose paper trade has exited. Retries failures.
+// Every cron run: sell live positions whose paper trade has exited (also retries failures).
 export async function liveSweep(env, state) {
-  if (env.LIVE_TRADING !== "on") return;
+  if (!env.LIVE_WALLET_KEY) return;
   const st = await readLive(env);
   for (const pos of st.positions.filter(p => !p.sold)) {
     const paper = state.trades.find(t => t.mint === pos.mint);
@@ -202,4 +215,100 @@ export async function liveSweep(env, state) {
       catch (e) { console.error("live sell failed", pos.mint, String(e?.message || e)); }
     }
   }
+}
+
+// Emergency: sell every open live position right now.
+export async function sellAll(env) {
+  const st = await readLive(env);
+  const out = [];
+  for (const pos of st.positions.filter(p => !p.sold)) {
+    try { out.push({ mint: pos.mint, result: await liveSell(env, pos.mint) }); }
+    catch (e) { out.push({ mint: pos.mint, result: "error: " + String(e?.message || e).slice(0, 100) }); }
+  }
+  return out;
+}
+
+// ---------- dashboard helpers ----------
+export async function liveStatus(env) {
+  const st = await readLive(env);
+  let address = null, sol = null, walletError = null;
+  try {
+    const w = await loadWallet(env);
+    address = w.address;
+    sol = (await solBalanceLamports(address, env)) / 1e9;
+  } catch (e) { walletError = String(e?.message || e).slice(0, 120); }
+  return {
+    address, sol, walletError,
+    masterOn: env.LIVE_TRADING === "on",
+    armed: st.enabled === true,
+    halted: st.halted === true, haltReason: st.haltReason || "",
+    buySol: st.buySol, buysToday: st.day === today() ? st.buysToday : 0,
+    consecutiveLosses: st.consecutiveLosses,
+    withdrawLocked: !!String(env.WITHDRAW_ADDRESS || "").trim(),
+    limits: { maxOpen: LIVE.MAX_OPEN, maxBuysPerDay: LIVE.MAX_BUYS_PER_DAY, maxLosses: LIVE.MAX_CONSECUTIVE_LOSSES,
+      buyMin: LIVE.BUY_MIN_SOL, buyMax: LIVE.BUY_MAX_SOL },
+    positions: st.positions.slice(-10).map(p => ({
+      mint: p.mint, symbol: p.symbol, spentSol: p.spentLamports / 1e9,
+      receivedSol: p.receivedLamports != null ? p.receivedLamports / 1e9 : null,
+      sold: p.sold === true, status: p.status, note: p.note || "",
+      boughtAt: p.boughtAt, soldAt: p.soldAt || null, buySig: p.buySig || "", sellSig: p.sellSig || ""
+    }))
+  };
+}
+
+export async function setLiveSettings(env, body) {
+  const st = await readLive(env);
+  if (typeof body.buySol === "number" && Number.isFinite(body.buySol)) {
+    st.buySol = Math.min(LIVE.BUY_MAX_SOL, Math.max(LIVE.BUY_MIN_SOL, body.buySol));
+  }
+  if (typeof body.enabled === "boolean") {
+    if (body.enabled && env.LIVE_TRADING !== "on") throw new Error("LIVE_TRADING secret is not 'on' in Cloudflare");
+    if (body.enabled && !env.LIVE_WALLET_KEY) throw new Error("LIVE_WALLET_KEY is missing");
+    st.enabled = body.enabled;
+  }
+  await saveLive(env, st);
+}
+export async function resumeLive(env) {
+  const st = await readLive(env);
+  st.halted = false; st.haltReason = ""; st.consecutiveLosses = 0;
+  await saveLive(env, st);
+}
+
+// ---------- send SOL (System Program transfer) ----------
+function u64le(n) {
+  const b = new Uint8Array(8); let v = BigInt(n);
+  for (let i = 0; i < 8; i++) { b[i] = Number(v & 255n); v >>= 8n; }
+  return b;
+}
+export async function sendSol(env, to, lamports) {
+  const wallet = await loadWallet(env);
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to)) throw new Error("invalid address");
+  const toBytes = b58decode(to);
+  if (toBytes.length !== 32) throw new Error("invalid address");
+  if (to === wallet.address) throw new Error("cannot send to the same wallet");
+  if (!Number.isFinite(lamports) || lamports < 1_000_000) throw new Error("minimum is 0.001 SOL");
+  const bal = await solBalanceLamports(wallet.address, env);
+  if (bal - lamports < LIVE.SEND_RESERVE_LAMPORTS) throw new Error("amount too high; keep at least 0.005 SOL for fees");
+  const bh = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }], env);
+  const blockhash = b58decode(bh.value.blockhash);
+  if (blockhash.length !== 32) throw new Error("bad blockhash");
+  const from = b58decode(wallet.address);
+  const sysProgram = new Uint8Array(32); // 11111111111111111111111111111111
+  const data = new Uint8Array(12); data.set([2, 0, 0, 0], 0); data.set(u64le(lamports), 4);
+  const parts = [
+    Uint8Array.from([1, 0, 1]),        // header: 1 signer, 0 readonly signed, 1 readonly unsigned
+    Uint8Array.from([3]), from, toBytes, sysProgram,
+    blockhash,
+    Uint8Array.from([1, 2, 2, 0, 1, 12]), // 1 instruction, program idx 2, 2 accounts [0,1], data len 12
+    data
+  ];
+  let len = 0; for (const p of parts) len += p.length;
+  const msg = new Uint8Array(len); let o = 0; for (const p of parts) { msg.set(p, o); o += p.length; }
+  const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", wallet.key, msg));
+  const tx = new Uint8Array(1 + 64 + msg.length);
+  tx[0] = 1; tx.set(sig, 1); tx.set(msg, 65);
+  const signature = await rpc("sendTransaction",
+    [toB64(tx), { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }], env);
+  const status = await confirmSig(signature, env);
+  return { signature, status };
 }
