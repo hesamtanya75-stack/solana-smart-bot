@@ -1,5 +1,15 @@
-const BUILD_ID = "provider-resilience-v3";
+const BUILD_ID = "provider-resilience-v4-risk";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+
+// ===== Risk settings (tune these after testing) =====
+const TAKE_PROFIT_PCT = 50;     // sell everything when profit reaches +50%
+const STOP_LOSS_PCT = 20;       // sell when loss reaches -20%
+const TRAIL_START_PCT = 25;     // trailing stop starts after the peak was +25%
+const TRAIL_DROP_PCT = 12;      // sell if price falls 12% from its peak (after trailing started)
+const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell)
+const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
+const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
+
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -208,6 +218,13 @@ async function getJson(url) {
     }
   }
   throw lastError || new Error(host + " request failed");
+}
+
+// Single-attempt JSON GET with custom headers (used for the Jupiter sell quote).
+async function getJsonWithHeaders(url, headers) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
 }
 
 async function readProviderCooldown(env, name) {
@@ -759,7 +776,8 @@ async function inspectMint(mint, env) {
   const riskText = rugRisks.map(item =>
     String(item?.name || "") + " " + String(item?.description || "")
   ).join(" ");
-  if (/honeypot|high\\s*tax|transfer\\s*tax|blacklist|transfer\\s*hook|permanent\\s*delegate|rug\\s*pull|fake\\s*token/i.test(riskText)) {
+  // FIX: single backslashes (\s) so multi-word warnings are really detected.
+  if (/honeypot|high\s*tax|transfer\s*tax|blacklist|transfer\s*hook|permanent\s*delegate|rug\s*pull|fake\s*token/i.test(riskText)) {
     reasons.push("RugCheck detected a honeypot, transfer restriction, or token-control warning");
   }
   if (rug?.tokenMeta?.mutable === true) {
@@ -769,6 +787,31 @@ async function inspectMint(mint, env) {
   if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
+
+  // Honeypot / heavy-tax check: ask Jupiter what a $5 SELL of this token would
+  // return in USDC. No route, or a return far below $5, means we do not buy.
+  // Fails closed. Only runs when everything else passed (saves API calls).
+  if (price > 0 && reasons.length === 0) {
+    try {
+      const decimals = Number(supply?.value?.decimals);
+      const rawIn = Math.floor((5 / price) * Math.pow(10, decimals));
+      if (!Number.isFinite(decimals) || !Number.isFinite(rawIn) || rawIn <= 0) throw new Error("bad amount");
+      const quoteHeaders = { "Accept": "application/json" };
+      if (env?.JUPITER_API_KEY) quoteHeaders["x-api-key"] = String(env.JUPITER_API_KEY).trim();
+      const quote = await getJsonWithHeaders(
+        "https://api.jup.ag/swap/v1/quote?inputMint=" + encodeURIComponent(mint) +
+        "&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=" +
+        String(BigInt(rawIn)) + "&slippageBps=300",
+        quoteHeaders
+      );
+      const outUsd = Number(quote?.outAmount) / 1e6;
+      if (!(outUsd >= 5 * MIN_SELL_RETURN)) {
+        reasons.push("Sell quote returns under " + Math.round(MIN_SELL_RETURN * 100) + "% of $5 (possible honeypot or heavy tax)");
+      }
+    } catch (e) {
+      reasons.push("Sell route check failed: " + String(e?.message || e).slice(0, 80));
+    }
+  }
   return {
     ok: reasons.length === 0, reasons, price, market, rugScore: rug?.score,
     largestPct, largestObservedPct, topTenPct, topTenObservedPct,
@@ -817,16 +860,41 @@ async function refreshTrades(state, env) {
   }
 
   let sold = 0;
+  const closeTrade = (trade, sellPrice, reason) => {
+    const saleValue = Number((Number(trade.tokens) * sellPrice).toFixed(2));
+    state.balance = Number((state.balance + saleValue).toFixed(2));
+    Object.assign(trade, {
+      sold: true, sellPrice, saleValue, sellReason: reason,
+      soldAt: new Date().toISOString()
+    });
+    sold++;
+  };
   for (const trade of open) {
     const price = Number(best.get(trade.mint)?.priceUsd || 0);
-    if (!(price > 0)) continue;
-    trade.currentPrice = price;
-    if (price >= Number(trade.buyPrice) * 1.10 || price <= Number(trade.buyPrice) * 0.95) {
-      const saleValue = Number((Number(trade.tokens) * price).toFixed(2));
-      state.balance = Number((state.balance + saleValue).toFixed(2));
-      Object.assign(trade, { sold: true, sellPrice: price, saleValue, soldAt: new Date().toISOString() });
-      sold++;
+    if (!(price > 0)) {
+      // No price at all for a long time: the pool was most likely rugged or
+      // delisted. Write the position off instead of showing it as open forever.
+      // Only applies when the price source itself worked (no provider outage).
+      if (!dexFailure) {
+        const lastSeen = Date.parse(trade.lastPriceAt || trade.boughtAt || "") || 0;
+        if (lastSeen && Date.now() - lastSeen > NO_PRICE_WRITEOFF_MS) {
+          closeTrade(trade, 0, "no-price-writeoff");
+        }
+      }
+      continue;
     }
+    trade.currentPrice = price;
+    trade.lastPriceAt = new Date().toISOString();
+    const buy = Number(trade.buyPrice);
+    trade.peakPrice = Math.max(Number(trade.peakPrice || buy), price);
+    const gain = (price / buy - 1) * 100;
+    const peakGain = (trade.peakPrice / buy - 1) * 100;
+    const fromPeak = (1 - price / trade.peakPrice) * 100;
+    let reason = "";
+    if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
+    else if (gain <= -STOP_LOSS_PCT) reason = "stop-loss";
+    else if (peakGain >= TRAIL_START_PCT && fromPeak >= TRAIL_DROP_PCT) reason = "trailing-stop";
+    if (reason) closeTrade(trade, price * (1 - SLIPPAGE_PCT / 100), reason);
   }
   if (fallbackSuccesses) state.lastPriceProvider = "Jupiter fallback (" + fallbackSuccesses + "/" + open.length + ")";
   else state.lastPriceProvider = "DexScreener";
@@ -919,12 +987,14 @@ async function autoBuy(state, env) {
       continue;
     }
     state.balance = Number((state.balance - 5).toFixed(2));
+    const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
     state.trades.push({
       mint, name: result.market?.baseToken?.name || "Unknown token",
       symbol: result.market?.baseToken?.symbol || "",
       imageUrl: result.market?.imageUrl || result.market?.info?.imageUrl || null,
-      amount: 5, buyPrice: result.price, currentPrice: result.price,
-      tokens: 5 / result.price, sold: false, boughtAt: new Date().toISOString(),
+      amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
+      peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
+      tokens: 5 / fillPrice, sold: false, boughtAt: new Date().toISOString(),
       mode: "paper", riskChecks: "passed"
     });
     traded.add(mint);
@@ -1590,12 +1660,14 @@ export default {
           const result = await inspectMint(mint, env);
           if (!result.ok) return json({ error: "کڕینی دیمۆ ڕێگەپێنەدرا؛ پشکنینی سەلامەتی تێنەپەڕاند: " + result.reasons.join("؛ "), reasons: result.reasons }, 409);
           state.balance = Number((state.balance - 5).toFixed(2));
+          const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
           const trade = {
             mint, name: result.market?.baseToken?.name || "Unknown token",
             symbol: result.market?.baseToken?.symbol || "",
             imageUrl: result.market?.imageUrl || result.market?.info?.imageUrl || null,
-            amount: 5, buyPrice: result.price, currentPrice: result.price,
-            tokens: 5 / result.price, sold: false, boughtAt: new Date().toISOString(),
+            amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
+            peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
+            tokens: 5 / fillPrice, sold: false, boughtAt: new Date().toISOString(),
             mode: "paper", riskChecks: "passed"
           };
           state.trades.push(trade);
