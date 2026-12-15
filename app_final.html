@@ -1163,5 +1163,676 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   setInterval(refresh, 6000);
 })();
 </script>
+<script>
+/* Solana Smart Bot — professional non-custodial wallet (send / receive / assets / activity)
+   Self-contained: injects its own "والێت" tab. Keys never touch this page: every transfer is signed inside Phantom. */
+(() => {
+"use strict";
+if (window.__SSBW) return;
+window.__SSBW = 1;
+
+/* ------------------------------------------------------------------ constants */
+const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana.drpc.org"];
+const SOL = "So11111111111111111111111111111111111111112";
+const SYS = "11111111111111111111111111111111";
+const TOKEN_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN22 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const ATA_PROG = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const CB_PROG = "ComputeBudget111111111111111111111111111111";
+const RENT_MIN_SYS = 890880n; // rent-exempt minimum for a 0-byte system account
+const BASE_FEE = 5000n;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ltr = s => `<bdi dir="ltr">${s}</bdi>`;
+
+/* ------------------------------------------------------------------ byte helpers */
+const A58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const enc58 = b => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let o = ""; while (n > 0n) { o = A58[Number(n % 58n)] + o; n /= 58n; } for (const x of b) { if (x) break; o = "1" + o; } return o || "1"; };
+const dec58 = s => { let n = 0n; for (const ch of s) { const i = A58.indexOf(ch); if (i < 0) throw new Error("bad base58"); n = n * 58n + BigInt(i); } const out = []; while (n > 0n) { out.unshift(Number(n & 255n)); n >>= 8n; } for (const ch of s) { if (ch !== "1") break; out.unshift(0); } return Uint8Array.from(out); };
+const isAddr = s => { try { return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s) && dec58(s).length === 32; } catch (e) { return false; } };
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+const u64 = v => { const b = new Uint8Array(8); let n = BigInt(v); for (let i = 0; i < 8; i++) { b[i] = Number(n & 255n); n >>= 8n; } return b; };
+const u32 = v => Uint8Array.of(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
+const cu16 = n => { const o = []; for (;;) { const e = n & 0x7f; n >>= 7; if (n) o.push(e | 0x80); else { o.push(e); break; } } return Uint8Array.from(o); };
+const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+
+/* ------------------------------------------------------------------ ed25519 on-curve test + PDA / ATA derivation */
+const P = (1n << 255n) - 19n;
+const mod = a => { a %= P; return a < 0n ? a + P : a; };
+const pw = (b, e) => { let r = 1n; b = mod(b); while (e > 0n) { if (e & 1n) r = r * b % P; b = b * b % P; e >>= 1n; } return r; };
+const inv = a => pw(a, P - 2n);
+const D = mod(-121665n * inv(121666n));
+function onCurve(b) {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? b[i] & 127 : b[i]);
+  if (y >= P) return false;
+  const y2 = y * y % P, u = mod(y2 - 1n), v = mod(D * y2 + 1n), x2 = u * inv(v) % P;
+  return x2 === 0n || pw(x2, (P - 1n) / 2n) === 1n;
+}
+async function findPda(seeds, program) {
+  const prog = dec58(program), tail = new TextEncoder().encode("ProgramDerivedAddress");
+  for (let bump = 255; bump >= 0; bump--) {
+    const h = await sha256(cat(...seeds, Uint8Array.of(bump), prog, tail));
+    if (!onCurve(h)) return { addr: enc58(h), bump };
+  }
+  throw new Error("no PDA");
+}
+const deriveAta = async (owner, mint, tokenProg) => (await findPda([dec58(owner), dec58(tokenProg), dec58(mint)], ATA_PROG)).addr;
+
+/* ------------------------------------------------------------------ transaction builder (legacy message) */
+function buildMessage(payer, blockhash, ixs) {
+  const metas = new Map();
+  const add = (pk, s, w) => { const m = metas.get(pk) || { s: false, w: false }; m.s = m.s || !!s; m.w = m.w || !!w; metas.set(pk, m); };
+  add(payer, true, true);
+  for (const ix of ixs) { for (const k of ix.keys) add(k.pk, k.s, k.w); add(ix.prog, false, false); }
+  const all = [...metas.entries()];
+  const grp = (s, w) => all.filter(([, m]) => m.s === s && m.w === w).map(([pk]) => pk);
+  const ws = grp(true, true), rs = grp(true, false), wn = grp(false, true), rn = grp(false, false);
+  ws.splice(ws.indexOf(payer), 1); ws.unshift(payer);
+  const keys = [...ws, ...rs, ...wn, ...rn];
+  const parts = [Uint8Array.of(ws.length + rs.length, rs.length, rn.length), cu16(keys.length), ...keys.map(dec58), dec58(blockhash), cu16(ixs.length)];
+  for (const ix of ixs) parts.push(Uint8Array.of(keys.indexOf(ix.prog)), cu16(ix.keys.length), Uint8Array.from(ix.keys.map(k => keys.indexOf(k.pk))), cu16(ix.data.length), ix.data);
+  return cat(...parts);
+}
+const serializeTx = msg => cat(cu16(1), new Uint8Array(64), msg);
+const ixTransfer = (from, to, lamports) => ({ prog: SYS, keys: [{ pk: from, s: 1, w: 1 }, { pk: to, s: 0, w: 1 }], data: cat(u32(2), u64(lamports)) });
+const ixTransferChecked = (src, mint, dst, owner, amount, dec, prog) => ({ prog, keys: [{ pk: src, s: 0, w: 1 }, { pk: mint, s: 0, w: 0 }, { pk: dst, s: 0, w: 1 }, { pk: owner, s: 1, w: 0 }], data: cat(Uint8Array.of(12), u64(amount), Uint8Array.of(dec)) });
+const ixCreateAta = (payer, ata, owner, mint, prog) => ({ prog: ATA_PROG, keys: [{ pk: payer, s: 1, w: 1 }, { pk: ata, s: 0, w: 1 }, { pk: owner, s: 0, w: 0 }, { pk: mint, s: 0, w: 0 }, { pk: SYS, s: 0, w: 0 }, { pk: prog, s: 0, w: 0 }], data: Uint8Array.of(1) });
+const ixCuLimit = n => ({ prog: CB_PROG, keys: [], data: cat(Uint8Array.of(2), u32(n)) });
+const ixCuPrice = n => ({ prog: CB_PROG, keys: [], data: cat(Uint8Array.of(3), u64(n)) });
+
+/* ------------------------------------------------------------------ QR code (byte mode, ECC L, versions 1-10) */
+function qrMatrix(text) {
+  const bytes = [...new TextEncoder().encode(text)];
+  const ECC = [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18], BLK = [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4];
+  const raw = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+  let ver = 1;
+  for (;; ver++) {
+    if (ver > 10) throw new Error("QR too long");
+    const cap = Math.floor(raw(ver) / 8) - ECC[ver] * BLK[ver];
+    if (4 + (ver < 10 ? 8 : 16) + 8 * bytes.length <= cap * 8) break;
+  }
+  const dataCw = Math.floor(raw(ver) / 8) - ECC[ver] * BLK[ver];
+  const bits = [], put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+  put(4, 4); put(bytes.length, ver < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+  put(0, Math.min(4, dataCw * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+  for (let pad = 0xEC; bits.length < dataCw * 8; pad ^= 0xEC ^ 0x11) put(pad, 8);
+  const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; };
+  const divisor = deg => { const r = new Array(deg - 1).fill(0); r.push(1); let root = 1; for (let i = 0; i < deg; i++) { for (let j = 0; j < r.length; j++) { r[j] = mul(r[j], root); if (j + 1 < r.length) r[j] ^= r[j + 1]; } root = mul(root, 2); } return r; };
+  const remainder = (d, dv) => { const r = new Array(dv.length).fill(0); for (const b of d) { const f = b ^ r.shift(); r.push(0); dv.forEach((c, i) => { r[i] ^= mul(c, f); }); } return r; };
+  const nb = BLK[ver], el = ECC[ver], rawCw = Math.floor(raw(ver) / 8), nShort = nb - rawCw % nb, shortLen = Math.floor(rawCw / nb), dv = divisor(el);
+  const blocks = []; let k = 0;
+  for (let i = 0; i < nb; i++) { const dat = data.slice(k, k + shortLen - el + (i < nShort ? 0 : 1)); k += dat.length; const ecc = remainder(dat, dv); if (i < nShort) dat.push(0); blocks.push(dat.concat(ecc)); }
+  const cw = [];
+  for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - el || j >= nShort) cw.push(b[i]); });
+  const size = ver * 4 + 17, m = Array.from({ length: size }, () => new Array(size).fill(false)), fn = Array.from({ length: size }, () => new Array(size).fill(false));
+  const setF = (x, y, d) => { m[y][x] = d; fn[y][x] = true; };
+  for (let i = 0; i < size; i++) { setF(6, i, i % 2 === 0); setF(i, 6, i % 2 === 0); }
+  const finder = (x, y) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)), xx = x + dx, yy = y + dy; if (xx >= 0 && xx < size && yy >= 0 && yy < size) setF(xx, yy, d !== 2 && d !== 4); } };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  const na = ver === 1 ? 0 : Math.floor(ver / 7) + 2, step = ver === 32 ? 26 : Math.ceil((ver * 4 + 4) / (na * 2 - 2)) * 2, ap = ver === 1 ? [] : [6];
+  for (let pos = size - 7; ap.length < na && ver > 1; pos -= step) ap.splice(1, 0, pos);
+  for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) if (!((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0))) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setF(ap[i] + dx, ap[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  const bit = (x, i) => ((x >>> i) & 1) !== 0;
+  const fmt = mask => {
+    const d = (1 << 3) | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    const b = ((d << 10) | r) ^ 0x5412;
+    for (let i = 0; i <= 5; i++) setF(8, i, bit(b, i)); setF(8, 7, bit(b, 6)); setF(8, 8, bit(b, 7)); setF(7, 8, bit(b, 8)); for (let i = 9; i < 15; i++) setF(14 - i, 8, bit(b, i));
+    for (let i = 0; i < 8; i++) setF(size - 1 - i, 8, bit(b, i)); for (let i = 8; i < 15; i++) setF(8, size - 15 + i, bit(b, i)); setF(8, size - 8, true);
+  };
+  fmt(0);
+  if (ver >= 7) { let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const b = (ver << 12) | r; for (let i = 0; i < 18; i++) { const c = bit(b, i), a = size - 11 + i % 3, bb = Math.floor(i / 3); setF(a, bb, c); setF(bb, a, c); } }
+  let idx = 0;
+  for (let right = size - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) { const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert; if (!fn[y][x] && idx < cw.length * 8) { m[y][x] = bit(cw[idx >>> 3], 7 - (idx & 7)); idx++; } } }
+  const mask = n => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { let inv2; switch (n) { case 0: inv2 = (x + y) % 2 === 0; break; case 1: inv2 = y % 2 === 0; break; case 2: inv2 = x % 3 === 0; break; case 3: inv2 = (x + y) % 3 === 0; break; case 4: inv2 = (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0; break; case 5: inv2 = x * y % 2 + x * y % 3 === 0; break; case 6: inv2 = (x * y % 2 + x * y % 3) % 2 === 0; break; default: inv2 = ((x + y) % 2 + x * y % 3) % 2 === 0; } if (!fn[y][x] && inv2) m[y][x] = !m[y][x]; } };
+  const penalty = () => {
+    let r = 0;
+    const line = get => { let run = 1, hist = 0; for (let i = 0; i < size; i++) { const c = get(i); if (i > 0 && c === get(i - 1)) run++; else { if (run >= 5) r += run - 2; run = 1; } hist = ((hist << 1) | (c ? 1 : 0)) & 0x7FF; if (i >= 10 && (hist === 0x5D0 || hist === 0x05D)) r += 40; } if (run >= 5) r += run - 2; };
+    for (let y = 0; y < size; y++) line(i => m[y][i]);
+    for (let x = 0; x < size; x++) line(i => m[i][x]);
+    for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) { const c = m[y][x]; if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) r += 3; }
+    let dark = 0; for (const row of m) for (const c of row) if (c) dark++;
+    r += (Math.ceil(Math.abs(dark * 20 - size * size * 10) / (size * size)) - 1) * 10;
+    return r;
+  };
+  let best = 0, bestP = Infinity;
+  for (let n = 0; n < 8; n++) { mask(n); fmt(n); const p = penalty(); if (p < bestP) { bestP = p; best = n; } mask(n); }
+  mask(best); fmt(best);
+  return m;
+}
+function qrSvg(text, px = 220) {
+  const m = qrMatrix(text), n = m.length, q = 3, t = n + q * 2;
+  let d = ""; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) d += `M${x + q} ${y + q}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${t} ${t}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="${t}" height="${t}" fill="#fff"/><path d="${d}" fill="#0b0a26"/></svg>`;
+}
+
+/* ------------------------------------------------------------------ formatting */
+const fmtUsd = v => !Number.isFinite(v) ? "—" : "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 && v > 0 ? 4 : 2 });
+const trimNum = s => s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+function fmtRaw(raw, dec, maxFrac = 6) { // BigInt raw -> readable string (no float rounding)
+  raw = BigInt(raw); const neg = raw < 0n; if (neg) raw = -raw;
+  const s = raw.toString().padStart(dec + 1, "0"), whole = s.slice(0, s.length - dec) || "0", frac = dec ? s.slice(-dec) : "";
+  const w = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (neg ? "-" : "") + trimNum(dec ? w + "." + frac.slice(0, maxFrac) : w);
+}
+function parseAmt(str, dec) { // decimal string -> BigInt raw, or null
+  str = String(str).trim().replace(/,/g, "."); if (!/^\d*\.?\d*$/.test(str) || str === "" || str === ".") return null;
+  const [w, f = ""] = str.split("."); if (f.length > dec) return null;
+  return BigInt(w || "0") * 10n ** BigInt(dec) + BigInt((f + "0".repeat(dec)).slice(0, dec) || "0");
+}
+const short = (a, n = 4) => a ? a.slice(0, n) + "…" + a.slice(-n) : "";
+const groups = a => a.match(/.{1,4}/g).join(" ");
+const ago = t => { if (!t) return ""; const s = Math.max(1, Math.floor(Date.now() / 1000 - t)); if (s < 60) return s + "چ"; if (s < 3600) return Math.floor(s / 60) + "خولەک"; if (s < 86400) return Math.floor(s / 3600) + "کات"; return Math.floor(s / 86400) + "ڕۆژ"; };
+
+/* ------------------------------------------------------------------ network */
+let rpcFirst = 0;
+async function rpc(method, params) {
+  let err;
+  for (let k = 0; k < RPCS.length; k++) {
+    const i = (rpcFirst + k) % RPCS.length;
+    try {
+      const r = await fetch(RPCS[i], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(9000) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json(); if (j.error) throw new Error(j.error.message || "RPC error");
+      rpcFirst = i; return j.result;
+    } catch (e) { err = e; }
+  }
+  throw err;
+}
+async function getJ(url) { const r = await fetch(url, { signal: AbortSignal.timeout(9000), cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+
+/* ------------------------------------------------------------------ state */
+const W = { addr: "", mode: "", sol: 0n, solPrice: NaN, tokens: [], activity: [], loading: false, view: "assets", at: 0, error: "" };
+let META = lsGet("wl_meta", {}); // mint -> {n,s,i,p,t}
+let BOOK = lsGet("wl_book", []);   // [{name,addr}]
+const phantom = () => { const p = window.phantom?.solana || window.solana; return p && p.isPhantom ? p : null; };
+
+async function loadMeta(mints) {
+  const need = mints.filter(m => !META[m] || Date.now() - META[m].t > 6 * 3600 * 1000);
+  for (let i = 0; i < need.length; i += 50) {
+    const chunk = need.slice(i, i + 50);
+    try {
+      const arr = await getJ("https://lite-api.jup.ag/tokens/v2/search?query=" + chunk.map(encodeURIComponent).join(","));
+      for (const t of Array.isArray(arr) ? arr : []) if (t && chunk.includes(t.id)) META[t.id] = { n: String(t.name || ""), s: String(t.symbol || ""), i: /^https:\/\//.test(t.icon || "") ? t.icon : "", p: Number(t.usdPrice) || 0, t: Date.now() };
+    } catch (e) { }
+    try { // price fallback / refresh
+      const pr = await getJ("https://lite-api.jup.ag/price/v3?ids=" + chunk.map(encodeURIComponent).join(","));
+      for (const m of chunk) { const p = Number(pr?.[m]?.usdPrice); if (p > 0) META[m] = { ...(META[m] || { n: "", s: "", i: "" }), p, t: Date.now() }; }
+    } catch (e) { }
+    for (const m of chunk) if (!META[m]) META[m] = { n: "", s: "", i: "", p: 0, t: Date.now() - 5 * 3600 * 1000 };
+  }
+  lsSet("wl_meta", META);
+}
+
+async function refresh(quiet) {
+  if (!W.addr || W.loading) return;
+  W.loading = true; if (!quiet) paint();
+  const addr = W.addr;
+  try {
+    const pa = { encoding: "jsonParsed", commitment: "confirmed" };
+    const [bal, t1, t2, sp] = await Promise.allSettled([
+      rpc("getBalance", [addr, { commitment: "confirmed" }]),
+      rpc("getTokenAccountsByOwner", [addr, { programId: TOKEN_PROG }, pa]),
+      rpc("getTokenAccountsByOwner", [addr, { programId: TOKEN22 }, pa]),
+      getJ("https://lite-api.jup.ag/price/v3?ids=" + SOL)
+    ]);
+    if (addr !== W.addr) return;
+    if (bal.status === "fulfilled") W.sol = BigInt(bal.value.value);
+    else if (!W.at) throw bal.reason;
+    if (sp.status === "fulfilled" && Number(sp.value?.[SOL]?.usdPrice) > 0) W.solPrice = Number(sp.value[SOL].usdPrice);
+    const byMint = new Map();
+    for (const [res, prog] of [[t1, TOKEN_PROG], [t2, TOKEN22]]) {
+      if (res.status !== "fulfilled") continue;
+      for (const a of res.value.value || []) {
+        const info = a.account?.data?.parsed?.info; if (!info) continue;
+        const amt = BigInt(info.tokenAmount?.amount || "0"); if (amt <= 0n) continue;
+        const cur = byMint.get(info.mint) || { mint: info.mint, prog, dec: Number(info.tokenAmount.decimals), total: 0n, acct: "", acctAmt: 0n };
+        cur.total += amt; if (amt > cur.acctAmt) { cur.acctAmt = amt; cur.acct = a.pubkey; }
+        byMint.set(info.mint, cur);
+      }
+    }
+    W.tokens = [...byMint.values()];
+    await loadMeta(W.tokens.map(t => t.mint));
+    W.at = Date.now(); W.error = "";
+  } catch (e) { W.error = "نەتوانرا داتای والێت بخوێندرێتەوە: " + (e.message || e); }
+  finally { W.loading = false; paint(); }
+  loadActivity();
+}
+async function loadActivity() {
+  const addr = W.addr; if (!addr) return;
+  try {
+    const sigs = await rpc("getSignaturesForAddress", [addr, { limit: 12 }]);
+    if (addr !== W.addr) return;
+    const old = new Map(W.activity.map(x => [x.sig, x.d]));
+    W.activity = sigs.map(s => ({ sig: s.signature, time: s.blockTime, err: !!s.err, d: old.get(s.signature) || null }));
+    paintActivity();
+    const txs = await Promise.allSettled(W.activity.slice(0, 8).map(a => a.d ? Promise.resolve(null) : rpc("getTransaction", [a.sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }])));
+    if (addr !== W.addr) return;
+    const mints = new Set();
+    txs.forEach((r, i) => {
+      if (r.status !== "fulfilled" || !r.value) return;
+      const t = r.value, keys = t.transaction.message.accountKeys.map(k => k.pubkey || k), ix = keys.indexOf(addr);
+      const solD = ix >= 0 ? BigInt(t.meta.postBalances[ix]) - BigInt(t.meta.preBalances[ix]) : 0n;
+      const tk = new Map();
+      for (const [list, sgn] of [[t.meta.preTokenBalances, -1n], [t.meta.postTokenBalances, 1n]]) for (const b of list || []) if (b.owner === addr) { const c = tk.get(b.mint) || { d: 0n, dec: b.uiTokenAmount.decimals }; c.d += sgn * BigInt(b.uiTokenAmount.amount); tk.set(b.mint, c); }
+      const tokD = [...tk.entries()].filter(([, v]) => v.d !== 0n).map(([mint, v]) => { mints.add(mint); return { mint, d: v.d, dec: v.dec }; });
+      W.activity[i].d = { solD, tokD, fee: BigInt(t.meta.fee || 0) };
+    });
+    if (mints.size) await loadMeta([...mints]);
+    paintActivity();
+  } catch (e) { paintActivity(e.message); }
+}
+const tokInfo = t => { const m = META[t.mint] || {}; return { name: m.n || short(t.mint, 5), sym: m.s || short(t.mint, 3), icon: m.i || "", price: m.p || 0 }; };
+function totalUsd() {
+  let v = Number(W.sol) / 1e9 * (Number.isFinite(W.solPrice) ? W.solPrice : 0);
+  for (const t of W.tokens) v += Number(fmtRaw(t.total, t.dec, 18).replace(/,/g, "")) * (META[t.mint]?.p || 0);
+  return v;
+}
+
+/* ------------------------------------------------------------------ UI: styles + skeleton */
+const CSS = `
+#wl{grid-column:1/-1;display:grid;gap:10px;font-family:inherit;color:#f4f2ff}
+body:not([data-tab="wal"]) [data-t="wal"]{display:none!important}
+body[data-tab="wal"] .wrap>*:not([data-t="wal"]):not(header){display:none!important}
+nav.bar>div.wl5{grid-template-columns:repeat(5,1fr)!important}
+nav.bar>div.wl5 button{font-size:11px}
+.wlc{background:linear-gradient(180deg,#0a0c34,#040b26);border:1.5px solid #4a2ba8;border-radius:18px;padding:14px;box-shadow:0 0 14px rgba(88,40,200,.4),inset 0 0 22px rgba(70,30,190,.3);min-width:0}
+.wl-hero{background:linear-gradient(155deg,#4c1db8 0%,#24106f 48%,#06194a 100%);border-color:#7c5cff;position:relative;overflow:hidden}
+.wl-hero::after{content:"";position:absolute;inset:-40% -20% auto auto;width:240px;height:240px;background:radial-gradient(circle,rgba(20,241,149,.22),transparent 65%);pointer-events:none}
+.wl-top{display:flex;align-items:center;justify-content:space-between;gap:8px;direction:ltr}
+.wl-net{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;padding:4px 10px;border-radius:99px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.14)}
+.wl-net i{width:8px;height:8px;border-radius:50%;background:#14f195;box-shadow:0 0 8px #14f195}
+.wl-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:5px 10px;border-radius:99px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.14);color:#e9e4ff;cursor:pointer;direction:ltr}
+.wl-bal{margin:14px 0 2px;text-align:center}
+.wl-bal b{display:block;font-size:34px;font-weight:900;letter-spacing:.3px;direction:ltr}
+.wl-bal span{font-size:14px;color:#cfc7ff;direction:ltr;display:inline-block}
+.wl-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.wl-act{display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.26);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 2px;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.wl-act svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wl-act:disabled{opacity:.4;cursor:not-allowed}
+.wl-act.pri{background:linear-gradient(135deg,#7c5cff,#3b82f6);border-color:#a78bfa}
+.wl-act.pri2{background:linear-gradient(135deg,#0fb872,#14f195);color:#032b1a;border-color:#5dffbf}
+.wl-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border-radius:14px;background:#0b0a2e;border:1px solid #3b2299}
+.wl-seg button{font:inherit;font-size:14px;font-weight:800;color:#b3afe0;background:none;border:0;border-radius:10px;padding:9px 4px;cursor:pointer}
+.wl-seg button[aria-pressed="true"]{background:#2b1fa3;color:#fff}
+.wl-row{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid rgba(124,92,255,.22);cursor:pointer;min-width:0}
+.wl-row:last-child{border:0}
+.wl-ic{width:42px;height:42px;border-radius:50%;flex:none;background:#1a1260;display:grid;place-items:center;font-weight:900;font-size:16px;overflow:hidden;border:1px solid #46349f}
+.wl-ic img{width:100%;height:100%;object-fit:cover}
+.wl-m{flex:1;min-width:0}
+.wl-m b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wl-m small{display:block;font-size:12px;color:#b3afe0}
+.wl-r{text-align:end;direction:ltr;flex:none}
+.wl-r b{display:block;font-size:15px}
+.wl-r small{font-size:12px;color:#b3afe0}
+.wl-up{color:#4ade80}.wl-dn{color:#fb7185}
+.wl-empty{padding:22px 8px;text-align:center;color:#b3afe0;font-size:14px;line-height:1.8}
+.wl-note{font-size:12.5px;color:#b3afe0;line-height:1.7}
+.wl-warn{font-size:13px;line-height:1.7;padding:9px 11px;border-radius:12px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.5);color:#fde68a}
+.wl-bad{font-size:13px;line-height:1.7;padding:9px 11px;border-radius:12px;background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.55);color:#fecdd3}
+.wl-ok{font-size:13px;line-height:1.7;padding:9px 11px;border-radius:12px;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.5);color:#bbf7d0}
+.wl-in{width:100%;height:50px;border-radius:12px;border:1.5px solid #3b2299;background:#020a1e;color:#f4f2ff;font:inherit;font-size:16px;padding:0 12px;direction:ltr;outline:0}
+.wl-in:focus{border-color:#7c5cff}
+.wl-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:14px;border:0;font:inherit;font-size:16px;font-weight:900;color:#fff;cursor:pointer;background:linear-gradient(90deg,#1260e2,#7c5cff)}
+.wl-btn.green{background:linear-gradient(90deg,#02b862,#14f195);color:#032b1a}
+.wl-btn.ghost{background:#252058;border:1px solid #4a2ba8;font-weight:800}
+.wl-btn:disabled{opacity:.45;cursor:not-allowed}
+.wl-mini{height:40px;padding:0 14px;border-radius:10px;border:1px solid #4a2ba8;background:#252058;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.wl-ov{position:fixed;inset:0;z-index:60;background:rgba(2,0,20,.72);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center}
+.wl-sheet{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:linear-gradient(180deg,#120a45,#070b2a);border:1.5px solid #5b3fd0;border-bottom:0;border-radius:24px 24px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));color:#f4f2ff;font-family:inherit;box-shadow:0 -10px 40px rgba(88,40,200,.5);animation:wlup .22s ease-out}
+@keyframes wlup{from{transform:translateY(40px);opacity:0}}
+.wl-sh{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.wl-sh h3{font-size:18px;font-weight:900}
+.wl-x{width:38px;height:38px;border-radius:50%;border:1px solid #4a2ba8;background:#252058;color:#fff;font-size:18px;cursor:pointer}
+.wl-lab{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#b3afe0;margin:12px 0 6px;font-weight:700}
+.wl-lab button{background:none;border:0;color:#93c5fd;font:inherit;font-weight:800;cursor:pointer}
+.wl-qr{display:grid;place-items:center;margin:6px 0 10px}
+.wl-qr svg{border-radius:16px;border:6px solid #fff;background:#fff;max-width:100%;height:auto}
+.wl-addr{font-size:15px;font-weight:800;letter-spacing:.4px;direction:ltr;text-align:center;line-height:1.7;word-break:break-all;padding:10px;border-radius:12px;background:#020a1e;border:1px solid #3b2299}
+.wl-kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid rgba(124,92,255,.2);font-size:14px}
+.wl-kv:last-child{border:0}
+.wl-kv span{color:#b3afe0}.wl-kv b{direction:ltr;text-align:end;overflow-wrap:anywhere}
+.wl-speed{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wl-speed button{font:inherit;font-size:13.5px;font-weight:800;padding:10px 6px;border-radius:12px;border:1.5px solid #3b2299;background:#0b0a2e;color:#b3afe0;cursor:pointer}
+.wl-speed button[aria-pressed="true"]{border-color:#7c5cff;background:#2b1fa3;color:#fff}
+.wl-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.wl-chips button{font:inherit;font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:99px;border:1px solid #4a2ba8;background:#1a1460;color:#e9e4ff;cursor:pointer;direction:ltr}
+.wl-spin{width:56px;height:56px;border-radius:50%;border:5px solid rgba(124,92,255,.25);border-top-color:#14f195;animation:wlsp 1s linear infinite;margin:14px auto}
+@keyframes wlsp{to{transform:rotate(360deg)}}
+.wl-big{font-size:46px;text-align:center;margin:8px 0}
+.wl-toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:#14f195;color:#032b1a;font-weight:900;font-size:14px;padding:10px 18px;border-radius:99px;box-shadow:0 6px 24px rgba(0,0,0,.5);animation:wlup .2s}
+.wl-toast.err{background:#fb7185;color:#fff}
+`;
+const IC = {
+  send: '<svg viewBox="0 0 24 24"><path d="M5 19L19 5"/><path d="M8 5h11v11"/></svg>',
+  recv: '<svg viewBox="0 0 24 24"><path d="M19 5L5 19"/><path d="M16 19H5V8"/></svg>',
+  sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14 4.5L20 15"/><path d="M20 20v-5h-5"/></svg>',
+  out: '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>',
+  plug: '<svg viewBox="0 0 24 24"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+  wallet: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h12v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1.2"/></svg>'
+};
+let root, sheetEl;
+function ensureUI() {
+  if (root) return true;
+  const wrap = $("main.wrap") || $(".wrap");
+  const bar = $("nav.bar > div");
+  if (!wrap) return false;
+  const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+  root = document.createElement("section"); root.id = "wl"; root.setAttribute("data-t", "wal");
+  const z = parseFloat(getComputedStyle(wrap).zoom) || 1; if (z !== 1) root.style.zoom = String(1 / z);
+  wrap.appendChild(root);
+  if (bar) {
+    bar.classList.add("wl5");
+    const b = document.createElement("button"); b.setAttribute("role", "tab"); b.dataset.go = "wal"; b.setAttribute("aria-selected", "false"); b.innerHTML = IC.wallet + "والێت";
+    b.onclick = () => { if (typeof window.goTab === "function") window.goTab("wal"); else { document.body.dataset.tab = "wal"; window.scrollTo(0, 0); } bar.querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b)); lsSet("ssb_tab_w", 1); refresh(true); };
+    bar.appendChild(b);
+  }
+  root.addEventListener("click", onRoot);
+  root.addEventListener("input", e => { if (e.target.id === "wlWatch") { /* noop */ } });
+  return true;
+}
+function toast(msg, err) { const t = document.createElement("div"); t.className = "wl-toast" + (err ? " err" : ""); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
+async function copyText(s) { try { await navigator.clipboard.writeText(s); } catch (e) { const ta = document.createElement("textarea"); ta.value = s; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (_) { } ta.remove(); } toast("لەبەرگیرایەوە ✓"); }
+
+/* ------------------------------------------------------------------ main panel */
+function paint() {
+  if (!root) return;
+  if (!W.addr) {
+    const hasP = !!phantom();
+    root.innerHTML = `<div class="wlc wl-hero"><div class="wl-top"><span class="wl-net"><i></i>Solana Mainnet</span><span></span></div>
+      <div class="wl-bal" style="margin-top:22px"><b style="font-size:26px">والێتی ڕاستەقینە</b><span>ناردن، وەرگرتن و بەڕێوەبردنی دراوەکانت</span></div>
+      <div style="margin-top:18px">${hasP ? `<button class="wl-btn" data-a="connect">${IC.plug.replace("<svg", '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"')} بەستنەوەی Phantom</button>`
+        : `<div class="wl-warn">Phantom لەم براوزەرەدا نەدۆزرایەوە. ئەم لاپەڕەیە لە براوزەری ناو ئەپی Phantom (🌐) بکەرەوە:</div><a class="wl-btn" style="margin-top:10px;text-decoration:none" href="https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}">کردنەوە لە Phantom</a>`}</div></div>
+      <div class="wlc"><div class="wl-lab" style="margin-top:0"><span>تەنها بینین (بێ واژۆ)</span></div>
+        <input id="wlWatch" class="wl-in" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(lsGet("wl_watch", ""))}">
+        <button class="wl-btn ghost" style="margin-top:8px" data-a="watch">بینینی باڵانس</button>
+        <p class="wl-note" style="margin-top:10px">🔒 کلیلی تایبەتی و Seed Phrase هەرگیز لەم لاپەڕەیەدا نانووسرێن و هیچ شوێنێک نانێردرێن. هەموو ناردنێک تەنها لە ناو Phantom واژۆ دەکرێت.</p></div>`;
+    return;
+  }
+  const can = W.mode === "phantom", usd = totalUsd(), solUi = fmtRaw(W.sol, 9, 5);
+  root.innerHTML = `<div class="wlc wl-hero"><div class="wl-top"><span class="wl-net"><i></i>Solana Mainnet${W.mode === "watch" ? " · بینین" : ""}</span><span class="wl-chip" data-a="copyaddr">${IC.copy}${esc(short(W.addr, 5))}</span></div>
+      <div class="wl-bal"><b>${W.at ? fmtUsd(usd) : "…"}</b><span>${ltr(solUi + " SOL")}${Number.isFinite(W.solPrice) ? " · " + ltr("1 SOL = " + fmtUsd(W.solPrice)) : ""}</span></div>
+      <div class="wl-acts">
+        <button class="wl-act pri" data-a="send" ${can ? "" : "disabled"}>${IC.send}ناردن</button>
+        <button class="wl-act pri2" data-a="recv">${IC.recv}وەرگرتن</button>
+        <button class="wl-act" data-a="refresh">${W.loading ? '<span class="wl-spin" style="width:22px;height:22px;border-width:3px;margin:1px"></span>' : IC.sync}نوێکردنەوە</button>
+        <button class="wl-act" data-a="logout">${IC.out}دەرچوون</button></div></div>
+    ${W.error ? `<div class="wl-bad">${esc(W.error)}</div>` : ""}
+    <div class="wl-seg" role="tablist"><button data-v="assets" aria-pressed="${W.view === "assets"}">دراوەکان</button><button data-v="activity" aria-pressed="${W.view === "activity"}">چالاکی</button><button data-v="book" aria-pressed="${W.view === "book"}">ناونیشانەکان</button></div>
+    <div class="wlc" id="wlBody"></div>`;
+  paintBody();
+}
+function paintBody() {
+  const el = $("#wlBody"); if (!el) return;
+  if (W.view === "assets") {
+    const rows = [`<div class="wl-row" data-send="SOL"><div class="wl-ic" style="background:linear-gradient(135deg,#9945ff,#14f195)">◎</div><div class="wl-m"><b>Solana</b><small>SOL</small></div><div class="wl-r"><b>${esc(fmtRaw(W.sol, 9, 5))}</b><small>${fmtUsd(Number(W.sol) / 1e9 * (Number.isFinite(W.solPrice) ? W.solPrice : NaN))}</small></div></div>`];
+    for (const t of W.tokens.slice().sort((a, b) => (META[b.mint]?.p || 0) * Number(b.total) / 10 ** b.dec - (META[a.mint]?.p || 0) * Number(a.total) / 10 ** a.dec)) {
+      const i = tokInfo(t), ui = Number(fmtRaw(t.total, t.dec, 18).replace(/,/g, ""));
+      rows.push(`<div class="wl-row" data-send="${esc(t.mint)}"><div class="wl-ic">${i.icon ? `<img alt="" referrerpolicy="no-referrer" src="${esc(i.icon)}">` : esc((i.sym || "?")[0])}</div><div class="wl-m"><b>${esc(i.name)}</b><small>${esc(i.sym)}${t.prog === TOKEN22 ? " · Token-2022" : ""}</small></div><div class="wl-r"><b>${esc(fmtRaw(t.total, t.dec, 4))}</b><small>${i.price ? fmtUsd(ui * i.price) : "—"}</small></div></div>`);
+    }
+    el.innerHTML = rows.join("") + (W.tokens.length ? "" : `<div class="wl-empty">هیچ تۆکنێک نییە. دەتوانیت SOL یان هەر تۆکنێکی Solana وەربگریت.</div>`);
+  } else if (W.view === "activity") { paintActivity(); }
+  else {
+    el.innerHTML = `<div class="wl-lab" style="margin-top:0"><span>پاشەکەوتکردنی ناونیشانێکی نوێ</span></div>
+      <input id="wlBN" class="wl-in" style="direction:rtl" placeholder="ناو (بۆ نموونە: هاوڕێ)" maxlength="24"><input id="wlBA" class="wl-in" style="margin-top:8px" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="wl-btn ghost" style="margin-top:8px" data-a="bookadd">زیادکردن</button><div style="margin-top:10px">${BOOK.length ? BOOK.map((b, i) => `<div class="wl-row" style="cursor:default"><div class="wl-ic">${esc((b.name || "?")[0])}</div><div class="wl-m"><b>${esc(b.name)}</b><small dir="ltr">${esc(short(b.addr, 6))}</small></div><button class="wl-mini" data-bsend="${i}" ${W.mode === "phantom" ? "" : "disabled"}>ناردن</button><button class="wl-mini" data-bdel="${i}" style="margin-inline-start:6px">✕</button></div>`).join("") : `<div class="wl-empty">هیچ ناونیشانێک پاشەکەوت نەکراوە.</div>`}</div>`;
+  }
+}
+function paintActivity(err) {
+  if (W.view !== "activity") return;
+  const el = $("#wlBody"); if (!el) return;
+  if (!W.activity.length) { el.innerHTML = `<div class="wl-empty">${err ? "چالاکی نەخوێندرایەوە: " + esc(err) : "هێشتا هیچ مامەڵەیەک نییە، یان دەخوێندرێتەوە…"}</div>`; return; }
+  el.innerHTML = W.activity.map(a => {
+    let main = "مامەڵە", cls = "", sub = "";
+    const d = a.d;
+    if (d) {
+      const t = d.tokD[0];
+      if (t) { const i = tokInfo({ mint: t.mint }); const pos = t.d > 0n; main = (pos ? "+" : "−") + fmtRaw(pos ? t.d : -t.d, t.dec, 4) + " " + i.sym; cls = pos ? "wl-up" : "wl-dn"; sub = pos ? "وەرگیرا" : "نێردرا"; }
+      else { const net = d.solD + (d.solD < 0n ? d.fee : 0n); if (net !== 0n || d.solD !== 0n) { const pos = d.solD > 0n; main = (pos ? "+" : "−") + fmtRaw(pos ? d.solD : -d.solD, 9, 5) + " SOL"; cls = pos ? "wl-up" : "wl-dn"; sub = pos ? "وەرگیرا" : "نێردرا"; } }
+    }
+    return `<a class="wl-row" style="text-decoration:none;color:inherit" target="_blank" rel="noopener noreferrer" href="https://solscan.io/tx/${encodeURIComponent(a.sig)}"><div class="wl-ic">${a.err ? "✕" : (cls === "wl-up" ? "↙" : cls === "wl-dn" ? "↗" : "⇄")}</div><div class="wl-m"><b class="${cls}" dir="ltr" style="text-align:start">${esc(main)}</b><small>${esc(a.err ? "شکستی هێنا" : sub || "پشتڕاستکراوە")} · ${esc(ago(a.time))}</small></div><div class="wl-r"><small>${esc(short(a.sig, 4))}</small></div></a>`;
+  }).join("");
+}
+
+/* ------------------------------------------------------------------ sheets */
+function openSheet(html) {
+  closeSheet();
+  sheetEl = document.createElement("div"); sheetEl.className = "wl-ov";
+  sheetEl.innerHTML = `<div class="wl-sheet" role="dialog" aria-modal="true" dir="rtl">${html}</div>`;
+  sheetEl.addEventListener("click", e => { if (e.target === sheetEl) closeSheet(); });
+  document.body.appendChild(sheetEl); return sheetEl.firstChild;
+}
+function closeSheet() { if (sheetEl) { sheetEl.remove(); sheetEl = null; } }
+const head = t => `<div class="wl-sh"><h3>${t}</h3><button class="wl-x" data-sa="close" aria-label="داخستن">✕</button></div>`;
+
+function openReceive() {
+  let amount = "";
+  const sh = openSheet("");
+  const draw = () => {
+    let uri = W.addr; const a = amount && Number(amount) > 0 ? amount : "";
+    if (a) uri = "solana:" + W.addr + "?amount=" + encodeURIComponent(a);
+    let svg; try { svg = qrSvg(uri, 230); } catch (e) { svg = ""; }
+    sh.innerHTML = head("وەرگرتن") + `<div class="wl-qr">${svg}</div>
+      <div class="wl-addr">${esc(groups(W.addr))}</div>
+      <div class="wl-acts" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="wl-btn" data-sa="copy">${IC.copy} لەبەرگرتنەوە</button><button class="wl-btn ghost" data-sa="share">هاوبەشکردن</button></div>
+      <div class="wl-lab"><span>بڕی داواکراو (ئیختیاری، SOL)</span></div>
+      <input id="wlRA" class="wl-in" inputmode="decimal" placeholder="0.00" value="${esc(amount)}">
+      <p class="wl-note" style="margin-top:10px">${a ? "QR ی داواکاری پارەدان (Solana Pay) دروست کرا." : "ئەم QR ناونیشانی والێتەکەتە."} تەنها <b>Solana</b> و تۆکنەکانی SPL بنێرە بۆ ئەم ناونیشانە؛ ناردنی دراوی تر لە شەبەکەیەکی دیکەوە دەبێتە هۆی لەدەستدانی.</p>`;
+    const inp = $("#wlRA", sh); inp.oninput = () => { amount = inp.value.replace(",", "."); clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const n = $("#wlRA", sh); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 450); };
+  };
+  draw();
+  sh.onclick = async e => {
+    const a = e.target.closest("[data-sa]")?.dataset.sa; if (!a) return;
+    if (a === "close") closeSheet();
+    if (a === "copy") copyText(W.addr);
+    if (a === "share") { try { await navigator.share({ title: "Solana address", text: W.addr }); } catch (er) { copyText(W.addr); } }
+  };
+}
+
+/* ---- send flow ---- */
+const S = { asset: "SOL", to: "", amt: "", fast: false, step: 1, info: null, ack: false };
+const assetList = () => [{ id: "SOL", sym: "SOL", name: "Solana", dec: 9, max: W.sol, prog: SYS, icon: "" }, ...W.tokens.map(t => { const i = tokInfo(t); return { id: t.mint, sym: i.sym, name: i.name, dec: t.dec, max: t.acctAmt, prog: t.prog, icon: i.icon, tok: t }; })];
+const curAsset = () => assetList().find(a => a.id === S.asset) || assetList()[0];
+function feeEstimate(asset, newAta) {
+  const limit = asset.id === "SOL" ? 5000 : (newAta ? 120000 : 60000), price = S.fast ? 100000n : 0n;
+  const prio = price * BigInt(limit) / 1000000n;
+  return { limit, price, lamports: BASE_FEE + prio, rent: newAta ? 2039280n : 0n };
+}
+function openSend(assetId, to) {
+  if (W.mode !== "phantom") { toast("بۆ ناردن Phantom ببەستەوە", true); return; }
+  Object.assign(S, { asset: assetId || "SOL", to: to || "", amt: "", fast: false, step: 1, info: null, ack: false });
+  const sh = openSheet(""); renderSend(sh);
+  sh.onclick = e => onSend(e, sh);
+}
+function renderSend(sh) {
+  const a = curAsset(), usdP = a.id === "SOL" ? W.solPrice : (META[a.id]?.p || 0);
+  if (S.step === 1) {
+    const opts = assetList().map(x => `<option value="${esc(x.id)}" ${x.id === a.id ? "selected" : ""}>${esc(x.sym)} — ${esc(fmtRaw(x.max, x.dec, 4))}</option>`).join("");
+    const recent = BOOK.slice(0, 4).map((b, i) => `<button data-sa="pick" data-i="${i}">${esc(b.name)}</button>`).join("");
+    const amtN = Number(S.amt.replace(",", ".")); const usdTxt = usdP && amtN > 0 ? "≈ " + fmtUsd(amtN * usdP) : "";
+    sh.innerHTML = head("ناردن") + `<div class="wl-lab" style="margin-top:0"><span>دراو</span><span dir="ltr">بەردەست: ${esc(fmtRaw(a.max, a.dec, 6))} ${esc(a.sym)}</span></div>
+      <select id="wlAsset" class="wl-in" style="direction:ltr">${opts}</select>
+      <div class="wl-lab"><span>ناونیشانی وەرگر</span><button data-sa="paste">پەیست</button></div>
+      <input id="wlTo" class="wl-in" placeholder="Solana address" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.to)}">
+      ${recent ? `<div class="wl-chips">${recent}</div>` : ""}
+      <div class="wl-lab"><span>بڕ</span><button data-sa="max">زۆرترین</button></div>
+      <input id="wlAmt" class="wl-in" inputmode="decimal" placeholder="0.00" value="${esc(S.amt)}">
+      <div class="wl-note" id="wlUsd" style="margin-top:6px;direction:ltr;text-align:start">${esc(usdTxt)}</div>
+      <div class="wl-lab"><span>خێرایی مامەڵە</span></div>
+      <div class="wl-speed"><button data-sa="speed0" aria-pressed="${!S.fast}">ئاسایی<br><small>${ltr("~0.000005 SOL")}</small></button><button data-sa="speed1" aria-pressed="${S.fast}">خێرا ⚡<br><small>${ltr("~0.000015 SOL")}</small></button></div>
+      <div id="wlErr" style="margin-top:12px"></div>
+      <button class="wl-btn" style="margin-top:12px" data-sa="review">پێداچوونەوە</button>`;
+    const sync = () => { S.to = $("#wlTo", sh).value.trim(); S.amt = $("#wlAmt", sh).value.replace(",", "."); const n = Number(S.amt); $("#wlUsd", sh).textContent = usdP && n > 0 ? "≈ " + fmtUsd(n * usdP) : ""; };
+    $("#wlTo", sh).oninput = sync; $("#wlAmt", sh).oninput = sync;
+    $("#wlAsset", sh).onchange = e => { S.asset = e.target.value; S.amt = ""; renderSend(sh); };
+  } else if (S.step === 2) {
+    const i = S.info;
+    sh.innerHTML = head("دووپاتکردنەوە") + `<div class="wl-big">${a.id === "SOL" ? "◎" : "🪙"}</div>
+      <div style="text-align:center;font-size:30px;font-weight:900;direction:ltr">${esc(fmtRaw(i.raw, a.dec, 9))} ${esc(a.sym)}</div>
+      <div class="wl-note" style="text-align:center;direction:ltr">${usdP ? "≈ " + fmtUsd(Number(fmtRaw(i.raw, a.dec, 18).replace(/,/g, "")) * usdP) : ""}</div>
+      <div style="margin-top:12px"><div class="wl-lab" style="margin-top:0"><span>بۆ ناونیشانی:</span>${i.known ? `<span style="color:#4ade80">✓ ${esc(i.known)}</span>` : `<span style="color:#fbbf24">ناونیشانی نوێ</span>`}</div>
+      <div class="wl-addr">${groups(S.to).split(" ").map((g, k, arr) => (k === 0 || k === arr.length - 1) ? `<span style="color:#14f195">${esc(g)}</span>` : esc(g)).join(" ")}</div></div>
+      <div style="margin-top:12px"><div class="wl-kv"><span>تۆڕ</span><b>Solana Mainnet</b></div><div class="wl-kv"><span>کرێی تۆڕ</span><b>${esc(fmtRaw(i.fee.lamports, 9, 9))} SOL</b></div>${i.fee.rent ? `<div class="wl-kv"><span>کرێی دروستکردنی هەژماری تۆکن (یەکجار)</span><b>${esc(fmtRaw(i.fee.rent, 9, 6))} SOL</b></div>` : ""}</div>
+      ${i.warns.map(w => `<div class="wl-warn" style="margin-top:10px">${w}</div>`).join("")}
+      ${i.danger.length ? `<div class="wl-bad" style="margin-top:10px">${i.danger.join("<br>")}</div><label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;color:#fecdd3"><input type="checkbox" id="wlAck" style="width:20px;height:20px;margin-top:2px;accent-color:#f43f5e"><span>مەترسییەکە دەزانم و دەمەوێت بەردەوام بم.</span></label>` : ""}
+      <p class="wl-note" style="margin-top:10px">ناونیشانەکە بە وردی بپشکنە؛ مامەڵەکانی بلۆکچەین ناگەڕێنرێنەوە.</p>
+      <div class="wl-acts" style="grid-template-columns:1fr 2fr;margin-top:12px"><button class="wl-btn ghost" data-sa="back">گەڕانەوە</button><button class="wl-btn green" id="wlGo" data-sa="confirm" ${i.danger.length ? "disabled" : ""}>واژۆ لە Phantom</button></div>`;
+    const ack = $("#wlAck", sh); if (ack) ack.onchange = () => { $("#wlGo", sh).disabled = !ack.checked; };
+  } else if (S.step === 3) {
+    sh.innerHTML = head("ناردن") + `<div class="wl-spin"></div><div style="text-align:center;font-weight:800" id="wlSt">${esc(S.status || "لە Phantom واژۆ بکە…")}</div>`;
+  } else {
+    const ok = S.done?.ok;
+    sh.innerHTML = head(ok ? "ناردن سەرکەوتوو بوو" : "ناردن سەرکەوتوو نەبوو") + `<div class="wl-big">${ok ? "✅" : "❌"}</div><div style="text-align:center;font-size:15px;line-height:1.8">${esc(S.done?.msg || "")}</div>
+      ${S.done?.sig ? `<a class="wl-btn ghost" style="margin-top:14px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://solscan.io/tx/${encodeURIComponent(S.done.sig)}">بینین لە Solscan</a>` : ""}
+      ${ok && S.to && !BOOK.some(b => b.addr === S.to) ? `<button class="wl-btn ghost" style="margin-top:8px" data-sa="savecontact">پاشەکەوتکردنی ناونیشان</button>` : ""}
+      <button class="wl-btn" style="margin-top:8px" data-sa="close">تەواو</button>`;
+  }
+}
+async function onSend(e, sh) {
+  const a = e.target.closest("[data-sa]")?.dataset.sa; if (!a) return;
+  const err = m => { const el = $("#wlErr", sh); if (el) el.innerHTML = m ? `<div class="wl-bad">${m}</div>` : ""; };
+  if (a === "close") return closeSheet();
+  if (a === "paste") { try { const t = (await navigator.clipboard.readText()).trim(); $("#wlTo", sh).value = t; S.to = t; } catch (er) { toast("پەیستکردن ڕێگەپێنەدراوە؛ بە دەست بیکە", true); } return; }
+  if (a === "pick") { const b = BOOK[Number(e.target.closest("[data-i]").dataset.i)]; if (b) { S.to = b.addr; renderSend(sh); } return; }
+  if (a === "speed0" || a === "speed1") { S.to = $("#wlTo", sh).value.trim(); S.amt = $("#wlAmt", sh).value; S.fast = a === "speed1"; return renderSend(sh); }
+  if (a === "max") {
+    const as = curAsset(); S.to = $("#wlTo", sh).value.trim();
+    let m = as.max; if (as.id === "SOL") { const fee = feeEstimate(as, false).lamports; m = m > fee ? m - fee : 0n; }
+    S.amt = fmtRaw(m, as.dec, as.dec).replace(/,/g, ""); return renderSend(sh);
+  }
+  if (a === "back") { S.step = 1; return renderSend(sh); }
+  if (a === "savecontact") { const name = (prompt("ناوی ئەم ناونیشانە:") || "").trim().slice(0, 24); if (name) { BOOK.unshift({ name, addr: S.to }); lsSet("wl_book", BOOK); toast("پاشەکەوت کرا ✓"); closeSheet(); paintBody(); } return; }
+  if (a === "review") {
+    S.to = $("#wlTo", sh).value.trim(); S.amt = $("#wlAmt", sh).value.replace(",", ".");
+    const as = curAsset(); err("");
+    if (!isAddr(S.to)) return err("ناونیشانی وەرگر دروست نییە.");
+    const raw = parseAmt(S.amt, as.dec); if (raw === null || raw <= 0n) return err("بڕەکە دروست نییە (زۆرترین " + as.dec + " ژمارە دوای فاریزە).");
+    if (raw > as.max) return err("باڵانس بەس نییە.");
+    const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "دەپشکنرێت…";
+    try { S.info = await analyze(as, raw); S.info.raw = raw; S.step = 2; renderSend(sh); }
+    catch (ex) { btn.disabled = false; btn.textContent = "پێداچوونەوە"; err(esc(ex.message || String(ex))); }
+    return;
+  }
+  if (a === "confirm") {
+    S.step = 3; S.status = "ئامادەکردنی مامەڵە…"; renderSend(sh);
+    try { const sig = await execute(curAsset(), S.info, st => { S.status = st; const el = $("#wlSt", sh); if (el) el.textContent = st; }); S.done = { ok: true, sig, msg: "مامەڵەکە لەسەر تۆڕ پشتڕاستکرایەوە." }; toast("ناردن سەرکەوتوو بوو ✓"); setTimeout(() => refresh(true), 1500); }
+    catch (ex) { S.done = { ok: false, msg: /reject|denied|cancel/i.test(String(ex.message)) ? "تۆ مامەڵەکەت لە Phantom ڕەتکردەوە." : String(ex.message || ex), sig: ex.sig }; }
+    S.step = 4; renderSend(sh);
+  }
+}
+/* validation + transaction plan */
+async function analyze(as, raw) {
+  const to = S.to, warns = [], danger = [];
+  const known = (BOOK.find(b => b.addr === to) || {}).name || "";
+  if (to === W.addr) warns.push("ئەمە ناونیشانی خودی والێتەکەتە.");
+  const bad = new Set([SYS, TOKEN_PROG, TOKEN22, ATA_PROG, SOL, CB_PROG]);
+  if (bad.has(to) || to === S.asset) throw new Error("ئەم ناونیشانە پرۆگرام یان Mint ـە، نەک والێت. ناردن ڕاگیرا.");
+  const info = await rpc("getAccountInfo", [to, { encoding: "base64", commitment: "confirmed" }]);
+  const acc = info?.value; const plan = { to, newRecipient: !acc, ata: "", srcAta: "", needAta: false };
+  if (acc?.executable) throw new Error("ئەم ناونیشانە پرۆگرامێکی جێبەجێکراوە؛ ناردن ڕاگیرا.");
+  if (as.id === "SOL") {
+    if (!acc && raw < RENT_MIN_SYS) throw new Error("ئەم ناونیشانە هەژماری نوێیە؛ کەمترین بڕ بۆ ناردن " + fmtRaw(RENT_MIN_SYS, 9, 6) + " SOL ـە.");
+    if (acc && acc.owner !== SYS) danger.push("⚠️ ئەم هەژمارە لە لایەن پرۆگرامێکەوە کۆنترۆڵ دەکرێت (نەک والێتی ئاسایی). ناردنی SOL بۆی ڕەنگە هەرگیز نەگەڕێتەوە.");
+    if (!acc) warns.push("ئەم ناونیشانە هێشتا چالاک نەکراوە؛ بە ناردنی ئەم بڕە چالاک دەبێت.");
+    const fee = feeEstimate(as, false); if (raw + fee.lamports > W.sol) throw new Error("باڵانس بۆ بڕ + کرێی تۆڕ بەس نییە. دوگمەی «زۆرترین» بەکاربهێنە.");
+    return { plan, warns, danger, known, fee };
+  }
+  if (acc && acc.owner === TOKEN_PROG || acc && acc.owner === TOKEN22) danger.push("⚠️ ئەم ناونیشانە خۆی هەژماری تۆکنە، نەک والێتی خاوەن. ناونیشانی والێتی وەرگر بنووسە.");
+  if (as.prog === TOKEN22) {
+    const mi = await rpc("getAccountInfo", [as.id, { encoding: "jsonParsed", commitment: "confirmed" }]);
+    const ext = (mi?.value?.data?.parsed?.info?.extensions || []).map(x => x.extension);
+    const blocked = ext.filter(x => ["transferFeeConfig", "transferHook", "nonTransferable", "confidentialTransferMint", "permanentDelegate"].includes(x));
+    if (blocked.some(x => ["transferFeeConfig", "transferHook", "nonTransferable"].includes(x))) throw new Error("ئەم تۆکنە (Token-2022) ڕێکخستنی تایبەتی هەیە (" + blocked.join(", ") + ") و لێرە پشتگیری ناکرێت. لە Phantom بنێرە.");
+  }
+  plan.srcAta = as.tok.acct; plan.ata = await deriveAta(to, as.id, as.prog);
+  const dst = await rpc("getAccountInfo", [plan.ata, { encoding: "base64", commitment: "confirmed" }]);
+  plan.needAta = !dst?.value;
+  if (plan.needAta) warns.push("وەرگر هەژماری ئەم تۆکنەی نییە؛ بۆی دروست دەکرێت و کرێیەکەی (~0.002 SOL) لە تۆ دەبڕدرێت.");
+  const fee = feeEstimate(as, plan.needAta);
+  if (W.sol < fee.lamports + fee.rent) throw new Error("SOL ی پێویست بۆ کرێی تۆڕ بەس نییە (" + fmtRaw(fee.lamports + fee.rent, 9, 6) + " SOL).");
+  return { plan, warns, danger, known, fee };
+}
+async function execute(as, info, say) {
+  const p = phantom(); if (!p) throw new Error("Phantom نەبەستراوە");
+  const cur = p.publicKey?.toString(); if (cur && cur !== W.addr) throw new Error("والێتی Phantom گۆڕاوە؛ لاپەڕەکە نوێ بکەرەوە.");
+  const bh = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
+  const ixs = []; const f = info.fee;
+  if (S.fast) { ixs.push(ixCuLimit(f.limit), ixCuPrice(Number(f.price))); }
+  if (as.id === "SOL") ixs.push(ixTransfer(W.addr, info.plan.to, info.raw));
+  else {
+    if (info.plan.needAta) ixs.push(ixCreateAta(W.addr, info.plan.ata, info.plan.to, as.id, as.prog));
+    ixs.push(ixTransferChecked(info.plan.srcAta, as.id, info.plan.ata, W.addr, info.raw, as.dec, as.prog));
+  }
+  const tx = serializeTx(buildMessage(W.addr, bh.value.blockhash, ixs));
+  say("لە Phantom واژۆ بکە…");
+  const res = await p.request({ method: "signAndSendTransaction", params: { message: enc58(tx) } });
+  const sig = res?.signature || res; if (!sig || typeof sig !== "string") throw new Error("واژۆ وەرنەگیرا");
+  say("ناردرا؛ چاوەڕێی پشتڕاستکردنەوە…");
+  const t0 = Date.now();
+  while (Date.now() - t0 < 75000) {
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      const st = (await rpc("getSignatureStatuses", [[sig], { searchTransactionHistory: true }]))?.value?.[0];
+      if (st?.err) { const er = new Error("مامەڵەکە لەسەر تۆڕ شکستی هێنا: " + JSON.stringify(st.err)); er.sig = sig; throw er; }
+      if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) return sig;
+    } catch (e) { if (e.sig) throw e; }
+  }
+  const er = new Error("هێشتا پشتڕاست نەکراوەتەوە؛ لە Solscan بیپشکنە."); er.sig = sig; throw er;
+}
+
+/* ------------------------------------------------------------------ events + connection */
+async function connect() {
+  const p = phantom(); if (!p) return paint();
+  try { const r = await p.connect(); setAccount(r.publicKey.toString(), "phantom"); }
+  catch (e) { toast("بەستنەوە سەرکەوتوو نەبوو: " + (e?.message || e), true); }
+}
+function setAccount(addr, mode) {
+  W.addr = addr || ""; W.mode = addr ? mode : ""; W.sol = 0n; W.tokens = []; W.activity = []; W.at = 0; W.error = "";
+  if (addr) lsSet("wl_pref", mode); else lsSet("wl_pref", "");
+  paint(); if (addr) refresh();
+}
+function onRoot(e) {
+  const t = e.target;
+  const act = t.closest("[data-a]")?.dataset.a, v = t.closest("[data-v]")?.dataset.v, sendRow = t.closest("[data-send]"), bs = t.closest("[data-bsend]"), bd = t.closest("[data-bdel]");
+  if (v) { W.view = v; paint(); if (v === "activity") loadActivity(); return; }
+  if (bs) { const b = BOOK[Number(bs.dataset.bsend)]; if (b) openSend("SOL", b.addr); return; }
+  if (bd) { BOOK.splice(Number(bd.dataset.bdel), 1); lsSet("wl_book", BOOK); paintBody(); return; }
+  if (sendRow && W.mode === "phantom") return openSend(sendRow.dataset.send);
+  if (!act) return;
+  if (act === "connect") connect();
+  if (act === "watch") { const a = ($("#wlWatch")?.value || "").trim(); if (!isAddr(a)) return toast("ناونیشانەکە دروست نییە", true); lsSet("wl_watch", a); setAccount(a, "watch"); }
+  if (act === "copyaddr") copyText(W.addr);
+  if (act === "recv") openReceive();
+  if (act === "send") openSend("SOL");
+  if (act === "refresh") refresh();
+  if (act === "logout") { const p = phantom(); if (W.mode === "phantom" && p) p.disconnect().catch(() => { }); lsSet("wl_pref", ""); setAccount("", ""); }
+  if (act === "bookadd") {
+    const n = ($("#wlBN")?.value || "").trim().slice(0, 24), a = ($("#wlBA")?.value || "").trim();
+    if (!n || !isAddr(a)) return toast("ناو و ناونیشانی دروست پێویستە", true);
+    BOOK.unshift({ name: n, addr: a }); lsSet("wl_book", BOOK); paintBody(); toast("زیاد کرا ✓");
+  }
+}
+function init() {
+  if (!ensureUI()) return setTimeout(init, 300);
+  paint();
+  const p = phantom();
+  if (p) { p.on?.("accountChanged", k => { if (W.mode === "phantom") setAccount(k ? k.toString() : "", k ? "phantom" : ""); }); }
+  if (p && lsGet("wl_pref", "") === "phantom") p.connect({ onlyIfTrusted: true }).then(r => setAccount(r.publicKey.toString(), "phantom")).catch(() => paint());
+  else { const w = lsGet("wl_watch", ""); if (w && isAddr(w) && lsGet("wl_pref", "") === "watch") setAccount(w, "watch"); }
+  if (document.body.dataset.tab === "wal" || lsGet("ssb_tab_w", 0) && localStorage.getItem("ssb_tab") === "wal") {
+    if (typeof window.goTab === "function") window.goTab("wal"); else document.body.dataset.tab = "wal";
+    $('nav.bar button[data-go="wal"]')?.setAttribute("aria-selected", "true");
+  }
+  setInterval(() => { if (W.addr && document.body.dataset.tab === "wal" && !document.hidden && !sheetEl) refresh(true); }, 20000);
+}
+window.SSBWallet = { state: W, qrMatrix, deriveAta, buildMessage, serializeTx, onCurve, refresh };
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();
+
+</script>
 </body>
 </html>
