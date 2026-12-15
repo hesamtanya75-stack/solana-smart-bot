@@ -21,46 +21,37 @@ body.embed #topbar,body.embed #scanCard{display:none!important}
 h2{font-size:.95em;font-weight:800;display:flex;align-items:center;gap:.4em;margin-bottom:.5em}
 button{font:inherit;cursor:pointer;color:#fff;border:0}
 button:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px}
 input{width:100%;height:2.6em;border-radius:.7em;border:1px solid var(--line);background:#050a22;color:var(--text);padding:0 .8em;font:inherit;font-size:.9em;direction:ltr;margin-top:.5em}
 input::placeholder{color:#8a86bd;direction:rtl}
 .hidden{display:none!important}
 .muted{color:var(--muted);font-size:.8em}
 .ltr{direction:ltr;text-align:left}
 .btn{width:100%;min-height:2.7em;border-radius:.8em;font-weight:800;font-size:.9em;padding:.3em .6em;margin-top:.6em;display:flex;align-items:center;justify-content:center;gap:.4em}
-.btn.blue{background:linear-gradient(90deg,#1260e2,#1a6cf0);box-shadow:0 0 12px rgba(20,100,235,.5)}
-.btn.green{background:linear-gradient(90deg,#02b862,#03cc72);box-shadow:0 0 12px rgba(3,200,110,.4)}
-.btn.red{background:linear-gradient(90deg,#e02844,#ec3450);box-shadow:0 0 12px rgba(236,52,80,.45)}
+.btn.blue{background:linear-gradient(90deg,#1260e2,#1a6cf0)}
+.btn.green{background:linear-gradient(90deg,#02b862,#03cc72)}
+.btn.red{background:linear-gradient(90deg,#e02844,#ec3450)}
 .btn.gray{background:#252058;border:1px solid var(--line)}
 .msg{margin-top:.5em;font-size:.8em;line-height:1.6;word-break:break-word;color:var(--amber)}
 .msg.ok{color:#4ade80}.msg.bad{color:#fb7185}
 .msg a{color:#93c5fd}
-
 .whead{display:flex;align-items:center;justify-content:space-between;gap:.5em}
-.whead .ttl{display:flex;align-items:center;gap:.5em;font-weight:800;font-size:.95em}
-.ico{width:1.5em;height:1.5em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .chip{display:inline-flex;align-items:center;gap:.35em;padding:.15em .8em;border-radius:99px;font-size:.75em;font-weight:800;border:1px solid}
-.chip i{width:.55em;height:.55em;border-radius:50%;background:currentColor;display:inline-block}
 .chip.on{background:rgba(34,197,94,.18);color:#4ade80;border-color:rgba(34,197,94,.55)}
 .chip.off{background:rgba(148,163,184,.15);color:#cbd5e1;border-color:rgba(148,163,184,.4)}
 .chip.bad{background:rgba(244,63,94,.18);color:#fb7185;border-color:rgba(244,63,94,.55)}
 .bal{margin:.7em 0 .3em;text-align:center;padding:.7em .4em;border-radius:.9em;background:linear-gradient(180deg,#1a1060,#0b0a35);border:1px solid #46349f}
 .bal small{display:block;color:var(--muted);font-size:.72em}
-.bal b{display:block;font-size:2em;font-weight:900;direction:ltr;letter-spacing:.3px;line-height:1.2}
+.bal b{display:block;font-size:2em;font-weight:900;direction:ltr;line-height:1.2}
 .bal span{display:block;color:#a9a4e6;font-size:.85em;direction:ltr}
-.low{margin-top:.5em;font-size:.78em;color:#fbbf24;text-align:center}
-
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:.3em;margin:.7em 0 .6em;padding:.25em;border-radius:.9em;background:#0a0933;border:1px solid var(--line)}
 .seg button{background:none;color:var(--muted);padding:.55em 0;border-radius:.7em;font-size:.78em;font-weight:800}
-.seg button[aria-selected="true"]{background:#2b1fa3;color:#fff;box-shadow:0 0 10px rgba(80,60,220,.5)}
-
+.seg button[aria-selected="true"]{background:#2b1fa3;color:#fff}
 .kv{display:flex;justify-content:space-between;align-items:center;gap:.6em;padding:.55em 0;border-bottom:1px solid rgba(124,92,255,.22);font-size:.85em}
-.kv:last-child{border:0}
 .kv>span:first-child{color:var(--muted)}
 .kv b{direction:ltr;text-align:left;font-weight:800}
 .good{color:#4ade80}.bad{color:#fb7185}
-.addr{margin-top:.4em;padding:.7em;border-radius:.8em;background:#050a22;border:1px dashed #5b44c9;font-family:ui-monospace,Menlo,monospace;font-size:.78em;direction:ltr;text-align:left;word-break:break-all;line-height:1.6}
-.warn{margin-top:.6em;padding:.55em .7em;border-radius:.8em;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:.78em;line-height:1.6}
+.addr{margin-top:.4em;padding:.7em;border-radius:.8em;background:#050a22;border:1px dashed #5b44c9;font-family:ui-monospace,Menlo,monospace;font-size:.78em;direction:ltr;text-align:left;word-break:break-all}
+.warn{margin-top:.6em;padding:.55em .7em;border-radius:.8em;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:.78em}
 .warn.red{background:rgba(244,63,94,.12);border-color:rgba(244,63,94,.5);color:#fecdd3}
 .row2{display:flex;gap:.5em;align-items:center}
 .row2 input{flex:1;min-width:0}
@@ -69,28 +60,23 @@ input::placeholder{color:#8a86bd;direction:rtl}
 .opts button{height:2.6em;border-radius:.7em;background:#14124a;border:1px solid var(--line);font-size:.8em;font-weight:800;color:var(--muted)}
 .opts button[aria-pressed="true"]{background:#2b1fa3;color:#fff;border-color:#7c5cff}
 .sw{position:relative;width:3em;height:1.7em;flex:none;border-radius:99px;background:#2a2766;padding:0}
-.sw::after{content:"";position:absolute;top:.2em;inset-inline-start:.2em;width:1.3em;height:1.3em;border-radius:50%;background:#fff;transition:inset-inline-start .15s}
+.sw::after{content:"";position:absolute;top:.2em;inset-inline-start:.2em;width:1.3em;height:1.3em;border-radius:50%;background:#fff}
 .sw[aria-pressed="true"]{background:var(--green)}
 .sw[aria-pressed="true"]::after{inset-inline-start:1.5em}
-.pos{border:1px solid rgba(124,92,255,.3);border-radius:.8em;padding:.6em;margin-top:.5em;background:rgba(6,7,28,.5);font-size:.82em}
+.pos{border:1px solid rgba(124,92,255,.3);border-radius:.8em;padding:.6em;margin-top:.5em;font-size:.82em}
 .pos .top{display:flex;justify-content:space-between;gap:.5em;align-items:center}
-.pos .sub{display:flex;justify-content:space-between;gap:.5em;margin-top:.25em;color:var(--muted);font-size:.9em;direction:ltr}
+.pos .sub{display:flex;justify-content:space-between;margin-top:.25em;color:var(--muted);direction:ltr}
 .pos a{color:#93c5fd}
 .empty{text-align:center;color:var(--muted);padding:1em 0;font-size:.85em}
-.login p{color:var(--muted);font-size:.8em;margin-bottom:.2em}
-.verdict{margin-top:.7em;padding:.6em .7em;border-radius:.8em;font-weight:800;font-size:.85em}
-.verdict.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.5);color:#bbf7d0}
-.verdict.bad{background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.5);color:#fecdd3}
-.reason{font-weight:400;font-size:.9em;margin-top:.25em;direction:ltr;text-align:left}
+.login p{color:var(--muted);font-size:.8em}
 </style>
 </head>
-<body><script src="/chart-fix.js"></script>
-<script src="/wallet-embed.js"></script>
+<body>
 <div class="wrapper">
 
 <div class="card login" id="loginBox">
   <h2>🔐 چوونەژوورەوە</h2>
-  <p>بۆ بینینی وۆڵێت و ناردن، بە وشەی نهێنی خاوەنەکە بچۆ ژوورەوە.</p>
+  <p>بە وشەی نهێنی خاوەنەکە بچۆ ژوورەوە.</p>
   <input id="pw" type="password" placeholder="وشەی نهێنی" autocomplete="current-password">
   <input id="totp" class="hidden" inputmode="numeric" placeholder="کۆدی Authenticator">
   <button id="loginBtn" class="btn blue">چوونەژوورەوە</button>
@@ -98,21 +84,12 @@ input::placeholder{color:#8a86bd;direction:rtl}
 </div>
 
 <div id="app" class="hidden">
-  <div class="card" id="topbar" style="display:flex;justify-content:space-between;align-items:center">
-    <h2 style="margin:0">🤖 بۆت</h2>
-    <div class="muted"><a href="/app" style="color:#93c5fd">داشبۆرد</a> · <a href="#" id="logoutLink" style="color:#93c5fd">دەرچوون</a></div>
-  </div>
-
   <div class="card" id="walletCard">
     <div class="whead">
-      <div class="ttl">
-        <svg class="ico" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3"/><path d="M21 9h-4a2 2 0 0 0 0 4h4z"/></svg>
-        وۆڵێتی بۆت
-      </div>
-      <span class="chip off" id="stateChip"><i></i><span id="stateTxt">...</span></span>
+      <div style="font-weight:800">👛 وۆڵێتی بۆت</div>
+      <span class="chip off" id="stateChip"><span id="stateTxt">...</span></span>
     </div>
     <div class="bal"><small>باڵانس</small><b id="balSol">—</b><span id="balUsd"></span></div>
-    <div class="low hidden" id="lowMsg"></div>
     <div class="seg" role="tablist">
       <button role="tab" data-tab="recv" aria-selected="true">وەرگرتن</button>
       <button role="tab" data-tab="send" aria-selected="false">ناردن</button>
@@ -121,8 +98,6 @@ input::placeholder{color:#8a86bd;direction:rtl}
     </div>
     <div id="panel"></div>
   </div>
-
-  <div class="card" id="scanCard"><h2>🔍 پشکنین و کڕین</h2><div id="scanBody"></div></div>
 </div>
 
 </div>
@@ -130,9 +105,8 @@ input::placeholder{color:#8a86bd;direction:rtl}
 <script>
 var tok = null;
 try { tok = sessionStorage.getItem("tok") || localStorage.getItem("ssb_token"); } catch (e) {}
-var challengeId = null, S = null, tab = "recv", solPx = 0, scanBuilt = false;
+var challengeId = null, S = null, tab = "recv", solPx = 0;
 var SOL_MINT = "So11111111111111111111111111111111111111112";
-var MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 var EMBEDDED = /[?&]embed=1/.test(location.search);
 if (EMBEDDED) document.body.classList.add("embed");
 
@@ -154,12 +128,6 @@ function kv(k, v, cls) { return h("div", { cls: "kv" }, [h("span", { text: k }),
 function btn(text, cls, fn) { return h("button", { cls: "btn " + cls, text: text, onclick: fn, type: "button" }); }
 function fmtSol(v) { return v == null ? "—" : Number(v).toFixed(4); }
 function fmtTime(ms) { return ms ? new Date(ms).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"; }
-function usd(n) {
-  n = Number(n) || 0;
-  if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
-  if (n >= 1e3) return "$" + (n / 1e3).toFixed(1) + "K";
-  return "$" + n.toFixed(0);
-}
 
 async function api(path, method, body, auth) {
   var hd = { "Content-Type": "application/json" };
@@ -175,7 +143,6 @@ function logout() {
   showApp(false);
 }
 
-/* ---------- login ---------- */
 $("loginBtn").onclick = async function () {
   $("loginMsg").textContent = "";
   var r = challengeId
@@ -189,38 +156,29 @@ $("loginBtn").onclick = async function () {
   }
   $("loginMsg").textContent = (r.data && r.data.error) || ("هەڵە " + r.status);
 };
-$("logoutLink").onclick = async function (e) { e.preventDefault(); await api("/api/logout", "POST", null, true); logout(); };
 
-/* ---------- header ---------- */
 function renderHead() {
   var on = S.armed && S.masterOn && !S.halted;
   $("stateChip").className = "chip " + (S.halted || S.walletError ? "bad" : on ? "on" : "off");
   $("stateTxt").textContent = S.walletError ? "وۆڵێت هەڵەیە" : S.halted ? "وەستێنراوە" : on ? "چالاک" : "ڕاوەستاو";
   $("balSol").textContent = S.sol == null ? "—" : fmtSol(S.sol) + " SOL";
   $("balUsd").textContent = (S.sol != null && solPx > 0) ? "≈ $" + (S.sol * solPx).toFixed(2) : "";
-  var low = $("lowMsg");
-  if (S.sol != null && S.sol < 0.03) {
-    low.textContent = "⚠ باڵانس کەمە. بۆ کڕینی ڕاستەقینە لانی کەم 0.03 SOL پێویستە (کڕین + کرێ).";
-    low.classList.remove("hidden");
-  } else low.classList.add("hidden");
 }
 
-/* ---------- panels ---------- */
 function panelRecv() {
   var p = h("div");
   if (!S.address) {
-    p.appendChild(h("div", { cls: "warn red", text: S.walletError || "ناونیشانی وۆڵێت نییە (LIVE_WALLET_KEY بپشکنە)" }));
+    p.appendChild(h("div", { cls: "warn red", text: S.walletError || "ناونیشانی وۆڵێت نییە" }));
     return p;
   }
   p.appendChild(h("div", { cls: "muted", text: "ناونیشانی وەرگرتن (Solana)" }));
   p.appendChild(h("div", { cls: "addr", text: S.address }));
   var out = h("div", { cls: "msg ok" });
   p.appendChild(btn("کۆپیکردنی ناونیشان", "gray", function () {
-    if (navigator.clipboard) navigator.clipboard.writeText(S.address).then(function () { out.textContent = "✓ کۆپی کرا"; }, function () { out.textContent = "کۆپی نەکرا؛ ناونیشانەکە بە دەست دیاری بکە"; });
-    else out.textContent = "کۆپی نەکرا؛ ناونیشانەکە بە دەست دیاری بکە";
+    if (navigator.clipboard) navigator.clipboard.writeText(S.address).then(function () { out.textContent = "✓ کۆپی کرا"; }, function () { out.textContent = "کۆپی نەکرا"; });
   }));
   p.appendChild(out);
-  p.appendChild(h("div", { cls: "warn", text: "تەنها SOL (تۆڕی Solana) بنێرە بۆ ئەم ناونیشانە. ناردنی شتێکی تر یان لە تۆڕێکی تر دەبێتە هۆی لەدەستدان." }));
+  p.appendChild(h("div", { cls: "warn", text: "تەنها SOL (تۆڕی Solana) بنێرە بۆ ئەم ناونیشانە." }));
   return p;
 }
 
@@ -228,7 +186,7 @@ function panelSend() {
   var p = h("div");
   var max = S.sol != null ? Math.max(0, Math.floor((S.sol - 0.006) * 10000) / 10000) : 0;
   p.appendChild(kv("بەردەست بۆ ناردن", max.toFixed(4) + " SOL"));
-  if (S.withdrawLocked) p.appendChild(h("div", { cls: "warn", text: "ناردن تەنها بۆ ناونیشانی پاراستراو (WITHDRAW_ADDRESS) ڕێگەپێدراوە." }));
+  if (S.withdrawLocked) p.appendChild(h("div", { cls: "warn", text: "ناردن تەنها بۆ ناونیشانی پاراستراو ڕێگەپێدراوە." }));
   var to = h("input", { placeholder: "ناونیشانی وەرگر (Solana)", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
   var amt = h("input", { placeholder: "بڕ بە SOL", inputmode: "decimal", autocomplete: "off" });
   var maxBtn = h("button", { cls: "mini", type: "button", text: "MAX", onclick: function () { amt.value = String(max); } });
@@ -248,19 +206,18 @@ function panelSend() {
     pw.value = "";
     if (r.data && r.data.ok) {
       out.className = "msg ok"; out.textContent = "";
-      out.appendChild(document.createTextNode("✓ ناردرا (" + r.data.status + ") "));
+      out.appendChild(document.createTextNode("✓ ناردرا "));
       out.appendChild(h("a", { href: "https://solscan.io/tx/" + encodeURIComponent(r.data.signature), target: "_blank", rel: "noopener", text: "Solscan" }));
       amt.value = ""; load();
     } else { out.className = "msg bad"; out.textContent = "هەڵە: " + ((r.data && r.data.error) || r.status); }
   }));
   p.appendChild(out);
-  p.appendChild(h("div", { cls: "muted", style: "margin-top:.5em", text: "کرێی مامەڵە نزیکەی 0.000005 SOL ـە؛ 0.005 SOL لە وۆڵێتدا دەمێنێتەوە." }));
   return p;
 }
 
 function panelPos() {
   var p = h("div");
-  if (!S.positions.length) { p.appendChild(h("div", { cls: "empty", text: "هێشتا هیچ پۆزیشنێکی ڕاستەقینە نییە." })); return p; }
+  if (!S.positions || !S.positions.length) { p.appendChild(h("div", { cls: "empty", text: "هێشتا هیچ پۆزیشنێکی ڕاستەقینە نییە." })); return p; }
   S.positions.slice().reverse().forEach(function (x) {
     var pl = x.sold && x.receivedSol != null ? x.receivedSol - x.spentSol : null;
     var chip = h("span", { cls: "chip " + (x.sold ? "off" : "on"), text: x.sold ? "داخراو" : "کراوە" });
@@ -270,8 +227,7 @@ function panelPos() {
     if (x.sellSig) { links.push(document.createTextNode(" · ")); links.push(h("a", { href: "https://solscan.io/tx/" + encodeURIComponent(x.sellSig), target: "_blank", rel: "noopener", text: "sell" })); }
     p.appendChild(h("div", { cls: "pos" }, [
       h("div", { cls: "top" }, [h("span", { text: (x.symbol ? "$" + x.symbol : x.mint.slice(0, 6) + "…"), style: "font-weight:800" }), chip, right]),
-      h("div", { cls: "sub" }, [h("span", { text: fmtTime(x.boughtAt) }), h("span", {}, links)]),
-      x.note ? h("div", { cls: "muted", text: x.note }) : null
+      h("div", { cls: "sub" }, [h("span", { text: fmtTime(x.boughtAt) }), h("span", {}, links)])
     ]));
   });
   return p;
@@ -292,16 +248,17 @@ function panelCtl() {
     liveAct("/live/settings", { enabled: !S.armed }, out);
   };
   p.appendChild(h("div", { cls: "kv" }, [h("span", { text: "کڕینی ڕاستەقینە (چالاککردن)" }), sw]));
-  p.appendChild(h("div", { cls: "muted", style: "margin-top:.4em", text: "بڕی هەر کڕین (SOL). کرێی هەژماری token نزیکەی 0.002 SOL ـە، بۆیە 0.01 زۆر بچووکە." }));
   var opts = h("div", { cls: "opts" });
   [0.01, 0.02, 0.05].forEach(function (v) {
     opts.appendChild(h("button", { type: "button", text: String(v), "aria-pressed": String(Number(S.buySol) === v),
       onclick: function () { liveAct("/live/settings", { buySol: v }, out); } }));
   });
   p.appendChild(opts);
-  p.appendChild(kv("ئەمڕۆ کڕدراو", S.buysToday + " / " + S.limits.maxBuysPerDay));
-  p.appendChild(kv("زیانی بەدوای یەک", S.consecutiveLosses + " / " + S.limits.maxLosses));
-  p.appendChild(kv("زۆرترین پۆزیشنی کراوە", String(S.limits.maxOpen)));
+  if (S.limits) {
+    p.appendChild(kv("ئەمڕۆ کڕدراو", S.buysToday + " / " + S.limits.maxBuysPerDay));
+    p.appendChild(kv("زیانی بەدوای یەک", S.consecutiveLosses + " / " + S.limits.maxLosses));
+    p.appendChild(kv("زۆرترین پۆزیشنی کراوە", String(S.limits.maxOpen)));
+  }
   if (S.halted) {
     p.appendChild(h("div", { cls: "warn red", text: "⛔ وەستێنراوە: " + S.haltReason }));
     p.appendChild(btn("بەردەوامبوون دوای پشکنین", "gray", function () { liveAct("/live/resume", {}, out); }));
@@ -323,95 +280,6 @@ function renderPanel() {
 }
 document.querySelectorAll(".seg button").forEach(function (b) { b.onclick = function () { tab = b.dataset.tab; renderPanel(); }; });
 
-/* ---------- scan + buy (standalone page only; the dashboard has its own scanner) ---------- */
-function liveText(s) {
-  s = String(s || "");
-  if (s.indexOf("bought") === 0) {
-    return s.indexOf("unconfirmed") > -1 ? "ناردرا، بەڵام هێشتا پشتڕاست نەبووەتەوە (لە Solscan بپشکنە)" : "✓ بە ڕاستەقینە کڕدرا";
-  }
-  if (s.indexOf("halted") === 0) return "⛔ وەستێنراوە: " + s.slice(8);
-  var m = {
-    "live off (master secret)": "LIVE_TRADING لە Cloudflare ڕێکنەخراوە بە on",
-    "not armed in dashboard": "سەرەتا «چالاککردنی کڕینی ڕاستەقینە» بکە",
-    "wallet balance too low": "باڵانسی وۆڵێت کەمە",
-    "daily buy limit": "سنووری کڕینی ئەمڕۆ تەواو بووە",
-    "max open positions": "زۆرترین پۆزیشنی کراوە پڕە",
-    "already traded": "ئەم کۆینە پێشتر کڕدراوە",
-    "buy tx failed": "مامەڵەی کڕین سەرکەوتوو نەبوو",
-    "no wallet": "وۆڵێت نییە"
-  };
-  return m[s] || s;
-}
-function buildScan() {
-  if (scanBuilt) return; scanBuilt = true;
-  var b = $("scanBody"); b.textContent = "";
-  var mint = h("input", { placeholder: "ئەدرەسی کۆین (Mint)", autocapitalize: "off", autocomplete: "off", spellcheck: "false" });
-  var found = h("div"), res = h("div");
-  b.appendChild(mint);
-  b.appendChild(btn("🔍 پشکنینی کۆین", "blue", function () { doScan(mint.value.trim(), res); }));
-  b.appendChild(btn("🔄 دۆزینەوەی کۆینی سەلامەت", "gray", function () { doDiscover(found, mint, res); }));
-  b.appendChild(found); b.appendChild(res);
-}
-async function doScan(mint, res) {
-  res.textContent = "";
-  if (!MINT_RE.test(mint)) { res.appendChild(h("div", { cls: "msg bad", text: "ئەدرەسی کۆین دروست نییە" })); return; }
-  res.appendChild(h("div", { cls: "msg", text: "پشکنین دەکرێت..." }));
-  var r = await api("/api/scan", "POST", { mint: mint }, true);
-  if (r.status === 401) { logout(); return; }
-  res.textContent = "";
-  if (!r.data || !r.data.ok) { res.appendChild(h("div", { cls: "msg bad", text: "هەڵە: " + ((r.data && r.data.error) || r.status) })); return; }
-  renderScanResult(r.data.data, mint, res);
-}
-function renderScanResult(d, mint, res) {
-  res.appendChild(kv("ناو", String(d.name || "?") + (d.tick ? " (" + d.tick + ")" : "")));
-  res.appendChild(kv("نرخ", "$" + Number(d.price || 0).toPrecision(4)));
-  res.appendChild(kv("لیکویدیتی", usd(d.liq)));
-  res.appendChild(kv("حجمی 24h", usd(d.vol)));
-  res.appendChild(kv("کڕین / فرۆشتن", d.buys + " / " + d.sells));
-  res.appendChild(kv("گەورەترین خاوەن", Number(d.largestPct || 0).toFixed(1) + "%"));
-  res.appendChild(kv("RugCheck", d.rugScore == null ? "—" : String(d.rugScore)));
-  if (!d.ok) {
-    var v = h("div", { cls: "verdict bad" }, [h("div", { text: "⛔ پشکنینی ئاسایشی تێنەپەڕاند" })]);
-    (d.reasons || []).forEach(function (x) { v.appendChild(h("div", { cls: "reason", text: String(x) })); });
-    res.appendChild(v);
-    return;
-  }
-  res.appendChild(h("div", { cls: "verdict ok", text: "✅ هەموو پشکنینەکانی ئاسایشی تێپەڕاند" }));
-  var sol = S ? S.buySol : 0.01;
-  var out = h("div", { cls: "msg" });
-  var buy = btn("🟢 کڕینی ڕاستەقینە (" + sol + " SOL)", "green", async function () {
-    if (!confirm("بە " + sol + " SOL ی ڕاستەقینە " + String(d.name || mint) + " بکڕدرێت؟\nدەکرێت هەموو پارەکە لەدەست بچێت.")) return;
-    buy.disabled = true; out.className = "msg"; out.textContent = "دەکڕدرێت...";
-    var r = await api("/live/buy", "POST", { mint: mint }, true);
-    buy.disabled = false;
-    if (r.data && r.data.ok) {
-      var good = String(r.data.live || "").indexOf("bought") === 0;
-      out.className = "msg " + (good ? "ok" : "bad");
-      out.textContent = liveText(r.data.live);
-      load();
-    } else {
-      out.className = "msg bad";
-      out.textContent = "هەڵە: " + ((r.data && r.data.error) || r.status);
-    }
-  });
-  res.appendChild(buy);
-  res.appendChild(out);
-}
-async function doDiscover(found, mintInput, res) {
-  found.textContent = "";
-  found.appendChild(h("div", { cls: "msg", text: "دەگەڕێت... (دەکرێت چەند چرکەیەک بخایەنێت)" }));
-  var r = await api("/api/discover", "GET", null, true);
-  found.textContent = "";
-  if (r.status === 401) { logout(); return; }
-  if (!r.data || !r.data.ok) { found.appendChild(h("div", { cls: "msg bad", text: "هەڵە: " + ((r.data && r.data.error) || r.status) })); return; }
-  if (r.data.message) found.appendChild(h("div", { cls: "msg", text: r.data.message }));
-  (r.data.tokens || []).forEach(function (t) {
-    var label = String(t.name).slice(0, 28) + (Number(t.liquidity) > 0 ? " · " + usd(t.liquidity) : "");
-    found.appendChild(btn(label, "gray", function () { mintInput.value = t.mint; doScan(t.mint, res); }));
-  });
-}
-
-/* ---------- data ---------- */
 async function loadPrice() {
   try {
     var r = await fetch("https://lite-api.jup.ag/price/v3?ids=" + SOL_MINT, { cache: "no-store" });
@@ -427,11 +295,10 @@ async function load() {
   if (!r.data || r.data.error) { $("balSol").textContent = "—"; $("stateTxt").textContent = "هەڵە"; return; }
   S = r.data;
   renderHead();
-  if (tab !== "send" || !$("panel").firstChild) renderPanel();   // never wipe the send form while typing
+  if (tab !== "send" || !$("panel").firstChild) renderPanel();
 }
-async function loadAll() { await loadPrice(); await load(); buildScan(); }
+async function loadAll() { await loadPrice(); await load(); }
 
-/* ---------- embedded in the dashboard: size sync + pick up its login ---------- */
 if (EMBEDDED) {
   setInterval(function () {
     try { parent.postMessage({ botH: document.documentElement.scrollHeight }, location.origin); } catch (e) {}
