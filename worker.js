@@ -1001,15 +1001,7 @@ async function readProfile(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-        if (url.pathname.startsWith("/live/")) return live.fetch(request, env);
-
-    if (url.pathname === "/wallet") {
-      const r = await env.ASSETS.fetch(new Request(new URL("/bot.html", request.url), { method: "GET" }));
-      return new Response(await r.text(), {
-        status: r.status,
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
-      });
-    }
+        
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, build: BUILD_ID, frontend: "premium-dashboard-v2", asset: "index.html" });
     }
