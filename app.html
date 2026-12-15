@@ -1163,5 +1163,25 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   setInterval(refresh, 6000);
 })();
 </script>
-</body>
+</body><script>
+(function () {
+  var live = document.querySelector("section.live");
+  if (!live) return;
+  live.style.display = "none";
+  var s = document.createElement("section");
+  s.className = "box full";
+  s.setAttribute("data-t", "bot");
+  s.style.cssText = "padding:6px;order:3";
+  var f = document.createElement("iframe");
+  f.src = "/wallet?embed=1";
+  f.title = "وۆڵێت";
+  f.style.cssText = "width:100%;border:0;height:420px;background:transparent;display:block";
+  s.appendChild(f);
+  live.parentNode.insertBefore(s, live);
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin || e.source !== f.contentWindow) return;
+    if (e.data && e.data.botH) f.style.height = (e.data.botH + 8) + "px";
+  });
+})();
+</script>
 </html>
