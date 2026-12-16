@@ -3,6 +3,10 @@
 // LIVE_TRADING ("on" = master permission to BUY), optional JUPITER_API_KEY, optional WITHDRAW_ADDRESS.
 // Buying also needs the "armed" switch inside the dashboard (stored in KV, default OFF).
 // Selling/exiting works whenever the wallet key exists, so positions can always be closed.
+//
+// v2 changes: exits can no longer be blocked by the price-impact limit, sells use higher slippage and
+// priority fee, trailing stop added, peak tracking, unconfirmed sells are tracked, positions that cannot
+// be sold for 2 hours are written off (so they stop blocking new buys), cheaper priority fee on buys.
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const JUP = "https://lite-api.jup.ag/swap/v1"; // same free endpoint your dashboard (index.html) already uses
@@ -12,19 +16,27 @@ export const LIVE = {
   MAX_BUYS_PER_DAY: 5,
   MAX_OPEN: 3,
   MAX_CONSECUTIVE_LOSSES: 3,         // then buying halts until you resume
-  SLIPPAGE_BPS: 300,                 // 3%
-  MAX_PRICE_IMPACT: 0.05,            // 5%
-  MAX_PRIORITY_LAMPORTS: 1_000_000,
+  // --- buys ---
+  SLIPPAGE_BPS: 300,                 // 3% on buys
+  MAX_PRICE_IMPACT: 0.05,            // buys are refused above 5% price impact
+  BUY_PRIORITY_LAMPORTS: 100_000,    // max 0.0001 SOL priority fee on a buy (was 0.001 = 10% of a 0.01 SOL buy)
   BUY_MIN_SOL: 0.005,
   BUY_MAX_SOL: 0.05,
   BUY_DEFAULT_SOL: 0.01,
+  // --- sells (exits must succeed, so they are more permissive than buys) ---
+  SELL_SLIPPAGE_BPS: 1000,           // 10% on sells so a falling price cannot make the exit fail
+  SELL_MAX_PRICE_IMPACT: 0.5,        // sells are only refused above 50% impact (was 5%: could block every exit in a dump)
+  SELL_PRIORITY_LAMPORTS: 500_000,   // max 0.0005 SOL priority fee on a sell
   // --- safety filters (checked before every buy) ---
   MIN_MCAP_SOL: 100,                 // rough market-cap floor, estimated from a sell quote
   MAX_SELL_IMPACT: 0.15,             // test-sell price impact must be < 15%
-  // --- exits ---
-  STOP_LOSS: 0.15,                   // sell if position value falls 15% (live exits are independent of paper exits)
-  TAKE_PROFIT: 0.30,                 // sell if position value rises 30%
+  // --- exits (live exits are independent of paper exits) ---
+  STOP_LOSS: 0.15,                   // sell if position value falls 15% (value is measured by a real sell quote)
+  TAKE_PROFIT: 0.60,                 // sell everything at +60%
+  TRAIL_START: 0.20,                 // once the position was +20% ...
+  TRAIL_DROP: 0.10,                  // ... sell if it falls 10% from its peak
   MAX_HOLD_MS: 30 * 60 * 1000,       // sell anyway after 30 minutes
+  ABANDON_AFTER_MS: 2 * 60 * 60 * 1000, // cannot sell for 2h (and 20+ tries): write it off so it stops blocking buys
   MAX_DAILY_LOSS_LAMPORTS: 30_000_000 // halt buying after losing 0.03 SOL in one day
 };
 
@@ -137,18 +149,24 @@ function jupHeaders(env) {
   if (env.JUPITER_API_KEY) h["x-api-key"] = String(env.JUPITER_API_KEY).trim();
   return h;
 }
-async function jupSwap(env, wallet, inputMint, outputMint, amount) {
-  const qUrl = JUP + "/quote?inputMint=" + inputMint + "&outputMint=" + outputMint +
-    "&amount=" + amount + "&slippageBps=" + LIVE.SLIPPAGE_BPS + "&restrictIntermediateTokens=true";
-  const q = await fetch(qUrl, { headers: jupHeaders(env), signal: AbortSignal.timeout(10000) });
-  if (!q.ok) throw new Error("Jupiter quote HTTP " + q.status);
-  const quote = await q.json();
-  if (Number(quote.priceImpactPct || 0) > LIVE.MAX_PRICE_IMPACT) throw new Error("price impact too high");
+async function jupQuote(env, inMint, outMint, amount, slippageBps = LIVE.SLIPPAGE_BPS) {
+  const url = JUP + "/quote?inputMint=" + inMint + "&outputMint=" + outMint +
+    "&amount=" + amount + "&slippageBps=" + slippageBps + "&restrictIntermediateTokens=true";
+  const r = await fetch(url, { headers: jupHeaders(env), signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error("Jupiter quote HTTP " + r.status);
+  return r.json();
+}
+// isSell = true: higher slippage + priority fee and a much looser price-impact limit, so exits do not get stuck.
+async function jupSwap(env, wallet, inputMint, outputMint, amount, isSell = false) {
+  const quote = await jupQuote(env, inputMint, outputMint, amount, isSell ? LIVE.SELL_SLIPPAGE_BPS : LIVE.SLIPPAGE_BPS);
+  const maxImpact = isSell ? LIVE.SELL_MAX_PRICE_IMPACT : LIVE.MAX_PRICE_IMPACT;
+  if (Number(quote.priceImpactPct || 0) > maxImpact) throw new Error("price impact too high");
   const s = await fetch(JUP + "/swap", {
     method: "POST", headers: jupHeaders(env), signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
       quoteResponse: quote, userPublicKey: wallet.address, dynamicComputeUnitLimit: true,
-      prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: LIVE.MAX_PRIORITY_LAMPORTS, priorityLevel: "high" } }
+      prioritizationFeeLamports: { priorityLevelWithMaxLamports: {
+        maxLamports: isSell ? LIVE.SELL_PRIORITY_LAMPORTS : LIVE.BUY_PRIORITY_LAMPORTS, priorityLevel: "high" } }
     })
   });
   if (!s.ok) throw new Error("Jupiter swap HTTP " + s.status);
@@ -172,7 +190,6 @@ async function solBalanceLamports(address, env) {
 }
 
 // ---------- safety checks ----------
-const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 // Returns null if the token looks safe, otherwise a short reason string.
 export async function checkSafety(env, mint) {
   const mi = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }], env);
@@ -196,14 +213,6 @@ export async function checkSafety(env, mint) {
   return null;
 }
 
-async function jupQuote(env, inMint, outMint, amount) {
-  const url = JUP + "/quote?inputMint=" + inMint + "&outputMint=" + outMint +
-    "&amount=" + amount + "&slippageBps=" + LIVE.SLIPPAGE_BPS + "&restrictIntermediateTokens=true";
-  const r = await fetch(url, { headers: jupHeaders(env), signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw new Error("Jupiter quote HTTP " + r.status);
-  return r.json();
-}
-
 // ---------- state (KV) ----------
 const DEFAULT_LIVE = { positions: [], halted: false, haltReason: "", day: "", buysToday: 0,
   consecutiveLosses: 0, lossToday: 0, enabled: false, buySol: LIVE.BUY_DEFAULT_SOL };
@@ -211,8 +220,29 @@ async function readLive(env) {
   const st = await env.BOT_STATE.get("live_state", "json");
   return { ...DEFAULT_LIVE, ...(st && typeof st === "object" ? st : {}) };
 }
-async function saveLive(env, st) { await env.BOT_STATE.put("live_state", JSON.stringify(st)); }
+async function saveLive(env, st) {
+  // keep every open position and only the last 100 closed ones, so the KV value never grows without limit
+  const skip = Math.max(0, st.positions.filter(p => p.sold).length - 100);
+  let seen = 0;
+  st.positions = st.positions.filter(p => !p.sold || seen++ >= skip);
+  await env.BOT_STATE.put("live_state", JSON.stringify(st));
+}
 const today = () => new Date().toISOString().slice(0, 10);
+
+// Updates win/loss counters and the daily / consecutive-loss halts after a position is closed.
+function applyLossRules(st, pos, receivedLamports) {
+  if (st.day !== today()) { st.day = today(); st.buysToday = 0; st.lossToday = 0; }
+  if (receivedLamports < pos.spentLamports) {
+    st.consecutiveLosses++;
+    st.lossToday += pos.spentLamports - receivedLamports;
+  } else st.consecutiveLosses = 0;
+  if (st.lossToday >= LIVE.MAX_DAILY_LOSS_LAMPORTS && !st.halted) {
+    st.halted = true; st.haltReason = "daily loss limit reached";
+  }
+  if (st.consecutiveLosses >= LIVE.MAX_CONSECUTIVE_LOSSES) {
+    st.halted = true; st.haltReason = LIVE.MAX_CONSECUTIVE_LOSSES + " losses in a row";
+  }
+}
 
 // ---------- trading ----------
 export async function liveBuy(env, mint, symbol) {
@@ -231,10 +261,10 @@ export async function liveBuy(env, mint, symbol) {
   const wallet = await loadWallet(env);
   const bal = await solBalanceLamports(wallet.address, env);
   if (bal < buyLamports + LIVE.MIN_RESERVE_LAMPORTS) return "wallet balance too low";
-  const res = await jupSwap(env, wallet, SOL_MINT, mint, buyLamports);
+  const res = await jupSwap(env, wallet, SOL_MINT, mint, buyLamports, false);
   if (res.status === "failed") return "buy tx failed";
   st.positions.push({ mint, symbol: symbol || "", spentLamports: buyLamports, expectedOut: res.outAmount,
-    buySig: res.sig, status: res.status, boughtAt: Date.now(), sold: false });
+    buySig: res.sig, status: res.status, boughtAt: Date.now(), sold: false, peakRatio: 1 });
   st.buysToday++;
   await saveLive(env, st);
   return "bought " + res.status;
@@ -248,50 +278,99 @@ export async function liveSell(env, mint) {
   const wallet = await loadWallet(env);
   const raw = await tokenBalanceRaw(wallet.address, mint, env);
   if (raw <= 0n) {
+    // A sell that was sent earlier but not confirmed in time may have landed since: check it.
+    if (pos.pendingSell) {
+      try {
+        const r = await rpc("getSignatureStatuses", [[pos.pendingSell.sig], { searchTransactionHistory: true }], env);
+        const s = r?.value?.[0];
+        if (s && !s.err && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
+          pos.sold = true; pos.sellSig = pos.pendingSell.sig; pos.soldAt = Date.now();
+          pos.receivedLamports = pos.pendingSell.out; delete pos.pendingSell;
+          applyLossRules(st, pos, pos.receivedLamports);
+          await saveLive(env, st);
+          return "sold";
+        }
+      } catch (e) { /* fall through */ }
+    }
     if (pos.status === "unconfirmed" && Date.now() - pos.boughtAt < 3 * 60 * 1000) return "waiting for buy";
     pos.sold = true; pos.note = "no token balance (buy never landed)"; pos.soldAt = Date.now();
     await saveLive(env, st);
     return "closed empty";
   }
-  const res = await jupSwap(env, wallet, mint, SOL_MINT, raw.toString());
-  if (res.status !== "confirmed") return "sell " + res.status + " (will retry)";
+  const res = await jupSwap(env, wallet, mint, SOL_MINT, raw.toString(), true);
+  if (res.status !== "confirmed") {
+    if (res.status === "unconfirmed") { pos.pendingSell = { sig: res.sig, out: res.outAmount }; await saveLive(env, st); }
+    return "sell " + res.status + " (will retry)";
+  }
   pos.sold = true; pos.sellSig = res.sig; pos.soldAt = Date.now(); pos.receivedLamports = res.outAmount;
-  if (st.day !== today()) { st.day = today(); st.buysToday = 0; st.lossToday = 0; }
-  if (res.outAmount < pos.spentLamports) { st.consecutiveLosses++; st.lossToday += pos.spentLamports - res.outAmount; }
-  else st.consecutiveLosses = 0;
-  if (st.lossToday >= LIVE.MAX_DAILY_LOSS_LAMPORTS && !st.halted) {
-    st.halted = true; st.haltReason = "daily loss limit reached";
-  }
-  if (st.consecutiveLosses >= LIVE.MAX_CONSECUTIVE_LOSSES) {
-    st.halted = true; st.haltReason = LIVE.MAX_CONSECUTIVE_LOSSES + " losses in a row";
-  }
+  delete pos.pendingSell;
+  applyLossRules(st, pos, res.outAmount);
   await saveLive(env, st);
   return "sold";
 }
 
-// Every cron run: sell live positions on stop-loss, take-profit or max hold time (also retries failures).
-export async function liveSweep(env, state) {
+// Counts a failed exit attempt; after ABANDON_AFTER_MS of failures the position is written off
+// (the tokens stay in the wallet) so it stops occupying one of the MAX_OPEN slots.
+async function bumpSellFail(env, mint) {
+  const st = await readLive(env);
+  const pos = st.positions.find(p => p.mint === mint && !p.sold);
+  if (!pos) return;
+  pos.sellFails = (pos.sellFails || 0) + 1;
+  pos.firstSellFailAt = pos.firstSellFailAt || Date.now();
+  if (pos.sellFails >= 20 && Date.now() - pos.firstSellFailAt > LIVE.ABANDON_AFTER_MS) {
+    pos.sold = true; pos.soldAt = Date.now(); pos.receivedLamports = 0;
+    pos.note = "abandoned: could not be sold for 2 hours (tokens stay in the wallet)";
+    applyLossRules(st, pos, 0);
+  }
+  await saveLive(env, st);
+}
+
+// Called repeatedly (every ~10 s during the cron run, see live-worker.js):
+// sells live positions on stop-loss, take-profit, trailing stop or max hold time (also retries failures).
+// The position value is measured with a real sell quote, so it already includes price impact.
+export async function liveSweep(env) {
   if (!env.LIVE_WALLET_KEY) return;
   const st = await readLive(env);
-  for (const pos of st.positions.filter(p => !p.sold)) {
+  const open = st.positions.filter(p => !p.sold);
+  if (!open.length) return;
+  let wallet;
+  try { wallet = await loadWallet(env); }
+  catch (e) { console.error("live sweep: wallet error", String(e?.message || e)); return; }
+  const peaks = new Map();
+  for (const pos of open) {
     let exit = "";
     if (Date.now() - pos.boughtAt > LIVE.MAX_HOLD_MS) exit = "max hold time";
     if (!exit) {
       try {
-        const w = await loadWallet(env);
-        const raw = await tokenBalanceRaw(w.address, pos.mint, env);
+        const raw = await tokenBalanceRaw(wallet.address, pos.mint, env);
         if (raw > 0n) {
-          const q = await jupQuote(env, pos.mint, SOL_MINT, raw.toString());
+          const q = await jupQuote(env, pos.mint, SOL_MINT, raw.toString(), LIVE.SELL_SLIPPAGE_BPS);
           const ratio = Number(q.outAmount || 0) / pos.spentLamports;
+          const oldPeak = Number(pos.peakRatio || 1);
+          const peak = Math.max(oldPeak, ratio);
+          if (peak > oldPeak + 0.03) peaks.set(pos.mint, peak);
           if (ratio <= 1 - LIVE.STOP_LOSS) exit = "stop-loss";
           else if (ratio >= 1 + LIVE.TAKE_PROFIT) exit = "take-profit";
+          else if (peak >= 1 + LIVE.TRAIL_START && ratio <= peak * (1 - LIVE.TRAIL_DROP)) exit = "trailing-stop";
         }
       } catch (e) { console.error("value check failed", pos.mint, String(e?.message || e)); }
     }
     if (exit) {
-      try { console.info("live sell", exit, pos.mint, await liveSell(env, pos.mint)); }
-      catch (e) { console.error("live sell failed", pos.mint, String(e?.message || e)); }
+      let result = "";
+      try { result = await liveSell(env, pos.mint); console.info("live sell", exit, pos.mint, result); }
+      catch (e) { result = "error: " + String(e?.message || e).slice(0, 100); console.error("live sell failed", pos.mint, result); }
+      if (!/^(sold|closed empty|waiting for buy)/.test(result)) await bumpSellFail(env, pos.mint);
     }
+  }
+  // Persist new peaks (re-read first: liveSell may have changed the state meanwhile).
+  if (peaks.size) {
+    const fresh = await readLive(env);
+    let changed = false;
+    for (const p of fresh.positions) {
+      const v = peaks.get(p.mint);
+      if (v && !p.sold && v > Number(p.peakRatio || 1)) { p.peakRatio = v; changed = true; }
+    }
+    if (changed) await saveLive(env, fresh);
   }
 }
 
