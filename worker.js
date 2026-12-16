@@ -29,6 +29,10 @@ const DEFAULT_STATE = {
   lastRunAt: null,
   lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
   lastScanReport: [],
+  // Bumped by /api/reset-paper so the cron run can detect a reset made while it was running.
+  resetEpoch: 0,
+  lastResetMode: "",
+  lastResetAt: null,
   updatedAt: null
 };
 const RISKY_EXTENSIONS = new Set([6, 9, 12, 14, 26]);
@@ -1752,16 +1756,38 @@ export default {
           return json({ error: "کڕینی دیمۆ سەرکەوتوو نەبوو: " + String(error?.message || error) }, 503);
         }
       }
-      if (url.pathname === "/api/clear-closed-trades" && request.method === "POST") {
+      // Reset the PAPER bot only (never touches the real bot).
+      //   mode "history" (default): delete closed trades, keep open positions and balance.
+      //   mode "all": delete every trade, scan history, and put the balance back to $100.
+      // Also reachable as /api/clear-closed-trades (old name, history mode).
+      if ((url.pathname === "/api/reset-paper" || url.pathname === "/api/clear-closed-trades") && request.method === "POST") {
         try {
+          let mode = "history";
+          if (url.pathname === "/api/reset-paper") {
+            const body = await request.json().catch(() => ({}));
+            if (body && body.mode === "all") mode = "all";
+          }
           const state = await readState(env);
           const before = state.trades.length;
-          state.trades = state.trades.filter(trade => !trade.sold);
+          if (mode === "all") {
+            state.trades = [];
+            state.balance = 100;
+            state.scannedMints = [];
+            state.deferredMints = [];
+            state.pendingMints = [];
+            state.lastScanReport = [];
+            state.lastScanData = null;
+          } else {
+            state.trades = state.trades.filter(trade => !trade.sold);
+          }
           const removed = before - state.trades.length;
+          state.resetEpoch = Number(state.resetEpoch || 0) + 1;
+          state.lastResetMode = mode;
+          state.lastResetAt = new Date().toISOString();
           await saveState(env, state);
-          return json({ ok: true, removed, balance: state.balance, state });
+          return json({ ok: true, mode, removed, balance: state.balance, state });
         } catch {
-          return json({ error: "نەتوانرا مامەڵە داخراوەکان پاک بکرێنەوە" }, 500);
+          return json({ error: "نەتوانرا مێژووی بۆتی خەیاڵی ڕیسێت بکرێت" }, 500);
         }
       }
       if (url.pathname === "/api/automation" && request.method === "POST") {
@@ -1811,7 +1837,43 @@ export default {
       const startedAt = Date.now();
       rpcDiagnostics = { successes: [], errors: [] };
       const state = await readState(env);
-      const loadedUpdatedAt = state.updatedAt;
+      let loadedEpoch = Number(state.resetEpoch || 0);
+      const epochAtStart = loadedEpoch;
+      // The run lasts ~50s. Before EVERY save, pull in what the owner did meanwhile
+      // (stop/start toggles, manual paper buys, history resets) so the cron never
+      // overwrites it with its stale copy of the state.
+      const mergeLatest = async () => {
+        const latest = await readState(env);
+        state.autoEnabled = latest.autoEnabled;
+        state.paused = latest.paused;
+        if (Number(latest.resetEpoch || 0) !== loadedEpoch) {
+          loadedEpoch = Number(latest.resetEpoch || 0);
+          state.resetEpoch = latest.resetEpoch;
+          state.lastResetMode = latest.lastResetMode;
+          state.lastResetAt = latest.lastResetAt;
+          if (latest.lastResetMode === "all") {
+            state.trades = latest.trades;
+            state.balance = latest.balance;
+            state.scannedMints = latest.scannedMints;
+            state.deferredMints = latest.deferredMints;
+            state.pendingMints = latest.pendingMints;
+            state.lastScanReport = [];
+            state.lastScanData = null;
+            return;
+          }
+          const resetAt = Date.parse(latest.lastResetAt || "") || 0;
+          state.trades = state.trades.filter(t => !(t.sold && (Date.parse(t.soldAt || "") || 0) <= resetAt));
+        }
+        const have = new Set(state.trades.map(t => t.mint + "|" + t.boughtAt));
+        let added = 0;
+        for (const trade of latest.trades) {
+          if (!trade.sold && !have.has(trade.mint + "|" + trade.boughtAt)) {
+            state.trades.push(trade);
+            added++;
+          }
+        }
+        if (added) state.balance = Number((state.balance - 5 * added).toFixed(2));
+      };
       // Only meaningful changes are persisted (KV writes are limited); prices are
       // served live by /api/live and /api/market-prices.
       const signature = s => JSON.stringify([
@@ -1847,7 +1909,7 @@ export default {
       // Save fresh paper buys right away (not only at the end of the ~50 s run) so live-worker.js can
       // mirror them as real buys within seconds instead of at the end of the run.
       if (state.trades.some(t => !t.sold && Date.parse(t.boughtAt) >= startedAt - 5000)) {
-        try { await saveState(env, state); }
+        try { await mergeLatest(); await saveState(env, state); }
         catch (error) { console.warn("early state save failed", String(error?.message || error)); }
       }
 
@@ -1876,25 +1938,10 @@ export default {
           (buyMessage || "Auto-buy not completed.") + " " + warnings.join(" | ")
         : "Server cycle complete. Sold: " + sold + ". " + buyMessage) + rpcSummary + rpcErrors;
 
-      const changed = signature(state) !== before;
       const lastSave = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+      await mergeLatest();
+      const changed = signature(state) !== before || Number(state.resetEpoch || 0) !== epochAtStart;
       if (changed || Date.now() - lastSave > 5 * 60 * 1000) {
-        // The run can last ~50s. Merge anything the owner did meanwhile
-        // (toggles, manual paper buys) so a cron save never overwrites it.
-        const latest = await readState(env);
-        if (latest.updatedAt !== loadedUpdatedAt) {
-          state.autoEnabled = latest.autoEnabled;
-          state.paused = latest.paused;
-          const have = new Set(state.trades.map(t => t.mint + "|" + t.boughtAt));
-          let added = 0;
-          for (const trade of latest.trades) {
-            if (!have.has(trade.mint + "|" + trade.boughtAt) && !trade.sold) {
-              state.trades.push(trade);
-              added++;
-            }
-          }
-          if (added) state.balance = Number((state.balance - 5 * added).toFixed(2));
-        }
         await saveState(env, state);
       }
 
