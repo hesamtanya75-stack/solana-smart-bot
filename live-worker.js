@@ -90,7 +90,7 @@ async function handleLive(request, env, path) {
 // Injected into the dashboard: embeds /bot.html in the "Bot" tab and turns the "ڕۆبۆتی ئۆتۆماتیکی"
 // card into the REAL bot card. The paper-bot stats are kept in their own visible card.
 // NOTE: no backticks or dollar-brace sequences inside this string.
-const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}</style>
+const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}#botStop{opacity:1!important}</style>
 <script>
 (function () {
   if (window.__srvBot) return; window.__srvBot = 1;
@@ -111,10 +111,14 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
 <script>
 (function () {
   var card = document.querySelector(".botcard");
-  if (!card || window.__liveCard) return; window.__liveCard = 1;
-  var bs = card.querySelector(".bs"), extra = card.querySelector(".extra"), trades = document.getElementById("trades");
+  if (!card || window.__liveCard2) return; window.__liveCard2 = 1;
+  // An older copy of this script may already be inlined in the page and have restructured it.
+  // In that case only add the paper-bot buttons on top of what is already there.
+  var already = !!(window.__liveCard || document.getElementById("lvBal"));
+  window.__liveCard = 1;
+  var bs = already ? null : card.querySelector(".bs"), extra = card.querySelector(".extra"), trades = document.getElementById("trades");
   var h2 = card.querySelector("h2");
-  if (h2 && h2.lastChild && h2.lastChild.nodeType === 3) h2.lastChild.nodeValue = "ڕۆبۆتی ڕاستەقینە";
+  if (!already && h2 && h2.lastChild && h2.lastChild.nodeType === 3) h2.lastChild.nodeValue = "ڕۆبۆتی ڕاستەقینە";
   var nb = document.createElement("div"); nb.className = "bs";
   nb.innerHTML = '<h3>🏆 ئاماری بۆتی ڕاستەقینە</h3><p><span>باڵانس:</span><b id="lvBal">—</b></p><p><span>قازانج:</span><b class="good" id="lvProfit">—</b></p><p><span>زیان:</span><b class="bad" id="lvLoss">—</b></p><p><span>مامەڵە:</span><b id="lvCnt">—</b></p>';
   if (bs) {
@@ -126,9 +130,14 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
     if (extra) paper.appendChild(extra);
     if (trades) paper.appendChild(trades);
     card.parentNode.insertBefore(paper, card.nextSibling);
+  } else if (already) {
+    var hs = document.querySelectorAll("h2");
+    for (var hi = 0; hi < hs.length; hi++) {
+      if (hs[hi].textContent.indexOf("Paper") >= 0) { ph = hs[hi]; paper = hs[hi].parentNode; break; }
+    }
   }
-  var msg = document.createElement("p"); msg.className = "note"; msg.style.cssText = "margin-top:8px;font-size:15px";
-  card.appendChild(msg);
+  var msg = already && card.lastElementChild && card.lastElementChild.className === "note" ? card.lastElementChild : null;
+  if (!msg) { msg = document.createElement("p"); msg.className = "note"; msg.style.cssText = "margin-top:8px;font-size:15px"; card.appendChild(msg); }
   function fresh(id) { var o = document.getElementById(id); if (!o) return null; var n = o.cloneNode(true); o.parentNode.replaceChild(n, o); return n; }
   var start = fresh("botStart"), stop = fresh("botStop");
   function tok() { try { return localStorage.getItem("ssb_token") || ""; } catch (e) { return ""; } }
@@ -180,7 +189,7 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
   refresh(); setInterval(refresh, 6000);
 
   // ===== Paper bot: its OWN start / stop / reset buttons (separate from the real bot) =====
-  if (paper) {
+  if (paper && ph) {
     var bcls = (stop && stop.className) || "", scls = (start && start.className) || "";
     var pbar = document.createElement("div"); pbar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:10px 0";
     function mk(label, cls) { var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = cls; b.style.cssText = "flex:1 1 140px;min-height:44px;opacity:1;cursor:pointer"; pbar.appendChild(b); return b; }
