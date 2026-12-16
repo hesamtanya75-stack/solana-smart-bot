@@ -1,4 +1,4 @@
-const BUILD_ID = "provider-resilience-v5-smart";
+const BUILD_ID = "provider-resilience-v6-separate-controls";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ===== Risk settings (tune these after testing) =====
