@@ -1,13 +1,17 @@
-// live-worker.js — wraps the existing worker.js WITHOUT modifying it.
+// live-worker.js — wraps the existing worker.js WITHOUT modifying its exports.
 // wrangler.jsonc "main" points here. worker.js keeps doing discovery, checks and paper trades;
-// after each cron run this file mirrors them as real swaps (see live-trading.js for the safety rules).
+// this file mirrors them as real swaps (see live-trading.js for the safety rules).
 // It also serves the /live/* API used by /bot.html and embeds /bot.html into the dashboard "Bot" tab.
+//
+// v2: during every cron run (~50 s) the live positions are checked every LIVE_TICK_MS (default 10 s)
+// instead of once at the end, and a new paper buy is mirrored as a real buy within a few seconds.
 import base from "./worker.js";
 import { liveBuy, liveSweep, liveStatus, setLiveSettings, resumeLive, sellAll, sendSol } from "./live-trading.js";
 
 const jsonRes = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
 });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function sessionOk(request, env) {
   const m = (request.headers.get("Authorization") || "").match(/^Bearer ([0-9a-f-]{36})$/i);
@@ -39,7 +43,7 @@ async function handleLive(request, env, path) {
     // Manual real buy of one coin typed in /bot. Order matters:
     //   1) cheap live pre-checks (so no orphan paper trade is created),
     //   2) worker.js /api/paper-buy runs the full safety inspection and opens the paper trade,
-    //   3) liveBuy makes the real swap. The existing liveSweep sells it when the paper trade exits.
+    //   3) liveBuy makes the real swap. The live sweep sells it later (live exits are independent).
     if (path === "/live/buy") {
       const mint = String(body.mint || "").trim();
       if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return jsonRes({ error: "ئەدرەسی کۆین دروست نییە" }, 400);
@@ -83,7 +87,8 @@ async function handleLive(request, env, path) {
   }
 }
 
-// Injected into the dashboard: hides the old browser-only bot card and embeds /bot.html in the "Bot" tab.
+// Injected into the dashboard: embeds /bot.html in the "Bot" tab and turns the "ڕۆبۆتی ئۆتۆماتیکی"
+// card into the REAL bot card. The paper-bot stats are kept in their own visible card.
 // NOTE: no backticks or dollar-brace sequences inside this string.
 const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}</style>
 <script>
@@ -104,19 +109,24 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
 })();
 </script>
 <script>
-// Turns the "ڕۆبۆتی ئۆتۆماتیکی" card (paper stats) into the REAL bot card:
-// real wallet balance / profit / loss, and start + stop control the real bot.
 (function () {
   var card = document.querySelector(".botcard");
   if (!card || window.__liveCard) return; window.__liveCard = 1;
   var bs = card.querySelector(".bs"), extra = card.querySelector(".extra"), trades = document.getElementById("trades");
-  if (extra) extra.style.display = "none";
-  if (trades) trades.style.display = "none";
   var h2 = card.querySelector("h2");
   if (h2 && h2.lastChild && h2.lastChild.nodeType === 3) h2.lastChild.nodeValue = "ڕۆبۆتی ڕاستەقینە";
   var nb = document.createElement("div"); nb.className = "bs";
   nb.innerHTML = '<h3>🏆 ئاماری بۆتی ڕاستەقینە</h3><p><span>باڵانس:</span><b id="lvBal">—</b></p><p><span>قازانج:</span><b class="good" id="lvProfit">—</b></p><p><span>زیان:</span><b class="bad" id="lvLoss">—</b></p><p><span>مامەڵە:</span><b id="lvCnt">—</b></p>';
-  if (bs) { bs.style.display = "none"; bs.parentNode.insertBefore(nb, bs); }
+  if (bs) {
+    bs.parentNode.insertBefore(nb, bs);
+    var paper = document.createElement("section");
+    paper.className = "box full"; paper.setAttribute("data-t", "bot"); paper.style.order = "2";
+    var ph = document.createElement("h2"); ph.textContent = "🧪 بۆتی خەیاڵی (Paper)";
+    paper.appendChild(ph); paper.appendChild(bs);
+    if (extra) paper.appendChild(extra);
+    if (trades) paper.appendChild(trades);
+    card.parentNode.insertBefore(paper, card.nextSibling);
+  }
   var msg = document.createElement("p"); msg.className = "note"; msg.style.cssText = "margin-top:8px;font-size:15px";
   card.appendChild(msg);
   function fresh(id) { var o = document.getElementById(id); if (!o) return null; var n = o.cloneNode(true); o.parentNode.replaceChild(n, o); return n; }
@@ -171,6 +181,25 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
 })();
 </script>`;
 
+// One live step: sweep open positions (stop-loss / take-profit / trailing / max hold) and mirror any paper
+// buy made in this cron run as a real buy. `tried` makes sure a coin is attempted only once per run.
+async function liveStep(env, startedAt, tried) {
+  try { await liveSweep(env); }
+  catch (e) { console.error("live sweep failed", String(e?.message || e)); }
+  try {
+    const state = await env.BOT_STATE.get("bot_state", "json");
+    const trades = Array.isArray(state?.trades) ? state.trades : [];
+    const fresh = trades.filter(t => !t.sold && !tried.has(t.mint) && Date.parse(t.boughtAt) >= startedAt - 5000);
+    for (const t of fresh) {
+      tried.add(t.mint);
+      try { console.info("live buy", t.mint, await liveBuy(env, t.mint, t.symbol)); }
+      catch (e) { console.error("live buy failed", t.mint, String(e?.message || e)); }
+    }
+  } catch (e) {
+    console.error("live buy scan failed", String(e?.message || e));
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
@@ -192,29 +221,27 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       const startedAt = Date.now();
+      // Run the original cron job in the background (it takes ~50 s because it re-checks prices every 10 s).
       const pending = [];
-      // Run the original cron job and wait for everything it schedules.
-      await base.scheduled(event, env, { waitUntil: p => pending.push(p) });
-      await Promise.allSettled(pending);
-      if (!env.BOT_STATE || !env.LIVE_WALLET_KEY) return;
+      let baseDone = false;
+      const baseRun = (async () => {
+        await base.scheduled(event, env, { waitUntil: p => pending.push(p) });
+        await Promise.allSettled(pending);
+      })().catch(e => console.error("base cron failed", String(e?.message || e))).finally(() => { baseDone = true; });
 
-      try {
-        const state = await env.BOT_STATE.get("bot_state", "json");
-        const trades = Array.isArray(state?.trades) ? state.trades : [];
+      if (!env.BOT_STATE || !env.LIVE_WALLET_KEY) { await baseRun; return; }
 
-        // 1) Sell live positions whose paper trade exited (always allowed, retries failures).
-        try { await liveSweep(env, { trades }); }
-        catch (e) { console.error("live sweep failed", String(e?.message || e)); }
-
-        // 2) Buy live for paper buys made in THIS run (needs LIVE_TRADING=on AND armed in dashboard).
-        const fresh = trades.filter(t => !t.sold && Date.parse(t.boughtAt) >= startedAt - 5000);
-        for (const t of fresh) {
-          try { console.info("live buy", t.mint, await liveBuy(env, t.mint, t.symbol)); }
-          catch (e) { console.error("live buy failed", t.mint, String(e?.message || e)); }
-        }
-      } catch (e) {
-        console.error("live wrapper failed", String(e?.message || e));
+      const tried = new Set();
+      const tickMs = Math.max(5000, Number(env.LIVE_TICK_MS) || 10000);
+      // While the paper cron is running: check live positions and mirror new buys every tickMs.
+      while (!baseDone && Date.now() - startedAt < 58000) {
+        await Promise.race([baseRun, sleep(tickMs)]);
+        if (baseDone) break;
+        await liveStep(env, startedAt, tried);
       }
+      await baseRun;
+      // Final pass after the paper cron finished (state is saved by then).
+      await liveStep(env, startedAt, tried);
     })());
   }
 };
