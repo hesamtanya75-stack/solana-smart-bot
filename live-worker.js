@@ -154,7 +154,7 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
       put("lvLoss", f4(loss) + " SOL");
       put("lvCnt", n + " (دوایین ١٠)");
       if (start) start.style.opacity = s.armed ? 0.55 : 1;
-      if (stop) stop.style.opacity = s.armed ? 1 : 0.55;
+      if (stop) stop.style.opacity = 1;
       var w = [];
       if (!s.masterOn) w.push("LIVE_TRADING لە Cloudflare off ـە");
       if (s.halted) w.push("وەستێنراوە: " + s.haltReason);
@@ -174,10 +174,49 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
     if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
     call("/live/settings", "POST", { enabled: false }).then(function (r) {
       if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
-      return call("/api/automation", "POST", { enabled: false }).then(refresh);
+      return refresh();
     });
   });
   refresh(); setInterval(refresh, 6000);
+
+  // ===== Paper bot: its OWN start / stop / reset buttons (separate from the real bot) =====
+  if (paper) {
+    var bcls = (stop && stop.className) || "", scls = (start && start.className) || "";
+    var pbar = document.createElement("div"); pbar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:10px 0";
+    function mk(label, cls) { var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = cls; b.style.cssText = "flex:1 1 140px;min-height:44px;opacity:1;cursor:pointer"; pbar.appendChild(b); return b; }
+    var pStart = mk("▶ دەستپێکردنی خەیاڵی", scls), pStop = mk("⏸ ڕاوەستاندنی خەیاڵی", bcls);
+    var pHist = mk("🗑 ڕیسێتی مێژوو", bcls), pAll = mk("♻ ڕیسێتی تەواو ($100)", bcls);
+    var pmsg = document.createElement("p"); pmsg.className = "note"; pmsg.style.cssText = "margin:4px 0 8px;font-size:15px";
+    paper.insertBefore(pmsg, ph.nextSibling); paper.insertBefore(pbar, pmsg);
+    function prefresh() {
+      if (!tok()) { pmsg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return Promise.resolve(); }
+      return call("/api/state", "GET").then(function (r) {
+        var d = r.data;
+        if (r.status !== 200 || !d) { pmsg.textContent = "هەڵە: " + ((d && d.error) || r.status); return; }
+        var on = d.autoEnabled === true && d.paused !== true;
+        pmsg.textContent = on ? "✅ بۆتی خەیاڵی چالاکە" : "⛔ بۆتی خەیاڵی ڕاوەستاوە (کڕینی نوێ ناکات)";
+        pStart.style.opacity = on ? 0.55 : 1;
+      }).catch(function (e) { pmsg.textContent = "هەڵە: " + e.message; });
+    }
+    function pauto(body) {
+      return call("/api/automation", "POST", body).then(function (r) {
+        if (!r.data.ok) { pmsg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
+        return prefresh();
+      });
+    }
+    pStart.addEventListener("click", function () { pauto({ enabled: true, paused: false }); });
+    pStop.addEventListener("click", function () { pauto({ enabled: false }); });
+    function preset(mode, q) {
+      if (!confirm(q)) return;
+      call("/api/reset-paper", "POST", { mode: mode }).then(function (r) {
+        if (!r.data.ok) { pmsg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
+        location.reload();
+      });
+    }
+    pHist.addEventListener("click", function () { preset("history", "مێژووی مامەڵە داخراوەکانی بۆتی خەیاڵی دەسڕدرێتەوە. دڵنیایت؟"); });
+    pAll.addEventListener("click", function () { preset("all", "هەموو مامەڵەکانی بۆتی خەیاڵی دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $100. دڵنیایت؟"); });
+    prefresh(); setInterval(prefresh, 6000);
+  }
 })();
 </script>`;
 
