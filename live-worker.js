@@ -93,6 +93,16 @@ async function handleLive(request, env, path) {
 const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}#botStop{opacity:1!important}</style>
 <script>
 (function () {
+  var b = document.createElement("div");
+  b.id = "lwBadge"; b.textContent = "LW7";
+  b.style.cssText = "position:fixed;top:2px;left:2px;z-index:99999;font:10px monospace;color:#fff;background:#7c3aed;padding:1px 5px;border-radius:6px;opacity:.85;pointer-events:none;direction:ltr";
+  document.body.appendChild(b);
+  window.addEventListener("error", function (e) { b.style.background = "#dc2626"; b.textContent = "LW7 ERR: " + String(e.message || "").slice(0, 80); });
+  setTimeout(function () { var ok = document.getElementById("lvBal") && document.querySelectorAll(".botcard ~ section button, section button").length > 2; if (!document.getElementById("lwPaperBar")) { b.style.background = "#d97706"; b.textContent += " no-paper-bar"; } }, 3000);
+})();
+</script>
+<script>
+(function () {
   if (window.__srvBot) return; window.__srvBot = 1;
   var main = document.querySelector("main.wrap"); if (!main) return;
   var s = document.createElement("section");
@@ -191,7 +201,7 @@ const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-ra
   // ===== Paper bot: its OWN start / stop / reset buttons (separate from the real bot) =====
   if (paper && ph) {
     var bcls = (stop && stop.className) || "", scls = (start && start.className) || "";
-    var pbar = document.createElement("div"); pbar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:10px 0";
+    var pbar = document.createElement("div"); pbar.id = "lwPaperBar"; pbar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:10px 0";
     function mk(label, cls) { var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = cls; b.style.cssText = "flex:1 1 140px;min-height:44px;opacity:1;cursor:pointer"; pbar.appendChild(b); return b; }
     var pStart = mk("▶ دەستپێکردنی خەیاڵی", scls), pStop = mk("⏸ ڕاوەستاندنی خەیاڵی", bcls);
     var pHist = mk("🗑 ڕیسێتی مێژوو", bcls), pAll = mk("♻ ڕیسێتی تەواو ($100)", bcls);
