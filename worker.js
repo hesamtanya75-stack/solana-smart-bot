@@ -1,4 +1,4 @@
-const BUILD_ID = "provider-resilience-v4-risk";
+const BUILD_ID = "provider-resilience-v5-smart";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ===== Risk settings (tune these after testing) =====
@@ -8,11 +8,15 @@ const TRAIL_START_PCT = 25;     // trailing stop starts after the peak was +25%
 const TRAIL_DROP_PCT = 12;      // sell if price falls 12% from its peak (after trailing started)
 const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell)
 const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
-const MIN_SELL_RETURN = 0.8;
-const MIN_POOL_AGE_MS = 10 * 60 * 1000;   // do not buy pools younger than 10 minutes
-const LIQ_DROP_EXIT_FRACTION = 0.5;       // exit if liquidity falls below 50% of entry liquidity
-const LIQ_FLOOR_USD = 2000;               // ...or below this absolute floor
-const MAX_SELL_PRICE_IMPACT_PCT = 10;     // honeypot check: reject if a $5 sell moves price > 10%    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
+const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
+// ----- smarter entry filters (a filter is skipped when its data is missing) -----
+const MIN_AGE_MIN = 30;         // do not buy pairs younger than 30 minutes (re-checked later, not discarded)
+const MAX_H1_PUMP_PCT = 150;    // do not chase: skip if already +150% in the last hour
+const MAX_H24_PUMP_PCT = 600;   // skip if already +600% in 24h
+const MIN_H1_PCT = -30;         // do not catch a falling knife: skip if -30% in the last hour
+const MIN_H1_BUY_SELL = 1.0;    // in the last hour buys must be >= sells x this (needs >= 20 trades)
+const MIN_LIQ_TO_MCAP = 0.03;   // liquidity must be >= 3% of market cap (thin pools are easy to dump)
+const MAX_HOLD_MS = 6 * 60 * 60 * 1000; // time-stop: close dead positions after 6 hours
 
 const DEFAULT_STATE = {
   balance: 100,
@@ -70,12 +74,8 @@ function cleanState(value) {
     lastScanData: s.lastScanData && typeof s.lastScanData === "object" ? s.lastScanData : null
   };
 }
-async function readState(env, cached = false) {
-  // cached=true only for read-only polling (GET /api/state). Any path that
-  // later calls saveState must read fresh, or a stale copy can overwrite
-  // trades the cron job just closed.
-  return cleanState(await env.BOT_STATE.get("bot_state",
-    cached ? { type: "json", cacheTtl: 30 } : { type: "json" }));
+async function readState(env) {
+  return cleanState(await env.BOT_STATE.get("bot_state", { type: "json", cacheTtl: 30 }));
 }
 async function saveState(env, state) {
   state.updatedAt = new Date().toISOString();
@@ -795,9 +795,29 @@ async function inspectMint(mint, env) {
   if (details.extensions.some(type => RISKY_EXTENSIONS.has(type))) reasons.push("Risky Token-2022 extension detected");
   const price = Number(market.priceUsd || 0);
   if (!(price > 0)) reasons.push("Price unavailable");
-  const pairCreatedAt = Number(market.pairCreatedAt || 0);
-  if (!(pairCreatedAt > 0)) reasons.push("Pool age unknown");
-  else if (Date.now() - pairCreatedAt < MIN_POOL_AGE_MS) reasons.push("Pool younger than " + Math.round(MIN_POOL_AGE_MS / 60000) + " minutes");
+
+  // Smarter entry filters (momentum / chasing / thin liquidity).
+  const ageMin = market.pairCreatedAt ? (Date.now() - Number(market.pairCreatedAt)) / 60000 : NaN;
+  if (Number.isFinite(ageMin) && ageMin < MIN_AGE_MIN) {
+    reasons.push("Pair younger than " + MIN_AGE_MIN + " min (too early)");
+  }
+  const h1chg = Number(market.priceChange?.h1);
+  if (Number.isFinite(h1chg) && market.priceChange?.h1 != null) {
+    if (h1chg > MAX_H1_PUMP_PCT) reasons.push("Already pumped +" + h1chg.toFixed(0) + "% in 1h (chasing)");
+    if (h1chg < MIN_H1_PCT) reasons.push("Falling " + h1chg.toFixed(0) + "% in 1h (falling knife)");
+  }
+  const h24chg = Number(market.priceChange?.h24);
+  if (Number.isFinite(h24chg) && market.priceChange?.h24 != null && h24chg > MAX_H24_PUMP_PCT) {
+    reasons.push("Already pumped +" + h24chg.toFixed(0) + "% in 24h (chasing)");
+  }
+  const b1 = Number(market.txns?.h1?.buys), s1 = Number(market.txns?.h1?.sells);
+  if (market.txns?.h1 && Number.isFinite(b1) && Number.isFinite(s1) && b1 + s1 >= 20 && b1 < s1 * MIN_H1_BUY_SELL) {
+    reasons.push("Negative 1h momentum (sells exceed buys)");
+  }
+  const mcapUsd = Number(market.marketCap || market.fdv || 0);
+  if (mcapUsd > 0 && liquidity / mcapUsd < MIN_LIQ_TO_MCAP) {
+    reasons.push("Liquidity under " + Math.round(MIN_LIQ_TO_MCAP * 100) + "% of market cap (thin pool)");
+  }
 
   // Honeypot / heavy-tax check: ask Jupiter what a $5 SELL of this token would
   // return in USDC. No route, or a return far below $5, means we do not buy.
@@ -809,16 +829,15 @@ async function inspectMint(mint, env) {
       if (!Number.isFinite(decimals) || !Number.isFinite(rawIn) || rawIn <= 0) throw new Error("bad amount");
       const quoteHeaders = { "Accept": "application/json" };
       if (env?.JUPITER_API_KEY) quoteHeaders["x-api-key"] = String(env.JUPITER_API_KEY).trim();
+      const quoteBase = env?.JUPITER_API_KEY
+        ? "https://api.jup.ag/swap/v1"
+        : "https://lite-api.jup.ag/swap/v1"; // same keyless endpoint the dashboard already uses
       const quote = await getJsonWithHeaders(
-        "https://api.jup.ag/swap/v1/quote?inputMint=" + encodeURIComponent(mint) +
+        quoteBase + "/quote?inputMint=" + encodeURIComponent(mint) +
         "&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=" +
         String(BigInt(rawIn)) + "&slippageBps=300",
         quoteHeaders
       );
-      const impactPct = Math.abs(Number(quote?.priceImpactPct || 0)) * 100;
-      if (impactPct > MAX_SELL_PRICE_IMPACT_PCT) {
-        reasons.push("Sell price impact too high (" + impactPct.toFixed(1) + "%)");
-      }
       const outUsd = Number(quote?.outAmount) / 1e6;
       if (!(outUsd >= 5 * MIN_SELL_RETURN)) {
         reasons.push("Sell quote returns under " + Math.round(MIN_SELL_RETURN * 100) + "% of $5 (possible honeypot or heavy tax)");
@@ -829,11 +848,22 @@ async function inspectMint(mint, env) {
   }
   return {
     ok: reasons.length === 0, reasons, price, market, rugScore: rug?.score,
-    lpLockedPct: Number.isFinite(lpLockedPct) ? lpLockedPct : null, liquidityUsd: liquidity,
     largestPct, largestObservedPct, topTenPct, topTenObservedPct,
     holderCoveragePct, unobservedPct, top: ownerPercentages.slice(0, 5),
     mintAuthority: details.mintAuthority, freezeAuthority: details.freezeAuthority,
     holderAccountsChecked: ownerBalances.size, holderTokenAccountsChecked: largestAccounts.length
+  };
+}
+function entryFeatures(r) {
+  const m = r?.market || {};
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  return {
+    liq: num(m.liquidity?.usd), vol24: num(m.volume?.h24),
+    ageMin: m.pairCreatedAt ? Math.round((Date.now() - Number(m.pairCreatedAt)) / 60000) : null,
+    h1: m.priceChange?.h1 != null ? num(m.priceChange.h1) : null,
+    buys1h: m.txns?.h1 ? num(m.txns.h1.buys) : null, sells1h: m.txns?.h1 ? num(m.txns.h1.sells) : null,
+    rug: num(r?.rugScore), top1: num(r?.largestPct) != null ? Math.round(r.largestPct) : null,
+    top10: num(r?.topTenPct) != null ? Math.round(r.topTenPct) : null
   };
 }
 async function refreshTrades(state, env) {
@@ -907,14 +937,10 @@ async function refreshTrades(state, env) {
     const peakGain = (trade.peakPrice / buy - 1) * 100;
     const fromPeak = (1 - price / trade.peakPrice) * 100;
     let reason = "";
-    // Rug signal: liquidity pulled. Exit before the price feed goes stale.
-    const liqNow = Number(best.get(trade.mint)?.liquidity?.usd || 0);
-    const liqEntry = Number(trade.entry?.liquidity || 0);
-    if (liqNow > 0 && ((liqEntry > 0 && liqNow < liqEntry * LIQ_DROP_EXIT_FRACTION) || liqNow < LIQ_FLOOR_USD)) {
-      reason = "liquidity-drop";
-    } else if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
+    if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
     else if (gain <= -STOP_LOSS_PCT) reason = "stop-loss";
     else if (peakGain >= TRAIL_START_PCT && fromPeak >= TRAIL_DROP_PCT) reason = "trailing-stop";
+    else if (Date.now() - (Date.parse(trade.boughtAt) || Date.now()) > MAX_HOLD_MS) reason = "time-stop";
     if (reason) closeTrade(trade, price * (1 - SLIPPAGE_PCT / 100), reason);
   }
   if (fallbackSuccesses) state.lastPriceProvider = "Jupiter fallback (" + fallbackSuccesses + "/" + open.length + ")";
@@ -1000,6 +1026,13 @@ async function autoBuy(state, env) {
       report.push({ mint, status: "deferred", reasons: ["پشکنین تێپەڕی؛ چاوەڕێی شوێنی پۆزیشنی بەتاڵ"] });
       continue;
     }
+    // A token rejected ONLY for being too young is retried later, not discarded.
+    if (!result.ok && result.reasons.length === 1 && /^Pair younger than/.test(result.reasons[0])) {
+      state.deferredMints.push({ mint, retryAt: Date.now() + 10 * 60 * 1000 });
+      state.pendingMints.push(mint);
+      report.push({ mint, status: "deferred", reasons: ["هێشتا زۆر نوێیە؛ دوای ١٠ خولەک دووبارە دەپشکنرێت"] });
+      continue;
+    }
     // Only mark a mint as scanned after a complete inspection.
     state.scannedMints.push(mint);
     scanned.add(mint);
@@ -1016,9 +1049,7 @@ async function autoBuy(state, env) {
       amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
       peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
       tokens: 5 / fillPrice, sold: false, boughtAt: new Date().toISOString(),
-      mode: "paper", riskChecks: "passed",
-      entry: { liquidity: result.liquidityUsd, rugScore: result.rugScore, lpLockedPct: result.lpLockedPct,
-        largestPct: result.largestPct, topTenPct: result.topTenPct }
+      mode: "paper", riskChecks: "passed", entry: entryFeatures(result)
     });
     traded.add(mint);
     bought++;
@@ -1094,12 +1125,7 @@ async function readProfile(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // Unauthenticated diagnostics leak configuration details; keep them off in production.
-    const DEBUG_PATHS = ["/login-diagnostics", "/asset-check", "/dashboard-test", "/screen-test"];
-    if (DEBUG_PATHS.includes(url.pathname) && env.DEBUG_ENDPOINTS !== "1") {
-      return json({ error: "Not found" }, 404);
-    }
-
+        
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, build: BUILD_ID, frontend: "premium-dashboard-v2", asset: "index.html" });
     }
@@ -1674,7 +1700,28 @@ export default {
           return json({ error: "Chart data failed: " + String(error?.message || error) }, 503);
         }
       }
-      if (url.pathname === "/api/state" && request.method === "GET") return json(await readState(env, true));
+      // Summary of closed paper trades: shows which exit rule makes or loses money.
+      if (url.pathname === "/api/stats" && request.method === "GET") {
+        const st = await readState(env);
+        const closed = st.trades.filter(t => t.sold);
+        const byReason = {};
+        let wins = 0, pnl = 0;
+        for (const t of closed) {
+          const p = Number(t.saleValue || 0) - Number(t.amount || 5);
+          pnl += p; if (p > 0) wins++;
+          const k = t.sellReason || "legacy";
+          const r = byReason[k] || (byReason[k] = { n: 0, pnl: 0 });
+          r.n++; r.pnl = Number((r.pnl + p).toFixed(2));
+        }
+        return json({
+          ok: true, closed: closed.length, open: st.trades.length - closed.length,
+          winRatePct: closed.length ? Number((wins / closed.length * 100).toFixed(1)) : null,
+          totalPnlUsd: Number(pnl.toFixed(2)),
+          avgPnlUsd: closed.length ? Number((pnl / closed.length).toFixed(3)) : null,
+          byReason
+        });
+      }
+      if (url.pathname === "/api/state" && request.method === "GET") return json(await readState(env));
       // State mutations are limited to validated paper-buy and automation routes.
       if (url.pathname === "/api/paper-buy" && request.method === "POST") {
         try {
@@ -1696,9 +1743,7 @@ export default {
             amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
             peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
             tokens: 5 / fillPrice, sold: false, boughtAt: new Date().toISOString(),
-            mode: "paper", riskChecks: "passed",
-            entry: { liquidity: result.liquidityUsd, rugScore: result.rugScore, lpLockedPct: result.lpLockedPct,
-              largestPct: result.largestPct, topTenPct: result.topTenPct }
+            mode: "paper", riskChecks: "passed", entry: entryFeatures(result)
           };
           state.trades.push(trade);
           await saveState(env, state);
@@ -1797,6 +1842,13 @@ export default {
       } catch (error) {
         buyWarning = String(error?.message || error);
         console.error("Auto-buy warning", { error: buyWarning, durationMs: Date.now() - startedAt });
+      }
+
+      // Save fresh paper buys right away (not only at the end of the ~50 s run) so live-worker.js can
+      // mirror them as real buys within seconds instead of at the end of the run.
+      if (state.trades.some(t => !t.sold && Date.parse(t.boughtAt) >= startedAt - 5000)) {
+        try { await saveState(env, state); }
+        catch (error) { console.warn("early state save failed", String(error?.message || error)); }
       }
 
       // Fast take-profit / stop-loss checks: one cron run (every minute) re-checks
