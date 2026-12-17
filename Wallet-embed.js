@@ -19,16 +19,14 @@
     s.id = "srvLive";
     s.className = "box full";
     s.setAttribute("data-t", "bot");   // shown only in the Bot tab (same rule as the other Bot cards)
-    s.style.padding = "0";
+    s.style.padding = "0"; s.style.overflow = "hidden";
     s.style.order = "2";
-var wrapEl = document.querySelector(".wrap");
-var z = wrapEl ? (parseFloat(getComputedStyle(wrapEl).zoom) || 1) : 1;
-if (z !== 1) s.style.zoom = String(1 / z);
+
     var f = document.createElement("iframe");
     f.src = "/bot.html?embed=1";
     f.height = "900";
     f.setAttribute("title", "wallet");
-    f.style.cssText = "width:100%;max-width:100%;border:0;display:block;border-radius:14px;background:#07061a;overflow:hidden";
+    f.style.cssText = "width:135%;margin-right:-35%;border:0;display:block;border-radius:14px;background:#07061a";
 f.setAttribute("scrolling", "no");
     s.appendChild(f);
     anchor.parentNode.insertBefore(s, anchor.nextSibling);
