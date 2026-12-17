@@ -305,7 +305,7 @@ async function loadAll() { await loadPrice(); await load(); }
 
 if (EMBEDDED) {
   setInterval(function () {
-    try { parent.postMessage({ botH: document.documentElement.scrollHeight }, location.origin); } catch (e) {}
+    try { var w = document.querySelector(".wrapper"); parent.postMessage({ botH: Math.ceil(w.getBoundingClientRect().height + 8) }, location.origin); } catch (e) {}
     if (!tok) {
       var t = null; try { t = localStorage.getItem("ssb_token"); } catch (e) {}
       if (t) { tok = t; showApp(true); loadAll(); }
