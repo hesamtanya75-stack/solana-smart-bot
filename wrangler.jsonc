@@ -16,8 +16,8 @@
       "/",
       "/index.html",
       "/api/*",
-      "/health",
-      "/version"
+      "/live/*",
+      "/health"
     ]
   },
   "kv_namespaces": [
