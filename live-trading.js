@@ -9,7 +9,8 @@
 // be sold for 2 hours are written off (so they stop blocking new buys), cheaper priority fee on buys.
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
-const JUP = "https://lite-api.jup.ag/swap/v1"; // same free endpoint your dashboard (index.html) already uses
+// With a JUPITER_API_KEY secret (free at portal.jup.ag) the official api.jup.ag gateway is used; otherwise the keyless lite-api (being phased out by Jupiter).
+const jupBase = env => (env && String(env.JUPITER_API_KEY || "").trim()) ? "https://api.jup.ag/swap/v1" : "https://lite-api.jup.ag/swap/v1";
 export const LIVE = {
   MIN_RESERVE_LAMPORTS: 20_000_000,  // keep 0.02 SOL for fees before buying
   SEND_RESERVE_LAMPORTS: 5_000_000,  // keep 0.005 SOL after a withdrawal
@@ -133,7 +134,10 @@ async function signAndEncode(txB64, wallet) {
 async function confirmSig(sig, env) {
   for (let i = 0; i < 15; i++) {
     await sleep(2000);
-    const r = await rpc("getSignatureStatuses", [[sig], { searchTransactionHistory: true }], env);
+    // A temporary RPC error here must NOT abort the trade: the transaction was already sent and may have landed.
+    let r;
+    try { r = await rpc("getSignatureStatuses", [[sig], { searchTransactionHistory: true }], env); }
+    catch (e) { continue; }
     const s = r?.value?.[0];
     if (s) {
       if (s.err) return "failed";
@@ -150,7 +154,7 @@ function jupHeaders(env) {
   return h;
 }
 async function jupQuote(env, inMint, outMint, amount, slippageBps = LIVE.SLIPPAGE_BPS) {
-  const url = JUP + "/quote?inputMint=" + inMint + "&outputMint=" + outMint +
+  const url = jupBase(env) + "/quote?inputMint=" + inMint + "&outputMint=" + outMint +
     "&amount=" + amount + "&slippageBps=" + slippageBps + "&restrictIntermediateTokens=true";
   const r = await fetch(url, { headers: jupHeaders(env), signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error("Jupiter quote HTTP " + r.status);
@@ -161,7 +165,7 @@ async function jupSwap(env, wallet, inputMint, outputMint, amount, isSell = fals
   const quote = await jupQuote(env, inputMint, outputMint, amount, isSell ? LIVE.SELL_SLIPPAGE_BPS : LIVE.SLIPPAGE_BPS);
   const maxImpact = isSell ? LIVE.SELL_MAX_PRICE_IMPACT : LIVE.MAX_PRICE_IMPACT;
   if (Number(quote.priceImpactPct || 0) > maxImpact) throw new Error("price impact too high");
-  const s = await fetch(JUP + "/swap", {
+  const s = await fetch(jupBase(env) + "/swap", {
     method: "POST", headers: jupHeaders(env), signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
       quoteResponse: quote, userPublicKey: wallet.address, dynamicComputeUnitLimit: true,
