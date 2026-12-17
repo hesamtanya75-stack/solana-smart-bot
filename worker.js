@@ -2,40 +2,19 @@ const BUILD_ID = "provider-resilience-v6-separate-controls";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ===== Risk settings (tune these after testing) =====
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
 const TAKE_PROFIT_PCT = 50;     // sell everything when profit reaches +50%
-const STOP_LOSS_PCT = 20
-;ailing stop starts after the peak was +25%
+const STOP_LOSS_PCT = 20;       // sell when loss reaches -20%
+const TRAIL_START_PCT = 25;     // trailing stop starts after the peak was +25%
 const TRAIL_DROP_PCT = 12;      // sell if price falls 12% from its peak (after trailing started)
 const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell)
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
 const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
 const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
-// ----- smar
-t do not buy pairs younger than 30 minutes (re-checked later, not discarded)
+// ----- smarter entry filters (a filter is skipped when its data is missing) -----
+const MIN_AGE_MIN = 30;         // do not buy pairs younger than 30 minutes (re-checked later, not discarded)
 const MAX_H1_PUMP_PCT = 150;    // do not chase: skip if already +150% in the last hour
 const MAX_H24_PUMP_PCT = 600;   // skip if already +600% in 24h
 const MIN_H1_PCT = -30;         // do not catch a falling knife: skip if -30% in the last hour
 const MIN_H1_BUY_SELL = 1.0;    // in the last hour buys must be >= sells x this (needs >= 20 trades)
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
 const MIN_LIQ_TO_MCAP = 0.03;   // liquidity must be >= 3% of market cap (thin pools are easy to dump)
 const MAX_HOLD_MS = 6 * 60 * 60 * 1000; // time-stop: close dead positions after 6 hours
 
@@ -48,8 +27,9 @@ const DEFAULT_STATE = {
   deferredMints: [],
   pendingMints: [],
   lastRunAt: null,
-  lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.
-"it was running.
+  lastMessage: "بۆتی سێرڤەر ئامادەیە؛ کڕینی خۆکار ناچالاکە.",
+  lastScanReport: [],
+  // Bumped by /api/reset-paper so the cron run can detect a reset made while it was running.
   resetEpoch: 0,
   lastResetMode: "",
   lastResetAt: null,
@@ -65,13 +45,6 @@ let rpcStartIndex = 0;
 const rpcCooldowns = new Map();
 let alchemyUnauthorized = false;
 let rpcDiagnostics = { successes: [], errors: [] };
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
 // Per-isolate DexScreener cache and single-flight requests prevent duplicate calls.
 const dexMemoryCache = new Map();
 const dexInFlight = new Map();
@@ -84,8 +57,12 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Content-Type": "application/json;
- value) {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+function cleanState(value) {
   const s = value && typeof value === "object" ? value : {};
   return {
     ...DEFAULT_STATE,
@@ -98,13 +75,6 @@ function json(data, status = 200) {
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000) : [],
     pendingMints: Array.isArray(s.pendingMints) ? [...new Set(s.pendingMints.filter(m => typeof m === "string"))].slice(0, 20) : [],
     lastScanReport: Array.isArray(s.lastScanReport) ? s.lastScanReport.slice(-20) : [],
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     lastScanData: s.lastScanData && typeof s.lastScanData === "object" ? s.lastScanData : null
   };
 }
@@ -121,8 +91,8 @@ async function authorized(request, env) {
   if (!match || !env?.BOT_STATE) return false;
   const token = match[1];
   const session = await env.BOT_STATE.get("session:" + token, "json");
-  if (!session || !Number.isFinite(Number(session.expiresAt)
-)ssion:" + token);
+  if (!session || !Number.isFinite(Number(session.expiresAt)) || Number(session.expiresAt) <= Date.now()) {
+    if (session) await env.BOT_STATE.delete("session:" + token);
     return false;
   }
   return true;
@@ -146,13 +116,6 @@ async function rpc(method, params, env) {
       endpoints.push({ url: alchemyUrl, label: "Alchemy Solana RPC" });
     } else {
       errors.push("Alchemy configuration invalid: use the Solana Mainnet API key or its HTTPS endpoint");
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     }
   }
   for (const fallback of RPCS) {
@@ -175,8 +138,7 @@ async function rpc(method, params, env) {
     const cooldownUntil = rpcCooldowns.get(endpoint.label) || 0;
     if (cooldownUntil > Date.now()) {
       errors.push(endpoint.label + ": temporarily cooling down (" +
-        Math.ceil((cooldownUntil 
--.now()) / 1000) + "s)");
+        Math.ceil((cooldownUntil - Date.now()) / 1000) + "s)");
       continue;
     }
     attempted++;
@@ -200,13 +162,6 @@ async function rpc(method, params, env) {
           cooldownMs = Math.min(10 * 60 * 1000,
             Math.max(30 * 1000, Number.isFinite(retry) && retry > 0 ? retry * 1000 : 60 * 1000));
         } else if (status >= 500) {
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
           cooldownMs = 15 * 1000;
         }
         if (cooldownMs) rpcCooldowns.set(endpoint.label, Date.now() + cooldownMs);
@@ -232,7 +187,7 @@ async function rpc(method, params, env) {
   throw new Error("Solana RPC providers failed — " + errors.join(" | "));
 }
 
-async
+async function rpcBatch(calls, env) {
   // Use independent JSON-RPC requests concurrently (not a batch payload).
   // Each call rotates providers independently and fails over on 403/429/timeouts.
   return Promise.all(calls.map(call => rpc(call.method, call.params, env)));
@@ -259,13 +214,6 @@ async function getJson(url) {
     if (status !== 429 && status < 500) throw lastError;
     if (attempt < 2) {
       const retryHeader = response.headers.get("Retry-After");
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
       let retryAfterMs = 0;
       if (retryHeader) {
         const seconds = Number(retryHeader);
@@ -288,15 +236,10 @@ async function getJson(url) {
 async function getJsonWithHeaders(url, headers) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
 
 async function readProviderCooldown(env, name) {
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
   try {
     const item = await env?.BOT_STATE?.get("provider_cooldown:" + name, "json");
     return Number(item?.until || 0);
@@ -328,8 +271,9 @@ async function readDexCache(url, env, useKv = true) {
   } catch (error) {
     console.warn("DexScreener cache read failed", String(error?.message || error));
   }
-  return nu
-lync function getDexJson(url, env, ttlSeconds = 30) {
+  return null;
+}
+async function getDexJson(url, env, ttlSeconds = 30) {
   // Reuse fresh isolate/KV results, share in-flight requests, and honor
   // provider-wide cooldowns across separate Cloudflare Worker isolates.
   const now = Date.now();
@@ -339,7 +283,7 @@ lync function getDexJson(url, env, ttlSeconds = 30) {
   const storedCooldown = useKv ? await readProviderCooldown(env, "dexscreener") : 0;
   dexCooldownUntil = Math.max(dexCooldownUntil, storedCooldown);
   if (dexCooldownUntil > now) {
-    if (cached?.data && ttlSeconds >= 30) return cached.data;
+    if (cached?.data) return cached.data;
     throw new Error("DexScreener cooldown active; retry in " +
       Math.ceil((dexCooldownUntil - now) / 1000) + "s");
   }
@@ -351,20 +295,13 @@ lync function getDexJson(url, env, ttlSeconds = 30) {
       if (response.status === 429) {
         const retryHeader = response.headers.get("Retry-After");
         const seconds = Number(retryHeader);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
         const retryAfterMs = Number.isFinite(seconds) && seconds > 0
           ? seconds * 1000
           : Math.max(0, Date.parse(retryHeader || "") - Date.now());
         const cooldownMs = Math.min(15 * 60 * 1000, Math.max(60 * 1000, retryAfterMs));
         dexCooldownUntil = Date.now() + cooldownMs;
         await writeProviderCooldown(env, "dexscreener", dexCooldownUntil);
-        if (cached?.data && ttlSeconds >= 30) return cached.data;
+        if (cached?.data) return cached.data;
         throw new Error("api.dexscreener.com HTTP 429; cooldown " + Math.ceil(cooldownMs / 1000) + "s");
       }
       if (!response.ok) throw new Error("api.dexscreener.com HTTP " + response.status);
@@ -376,8 +313,9 @@ lync function getDexJson(url, env, ttlSeconds = 30) {
         await env?.BOT_STATE?.put("provider_cache:dex:" + await hashText(url),
           JSON.stringify(cacheEntry), { expirationTtl: 300 });
       } catch (error) {
-        console.warn("DexScr
-e      if (storedCooldown > 0) await env?.BOT_STATE?.delete("provider_cooldown:dexscreener").catch(() => {});
+        console.warn("DexScreener cache write failed", String(error?.message || error));
+      }
+      if (storedCooldown > 0) await env?.BOT_STATE?.delete("provider_cooldown:dexscreener").catch(() => {});
       dexCooldownUntil = 0;
       return data;
     } finally {
@@ -408,13 +346,6 @@ async function getLatestSolanaProfiles(env) {
       if (!Array.isArray(profiles)) throw new Error("invalid profile response");
       return profiles.filter(item => item?.chainId === "solana" && item?.tokenAddress)
         .map(item => ({
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
           chainId: "solana",
           tokenAddress: String(item.tokenAddress),
           description: item.description || item.header || item.url || "Solana token",
@@ -439,8 +370,9 @@ async function getLatestSolanaProfiles(env) {
         {
           headers: { "Accept": "application/json;version=20230302" },
           signal: AbortSignal.timeout(12000)
-   
- ponse.status === 429) {
+        }
+      );
+      if (response.status === 429) {
         // GeckoTerminal can keep rate-limiting after a normal cooldown.
         // Increase only this provider's backoff gradually, up to six hours.
         const cooldownKey = "provider_cooldown:geckoterminal";
@@ -461,13 +393,6 @@ async function getLatestSolanaProfiles(env) {
       const profiles = (payload.data || []).map(pool => {
         const tokenId = pool.relationships?.base_token?.data?.id;
         const token = tokenId ? included.get(tokenId) : null;
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
         const attrs = token?.attributes || {};
         const mint = String(attrs.address || (tokenId || "").replace(/^solana_/, ""));
         if (!mint) return null;
@@ -489,8 +414,8 @@ async function getLatestSolanaProfiles(env) {
     (async () => {
       const cached = jupiterDiscoveryCache;
       if (cached.data && Date.now() - cached.savedAt < 60 * 1000) return cached.data;
-      const response = await fe
-t      headers: { "Accept": "application/json" },
+      const response = await fetch("https://api.jup.ag/tokens/v2/recent", {
+        headers: { "Accept": "application/json" },
         signal: AbortSignal.timeout(12000)
       });
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -520,13 +445,6 @@ t      headers: { "Accept": "application/json" },
   ]) {
     if (result.status === "fulfilled") {
       if (result.value.length) sources.push(result.value);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
       else errors.push(name + ": no Solana candidates");
     } else {
       errors.push(name + ": " + String(result.reason?.message || result.reason));
@@ -556,8 +474,10 @@ t      headers: { "Accept": "application/json" },
     }
   }
   merged.discoveryDiagnostics = { sources: sourceDiagnostics, errors, totalCandidates: merged.length };
-  re
-tlue = account?.value;
+  return merged;
+}
+function mintDetails(account) {
+  const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
   let mintAuthority = null, freezeAuthority = null, extensions = [];
   const parsed = value.data?.parsed?.info;
@@ -588,13 +508,6 @@ tlue = account?.value;
         if (type === 0 && length === 0) break;
         if (offset + 4 + length > bytes.length) break;
         extensions.push(type);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
         offset += 4 + length;
       }
     }
@@ -623,8 +536,8 @@ async function getJupiterMarketForMint(mint, env) {
     chainId: "solana",
     dexId: "jupiter-token-api",
     url: "https://jup.ag/tokens/" + encodeURIComponent(mint),
-    baseToken: { address: mint, name: token.name || "Unknown token", symbol: t
-oUrl: token.icon || token.logoURI || null,
+    baseToken: { address: mint, name: token.name || "Unknown token", symbol: token.symbol || "" },
+    imageUrl: token.icon || token.logoURI || null,
     quoteToken: { address: "", name: "USD", symbol: "USD" },
     priceUsd: Number(token.usdPrice || 0) > 0 ? String(token.usdPrice) : null,
     priceChange: { h24: Number(stats.priceChange || 0) },
@@ -653,13 +566,6 @@ async function enrichIncompleteMarketWithJupiter(mint, market, env) {
   const existingName = String(market?.baseToken?.name || "").trim();
   const existingSymbol = String(market?.baseToken?.symbol || "").trim();
   const hasIdentity = existingName && existingName.toLowerCase() !== "unknown token" && existingSymbol;
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
   const hasCoreMarket = currentPrice > 0 &&
     (currentVolume > 0 || currentBuys + currentSells === 0);
   // Require exact-mint identity (name, symbol and logo) before skipping Jupiter.
@@ -693,8 +599,7 @@ async function getMarketForMint(mint, env) {
   let dexError = null;
   try {
     const dex = await getDexJson(
- 
- /tokens/" + encodeURIComponent(mint), env, 90
+      "https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint), env, 90
     );
     // DexScreener priceUsd and info.imageUrl describe the BASE token.
     // Never select a pair where the requested mint is only the quote token,
@@ -727,13 +632,6 @@ async function getMarketForMint(mint, env) {
       const until = Date.now() + 30 * 60 * 1000;
       await writeProviderCooldown(env, "geckoterminal", until);
       throw new Error("GeckoTerminal HTTP 429; cooldown 1800s");
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     }
     if (!response.ok) throw new Error("GeckoTerminal HTTP " + response.status);
     const payload = await response.json();
@@ -759,8 +657,7 @@ async function getMarketForMint(mint, env) {
         quoteToken: { address: quote.address || "", name: quote.name || "", symbol: quote.symbol || "" },
         priceUsd: attrs.base_token_price_usd || attrs.token_price_usd || null,
         priceChange: { h24: Number(attrs.price_change_percentage?.h24 || 0) },
-        volume: { h24: Number(attrs.volume_usd?.h24 ||
- 
+        volume: { h24: Number(attrs.volume_usd?.h24 || 0) },
         liquidity: { usd: Number(attrs.reserve_in_usd || 0) },
         txns: { h24: { buys, sells } }
       };
@@ -791,13 +688,6 @@ async function inspectMint(mint, env) {
       { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "confirmed" }] },
       { method: "getTokenLargestAccounts", params: [mint, { commitment: "confirmed" }] },
       { method: "getTokenSupply", params: [mint, { commitment: "confirmed" }] }
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     ], env)
   ]);
   const fullRug = rugResult.status === "fulfilled" ? rugResult.value : null;
@@ -827,8 +717,7 @@ async function inspectMint(mint, env) {
   const largestAccounts = (largest?.value || []).slice(0, 20);
   if (!largestAccounts.length || !supplyAmount) throw new Error("Holder data unavailable");
   // getTokenLargestAccounts returns only the 20 largest token accounts, not a
-  // complete wallet-holder list. Aggreg
-acounts by wallet owner and
+  // complete wallet-holder list. Aggregate these accounts by wallet owner and
   // conservatively assign ALL unobserved supply to the largest wallet / top 10.
   const accountDetails = await rpc(
     "getMultipleAccounts",
@@ -862,13 +751,6 @@ acounts by wallet owner and
   const unobservedPct = Math.max(0, 100 - holderCoveragePct);
   const largestObservedPct = ownerPercentages[0] || 0;
   const topTenObservedPct = ownerPercentages.slice(0, 10).reduce((a, b) => a + b, 0);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
   // Upper bounds prevent unobserved accounts from making concentration look safer.
   const largestPct = Math.min(100, largestObservedPct + unobservedPct);
   const topTenPct = Math.min(100, topTenObservedPct + unobservedPct);
@@ -894,8 +776,9 @@ acounts by wallet owner and
     reasons.push("Less than 80% of liquidity is locked (" + lpLockedPct.toFixed(2) + "%)");
   }
 
-  const rugRisks = Array.isArray(rug?.risks
-)"critical"].includes(String(item?.level || "").toLowerCase())
+  const rugRisks = Array.isArray(rug?.risks) ? rug.risks : [];
+  const severeRugRisks = rugRisks.filter(item =>
+    ["danger", "critical"].includes(String(item?.level || "").toLowerCase())
   );
   for (const risk of severeRugRisks) {
     const label = String(risk?.name || risk?.description || "Unspecified severe RugCheck risk");
@@ -929,13 +812,6 @@ acounts by wallet owner and
   }
   const h24chg = Number(market.priceChange?.h24);
   if (Number.isFinite(h24chg) && market.priceChange?.h24 != null && h24chg > MAX_H24_PUMP_PCT) {
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     reasons.push("Already pumped +" + h24chg.toFixed(0) + "% in 24h (chasing)");
   }
   const b1 = Number(market.txns?.h1?.buys), s1 = Number(market.txns?.h1?.sells);
@@ -967,8 +843,8 @@ acounts by wallet owner and
         quoteHeaders
       );
       const outUsd = Number(quote?.outAmount) / 1e6;
-      if (!(outUsd >= 5 * MIN
-_N_SELL_RETURN * 100) + "% of $5 (possible honeypot or heavy tax)");
+      if (!(outUsd >= 5 * MIN_SELL_RETURN)) {
+        reasons.push("Sell quote returns under " + Math.round(MIN_SELL_RETURN * 100) + "% of $5 (possible honeypot or heavy tax)");
       }
     } catch (e) {
       reasons.push("Sell route check failed: " + String(e?.message || e).slice(0, 80));
@@ -1006,13 +882,6 @@ async function refreshTrades(state, env) {
       const mint = pair.baseToken?.address;
       if (!mint) continue;
       if (!best.has(mint) || Number(pair.liquidity?.usd || 0) > Number(best.get(mint).liquidity?.usd || 0)) best.set(mint, pair);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     }
   } catch (error) {
     dexFailure = error;
@@ -1065,8 +934,7 @@ async function refreshTrades(state, env) {
       continue;
     }
     trade.currentPrice = price;
-    trade.lastPrice
-Aew Date().toISOString();
+    trade.lastPriceAt = new Date().toISOString();
     const buy = Number(trade.buyPrice);
     trade.peakPrice = Math.max(Number(trade.peakPrice || buy), price);
     const gain = (price / buy - 1) * 100;
@@ -1100,13 +968,6 @@ async function autoBuy(state, env) {
     status: source.ok ? "discovery-source" : "discovery-error",
     mint: source.name,
     reasons: [source.ok ? ("Candidates received: " + source.candidates) : "Source request failed"]
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
   }));
   for (const error of discoveryDiagnostics.errors) {
     const name = String(error).split(":")[0];
@@ -1130,7 +991,7 @@ async function autoBuy(state, env) {
   }
   // Inspect several candidates IN PARALLEL each cycle (default 4; set the
   // MAX_INSPECT variable to 2 on the Workers Free plan: 50 subrequests/run).
-  const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || 2));
+  const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || 4));
   const batch = [];
   let queueChecksRemaining = state.pendingMints.length;
   while (batch.length < maxInspect && queueChecksRemaining-- > 0 && state.pendingMints.length) {
@@ -1148,8 +1009,8 @@ async function autoBuy(state, env) {
   const settled = await Promise.allSettled(batch.map(mint => inspectMint(mint, env)));
   for (let i = 0; i < batch.length; i++) {
     const mint = batch[i];
-    const outcome = settl
-e    if (outcome.status === "rejected") {
+    const outcome = settled[i];
+    if (outcome.status === "rejected") {
       const message = String(outcome.reason?.message || "داتای پشکنین بەردەست نییە");
       // Keep temporary market/RPC failures in the persistent queue for retry.
       state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
@@ -1187,13 +1048,6 @@ e    if (outcome.status === "rejected") {
     const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
     state.trades.push({
       mint, name: result.market?.baseToken?.name || "Unknown token",
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
       symbol: result.market?.baseToken?.symbol || "",
       imageUrl: result.market?.imageUrl || result.market?.info?.imageUrl || null,
       amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
@@ -1223,8 +1077,9 @@ e    if (outcome.status === "rejected") {
 
 
 function base32Encode(bytes) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ2345
-6 byte of bytes) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0, out = "";
+  for (const byte of bytes) {
     value = (value << 8) | byte; bits += 8;
     while (bits >= 5) { out += alphabet[(value >>> (bits - 5)) & 31]; bits -= 5; }
   }
@@ -1273,13 +1128,6 @@ async function readProfile(env) {
 
 export default {
   async fetch(request, env) {
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     const url = new URL(request.url);
         
     if (url.pathname === "/health" && request.method === "GET") {
@@ -1321,8 +1169,7 @@ export default {
         const assetUrl = new URL("/index.html", request.url);
         const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
         const html = await asset.clone().text();
-        return json({ ok: asset.ok, status: asset.status, contentType: asset.headers.get("Content-Type"), bytes: new TextEncoder().encode(html).length, hasDashboardTitle: html.includes("پشکنەری زیرەکی کۆینی سولانا"), hasPremiumDesign: html.includes("SOLANA SMART BOT · FINAL PREMIUM DASHBOARD V2"), hasFinalPurpleGlass: html.includes('id="SB_F
-I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINAL PREMIUM DASHBOARD V2"), styleTags: [...html.matchAll(/<style\b[^>]*>/gi)].map(match => match[0]), hasLoginPanel: html.includes("serverLogin") });
+        return json({ ok: asset.ok, status: asset.status, contentType: asset.headers.get("Content-Type"), bytes: new TextEncoder().encode(html).length, hasDashboardTitle: html.includes("پشکنەری زیرەکی کۆینی سولانا"), hasPremiumDesign: html.includes("SOLANA SMART BOT · FINAL PREMIUM DASHBOARD V2"), hasFinalPurpleGlass: html.includes('id="SB_FINAL_PURPLE_GLASS"'), hasOldClaudeSkin: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINAL PREMIUM DASHBOARD V2"), styleTags: [...html.matchAll(/<style\b[^>]*>/gi)].map(match => match[0]), hasLoginPanel: html.includes("serverLogin") });
       } catch (error) {
         return json({ ok: false, error: String(error?.message || error) }, 500);
       }
@@ -1333,13 +1180,6 @@ I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINA
       if (!asset.ok) return new Response("Dashboard asset unavailable", { status: 502 });
       let html = await asset.text();
       const probe = `<div id="sb-page-probe" style="position:fixed;z-index:2147483647;left:8px;right:8px;bottom:8px;padding:12px;border:2px solid #27e7d3;border-radius:12px;background:#07152b;color:#fff;font:12px/1.45 system-ui;direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere">DASHBOARD TEST: checking page and API…</div><script>(function(){var p=document.getElementById("sb-page-probe");var lines=[];function add(s){lines.push(s);p.textContent=lines.join("\\n");}function info(){var w=document.querySelector(".wrap"),h=document.querySelector("header"),l=document.getElementById("serverLogin"),f=document.getElementById("loginForm"),scan=document.getElementById("scan"),disc=document.getElementById("disc");var cs=function(x){if(!x)return "missing";var s=getComputedStyle(x),r=x.getBoundingClientRect();return "display="+s.display+", visibility="+s.visibility+", rect="+Math.round(r.width)+"x"+Math.round(r.height)};add("DASHBOARD TEST: HTML loaded");add("Wrap: "+cs(w));add("Header: "+cs(h));add("Login overlay: "+cs(l));add("Login form: "+cs(f));add("Scan button: "+cs(scan)+", handler="+(scan&&typeof scan.onclick));add("Discover button: "+cs(disc)+", handler="+(disc&&typeof disc.onclick));add("Body text length: "+((document.body.innerText||"").length));}window.addEventListener("error",function(e){add("JAVASCRIPT ERROR: "+e.message+" @ "+e.lineno+":"+e.colno)});window.addEventListener("unhandledrejection",function(e){add("PROMISE ERROR: "+String(e.reason&&e.reason.message||e.reason))});setTimeout(async function(){info();for(var path of ["/api/state","/api/discover"]){try{var controller=new AbortController();var timer=setTimeout(function(){controller.abort()},12000);var res=await fetch(path,{cache:"no-store",signal:controller.signal});clearTimeout(timer);var data=await res.json().catch(function(){return {}});add(path+": HTTP "+res.status+" "+(path==="/api/state"?"balance="+data.balance+", trades="+(Array.isArray(data.trades)?data.trades.length:"?"):"tokens="+(Array.isArray(data.tokens)?data.tokens.length:"?")+(data.error?", error="+data.error:"")));}catch(e){add(path+": FAILED "+String(e.message||e));}}},1200);})();</script>`;
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
       html = html.replace(/<body[^>]*>/i, match => match + probe);
       return new Response(html, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
@@ -1381,8 +1221,8 @@ I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINA
     }
     if (url.pathname === "/api/login/totp" && request.method === "POST") {
       try {
-    
- (typeof challengeId !== "string" || typeof code !== "string") return json({ error: "کۆدی پشتڕاستکردنەوە نادروستە" }, 400);
+        const { challengeId, code } = await request.json();
+        if (typeof challengeId !== "string" || typeof code !== "string") return json({ error: "کۆدی پشتڕاستکردنەوە نادروستە" }, 400);
         const key = "mfa_challenge:" + challengeId;
         const challenge = await env.BOT_STATE.get(key, "json");
         if (!challenge || Date.now() - Number(challenge.createdAt || 0) > 300000) return json({ error: "کاتی چوونەژوورەوە تەواو بوو؛ دووبارە هەوڵ بدە" }, 401);
@@ -1424,13 +1264,6 @@ I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINA
         const defaults = { theme: "purple", mode: "dark", density: "comfortable", scale: "normal", layout: "grid", accent: "#8b5cf6", background: "aurora", font: "noto", radius: 18, visible: { scan: true, token: true, market: true, security: true, holders: true, selling: true, botStats: true, trades: true, reports: true, notice: true } };
         const saved = await env.BOT_STATE.get("owner_design_settings", "json");
         return json({ ok: true, settings: { ...defaults, ...(saved && typeof saved === "object" ? saved : {}), visible: { ...defaults.visible, ...(saved?.visible && typeof saved.visible === "object" ? saved.visible : {}) } } });
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
       }
       if (url.pathname === "/api/design-settings" && request.method === "POST") {
         try {
@@ -1477,8 +1310,7 @@ I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINA
             email: String(profile.email || ""),
             phone: String(profile.phone || ""),
             emailVerified: profile.emailVerified === true,
-      
- oneVerified: profile.phoneVerified === true,
+            phoneVerified: profile.phoneVerified === true,
             totpEnabled: profile.totpEnabled === true
           }
         });
@@ -1529,13 +1361,6 @@ I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINA
           if (!response.ok) {
             const detail = await response.text();
             console.error("Email provider error", response.status, detail.slice(0, 300));
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
             return json({ error: "ناردنی ئیمەیڵ سەرکەوتوو نەبوو؛ دڵنیابە ناونیشانی نێرەر لە Resend پشتڕاست کراوەتەوە" }, 502);
           }
           await env.BOT_STATE.put("verify_code:email:" + sessionId, JSON.stringify({ hash: await hashText(code), target: email, createdAt: Date.now(), attempts: 0 }), { expirationTtl: 600 });
@@ -1574,8 +1399,8 @@ I: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINA
           const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
           const form = new URLSearchParams({ To: phone, From: env.TWILIO_FROM_NUMBER, Body: "Solana Smart Bot verification code: " + code + ". Expires in 10 minutes." });
           const credentials = btoa(env.TWILIO_ACCOUNT_SID + ":" + env.TWILIO_AUTH_TOKEN);
-          const response = 
-a          method: "POST", headers: { "Authorization": "Basic " + credentials, "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString()
+          const response = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + encodeURIComponent(env.TWILIO_ACCOUNT_SID) + "/Messages.json", {
+            method: "POST", headers: { "Authorization": "Basic " + credentials, "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString()
           });
           if (!response.ok) {
             const detail = await response.text();
@@ -1621,13 +1446,6 @@ a          method: "POST", headers: { "Authorization": "Basic " + credentials, "
         } catch { return json({ error: "نەیتوانی کلیلی Authenticator دروست بکات" }, 500); }
       }
       if (url.pathname === "/api/totp/verify" && request.method === "POST") {
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
         try {
           const body = await request.json();
           const pendingKey = "totp_pending:" + sessionId;
@@ -1688,8 +1506,8 @@ a          method: "POST", headers: { "Authorization": "Basic " + credentials, "
           for (const mint of candidates) {
             if (cache[mint]) continue;
             if (checkedNow >= MAX_NEW_CHECKS) { waiting++; continue; }
-            chec
-k        try {
+            checkedNow++;
+            try {
               const r = await inspectMint(mint, env);
               const mk = r.market || {};
               cache[mint] = {
@@ -1746,13 +1564,6 @@ k        try {
           }).slice(0, 10).map(item => ({ mint: item.tokenAddress, name: item.description || "Solana token", url: item.url || null }));
           return json({ ok: true, tokens, diagnostics });
         } catch (error) {
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
           return json({ error: "نەتوانرا کۆینی نوێ بدۆزرێتەوە: " + String(error?.message || error) }, 503);
         }
       }
@@ -1808,8 +1619,9 @@ k        try {
           }
           const prices = {};
           for (const trade of open) {
-            const price = Nu
-m}
+            const price = Number(best.get(trade.mint)?.priceUsd || 0);
+            if (price > 0) prices[trade.mint] = price;
+          }
           // Display-only prices: never change balance or close trades from a browser poll.
           return json({ ok: true, prices });
         } catch (error) {
@@ -1864,13 +1676,6 @@ m}
           if (cooldown > Date.now()) {
             if (hit) return json(hit.body);
             return json({ error: "چارت کاتی پشوویە؛ دوای چەند چرکەیەک دووبارە هەوڵ بدە" }, 429);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
           }
           const response = await fetch(
             "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pool) +
@@ -1930,8 +1735,7 @@ m}
           const state = await readState(env);
           if (state.balance < 5) return json({ error: "باڵانسی دیمۆ بۆ کڕینی $5 بەس نییە" }, 409);
           if (state.trades.filter(t => !t.sold).length >= 10) return json({ error: "زۆرترین ژمارەی پۆزیشنی کراوە ١٠ دانەیە" }, 409);
-          if (state.trades.some(t => t.mint === mint)) return json({
-  کۆینە پێشتر لە تاقیکردنەوەدا کڕدراوە" }, 409);
+          if (state.trades.some(t => t.mint === mint)) return json({ error: "ئەم کۆینە پێشتر لە تاقیکردنەوەدا کڕدراوە" }, 409);
           const result = await inspectMint(mint, env);
           if (!result.ok) return json({ error: "کڕینی دیمۆ ڕێگەپێنەدرا؛ پشکنینی سەلامەتی تێنەپەڕاند: " + result.reasons.join("؛ "), reasons: result.reasons }, 409);
           state.balance = Number((state.balance - 5).toFixed(2));
@@ -1997,13 +1801,6 @@ m}
         } catch { return json({ error: "Invalid settings" }, 400); }
       }
       return json({ error: "Not found" }, 404);
-
-بەتاڵی بکەرەوە
-٢. چاکی بکە
-
-٣. کۆدی نوێ کۆپی بکە
-
-
     }
     const assetUrl = new URL(request.url);
     const isDashboardHtml = assetUrl.pathname === "/" || assetUrl.pathname === "/index.html";
@@ -2080,8 +1877,7 @@ m}
       // Only meaningful changes are persisted (KV writes are limited); prices are
       // served live by /api/live and /api/market-prices.
       const signature = s => JSON.stringify([
-        s.balance, s.trades.length, s.trades
-.r(t => t.sold).length,
+        s.balance, s.trades.length, s.trades.filter(t => t.sold).length,
         s.scannedMints.length, s.pendingMints.length, s.deferredMints.length,
         s.autoEnabled, s.paused
       ]);
