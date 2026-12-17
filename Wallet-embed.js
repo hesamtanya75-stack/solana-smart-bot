@@ -26,7 +26,8 @@
     f.src = "/bot.html?embed=1";
     f.height = "900";
     f.setAttribute("title", "wallet");
-    f.style.cssText = "width:100%;border:0;display:block;border-radius:14px;background:#07061a";
+    f.style.cssText = "width:100%;max-width:100%;border:0;display:block;border-radius:14px;background:#07061a;overflow:hidden";
+f.setAttribute("scrolling", "no");
     s.appendChild(f);
     anchor.parentNode.insertBefore(s, anchor.nextSibling);
 
