@@ -21,7 +21,9 @@
     s.setAttribute("data-t", "bot");   // shown only in the Bot tab (same rule as the other Bot cards)
     s.style.padding = "0";
     s.style.order = "2";
-
+var wrapEl = document.querySelector(".wrap");
+var z = wrapEl ? (parseFloat(getComputedStyle(wrapEl).zoom) || 1) : 1;
+if (z !== 1) s.style.zoom = String(1 / z);
     var f = document.createElement("iframe");
     f.src = "/bot.html?embed=1";
     f.height = "900";
