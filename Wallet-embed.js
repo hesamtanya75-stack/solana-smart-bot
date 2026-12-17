@@ -1,5 +1,3 @@
-// wallet-embed.js — puts the live-wallet panel (receive / send / arm live trading) into the dashboard "Bot" tab.
-// It embeds /bot.html?embed=1 (same login token as the dashboard).
 (function () {
   "use strict";
   if (window.__srvLive) return;
@@ -28,25 +26,9 @@
     f.height = "900";
     f.setAttribute("title", "wallet");
     f.setAttribute("scrolling", "no");
-    f.style.cssText = "display:block;border:0;border-radius:14px;background:#07061a;max-width:none";
+    f.style.cssText = "display:block;width:100%;border:0;border-radius:14px;background:#07061a";
     s.appendChild(f);
     anchor.parentNode.insertBefore(s, anchor.nextSibling);
-
-    // Safari applies the dashboard's zoom twice to iframes, so the width is set
-    // explicitly in pixels from the card's real width.
-    function fit() {
-      var w = s.getBoundingClientRect().width;
-      var wrap = document.querySelector(".wrap");
-      var z = wrap ? (parseFloat(getComputedStyle(wrap).zoom) || 1) : 1;
-      var px = Math.floor(w / z);
-      if (px > 100) f.style.width = px + "px";
-    }
-    fit();
-    window.addEventListener("resize", fit);
-    window.addEventListener("orientationchange", fit);
-    if (window.ResizeObserver) new ResizeObserver(fit).observe(s);
-    setTimeout(fit, 300);
-    setTimeout(fit, 1500);
 
     window.addEventListener("message", function (e) {
       if (e.origin !== location.origin) return;
