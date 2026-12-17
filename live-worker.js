@@ -90,7 +90,7 @@ async function handleLive(request, env, path) {
 // Injected into the dashboard: embeds /bot.html in the "Bot" tab and turns the "ڕۆبۆتی ئۆتۆماتیکی"
 // card into the REAL bot card. The paper-bot stats are kept in their own visible card.
 // NOTE: no backticks or dollar-brace sequences inside this string.
-const EMBED = `<style>#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}#botStop{opacity:1!important}</style>
+const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}#botStop{opacity:1!important}</style>
 <script>
 (function () {
   var b = document.createElement("div");
