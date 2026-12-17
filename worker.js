@@ -18,6 +18,81 @@ const MIN_H1_BUY_SELL = 1.0;    // in the last hour buys must be >= sells x this
 const MIN_LIQ_TO_MCAP = 0.03;   // liquidity must be >= 3% of market cap (thin pools are easy to dump)
 const MAX_HOLD_MS = 6 * 60 * 60 * 1000; // time-stop: close dead positions after 6 hours
 
+// ===== Always-visible paper-bot buttons, injected into the dashboard HTML =====
+// A small floating button opens a menu with two actions that call /api/reset-paper.
+// The session token is captured from the dashboard's own API calls (or storage).
+const PAPER_TOOLS_SCRIPT = `<script id="SB_PAPER_TOOLS">(function(){
+var token=null,origFetch=window.fetch;
+var UUID=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+window.fetch=function(input,init){
+  try{
+    var a=null,h=init&&init.headers;
+    if(h){a=(typeof h.get==='function')?h.get('Authorization'):(h.Authorization||h.authorization);}
+    if(!a&&input&&input.headers&&typeof input.headers.get==='function'){a=input.headers.get('Authorization');}
+    var m=a&&String(a).match(/^Bearer\\s+([0-9a-f-]{36})$/i);
+    if(m)token=m[1];
+  }catch(e){}
+  return origFetch.apply(this,arguments);
+};
+function findToken(){
+  if(token)return token;
+  var stores=[window.localStorage,window.sessionStorage];
+  for(var s=0;s<stores.length;s++){
+    try{
+      for(var i=0;i<stores[s].length;i++){
+        var v=stores[s].getItem(stores[s].key(i))||'';
+        var m=v.match(UUID);
+        if(m&&v.length<200){token=m[0];return token;}
+      }
+    }catch(e){}
+  }
+  return null;
+}
+function run(mode,box){
+  var ask=mode==='all'
+    ?'ئایا دڵنیایت؟ هەموو کرێنەکان و مێژووی پشکنین دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $100.'
+    :'ئایا دڵنیایت؟ هەموو کرێنە داخراوەکان دەسڕدرێنەوە (کرێنە کراوەکان دەمێننەوە).';
+  if(!confirm(ask))return;
+  var t=findToken();
+  if(!t){alert('تۆکێنی چوونەژوورەوە نەدۆزرایەوە؛ پەڕەکە نوێ بکەرەوە یان دووبارە بچۆ ژوورەوە.');return;}
+  box.textContent='چاوەڕێ بکە...';
+  origFetch('/api/reset-paper',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},
+    body:JSON.stringify({mode:mode})
+  }).then(function(r){return r.json().then(function(d){return{ok:r.ok,d:d};});})
+  .then(function(x){
+    if(x.ok&&x.d&&x.d.ok){box.textContent='✅ تەواو بوو';setTimeout(function(){location.reload();},600);}
+    else{box.textContent='❌ '+((x.d&&x.d.error)||'هەڵە');}
+  }).catch(function(){box.textContent='❌ پەیوەندی سەرکەوتوو نەبوو';});
+}
+function build(){
+  if(document.getElementById('sb-paper-fab'))return;
+  var fab=document.createElement('button');
+  fab.id='sb-paper-fab';fab.type='button';fab.textContent='🧹';
+  fab.setAttribute('aria-label','کۆنترۆڵی بۆتی خەیاڵی');
+  fab.style.cssText='position:fixed;left:12px;bottom:130px;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:#5b21b6;color:#fff;font-size:22px;z-index:2147483000;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:pointer';
+  var menu=document.createElement('div');
+  menu.style.cssText='position:fixed;left:12px;bottom:184px;display:none;flex-direction:column;gap:8px;padding:10px;min-width:210px;border-radius:14px;background:#14102e;border:1px solid rgba(255,255,255,.2);z-index:2147483000;direction:rtl;font-family:inherit;box-shadow:0 8px 24px rgba(0,0,0,.5)';
+  var status=document.createElement('div');
+  status.style.cssText='color:#cbd5e1;font-size:13px;text-align:center;min-height:16px';
+  function mk(label,mode,bg){
+    var b=document.createElement('button');
+    b.type='button';b.textContent=label;
+    b.style.cssText='padding:10px 12px;border-radius:10px;border:0;color:#fff;font-size:14px;font-weight:600;background:'+bg+';cursor:pointer';
+    b.onclick=function(){run(mode,status);};
+    return b;
+  }
+  menu.appendChild(mk('🗑️ سڕینەوەی مێژووی کرێنە داخراوەکان','history','#7c3aed'));
+  menu.appendChild(mk('♻️ ڕیسێتی تەواو (باڵانس $100)','all','#be123c'));
+  menu.appendChild(status);
+  fab.onclick=function(){menu.style.display=(menu.style.display==='flex')?'none':'flex';status.textContent='';};
+  document.body.appendChild(menu);
+  document.body.appendChild(fab);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build);else build();
+})();<\/script>`;
+
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -1812,7 +1887,11 @@ export default {
     const assetRequest = new Request(assetUrl, { method: "GET" });
     const assetResponse = await env.ASSETS.fetch(assetRequest);
     if (isDashboardHtml && assetResponse.ok) {
-      const html = await assetResponse.text();
+      let html = await assetResponse.text();
+      // Always-visible paper-bot controls (independent of index.html's own layout).
+      html = /<head[^>]*>/i.test(html)
+        ? html.replace(/<head[^>]*>/i, match => match + PAPER_TOOLS_SCRIPT)
+        : PAPER_TOOLS_SCRIPT + html;
       return new Response(html, {
         status: assetResponse.status,
         headers: {
