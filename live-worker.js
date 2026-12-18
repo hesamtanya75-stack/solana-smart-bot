@@ -90,17 +90,7 @@ async function handleLive(request, env, path) {
 // Injected into the dashboard: embeds /bot.html in the "Bot" tab and turns the "ڕۆبۆتی ئۆتۆماتیکی"
 // card into the REAL bot card. The paper-bot stats are kept in their own visible card.
 // NOTE: no backticks or dollar-brace sequences inside this string.
-const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}</style>
-<script>
-(function () {
-  var b = document.createElement("div");
-  b.id = "lwBadge"; b.textContent = "LW7";
-  b.style.cssText = "position:fixed;top:2px;left:2px;z-index:99999;font:10px monospace;color:#fff;background:#7c3aed;padding:1px 5px;border-radius:6px;opacity:.85;pointer-events:none;direction:ltr";
-  document.body.appendChild(b);
-  window.addEventListener("error", function (e) { b.style.background = "#dc2626"; b.textContent = "LW7 ERR: " + String(e.message || "").slice(0, 80); });
-  setTimeout(function () { var ok = document.getElementById("lvBal") && document.querySelectorAll(".botcard ~ section button, section button").length > 2; if (!document.getElementById("lwPaperBar")) { b.style.background = "#d97706"; b.textContent += " no-paper-bar"; } }, 3000);
-})();
-</script>
+const EMBED = `<style>header.box.full{display:none!important}#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}</style>
 <script>
 (function () {
   if (window.__srvBot) return; window.__srvBot = 1;
