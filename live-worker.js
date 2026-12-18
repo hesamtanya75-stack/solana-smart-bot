@@ -186,14 +186,14 @@ const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;dis
     if (!confirm("بۆتی ڕاستەقینە دەست پێدەکات و بە پارەی ڕاستەقینە دەکڕێت. دڵنیایت؟")) return;
     call("/live/settings", "POST", { enabled: true }).then(function (r) {
       if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
-      return refresh();
+      return refresh().then(function () { msg.textContent = "✅ " + msg.textContent; });
     });
   });
   if (stop) stop.addEventListener("click", function () {
     if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
     call("/live/settings", "POST", { enabled: false }).then(function (r) {
       if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
-      return refresh();
+      return refresh().then(function () { msg.textContent = "✅ ڕاگیرا (کڕینی نوێ ناکات). " + msg.textContent + " · پۆزیشنە کراوەکان هەر بە stop-loss/take-profit دەفرۆشرێن؛ بۆ فرۆشتنی دەستبەجێ: بەشی کۆنتڕۆڵ ← فرۆشتنی هەموو."; });
     });
   });
   refresh(); setInterval(refresh, 6000);
