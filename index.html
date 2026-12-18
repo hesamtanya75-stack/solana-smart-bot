@@ -184,6 +184,28 @@ body[data-tab="hist"] .botcard,body[data-tab="set"] .botcard{display:none}
 .mk2 .mc .price{font-size:30px!important;color:#fff}
 
 body:not([data-tab=bot]) .lvx{display:none!important}
+
+.tcard{display:grid;grid-template-columns:auto 1fr auto;gap:11px;align-items:center;padding:11px 12px;margin-top:8px;border-radius:15px;background:rgba(8,6,40,.6);border:1px solid rgba(255,255,255,.1);border-inline-start:3px solid #fbbf24}
+.tcard.cl{border-inline-start-color:#64748b}
+.tcard .tav{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:17px;color:#fff}
+.tcard .tav.up{background:linear-gradient(135deg,#059669,#10b981)}.tcard .tav.dn{background:linear-gradient(135deg,#be123c,#f43f5e)}
+.tcard .tmid{min-width:0}.tcard .tmid b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tcard .tmid small{display:block;margin-top:3px;font-size:12.5px;color:#a9a8d6}
+.tcard .tb{padding:2px 8px;border-radius:99px;font-weight:800;font-size:11.5px;margin-inline-end:4px}
+.tcard .tb.o{background:rgba(251,191,36,.18);color:#fbbf24}.tcard .tb.c{background:rgba(100,116,139,.25);color:#cbd5e1}
+.tcard .tr{text-align:left;font-weight:900;font-size:17px;direction:ltr}.tcard .tr small{display:block;font-size:12.5px;font-weight:800;opacity:.9}
+details.logd{margin:8px 0;border-radius:14px;background:rgba(8,6,40,.55);border:1px solid rgba(255,255,255,.1);padding:2px 12px}
+details.logd>summary{min-height:44px;display:flex;align-items:center;font-weight:800;font-size:14px;color:#c4b5fd;cursor:pointer}
+details.logd>*:not(summary){max-height:240px;overflow:auto;font-size:11.5px}
+
+.an{margin-top:10px;border-radius:16px;background:rgba(8,6,40,.6);border:1px solid rgba(255,255,255,.1);padding:2px 12px}
+.an>summary{min-height:48px;display:flex;align-items:center;font-weight:800;font-size:15px;color:#c4b5fd}
+.an .ah{margin:10px 0 4px;font-weight:800;font-size:14px}
+.an table{width:100%;border-collapse:collapse;direction:ltr;font-size:13px;margin-bottom:6px}
+.an th{color:#a9a8d6;font-weight:700;text-align:right;padding:3px 4px}.an td{padding:5px 4px;border-top:1px solid rgba(255,255,255,.08);text-align:right;font-variant-numeric:tabular-nums}
+.an td:first-child,.an th:first-child{text-align:left}
+.an .w{color:#4ade80}.an .l{color:#fb7185}
+.an .tip{margin:8px 0 10px;padding:9px 11px;border-radius:12px;background:rgba(245,158,11,.12);border:1px solid rgba(251,191,36,.4);color:#fde68a;font-size:13px;line-height:1.7}
 /* ---- tabs + bottom bar ---- */
 body:not([data-tab="scan"]) [data-t="scan"],
 body:not([data-tab="bot"]) [data-t="bot"],
@@ -756,7 +778,9 @@ function renderP(){
   try{if(CH.candles.length)drawChart()}catch(e){}
   $("trades").innerHTML=P.trades.slice().reverse().slice(0,10).map(t=>{
     const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
-    return `<div class="trade"><div><b>${esc(t.name)} ${esc(t.symbol?"($"+t.symbol+")":"")}</b><b class="${pnl>=0?"good":"bad"}">${pnl>=0?"+":"-"}$${Math.abs(pnl).toFixed(2)}</b></div><div><span>${t.sold?"closed":"open"}</span><span>$${v.toFixed(2)}</span></div></div>`}).join("");
+    const pc=t.amount?pnl/t.amount*100:0,up=pnl>=0,ini=esc(String(t.symbol||t.name||"?").replace(/^\$/,"")[0]||"?");
+    const tm=t.sAt||t.bAt?new Date(t.sAt||t.bAt).toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}):"";
+    return `<div class="tcard ${t.sold?"cl":"op"}"><i class="tav ${up?"up":"dn"}">${ini}</i><div class="tmid"><b>${esc(t.name)} <bdi dir="ltr">${esc(t.symbol?"$"+t.symbol:"")}</bdi></b><small><span class="tb ${t.sold?"c":"o"}">${t.sold?"داخراو":"کراوە"}</span> <bdi dir="ltr">$${t.amount.toFixed(2)} → $${v.toFixed(2)}${tm?" · "+tm:""}</bdi></small></div><div class="tr ${up?"good":"bad"}"><bdi dir="ltr">${up?"+":"-"}$${Math.abs(pnl).toFixed(2)}</bdi><small><bdi dir="ltr">${up?"+":""}${pc.toFixed(1)}%</bdi></small></div></div>`}).join("")
 }
 let autoOn=false;try{autoOn=localStorage.getItem("ssb_auto")==="1"}catch(e){}
 function paperBuyNow(){
@@ -1564,6 +1588,60 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   function raf(){tick();requestAnimationFrame(raf)}
   try{requestAnimationFrame(raf)}catch(e){}
   ["visibilitychange","focus","pageshow","resume"].forEach(function(ev){window.addEventListener(ev,tick);document.addEventListener(ev,tick)});
+})();
+</script>
+<script>
+/* collapse the raw server log (added by another script) into a tidy expandable row */
+(function(){
+  function wrap(){
+    var els=document.querySelectorAll("pre,p,div,span,code");
+    for(var i=0;i<els.length;i++){
+      var e=els[i];
+      if(e.dataset.logd||e.children.length)continue;
+      if(!/^\s*last run:/.test(e.textContent||""))continue;
+      e.dataset.logd="1";
+      var d=document.createElement("details");d.className="logd";
+      var sm=document.createElement("summary");sm.textContent="\uD83D\uDCCB تۆماری سێرڤەر (وردەکاری)";
+      e.parentNode.insertBefore(d,e);d.appendChild(sm);d.appendChild(e);
+    }
+  }
+  var t=0;
+  new MutationObserver(function(){clearTimeout(t);t=setTimeout(wrap,300)}).observe(document.body,{childList:true,subtree:true});
+  wrap();
+})();
+</script>
+<script>
+/* analysis of the server paper bot: which entry conditions win / lose */
+(function(){
+  var host=document.getElementById("paperClear");host=host&&host.closest(".btns2");
+  if(!host)return;
+  var d=document.createElement("details");d.className="an";
+  d.innerHTML='<summary>\uD83D\uDCCA شیکاری بۆت (کام مەرجەکان دەبەنەوە؟)</summary><div id="anBody" class="note">بکەرەوە بۆ بارکردن...</div>';
+  host.after(d);
+  function esc(x){return String(x).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+  function load(){
+    var b=document.getElementById("anBody");
+    var tk="";try{tk=localStorage.getItem("ssb_token")||""}catch(e){}
+    if(!tk){b.textContent="بۆ بینینی شیکاری، لە بەشی «بۆتی سێرڤەر» بچۆ ژوورەوە.";return}
+    b.textContent="چاوەڕێ بکە...";
+    fetch("/api/analysis",{headers:{Authorization:"Bearer "+tk}}).then(function(r){return r.json()}).then(function(j){
+      if(!j.ok){b.textContent="شیکاری بەردەست نییە.";return}
+      var h="<p class='note'>"+j.closed+" مامەڵەی داخراو شیکار کرا"+(j.closed<20?" · <b>ژمارە کەمە، ئەنجامەکان هێشتا دڵنیا نین (باشترە ٢٠+ بێت)</b>":"")+"</p>",tips=[];
+      Object.keys(j.features).forEach(function(k){
+        var f=j.features[k];if(!f.rows.length)return;
+        h+="<div class='ah'>"+esc(f.title)+"</div><table><tr><th>Range</th><th>N</th><th>Win%</th><th>Avg $</th><th>PnL $</th></tr>";
+        f.rows.forEach(function(r){
+          h+="<tr><td>"+esc(r.label)+"</td><td>"+r.n+"</td><td>"+r.winRatePct+"%</td><td class='"+(r.avg>=0?"w":"l")+"'>"+(r.avg>=0?"+":"")+r.avg+"</td><td class='"+(r.pnl>=0?"w":"l")+"'>"+(r.pnl>=0?"+":"")+r.pnl+"</td></tr>";
+          if(r.n>=3&&r.avg<0&&r.winRatePct<=34)tips.push("⚠️ "+f.title+" "+r.label+": "+r.n+" مامەڵە، تەنها "+r.winRatePct+"%ـیان بردەوە (ناوەند "+r.avg+"$)");
+        });
+        h+="</table>";
+      });
+      if(tips.length)h="<div class='tip'><b>مەرجی زەرەرمەند:</b><br>"+tips.map(esc).join("<br>")+"</div>"+h;
+      else if(j.closed>=1)h="<div class='tip'>تا ئێستا هیچ مەرجێک بە ڕوونی زەرەرمەند نەبووە (کەمتر لە ٣ مامەڵە لە هەر بەشێک).</div>"+h;
+      b.innerHTML=h;
+    }).catch(function(){b.textContent="هەڵە لە بارکردن."});
+  }
+  d.addEventListener("toggle",function(){if(d.open)load()});
 })();
 </script>
 <script>
