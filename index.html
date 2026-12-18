@@ -304,11 +304,12 @@ nav.bar,.hl,.setrow{zoom:1}
 .mk-b.b{background:#a3e635;color:#0b1a02}.mk-b.s{background:#f472b6;color:#fff}
 .mk-t{margin-inline-start:auto;font-size:14px;color:#e4e0ff;direction:ltr;text-align:end}
 
-/* iPhone Safari: keep the tab bar above the floating address pill */
-@supports (-webkit-touch-callout:none){@media (display-mode:browser){
-nav.bar{padding-bottom:calc(66px + env(safe-area-inset-bottom))!important}
-body{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
-.wl-toast{bottom:calc(190px + env(safe-area-inset-bottom))!important}
+/* iPhone Safari: float the tab bar above the address pill */
+@supports (-webkit-touch-callout:none){@media not all and (display-mode:standalone){
+nav.bar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:linear-gradient(to top,rgba(1,0,20,.96) 55%,rgba(1,0,20,0))!important;padding:14px 10px calc(84px + env(safe-area-inset-bottom))!important;pointer-events:none}
+nav.bar>div{pointer-events:auto}
+body{padding-bottom:calc(190px + env(safe-area-inset-bottom))!important}
+.wl-toast{bottom:calc(210px + env(safe-area-inset-bottom))!important}
 }}
 </style>
 </head>
@@ -1471,7 +1472,7 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   top.appendChild(h2); top.appendChild(pill);
 
   var hero = document.createElement("div"); hero.className = "hero";
-  hero.innerHTML = '<div class="lb"><span>باڵانسی بۆت</span><span id="lvTime">—</span></div>' +
+  hero.innerHTML = '<div class="lb"><span>باڵانسی بۆت</span><span id="lvTime" dir="ltr" style="unicode-bidi:isolate">—</span></div>' +
     '<div class="big"><span id="lvBal">—</span></div><div class="bar"><i id="lvBar"></i></div><div class="nd" id="lvNeed"></div>';
   var sg = document.createElement("div"); sg.className = "sg";
   sg.innerHTML = '<div><span>قازانج</span><b class="good" id="lvProfit">—</b></div><div><span>زیان</span><b class="bad" id="lvLoss">—</b></div><div><span>مامەڵە</span><b id="lvCnt">—</b></div>';
@@ -1534,15 +1535,24 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
 })();
 </script>
 <script>
-/* live full clock (date + time with seconds) in the header */
+/* live full clock: no Intl calls (slow on iPhone), aligned to the real second boundary */
 (function(){
   var el=document.getElementById("liveClock");if(!el)return;
-  el.style.cssText="margin-top:4px;font-size:13px;font-weight:800;color:#c4b5fd;letter-spacing:.3px;font-variant-numeric:tabular-nums;text-align:center";
+  el.style.cssText="margin-top:4px;height:20px;line-height:20px;font-size:13px;font-weight:800;color:#c4b5fd;letter-spacing:.3px;font-variant-numeric:tabular-nums;text-align:center;contain:layout style paint;white-space:nowrap";
+  var D=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  function z(n){return n<10?"0"+n:""+n}
+  var node=document.createTextNode("");el.appendChild(node);
+  var lastSec=-1;
   function tick(){
-    var d=new Date(),dp=d.toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}),tp=d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
-    el.textContent="🕒 "+dp+" · "+tp;
+    var d=new Date(),sec=Math.floor(d.getTime()/1000);
+    if(sec===lastSec)return;lastSec=sec;
+    node.nodeValue="\uD83D\uDD52 "+D[d.getDay()]+", "+z(d.getDate())+" "+M[d.getMonth()]+" "+d.getFullYear()+" \u00B7 "+z(d.getHours())+":"+z(d.getMinutes())+":"+z(d.getSeconds());
   }
-  tick();setInterval(tick,1000);
+  function loop(){tick();setTimeout(loop,1000-(Date.now()%1000)+3)}
+  loop();
+  function raf(){tick();requestAnimationFrame(raf)}
+  try{requestAnimationFrame(raf)}catch(e){}
+  ["visibilitychange","focus","pageshow","resume"].forEach(function(ev){window.addEventListener(ev,tick);document.addEventListener(ev,tick)});
 })();
 </script>
 <script>
