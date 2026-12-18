@@ -90,7 +90,7 @@ async function handleLive(request, env, path) {
 // Injected into the dashboard: embeds /bot.html in the "Bot" tab and turns the "ڕۆبۆتی ئۆتۆماتیکی"
 // card into the REAL bot card. The paper-bot stats are kept in their own visible card.
 // NOTE: no backticks or dollar-brace sequences inside this string.
-const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}#botStop{opacity:1!important}</style>
+const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}</style>
 <script>
 (function () {
   var b = document.createElement("div");
@@ -126,6 +126,8 @@ const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;dis
   // In that case only add the paper-bot buttons on top of what is already there.
   var already = !!(window.__liveCard || document.getElementById("lvBal"));
   window.__liveCard = 1;
+  // The paper bot state must not restyle the REAL bot buttons (they share the ids botStart/botStop).
+  window.paintAuto = function () {};
   var bs = already ? null : card.querySelector(".bs"), extra = card.querySelector(".extra"), trades = document.getElementById("trades");
   var h2 = card.querySelector("h2");
   if (!already && h2 && h2.lastChild && h2.lastChild.nodeType === 3) h2.lastChild.nodeValue = "ڕۆبۆتی ڕاستەقینە";
@@ -173,7 +175,7 @@ const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;dis
       put("lvLoss", f4(loss) + " SOL");
       put("lvCnt", n + " (دوایین ١٠)");
       if (start) start.style.opacity = s.armed ? 0.55 : 1;
-      if (stop) stop.style.opacity = 1;
+      if (stop) stop.style.opacity = s.armed ? 1 : 0.55;
       var w = [];
       if (!s.masterOn) w.push("LIVE_TRADING لە Cloudflare off ـە");
       if (s.halted) w.push("وەستێنراوە: " + s.haltReason);
