@@ -175,13 +175,15 @@ body[data-tab="hist"] .botcard,body[data-tab="set"] .botcard{display:none}
 .hl .nm{flex:1;min-width:0}.hl .nm b{display:block;font-size:15px}
 .hl .hempty{padding:24px 12px!important;text-align:center;line-height:1.9;border:1px dashed rgba(255,255,255,.18)!important;border-radius:14px;background:none!important}
 
-.mk2{grid-template-columns:1fr!important;gap:10px!important;margin-top:12px!important}
-.mk2>div{padding:14px 12px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.12)}
+.mk2{grid-template-columns:1fr 1fr!important;gap:10px!important;margin-top:12px!important}
+.mk2>div{min-width:0;display:flex;flex-direction:column;justify-content:center;padding:14px 8px;border-radius:18px;text-align:center;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.12)}
 .mk2 .pl{font-size:15px!important;color:#a9a8d6;font-weight:800;margin:0 0 4px!important;letter-spacing:.3px}
-.mk2 .price{font-size:42px!important;font-weight:900!important;line-height:1.15;letter-spacing:.3px;white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:0!important}
+.mk2 .price{font-size:22px!important;font-weight:900!important;line-height:1.15;letter-spacing:.3px;white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:0!important}
 .mk2 .pc{background:linear-gradient(180deg,rgba(4,184,99,.2),rgba(4,184,99,.05));border-color:rgba(74,222,128,.45);box-shadow:0 0 18px rgba(4,184,99,.18)}
 .mk2 .pc:has(.price.neg){background:linear-gradient(180deg,rgba(224,40,68,.22),rgba(224,40,68,.05));border-color:rgba(251,113,133,.5);box-shadow:0 0 18px rgba(224,40,68,.2)}
-.mk2 .mc .price{font-size:34px!important;color:#fff}
+.mk2 .mc .price{font-size:30px!important;color:#fff}
+
+body:not([data-tab=bot]) .lvx{display:none!important}
 /* ---- tabs + bottom bar ---- */
 body:not([data-tab="scan"]) [data-t="scan"],
 body:not([data-tab="bot"]) [data-t="bot"],
@@ -378,9 +380,7 @@ body{padding-bottom:calc(190px + env(safe-area-inset-bottom))!important}
     <div id="holdBox" class="hint">دابەشبوونی خاوەنەکان دوای پشکنین.</div>
   </section>
 
-  <section class="box full foot" data-t="scan"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.8 5 6.1 5c2 0 3.4 1 4.4 2.5h3C14.5 6 15.9 5 17.9 5c3.3 0 5.2 3.4 3.7 6.8C19.5 16.4 12 21 12 21z"/></svg></i><p><b>تێبینی:</b> ئەمە تاقیکردنەوەی خەیاڵیه و سەرمایەی ڕاستەقینە پێویستە بە ئاگاداری کار بکەیت.</p></section>
-
-  <section class="box full" data-t="scan" style="order:3"><details style="margin-top:0"><summary>زانیاری سەرجەمی کۆین و هەموو پشکنینەکان</summary><div id="info"><p>دوای پشکنین دەردەکەوێت.</p></div></details></section>
+    <section class="box full" data-t="scan" style="order:3"><details style="margin-top:0"><summary>زانیاری سەرجەمی کۆین و هەموو پشکنینەکان</summary><div id="info"><p>دوای پشکنین دەردەکەوێت.</p></div></details></section>
 
   <section class="box full botcard">
     <div class="bot">
@@ -1493,6 +1493,7 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   var ph = document.createElement("div"); ph.className = "sec-h"; ph.innerHTML = "<span>دوایین مامەڵەکان</span><em>١٠ دوایین</em>";
   var pos = document.createElement("div"); pos.className = "pos"; pos.id = "lvPos";
   (lv || hd).after(ph); ph.after(pos);
+  [hd, lv, ph, pos].forEach(function (x) { if (x) x.classList.add("lvx"); });
   pos.innerHTML = '<div class="empty">هیچ مامەڵەیەک نییە.</div>';
 
   function f4(n) { return (Math.round(n * 10000) / 10000).toFixed(4); }
