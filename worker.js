@@ -768,14 +768,14 @@ async function inspectMint(mint, env, profile) {
   const volume = Number(market.volume?.h24 || 0);
   const sells = Number(market.txns?.h24?.sells || 0);
   const reasons = [];
-  if (liquidity < (LAX ? 5000 : 10000)) reasons.push("Liquidity below $" + (LAX ? "5,000" : "10,000"));
-  if (volume < (LAX ? 500 : 1000)) reasons.push("24h volume below $" + (LAX ? "500" : "1,000"));
+  if (liquidity < (LAX ? 2000 : 10000)) reasons.push("Liquidity below $" + (LAX ? "2,000" : "10,000"));
+  if (volume < (LAX ? 200 : 1000)) reasons.push("24h volume below $" + (LAX ? "200" : "1,000"));
   if (sells <= 0) reasons.push("No 24h sells");
   if (sells > Number(market.txns?.h24?.buys || 0) * 3) reasons.push("24h sells exceed 3x buys");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
-  if (LAX) { if (largestObservedPct > 40) reasons.push("Largest holder above 40% (" + largestObservedPct.toFixed(1) + "%)"); }
+  if (LAX) { if (largestObservedPct > 50) reasons.push("Largest holder above 50% (" + largestObservedPct.toFixed(1) + "%)"); }
   else if (largestPct > 30) reasons.push("Conservative largest-holder upper bound above 30% (includes all unobserved supply)");
-  if (LAX) { if (topTenObservedPct > 75) reasons.push("Top-10 holders above 75% (" + topTenObservedPct.toFixed(1) + "%)"); }
+  if (LAX) { if (topTenObservedPct > 85) reasons.push("Top-10 holders above 85% (" + topTenObservedPct.toFixed(1) + "%)"); }
   else if (topTenPct > 50) reasons.push("Conservative top-10-holder upper bound above 50% (includes all unobserved supply)");
   if (!rug || rug.score == null || Number(rug.score) > (LAX ? 5000 : 2500)) reasons.push("RugCheck unavailable or score above " + (LAX ? 5000 : 2500));
 
