@@ -303,13 +303,20 @@ nav.bar,.hl,.setrow{zoom:1}
 .mk-b{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-weight:900;font-size:16px;flex:none}
 .mk-b.b{background:#a3e635;color:#0b1a02}.mk-b.s{background:#f472b6;color:#fff}
 .mk-t{margin-inline-start:auto;font-size:14px;color:#e4e0ff;direction:ltr;text-align:end}
+
+/* iPhone Safari: keep the tab bar above the floating address pill */
+@supports (-webkit-touch-callout:none){@media (display-mode:browser){
+nav.bar{padding-bottom:calc(66px + env(safe-area-inset-bottom))!important}
+body{padding-bottom:calc(170px + env(safe-area-inset-bottom))!important}
+.wl-toast{bottom:calc(190px + env(safe-area-inset-bottom))!important}
+}}
 </style>
 </head>
 <body data-tab="scan">
 <main class="wrap">
   <header class="box full">
     <svg class="sol" viewBox="0 0 52 40" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9945ff"/><stop offset="1" stop-color="#14f195"/></linearGradient></defs><path d="M10 2h40l-8 9H2z" fill="url(#g)"/><path d="M10 15h40l-8 9H2z" fill="url(#g)"/><path d="M2 28h40l8 9H10z" fill="url(#g)"/></svg>
-    <div class="title"><h1>SOLANA <b>SMART BOT</b></h1><p>🚀 پشکنینی زیرەکی کۆینی سولانا</p></div>
+    <div class="title"><h1>SOLANA <b>SMART BOT</b></h1><p>🚀 پشکنینی زیرەکی کۆینی سولانا</p><div id="liveClock" dir="ltr" aria-live="off"></div></div>
     <div class="shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>ئامان و پاراستن</div>
   </header>
 
@@ -1146,7 +1153,7 @@ function applyServerState(s){
   if(!s)return;
   P={balance:Number(s.balance)||0,trades:(s.trades||[]).map(t=>({mint:t.mint,name:t.name,symbol:t.symbol,amount:Number(t.amount)||5,buy:Number(t.buyPrice),cur:livePx[t.mint]||Number(t.currentPrice)||Number(t.buyPrice),tokens:Number(t.tokens),sold:!!t.sold,saleValue:Number(t.saleValue),bAt:Date.parse(t.boughtAt)||0,sAt:Date.parse(t.soldAt)||0,sellP:Number(t.sellPrice)||0}))};
   autoOn=!!s.autoEnabled&&!s.paused;paintAuto();
-  const when=s.lastRunAt?new Date(s.lastRunAt).toLocaleTimeString("en-GB"):"—";
+  const when=s.lastRunAt?new Date(s.lastRunAt).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"—";
   $("srvInfo").textContent="✅ بەستراوە بە سێرڤەر · بۆت: "+(autoOn?"چالاک":"ڕاوەستاو")+" · دوایین خولی سێرڤەر: "+when;
   renderP();
 }
@@ -1494,7 +1501,7 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     document.getElementById("lvBal").innerHTML = (s.sol == null ? "—" : f4(bal)) + "<small>SOL</small>";
     document.getElementById("lvBar").style.width = Math.max(0, Math.min(100, need ? bal / need * 100 : 0)) + "%";
     document.getElementById("lvNeed").textContent = bal >= need ? "باڵانس بەشە بۆ کڕین ✓" : "پێویستە لانیکەم " + need.toFixed(3) + " SOL بۆ کڕین (" + Number(s.buySol || 0) + " + کرێ)";
-    var d = new Date(); document.getElementById("lvTime").textContent = d.toTimeString().slice(0, 8);
+    document.getElementById("lvTime").textContent = new Date().toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
     var P = (s.positions || []).slice().reverse().slice(0, 10), h = "";
     P.forEach(function (p) {
       var nm = p.symbol || p.name || ((p.mint || "?").slice(0, 4) + "…"), sp = Number(p.spentSol), rc = Number(p.receivedSol);
@@ -1524,6 +1531,18 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     else{if(typeof goTab==="function")goTab("bot");setTimeout(function(){var f=$("srvPw");if(f)f.focus()},300)}
   };
   paint();setInterval(function(){if(document.body.dataset.tab==="set")paint()},1500);
+})();
+</script>
+<script>
+/* live full clock (date + time with seconds) in the header */
+(function(){
+  var el=document.getElementById("liveClock");if(!el)return;
+  el.style.cssText="margin-top:4px;font-size:13px;font-weight:800;color:#c4b5fd;letter-spacing:.3px;font-variant-numeric:tabular-nums;text-align:center";
+  function tick(){
+    var d=new Date(),dp=d.toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short",year:"numeric"}),tp=d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
+    el.textContent="🕒 "+dp+" · "+tp;
+  }
+  tick();setInterval(tick,1000);
 })();
 </script>
 <script>
