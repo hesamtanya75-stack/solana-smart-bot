@@ -253,7 +253,7 @@ function panelCtl() {
   };
   p.appendChild(h("div", { cls: "kv" }, [h("span", { text: "کڕینی ڕاستەقینە (چالاککردن)" }), sw]));
   var opts = h("div", { cls: "opts" });
-  [0.01, 0.02, 0.05].forEach(function (v) {
+  [0.005, 0.01, 0.02, 0.05].forEach(function (v) {
     opts.appendChild(h("button", { type: "button", text: String(v), "aria-pressed": String(Number(S.buySol) === v),
       onclick: function () { liveAct("/live/settings", { buySol: v }, out); } }));
   });
