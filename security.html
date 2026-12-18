@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ckb" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authenticator</title>
+<style>
+body{margin:0;padding:16px;background:#070720;color:#eee;font:17px/1.8 system-ui,sans-serif}
+input,button{width:100%;padding:14px;margin:8px 0;border-radius:10px;border:1px solid #4b4b9a;background:#12123a;color:#fff;font-size:17px;box-sizing:border-box}
+button{background:#5b3fd6;font-weight:bold;border:0}
+#key{direction:ltr;text-align:left;word-break:break-all;background:#12123a;padding:12px;border-radius:10px;user-select:all}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h3>چالاککردنی Google Authenticator</h3>
+<div id="s1">
+<input id="pw" type="password" placeholder="وشەی نهێنی داشبۆرد">
+<button id="login">چوونەژوورەوە</button>
+</div>
+<div id="s2" class="hide">
+<button id="setup">دروستکردنی کلیل</button>
+<div id="keybox" class="hide">
+<p>ئەم کلیلە لە Google Authenticator زیاد بکە (+ ← Enter a setup key). <b>لە شوێنێکی پارێزراودا پاشەکەوتی بکە.</b></p>
+<div id="key"></div>
+<input id="code" inputmode="numeric" maxlength="6" placeholder="کۆدی 6 ژمارەیی">
+<button id="verify">پشتڕاستکردنەوە</button>
+</div>
+</div>
+<p id="msg"></p>
+<script>
+var token = "";
+var $ = function (id) { return document.getElementById(id); };
+function say(t) { $("msg").textContent = t; }
+async function call(path, body) {
+  var r = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify(body || {})
+  });
+  var d = await r.json().catch(function () { return {}; });
+  if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+  return d;
+}
+$("login").onclick = async function () {
+  try {
+    var d = await call("/api/login", { password: $("pw").value });
+    if (d.mfaRequired) { say("Authenticator پێشتر چالاکە."); return; }
+    token = d.token;
+    $("s1").classList.add("hide");
+    $("s2").classList.remove("hide");
+    say("");
+  } catch (e) { say("❌ " + e.message); }
+};
+$("setup").onclick = async function () {
+  try {
+    var d = await call("/api/totp/setup");
+    $("key").textContent = d.secret;
+    $("keybox").classList.remove("hide");
+    say("کلیلەکە ٥ خولەک کاردەکات.");
+  } catch (e) { say("❌ " + e.message); }
+};
+$("verify").onclick = async function () {
+  try {
+    await call("/api/totp/verify", { code: $("code").value.trim() });
+    say("✅ Authenticator چالاک کرا.");
+    $("keybox").classList.add("hide");
+  } catch (e) { say("❌ " + e.message); }
+};
+</script>
+</body>
+</html>
