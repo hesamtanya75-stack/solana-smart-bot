@@ -93,6 +93,11 @@ async function handleLive(request, env, path) {
 const EMBED = `<style>header.box.full{display:none!important}#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;display:block;border-radius:14px;background:#07061a}</style>
 <script>
 (function () {
+  try { var st = document.querySelector(".stats"), mb = document.getElementById("mktBox"); if (st && mb) mb.appendChild(st); } catch (e) {}
+})();
+</script>
+<script>
+(function () {
   if (window.__srvBot) return; window.__srvBot = 1;
   var main = document.querySelector("main.wrap"); if (!main) return;
   var s = document.createElement("section");
