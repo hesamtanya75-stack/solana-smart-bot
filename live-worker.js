@@ -186,7 +186,7 @@ const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;dis
     if (!confirm("بۆتی ڕاستەقینە دەست پێدەکات و بە پارەی ڕاستەقینە دەکڕێت. دڵنیایت؟")) return;
     call("/live/settings", "POST", { enabled: true }).then(function (r) {
       if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
-      return call("/api/automation", "POST", { enabled: true, paused: false }).then(refresh);
+      return refresh();
     });
   });
   if (stop) stop.addEventListener("click", function () {
@@ -207,6 +207,19 @@ const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;dis
     var pHist = mk("🗑 ڕیسێتی مێژوو", bcls), pAll = mk("♻ ڕیسێتی تەواو ($100)", bcls);
     var pmsg = document.createElement("p"); pmsg.className = "note"; pmsg.style.cssText = "margin:4px 0 8px;font-size:15px";
     paper.insertBefore(pmsg, ph.nextSibling); paper.insertBefore(pbar, pmsg);
+    var pdiag = document.createElement("div"); pdiag.style.cssText = "margin:4px 0 8px;font:12px monospace;color:#b3afe0;direction:ltr;text-align:left;word-break:break-word";
+    paper.insertBefore(pdiag, pmsg.nextSibling);
+    function diagText(d) {
+      var rep = Array.isArray(d.lastScanReport) ? d.lastScanReport : [];
+      var counts = {}, src = [];
+      rep.forEach(function (x) {
+        if (x.status === "discovery-source" || x.status === "discovery-error") { src.push(x.mint + ": " + ((x.reasons && x.reasons[0]) || x.status)); return; }
+        (x.reasons || []).forEach(function (r) { var k = String(r).slice(0, 70); counts[k] = (counts[k] || 0) + 1; });
+      });
+      var top = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 6).map(function (k) { return counts[k] + "x " + k; });
+      var when = d.lastRunAt ? new Date(d.lastRunAt).toLocaleTimeString("en-GB") : "never";
+      return "last run: " + when + " | pending: " + ((d.pendingMints || []).length) + " | scanned: " + ((d.scannedMints || []).length) + (src.length ? " | " + src.join(" ; ") : "") + (top.length ? " | rejects: " + top.join(" ; ") : "") + " | " + String(d.lastMessage || "").slice(0, 220);
+    }
     function prefresh() {
       if (!tok()) { pmsg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return Promise.resolve(); }
       return call("/api/state", "GET").then(function (r) {
@@ -215,6 +228,7 @@ const EMBED = `<style>#srvBot{zoom:1.3514}#srvBot iframe{width:100%;border:0;dis
         var on = d.autoEnabled === true && d.paused !== true;
         pmsg.textContent = on ? "✅ بۆتی خەیاڵی چالاکە" : "⛔ بۆتی خەیاڵی ڕاوەستاوە (کڕینی نوێ ناکات)";
         pStart.style.opacity = on ? 0.55 : 1;
+        pdiag.textContent = diagText(d);
       }).catch(function (e) { pmsg.textContent = "هەڵە: " + e.message; });
     }
     function pauto(body) {
