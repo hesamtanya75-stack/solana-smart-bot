@@ -201,7 +201,7 @@ const EMBED = `<style>header.box.full{display:none!important}#srvBot{zoom:1.3514
     var pbar = document.createElement("div"); pbar.id = "lwPaperBar"; pbar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:10px 0";
     function mk(label, cls) { var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = cls; b.style.cssText = "flex:1 1 140px;min-height:44px;opacity:1;cursor:pointer"; pbar.appendChild(b); return b; }
     var pStart = mk("▶ دەستپێکردنی خەیاڵی", scls), pStop = mk("⏸ ڕاوەستاندنی خەیاڵی", bcls);
-    var pHist = mk("🗑 ڕیسێتی مێژوو", bcls), pAll = mk("♻ ڕیسێتی تەواو ($100)", bcls);
+    var pHist = mk("🗑 ڕیسێتی مێژوو", bcls), pAll = mk("♻ ڕیسێتی تەواو ($1000)", bcls);
     var pmsg = document.createElement("p"); pmsg.className = "note"; pmsg.style.cssText = "margin:4px 0 8px;font-size:15px";
     paper.insertBefore(pmsg, ph.nextSibling); paper.insertBefore(pbar, pmsg);
     var pdiag = document.createElement("div"); pdiag.style.cssText = "margin:4px 0 8px;font:12px monospace;color:#b3afe0;direction:ltr;text-align:left;word-break:break-word";
@@ -244,7 +244,7 @@ const EMBED = `<style>header.box.full{display:none!important}#srvBot{zoom:1.3514
       });
     }
     pHist.addEventListener("click", function () { preset("history", "مێژووی مامەڵە داخراوەکانی بۆتی خەیاڵی دەسڕدرێتەوە. دڵنیایت؟"); });
-    pAll.addEventListener("click", function () { preset("all", "هەموو مامەڵەکانی بۆتی خەیاڵی دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $100. دڵنیایت؟"); });
+    pAll.addEventListener("click", function () { preset("all", "هەموو مامەڵەکانی بۆتی خەیاڵی دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $1000. دڵنیایت؟"); });
     prefresh(); setInterval(prefresh, 6000);
   }
 })();
