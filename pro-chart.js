@@ -450,7 +450,31 @@
     return true;
   }
 
-  if (!install()) {
-    var tries = 0, t = setInterval(function () { if (install() || ++tries > 60) clearInterval(t); }, 100);
+  // small on-screen status so problems are visible without a console
+  function missing() {
+    var m = [];
+    if (!document.getElementById("chart")) m.push("#chart");
+    if (typeof CH === "undefined") m.push("CH");
+    if (typeof drawChart !== "function") m.push("drawChart");
+    if (typeof loadCandles !== "function") m.push("loadCandles");
+    return m;
+  }
+  function note(text, bad, ms) {
+    var n = document.createElement("div");
+    n.style.cssText = "position:fixed;left:8px;bottom:calc(110px + env(safe-area-inset-bottom,0px));z-index:2147483600;padding:6px 10px;border-radius:10px;font:12px system-ui,sans-serif;color:#fff;background:" + (bad ? "#9f1239" : "#065f46");
+    n.textContent = text;
+    document.body.appendChild(n);
+    if (ms) setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, ms);
+  }
+  function tryInstall() {
+    try { return install(); }
+    catch (e) { note("pro-chart error: " + (e && e.message ? e.message : e), true); return true; }
+  }
+  if (tryInstall()) note("pro-chart ✓", false, 2500);
+  else {
+    var tries = 0, t = setInterval(function () {
+      if (tryInstall()) { clearInterval(t); note("pro-chart ✓", false, 2500); }
+      else if (++tries > 60) { clearInterval(t); note("pro-chart: missing " + missing().join(", "), true); }
+    }, 100);
   }
 })();
