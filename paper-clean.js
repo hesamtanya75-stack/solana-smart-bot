@@ -1,134 +1,183 @@
 (function () {
   "use strict";
-  if (window.__paperClean) return;
-  window.__paperClean = 1;
+  if (window.__srvLive) return;
+  window.__srvLive = 1;
+
+  var tab = "recv", S = null, solPx = 0;
+  var SOL = "So11111111111111111111111111111111111111112";
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function tok() { try { return localStorage.getItem("ssb_token") || ""; } catch (e) { return ""; } }
+  function api(path, method, body) {
+    return fetch(path, {
+      method: method,
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok() },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store"
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, data: j }; });
+    });
+  }
+  function f4(n) { return n == null ? "—" : Number(n).toFixed(4); }
+  function ftime(ms) {
+    return ms ? new Date(ms).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+  }
 
   var css = document.createElement("style");
   css.textContent =
-    "#pcBalBig{margin:10px 0;text-align:center;padding:14px 8px;border-radius:16px;background:linear-gradient(180deg,#1a1060,#0b0a35);border:1px solid #46349f;box-shadow:0 0 16px rgba(88,40,200,.35)}" +
-    "#pcBalBig small{display:block;color:#b3afe0;font-size:15px}" +
-    "#pcBalBig b{display:block;font-size:40px;font-weight:900;direction:ltr;line-height:1.2;color:#fff}" +
-    "#pcBalBig span{display:block;font-size:14px;color:#a9a4e6;margin-top:2px}" +
-    "#pcStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}" +
-    "#pcStats div{background:#0c0933;border:1px solid #4a2ba8;border-radius:12px;padding:8px 4px;text-align:center}" +
-    "#pcStats small{display:block;color:#b3afe0;font-size:13px}" +
-    "#pcStats b{display:block;font-size:17px;direction:ltr;margin-top:2px}" +
-    "#pcBar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}" +
-    "#pcBar button{min-height:42px;border-radius:12px;font-weight:800;font-size:15px;color:#fff}" +
-    "#pcToggle{grid-column:1/-1}" +
-    "#pcToggle.on{background:linear-gradient(90deg,#e02844,#ec3450)}" +
-    "#pcToggle.off{background:linear-gradient(90deg,#02b862,#03cc72)}" +
-    "#pcBar .g{background:#252058;border:1px solid #4a2ba8}" +
-    "#pcStatus{margin-top:8px;font-size:15px;color:#b3afe0;text-align:center}" +
-    "#pcDet{margin-top:10px}";
+    "#srvLive .lw-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:18px}" +
+    "#srvLive .lw-chip{font-size:14px;padding:2px 12px;border-radius:99px;border:1px solid #64748b;color:#cbd5e1}" +
+    "#srvLive .lw-chip.on{border-color:#22c55e;color:#4ade80}#srvLive .lw-chip.bad{border-color:#f43f5e;color:#fb7185}" +
+    "#srvLive .lw-bal{margin:10px 0;text-align:center;padding:12px;border-radius:14px;background:#0b0a35;border:1px solid #46349f}" +
+    "#srvLive .lw-bal small{display:block;color:#b3afe0;font-size:14px}" +
+    "#srvLive .lw-bal b{display:block;font-size:36px;font-weight:900;direction:ltr}" +
+    "#srvLive .lw-bal span{color:#a9a4e6;font-size:15px;direction:ltr;display:block}" +
+    "#srvLive .lw-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:14px;background:#0a0933;border:1px solid #4a2ba8;margin-bottom:10px}" +
+    "#srvLive .lw-seg button{background:none;color:#b3afe0;padding:9px 0;border-radius:10px;font-size:15px;font-weight:800}" +
+    "#srvLive .lw-seg button[aria-selected=true]{background:#2b1fa3;color:#fff}" +
+    "#srvLive .lw-addr{margin-top:6px;padding:12px;border-radius:12px;background:#050a22;border:1px dashed #5b44c9;font-family:ui-monospace,Menlo,monospace;font-size:15px;direction:ltr;text-align:left;word-break:break-all}" +
+    "#srvLive .lw-warn{margin-top:10px;padding:9px 12px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:15px}" +
+    "#srvLive .lw-warn.red{background:rgba(244,63,94,.12);border-color:rgba(244,63,94,.5);color:#fecdd3}" +
+    "#srvLive .lw-in{width:100%;height:46px;margin-top:8px;border-radius:12px;border:1px solid #4a2ba8;background:#050a22;color:#f4f2ff;padding:0 12px;font:inherit;font-size:16px;direction:ltr}" +
+    "#srvLive .lw-btn{width:100%;min-height:46px;margin-top:10px;border-radius:12px;font-weight:800;font-size:16px;color:#fff}" +
+    "#srvLive .lw-btn.gray{background:#252058;border:1px solid #4a2ba8}#srvLive .lw-btn.red{background:linear-gradient(90deg,#e02844,#ec3450)}#srvLive .lw-btn.green{background:linear-gradient(90deg,#02b862,#03cc72)}" +
+    "#srvLive .lw-kv{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid rgba(124,92,255,.22);font-size:16px}" +
+    "#srvLive .lw-kv span:first-child{color:#b3afe0}#srvLive .lw-kv b{direction:ltr}" +
+    "#srvLive .lw-pos{border:1px solid rgba(124,92,255,.3);border-radius:12px;padding:9px;margin-top:8px;font-size:15px}" +
+    "#srvLive .lw-pos div{display:flex;justify-content:space-between;gap:8px;direction:ltr}" +
+    "#srvLive .lw-pos a{color:#93c5fd}" +
+    "#srvLive .lw-msg{margin-top:8px;font-size:15px;color:#fbbf24;word-break:break-word}#srvLive .lw-msg.ok{color:#4ade80}#srvLive .lw-msg.bad{color:#fb7185}" +
+    "#srvLive .lw-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;direction:ltr}" +
+    "#srvLive .lw-opts button{height:42px;border-radius:10px;background:#14124a;border:1px solid #4a2ba8;color:#b3afe0;font-weight:800}" +
+    "#srvLive .lw-opts button.sel{background:#2b1fa3;color:#fff}" +
+    "#srvLive .good{color:#4ade80}#srvLive .bad{color:#fb7185}";
   document.head.appendChild(css);
 
-  function $(id) { return document.getElementById(id); }
-  function find(txt) {
-    var bs = document.querySelectorAll("button");
-    for (var i = 0; i < bs.length; i++) if (bs[i].textContent.indexOf(txt) > -1) return bs[i];
-    return null;
-  }
-  function findCard() {
-    var hs = document.querySelectorAll("section h2");
-    for (var i = 0; i < hs.length; i++) if (hs[i].textContent.indexOf("Paper") > -1) return hs[i].parentNode;
-    return null;
-  }
+  var sec, chipEl, balEl, usdEl, segEl, panelEl;
 
-  function build() {
-    var card = findCard();
-    if (!card || $("pcStats")) return !!card;
+  function mount() {
+    if (document.getElementById("srvLive")) return true;
+    var anchor = document.getElementById("srvBox");
+    if (!anchor) {
+      var list = document.querySelectorAll('[data-t="bot"]');
+      anchor = list.length ? list[list.length - 1] : null;
+    }
+    if (!anchor || !anchor.parentNode) return false;
 
-    var bStart = find("دەستپێکردنی خەیاڵی");
-    var bStop = find("ڕاوەستاندنی خەیاڵی");
-    var bHist = find("ڕیسێتی مێژوو");
-    var bClear = find("سڕینەوەی کرێنە داخراوەکان");
-    var bAll = find("ڕیسێتی تەواو");
+    sec = el("section", "box full");
+    sec.id = "srvLive";
+    sec.setAttribute("data-t", "bot");
+    sec.style.order = "2";
 
-    var kids = Array.prototype.slice.call(card.children);
-    var h2 = kids[0];
+    var top = el("div", "lw-top");
+    top.appendChild(el("span", "", "👛 وۆڵێتی بۆت"));
+    chipEl = el("span", "lw-chip", "...");
+    top.appendChild(chipEl);
+    sec.appendChild(top);
 
-    var statsBox = card.querySelector(".bs");
-    var extra = card.querySelector(".extra");
+    var bal = el("div", "lw-bal");
+    bal.appendChild(el("small", "", "باڵانس"));
+    balEl = el("b", "", "—");
+    usdEl = el("span", "", "");
+    bal.appendChild(balEl); bal.appendChild(usdEl);
+    sec.appendChild(bal);
 
-    [bStart, bStop, bHist, bClear, bAll].forEach(function (b) {
-      if (b) { b.style.display = "none"; if (b.parentNode && b.parentNode !== card) b.parentNode.style.display = "none"; }
+    segEl = el("div", "lw-seg");
+    [["recv", "وەرگرتن"], ["send", "ناردن"], ["pos", "پۆزیشنەکان"], ["ctl", "کۆنتڕۆڵ"]].forEach(function (t) {
+      var b = el("button", "", t[1]);
+      b.type = "button";
+      b.dataset.tab = t[0];
+      b.onclick = function () { tab = t[0]; renderPanel(); };
+      segEl.appendChild(b);
     });
+    sec.appendChild(segEl);
 
-    var st = document.createElement("div");
-    st.id = "pcStats";
-    st.innerHTML =
-      "<div><small>قازانج</small><b id='pcP' style='color:#4ade80'>—</b></div>" +
-      "<div><small>زیان</small><b id='pcL' style='color:#fb7185'>—</b></div>" +
-      "<div><small>کڕینەکان</small><b id='pcN'>—</b></div>";
-    var big = document.createElement("div");
-    big.id = "pcBalBig";
-    big.innerHTML = "<small>باڵانسی خەیاڵی</small><b id='pcBal'>—</b><span>بۆتی تاقیکردنەوە (Paper)</span>";
-    h2.parentNode.insertBefore(big, h2.nextSibling);
-    big.parentNode.insertBefore(st, big.nextSibling);
+    panelEl = el("div");
+    sec.appendChild(panelEl);
 
-    var bar = document.createElement("div");
-    bar.id = "pcBar";
-    var tg = document.createElement("button");
-    tg.id = "pcToggle"; tg.type = "button";
-    tg.onclick = function () {
-      var on = tg.classList.contains("on");
-      var b = on ? bStop : bStart;
-      if (b) b.click();
-    };
-    var c1 = document.createElement("button");
-    c1.className = "g"; c1.type = "button"; c1.textContent = "🗑️ سڕینەوەی داخراوەکان";
-    c1.onclick = function () { if (bClear) bClear.click(); };
-    var c2 = document.createElement("button");
-    c2.className = "g"; c2.type = "button"; c2.textContent = "♻️ ڕیسێتی تەواو ($100)";
-    c2.onclick = function () { if (bAll) bAll.click(); };
-    bar.appendChild(tg); bar.appendChild(c1); bar.appendChild(c2);
-    st.parentNode.insertBefore(bar, st.nextSibling);
-
-    var ps = document.createElement("div");
-    ps.id = "pcStatus";
-    bar.parentNode.insertBefore(ps, bar.nextSibling);
-
-    var det = document.createElement("details");
-    det.id = "pcDet";
-    var sm = document.createElement("summary");
-    sm.textContent = "وردەکاری و مێژووی کڕینەکان";
-    det.appendChild(sm);
-    kids.forEach(function (k) {
-      if (k === h2 || k === big || k === st || k === bar || k === ps) return;
-      if (k.id === "pcBalBig" || k.id === "pcStats" || k.id === "pcBar" || k.id === "pcStatus") return;
-      det.appendChild(k);
-    });
-    ps.parentNode.insertBefore(det, ps.nextSibling);
-    if (extra) extra.style.display = "none";
-    if (statsBox) statsBox.style.display = "none";
+    anchor.parentNode.insertBefore(sec, anchor.nextSibling);
+    renderPanel();
+    load();
     return true;
   }
 
-  function put(id, v) { var e = $(id); if (e) e.textContent = v; }
-  function sync() {
-    if (!build()) return;
-    var bal = $("pBal"), pr = $("pProfit"), ls = $("pLoss"), tt = $("pTotal");
-    put("pcBal", bal ? bal.textContent : "—");
-    put("pcP", pr ? pr.textContent : "—");
-    put("pcL", ls ? ls.textContent : "—");
-    put("pcN", tt ? tt.textContent : "—");
+  function renderHead() {
+    if (!S) return;
+    var on = S.armed && S.masterOn && !S.halted;
+    chipEl.className = "lw-chip " + (S.halted || S.walletError ? "bad" : on ? "on" : "");
+    chipEl.textContent = S.walletError ? "وۆڵێت هەڵەیە" : S.halted ? "وەستێنراوە" : on ? "چالاک" : "ڕاوەستاو";
+    balEl.textContent = S.sol == null ? "—" : f4(S.sol) + " SOL";
+    usdEl.textContent = (S.sol != null && solPx > 0) ? "≈ $" + (S.sol * solPx).toFixed(2) : "";
+  }
 
-    var card = findCard();
-    var txt = card ? card.textContent : "";
-    var running = txt.indexOf("چالاکە") > -1 && txt.indexOf("ڕاوەستاوە") === -1;
-    var tg = $("pcToggle");
-    if (tg) {
-      tg.className = running ? "on" : "off";
-      tg.textContent = running ? "⏸️ ڕاوەستاندنی بۆتی خەیاڵی" : "▶ دەستپێکردنی بۆتی خەیاڵی";
+  function panelRecv() {
+    var p = el("div");
+    if (!S || !S.address) {
+      p.appendChild(el("div", "lw-warn red", S && S.walletError ? S.walletError : (tok() ? "..." : "سەرەتا لە بەشی «بۆتی سێرڤەر» بچۆ ژوورەوە.")));
+      return p;
     }
-    put("pcStatus", running ? "✅ بۆتی خەیاڵی چالاکە" : "⏹ بۆتی خەیاڵی ڕاوەستاوە");
+    p.appendChild(el("div", "lw-msg", "ناونیشانی وەرگرتن (Solana)"));
+    p.appendChild(el("div", "lw-addr", S.address));
+    var out = el("div", "lw-msg ok");
+    var b = el("button", "lw-btn gray", "کۆپیکردنی ناونیشان");
+    b.type = "button";
+    b.onclick = function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(S.address).then(function () { out.textContent = "✓ کۆپی کرا"; }, function () { out.textContent = "کۆپی نەکرا"; });
+    };
+    p.appendChild(b); p.appendChild(out);
+    p.appendChild(el("div", "lw-warn", "تەنها SOL (تۆڕی Solana) بنێرە بۆ ئەم ناونیشانە."));
+    return p;
   }
 
-  function start() {
-    var n = 0, t = setInterval(function () {
-      if (build() || ++n > 100) { clearInterval(t); sync(); setInterval(sync, 2000); }
-    }, 150);
+  function panelSend() {
+    var p = el("div");
+    var max = S && S.sol != null ? Math.max(0, Math.floor((S.sol - 0.006) * 10000) / 10000) : 0;
+    var k = el("div", "lw-kv");
+    k.appendChild(el("span", "", "بەردەست بۆ ناردن")); k.appendChild(el("b", "", max.toFixed(4) + " SOL"));
+    p.appendChild(k);
+    if (S && S.withdrawLocked) p.appendChild(el("div", "lw-warn", "ناردن تەنها بۆ ناونیشانی پاراستراو ڕێگەپێدراوە."));
+    var to = el("input", "lw-in"); to.placeholder = "ناونیشانی وەرگر (Solana)"; to.autocapitalize = "off"; to.spellcheck = false;
+    var amt = el("input", "lw-in"); amt.placeholder = "بڕ بە SOL"; amt.inputMode = "decimal";
+    var pw = el("input", "lw-in"); pw.type = "password"; pw.placeholder = "وشەی نهێنی (دووبارە)";
+    var mx = el("button", "lw-btn gray", "MAX"); mx.type = "button";
+    mx.onclick = function () { amt.value = String(max); };
+    var out = el("div", "lw-msg");
+    var go = el("button", "lw-btn red", "ناردن"); go.type = "button";
+    go.onclick = function () {
+      var a = Number(amt.value), dest = to.value.trim();
+      out.className = "lw-msg";
+      if (!dest || !(a > 0)) { out.textContent = "ناونیشان و بڕ بنووسە"; return; }
+      if (!pw.value) { out.textContent = "وشەی نهێنی بنووسە"; return; }
+      if (!confirm("بنێردرێت " + a + " SOL بۆ:\n" + dest + "\n\nگەڕانەوەی نییە. دڵنیایت؟")) return;
+      out.textContent = "...";
+      api("/live/send", "POST", { to: dest, amountSol: a, password: pw.value }).then(function (r) {
+        pw.value = "";
+        if (r.data && r.data.ok) {
+          out.className = "lw-msg ok"; out.textContent = "✓ ناردرا ";
+          var l = el("a", "", "Solscan");
+          l.href = "https://solscan.io/tx/" + encodeURIComponent(r.data.signature);
+          l.target = "_blank"; l.rel = "noopener"; l.style.color = "#93c5fd";
+          out.appendChild(l);
+          amt.value = ""; load();
+        } else { out.className = "lw-msg bad"; out.textContent = "هەڵە: " + ((r.data && r.data.error) || r.status); }
+      });
+    };
+    [to, amt, mx, pw, go, out].forEach(function (n) { p.appendChild(n); });
+    return p;
   }
-  start();
-})();
+
+  function panelPos() {
+    var p = el("div");
+    if (!S || !S.positions || !S.positions.length) { p.appendChild(el("div", "lw-msg", "هێشتا هیچ پۆزیشنێکی ڕاستەقینە نییە.")); return p; }
+    S.positions.slice().reverse().forEach(function (x) {
+      var pl = x.sold && x.receivedSol != null ? x.receivedSol - x.spentSol : null;
+      var box = el("div", "lw-pos");
+      var r1 = el("div");
+      r1.appendChild(el("b", "", x.symbol ? "$" + x.symbol : String(x.mint).slice(0, 6) + "…"));
+      r1.appendChild(el("span", "", x.sold ? "داخراو" : "کراوە"));
+      r1.appendChild
