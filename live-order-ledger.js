@@ -169,15 +169,27 @@ export class LiveOrderLedger {
         return { ok: false, conflict: true, reason: "Order changed during reconciliation" };
       }
       const terminal = evidence.outcome;
-      const result = transitionOrder(entry.record, terminal, {
-        finalizedAt: evidence.observedAt,
-        reconciledAt: evidence.observedAt,
-        reconciliationResult: terminal
-      });
-      if (!result.ok) return result;
-      const finalizedRecord = settlementProof
-        ? { ...result.record, settlementProof }
-        : result.record;
+      let finalizedRecord;
+      if (terminal === "confirmed") {
+        // Construct the terminal record only after the immutable settlement
+        // expectations have been verified against finalized token balances.
+        finalizedRecord = {
+          ...entry.record,
+          status: "confirmed",
+          finalizedAt: evidence.observedAt,
+          reconciledAt: evidence.observedAt,
+          reconciliationResult: "confirmed",
+          settlementProof
+        };
+      } else {
+        const result = transitionOrder(entry.record, terminal, {
+          finalizedAt: evidence.observedAt,
+          reconciledAt: evidence.observedAt,
+          reconciliationResult: terminal
+        });
+        if (!result.ok) return result;
+        finalizedRecord = result.record;
+      }
       const finalizedValid = validateOrderRecord(finalizedRecord);
       if (!finalizedValid.ok) return finalizedValid;
       const updated = { ...entry, record: finalizedRecord, version: entry.version + 1 };
