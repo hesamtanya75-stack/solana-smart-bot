@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTrustedTimeV2GatewayServiceWithCollector } from "../trusted-time-gateway-v2-service-core.js";
+import { createTrustedTimeV2GatewayService } from "../trusted-time-gateway-v2-service.js";
 import { verifyTrustedTimeV2AttestationProof } from "../trusted-time-attestation-v2.js";
 
 const NOW = 1_800_000_000_000;
@@ -181,4 +182,41 @@ test("gateway service snapshots operator independence metadata at construction",
   assert.equal(observed[0][0].independence.legalEntityId, "legal-entity-0");
   assert.deepEqual(observed[0][0].independence.upstreamTimeSourceIds, ["upstream-time-0"]);
   assert.equal(Object.isFrozen(observed[0][0].independence), true);
+});
+
+
+test("production gateway entry point ignores caller-supplied collector injection", async () => {
+  const gatewayKeys = await crypto.subtle.generateKey(
+    { name: "Ed25519" }, true, ["sign", "verify"]
+  );
+  const operators = IDS.map((operatorId, index) => ({
+    operatorId,
+    hostname: `time-${index}.example.test`,
+    port: 5319,
+    rootPublicKey: new Uint8Array(32).fill(index + 1),
+    independence: {
+      legalEntityId: `legal-entity-${index}`,
+      operationalControlId: `ops-control-${index}`,
+      hostingControlId: `hosting-control-${index}`,
+      upstreamTimeSourceIds: [`upstream-time-${index}`]
+    }
+  }));
+  const service = createTrustedTimeV2GatewayService({
+    operators,
+    connect: async () => { throw new Error("synthetic transport unavailable"); },
+    gatewayKeyId: "gateway-test-key",
+    gatewayPrivateKey: gatewayKeys.privateKey,
+    // This untrusted override must not reach the production orchestration.
+    collectSequence: async () => ({
+      ok: true,
+      operatorIds: IDS,
+      samples: IDS.flatMap(operatorId => [
+        { operatorId, lowerBoundMs: NOW - 1000, upperBoundMs: NOW + 1000 },
+        { operatorId, lowerBoundMs: NOW - 1000, upperBoundMs: NOW + 1000 }
+      ])
+    })
+  });
+  const result = await service.issue({ nonce: NONCE });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /collection failed/);
 });
