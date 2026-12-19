@@ -10,11 +10,11 @@ const unknown = "SysvarRent111111111111111111111111111111111";
 const blockhash = "11111111111111111111111111111111";
 const orderDigest = "a".repeat(64);
 
-function unsignedTransaction(programId = approved) {
+function unsignedTransaction(programId = approved, data = [1, 2, 3]) {
   const instruction = new TransactionInstruction({
     programId: new PublicKey(programId),
     keys: [],
-    data: Buffer.from([1, 2, 3])
+    data: Buffer.from(data)
   });
   const message = new TransactionMessage({
     payerKey: new PublicKey(owner),
@@ -129,7 +129,7 @@ test("captures the immutable order digest and returns a digest of exact serializ
   assert.equal(result.orderDigest, orderDigest);
   assert.match(result.transactionDigest, /^[a-f0-9]{64}$/);
   assert.equal(contract.validate(request({ orderDigest: "b".repeat(64) })).ok, false);
-  assert.equal(contract.validate(request({ transaction: unsignedTransaction(unknown), instructionProgramIds: [approved] })).ok, false);
+  assert.equal(contract.validate(request({ transaction: unsignedTransaction(approved, [4, 5, 6]) })).ok, false);
 });
 
 test("requires independently captured valid order and transaction digests when constructing the mock contract", () => {
