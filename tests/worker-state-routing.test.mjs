@@ -677,6 +677,9 @@ test("migration import endpoint initializes once with fresh MFA and idempotent r
   const response = await worker.fetch(request("/api/state/import", "POST", initial, headers), env);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).state.mode, "paper");
+  const migrated = await coordinator.snapshot();
+  assert.equal(migrated.state.trades[0].id, "legacy-0-11111112");
+  assert.equal(migrated.state.trades[0].boughtAt, "1970-01-01T00:00:00.000Z");
   assert.equal((await coordinator.snapshot()).state.balance, 77);
   const repeated = await worker.fetch(request("/api/state/import", "POST", initial, headers), env);
   assert.equal(repeated.status, 200);
