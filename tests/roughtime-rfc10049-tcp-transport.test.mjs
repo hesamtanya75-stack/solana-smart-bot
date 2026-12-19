@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   exchangeRoughtimeV1Tcp,
   exchangeRoughtimeV1TcpWithRetry,
-  queryAndVerifyRoughtimeV1Tcp
+  queryAndVerifyRoughtimeV1Tcp,
+  collectAndVerifyRoughtimeV1TcpTwoRoundSequence
 } from "../roughtime-rfc10049-tcp-transport.js";
 
 const MAGIC = new TextEncoder().encode("ROUGHTIM");
@@ -35,6 +36,85 @@ function streamSocket(responseChunks) {
   };
 }
 const request = packet(new Uint8Array(64));
+
+
+const NOW_SECONDS = 1_800_000_000;
+function concatBytes(...parts) {
+  const arrays = parts.map(part => new Uint8Array(part));
+  const out = new Uint8Array(arrays.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of arrays) { out.set(part, offset); offset += part.length; }
+  return out;
+}
+function u32(value) {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, value, true);
+  return out;
+}
+function u64(value) {
+  const out = new Uint8Array(8);
+  new DataView(out.buffer).setBigUint64(0, BigInt(value), true);
+  return out;
+}
+function encodeRoughtimeMessage(entries) {
+  const number = tag => {
+    const raw = new Uint8Array(4);
+    for (let i = 0; i < tag.length; i++) raw[i] = tag.charCodeAt(i);
+    return new DataView(raw.buffer).getUint32(0, true);
+  };
+  const sorted = entries.map(([tag, value]) => ({ tag, value, id: number(tag) }))
+    .sort((a, b) => a.id - b.id);
+  const offsets = [];
+  let size = 0;
+  for (let i = 0; i < sorted.length - 1; i++) {
+    size += sorted[i].value.length;
+    offsets.push(u32(size));
+  }
+  return concatBytes(u32(sorted.length), ...offsets,
+    ...sorted.map(item => u32(item.id)), ...sorted.map(item => item.value));
+}
+function roughtimePacket(message) {
+  return concatBytes(MAGIC, u32(message.length), message);
+}
+async function signRoughtime(key, context, payload) {
+  return new Uint8Array(await crypto.subtle.sign(
+    { name: "Ed25519" }, key,
+    concatBytes(new TextEncoder().encode(context + "\0"), payload)
+  ));
+}
+async function signedRoughtimeResponse({ rootPair, requestPacket, nonce, midpointSeconds }) {
+  const onlinePair = await crypto.subtle.generateKey(
+    { name: "Ed25519" }, true, ["sign", "verify"]
+  );
+  const onlinePublicKey = new Uint8Array(
+    await crypto.subtle.exportKey("raw", onlinePair.publicKey)
+  );
+  const leaf = new Uint8Array(await crypto.subtle.digest(
+    "SHA-512", concatBytes(new Uint8Array([0]), requestPacket)
+  )).slice(0, 32);
+  const srep = encodeRoughtimeMessage([
+    ["VER", u32(1)], ["RADI", u32(2)], ["MIDP", u64(midpointSeconds)],
+    ["VERS", u32(1)], ["ROOT", leaf]
+  ]);
+  const delegation = encodeRoughtimeMessage([
+    ["PUBK", onlinePublicKey], ["MINT", u64(NOW_SECONDS - 100)],
+    ["MAXT", u64(NOW_SECONDS + 100)]
+  ]);
+  const delegationSignature = await signRoughtime(
+    rootPair.privateKey, "Roughtime v1 delegation signature", delegation
+  );
+  const certificate = encodeRoughtimeMessage([
+    ["SIG", delegationSignature], ["DELE", delegation]
+  ]);
+  const responseSignature = await signRoughtime(
+    onlinePair.privateKey, "Roughtime v1 response signature", srep
+  );
+  return roughtimePacket(encodeRoughtimeMessage([
+    ["SIG", responseSignature], ["NONC", nonce], ["TYPE", u32(1)],
+    ["PATH", new Uint8Array(0)], ["SREP", srep], ["CERT", certificate],
+    ["INDX", u32(0)]
+  ]));
+}
 
 test("RFC 10049 TCP exchange frames a response split across arbitrary stream chunks", async () => {
   const response = packet(new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2]));
@@ -255,4 +335,106 @@ test("RFC 10049 verifier retry options cannot override the pinned TCP endpoint o
   });
   assert.equal(result.ok, false);
   assert.deepEqual(observed, { hostname: "pinned.example.net", port: 5319 });
+});
+
+
+test("RFC 10049 TCP transport performs six live-shaped exchanges and verifies each signed sample before nonce chaining", async () => {
+  const operatorIds = ["operator-alpha", "operator-beta", "operator-gamma"];
+  const hostnames = ["alpha.example.net", "beta.example.net", "gamma.example.net"];
+  const rootPairs = await Promise.all(operatorIds.map(() =>
+    crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
+  ));
+  const operators = await Promise.all(operatorIds.map(async (operatorId, index) => ({
+    operatorId,
+    hostname: hostnames[index],
+    port: 5319,
+    rootPublicKey: new Uint8Array(await crypto.subtle.exportKey(
+      "raw", rootPairs[index].publicKey
+    ))
+  })));
+  const firstNonce = crypto.getRandomValues(new Uint8Array(32));
+  const fixtures = [];
+  let nonce = firstNonce;
+  for (let index = 0; index < 6; index++) {
+    const operatorIndex = index % 3;
+    const requestPacket = await (await import("../roughtime-rfc10049-v1.js"))
+      .createRoughtimeV1Request({
+        nonce,
+        rootPublicKey: operators[operatorIndex].rootPublicKey
+      });
+    const responsePacket = await signedRoughtimeResponse({
+      rootPair: rootPairs[operatorIndex],
+      requestPacket,
+      nonce,
+      midpointSeconds: NOW_SECONDS + index
+    });
+    const randomBytes = index < 5
+      ? crypto.getRandomValues(new Uint8Array(32))
+      : undefined;
+    fixtures.push({ requestPacket, responsePacket, randomBytes });
+    if (index < 5) {
+      const verifier = await import("../roughtime-rfc10049-v1.js");
+      nonce = await verifier.deriveRoughtimeV1ChainedNonce({
+        previousResponsePacket: responsePacket,
+        randomBytes
+      });
+    }
+  }
+
+  const sockets = [];
+  const endpoints = [];
+  const result = await collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
+    operators,
+    firstNonce,
+    connect: async endpoint => {
+      endpoints.push(endpoint);
+      const fake = streamSocket([fixtures[sockets.length].responsePacket]);
+      sockets.push(fake);
+      return fake.socket;
+    },
+    retry: { maxAttempts: 1 }
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.operatorIds, operatorIds);
+  assert.equal(result.samples.length, 6);
+  assert.equal(sockets.length, 6);
+  assert.deepEqual(endpoints.map(endpoint => endpoint.hostname),
+    [...hostnames, ...hostnames]);
+  for (let i = 0; i < 6; i++) {
+    assert.deepEqual(sockets[i].writes[0], fixtures[i].requestPacket);
+  }
+});
+
+test("RFC 10049 TCP quorum stops immediately when the first signed response is invalid", async () => {
+  const rootPair = await crypto.subtle.generateKey(
+    { name: "Ed25519" }, true, ["sign", "verify"]
+  );
+  const rootPublicKey = new Uint8Array(await crypto.subtle.exportKey(
+    "raw", rootPair.publicKey
+  ));
+  const operators = [
+    { operatorId: "operator-alpha", hostname: "alpha.example.net", rootPublicKey },
+    { operatorId: "operator-beta", hostname: "beta.example.net", rootPublicKey: new Uint8Array(32).fill(2) },
+    { operatorId: "operator-gamma", hostname: "gamma.example.net", rootPublicKey: new Uint8Array(32).fill(3) }
+  ];
+  const firstNonce = crypto.getRandomValues(new Uint8Array(32));
+  const requestPacket = await (await import("../roughtime-rfc10049-v1.js"))
+    .createRoughtimeV1Request({ nonce: firstNonce, rootPublicKey });
+  const invalidResponse = await signedRoughtimeResponse({
+    rootPair, requestPacket, nonce: firstNonce, midpointSeconds: NOW_SECONDS
+  });
+  invalidResponse[invalidResponse.length - 1] ^= 1;
+  let connections = 0;
+  const result = await collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
+    operators,
+    firstNonce,
+    connect: async () => {
+      connections++;
+      return streamSocket([invalidResponse]).socket;
+    },
+    retry: { maxAttempts: 1 }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /failed verification/);
+  assert.equal(connections, 1);
 });
