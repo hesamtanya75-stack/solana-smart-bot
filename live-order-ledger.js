@@ -160,6 +160,7 @@ export class LiveOrderLedger {
       }
       settlementProof = {
         mode: settlement.mode,
+        finalizedSlot: evidence.slot,
         inputSpentAtomic: settlement.inputSpentAtomic,
         outputReceivedAtomic: settlement.outputReceivedAtomic,
         inputDecimals: settlement.inputDecimals,
