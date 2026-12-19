@@ -1,6 +1,14 @@
 name: Trusted Time Candidate Live TCP Verification
 
 on:
+  push:
+    branches:
+      - v29-live-execution-preparation
+    paths:
+      - "scripts/verify-roughtime-gnpk-live.mjs"
+      - "roughtime-rfc10049-tcp-transport.js"
+      - "roughtime-rfc10049-v1.js"
+      - ".github/workflows/trusted-time-candidate-live.yml"
   pull_request:
     paths:
       - "scripts/verify-roughtime-gnpk-live.mjs"
