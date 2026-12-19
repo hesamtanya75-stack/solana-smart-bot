@@ -46,6 +46,8 @@ function createRuntime(name = runtimeName, resourcePersistencePath) {
     },
     env: {
       BOT_STATE: { type: "kv", id: "paper-runtime-bot-state" },
+      // Test-only key for the isolated local SQLite Durable Object runtime.
+      LIVE_ORDER_EVIDENCE_HMAC_SECRET: "v28-local-test-only-ledger-secret-never-deploy",
       PAPER_STATE_COORDINATOR: {
         type: "durable-object",
         worker: name,
@@ -110,6 +112,11 @@ function postJson(url, body) {
 async function coordinatorStub(mf) {
   const namespace = await mf.getDurableObjectNamespace("PAPER_STATE_COORDINATOR");
   return namespace.get(namespace.idFromName("paper-state"));
+}
+
+async function liveOrderStub(mf) {
+  const namespace = await mf.getDurableObjectNamespace("LIVE_ORDER_LEDGER");
+  return namespace.get(namespace.idFromName("live-order-ledger-restart-test"));
 }
 
 test("Miniflare runs the production Worker and PaperStateCoordinator with real SQLite Durable Object storage", async t => {
@@ -619,4 +626,89 @@ test("Worker Paper Sell serializes concurrent requests with distinct idempotency
   assert.equal(snapshot.state.trades[0].sold, true);
   assert.equal(snapshot.state.balance, success.state.balance);
   assert.equal(snapshot.state.balance, 59.9);
+});
+
+
+test("SQLite live-order ledger survives runtime restart and blocks duplicate resubmission", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "live-order-ledger-runtime-v28-"));
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  const order = {
+    orderId: "runtime-live-order-recovery-0001",
+    status: "created",
+    createdAt: 1_800_000_000_000,
+    settlement: {
+      owner: "11111111111111111111111111111111",
+      inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      outputMint: "So11111111111111111111111111111111111111112",
+      inputAmountAtomic: "1000",
+      minOutputAmountAtomic: "750"
+    }
+  };
+  const requestHash = "a".repeat(64);
+
+  try {
+    first = createRuntime(runtimeName, persistencePath);
+    const stub = await liveOrderStub(first);
+    const created = await stub.fetch(
+      "https://live-order-ledger.internal/create-order",
+      postJson("https://live-order-ledger.internal/create-order", { record: order, requestHash })
+    );
+    assert.equal(created.status, 200);
+    assert.equal((await created.json()).duplicate, false);
+
+    const transition = (expectedVersion, nextStatus, metadata = {}) => stub.fetch(
+      "https://live-order-ledger.internal/transition-order",
+      postJson("https://live-order-ledger.internal/transition-order", {
+        orderId: order.orderId, expectedVersion, nextStatus, metadata
+      })
+    );
+    assert.equal((await transition(1, "validated")).status, 200);
+    assert.equal((await transition(2, "submitted", { signature: "S".repeat(64) })).status, 200);
+    assert.equal((await transition(3, "reconciliation_required")).status, 200);
+
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, persistencePath);
+    const recoveredStub = await liveOrderStub(restarted);
+    const duplicate = await recoveredStub.fetch(
+      "https://live-order-ledger.internal/create-order",
+      postJson("https://live-order-ledger.internal/create-order", { record: order, requestHash })
+    );
+    assert.equal(duplicate.status, 200);
+    const recovered = await duplicate.json();
+    assert.equal(recovered.duplicate, true);
+    assert.equal(recovered.record.status, "reconciliation_required");
+    assert.equal(recovered.version, 4);
+    assert.equal(recovered.record.signature, "S".repeat(64));
+
+    const changedRequest = await recoveredStub.fetch(
+      "https://live-order-ledger.internal/create-order",
+      postJson("https://live-order-ledger.internal/create-order", {
+        record: order, requestHash: "b".repeat(64)
+      })
+    );
+    assert.equal(changedRequest.status, 409);
+
+    const blindResubmit = await recoveredStub.fetch(
+      "https://live-order-ledger.internal/transition-order",
+      postJson("https://live-order-ledger.internal/transition-order", {
+        orderId: order.orderId, expectedVersion: 4,
+        nextStatus: "submitted", metadata: { signature: "T".repeat(64) }
+      })
+    );
+    assert.equal(blindResubmit.status, 400);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
 });
