@@ -10,7 +10,7 @@ const coordinatorModuleUrl = "data:text/javascript;base64," + Buffer.from(coordi
 const limiterSource = await readFile(new URL("../mfa-rate-limiter.js", import.meta.url), "utf8");
 const limiterModuleUrl = "data:text/javascript;base64," + Buffer.from(limiterSource).toString("base64");
 const workerWithStubbedProviders = workerSource
-  .replace('import { fetchTrustedTimeAttestation } from "./trusted-time-attestation.js";', "const { fetchTrustedTimeAttestation } = await import(" + JSON.stringify(trustedTimeModuleUrl) + ");")
+  .replace('import { fetchTrustedTimeV2Attestation } from "./trusted-time-gateway-v2-client.js";', "const fetchTrustedTimeV2Attestation = async () => null;")
   .replace('import { isAcceptableRugCheckScore } from "./rugcheck-score.js";', "const isAcceptableRugCheckScore = () => true;")
   .replace('import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";', "const resolveSolanaRpcEndpoints = () => [];")
   .replace('import { fetchJupiterQuote } from "./jupiter-quote-client.js";', "const fetchJupiterQuote = async () => null;")
