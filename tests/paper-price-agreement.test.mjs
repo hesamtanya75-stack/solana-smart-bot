@@ -29,3 +29,31 @@ test("Paper price agreement fails closed for invalid observations", () => {
     { dexPriceUsd: 1, jupiterPriceUsd: Number.POSITIVE_INFINITY }
   ]) assert.equal(comparePaperPrices(input).ok, false);
 });
+
+test("atomic-unit price ratio preserves large integer magnitudes", async () => {
+  const { atomicUnitRatioToNumber } = await import("../paper-price-agreement.js");
+  const price = atomicUnitRatioToNumber({
+    numeratorAtomic: "5000000",
+    numeratorDecimals: 6,
+    denominatorAtomic: "1234567890123456789012345678901234567890",
+    denominatorDecimals: 18
+  });
+  assert.ok(Number.isFinite(price) && price > 0);
+  assert.ok(Math.abs(price / 4.0500000364500003e-21 - 1) < 1e-14);
+});
+
+test("atomic-unit price ratio handles ordinary values and rejects invalid inputs", async () => {
+  const { atomicUnitRatioToNumber } = await import("../paper-price-agreement.js");
+  assert.equal(atomicUnitRatioToNumber({
+    numeratorAtomic: "5000000", numeratorDecimals: 6,
+    denominatorAtomic: "2500000", denominatorDecimals: 6
+  }), 2);
+  assert.throws(() => atomicUnitRatioToNumber({
+    numeratorAtomic: "0", numeratorDecimals: 6,
+    denominatorAtomic: "1", denominatorDecimals: 6
+  }), /Invalid atomic-unit ratio/);
+  assert.throws(() => atomicUnitRatioToNumber({
+    numeratorAtomic: "1", numeratorDecimals: 19,
+    denominatorAtomic: "1", denominatorDecimals: 6
+  }), /Invalid atomic-unit ratio/);
+});
