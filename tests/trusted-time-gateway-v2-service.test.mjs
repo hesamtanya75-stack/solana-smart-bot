@@ -93,3 +93,31 @@ test("gateway service rejects duplicate endpoints and duplicate root keys", asyn
     gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
   }), /configuration/);
 });
+
+test("gateway service snapshots operator endpoints and pinned root keys at construction", async () => {
+  const gatewayKeys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const operators = IDS.map((operatorId, index) => ({
+    operatorId, hostname: `pinned-${index}.example.test`, port: 5319,
+    rootPublicKey: new Uint8Array(32).fill(index + 10)
+  }));
+  const originalRoot = new Uint8Array(operators[0].rootPublicKey);
+  let observed;
+  const collectSequence = async ({ operators: received, firstNonce }) => {
+    observed = received;
+    assert.equal(firstNonce.byteLength, 32);
+    return { ok: true, operatorIds: IDS, samples: IDS.flatMap((operatorId, index) => [
+      { operatorId, lowerBoundMs: NOW - 500, upperBoundMs: NOW + 500 },
+      { operatorId, lowerBoundMs: NOW - 400, upperBoundMs: NOW + 400 }
+    ]) };
+  };
+  const service = createTrustedTimeV2GatewayService({
+    operators, connect: async () => {}, gatewayKeyId: "gateway-test-key",
+    gatewayPrivateKey: gatewayKeys.privateKey, collectSequence
+  });
+  operators[0].hostname = "attacker.example.test";
+  operators[0].rootPublicKey.fill(255);
+  const result = await service.issue({ nonce: NONCE });
+  assert.equal(result.ok, true);
+  assert.equal(observed[0].hostname, "pinned-0.example.test");
+  assert.deepEqual(observed[0].rootPublicKey, originalRoot);
+});
