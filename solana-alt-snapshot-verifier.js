@@ -110,7 +110,7 @@ export function verifyAddressLookupTableSnapshot({
       lookupTableSlotConsistencyVerified: true,
       lookupTableDeactivationStateChecked: true,
       lookupTableAccountOwnerVerified: false,
-      lookupTableDeactivationVerified: true,
+      lookupTableDeactivationVerified: false,
       canonicalAccountDataVerified: false,
       rpcProviderIndependenceVerified: false,
       semanticVerification: false,
