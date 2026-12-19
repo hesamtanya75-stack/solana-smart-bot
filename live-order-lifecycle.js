@@ -43,8 +43,9 @@ export function validateOrderRecord(record) {
     const proof = record.settlementProof;
     if (!proof || typeof proof !== "object" || Array.isArray(proof) ||
         Object.keys(proof).sort().join(",") !==
-          "finalizedSlot,inputDecimals,inputSpentAtomic,mode,outputDecimals,outputReceivedAtomic,verifiedAt" ||
+          "corroboratingProviderVerified,finalizedSlot,inputDecimals,inputSpentAtomic,mode,outputDecimals,outputReceivedAtomic,rpcProvidersVerified,verifiedAt" ||
         proof.mode !== "read-only-finalized-token-settlement" ||
+        proof.rpcProvidersVerified !== 2 || proof.corroboratingProviderVerified !== true ||
         !Number.isSafeInteger(proof.finalizedSlot) || proof.finalizedSlot < 1 ||
         typeof proof.inputSpentAtomic !== "string" || !/^\d+$/.test(proof.inputSpentAtomic) ||
         typeof proof.outputReceivedAtomic !== "string" || !/^\d+$/.test(proof.outputReceivedAtomic) ||
