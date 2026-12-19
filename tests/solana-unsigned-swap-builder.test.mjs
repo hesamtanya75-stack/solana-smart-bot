@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicKey, SystemProgram } from "@solana/web3.js";
+import { AddressLookupTableAccount, PublicKey, SystemProgram } from "@solana/web3.js";
 import { buildUnsignedSwapTransaction } from "../solana-unsigned-swap-builder.js";
 
 const owner = "SysvarC1ock11111111111111111111111111111111";
@@ -259,6 +259,46 @@ test("arbitrary instruction bytes never imply semantic verification or execution
   assert.equal(result.semanticVerification, "not-performed");
   assert.equal(result.authorization, false);
   assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
+
+test("snapshots the order binding and quote before asynchronous ALT resolution", async () => {
+  const input = fixture();
+  const lookup = "AddressLookupTab1e1111111111111111111111111";
+  const lookupTable = new AddressLookupTableAccount({
+    key: new PublicKey(lookup),
+    state: {
+      deactivationSlot: (1n << 64n) - 1n,
+      lastExtendedSlot: 0,
+      lastExtendedSlotStartIndex: 0,
+      authority: undefined,
+      addresses: []
+    }
+  });
+  input.buildResponse.addressesByLookupTableAddress = { [lookup]: [] };
+  input.resolveAddressLookupTables = async () => {
+    // Simulate a hostile or buggy async resolver mutating caller-owned objects.
+    input.expected.owner = recipient;
+    input.expected.inputMint = recipient;
+    input.expected.minimumOutputAtomic = "999999";
+    input.expected.allowedProgramIds.splice(0, 1, recipient);
+    input.buildResponse.outAmount = "1";
+    input.buildResponse.otherAmountThreshold = "1";
+    return [lookupTable];
+  };
+
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.owner, owner);
+  assert.equal(result.inputMint, inputMint);
+  assert.equal(result.minimumOutputAtomic, "900");
+  assert.equal(result.quotedOutputAtomic, "950");
+  assert.equal(result.quotedMinimumOutputAtomic, "910");
+  assert.deepEqual(result.signerPublicKeys, [owner]);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.authorization, false);
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
 });
