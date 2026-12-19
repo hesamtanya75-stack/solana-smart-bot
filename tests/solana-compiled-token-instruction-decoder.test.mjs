@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  AddressLookupTableAccount,
   PublicKey,
   TransactionInstruction,
   TransactionMessage,
@@ -85,6 +86,28 @@ test("does not accept caller-supplied decoded instruction metadata", () => {
 test("rejects unsupported Token Program instruction variants instead of silently skipping", () => {
   const result = decodeCompiledTopLevelTokenInstructions({
     transactionBase64: transaction({ tag: 3 })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.authorization, false);
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
+
+test("rejects lookup-table objects not referenced by the compiled message", () => {
+  const unrelated = new AddressLookupTableAccount({
+    key: new PublicKey("AddressLookupTab1e1111111111111111111111111"),
+    state: {
+      deactivationSlot: (1n << 64n) - 1n,
+      lastExtendedSlot: 0,
+      lastExtendedSlotStartIndex: 0,
+      authority: undefined,
+      addresses: []
+    }
+  });
+  const result = decodeCompiledTopLevelTokenInstructions({
+    transactionBase64: transaction(),
+    lookupTableAccounts: [unrelated]
   });
   assert.equal(result.ok, false);
   assert.equal(result.authorization, false);
