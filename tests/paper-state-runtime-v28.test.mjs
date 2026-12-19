@@ -250,6 +250,38 @@ test("production Worker rejects legacy state replacement and malformed Paper Buy
 });
 
 
+test("Paper Buy fails closed with an explicit reason while no trusted-time provider is configured", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("", validState())
+  );
+  assert.equal(imported.status, 200);
+
+  const url = "https://paper-runtime.test/api/paper-buy";
+  const response = await mf.dispatchFetch(url, {
+    ...postJson(url, { mint: "11111111111111111111111111111111" }),
+    headers: {
+      Authorization: "Bearer " + authToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": "v28-trusted-time-block-001"
+    }
+  });
+  assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.match(result.error, /Trusted time provider is not configured/);
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 1);
+  assert.equal(snapshot.state.balance, 100);
+  assert.deepEqual(snapshot.state.trades, []);
+});
+
 test("SQLite Durable Object atomically replays the same operation identity without double-committing", async t => {
   const mf = createRuntime();
   t.after(async () => mf.dispose());
