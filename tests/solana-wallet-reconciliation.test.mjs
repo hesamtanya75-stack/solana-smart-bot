@@ -314,9 +314,9 @@ test("rejects a token account index reused across different mints", () => {
 
 
 test("Token-2022 transfer-fee settlement compares the net spendable wallet receipt", () => {
-  // getTransaction pre/post token balances expose the recipient's spendable
-  // token amount; withheld transfer fees are not spendable wallet balance.
-  // A gross route output of 1,100 with 100 withheld therefore settles as 1,000.
+  // Only the owner's observed pre/post spendable balance delta is verified.
+  // This does not inspect the mint's transfer-fee schedule or prove the exact
+  // withheld fee; a presumed gross quote must never replace the net receipt.
   const token2022Mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
   const transactionMeta = {
     err: null,
