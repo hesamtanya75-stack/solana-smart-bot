@@ -123,3 +123,10 @@ This remains a mock contract, not a production authorization boundary. The polic
 The read-only signature reconciler requires two HTTPS URLs with different hostnames and compares finalized status, slot, and canonical transaction metadata. This is a useful fail-closed consistency check, but hostname difference alone does **not** prove independent provider ownership or infrastructure: two hostnames may be aliases, resellers, or routes to the same upstream.
 
 Before any future production terminal reconciliation, provider independence must be established through an explicit reviewed provider-identity and operational trust configuration (including ownership/upstream independence), not inferred from URL hostnames. Until then, the two-host check is test-level corroboration only and is not a production trust guarantee. Keep terminal reconciliation and live execution disabled.
+
+
+## V29 server-owned order idempotency fingerprint
+
+The internal Durable Object `/create-order` boundary no longer accepts a caller-provided request hash. It validates a `created` order record, canonicalizes its JSON keys, computes SHA-256 inside the server boundary, and passes that fingerprint to the ledger's atomic create operation. Reuse of the same order ID with a changed immutable record therefore conflicts even if a caller attempts to choose a matching hash.
+
+The lower-level `LiveOrderLedger.create(record, requestHash)` remains an internal storage adapter contract; callers must not expose it directly to untrusted clients. This hardening does not authorize execution, signing, or submission. CI must validate canonicalization and duplicate/conflict behavior on the exact PR head SHA.
