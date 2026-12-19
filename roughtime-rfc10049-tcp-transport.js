@@ -186,15 +186,15 @@ const RETRYABLE_TRANSPORT_FAILURE =
  */
 export async function exchangeRoughtimeV1TcpWithRetry({
   maxAttempts = 3,
-  baseDelayMs = 100,
-  maxDelayMs = 1_000,
+  baseDelayMs = 1_000,
+  maxDelayMs = 86_400_000,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   random = Math.random,
   ...exchangeOptions
 } = {}) {
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 3 ||
-      !Number.isInteger(baseDelayMs) || baseDelayMs < 1 || baseDelayMs > 1_000 ||
-      !Number.isInteger(maxDelayMs) || maxDelayMs < baseDelayMs || maxDelayMs > 5_000 ||
+      !Number.isInteger(baseDelayMs) || baseDelayMs < 1_000 || baseDelayMs > 86_400_000 ||
+      !Number.isInteger(maxDelayMs) || maxDelayMs < baseDelayMs || maxDelayMs > 86_400_000 ||
       typeof sleep !== "function" || typeof random !== "function") {
     return { ok: false, reason: "Roughtime TCP retry configuration is invalid", attempts: 0 };
   }
@@ -205,7 +205,7 @@ export async function exchangeRoughtimeV1TcpWithRetry({
     if (attempt === maxAttempts || !RETRYABLE_TRANSPORT_FAILURE.test(result.reason)) {
       return { ...result, attempts: attempt };
     }
-    const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
+    const minimumDelay = Math.min(maxDelayMs, baseDelayMs * (1.5 ** (attempt - 1)));
     let sample;
     try { sample = random(); } catch {
       return { ok: false, reason: "Roughtime TCP retry jitter source failed", attempts: attempt };
@@ -213,7 +213,8 @@ export async function exchangeRoughtimeV1TcpWithRetry({
     if (typeof sample !== "number" || !Number.isFinite(sample) || sample < 0 || sample >= 1) {
       return { ok: false, reason: "Roughtime TCP retry jitter value is invalid", attempts: attempt };
     }
-    const delayMs = Math.floor(sample * (ceiling + 1));
+    // RFC 10049 requires at least the exponential interval; jitter is positive-only.
+    const delayMs = Math.min(maxDelayMs, Math.ceil(minimumDelay * (1 + sample * 0.25)));
     try { await sleep(delayMs); } catch {
       return { ok: false, reason: "Roughtime TCP retry delay failed", attempts: attempt };
     }
@@ -349,6 +350,22 @@ export async function collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
           ok: false,
           reason: "Roughtime TCP sample " + (index + 1) + " (" +
             operator.operatorId + ") failed: " + exchange.reason
+        };
+      }
+      // A response must be cryptographically valid before it can influence the
+      // next nonce or reset the RFC 10049 retry interval.
+      const sampleVerification = await verifyRoughtimeV1Response({
+        requestPacket,
+        responsePacket: exchange.responsePacket,
+        expectedNonce,
+        rootPublicKey: operator.rootPublicKey,
+        maxUncertaintyMs
+      });
+      if (!sampleVerification.ok) {
+        return {
+          ok: false,
+          reason: "Roughtime TCP sample " + (index + 1) + " (" +
+            operator.operatorId + ") failed verification: " + sampleVerification.reason
         };
       }
       const randomBytes = index < 5
