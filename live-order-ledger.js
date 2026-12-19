@@ -130,8 +130,8 @@ export class LiveOrderLedger {
       return { ok: false, reason: "Reconciliation evidence is invalid or mismatched" };
     }
     if (evidence.outcome !== "pending" &&
-        (evidence.rpcProvidersVerified !== 2 || evidence.corroboratingProviderVerified !== true)) {
-      return { ok: false, reason: "Terminal reconciliation requires independent RPC provider agreement" };
+        (evidence.rpcEndpointsCorroborated !== 2 || evidence.corroboratingEndpointMatched !== true)) {
+      return { ok: false, reason: "Terminal reconciliation requires distinct RPC endpoint agreement" };
     }
     if (evidence.outcome === "pending") {
       return { ok: true, pending: true, version: current.version };
@@ -169,8 +169,8 @@ export class LiveOrderLedger {
         outputReceivedAtomic: settlement.outputReceivedAtomic,
         inputDecimals: settlement.inputDecimals,
         outputDecimals: settlement.outputDecimals,
-        rpcProvidersVerified: evidence.rpcProvidersVerified,
-        corroboratingProviderVerified: evidence.corroboratingProviderVerified,
+        rpcEndpointsCorroborated: evidence.rpcEndpointsCorroborated,
+        corroboratingEndpointMatched: evidence.corroboratingEndpointMatched,
         verifiedAt: evidence.observedAt
       };
     }
