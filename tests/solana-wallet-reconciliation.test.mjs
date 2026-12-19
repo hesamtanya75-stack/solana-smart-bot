@@ -191,7 +191,7 @@ test("fails closed on missing owner evidence, malformed balances, and duplicate 
     {
       err: null,
       preTokenBalances: [tokenBalance(2, owner, inputMint, "2000"), tokenBalance(3, owner, outputMint, "100")],
-      postTokenBalances: [tokenBalance(2, owner, inputMint, "1000"), tokenBalance(3, owner, outputMint, "900")]
+      postTokenBalances: [tokenBalance(2, owner, inputMint, "1000"), tokenBalance(3, owner, outputMint, "800")]
     },
     {
       err: null,
