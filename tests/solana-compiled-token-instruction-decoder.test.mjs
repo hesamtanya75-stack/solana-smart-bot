@@ -15,9 +15,9 @@ const source = key(40);
 const mint = key(80);
 const destination = key(120);
 
-function transaction({ signed = false } = {}) {
+function transaction({ signed = false, tag = 12 } = {}) {
   const data = Buffer.alloc(10);
-  data[0] = 12;
+  data[0] = tag;
   data.writeBigUInt64LE(123n, 1);
   data[9] = 6;
   const instruction = new TransactionInstruction({
@@ -79,4 +79,15 @@ test("does not accept caller-supplied decoded instruction metadata", () => {
   });
   assert.equal(result.ok, true);
   assert.equal(result.decodedInstructions.length, 1);
+});
+
+
+test("rejects unsupported Token Program instruction variants instead of silently skipping", () => {
+  const result = decodeCompiledTopLevelTokenInstructions({
+    transactionBase64: transaction({ tag: 3 })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.authorization, false);
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
 });
