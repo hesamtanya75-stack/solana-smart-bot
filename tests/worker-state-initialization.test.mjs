@@ -134,14 +134,14 @@ test("frontend blocks silent overwrite when initialized local and server paper-t
 
 test("frontend never sends full-state PUT and persists only automation preferences", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  const match = html.match(/async function saveServerState\\(\\) \\{[\\s\\S]*?\\n\\}/);
-  assert.ok(match, "server preference save helper must exist");
-  assert.match(match[0], /serverRequest\\("\\/api\\/automation"/,
+  const start = html.indexOf("async function saveServerState()");
+  const end = html.indexOf("const localSaveDemoState = saveDemoState;", start);
+  assert.ok(start >= 0 && end > start, "server preference save helper must exist");
+  const block = html.slice(start, end);
+  assert.ok(block.includes('serverRequest("/api/automation"'),
     "only automation preferences may be sent through the generic persistence helper");
-  assert.doesNotMatch(match[0], /method:\\s*"PUT"|balance:\\s*demoBalance|trades:\\s*demoTrades/,
+  assert.doesNotMatch(block, /method:\\s*"PUT"|balance:\\s*demoBalance|trades:\\s*demoTrades/,
     "browser persistence must not replace balance or trades");
-  assert.match(html, /serverRequest\\("\\/api\\/paper-buy"/,
-    "Paper Buy must use the dedicated Worker endpoint");
-  assert.match(html, /serverRequest\\("\\/api\\/paper-sell"/,
-    "Paper Sell must use the dedicated Worker endpoint");
+  assert.ok(html.includes('serverRequest("/api/paper-buy"'), "Paper Buy must use the dedicated Worker endpoint");
+  assert.ok(html.includes('serverRequest("/api/paper-sell"'), "Paper Sell must use the dedicated Worker endpoint");
 });
