@@ -453,3 +453,25 @@ test("RFC 10049 TCP quorum stops immediately when the first signed response is i
   assert.match(result.reason, /failed verification/);
   assert.equal(connections, 1);
 });
+
+
+test("RFC 10049 TCP reader rejects a single oversized stream chunk before buffering it", async () => {
+  const oversized = new Uint8Array(65_508);
+  let cancelled = false;
+  const socket = {
+    readable: new ReadableStream({
+      start(controller) { controller.enqueue(oversized); },
+      cancel() { cancelled = true; }
+    }),
+    writable: new WritableStream(),
+    close() {}
+  };
+  const result = await exchangeRoughtimeV1Tcp({
+    hostname: "time.example.net",
+    requestPacket: request,
+    connect: async () => socket
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /chunk exceeds the maximum packet bound/);
+  assert.equal(cancelled, true);
+});
