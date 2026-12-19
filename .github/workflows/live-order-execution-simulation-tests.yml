@@ -54,6 +54,8 @@ on:
       - "tests/solana-token-account-verifier.test.mjs"
       - "solana-token-instruction-decoder.js"
       - "tests/solana-token-instruction-decoder.test.mjs"
+      - "solana-token-intent-validator.js"
+      - "tests/solana-token-intent-validator.test.mjs"
       - "trusted-time-attestation.js"
       - "tests/trusted-time-attestation.test.mjs"
       - "mock-signer-contract.js"
