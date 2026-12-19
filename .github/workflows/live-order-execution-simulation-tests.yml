@@ -1,25 +1,27 @@
-name: Live Order Execution Simulation Tests
+name: Live Order Unsigned Transaction Construction Tests
 
 on:
   push:
     branches:
-      - execution-simulation-prep
+      - v29-live-execution-preparation
     paths:
-      - "solana-execution-simulator.js"
-      - "tests/solana-execution-simulator.test.mjs"
+      - "solana-unsigned-swap-builder.js"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
-      - "solana-execution-simulator.js"
-      - "tests/solana-execution-simulator.test.mjs"
+      - "solana-unsigned-swap-builder.js"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
   contents: read
 
 jobs:
-  unsigned-transaction-simulation:
+  unsigned-transaction-construction:
+    name: Fail-closed unsigned transaction construction tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -27,5 +29,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run read-only execution simulation tests
-        run: node --test tests/solana-execution-simulator.test.mjs
+      - name: Install isolated transaction test dependency
+        run: npm install --no-save --package-lock=false @solana/web3.js@1.98.4
+      - name: Run unsigned transaction construction tests
+        run: node --test tests/solana-unsigned-swap-builder.test.mjs
