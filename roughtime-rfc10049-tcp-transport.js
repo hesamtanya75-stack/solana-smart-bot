@@ -72,6 +72,9 @@ function createExactReader(reader) {
         if (result.done) throw new TypeError("Roughtime TCP stream ended before the complete packet arrived");
         const chunk = bytes(result.value);
         if (!chunk || chunk.byteLength === 0) continue;
+        if (chunk.byteLength > MAX_PACKET_BYTES - pending.byteLength) {
+          throw new TypeError("Roughtime TCP stream chunk exceeds the maximum packet bound");
+        }
         const combined = new Uint8Array(pending.byteLength + chunk.byteLength);
         combined.set(pending);
         combined.set(chunk, pending.byteLength);
