@@ -403,10 +403,11 @@ async function getDexJson(url, env, ttlSeconds = 30) {
   return data;
 }
 
-function mintDetails(account) {
+export function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
   let mintAuthority = null, freezeAuthority = null, extensions = [], decimals = null;
+  let extensionsMalformed = false, transferFeeConfig = null;
   const parsed = value.data?.parsed?.info;
   if (parsed) {
     mintAuthority = !!parsed.mintAuthority;
@@ -415,29 +416,98 @@ function mintDetails(account) {
   }
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
+    let bytes;
+    try {
+      bytes = Uint8Array.from(atob(raw[0]), character => character.charCodeAt(0));
+    } catch {
+      bytes = null;
+      extensionsMalformed = true;
+    }
+    if (bytes && bytes.length >= 82) {
       decimals = bytes[44];
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
+      const u32 = index => (bytes[index] | (bytes[index + 1] << 8) |
+        (bytes[index + 2] << 16) | (bytes[index + 3] << 24)) >>> 0;
+      const mintAuthorityOption = u32(0), freezeAuthorityOption = u32(46);
+      if (mintAuthorityOption <= 1 && freezeAuthorityOption <= 1 && bytes[45] === 1) {
+        mintAuthority = mintAuthorityOption === 1;
+        freezeAuthority = freezeAuthorityOption === 1;
+      } else {
+        extensionsMalformed = true;
       }
-    }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
+      if (bytes.length > 82) {
+        if (bytes.length < 166 || bytes[165] !== 1) {
+          extensionsMalformed = true;
+        } else {
+          const readU16 = index => bytes[index] | (bytes[index + 1] << 8);
+          const readU64 = index => {
+            let result = 0n;
+            for (let i = 7; i >= 0; i--) result = (result << 8n) | BigInt(bytes[index + i]);
+            return result;
+          };
+          const seen = new Set();
+          let offset = 166;
+          while (offset < bytes.length) {
+            if (offset + 4 > bytes.length) {
+              extensionsMalformed = true;
+              break;
+            }
+            const type = readU16(offset), length = readU16(offset + 2);
+            if (type === 0 && length === 0) {
+              if (bytes.subarray(offset).some(byte => byte !== 0)) extensionsMalformed = true;
+              break;
+            }
+            if (type === 0 || length === 0 || seen.has(type) || offset + 4 + length > bytes.length) {
+              extensionsMalformed = true;
+              break;
+            }
+            seen.add(type);
+            extensions.push(type);
+            const dataOffset = offset + 4;
+            if (type === 1) {
+              if (length !== 108) {
+                extensionsMalformed = true;
+                break;
+              }
+              const older = {
+                epoch: readU64(dataOffset + 72).toString(),
+                maximumFeeAtomic: readU64(dataOffset + 80).toString(),
+                basisPoints: readU16(dataOffset + 88)
+              };
+              const newer = {
+                epoch: readU64(dataOffset + 90).toString(),
+                maximumFeeAtomic: readU64(dataOffset + 98).toString(),
+                basisPoints: readU16(dataOffset + 106)
+              };
+              if (older.basisPoints > 10000 || newer.basisPoints > 10000) {
+                extensionsMalformed = true;
+                break;
+              }
+              const withheldAmountAtomic = readU64(dataOffset + 64).toString();
+              transferFeeConfig = {
+                configAuthorityPresent: bytes.subarray(dataOffset, dataOffset + 32).some(byte => byte !== 0),
+                withdrawAuthorityPresent: bytes.subarray(dataOffset + 32, dataOffset + 64).some(byte => byte !== 0),
+                withheldAmountAtomic,
+                older,
+                newer,
+                hasConfiguredFee: BigInt(older.maximumFeeAtomic) > 0n ||
+                  BigInt(newer.maximumFeeAtomic) > 0n || older.basisPoints > 0 ||
+                  newer.basisPoints > 0 || BigInt(withheldAmountAtomic) > 0n
+              };
+            }
+            offset += 4 + length;
+          }
+        }
       }
+    } else if (bytes) {
+      extensionsMalformed = true;
     }
+  } else if (!parsed) {
+    extensionsMalformed = true;
   }
-  return { mintAuthority, freezeAuthority, extensions, decimals, owner: value.owner };
+  return {
+    mintAuthority, freezeAuthority, extensions, extensionsMalformed,
+    transferFeeConfig, decimals, owner: value.owner
+  };
 }
 // The endpoint and pinned Ed25519 public key are deployment configuration,
 // not secrets. Missing or invalid configuration keeps Paper Buy fail-closed.
@@ -562,6 +632,14 @@ async function inspectMint(mint, env) {
   if (volume < 1000) reasons.push("24h volume below $1,000");
   if (sells <= 0) reasons.push("No 24h sells");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
+  if (!["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"].includes(details.owner)) {
+    reasons.push("Mint account owner is not a recognized SPL token program");
+  }
+  if (details.extensionsMalformed) reasons.push("Token-2022 mint extension data is malformed or incomplete");
+  if (details.transferFeeConfig &&
+      (details.transferFeeConfig.configAuthorityPresent || details.transferFeeConfig.hasConfiguredFee)) {
+    reasons.push("Token-2022 transfer-fee configuration requires manual fee review");
+  }
   if (concentration.largestOwnerAbove30Percent) reasons.push("Largest holder above 30%");
   if (concentration.topTenOwnersAbove50Percent) reasons.push("Top 10 holders above 50%");
   const rugScore = Number(rug?.score);
