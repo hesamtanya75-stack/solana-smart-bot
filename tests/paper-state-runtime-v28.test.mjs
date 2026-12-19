@@ -560,3 +560,63 @@ test("Worker Paper Buy replays an existing atomic operation without a second deb
   assert.equal(snapshot.state.trades[0].id, trade.id);
 });
 
+test("Worker Paper Sell serializes concurrent requests with distinct idempotency keys for one position", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+
+  const mint = "11111111111111111111111111111111";
+  const positionId = "paper-position-v28-sell-race-001";
+  const boughtAt = new Date().toISOString();
+  const initialState = validState({
+    balance: 50,
+    trades: [{
+      id: positionId,
+      mint,
+      amount: 5,
+      tokens: 10,
+      buyPrice: 0.5,
+      currentPrice: 1,
+      lastPriceAt: boughtAt,
+      boughtAt,
+      sold: false,
+      mode: "paper"
+    }]
+  });
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("", initialState)
+  );
+  assert.equal(imported.status, 200);
+
+  const url = "https://paper-runtime.test/api/paper-sell";
+  const makeRequest = idempotencyKey => ({
+    ...postJson(url, { mint, positionId, amount: "10" }),
+    headers: {
+      Authorization: "Bearer " + authToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey
+    }
+  });
+  const responses = await Promise.all([
+    mf.dispatchFetch(url, makeRequest("v28-worker-paper-sell-race-a-001")),
+    mf.dispatchFetch(url, makeRequest("v28-worker-paper-sell-race-b-001"))
+  ]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+
+  const bodies = await Promise.all(responses.map(response => response.json()));
+  const success = bodies.find(body => body.ok === true);
+  assert.ok(success);
+  assert.equal(success.action, "sell");
+  assert.equal(success.replay, false);
+  assert.equal(success.trade.sold, true);
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.state.trades.length, 1);
+  assert.equal(snapshot.state.trades[0].sold, true);
+  assert.equal(snapshot.state.balance, success.state.balance);
+  assert.equal(snapshot.state.balance, 59.9);
+});
