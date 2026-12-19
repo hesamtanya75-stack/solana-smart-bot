@@ -38,9 +38,11 @@ export function atomicUnitRatioToNumber({
     throw new TypeError("Invalid atomic-unit ratio");
   }
   const significantDigits = 17;
-  const numeratorHead = Number(numeratorAtomic.slice(0, significantDigits));
-  const denominatorHead = Number(denominatorAtomic.slice(0, significantDigits));
-  const mantissa = numeratorHead / denominatorHead;
+  const numeratorPrefix = numeratorAtomic.slice(0, significantDigits);
+  const denominatorPrefix = denominatorAtomic.slice(0, significantDigits);
+  const numeratorMantissa = Number(numeratorPrefix) / (10 ** (numeratorPrefix.length - 1));
+  const denominatorMantissa = Number(denominatorPrefix) / (10 ** (denominatorPrefix.length - 1));
+  const mantissa = numeratorMantissa / denominatorMantissa;
   const exponent = numeratorAtomic.length - denominatorAtomic.length +
     denominatorDecimals - numeratorDecimals;
   const result = Number(String(mantissa) + "e" + String(exponent));
