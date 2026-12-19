@@ -52,6 +52,8 @@ test("rejects an unfrozen, incomplete, extended, or malformed intent", () => {
   assert.equal(bindTransferCheckedToIntent(decoded(), Object.freeze(incomplete)).ok, false);
   assert.equal(bindTransferCheckedToIntent(decoded(), Object.freeze({ ...fields, amountAtomic: "0" })).ok, false);
   assert.equal(bindTransferCheckedToIntent(decoded(), Object.freeze({ ...fields, decimals: 256 })).ok, false);
+  assert.equal(bindTransferCheckedToIntent(decoded(), Object.freeze({ ...fields, source: "0".repeat(40) })).ok, false);
+  assert.equal(bindTransferCheckedToIntent(decoded(), Object.freeze({ ...fields, mint: "not-a-solana-public-key" })).ok, false);
 });
 
 test("rejects every mismatched token program, role, amount, or decimal field", () => {
