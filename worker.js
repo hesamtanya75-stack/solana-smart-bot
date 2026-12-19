@@ -442,10 +442,24 @@ function mintDetails(account) {
 // The endpoint and pinned Ed25519 public key are deployment configuration,
 // not secrets. Missing or invalid configuration keeps Paper Buy fail-closed.
 async function checkTrustedTime(env) {
-  return fetchTrustedTimeAttestation({
+  const attestation = await fetchTrustedTimeAttestation({
     url: env.TRUSTED_TIME_URL,
     publicKeyBase64: env.TRUSTED_TIME_PUBLIC_KEY
   });
+  if (!attestation.ok) return attestation;
+  try {
+    const authority = await coordinatorRequest(env, "trusted-time/advance", {
+      nonce: attestation.nonce,
+      timestampMs: attestation.timestampMs,
+      signature: attestation.signature
+    });
+    return { ...attestation, authorityVerified: authority.ok === true };
+  } catch {
+    return {
+      ok: false,
+      reason: "Durable trusted-time anti-rollback authority rejected or could not persist the attestation"
+    };
+  }
 }
 
 async function checkPriceAgreement(mint, env) {
