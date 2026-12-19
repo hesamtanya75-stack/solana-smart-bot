@@ -186,7 +186,7 @@ export function createTrustedTimeV2GatewayServiceWithCollector({
         perOperator.push({
           verified: true,
           operatorId,
-          timestampMs: Math.floor((lowerBoundMs + upperBoundMs) / 2),
+          timestampMs: lowerBoundMs + Math.floor((upperBoundMs - lowerBoundMs) / 2),
           uncertaintyMs: Math.ceil((upperBoundMs - lowerBoundMs) / 2)
         });
       }
