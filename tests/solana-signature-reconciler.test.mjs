@@ -217,6 +217,7 @@ test("independent RPC corroboration rejects same-host and insecure endpoints", a
   const fetchImpl = async () => { calls++; return ok(result(null)); };
   for (const corroboratingRpcUrl of [
     "https://rpc-a.example.com/other-path",
+    "https://rpc-a.example.com./v1",
     "http://rpc-b.example.net"
   ]) {
     await assert.rejects(reconcileFinalizedSignatureWithIndependentProviders({
