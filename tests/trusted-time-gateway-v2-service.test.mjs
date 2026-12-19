@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createTrustedTimeV2GatewayService } from "../trusted-time-gateway-v2-service.js";
+import { verifyTrustedTimeV2AttestationProof } from "../trusted-time-attestation-v2.js";
+
+const NOW = 1_800_000_000_000;
+const NONCE = "a".repeat(64);
+const IDS = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
+
+function toBase64(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+
+async function fixture(overrides = {}) {
+  const gatewayKeys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const operators = IDS.map((operatorId, index) => ({
+    operatorId,
+    hostname: `time-${index}.example.test`,
+    port: 5319,
+    rootPublicKey: new Uint8Array(32).fill(index + 1)
+  }));
+  const samples = IDS.flatMap((operatorId, index) => [
+    { operatorId, lowerBoundMs: NOW - 1000 + index * 100, upperBoundMs: NOW + 1000 + index * 100 },
+    { operatorId, lowerBoundMs: NOW - 500 + index * 100, upperBoundMs: NOW + 1500 + index * 100 }
+  ]);
+  const collectSequence = async ({ firstNonce }) => {
+    assert.equal(firstNonce.byteLength, 32);
+    return { ok: true, operatorIds: IDS, samples };
+  };
+  const service = createTrustedTimeV2GatewayService({
+    operators, connect: async () => { throw new Error("not used by injected collector"); },
+    gatewayKeyId: "gateway-test-key", gatewayPrivateKey: gatewayKeys.privateKey,
+    collectSequence, ...overrides
+  });
+  return { service, gatewayKeys, operators, samples };
+}
+
+test("gateway service signs a nonce-bound V2 attestation from three operators and six verified rounds", async () => {
+  const f = await fixture();
+  const issued = await f.service.issue({ nonce: NONCE });
+  assert.equal(issued.ok, true);
+  assert.equal(issued.evidence.verifiedRoundCount, 6);
+  assert.deepEqual(issued.attestation.sourceOperatorIds, [...IDS].sort());
+  const verified = await verifyTrustedTimeV2AttestationProof({
+    ...issued.attestation,
+    expectedKeyId: "gateway-test-key",
+    pinnedPublicKeyBase64: toBase64(await crypto.subtle.exportKey("raw", f.gatewayKeys.publicKey))
+  });
+  assert.equal(verified.ok, true);
+  assert.equal(verified.nonce, NONCE);
+});
+
+test("gateway service rejects malformed request nonce before contacting operators", async () => {
+  const f = await fixture();
+  const result = await f.service.issue({ nonce: "not-a-nonce" });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /nonce/);
+});
+
+test("gateway service rejects missing or failed six-packet verification", async () => {
+  const f = await fixture({ collectSequence: async () => ({ ok: false, reason: "bad signature" }) });
+  const result = await f.service.issue({ nonce: NONCE });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /two-round/);
+});
+
+test("gateway service rejects disjoint rounds for one operator", async () => {
+  const f = await fixture();
+  const broken = f.samples.map(sample => ({ ...sample }));
+  broken[1] = { ...broken[1], lowerBoundMs: NOW + 50_000, upperBoundMs: NOW + 51_000 };
+  const service = createTrustedTimeV2GatewayService({
+    operators: f.operators, connect: async () => {},
+    gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey,
+    collectSequence: async () => ({ ok: true, operatorIds: IDS, samples: broken })
+  });
+  const result = await service.issue({ nonce: NONCE });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /round intervals/);
+});
+
+test("gateway service rejects duplicate endpoints and duplicate root keys", async () => {
+  const f = await fixture();
+  const duplicateEndpoint = f.operators.map(item => ({ ...item }));
+  duplicateEndpoint[2].hostname = duplicateEndpoint[1].hostname;
+  assert.throws(() => createTrustedTimeV2GatewayService({
+    operators: duplicateEndpoint, connect: async () => {},
+    gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
+  }), /configuration/);
+  const duplicateRoot = f.operators.map(item => ({ ...item, rootPublicKey: new Uint8Array(item.rootPublicKey) }));
+  duplicateRoot[2].rootPublicKey = duplicateRoot[1].rootPublicKey;
+  assert.throws(() => createTrustedTimeV2GatewayService({
+    operators: duplicateRoot, connect: async () => {},
+    gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
+  }), /configuration/);
+});
