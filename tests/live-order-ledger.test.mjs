@@ -188,12 +188,12 @@ test("server reconciler binds finalized evidence to stored signature before term
         transactionMeta: {
           err: null,
           preTokenBalances: [
-            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, uiTokenAmount: { amount: "2000", decimals: 6 } },
-            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, uiTokenAmount: { amount: "100", decimals: 9 } }
+            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "2000", decimals: 6 } },
+            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 9 } }
           ],
           postTokenBalances: [
-            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, uiTokenAmount: { amount: "1000", decimals: 6 } },
-            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, uiTokenAmount: { amount: "900", decimals: 9 } }
+            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "1000", decimals: 6 } },
+            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "900", decimals: 9 } }
           ]
         }
       };
