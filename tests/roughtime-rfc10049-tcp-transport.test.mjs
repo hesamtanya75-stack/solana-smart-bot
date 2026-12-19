@@ -167,8 +167,8 @@ test("RFC 10049 TCP retry reconnects after a transient failure and succeeds with
     hostname: "time.example.net",
     requestPacket: request,
     maxAttempts: 3,
-    baseDelayMs: 20,
-    maxDelayMs: 100,
+    baseDelayMs: 1_000,
+    maxDelayMs: 2_000,
     random: () => 0.5,
     sleep: async ms => { delays.push(ms); },
     connect: async () => {
@@ -180,7 +180,7 @@ test("RFC 10049 TCP retry reconnects after a transient failure and succeeds with
   assert.equal(result.ok, true);
   assert.equal(result.attempts, 2);
   assert.equal(connects, 2);
-  assert.deepEqual(delays, [10]);
+  assert.deepEqual(delays, [1_125]);
 });
 
 test("RFC 10049 TCP retry does not retry malformed protocol responses", async () => {
@@ -210,8 +210,8 @@ test("RFC 10049 TCP retry enforces attempt, delay, and jitter bounds", async () 
     hostname: "time.example.net",
     requestPacket: request,
     maxAttempts: 3,
-    baseDelayMs: 10,
-    maxDelayMs: 20,
+    baseDelayMs: 1_000,
+    maxDelayMs: 2_000,
     random: () => 1,
     sleep: async () => {},
     connect: async () => {
