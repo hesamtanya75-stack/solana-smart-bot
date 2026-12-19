@@ -17,6 +17,8 @@ on:
       - "tests/solana-token-account-verifier.test.mjs"
       - "solana-token-instruction-decoder.js"
       - "tests/solana-token-instruction-decoder.test.mjs"
+      - "solana-compiled-token-instruction-decoder.js"
+      - "tests/solana-compiled-token-instruction-decoder.test.mjs"
       - "solana-token-intent-validator.js"
       - "tests/solana-token-intent-validator.test.mjs"
       - "trusted-time-attestation.js"
@@ -109,6 +111,8 @@ jobs:
         run: node --test tests/solana-token-account-verifier.test.mjs
       - name: Run standard SPL Token and Token-2022 TransferChecked decoder tests
         run: node --test tests/solana-token-instruction-decoder.test.mjs
+      - name: Run compiled-message-derived top-level token instruction decoder tests
+        run: node --test tests/solana-compiled-token-instruction-decoder.test.mjs
       - name: Run fail-closed TransferChecked order-intent binding tests
         run: node --test tests/solana-token-intent-validator.test.mjs
       - name: Run trusted-time attestation contract tests
