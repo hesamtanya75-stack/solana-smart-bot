@@ -1105,13 +1105,10 @@ export default {
                 !body.record || typeof body.record !== "object" || Array.isArray(body.record)) {
               return json({ error: "Invalid create lifecycle payload" }, 400);
             }
-            const requestHashBytes = await crypto.subtle.digest(
-              "SHA-256", new TextEncoder().encode(JSON.stringify(body.record))
-            );
-            const requestHash = [...new Uint8Array(requestHashBytes)]
-              .map(byte => byte.toString(16).padStart(2, "0")).join("");
+            // The Durable Object computes the canonical immutable-record
+            // fingerprint inside its trusted boundary; never forward a caller hash.
             const result = await liveOrderLedgerRequest(env, "/create-order", {
-              record: body.record, requestHash
+              record: body.record
             });
             return json({ ok: true, ...result });
           }
