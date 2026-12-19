@@ -289,3 +289,30 @@ Primary operator references:
 The candidate pool now includes additional named operators, but no third source has been established that simultaneously meets all V29 gates: RFC 10049 v1 on wire, outbound TCP reachable from Workers, current operator-published root key bound to that endpoint, fresh-nonce live cryptographic verification, and operator independence. The exact three-source quorum remains BLOCKED. Do not downgrade protocol checks, silently reinterpret draft versions as v1, or treat UDP endpoints as TCP.
 
 No live network probe was performed. No root keys were pinned, no allowlist/manifest/gateway configuration was changed, and no runtime or infrastructure resource was touched.
+
+## 2G. gnpk.zip / roughtime.gnpk.zip — RFC 10049 v1 TCP candidate — 2026-12-19
+
+The current public Roughtime ecosystem inventory maintained in the `tannerryan/roughtime` project lists a materially better candidate than the UDP-only and draft-profile services:
+
+- Endpoint: `roughtime.gnpk.zip:5319`
+- Listed version: `1` (RFC 10049 v1)
+- Listed Ed25519 public key: `nfvS0Ds8q3bSIgwDmnNn+xPUj68K5W4upHuJIJ/QrSM=`
+- Listed transports: both UDP and TCP.
+- The same ecosystem inventory lists the current TimeNL service as UDP-only, and the existing time.txryan endpoint separately with its own TCP entry. The candidate is therefore a distinct endpoint and is advertised as RFC 10049 v1/TCP.
+
+Operator attribution evidence found:
+- PeeringDB identifies AS218248 as "GavinPhratsachack", organization Gavin Phratsachack, with company website `https://gnpk.zip`; technical and abuse contacts are published under the same domain.
+- This suggests a separately administered network/domain from the TXRyan/OVH and SIDN/TimeNL operators. It is not, by itself, an independent audit of the Roughtime daemon, key custody, or time-source upstream.
+- The public ecosystem list is maintained by a third-party Roughtime implementation project, not the candidate operator. A direct operator-authored endpoint/key statement was not located in this review.
+
+Evidence:
+- Maintained ecosystem inventory: https://github.com/tannerryan/roughtime/blob/main/ecosystem.json
+- Relevant inventory entry (version/key/UDP+TCP): https://github.com/tannerryan/roughtime/blob/main/ecosystem.json
+- PeeringDB operator/network record: https://www.peeringdb.com/asn/218248
+- Operator domain: https://gnpk.zip/
+
+**Disposition: PRIORITY RFC 10049 v1/TCP CANDIDATE — DOCUMENTED IN THIRD-PARTY ECOSYSTEM INVENTORY; OPERATOR KEY ATTESTATION AND LIVE VERIFICATION PENDING.**
+
+This candidate is now the best next endpoint to qualify through the existing TCP transport. Before adding it to any trusted manifest, obtain operator confirmation of (1) endpoint and transport, (2) exact current root public key and authenticated rotation process, (3) protocol version 1, (4) time-source/upstream, and (5) operational contact/incident process. Then perform a fresh-nonce live request and validate the full RFC 10049 v1 chain, signatures, Merkle inclusion proof, timestamp/radius bounds, and retry behavior. Verify operator independence from TXRyan and SIDN rather than assuming that separate DNS names imply independent upstreams.
+
+No live network probe was performed. Do not yet pin this key, count this server in the trusted quorum, or populate the Program Manifest/Instruction Allowlist. No runtime, secret, Cloudflare resource, signing, submission, Mainnet, merge, or production deployment change was made.
