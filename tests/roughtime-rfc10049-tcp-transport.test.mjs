@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   exchangeRoughtimeV1Tcp,
-  exchangeRoughtimeV1TcpWithRetry
+  exchangeRoughtimeV1TcpWithRetry,
+  queryAndVerifyRoughtimeV1Tcp
 } from "../roughtime-rfc10049-tcp-transport.js";
 
 const MAGIC = new TextEncoder().encode("ROUGHTIM");
@@ -230,4 +231,28 @@ test("RFC 10049 TCP retry enforces attempt, delay, and jitter bounds", async () 
   });
   assert.equal(invalid.ok, false);
   assert.match(invalid.reason, /retry configuration is invalid/);
+});
+
+
+test("RFC 10049 verifier retry options cannot override the pinned TCP endpoint or request", async () => {
+  let observed;
+  const result = await queryAndVerifyRoughtimeV1Tcp({
+    hostname: "pinned.example.net",
+    port: 5319,
+    rootPublicKey: new Uint8Array(32).fill(7),
+    retry: {
+      maxAttempts: 1,
+      hostname: "attacker.example.net",
+      port: 443,
+      requestPacket: packet(),
+      connect: async () => { throw new Error("must not use retry connector"); },
+      maxResponseBytes: 65_507
+    },
+    connect: async endpoint => {
+      observed = endpoint;
+      throw new Error("non-retryable connector contract failure");
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(observed, { hostname: "pinned.example.net", port: 5319 });
 });
