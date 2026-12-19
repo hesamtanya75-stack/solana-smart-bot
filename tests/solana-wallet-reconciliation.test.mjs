@@ -238,3 +238,52 @@ test("rejects native SOL settlement, invalid expectations, and failed transactio
   assert.equal(verifyFinalizedTokenSettlement({ ...base, inputMint: owner }).ok, false);
   assert.equal(verifyFinalizedTokenSettlement({ ...base, transactionMeta: { ...base.transactionMeta, err: { InstructionError: [0, "Custom"] } } }).ok, false);
 });
+
+
+test("settlement accepts newly created output accounts and closed input accounts using zero-side deltas", () => {
+  const result = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750",
+    transactionMeta: {
+      err: null,
+      // The output associated token account did not exist before the swap.
+      preTokenBalances: [tokenBalance(2, owner, inputMint, "1000", 6)],
+      // The input account was closed; the new output account received 750.
+      postTokenBalances: [tokenBalance(3, owner, outputMint, "750", 9)]
+    }
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.inputSpentAtomic, "1000");
+  assert.equal(result.outputReceivedAtomic, "750");
+  assert.equal(result.inputDecimals, 6);
+  assert.equal(result.outputDecimals, 9);
+});
+
+test("settlement verifier accepts Token-2022 mints from finalized token balance metadata", () => {
+  // Transaction metadata exposes mint/owner/accountIndex/amount, not a token
+  // program identifier. The wallet read path separately validates both
+  // classic Token and Token-2022 program ownership.
+  const token2022Mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const result = verifyFinalizedTokenSettlement({
+    owner,
+    inputMint: token2022Mint,
+    outputMint,
+    inputAmountAtomic: "2500",
+    minOutputAmountAtomic: "900",
+    transactionMeta: {
+      err: null,
+      preTokenBalances: [
+        tokenBalance(5, owner, token2022Mint, "5000", 6),
+        tokenBalance(6, owner, outputMint, "0", 9)
+      ],
+      postTokenBalances: [
+        tokenBalance(5, owner, token2022Mint, "2500", 6),
+        tokenBalance(6, owner, outputMint, "950", 9)
+      ]
+    }
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.inputSpentAtomic, "2500");
+  assert.equal(result.outputReceivedAtomic, "950");
+});
