@@ -465,3 +465,34 @@ test("RPC timeout leaves the order non-terminal and does not authorize confirmat
   }));
   assert.equal(retry.status, 503);
 });
+
+
+test("RPC failure preserves the exact uncertain ledger state and version for safe recovery", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
+  }, {
+    fetchImpl: async () => { throw new Error("simulated provider outage"); }
+  });
+  await stageReconciliationOrder(object);
+
+  const before = await object.ledger.get(orderRecord.orderId);
+  assert.equal(before.version, 4);
+  assert.equal(before.record.status, "reconciliation_required");
+  assert.equal(before.record.signature, "S".repeat(64));
+
+  const response = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(response.status, 503);
+
+  const after = await object.ledger.get(orderRecord.orderId);
+  assert.equal(after.version, before.version);
+  assert.equal(after.record.status, "reconciliation_required");
+  assert.equal(after.record.signature, before.record.signature);
+  assert.equal(after.record.finalizedAt, undefined);
+  assert.equal(after.record.reconciledAt, undefined);
+  assert.equal(after.record.reconciliationResult, undefined);
+  assert.equal(after.record.settlementProof, undefined);
+});
