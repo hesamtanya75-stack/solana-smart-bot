@@ -976,7 +976,7 @@ export default {
               Object.keys(body).some(key => !["balance", "trades", "autoEnabled", "paused", "scannedMints", "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"].includes(key)) ||
               typeof body.balance !== "number" || !Number.isFinite(body.balance) || body.balance < 0 ||
               !Array.isArray(body.trades) || body.trades.length > 500) return json({ error: "Invalid legacy Paper state" }, 400);
-          const trades = body.trades.map(row => {
+          const trades = body.trades.map((row, index) => {
             if (!row || typeof row !== "object" || Array.isArray(row) ||
                 !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(row.mint || "")) ||
                 !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0 ||
