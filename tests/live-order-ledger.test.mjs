@@ -28,7 +28,16 @@ function fakeStorage() {
     }
   };
 }
-const order = { orderId: "ledger-order-123456", status: "created", createdAt: 1_800_000_000_000 };
+const order = {
+  orderId: "ledger-order-123456", status: "created", createdAt: 1_800_000_000_000,
+  settlement: {
+    owner: "11111111111111111111111111111111",
+    inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    outputMint: "So11111111111111111111111111111111111111112",
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750"
+  }
+};
 const hash = "a".repeat(64);
 
 test("mock transaction discards staged writes when callback throws", async () => {
@@ -169,7 +178,21 @@ test("server reconciler binds finalized evidence to stored signature before term
   const ledger = new LiveOrderLedger(fakeStorage(), {
     reconcileSignature: async signature => {
       observedSignature = signature;
-      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 };
+      return {
+        signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99,
+        transactionMetaVerified: true,
+        transactionMeta: {
+          err: null,
+          preTokenBalances: [
+            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, uiTokenAmount: { amount: "2000", decimals: 6 } },
+            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, uiTokenAmount: { amount: "100", decimals: 9 } }
+          ],
+          postTokenBalances: [
+            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, uiTokenAmount: { amount: "1000", decimals: 6 } },
+            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, uiTokenAmount: { amount: "900", decimals: 9 } }
+          ]
+        }
+      };
     }
   });
   await makeUncertain(ledger);
@@ -180,6 +203,7 @@ test("server reconciler binds finalized evidence to stored signature before term
   assert.equal(reconciled.record.signature, observedSignature);
   assert.equal(reconciled.record.reconciliationResult, "confirmed");
   assert.equal(reconciled.record.reconciledAt, 1_800_000_000_100);
+  assert.equal(reconciled.record.settlementProof.outputReceivedAtomic, "800");
   assert.equal(reconciled.version, 5);
 });
 
