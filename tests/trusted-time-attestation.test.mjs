@@ -347,6 +347,7 @@ test("trusted-time gateway request deadline aborts a stalled provider", async ()
   const keyPair = await makeKeyPair();
   const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
   let aborted = false;
+  const keepAlive = setTimeout(() => {}, 1000);
   const result = await fetchTrustedTimeAttestation({
     url: "https://time-gateway.example/v1/attest",
     publicKeyBase64: publicKey,
@@ -362,12 +363,14 @@ test("trusted-time gateway request deadline aborts a stalled provider", async ()
   assert.equal(result.ok, false);
   assert.match(result.reason, /failed or timed out/);
   assert.equal(aborted, true);
+  clearTimeout(keepAlive);
 });
 
 test("trusted-time gateway deadline also bounds a stalled streamed response body", async () => {
   const keyPair = await makeKeyPair();
   const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
   let aborted = false;
+  const keepAlive = setTimeout(() => {}, 1000);
   const result = await fetchTrustedTimeAttestation({
     url: "https://time-gateway.example/v1/attest",
     publicKeyBase64: publicKey,
@@ -391,4 +394,5 @@ test("trusted-time gateway deadline also bounds a stalled streamed response body
   assert.equal(result.ok, false);
   assert.match(result.reason, /body could not be read/);
   assert.equal(aborted, true);
+  clearTimeout(keepAlive);
 });
