@@ -130,7 +130,7 @@ export async function simulateUnsignedTransaction({
         return failure("Simulation RPC returned an unsuccessful HTTP response");
       }
       const contentType = response.headers?.get?.("content-type") || "";
-      if (!/^application\\/(?:json|[a-z0-9.+-]+\\+json)(?:\\s*;|$)/i.test(contentType)) {
+      if (!/^application\/(?:json|[a-z0-9.+-]+\+json)(?:\s*;|$)/i.test(contentType)) {
         return failure("Simulation RPC response content type is invalid");
       }
       bounded = await readBoundedJson(response, maxResponseBytes);
