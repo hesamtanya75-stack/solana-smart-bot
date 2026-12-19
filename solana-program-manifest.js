@@ -79,3 +79,16 @@ export function isApprovedProgramInstruction(identity) {
     )
   );
 }
+
+/**
+ * All-or-nothing transaction gate for a future trusted instruction decoder.
+ * Input must be the complete, independently derived instruction identity list.
+ * Empty, oversized, malformed, or partially unknown lists are rejected.
+ * This module deliberately has no caller-supplied allowlist override.
+ */
+export function isApprovedInstructionSet(identities) {
+  if (!Array.isArray(identities) ||
+      identities.length < 1 ||
+      identities.length > 64) return false;
+  return identities.every(isApprovedProgramInstruction);
+}
