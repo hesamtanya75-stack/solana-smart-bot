@@ -12,6 +12,9 @@ import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+// Paper-only fill assumptions. These are simulation safeguards, not live-order settings.
+const SLIPPAGE_PCT = 1;
+const MIN_SELL_RETURN = 0.70;
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
