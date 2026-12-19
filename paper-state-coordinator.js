@@ -21,15 +21,18 @@ async function verifyTrustedTimeV2AttestationProof({
   keyId, expectedKeyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds,
   signature, pinnedPublicKeyBase64
 } = {}) {
-  if (typeof keyId !== "string" || !TRUSTED_TIME_V2_KEY_ID_RE.test(keyId) ||
-      typeof expectedKeyId !== "string" || keyId !== expectedKeyId ||
-      typeof nonce !== "string" || !TRUSTED_TIME_V2_NONCE_RE.test(nonce) ||
+  if (typeof expectedKeyId !== "string" || !TRUSTED_TIME_V2_KEY_ID_RE.test(expectedKeyId) ||
+      typeof keyId !== "string" || !TRUSTED_TIME_V2_KEY_ID_RE.test(keyId) ||
+      keyId !== expectedKeyId) {
+    return { ok: false, reason: "Trusted time V2 key ID is not pinned or does not match" };
+  }
+  if (typeof nonce !== "string" || !TRUSTED_TIME_V2_NONCE_RE.test(nonce) ||
       !Number.isSafeInteger(timestampMs) || timestampMs <= 0 ||
       !Number.isSafeInteger(uncertaintyMs) || uncertaintyMs < 0 || uncertaintyMs > 10_000 ||
       !Array.isArray(sourceOperatorIds) || sourceOperatorIds.length !== 2 ||
       !sourceOperatorIds.every(id => typeof id === "string" && TRUSTED_TIME_V2_OPERATOR_RE.test(id)) ||
       sourceOperatorIds[0] >= sourceOperatorIds[1]) {
-    return { ok: false, reason: "Trusted time V2 proof fields or pinned key identity are invalid" };
+    return { ok: false, reason: "Trusted time V2 proof fields are invalid" };
   }
   const publicKey = decodeTrustedTimeBase64(pinnedPublicKeyBase64, 32);
   const signatureBytes = decodeTrustedTimeBase64(signature, 64);
