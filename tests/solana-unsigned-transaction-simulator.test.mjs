@@ -47,6 +47,8 @@ test("simulates unsigned transaction with sigVerify disabled and never authorize
   assert.equal(request.body.params[1].sigVerify, false);
   assert.equal(request.body.params[1].replaceRecentBlockhash, false);
   assert.equal(request.method, "POST");
+  assert.equal(request.redirect, "error");
+  assert.equal(request.cache, "no-store");
 });
 
 test("rejects malformed transaction bytes and unsafe RPC URLs before transport", async () => {
