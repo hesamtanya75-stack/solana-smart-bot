@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { comparePaperPrices, MAX_PAPER_PRICE_DEVIATION_PCT } from "./paper-price-agreement.js";
+import { comparePaperPrices, MAX_PAPER_PRICE_DEVIATION_PCT } from "../paper-price-agreement.js";
 
 test("Paper price agreement accepts matching prices within the 1% limit", () => {
   assert.equal(MAX_PAPER_PRICE_DEVIATION_PCT, 1);
