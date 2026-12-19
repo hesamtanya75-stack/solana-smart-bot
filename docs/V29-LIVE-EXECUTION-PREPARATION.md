@@ -31,7 +31,8 @@ The current trusted-time module verifies nonce-bound Ed25519 attestations, but a
 
 - Define a typed transaction-intent schema derived from immutable order evidence.
 - Revalidate mint, owner, amount, decimals, slippage limit, quote age, token extensions, and risk policy at the execution boundary.
-- Simulate the exact serialized transaction before any signing operation.
+- Use the read-only `simulateTransaction` adapter on the exact serialized unsigned transaction; require an explicitly injected HTTPS RPC transport and bounded response parsing.
+- Simulation must set `sigVerify: false`, must never sign or submit, and any RPC/program error must fail closed.
 - Reject unexpected programs, accounts, instructions, fee/rent changes, address lookup tables, or simulation errors.
 - Bind the simulation result to the immutable order/evidence digest so it cannot be reused for changed inputs.
 
@@ -40,6 +41,7 @@ The current trusted-time module verifies nonce-bound Ed25519 attestations, but a
 - Define a signer interface that accepts only a validated transaction digest and a short-lived, single-use authorization.
 - Keep private keys out of Worker code, environment variables, logs, browser code, and repository files.
 - First implementation must be a deterministic mock signer used only by tests.
+- The V29 simulation adapter is not an execution adapter: it has no default network client and no signing or submission method.
 - Require explicit policy approval, MFA freshness, trusted-time proof, idempotency, and independent transaction-policy validation.
 - No real key, wallet connection, HSM/KMS production credential, or Mainnet signature in V29 preparation.
 
