@@ -4,7 +4,9 @@ import { reconcileFinalizedSignature } from "../solana-signature-reconciler.js";
 
 const signature = "S".repeat(64);
 const rpcUrl = "https://rpc.example.invalid";
-const ok = body => ({ ok: true, status: 200, json: async () => body });
+const ok = body => new Response(JSON.stringify(body), {
+  status: 200, headers: { "Content-Type": "application/json" }
+});
 const result = value => ({ jsonrpc: "2.0", id: "signature-reconcile", result: { value: [value] } });
 const transactionResult = (slot, err = null, txSignature = signature) => ({
   jsonrpc: "2.0", id: "signature-transaction-reconcile",
@@ -135,4 +137,37 @@ test("does not leak thrown transport details", async () => {
     assert.doesNotMatch(error.message, /secret provider trace/);
     return true;
   });
+});
+
+test("rejects malformed, oversized, and mismatched declared RPC response lengths", async () => {
+  const cases = [
+    new Response("{}", { headers: { "Content-Length": "invalid" } }),
+    new Response("{}", { headers: { "Content-Length": "65537" } }),
+    new Response("{}", { headers: { "Content-Length": "3" } })
+  ];
+  for (const response of cases) {
+    await assert.rejects(reconcileFinalizedSignature({
+      signature, rpcUrl, fetchImpl: async () => response
+    }), /response length|exceeds size limit/);
+  }
+});
+
+test("cancels an oversized actual RPC response before JSON parsing", async () => {
+  const oversized = new Response(" ".repeat(65537));
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => oversized
+  }), /response exceeds size limit/);
+});
+
+test("bounds the finalized transaction response as well as the status response", async () => {
+  const status = ok(result({
+    slot: 88, confirmations: null, err: null, confirmationStatus: "finalized"
+  }));
+  const oversizedTransaction = new Response("x".repeat(65537));
+  let calls = 0;
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl,
+    fetchImpl: async () => (++calls === 1 ? status : oversizedTransaction)
+  }), /response exceeds size limit/);
+  assert.equal(calls, 2);
 });
