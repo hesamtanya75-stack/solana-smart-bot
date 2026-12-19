@@ -134,8 +134,11 @@ test("fails closed when finalized RPC context slots are missing", async () => {
 });
 
 
+const TOKEN_2022_MINT = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
 function tokenBalance(accountIndex, owner, tokenMint, amount, decimals = 6) {
-  return { accountIndex, owner, mint: tokenMint, uiTokenAmount: { amount, decimals } };
+  const programId = tokenMint === TOKEN_2022_MINT
+    ? "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  return { accountIndex, owner, mint: tokenMint, programId, uiTokenAmount: { amount, decimals } };
 }
 const inputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const outputMint = "So11111111111111111111111111111111111111112";
@@ -214,7 +217,7 @@ test("fails closed when a matching-mint transaction balance omits its owner", ()
       err: null,
       preTokenBalances: [
         tokenBalance(2, owner, inputMint, "2000"),
-        { accountIndex: 3, mint: outputMint, uiTokenAmount: { amount: "100", decimals: 6 } }
+        { accountIndex: 3, mint: outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 6 } }
       ],
       postTokenBalances: [
         tokenBalance(2, owner, inputMint, "1000"),
