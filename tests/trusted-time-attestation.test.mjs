@@ -419,3 +419,23 @@ test("trusted-time gateway deadline also bounds a stalled streamed response body
   assert.equal(aborted, true);
   clearTimeout(keepAlive);
 });
+
+test("trusted-time endpoint rejects credentials, query strings, and fragments before network access", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let called = false;
+  const fetchImpl = async () => { called = true; throw new Error("must not fetch"); };
+
+  for (const url of [
+    "https://user:password@time-gateway.example/v1/attest",
+    "https://time-gateway.example/v1/attest?token=secret",
+    "https://time-gateway.example/v1/attest#fragment"
+  ]) {
+    const result = await fetchTrustedTimeAttestation({
+      url, publicKeyBase64: publicKey, now, fetchImpl
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /HTTPS URL without credentials, query, or fragment/);
+  }
+  assert.equal(called, false);
+});
