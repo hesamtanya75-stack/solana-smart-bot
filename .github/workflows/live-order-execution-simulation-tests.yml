@@ -20,6 +20,7 @@ on:
       - "trusted-time-attestation-v2.js"
       - "tests/trusted-time-attestation-v2.test.mjs"
       - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
