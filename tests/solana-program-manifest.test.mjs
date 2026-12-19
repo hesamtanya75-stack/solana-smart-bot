@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getProgramManifestStatus,
-  isApprovedProgramInstruction
+  isApprovedProgramInstruction,
+  isApprovedInstructionSet
 } from "../solana-program-manifest.js";
 
 const validIdentity = Object.freeze({
@@ -68,4 +69,22 @@ test("caller-controlled fields cannot add programs or instruction variants", () 
     instructionVariantCount: 0,
     executionAuthorization: false
   });
+});
+
+test("transaction instruction-set gate rejects empty, malformed, and oversized sets", () => {
+  assert.equal(isApprovedInstructionSet([]), false);
+  assert.equal(isApprovedInstructionSet(null), false);
+  assert.equal(isApprovedInstructionSet({ length: 1 }), false);
+  assert.equal(isApprovedInstructionSet(Array(65).fill(validIdentity)), false);
+});
+
+test("transaction instruction-set gate is all-or-nothing and ignores caller allowlist claims", () => {
+  assert.equal(isApprovedInstructionSet([validIdentity]), false);
+  assert.equal(isApprovedInstructionSet([validIdentity, null]), false);
+  assert.equal(isApprovedInstructionSet([{
+    ...validIdentity,
+    approved: true,
+    allowedProgramIds: [validIdentity.programId],
+    instructionAllowlist: ["01020304"]
+  }]), false);
 });
