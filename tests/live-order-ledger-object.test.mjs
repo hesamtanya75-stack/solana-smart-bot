@@ -230,18 +230,25 @@ test("internal reconcile route finalizes only from finalized signature and trans
     orderId: orderRecord.orderId, expectedVersion: 3,
     nextStatus: "reconciliation_required", metadata: {}
   }));
-  const response = await object.fetch(internalRequest("/reconcile-order", {
-    orderId: orderRecord.orderId, expectedVersion: 4
-  }));
-  const result = await response.json();
-  assert.equal(response.status, 200);
+  const requests = await Promise.all([
+    object.fetch(internalRequest("/reconcile-order", {
+      orderId: orderRecord.orderId, expectedVersion: 4
+    })),
+    object.fetch(internalRequest("/reconcile-order", {
+      orderId: orderRecord.orderId, expectedVersion: 4
+    }))
+  ]);
+  const results = await Promise.all(requests.map(response => response.json()));
+  assert.deepEqual(requests.map(response => response.status).sort(), [200, 409]);
+  const result = results.find(value => value.ok);
   assert.equal(result.record.status, "confirmed");
   assert.equal(result.record.reconciliationResult, "confirmed");
   assert.equal(result.record.settlementProof.inputSpentAtomic, "1000");
   assert.equal(result.record.settlementProof.outputReceivedAtomic, "800");
   assert.equal(result.record.settlementProof.mode, "read-only-finalized-token-settlement");
   assert.equal(result.version, 5);
-  assert.deepEqual(rpcCalls.map(call => call.method), ["getSignatureStatuses", "getTransaction"]);
+  assert.equal(rpcCalls.filter(call => call.method === "getSignatureStatuses").length, 2);
+  assert.equal(rpcCalls.filter(call => call.method === "getTransaction").length, 2);
   const replay = await object.fetch(internalRequest("/reconcile-order", {
     orderId: orderRecord.orderId, expectedVersion: 4
   }));
