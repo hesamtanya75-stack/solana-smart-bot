@@ -246,7 +246,7 @@ test("reconciliation stays fail-closed without a configured RPC endpoint", async
   const response = await object.fetch(internalRequest("/reconcile-order", {
     orderId: orderRecord.orderId, expectedVersion: 4
   }));
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 503);
   assert.match((await response.json()).reason, /not configured/);
 });
 
