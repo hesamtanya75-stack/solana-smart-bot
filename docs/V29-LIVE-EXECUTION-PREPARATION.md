@@ -251,3 +251,19 @@ independent in ownership or upstream infrastructure.
 The Worker does not import this gateway-side TCP adapter. No Cloudflare
 bindings, namespaces, KV, Durable Objects, secrets, live state, signing, or
 submission settings were changed by this implementation.
+
+
+### RFC 10049 TCP retry/backoff policy
+
+The TCP adapter now exposes `exchangeRoughtimeV1TcpWithRetry`, used by both
+single-operator verification and the six-sample/two-round sequence. It makes
+at most three connection attempts, opens a fresh socket per attempt, and uses
+bounded full-jitter exponential backoff (default 100 ms base, 1,000 ms ceiling).
+Only classified transient transport failures are retried (timeouts, connection
+refused/reset/closed, network/socket failures, and early stream EOF). Invalid
+configuration, malformed framing, oversized/trailing data, and verifier
+failures are not retried. The nonce-bound request packet remains unchanged
+across transport-only retries; a new chained nonce is generated only after a
+complete preceding response is received. Tests inject the delay and jitter
+sources and use in-memory streams; these remain synthetic tests, not live
+provider measurements. No live endpoint was contacted.
