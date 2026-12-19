@@ -343,8 +343,18 @@ test("trusted-time V2 authority requires pinned key and stores non-overlapping i
   const overlapResponse = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(overlapping)
   }));
-  assert.equal(overlapResponse.status, 503);
-  assert.match((await overlapResponse.json()).error, /interval rollback, overlap, or replay/);
+  assert.equal(overlapResponse.status, 200);
+  assert.equal((await overlapResponse.json()).lowerBoundMs, overlapping.timestampMs - overlapping.uncertaintyMs);
+
+  const rollback = await makeTrustedTimeV2Proof(keyPair, {
+    timestampMs: first.timestampMs + 100,
+    nonce: "d".repeat(64)
+  });
+  const rollbackResponse = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rollback)
+  }));
+  assert.equal(rollbackResponse.status, 503);
+  assert.match((await rollbackResponse.json()).error, /interval rollback or replay/);
 
   const later = await makeTrustedTimeV2Proof(keyPair, {
     timestampMs: first.timestampMs + 1000,
