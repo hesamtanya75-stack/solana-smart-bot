@@ -31,7 +31,7 @@ function decodeCanonicalBase64(value) {
   return bytes;
 }
 
-async function readBoundedJson(response) {
+async function readBoundedJson(response, maxBytes) {
   if (!response?.body || typeof response.body.getReader !== "function") {
     return { ok: false };
   }
@@ -47,7 +47,7 @@ async function readBoundedJson(response) {
         return { ok: false };
       }
       total += value.byteLength;
-      if (total > MAX_RESPONSE_BYTES) {
+      if (total > maxBytes) {
         await reader.cancel();
         return { ok: false, tooLarge: true };
       }
@@ -135,7 +135,7 @@ export async function simulateUnsignedTransaction({
     if (!/^application\\/(?:json|[a-z0-9.+-]+\\+json)(?:\\s*;|$)/i.test(contentType)) {
       return failure("Simulation RPC response content type is invalid");
     }
-    const bounded = await readBoundedJson(response);
+    const bounded = await readBoundedJson(response, maxResponseBytes);
     if (!bounded.ok) {
       return failure(bounded.tooLarge
         ? "Simulation RPC response exceeds the configured byte bound"
