@@ -44,6 +44,7 @@ on:
       - "tests/trusted-time-gateway-v2.test.mjs"
       - "trusted-time-gateway-v2-client.js"
       - "tests/trusted-time-gateway-v2-client.test.mjs"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
