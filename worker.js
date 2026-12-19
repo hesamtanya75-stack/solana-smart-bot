@@ -154,7 +154,7 @@ async function authorized(request, env) {
   return Number(session.authVersion || 0) === Number(profile.authVersion || 0);
 }
 async function authorizedFreshMfa(request, env) {
-  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return false;
   const session = await env.BOT_STATE.get("session:" + token, "json");
   if (!session || !(session.expiresAt > Date.now()) || session.mfaVerified !== true) return false;
@@ -1043,7 +1043,7 @@ export default {
           const mint = String(body.mint || "").trim(), positionId = typeof body.positionId === "string" ? body.positionId : "", amount = typeof body.amount === "string" ? body.amount : "";
           const idempotencyKey = request.headers.get("Idempotency-Key") || "";
           if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || !positionId || positionId.length > 80 ||
-              !/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,18})?$/.test(amount) || !(Number(amount) > 0) ||
+              !/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,18})?$/.test(amount) || !(Number(amount) > 0) ||
               !/^[A-Za-z0-9:_-]{16,160}$/.test(idempotencyKey)) return json({ error: "Invalid Paper Sell identity or quantity" }, 400);
           const requestHash = await hashText(["sell", mint, amount, positionId, "manual"].join("\\n"));
           const identity = { idempotencyKey, requestHash, action: "sell" };
