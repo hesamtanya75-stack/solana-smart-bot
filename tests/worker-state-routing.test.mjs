@@ -23,6 +23,7 @@ class MemoryStorage {
     try { return await callback(tx); }
     finally { release(); }
   }
+  async get(key) { return this.values.get(key); }
   async list({ prefix = "" } = {}) {
     return new Map([...this.values].filter(([key]) => key.startsWith(prefix)));
   }
