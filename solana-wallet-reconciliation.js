@@ -33,6 +33,98 @@ function positiveSlot(context) {
   return Number.isSafeInteger(context?.slot) && context.slot >= 0 ? context.slot : null;
 }
 
+function readOwnerMintAmount(rows, owner, mint) {
+  if (!Array.isArray(rows)) return { ok: false, reason: "Finalized transaction token-balance arrays are missing" };
+  let total = 0n;
+  let decimals = null;
+  let found = false;
+  const indexes = new Set();
+  for (const row of rows) {
+    if (row?.owner !== owner || row?.mint !== mint) continue;
+    if (!Number.isSafeInteger(row.accountIndex) || row.accountIndex < 0 ||
+        indexes.has(row.accountIndex) ||
+        !row.uiTokenAmount || typeof row.uiTokenAmount.amount !== "string" ||
+        !/^\\d+$/.test(row.uiTokenAmount.amount) ||
+        !Number.isInteger(row.uiTokenAmount.decimals) ||
+        row.uiTokenAmount.decimals < 0 || row.uiTokenAmount.decimals > 18) {
+      return { ok: false, reason: "Matching owner token-balance entry is malformed or duplicated" };
+    }
+    if (decimals !== null && decimals !== row.uiTokenAmount.decimals) {
+      return { ok: false, reason: "Matching owner token-balance decimals are inconsistent" };
+    }
+    indexes.add(row.accountIndex);
+    decimals = row.uiTokenAmount.decimals;
+    total += BigInt(row.uiTokenAmount.amount);
+    found = true;
+  }
+  return { ok: true, found, amountAtomic: total.toString(), decimals };
+}
+
+/**
+ * Verify net SPL-token settlement for one wallet from finalized transaction
+ * metadata. This is a read-only evidence check, not transaction authorization.
+ * Native SOL settlement is intentionally unsupported here because fee/rent
+ * effects need a separate explicit accounting model.
+ */
+export function verifyFinalizedTokenSettlement({
+  owner, inputMint, outputMint, inputAmountAtomic, minOutputAmountAtomic, transactionMeta
+}) {
+  if (!isValidSolanaPublicKey(owner) || !isValidSolanaPublicKey(inputMint) ||
+      !isValidSolanaPublicKey(outputMint) || inputMint === outputMint ||
+      typeof inputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(inputAmountAtomic) ||
+      typeof minOutputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(minOutputAmountAtomic)) {
+    return { ok: false, reason: "Token settlement expectations are invalid" };
+  }
+  if (!transactionMeta || typeof transactionMeta !== "object" ||
+      Array.isArray(transactionMeta) || transactionMeta.err !== null) {
+    return { ok: false, reason: "Successful finalized transaction metadata is required" };
+  }
+  const pre = transactionMeta.preTokenBalances;
+  const post = transactionMeta.postTokenBalances;
+  const inputPre = readOwnerMintAmount(pre, owner, inputMint);
+  const inputPost = readOwnerMintAmount(post, owner, inputMint);
+  const outputPre = readOwnerMintAmount(pre, owner, outputMint);
+  const outputPost = readOwnerMintAmount(post, owner, outputMint);
+  for (const value of [inputPre, inputPost, outputPre, outputPost]) {
+    if (!value.ok) return value;
+  }
+  if ((!inputPre.found && !inputPost.found) || (!outputPre.found && !outputPost.found)) {
+    return { ok: false, reason: "Finalized transaction is missing owner token-balance evidence" };
+  }
+  const inputDecimals = inputPre.decimals ?? inputPost.decimals;
+  const outputDecimals = outputPre.decimals ?? outputPost.decimals;
+  if ((inputPre.decimals !== null && inputPost.decimals !== null && inputPre.decimals !== inputPost.decimals) ||
+      (outputPre.decimals !== null && outputPost.decimals !== null && outputPre.decimals !== outputPost.decimals)) {
+    return { ok: false, reason: "Token decimals changed across finalized transaction" };
+  }
+  const inputBefore = BigInt(inputPre.amountAtomic);
+  const inputAfter = BigInt(inputPost.amountAtomic);
+  const outputBefore = BigInt(outputPre.amountAtomic);
+  const outputAfter = BigInt(outputPost.amountAtomic);
+  if (inputBefore < inputAfter || outputAfter < outputBefore) {
+    return { ok: false, reason: "Finalized wallet token deltas have unexpected direction" };
+  }
+  const inputSpent = inputBefore - inputAfter;
+  const outputReceived = outputAfter - outputBefore;
+  if (inputSpent !== BigInt(inputAmountAtomic) || outputReceived < BigInt(minOutputAmountAtomic)) {
+    return {
+      ok: false,
+      reason: "Finalized wallet token deltas do not satisfy the expected swap settlement",
+      inputSpentAtomic: inputSpent.toString(),
+      outputReceivedAtomic: outputReceived.toString()
+    };
+  }
+  return {
+    ok: true,
+    mode: "read-only-finalized-token-settlement",
+    execution: "not-authorized",
+    owner, inputMint, outputMint,
+    inputSpentAtomic: inputSpent.toString(),
+    outputReceivedAtomic: outputReceived.toString(),
+    inputDecimals, outputDecimals
+  };
+}
+
 export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccountsByOwner }) {
   if (!isValidSolanaPublicKey(owner)) return { ok: false, reason: "Invalid Solana public address" };
   if (typeof getBalance !== "function" || typeof getTokenAccountsByOwner !== "function") {
