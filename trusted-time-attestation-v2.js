@@ -1,6 +1,6 @@
 // V2 signed trusted-time proof verifier. This is a contract primitive only;
 // it does not fetch or cryptographically verify upstream Roughtime packets.
-// The gateway must authenticate both operators against separately pinned roots
+// The gateway must authenticate all three operators against separately pinned roots
 // before it can issue this nonce-bound, uncertainty-bearing attestation.
 const DOMAIN = "solana-smart-bot-trusted-time-v2";
 const NONCE_PATTERN = /^[a-f0-9]{64}$/;
@@ -21,7 +21,7 @@ function decodeBase64(value, expectedLength) {
 }
 
 function validOperatorIds(value) {
-  return Array.isArray(value) && value.length === 2 &&
+  return Array.isArray(value) && value.length === 3 &&
     value.every(id => typeof id === "string" && OPERATOR_PATTERN.test(id)) &&
     value[0] !== value[1] &&
     value[0] < value[1];
@@ -46,7 +46,8 @@ export function trustedTimeV2SigningPayload({
     String(timestampMs),
     String(uncertaintyMs),
     sourceOperatorIds[0],
-    sourceOperatorIds[1]
+    sourceOperatorIds[1],
+    sourceOperatorIds[2]
   ].join("\n");
 }
 
@@ -91,7 +92,7 @@ export async function verifyTrustedTimeV2AttestationProof({
       ? {
           ok: true, version: 2, keyId, nonce, timestampMs, uncertaintyMs,
           sourceOperatorIds: [...sourceOperatorIds],
-          evidenceClass: "ed25519-signed-dual-source-trusted-time-v2"
+          evidenceClass: "ed25519-signed-three-source-trusted-time-v2"
         }
       : { ok: false, reason: "Trusted time V2 signature verification failed" };
   } catch {

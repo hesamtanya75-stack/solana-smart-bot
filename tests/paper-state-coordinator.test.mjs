@@ -304,7 +304,7 @@ async function makeTrustedTimeV2Proof(keyPair, overrides = {}) {
     nonce: crypto.randomUUID().replaceAll("-", "").padEnd(64, "0").slice(0, 64),
     timestampMs: 1_800_000_000_000,
     uncertaintyMs: 100,
-    sourceOperatorIds: ["cloudflare-roughtime", "int08h-roughtime"],
+    sourceOperatorIds: ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"],
     ...overrides
   };
   const signature = await crypto.subtle.sign(

@@ -5,7 +5,7 @@ import { fetchTrustedTimeV2Attestation } from "../trusted-time-gateway-v2-client
 import { trustedTimeV2SigningPayload } from "../trusted-time-attestation-v2.js";
 
 const KEY_ID = "local-v2-gateway";
-const OPERATORS = ["cloudflare-roughtime", "int08h-roughtime"];
+const OPERATORS = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
 const NOW = 1_800_000_000_000;
 
 function base64(bytes) {

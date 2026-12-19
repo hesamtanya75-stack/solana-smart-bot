@@ -5,7 +5,7 @@
 // cryptographic Roughtime verifier has authenticated each response against a
 // separately pinned operator root. Never expose this as a public trust API.
 // The V29 CI workflow runs dedicated interval-policy regression tests.
-const MAX_SOURCES = 2;
+const MAX_SOURCES = 3;
 const MAX_UNCERTAINTY_MS = 10_000;
 
 function validSample(sample) {
@@ -23,29 +23,27 @@ function validSample(sample) {
 }
 
 /**
- * Require exactly two cryptographically verified, distinct operator samples.
+ * Require exactly three cryptographically verified, distinct operator samples.
  * Returns the midpoint and uncertainty of their intersecting time intervals.
  * No local wall-clock value is used to create or widen the trusted interval.
  */
 export function evaluateTrustedTimeQuorum(samples) {
   if (!Array.isArray(samples) || samples.length !== MAX_SOURCES ||
       !samples.every(validSample)) {
-    return { ok: false, reason: "two verified trusted-time sources are required" };
+    return { ok: false, reason: "three verified trusted-time sources are required" };
   }
 
-  const [first, second] = samples;
-  if (first.operatorId === second.operatorId) {
+  const operatorIds = samples.map(sample => sample.operatorId);
+  if (new Set(operatorIds).size !== MAX_SOURCES) {
     return { ok: false, reason: "trusted-time sources are not independent operators" };
   }
 
-  const lowerBound = Math.max(
-    first.timestampMs - first.uncertaintyMs,
-    second.timestampMs - second.uncertaintyMs
-  );
-  const upperBound = Math.min(
-    first.timestampMs + first.uncertaintyMs,
-    second.timestampMs + second.uncertaintyMs
-  );
+  const lowerBound = Math.max(...samples.map(
+    sample => sample.timestampMs - sample.uncertaintyMs
+  ));
+  const upperBound = Math.min(...samples.map(
+    sample => sample.timestampMs + sample.uncertaintyMs
+  ));
   if (lowerBound > upperBound) {
     return { ok: false, reason: "trusted-time source intervals do not overlap" };
   }
@@ -56,7 +54,7 @@ export function evaluateTrustedTimeQuorum(samples) {
     ok: true,
     timestampMs,
     uncertaintyMs,
-    sourceCount: 2,
-    operatorIds: Object.freeze([first.operatorId, second.operatorId])
+    sourceCount: MAX_SOURCES,
+    operatorIds: Object.freeze(operatorIds)
   });
 }

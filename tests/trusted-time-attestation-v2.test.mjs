@@ -7,7 +7,7 @@ import {
 
 const now = 1_800_000_000_000;
 const nonce = "a".repeat(64);
-const sourceOperatorIds = ["cloudflare-roughtime", "int08h-roughtime"];
+const sourceOperatorIds = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
 
 function toBase64(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -38,7 +38,7 @@ async function makeProof(keyPair, overrides = {}) {
   };
 }
 
-test("V2 verifies signature bound to nonce, key ID, uncertainty, and both sorted operators", async () => {
+test("V2 verifies signature bound to nonce, key ID, uncertainty, and all three sorted operators", async () => {
   const keyPair = await makeKeyPair();
   const proof = await makeProof(keyPair);
   const result = await verifyTrustedTimeV2AttestationProof(proof);
@@ -47,7 +47,7 @@ test("V2 verifies signature bound to nonce, key ID, uncertainty, and both sorted
   assert.equal(result.timestampMs, now);
   assert.equal(result.uncertaintyMs, 4000);
   assert.deepEqual(result.sourceOperatorIds, sourceOperatorIds);
-  assert.equal(result.evidenceClass, "ed25519-signed-dual-source-trusted-time-v2");
+  assert.equal(result.evidenceClass, "ed25519-signed-three-source-trusted-time-v2");
 });
 
 test("V2 rejects tampering with any signed evidence field", async () => {
@@ -58,7 +58,7 @@ test("V2 rejects tampering with any signed evidence field", async () => {
     { timestampMs: now + 1 },
     { uncertaintyMs: 4001 },
     { keyId: "gateway-key-rotated" },
-    { sourceOperatorIds: ["cloudflare-roughtime", "other-operator"] }
+    { sourceOperatorIds: ["cloudflare-roughtime", "other-operator", "roughtime-se"] }
   ]) {
     assert.equal((await verifyTrustedTimeV2AttestationProof({
       ...proof, ...mutation
@@ -75,9 +75,10 @@ test("V2 rejects malformed, duplicate, unsorted, or excessive-uncertainty eviden
     { timestampMs: 0 },
     { uncertaintyMs: -1 },
     { uncertaintyMs: 10_001 },
-    { sourceOperatorIds: ["same-operator", "same-operator"] },
-    { sourceOperatorIds: ["zulu-operator", "alpha-operator"] },
-    { sourceOperatorIds: ["only-one-operator"] }
+    { sourceOperatorIds: ["same-operator", "same-operator", "third-operator"] },
+    { sourceOperatorIds: ["zulu-operator", "middle-operator", "alpha-operator"] },
+    { sourceOperatorIds: ["only-one-operator"] },
+    { sourceOperatorIds: ["cloudflare-roughtime", "int08h-roughtime"] }
   ]) {
     assert.equal((await verifyTrustedTimeV2AttestationProof({
       ...proof, ...mutation
@@ -104,9 +105,9 @@ test("V2 canonical payload is stable and includes every trust field", () => {
     uncertaintyMs: 4000,
     sourceOperatorIds
   });
-  assert.equal(payload.split("\n").length, 7);
+  assert.equal(payload.split("\n").length, 8);
   assert.match(payload, /solana-smart-bot-trusted-time-v2/);
-  assert.match(payload, /cloudflare-roughtime\nint08h-roughtime$/);
+  assert.match(payload, /cloudflare-roughtime\nint08h-roughtime\nroughtime-se$/);
 });
 
 test("V2 rejects an unpinned or mismatched gateway key identity", async () => {

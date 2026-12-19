@@ -29,7 +29,7 @@ async function verifyTrustedTimeV2AttestationProof({
   if (typeof nonce !== "string" || !TRUSTED_TIME_V2_NONCE_RE.test(nonce) ||
       !Number.isSafeInteger(timestampMs) || timestampMs <= 0 ||
       !Number.isSafeInteger(uncertaintyMs) || uncertaintyMs < 0 || uncertaintyMs > 10_000 ||
-      !Array.isArray(sourceOperatorIds) || sourceOperatorIds.length !== 2 ||
+      !Array.isArray(sourceOperatorIds) || sourceOperatorIds.length !== 3 ||
       !sourceOperatorIds.every(id => typeof id === "string" && TRUSTED_TIME_V2_OPERATOR_RE.test(id)) ||
       sourceOperatorIds[0] >= sourceOperatorIds[1]) {
     return { ok: false, reason: "Trusted time V2 proof fields are invalid" };
@@ -41,7 +41,7 @@ async function verifyTrustedTimeV2AttestationProof({
   }
   const payload = [
     TRUSTED_TIME_V2_DOMAIN, keyId, nonce, String(timestampMs), String(uncertaintyMs),
-    sourceOperatorIds[0], sourceOperatorIds[1]
+    sourceOperatorIds[0], sourceOperatorIds[1], sourceOperatorIds[2]
   ].join("\n");
   try {
     const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);

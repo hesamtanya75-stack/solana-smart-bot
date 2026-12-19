@@ -10,7 +10,7 @@ import { evaluateTrustedTimeQuorum } from "../trusted-time-quorum-policy.js";
 // wire protocol, packet parser, delegation chain, or production gateway.
 const NOW = 1_800_000_000_000;
 const NONCE = "a".repeat(64);
-const OPERATORS = ["cloudflare-roughtime", "int08h-roughtime"];
+const OPERATORS = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
 
 function toBase64(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -62,7 +62,7 @@ async function issueMockGatewayAttestation({
   gatewayPrivateKey
 } = {}) {
   if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
-      !Array.isArray(samples) || samples.length !== 2 ||
+      !Array.isArray(samples) || samples.length !== 3 ||
       !(pinnedSourceRoots instanceof Map) ||
       typeof gatewayKeyId !== "string" || !gatewayPrivateKey) {
     return { ok: false, reason: "mock gateway request or configuration is invalid" };
@@ -138,12 +138,13 @@ async function fixture() {
   });
   const samples = await Promise.all([
     makeMockSourceSample(OPERATORS[0], NONCE, NOW, 5_000, sourceKeys[0]),
-    makeMockSourceSample(OPERATORS[1], NONCE, NOW + 4_000, 5_000, sourceKeys[1])
+    makeMockSourceSample(OPERATORS[1], NONCE, NOW + 4_000, 5_000, sourceKeys[1]),
+    makeMockSourceSample(OPERATORS[2], NONCE, NOW + 2_000, 5_000, sourceKeys[2])
   ]);
   return { sourceKeys, gatewayKeys, pinnedSourceRoots, samples };
 }
 
-test("local mock gateway verifies two source signatures and issues nonce-bound V2 evidence", async () => {
+test("local mock gateway verifies three test source signatures and issues nonce-bound V2 evidence", async () => {
   const f = await fixture();
   const issued = await issueMockGatewayAttestation({
     nonce: NONCE,
@@ -199,7 +200,7 @@ test("local mock gateway rejects duplicate operators and missing source roots", 
     OPERATORS[0], NONCE, NOW + 1_000, 1_000, f.sourceKeys[0]
   );
   const duplicateResult = await issueMockGatewayAttestation({
-    nonce: NONCE, samples: [f.samples[0], duplicate],
+    nonce: NONCE, samples: [f.samples[0], duplicate, f.samples[2]],
     pinnedSourceRoots: f.pinnedSourceRoots,
     gatewayKeyId: "local-test-gateway-key",
     gatewayPrivateKey: f.gatewayKeys.privateKey
@@ -223,7 +224,7 @@ test("local mock gateway rejects disjoint intervals and excessive uncertainty", 
     OPERATORS[1], NONCE, NOW + 30_000, 1_000, f.sourceKeys[1]
   );
   const disjointResult = await issueMockGatewayAttestation({
-    nonce: NONCE, samples: [f.samples[0], disjoint],
+    nonce: NONCE, samples: [f.samples[0], f.samples[2], disjoint],
     pinnedSourceRoots: f.pinnedSourceRoots,
     gatewayKeyId: "local-test-gateway-key",
     gatewayPrivateKey: f.gatewayKeys.privateKey
@@ -235,7 +236,7 @@ test("local mock gateway rejects disjoint intervals and excessive uncertainty", 
     OPERATORS[1], NONCE, NOW, 10_001, f.sourceKeys[1]
   );
   const excessiveResult = await issueMockGatewayAttestation({
-    nonce: NONCE, samples: [f.samples[0], excessive],
+    nonce: NONCE, samples: [f.samples[0], f.samples[2], excessive],
     pinnedSourceRoots: f.pinnedSourceRoots,
     gatewayKeyId: "local-test-gateway-key",
     gatewayPrivateKey: f.gatewayKeys.privateKey
@@ -247,7 +248,7 @@ test("local mock gateway rejects disjoint intervals and excessive uncertainty", 
 test("local mock gateway rejects a single-source response", async () => {
   const f = await fixture();
   const result = await issueMockGatewayAttestation({
-    nonce: NONCE, samples: [f.samples[0]],
+    nonce: NONCE, samples: [f.samples[0], f.samples[1]],
     pinnedSourceRoots: f.pinnedSourceRoots,
     gatewayKeyId: "local-test-gateway-key",
     gatewayPrivateKey: f.gatewayKeys.privateKey
