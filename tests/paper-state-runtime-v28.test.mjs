@@ -385,3 +385,68 @@ test("Worker requires fresh MFA for legacy Paper import and atomically replays o
   assert.equal(finalStatus.initialized, true);
   assert.equal(finalStatus.version, 1);
 });
+
+test("Worker Paper Sell commits once and replays the identical request without crediting balance twice", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+
+  const mint = "11111111111111111111111111111111";
+  const positionId = "paper-position-v28-sell-001";
+  const initialState = validState({
+    balance: 50,
+    trades: [{
+      id: positionId,
+      mint,
+      amount: 5,
+      tokens: 10,
+      buyPrice: 0.5,
+      currentPrice: 1,
+      lastPriceAt: new Date().toISOString(),
+      boughtAt: new Date().toISOString(),
+      sold: false,
+      mode: "paper"
+    }]
+  });
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("", initialState)
+  );
+  assert.equal(imported.status, 200);
+
+  const url = "https://paper-runtime.test/api/paper-sell";
+  const idempotencyKey = "v28-worker-paper-sell-identity-001";
+  const makeRequest = amount => ({
+    ...postJson(url, { mint, positionId, amount }),
+    headers: {
+      Authorization: "Bearer " + authToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey
+    }
+  });
+
+  const first = await mf.dispatchFetch(url, makeRequest("10"));
+  assert.equal(first.status, 200);
+  const firstResult = await first.json();
+  assert.equal(firstResult.ok, true);
+  assert.equal(firstResult.action, "sell");
+  assert.equal(firstResult.replay, false);
+  assert.equal(firstResult.trade.sold, true);
+  assert.ok(firstResult.state.balance > 50);
+
+  const replay = await mf.dispatchFetch(url, makeRequest("10"));
+  assert.equal(replay.status, 200);
+  const replayResult = await replay.json();
+  assert.equal(replayResult.replay, true);
+  assert.equal(replayResult.state.balance, firstResult.state.balance);
+
+  const conflict = await mf.dispatchFetch(url, makeRequest("9.9"));
+  assert.equal(conflict.status, 409);
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.state.balance, firstResult.state.balance);
+  assert.equal(snapshot.state.trades[0].sold, true);
+});
