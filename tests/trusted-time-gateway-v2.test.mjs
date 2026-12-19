@@ -185,7 +185,7 @@ test("local mock gateway rejects a source response bound to another nonce", asyn
   const f = await fixture();
   const result = await issueMockGatewayAttestation({
     nonce: NONCE,
-    samples: [{ ...f.samples[0], nonce: "b".repeat(64) }, f.samples[1]],
+    samples: [{ ...f.samples[0], nonce: "b".repeat(64) }, f.samples[1], f.samples[2]],
     pinnedSourceRoots: f.pinnedSourceRoots,
     gatewayKeyId: "local-test-gateway-key",
     gatewayPrivateKey: f.gatewayKeys.privateKey
