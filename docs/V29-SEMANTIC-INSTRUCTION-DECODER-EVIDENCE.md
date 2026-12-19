@@ -101,3 +101,10 @@ The new `solana-token-account-verifier.js` accepts an already-fetched raw accoun
 The parser intentionally accepts only the exact 165-byte base token-account layout. It rejects longer Token-2022 records, including extension-bearing ATAs, until a complete and reviewed TLV extension parser exists. It does not infer that the base prefix is sufficient to understand Token-2022 extension semantics. The result is a verification of the supplied byte record only; it is not an RPC freshness guarantee, deployed-program identity check, semantic instruction approval, or transaction authorization. All result flags retain `authorization: false`.
 
 The corresponding tests cover correct binding, mismatched outer program owner, mismatched internal mint/owner, wrong address, uninitialized/frozen state, malformed option tags, and fail-closed rejection of extension-bearing Token-2022 data.
+
+
+### 5. Offline TransferChecked order-intent binding
+
+The new `solana-token-intent-validator.js` compares the narrow decoder's seven output fields (token program, source, mint, destination, authority, atomic amount, and decimals) against a frozen, flat order-intent object. It rejects missing/extra fields, unfrozen objects, malformed values, and any mismatch. This proves only that the supplied decoded fields equal the supplied frozen object at comparison time.
+
+It does not authenticate who created the intent, prove that it came from a trusted order store, derive the decoded instruction from the compiled transaction, verify account state/ATA/program deployment/CPI, or authorize signing/submission. All successful results continue to report `authorization: false`, `signed: false`, and `submitted: false`. This helper is an offline policy-binding primitive, not a production semantic approval gate.
