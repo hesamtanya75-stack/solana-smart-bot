@@ -1,0 +1,38 @@
+name: Independent Monotonic Anchor Contract Tests
+
+on:
+  pull_request:
+    paths:
+      - "solana-monotonic-anchor-provider.js"
+      - "tests/solana-monotonic-anchor-provider.test.mjs"
+      - ".github/workflows/monotonic-anchor-provider-tests.yml"
+  push:
+    branches:
+      - "security/settlement-proof-ledger-enforcement"
+    paths:
+      - "solana-monotonic-anchor-provider.js"
+      - "tests/solana-monotonic-anchor-provider.test.mjs"
+      - ".github/workflows/monotonic-anchor-provider-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  monotonic-anchor-contract:
+    name: Monotonic authority operation and fail-closed contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify exact checked-out SHA
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Run monotonic anchor contract tests
+        run: node --test tests/solana-monotonic-anchor-provider.test.mjs

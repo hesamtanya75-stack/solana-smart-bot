@@ -3,12 +3,18 @@ name: Manual funded Devnet lifecycle
 on:
   pull_request:
     paths:
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - ".github/workflows/devnet-manual-lifecycle.yml"
       - ".github/workflows/cloudflare-closed-preview-cleanup.yml"
       - "scripts/devnet-preflight.mjs"
       - "scripts/devnet-signed-lifecycle.mjs"
       - "package.json"
       - "package-lock.json"
+      - "bounded-request-body.js"
+      - "tests/bounded-request-body.test.mjs"
+      - "solana-sdk-transaction-inspector.js"
+      - "tests/solana-sdk-transaction-inspector.test.mjs"
   workflow_dispatch:
     inputs:
       confirmation:
@@ -28,16 +34,28 @@ jobs:
       - name: Check out the live-trading preparation branch
         uses: actions/checkout@v4
         with:
-          ref: phantom-wallet-settlement-foundation
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request head checkout
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install isolated Durable Objects test runtime
-        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta
+        run: npm install --no-save --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta @solana/web3.js@3.2.1
       - name: Generate temporary dependency lockfile for audit
-        run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261113.0-beta
+        run: npm install --package-lock-only --ignore-scripts --package-lock=true miniflare@5.20261201.0-beta
       - name: Apply non-breaking fixes to isolated test dependencies
         run: npm audit fix --ignore-scripts --no-fund || true
       - name: Enforce dependency audit for isolated test runtime
@@ -73,8 +91,20 @@ jobs:
       - name: Check out the live-trading preparation branch
         uses: actions/checkout@v4
         with:
-          ref: phantom-wallet-settlement-foundation
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request head checkout
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -86,18 +116,22 @@ jobs:
           const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
           if (config.name !== "solana-smart-bot-new") throw new Error("Unexpected Worker name");
           if (config.main !== "worker.js") throw new Error("Unexpected Worker entry point");
-          if (config.assets?.run_worker_first !== true) throw new Error("Static asset allowlist routing is required");
-          if (!config.kv_namespaces?.some(binding => binding.binding === "BOT_STATE")) throw new Error("BOT_STATE KV binding is missing");
-          const requiredBindings = [["LIVE_TRADE_COORDINATOR", "LiveTradeCoordinator"], ["AUTH_GUARD", "AuthGuard"], ["PAPER_TRADING_STATE", "PaperTradingState"]];
+          if (!Array.isArray(config.assets?.run_worker_first) || !config.assets.run_worker_first.includes("/asset-check")) {
+            throw new Error("Static asset Worker-first route allowlist is missing");
+          }
+          if (!config.kv_namespaces?.some(binding => binding.binding === "BOT_STATE" && binding.id)) {
+            throw new Error("BOT_STATE KV binding is missing");
+          }
+          const requiredBindings = [["PAPER_STATE_COORDINATOR", "PaperStateCoordinator"], ["LIVE_ORDER_LEDGER", "LiveOrderLedgerObject"], ["AUTH_RATE_LIMITER", "MfaRateLimiter"]];
           for (const [name, className] of requiredBindings) {
-            if (!config.durable_objects?.bindings?.some(binding => binding.name === name && binding.class_name === className)) {
-              throw new Error(`${name} Durable Object binding is missing`);
+            if (config.durable_objects?.bindings?.filter(binding => binding.name === name && binding.class_name === className).length !== 1) {
+              throw new Error(`${name} Durable Object binding is missing or duplicated`);
             }
           }
-          for (const [tag, className] of [["v1-live-trade-coordinator", "LiveTradeCoordinator"], ["v2-auth-guard", "AuthGuard"], ["v3-paper-trading-state", "PaperTradingState"]]) {
-            if (!(config.migrations || []).some(migration => migration.tag === tag && migration.new_sqlite_classes?.includes(className))) {
-              throw new Error(`${tag} migration is missing`);
-            }
+          const migration = (config.migrations || []).find(item => item.tag === "v1");
+          const expectedClasses = ["PaperStateCoordinator", "LiveOrderLedgerObject", "MfaRateLimiter"];
+          if (!migration || expectedClasses.some(name => !migration.new_sqlite_classes?.includes(name))) {
+            throw new Error("Expected v1 SQLite Durable Object migration is missing");
           }
           console.log("Worker configuration and Durable Object migrations validated.");
           NODE
@@ -112,8 +146,20 @@ jobs:
       - name: Check out the live-trading preparation branch for tests
         uses: actions/checkout@v4
         with:
-          ref: phantom-wallet-settlement-foundation
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact pull request head checkout
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -121,15 +167,20 @@ jobs:
           node-version: 22
 
       - name: Install isolated test dependencies
-        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261113.0-beta @solana/web3.js@1.98.4
+        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261201.0-beta @solana/web3.js@3.2.1
 
       - name: Run unit and Durable Objects runtime tests
         run: npm test
 
-      - name: Check Devnet lifecycle scripts parse
+      - name: Check Devnet lifecycle scripts when present in this PR
         run: |
-          node --check scripts/devnet-preflight.mjs
-          node --check scripts/devnet-signed-lifecycle.mjs
+          for file in scripts/devnet-preflight.mjs scripts/devnet-signed-lifecycle.mjs; do
+            if [ -f "$file" ]; then
+              node --check "$file"
+            else
+              echo "Skipping $file: not present in this PR checkout."
+            fi
+          done
 
   funded-devnet-lifecycle:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'DEVNET_ONLY' }}
@@ -151,7 +202,7 @@ jobs:
           node-version: 22
 
       - name: Install isolated Devnet test dependencies
-        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261113.0-beta @solana/web3.js@1.98.4
+        run: npm install --no-save --ignore-scripts --package-lock=false miniflare@5.20261201.0-beta @solana/web3.js@1.98.4
 
       - name: Run unit and Durable Objects runtime tests
         run: npm test

@@ -36,13 +36,22 @@ export async function reservePreparedEvidence({
     idempotencyKey: binding.idempotencyKey,
     inputMint: binding.inputMint,
     outputMint: binding.outputMint,
-    amountAtomic: binding.amountAtomic
+    amountAtomic: binding.amountAtomic,
+    ...(binding.owner === undefined ? {} : { owner: binding.owner })
   }));
   const evidenceDigest = await sha256(JSON.stringify({ payload, signature: attestation.signature }));
+  // Hashing and signature verification are asynchronous. Re-check the trusted
+  // clock immediately before persistence so evidence that expires during this
+  // work window cannot create a fresh durable reservation.
+  const persistenceTimestamp = now();
+  if (!Number.isSafeInteger(persistenceTimestamp) || persistenceTimestamp < timestamp ||
+      persistenceTimestamp >= payload.expiresAt || persistenceTimestamp < payload.issuedAt) {
+    return { ok: false, reason: "Evidence expired or reservation clock changed before persistence" };
+  }
   const record = {
     orderId: binding.idempotencyKey,
     status: "created",
-    createdAt: timestamp,
+    createdAt: persistenceTimestamp,
     evidenceDigest,
     evidencePreparedAt: payload.issuedAt,
     evidenceExpiresAt: payload.expiresAt

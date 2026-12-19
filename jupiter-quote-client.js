@@ -10,6 +10,43 @@ import { isValidSolanaPublicKey } from "./solana-wallet-reconciliation.js";
  */
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,39}$/;
 const BASE_URL = "https://api.jup.ag/swap/v2/order";
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
+async function readBoundedResponseText(response, maxBytes) {
+  const reader = response?.body?.getReader?.();
+  if (!reader) throw new Error("Jupiter quote response body is unavailable");
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        throw new Error("Jupiter quote response stream is invalid");
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error("Jupiter quote response exceeds the safe size limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (String(error?.message || error).includes("safe size limit")) throw error;
+    throw new Error("Jupiter quote response could not be read");
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("Jupiter quote response was not valid UTF-8");
+  }
+}
 
 export async function fetchJupiterQuote({
   inputMint,
@@ -62,9 +99,15 @@ export async function fetchJupiterQuote({
       (Number.isInteger(status) ? status : "unknown"));
   }
 
+  const declaredLength = response.headers?.get?.("Content-Length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_RESPONSE_BYTES)) {
+    throw new Error("Jupiter quote response exceeds the safe size limit");
+  }
+  const raw = await readBoundedResponseText(response, MAX_RESPONSE_BYTES);
   let body;
   try {
-    body = await response.json();
+    body = JSON.parse(raw);
   } catch {
     throw new Error("Jupiter quote response was not valid JSON");
   }
@@ -76,9 +119,14 @@ export async function fetchJupiterQuote({
   }
   if (body.inAmount !== amountAtomic ||
       typeof body.outAmount !== "string" || !AMOUNT_PATTERN.test(body.outAmount) ||
-      body.inputMint && body.inputMint !== inputMint ||
-      body.outputMint && body.outputMint !== outputMint) {
+      body.inputMint !== inputMint ||
+      body.outputMint !== outputMint) {
     throw new Error("Jupiter quote does not match the requested mints and amount");
+  }
+  // This endpoint is used only as a quote source. Reject any transaction
+  // payload, including empty or otherwise falsy non-null values.
+  if (body.transaction !== undefined && body.transaction !== null) {
+    throw new Error("Jupiter did not return a quote-only response");
   }
 
   const fetchedAt = now();

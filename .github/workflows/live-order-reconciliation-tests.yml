@@ -10,6 +10,9 @@ on:
       - .github/workflows/live-order-reconciliation-tests.yml
   pull_request:
     paths:
+      - "scripts/verify-mainnet-program-identities.mjs"
+      - "tests/solana-account-ownership-audit.test.mjs"
+      - "solana-account-ownership-audit.js"
       - solana-signature-reconciler.js
       - tests/solana-signature-reconciler.test.mjs
       - .github/workflows/live-order-reconciliation-tests.yml
@@ -25,9 +28,25 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact pull request head checkout
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual_head="$(git rev-parse HEAD)"
+          if [ "$actual_head" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA mismatch: expected $EXPECTED_HEAD_SHA, got $actual_head"
+            exit 1
+          fi
+          echo "Verified exact PR head: $actual_head"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install pinned Solana SDK dependency
+        run: npm install --no-save --ignore-scripts --package-lock=false @solana/web3.js@3.2.1
       - name: Run signature reconciliation regression tests
-        run: node --test tests/solana-signature-reconciler.test.mjs
+        run: node --test tests/solana-account-ownership-audit.test.mjs tests/solana-signature-reconciler.test.mjs
