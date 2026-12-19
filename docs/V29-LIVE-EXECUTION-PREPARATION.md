@@ -94,3 +94,18 @@ However, the set itself is supplied by the caller. A caller can therefore add an
 - Keep Mainnet signing/submission disabled until independent security review explicitly approves the complete program and instruction policy.
 
 This audit does not approve any program ID for live execution. The allowlist remains a release blocker, not a completed authorization gate.
+
+
+## V29 Mock Signer Contract — test-only boundary
+
+A test-only mock signer contract has been added. It captures a separate bounded program-policy set at factory construction and rejects instruction program IDs outside that captured set. Its positive result means only that the mock request envelope is structurally acceptable.
+
+- It does not produce a cryptographic signature or signature bytes.
+- It does not set authorization to true.
+- It does not submit transactions or contact RPC.
+- It requires the unsigned builder result to remain `execution: "not-authorized"`, `authorization: false`, `signed: false`, and `submitted: false`.
+- The approved program IDs used in tests are fixtures only and are not approved production Solana programs.
+- The program policy is not yet a production trust root: no canonical reviewed production program set has been selected or approved.
+- A future real signer must independently parse the serialized transaction, derive instruction program IDs from the message itself, validate instruction semantics/accounts/CPI policy, and bind approval to immutable order evidence. It must not trust caller-supplied `instructionProgramIds`.
+
+This mock contract is a test interface only and must never be wired to a wallet, key, HSM/KMS credential, or live transaction path.
