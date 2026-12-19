@@ -378,3 +378,52 @@ test("trusted-time V2 authority rejects missing or mismatched pinned key configu
   assert.equal(result.status, 400);
   assert.match((await result.json()).error, /key ID is not pinned or does not match/);
 });
+
+
+test("trusted-time V2 coordinator rejects duplicate or unsorted third operator IDs", async () => {
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pinnedPublicKey = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey)
+  )));
+  const { coordinator } = fixture({
+    TRUSTED_TIME_V2_KEY_ID: "gateway-v2-test-key",
+    TRUSTED_TIME_V2_PUBLIC_KEY: pinnedPublicKey
+  });
+
+  for (const sourceOperatorIds of [
+    ["alpha-roughtime", "charlie-roughtime", "bravo-roughtime"],
+    ["alpha-roughtime", "bravo-roughtime", "bravo-roughtime"]
+  ]) {
+    const fields = {
+      keyId: "gateway-v2-test-key",
+      nonce: crypto.randomUUID().replaceAll("-", "").padEnd(64, "0").slice(0, 64),
+      timestampMs: 1_800_000_000_000,
+      uncertaintyMs: 100,
+      sourceOperatorIds
+    };
+    // Sign the raw malformed payload deliberately; the public helper rejects
+    // these values before signing, so this exercises the coordinator boundary.
+    const payload = [
+      "solana-smart-bot-trusted-time-v2",
+      fields.keyId,
+      fields.nonce,
+      String(fields.timestampMs),
+      String(fields.uncertaintyMs),
+      ...sourceOperatorIds
+    ].join("\\n");
+    const signature = await crypto.subtle.sign(
+      { name: "Ed25519" }, keyPair.privateKey, new TextEncoder().encode(payload)
+    );
+    const proof = {
+      ...fields,
+      signature: btoa(String.fromCharCode(...new Uint8Array(signature)))
+    };
+    const response = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(proof)
+    }));
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /proof fields are invalid/);
+  }
+});
