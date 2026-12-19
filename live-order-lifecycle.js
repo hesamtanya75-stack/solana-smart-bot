@@ -18,12 +18,43 @@ export function validateOrderRecord(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) {
     return { ok: false, reason: "Order record must be an object" };
   }
-  const allowedFields = new Set(["orderId", "status", "createdAt", "signature", "finalizedAt", "failureReason", "reconciledAt", "reconciliationResult", "evidenceDigest", "evidencePreparedAt", "evidenceExpiresAt"]);
+  const allowedFields = new Set(["orderId", "status", "createdAt", "signature", "finalizedAt", "failureReason", "reconciledAt", "reconciliationResult", "evidenceDigest", "evidencePreparedAt", "evidenceExpiresAt", "settlement", "settlementProof"]);
   if (Object.keys(record).some(key => !allowedFields.has(key))) {
     return { ok: false, reason: "Order record contains unsupported fields" };
   }
   if (typeof record.orderId !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(record.orderId)) {
     return { ok: false, reason: "Order ID must be a bounded idempotency identifier" };
+  }
+  if (record.settlement !== undefined) {
+    const settlement = record.settlement;
+    const keyPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+    if (!settlement || typeof settlement !== "object" || Array.isArray(settlement) ||
+        Object.keys(settlement).sort().join(",") !==
+          "inputAmountAtomic,inputMint,minOutputAmountAtomic,outputMint,owner" ||
+        ![settlement.owner, settlement.inputMint, settlement.outputMint].every(value =>
+          typeof value === "string" && keyPattern.test(value)) ||
+        settlement.inputMint === settlement.outputMint ||
+        typeof settlement.inputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(settlement.inputAmountAtomic) ||
+        typeof settlement.minOutputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(settlement.minOutputAmountAtomic)) {
+      return { ok: false, reason: "Token settlement expectations are invalid" };
+    }
+  }
+  if (record.settlementProof !== undefined) {
+    const proof = record.settlementProof;
+    if (!proof || typeof proof !== "object" || Array.isArray(proof) ||
+        Object.keys(proof).sort().join(",") !==
+          "inputDecimals,inputSpentAtomic,mode,outputDecimals,outputReceivedAtomic,verifiedAt" ||
+        proof.mode !== "read-only-finalized-token-settlement" ||
+        typeof proof.inputSpentAtomic !== "string" || !/^\\d+$/.test(proof.inputSpentAtomic) ||
+        typeof proof.outputReceivedAtomic !== "string" || !/^\\d+$/.test(proof.outputReceivedAtomic) ||
+        !Number.isInteger(proof.inputDecimals) || proof.inputDecimals < 0 || proof.inputDecimals > 18 ||
+        !Number.isInteger(proof.outputDecimals) || proof.outputDecimals < 0 || proof.outputDecimals > 18 ||
+        !Number.isSafeInteger(proof.verifiedAt) || proof.verifiedAt <= 0) {
+      return { ok: false, reason: "Token settlement proof is invalid" };
+    }
+  }
+  if (record.status === "confirmed" && (!record.settlement || !record.settlementProof)) {
+    return { ok: false, reason: "Confirmed order requires verified wallet token settlement" };
   }
   if (record.evidenceDigest !== undefined && !/^[a-f0-9]{64}$/.test(record.evidenceDigest)) {
     return { ok: false, reason: "Evidence digest must be a SHA-256 hex string" };
