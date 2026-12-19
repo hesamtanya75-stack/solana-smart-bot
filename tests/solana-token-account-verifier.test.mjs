@@ -50,6 +50,15 @@ function fixture({ tokenProgramId = classic, accountAddress, programOwner = toke
   };
 }
 
+function token2022Fixture({ accountType = 2, extensionType = 7, extensionLength = 0, length = 170 } = {}) {
+  const input = fixture({ tokenProgramId: token2022, length });
+  const data = input.accountInfo.data;
+  if (data.length > 165) data[165] = accountType;
+  if (data.length >= 168) data.writeUInt16LE(extensionType, 166);
+  if (data.length >= 170) data.writeUInt16LE(extensionLength, 168);
+  return input;
+}
+
 test("verifies exact ATA address, program owner, internal mint and internal wallet owner", () => {
   const result = verifyRawTokenAccountBinding(fixture());
   assert.equal(result.ok, true);
@@ -81,8 +90,34 @@ test("rejects wrong address, uninitialized and frozen accounts", () => {
   assert.equal(verifyRawTokenAccountBinding(fixture({ state: 2 })).ok, false);
 });
 
+test("accepts only the exact Token-2022 ATA ImmutableOwner TLV layout", () => {
+  const input = token2022Fixture();
+  const result = verifyRawTokenAccountBinding(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.layout, "token-2022-base-165-plus-immutable-owner");
+  assert.equal(result.immutableOwnerExtensionVerified, true);
+  assert.equal(result.extensionStateVerified, false);
+  assert.equal(result.associatedTokenAddressVerified, true);
+  assert.equal(result.programOwnerVerified, true);
+  assert.equal(result.mintBindingVerified, true);
+  assert.equal(result.tokenAccountOwnerVerified, true);
+  assert.equal(result.authorization, false);
+});
+
+test("rejects Token-2022 account type, unknown extension type, and nonzero ImmutableOwner length", () => {
+  assert.equal(verifyRawTokenAccountBinding(token2022Fixture({ accountType: 1 })).ok, false);
+  assert.equal(verifyRawTokenAccountBinding(token2022Fixture({ extensionType: 8 })).ok, false);
+  assert.equal(verifyRawTokenAccountBinding(token2022Fixture({ extensionLength: 1 })).ok, false);
+});
+
+test("rejects truncated, base-only, extended, and trailing-byte Token-2022 layouts", () => {
+  for (const length of [165, 166, 169, 171, 174]) {
+    assert.equal(verifyRawTokenAccountBinding(token2022Fixture({ length })).ok, false, `length ${length} must fail closed`);
+  }
+});
+
 test("rejects Token-2022 extension layouts rather than assuming the base prefix is sufficient", () => {
-  const input = fixture({ tokenProgramId: token2022, length: 170 });
+  const input = token2022Fixture({ accountType: 0 });
   assert.equal(verifyRawTokenAccountBinding(input).ok, false);
   assert.match(verifyRawTokenAccountBinding(input).reason, /extension layout/);
 });
