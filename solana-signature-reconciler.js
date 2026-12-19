@@ -113,6 +113,7 @@ export async function reconcileFinalizedSignature({
     outcome: transactionFailed ? "failed" : "confirmed",
     signature, observedAt: now(), slot: status.slot,
     transactionMetaVerified: true,
+    transactionMeta,
     chainError: transactionFailed ? transactionMeta.err : null
   });
 }
