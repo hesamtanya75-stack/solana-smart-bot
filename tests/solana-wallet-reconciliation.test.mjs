@@ -264,7 +264,7 @@ test("settlement verifier accepts Token-2022 mints from finalized token balance 
   // Transaction metadata exposes mint/owner/accountIndex/amount, not a token
   // program identifier. The wallet read path separately validates both
   // classic Token and Token-2022 program ownership.
-  const token2022Mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const token2022Mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
   const result = verifyFinalizedTokenSettlement({
     owner,
     inputMint: token2022Mint,
