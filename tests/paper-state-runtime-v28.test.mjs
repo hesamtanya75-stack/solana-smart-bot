@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
+import { trustedTimeSigningPayload } from "../trusted-time-attestation.js";
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDir, "..");
@@ -29,7 +30,7 @@ function collectRuntimeModules(directory = repoRoot, modules = {}) {
   return modules;
 }
 
-function createRuntime(name = runtimeName, resourcePersistencePath) {
+function createRuntime(name = runtimeName, resourcePersistencePath, trustedTimePublicKey) {
   const modules = Object.fromEntries(
     Object.entries(collectRuntimeModules()).map(([key, value]) => [
       key,
@@ -51,6 +52,9 @@ function createRuntime(name = runtimeName, resourcePersistencePath) {
         type: "text",
         value: "v28-local-test-only-ledger-secret-never-deploy"
       },
+      ...(trustedTimePublicKey ? {
+        TRUSTED_TIME_PUBLIC_KEY: { type: "text", value: trustedTimePublicKey }
+      } : {}),
       PAPER_STATE_COORDINATOR: {
         type: "durable-object",
         worker: name,
@@ -708,6 +712,71 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
       })
     );
     assert.equal(blindResubmit.status, 400);
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
+
+test("trusted-time anti-rollback watermark survives a real SQLite Durable Object restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "v28-trusted-time-restart-"));
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey)
+  )));
+  const makeProof = async (timestampMs, nonce) => {
+    const signature = await crypto.subtle.sign(
+      { name: "Ed25519" }, keyPair.privateKey,
+      new TextEncoder().encode(trustedTimeSigningPayload(nonce, timestampMs))
+    );
+    return {
+      nonce,
+      timestampMs,
+      signature: btoa(String.fromCharCode(...new Uint8Array(signature)))
+    };
+  };
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, persistencePath, publicKey);
+    const stub = await coordinatorStub(first);
+    const timestampMs = 1_800_000_000_000;
+    const accepted = await stub.fetch(
+      "https://paper-state.internal/trusted-time/advance",
+      postJson("", await makeProof(timestampMs, "a".repeat(64)))
+    );
+    assert.equal(accepted.status, 200);
+
+    await first.dispose();
+    first = undefined;
+    restarted = createRuntime(runtimeName, persistencePath, publicKey);
+    const recoveredStub = await coordinatorStub(restarted);
+
+    const replay = await recoveredStub.fetch(
+      "https://paper-state.internal/trusted-time/advance",
+      postJson("", await makeProof(timestampMs, "b".repeat(64)))
+    );
+    assert.equal(replay.status, 409);
+
+    const rollback = await recoveredStub.fetch(
+      "https://paper-state.internal/trusted-time/advance",
+      postJson("", await makeProof(timestampMs - 1, "c".repeat(64)))
+    );
+    assert.equal(rollback.status, 409);
+
+    const forward = await recoveredStub.fetch(
+      "https://paper-state.internal/trusted-time/advance",
+      postJson("", await makeProof(timestampMs + 1, "d".repeat(64)))
+    );
+    assert.equal(forward.status, 200);
   } finally {
     if (first) {
       await first.dispose();
