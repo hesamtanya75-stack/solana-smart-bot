@@ -180,3 +180,27 @@ The current result fields `rpcProvidersVerified: 2` and `corroboratingProviderVe
 - Until this is independently established, reconciliation evidence is hostname-corroborated only and must not be described as provider-independent verification.
 
 No provider ownership or upstream-independence claim is made by this audit. No endpoint credentials, secrets, or live RPC configuration were changed.
+
+
+## V29 Atomic Buy/Sell lifecycle and crash-recovery audit — 2026-12-19
+
+### Verified in the current implementation
+
+- Order creation is transactionally idempotent against a server-computed SHA-256 request fingerprint; reusing the key with changed request/evidence conflicts.
+- State changes use an expected-version check inside storage transactions, so stale concurrent transitions cannot both commit.
+- The lifecycle is constrained to `created -> validated -> submitted -> reconciliation_required -> confirmed|failed` (with rejection from pre-submission states).
+- Caller-supplied terminal outcomes are rejected. Terminal reconciliation is server-side and bound to the signature already stored on the order.
+- A submitted/uncertain order is not eligible for `mayResubmit`; recovery must reconcile the recorded signature rather than blindly resend.
+- A confirmed order additionally requires finalized wallet token-balance settlement evidence meeting the stored owner/mint/amount expectations.
+- Reconciliation performs external RPC reads before the final storage transaction, then rechecks the expected version and stored signature before committing. If the order changed during the RPC work, the write conflicts rather than overwriting newer state.
+
+### Remaining proof gaps — release blockers
+
+- Existing concurrency/transaction tests use serialized in-memory storage mocks. They do not prove Cloudflare Durable Object transaction semantics under real isolate termination, restart, eviction, or platform-level storage failure.
+- There is no end-to-end test proving crash recovery at every boundary around a real transaction submission, because no production signer/submission path is enabled in this branch. Do not infer submission safety from lifecycle-only tests.
+- Provider corroboration currently checks distinct HTTPS hostnames and response agreement, not independently verified provider ownership/upstream infrastructure.
+- Token settlement proof covers the supported SPL Token/Token-2022 balance-delta model; unsupported/native-SOL or complex settlement paths must remain fail-closed until separately specified and tested.
+
+### Safety conclusion
+
+The ledger state machine and unit tests provide useful fail-closed lifecycle protections, but atomic buy/sell execution and production crash recovery are **not certified**. Keep signing, submission, and Mainnet disabled until real Durable Object fault-injection tests, independently verified RPC providers, and a reviewed execution/settlement specification exist. No live order state or infrastructure was changed by this audit.
