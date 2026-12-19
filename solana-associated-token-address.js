@@ -36,8 +36,7 @@ export function deriveAssociatedTokenAddress({ owner, mint, tokenProgramId } = {
   const associatedProgramKey = new PublicKey(ASSOCIATED_TOKEN_PROGRAM_ID);
 
   if (!ownerKey || !mintKey || !tokenProgramKey ||
-      !ATA_SUPPORTED_TOKEN_PROGRAM_IDS.includes(tokenProgramKey.toBase58()) ||
-      ownerKey.equals(mintKey)) {
+      !ATA_SUPPORTED_TOKEN_PROGRAM_IDS.includes(tokenProgramKey.toBase58())) {
     return Object.freeze({
       ok: false,
       reason: "ATA derivation inputs are malformed or use an unsupported token program",
