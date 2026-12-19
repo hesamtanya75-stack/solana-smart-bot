@@ -346,3 +346,17 @@ The service validates that operator independence identifiers are distinct, but t
 ### Current gate
 
 The source-level verifier and orchestration tests are implementation evidence, not an approved deployment. No production gateway is deployed, no production root keys or V2 gateway key are provisioned, and no live quorum is approved. Trusted Time remains **BLOCKED / FAIL-CLOSED** pending production-composition hardening, independently evidenced operator provisioning, and external review.
+
+
+## Production collector injection hardening — 2026-12-19
+
+The V2 gateway collector seam has been separated into two entry points:
+
+- `trusted-time-gateway-v2-service.js` is now the production entry point. It binds `collectAndVerifyRoughtimeV1TcpTwoRoundSequence` directly and does not accept a caller-supplied `collectSequence` option.
+- `trusted-time-gateway-v2-service-core.js` contains the orchestration core with an injectable collector seam for deterministic unit tests only. Production composition must import the production entry point, never the core module.
+- `tests/trusted-time-gateway-v2-service.test.mjs` exercises the test core and adds a regression test proving a caller-supplied fake `collectSequence` is ignored by the production entry point; with the synthetic transport unavailable, issuance fails closed.
+- The Worker state test workflow path filters now include the production entry point, test core, and gateway service test for pull requests and pushes, so these changes trigger the relevant test suite on the exact commit.
+
+This removes the prior accidental configuration seam from the production factory. It does not establish operator independence or provision a gateway, keys, roots, or deployment. The core module remains an internal test seam and must not be used by production hosting code.
+
+**Gate remains BLOCKED / FAIL-CLOSED** until the new exact-SHA CI run passes, production composition is independently reviewed, and operator/root provenance evidence is accepted. No live probe, production deploy, Cloudflare mutation, live-state migration, signing, submission, Mainnet enablement, or PR merge was performed for this change.
