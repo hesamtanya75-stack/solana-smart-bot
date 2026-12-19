@@ -71,6 +71,14 @@ test("caller-controlled fields cannot add programs or instruction variants", () 
   });
 });
 
+test("transaction instruction-set gate rejects sparse arrays instead of vacuous approval", () => {
+  const sparseOne = new Array(1);
+  const sparseTwo = new Array(2);
+  sparseTwo[1] = validIdentity;
+  assert.equal(isApprovedInstructionSet(sparseOne), false);
+  assert.equal(isApprovedInstructionSet(sparseTwo), false);
+});
+
 test("transaction instruction-set gate rejects empty, malformed, and oversized sets", () => {
   assert.equal(isApprovedInstructionSet([]), false);
   assert.equal(isApprovedInstructionSet(null), false);
