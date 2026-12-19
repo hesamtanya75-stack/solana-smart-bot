@@ -324,3 +324,64 @@ test("SQLite Durable Object rejects reuse of an operation key for a different re
   assert.equal(snapshot.version, 2);
   assert.equal(snapshot.state.balance, 110);
 });
+
+test("Worker requires fresh MFA for legacy Paper import and atomically replays only the identical migration", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+  const kv = await mf.getKVNamespace("BOT_STATE");
+  const migrationUrl = "https://paper-runtime.test/api/state/import";
+  const idempotencyKey = "v28-runtime-migration-identity-001";
+  const makeRequest = state => ({
+    ...postJson(migrationUrl, state),
+    headers: {
+      Authorization: "Bearer " + authToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+      "X-Paper-Migration-Confirm": "IMPORT-LEGACY-PAPER-STATE-V1"
+    }
+  });
+
+  const blockedWithoutMfa = await mf.dispatchFetch(migrationUrl, makeRequest(validState()));
+  assert.equal(blockedWithoutMfa.status, 403);
+  let status = await (await coordinatorStub(mf)).fetch("https://paper-state.internal/status");
+  assert.equal((await status.json()).initialized, false);
+
+  await kv.put("admin_profile", JSON.stringify({ authVersion: 7, totpEnabled: true }));
+  const staleToken = "paper-runtime-stale-mfa-token-v28";
+  await kv.put("session:" + staleToken, JSON.stringify({
+    expiresAt: Date.now() + 60_000,
+    authVersion: 7,
+    mfaVerified: true,
+    mfaVerifiedAt: Date.now() - 6 * 60 * 1000
+  }));
+  const staleRequest = makeRequest(validState());
+  staleRequest.headers.Authorization = "Bearer " + staleToken;
+  const blockedStaleMfa = await mf.dispatchFetch(migrationUrl, staleRequest);
+  assert.equal(blockedStaleMfa.status, 403);
+
+  await kv.put("session:" + authToken, JSON.stringify({
+    expiresAt: Date.now() + 60_000,
+    authVersion: 7,
+    mfaVerified: true,
+    mfaVerifiedAt: Date.now()
+  }));
+  const initialState = validState({ balance: 87.5, lastMessage: "MFA-approved one-time import" });
+  const first = await mf.dispatchFetch(migrationUrl, makeRequest(initialState));
+  assert.equal(first.status, 200);
+  const firstResult = await first.json();
+  assert.equal(firstResult.replay, false);
+  assert.equal(firstResult.state.balance, 87.5);
+
+  const replay = await mf.dispatchFetch(migrationUrl, makeRequest(initialState));
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).replay, true);
+
+  const conflicting = await mf.dispatchFetch(migrationUrl, makeRequest(validState({ balance: 99 })));
+  assert.equal(conflicting.status, 409);
+
+  status = await (await coordinatorStub(mf)).fetch("https://paper-state.internal/status");
+  const finalStatus = await status.json();
+  assert.equal(finalStatus.initialized, true);
+  assert.equal(finalStatus.version, 1);
+});
