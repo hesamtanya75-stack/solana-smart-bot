@@ -120,6 +120,7 @@ export function resolveCpiTraceAccountKeys({
       // Stack-height continuity is checkable only across adjacent entries that both carry metadata.
       // Missing values break the comparison chain; they must not be treated as an inferred depth.
       let previousStackHeight = null;
+      let firstInnerInstruction = true;
       for (const inner of group.instructions) {
         totalInnerInstructions += 1;
         if (totalInnerInstructions > MAX_INNER_INSTRUCTIONS ||
@@ -137,11 +138,13 @@ export function resolveCpiTraceAccountKeys({
             (inner.stackHeight !== undefined && inner.stackHeight !== null &&
               (!Number.isSafeInteger(inner.stackHeight) ||
                inner.stackHeight < 2 || inner.stackHeight > 64 ||
+               (firstInnerInstruction && inner.stackHeight !== 2) ||
                (previousStackHeight !== null &&
                 inner.stackHeight > previousStackHeight + 1)))) {
           return failure("CPI instruction contains an invalid or out-of-range compiled account index");
         }
         previousStackHeight = inner.stackHeight ?? null;
+        firstInnerInstruction = false;
         const programId = messageKeys.get(inner.programIdIndex);
         const accounts = inner.accounts.map(index => messageKeys.get(index));
         if (!(programId instanceof PublicKey) ||
