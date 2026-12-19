@@ -246,6 +246,7 @@ test("internal reconcile route finalizes only from finalized signature and trans
   assert.equal(result.record.settlementProof.inputSpentAtomic, "1000");
   assert.equal(result.record.settlementProof.outputReceivedAtomic, "800");
   assert.equal(result.record.settlementProof.mode, "read-only-finalized-token-settlement");
+  assert.equal(result.record.settlementProof.finalizedSlot, 99);
   assert.equal(result.version, 5);
   assert.equal(rpcCalls.filter(call => call.method === "getSignatureStatuses").length, 2);
   assert.equal(rpcCalls.filter(call => call.method === "getTransaction").length, 2);
