@@ -239,9 +239,14 @@ establish operator independence, provision root keys, or make a time sample
 authoritative. The connector and endpoint/root mapping must be supplied by a
 separately governed gateway configuration. TCP exchange tests use in-memory
 stream doubles and are synthetic contract tests, not live Roughtime server
-tests. No live provider was contacted and no gateway was deployed. The three
-operator/two-round sequence verifier remains a separate aggregation step; this
-single-operator TCP helper does not satisfy the three-root trust requirement.
+tests. No live provider was contacted and no gateway was deployed. The `collectAndVerifyRoughtimeV1TcpTwoRoundSequence` helper now performs
+six sequential TCP exchanges in the RFC 10049 three-operator/two-round order,
+chains each fresh nonce from the preceding complete response, and submits all
+six packets to the existing cryptographic sequence verifier. It rejects
+duplicate operator IDs or duplicate pinned root keys before opening a socket.
+This proves only that the configured endpoints were queried and their packets
+passed the local verifier; it does not prove that the configured operators are
+independent in ownership or upstream infrastructure.
 
 The Worker does not import this gateway-side TCP adapter. No Cloudflare
 bindings, namespaces, KV, Durable Objects, secrets, live state, signing, or
