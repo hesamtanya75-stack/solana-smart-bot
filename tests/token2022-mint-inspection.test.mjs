@@ -23,7 +23,7 @@ function mintAccount({ feeBps = 0, maximumFee = 0n, withheld = 0n, configAuthori
   view.setBigUint64(data + 80, maximumFee, true);
   view.setUint16(data + 88, feeBps, true);
   view.setBigUint64(data + 98, maximumFee, true);
-  view.setUint16(data + 106, feeBps, true);
+  if (!malformedLength) view.setUint16(data + 106, feeBps, true);
   return { value: { owner: TOKEN_2022_PROGRAM, data: [toBase64(bytes), "base64"] } };
 }
 
