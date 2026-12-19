@@ -258,13 +258,16 @@ submission settings were changed by this implementation.
 The TCP adapter now exposes `exchangeRoughtimeV1TcpWithRetry`, used by both
 single-operator verification and the six-sample/two-round sequence. It makes
 at most three connection attempts, opens a fresh socket per attempt, and uses
-bounded full-jitter exponential backoff (default 100 ms base, 1,000 ms ceiling).
+RFC 10049 minimum exponential intervals (default 1 second initial interval,
+base 1.5, 24-hour ceiling) with positive-only jitter so the delay never falls
+below the RFC minimum.
 Only classified transient transport failures are retried (timeouts, connection
 refused/reset/closed, network/socket failures, and early stream EOF). Invalid
 configuration, malformed framing, oversized/trailing data, and verifier
 failures are not retried. The nonce-bound request packet remains unchanged
-across transport-only retries; a new chained nonce is generated only after a
-complete preceding response is received. Tests inject the delay and jitter
+across transport-only retries. In the six-sample flow, each response is
+cryptographically verified before it is used to derive the next nonce or reset
+the retry interval. Tests inject the delay and jitter
 sources and use in-memory streams; these remain synthetic tests, not live
 provider measurements. No live endpoint was contacted.
 
@@ -277,3 +280,15 @@ reviewed endpoint, port, request packet, connector, timeout, or response-size
 bound. A regression test attempts to inject alternate endpoint and connector
 values through retry configuration and confirms that the pinned endpoint is
 retained. This is a local contract test only.
+
+
+### RFC 10049 retry interval and sample gating correction
+
+The retry schedule was tightened to the RFC 10049 Section 5 requirement:
+initial minimum interval 1 second, exponential base 1.5, and a 24-hour ceiling.
+Jitter is positive-only and therefore cannot shorten the RFC minimum interval.
+The six-sample collector now verifies each response signature, delegation,
+nonce, and Merkle proof immediately before using that response to derive the
+next nonce. Invalid responses stop the sequence and cannot reset its retry
+interval or influence later probes. This behavior is covered by local
+contract-level tests; no live Roughtime endpoint was contacted.
