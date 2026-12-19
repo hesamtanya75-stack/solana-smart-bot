@@ -123,3 +123,68 @@ test("V2 client rejects unsafe endpoints, non-JSON, oversized, and failed respon
   });
   assert.equal(failed.ok, false);
 });
+
+
+test("V2 client parses a valid response delivered in bounded stream chunks", async () => {
+  const fixture = await signedFixture();
+  let textCalled = false;
+  const result = await fetchTrustedTimeV2Attestation({
+    url: "https://trusted-time.example.test/v2/attest",
+    expectedKeyId: KEY_ID,
+    pinnedPublicKeyBase64: fixture.publicKey,
+    fetchImpl: async (_url, init) => {
+      const nonce = JSON.parse(init.body).nonce;
+      const encoded = new TextEncoder().encode(JSON.stringify({
+        attestation: await fixture.sign(nonce)
+      }));
+      const midpoint = Math.floor(encoded.byteLength / 2);
+      return {
+        ok: true,
+        headers: new Headers({ "content-type": "application/json" }),
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoded.slice(0, midpoint));
+            controller.enqueue(encoded.slice(midpoint));
+            controller.close();
+          }
+        }),
+        text() {
+          textCalled = true;
+          throw new Error("unbounded text() must not be used");
+        }
+      };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.timestampMs, NOW);
+  assert.equal(textCalled, false);
+});
+
+test("V2 client cancels an oversized chunked response before parsing", async () => {
+  const fixture = await signedFixture();
+  let cancelled = false;
+  let textCalled = false;
+  const result = await fetchTrustedTimeV2Attestation({
+    url: "https://trusted-time.example.test/v2/attest",
+    expectedKeyId: KEY_ID,
+    pinnedPublicKeyBase64: fixture.publicKey,
+    fetchImpl: async () => ({
+      ok: true,
+      headers: new Headers({ "content-type": "application/json" }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(3000));
+          controller.enqueue(new Uint8Array(2000));
+        },
+        cancel() { cancelled = true; }
+      }),
+      text() {
+        textCalled = true;
+        throw new Error("unbounded text() must not be used");
+      }
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(cancelled, true);
+  assert.equal(textCalled, false);
+});
