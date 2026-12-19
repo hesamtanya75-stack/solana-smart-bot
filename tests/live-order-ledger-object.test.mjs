@@ -539,3 +539,55 @@ test("provider disagreement cannot finalize an uncertain order or advance its ve
   assert.equal(after.record.reconciliationResult, undefined);
   assert.equal(after.record.settlementProof, undefined);
 });
+
+test("re-instantiated Durable Object adapter resumes versioned order state from persistent storage", async () => {
+  const storage = mockStorage();
+  const env = {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  };
+  const firstInstance = new LiveOrderLedgerObject({ storage }, env);
+
+  const created = await firstInstance.fetch(internalRequest("/create-order", {
+    record: orderRecord
+  }));
+  assert.equal(created.status, 200);
+  assert.equal((await created.json()).version, 1);
+
+  const validated = await firstInstance.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId,
+    expectedVersion: 1,
+    nextStatus: "validated",
+    metadata: {}
+  }));
+  assert.equal(validated.status, 200);
+  assert.equal((await validated.json()).version, 2);
+
+  // Model object re-instantiation only: the same storage handle represents
+  // persisted Durable Object storage. This is not a platform crash test.
+  const restartedInstance = new LiveOrderLedgerObject({ storage }, env);
+  const submitted = await restartedInstance.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId,
+    expectedVersion: 2,
+    nextStatus: "submitted",
+    metadata: { signature: "S".repeat(64) }
+  }));
+  assert.equal(submitted.status, 200);
+  assert.equal((await submitted.json()).version, 3);
+
+  const uncertain = await restartedInstance.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId,
+    expectedVersion: 3,
+    nextStatus: "reconciliation_required",
+    metadata: {}
+  }));
+  assert.equal(uncertain.status, 200);
+  assert.equal((await uncertain.json()).version, 4);
+
+  const stalePreRestartWrite = await firstInstance.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId,
+    expectedVersion: 2,
+    nextStatus: "reconciliation_required",
+    metadata: {}
+  }));
+  assert.equal(stalePreRestartWrite.status, 409);
+});
