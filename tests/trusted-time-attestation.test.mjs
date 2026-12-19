@@ -88,6 +88,25 @@ test("trusted time rejects a response signed for a different nonce", async () =>
   assert.match(result.reason, /nonce/);
 });
 
+test("trusted time evaluates freshness after the gateway response returns", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let observedNow = now;
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now: () => observedNow,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      const body = await signedGatewayResponse(request, now, keyPair);
+      observedNow = now + 15001;
+      return jsonResponse(body);
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /stale/);
+});
+
 test("trusted time rejects invalid signatures and stale or future attestations", async () => {
   const keyPair = await makeKeyPair();
   const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
