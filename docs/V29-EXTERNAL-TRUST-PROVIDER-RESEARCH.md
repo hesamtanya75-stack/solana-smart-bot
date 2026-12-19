@@ -235,3 +235,28 @@ Assessment:
 **Disposition: DOCUMENTED THIRD-SOURCE CANDIDATE; NOT LIVE-VERIFIED; NOT YET APPROVED FOR THE GATEWAY.** Do not count it as an operationally verified quorum source until the UDP adapter (or operator-confirmed TCP endpoint) is reviewed and a live cryptographic verification is recorded. Because Cloudflare labels the service beta and warns that its root key may change, production pinning must include an authenticated key-update/rotation process and fail-closed behavior.
 
 No live probe was run and no runtime, manifest, allowlist, key pin, secret, Cloudflare resource, or Mainnet setting was changed.
+
+## 2E. Cloudflare Workers outbound UDP capability gate — 2026-12-19
+
+Reviewed the V29 branch runtime and the current official Cloudflare Workers protocol/socket documentation.
+
+**Runtime finding (official Cloudflare documentation, updated 2026-12-16):**
+- Workers support outbound TCP sockets through `connect()` / `cloudflare:sockets`.
+- Workers do **not** support outbound UDP sockets.
+- UDP is supported only for inbound UDP flows delivered through a Spectrum application to a Worker's `connect()` handler; the Worker can reply on that same inbound flow. This does not let the Worker initiate a UDP request to an arbitrary Roughtime server.
+- Service-binding forwarding also supports TCP only; UDP payloads can be passed to another Worker/DO over RPC, but that does not create an outbound UDP socket.
+
+Official references:
+- https://developers.cloudflare.com/workers/reference/protocols/
+- https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/
+- https://developers.cloudflare.com/workers/runtime-apis/handlers/connect/
+
+**Impact on V29:**
+- The existing `roughtime-rfc10049-tcp-transport.js` correctly accepts an injected TCP connector, which is compatible with the Workers outbound TCP API.
+- Cloudflare Roughtime at `roughtime.cloudflare.com:2003` is documented as UDP-only. A UDP adapter implemented inside this Worker cannot reach it because the runtime has no outbound UDP API.
+- Therefore Cloudflare Roughtime remains a documentary candidate only; do not attempt a fake UDP-to-TCP shim, use HTTP timestamp substitution, or route through an unverified proxy.
+- A future path would require either (a) an independently documented third Roughtime operator that accepts TCP and can be contacted through Workers outbound TCP, or (b) a separately operated external UDP-capable verifier/gateway with its own independently pinned source roots, fresh-nonce handling, full RFC 10049 verification, operator attribution, signed attestation, and end-to-end review. Option (b) adds another trust boundary and is not approved by this note.
+
+**Disposition:** No UDP adapter should be added to the Worker. Keep the current fail-closed policy and do not count Cloudflare as a live operational quorum source. The current branch's TCP adapter remains the viable in-Worker transport path.
+
+No runtime code, bindings, secrets, Cloudflare resources, production settings, signing/submission settings, or Mainnet configuration were changed. No live Roughtime network probe was performed.
