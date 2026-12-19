@@ -69,3 +69,5 @@ const report = {
 };
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 if (!result.ok) process.exitCode = 1;
+
+// Live probe is intentionally isolated from production trust configuration.
