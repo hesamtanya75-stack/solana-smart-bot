@@ -209,9 +209,9 @@ export async function buildUnsignedSwapTransaction({
           lookupTables.some((table, index) =>
             !(table instanceof AddressLookupTableAccount) ||
             table.key.toBase58() !== lookupAddresses[index] ||
-            table.state.addresses.length !== lookupMap[lookupAddresses[index]].length ||
+            table.state.addresses.length !== lookupSnapshot.get(lookupAddresses[index]).length ||
             table.state.addresses.some((address, addressIndex) =>
-              address.toBase58() !== lookupMap[lookupAddresses[index]][addressIndex]))) {
+              address.toBase58() !== lookupSnapshot.get(lookupAddresses[index])[addressIndex]))) {
         return fail("Address lookup table resolution is incomplete or mismatched");
       }
     }
