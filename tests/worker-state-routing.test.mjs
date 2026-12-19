@@ -28,7 +28,7 @@ class MemoryStorage {
   async getAlarm() { return this.alarmAt; }
   async setAlarm(timestamp) { this.alarmAt = timestamp; }
 }
-function environment() {
+function environment({ freshMfa = false } = {}) {
   const storage = new MemoryStorage();
   const coordinator = new PaperStateCoordinator({ storage });
   const stub = { fetch: (input, init) => coordinator.fetch(new Request(input, init)) };
@@ -40,7 +40,11 @@ function environment() {
     BOT_STATE: {
       get: async (key) => {
         touchedKvKeys.push(["get", key]);
-        if (key.startsWith("session:")) return { expiresAt: Date.now() + 60_000 };
+        if (key.startsWith("session:")) return {
+          expiresAt: Date.now() + 60_000, authVersion: 0,
+          ...(freshMfa ? { mfaVerified: true, mfaVerifiedAt: Date.now() } : {})
+        };
+        if (key === "admin_profile" && freshMfa) return { authVersion: 0, totpEnabled: true };
         return null;
       },
       put: async (key) => { touchedKvKeys.push(["put", key]); },
@@ -57,21 +61,28 @@ function environment() {
   };
   return { env, coordinator, touchedKvKeys, authStorage, authLimiter };
 }
-function request(path, method = "GET", body) {
+function request(path, method = "GET", body, extraHeaders = {}) {
   return new Request("https://worker.test" + path, {
     method,
     headers: {
       Authorization: "Bearer test-session",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" })
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...extraHeaders
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
 
-test("Worker state API initializes and reads paper state only through the Durable Object", async () => {
+test("Worker state GET reads the Durable Object while PUT balance replacement is disabled", async () => {
   const { env, coordinator, touchedKvKeys } = environment();
   const put = await worker.fetch(request("/api/state", "PUT", { balance: 88 }), env);
-  assert.equal(put.status, 200);
+  assert.equal(put.status, 405);
+  assert.equal((await coordinator.snapshot()).initialized, false);
+  await coordinator.importOnce({
+    balance: 88, trades: [], autoEnabled: false, paused: false,
+    scannedMints: [], deferredMints: [], lastRunAt: null,
+    lastMessage: "ready", lastScanReport: [], updatedAt: null
+  });
   const get = await worker.fetch(request("/api/state"), env);
   assert.equal(get.status, 200);
   assert.equal((await get.json()).balance, 88);
@@ -149,31 +160,8 @@ test("Cron skips uninitialized state and commits initialized state with version 
   assert.ok(snapshot.state.lastRunAt);
 });
 
-test("concurrent state API PUTs cannot overwrite a newer paper-state version", async () => {
-  const storage = new MemoryStorage();
-  const coordinator = new PaperStateCoordinator({ storage });
-  let arrivals = 0;
-  let release;
-  const bothCommits = new Promise(resolve => { release = resolve; });
-  const stub = {
-    fetch: async (input, init) => {
-      const url = new URL(input);
-      if (url.pathname === "/commit") {
-        arrivals += 1;
-        if (arrivals === 2) release();
-        await bothCommits;
-      }
-      return coordinator.fetch(new Request(input, init));
-    }
-  };
-  const env = {
-    BOT_STATE: {
-      get: async () => ({ expiresAt: Date.now() + 60_000 }),
-      put: async () => {},
-      delete: async () => {}
-    },
-    PAPER_STATE_COORDINATOR: { idFromName: name => name, get: () => stub }
-  };
+test("concurrent PUT attempts are rejected and cannot mutate the Paper ledger", async () => {
+  const { env, coordinator } = environment();
   await coordinator.importOnce({
     balance: 100, trades: [], autoEnabled: false, paused: false,
     scannedMints: [], deferredMints: [], lastRunAt: null,
@@ -183,30 +171,30 @@ test("concurrent state API PUTs cannot overwrite a newer paper-state version", a
     worker.fetch(request("/api/state", "PUT", { balance: 91 }), env),
     worker.fetch(request("/api/state", "PUT", { balance: 82 }), env)
   ]);
-  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  assert.deepEqual(responses.map(response => response.status), [405, 405]);
   const snapshot = await coordinator.snapshot();
-  assert.equal(snapshot.version, 2);
-  assert.ok([91, 82].includes(snapshot.state.balance));
+  assert.equal(snapshot.version, 1);
+  assert.equal(snapshot.state.balance, 100);
 });
 
 test("state API rejects oversized arrays instead of silently truncating them", async () => {
   const { env, coordinator } = environment();
   const response = await worker.fetch(request("/api/state", "PUT", { balance: 90, trades: Array.from({ length: 501 }, (_, i) => ({ id: i })) }), env);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 405);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
 test("state API rejects coercible balances before persistence", async () => {
   const { env, coordinator } = environment();
   const response = await worker.fetch(request("/api/state", "PUT", { balance: "88" }), env);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 405);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
 test("state API rejects malformed automation flags before persistence", async () => {
   const { env, coordinator } = environment();
   const response = await worker.fetch(request("/api/state", "PUT", { balance: 88, autoEnabled: "true" }), env);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 405);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
@@ -247,7 +235,7 @@ test("state API rejects unknown fields instead of silently dropping them", async
   const response = await worker.fetch(request("/api/state", "PUT", {
     balance: 88, walletPrivateKey: "must-not-be-stored"
   }), env);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 405);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
@@ -256,7 +244,7 @@ test("state API rejects malformed metadata before persistence", async () => {
   const response = await worker.fetch(request("/api/state", "PUT", {
     balance: 88, lastRunAt: 123
   }), env);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 405);
   assert.equal((await coordinator.snapshot()).initialized, false);
 });
 
@@ -652,7 +640,7 @@ test("state status reports authoritative Durable Object initialization metadata"
 });
 
 test("migration import endpoint is atomic and cannot overwrite an initialized default-looking state", async () => {
-  const { env, coordinator } = environment();
+  const { env, coordinator } = environment({ freshMfa: true });
   const initial = {
     balance: 100, trades: [], autoEnabled: false, paused: false,
     scannedMints: [], deferredMints: [], lastRunAt: null,
@@ -664,23 +652,39 @@ test("migration import endpoint is atomic and cannot overwrite an initialized de
 
   const overwrite = await worker.fetch(request("/api/state/import", "POST", {
     ...initial, lastMessage: "replacement"
+  }, {
+    "Idempotency-Key": "paper-migration-key-00001",
+    "X-Paper-Migration-Confirm": "IMPORT-LEGACY-PAPER-STATE-V1"
   }), env);
   assert.equal(overwrite.status, 409);
   assert.equal((await coordinator.snapshot()).state.lastMessage, "ready");
 });
 
-test("migration import endpoint initializes only once on a proven empty coordinator", async () => {
-  const { env, coordinator } = environment();
+test("migration import endpoint initializes once with fresh MFA and idempotent retry", async () => {
+  const { env, coordinator } = environment({ freshMfa: true });
   const initial = {
-    balance: 77, trades: [{ mint: "legacy-token", amount: 2 }],
+    balance: 77, trades: [{
+      mint: "So11111111111111111111111111111111111111112",
+      amount: 2, tokens: 1, buyPrice: 2, sold: false
+    }],
     autoEnabled: false, paused: false, scannedMints: [], deferredMints: [],
     lastRunAt: null, lastMessage: "legacy import", lastScanReport: [], updatedAt: null
   };
-  const response = await worker.fetch(request("/api/state/import", "POST", initial), env);
+  const headers = {
+    "Idempotency-Key": "paper-migration-key-00002",
+    "X-Paper-Migration-Confirm": "IMPORT-LEGACY-PAPER-STATE-V1"
+  };
+  const response = await worker.fetch(request("/api/state/import", "POST", initial, headers), env);
   assert.equal(response.status, 200);
+  assert.equal((await response.json()).state.mode, "paper");
   assert.equal((await coordinator.snapshot()).state.balance, 77);
-  const repeated = await worker.fetch(request("/api/state/import", "POST", initial), env);
-  assert.equal(repeated.status, 409);
+  const repeated = await worker.fetch(request("/api/state/import", "POST", initial, headers), env);
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).replay, true);
+  const overwrite = await worker.fetch(request("/api/state/import", "POST", initial, {
+    ...headers, "Idempotency-Key": "paper-migration-key-00003"
+  }), env);
+  assert.equal(overwrite.status, 409);
   assert.equal((await coordinator.snapshot()).state.balance, 77);
 });
 
