@@ -14,7 +14,7 @@ const workerWithStubbedProviders = workerSource
   .replace('import { isAcceptableRugCheckScore } from "./rugcheck-score.js";', "const isAcceptableRugCheckScore = () => true;")
   .replace('import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";', "const resolveSolanaRpcEndpoints = () => [];")
   .replace('import { fetchJupiterQuote } from "./jupiter-quote-client.js";', "const fetchJupiterQuote = async () => null;")
-  .replace('import { comparePaperPrices } from "./paper-price-agreement.js";', "const comparePaperPrices = () => ({ ok: false });")
+  .replace('import { atomicUnitRatioToNumber, comparePaperPrices } from "./paper-price-agreement.js";', "const atomicUnitRatioToNumber = () => 0; const comparePaperPrices = () => ({ ok: false });")
   .replace('import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";', "const prepareLiveOrderEvidence = async () => null;")
   .replace('import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";', "const parseLiveOrderEvidenceRequest = () => null;")
   .replace('import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";', "const reconcileWalletReadOnly = async () => null;")
