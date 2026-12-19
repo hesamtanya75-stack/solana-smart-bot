@@ -9,6 +9,8 @@ on:
       - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "trusted-time-attestation.js"
+      - "tests/trusted-time-attestation.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
