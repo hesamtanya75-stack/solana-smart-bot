@@ -73,3 +73,24 @@ The current trusted-time module verifies nonce-bound Ed25519 attestations, but a
 ## Immediate next task
 
 Implement Gate 1's provider contract tests and a local mock gateway only. Do not provision an external production provider or signing key. Keep all work isolated to this branch and verify CI against its exact head SHA.
+
+
+## V29 Program Allowlist Audit — 2026-12-19
+
+### Finding: caller-controlled allowlist is not an authorization boundary
+
+The unsigned swap builder validates that `expected.allowedProgramIds` is present, bounded, contains valid unique public keys, and that each returned instruction program appears in that supplied set. It rejects instructions outside the supplied set.
+
+However, the set itself is supplied by the caller. A caller can therefore add an otherwise unknown program to the set. This is input validation, not an independently governed program allowlist, and it must not be treated as sufficient authorization for a future signer.
+
+### Required fail-closed disposition
+
+- Keep the builder unsigned-only and non-authorizing.
+- Treat the current allowlist as untrusted caller input; do not use it to authorize signing or submission.
+- Before any future signer contract can consume a transaction, define a separately governed immutable program policy with exact approved program IDs and documented owners/purpose.
+- Validate instruction semantics and account roles for every approved program; a program-ID match alone does not prove a transfer is safe.
+- Reject unknown programs, unsupported instruction variants, unexpected CPI behavior, and any policy/configuration ambiguity.
+- Add tests proving empty, missing, malformed, duplicate, and over-limit allowlists fail closed, and that an instruction outside the supplied set is rejected.
+- Keep Mainnet signing/submission disabled until independent security review explicitly approves the complete program and instruction policy.
+
+This audit does not approve any program ID for live execution. The allowlist remains a release blocker, not a completed authorization gate.
