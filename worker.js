@@ -411,6 +411,17 @@ function mintDetails(account) {
   }
   return { mintAuthority, freezeAuthority, extensions, decimals, owner: value.owner };
 }
+// V28 intentionally has no configured independent trusted-time provider.
+// The Worker runtime clock (Date.now) is useful for local freshness checks, but
+// is not promoted to a trusted-time attestation. Keep Paper Buy blocked until a
+// reviewed provider contract and binding are added with dedicated tests.
+async function checkTrustedTime() {
+  return {
+    ok: false,
+    reason: "Trusted time provider is not configured; Paper Buy remains disabled"
+  };
+}
+
 async function checkPriceAgreement(mint, dexPriceHint, env) {
   // Always fetch both observations directly; do not use the cached DexScreener
   // market snapshot for this safety gate.
