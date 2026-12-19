@@ -71,7 +71,11 @@ The Worker:
 4. Accepts only attestations no older than 15 seconds and no more than 30
    seconds ahead of the Worker clock. Any clock disagreement outside this window
    fails closed.
-5. Uses the verified timestamp for the Paper Buy trade timestamp.
+5. Submits the signed proof to the existing Paper State Coordinator, which independently verifies the Ed25519 signature and atomically advances a persistent SQLite trusted-time watermark.
+6. Rejects a timestamp that is equal to or earlier than the stored watermark, including replayed proofs and clock rollback across Worker restarts.
+7. Uses the verified timestamp for the Paper Buy trade timestamp.
+
+The watermark is stored under a dedicated key in the existing Paper State Coordinator Durable Object; this does not create a new namespace or alter Paper trading state. It is a durable anti-rollback checkpoint, not a second external time provider. If the coordinator cannot verify or persist the proof, Paper Buy fails closed.
 
 The attestation is a time-integrity gate only. It does not authorize live trading,
 signing, transaction submission, or production deployment.
