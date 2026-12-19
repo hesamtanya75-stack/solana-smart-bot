@@ -76,7 +76,8 @@ export async function fetchTrustedTimeAttestation({
   if (!response?.ok) {
     return { ok: false, reason: "Trusted time gateway returned an unsuccessful response" };
   }
-  if (!String(response.headers?.get?.("content-type") || "").toLowerCase().includes("application/json")) {
+  const contentType = String(response.headers?.get?.("content-type") || "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
     return { ok: false, reason: "Trusted time gateway response content type is invalid" };
   }
 
