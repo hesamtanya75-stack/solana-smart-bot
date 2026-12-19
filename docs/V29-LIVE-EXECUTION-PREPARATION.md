@@ -399,3 +399,12 @@ Latest exact-head CI evidence for commit `ce8332b873dd31286aa4a1a0e5108650f84827
 This code gate is an additional fail-closed control, not provider-independence proof. A future approval policy must be backed by reviewed provider identity, ownership, upstream, hosting, and operational-control evidence. No production pair is approved by this change.
 
 No signing, transaction submission, Mainnet action, production deployment, Cloudflare resource/binding/secret modification, live-state access/migration, or PR merge was performed. PR #139 remains Open and Draft.
+
+
+## Bounded CPI trace capture in unsigned simulation — 2026-12-19
+
+The read-only unsigned transaction simulator now requests `innerInstructions: true` from `simulateTransaction`. When the RPC returns an array, the simulator retains a bounded immutable copy of each top-level instruction index and its inner instruction records (program/account indexes, base58 data, and optional stack height). It enforces bounds on group count, total inner instruction count, account-index count, data length, index ranges, ordering, and stack height. A missing `innerInstructions` field or malformed/oversized trace fails closed. A `null` trace is reported distinctly as unavailable.
+
+This is **untrusted simulation evidence only**. The simulator does not resolve `programIdIndex` or account indexes to authenticated message keys, decode CPI instruction semantics, establish deployed program identity, verify token/account state, or authorize a transaction. `cpiSemanticVerification` remains false; `execution` remains `not-authorized`; no signing or submission path is added. RPC simulation uses `sigVerify: false` and remains read-only.
+
+Focused tests cover request configuration, valid trace capture, immutable output, missing traces, malformed indexes/data/stack heights, duplicate or unordered groups, and oversized inner instruction lists. Exact-head CI must pass before treating this implementation change as validated. This does not satisfy the independent CPI/program-manifest release blocker.
