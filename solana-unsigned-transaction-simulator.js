@@ -103,6 +103,7 @@ export async function simulateUnsignedTransaction({
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     let response;
+    let bounded;
     try {
       response = await fetchImpl(url.toString(), {
         method: "POST",
@@ -124,22 +125,21 @@ export async function simulateUnsignedTransaction({
         }),
         signal: controller.signal
       });
+
+      if (!response?.ok) {
+        return failure("Simulation RPC returned an unsuccessful HTTP response");
+      }
+      const contentType = response.headers?.get?.("content-type") || "";
+      if (!/^application\\/(?:json|[a-z0-9.+-]+\\+json)(?:\\s*;|$)/i.test(contentType)) {
+        return failure("Simulation RPC response content type is invalid");
+      }
+      bounded = await readBoundedJson(response, maxResponseBytes);
     } catch {
       return failure("Simulation RPC request failed or timed out");
-    } catch {
+    } finally {
       clearTimeout(timeout);
-      return failure("Simulation RPC request failed or timed out");
     }
 
-    if (!response?.ok) {
-      clearTimeout(timeout);
-      return failure("Simulation RPC returned an unsuccessful HTTP response");
-    }
-    const contentType = response.headers?.get?.("content-type") || "";
-    if (!/^application\\/(?:json|[a-z0-9.+-]+\\+json)(?:\\s*;|$)/i.test(contentType)) {
-      return failure("Simulation RPC response content type is invalid");
-    }
-    const bounded = await readBoundedJson(response, maxResponseBytes);
     if (!bounded.ok) {
       return failure(bounded.tooLarge
         ? "Simulation RPC response exceeds the configured byte bound"
