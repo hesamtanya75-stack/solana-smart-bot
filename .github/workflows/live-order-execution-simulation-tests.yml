@@ -10,11 +10,9 @@ on:
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "tests/solana-unsigned-swap-builder.test.mjs"
       - "trusted-time-attestation.js"
-      - "mock-signer-contract.js"
-      - "tests/mock-signer-contract.test.mjs"
-      - "mock-signer-contract.js"
-      - "tests/mock-signer-contract.test.mjs"
       - "tests/trusted-time-attestation.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
@@ -24,6 +22,8 @@ on:
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "trusted-time-attestation.js"
       - "tests/trusted-time-attestation.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
