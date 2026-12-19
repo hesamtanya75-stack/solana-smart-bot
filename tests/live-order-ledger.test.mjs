@@ -185,8 +185,8 @@ test("server reconciler binds finalized evidence to stored signature before term
       return {
         signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99,
         transactionMetaVerified: true,
-        rpcProvidersVerified: 2,
-        corroboratingProviderVerified: true,
+        rpcEndpointsCorroborated: 2,
+        corroboratingEndpointMatched: true,
         transactionMeta: {
           err: null,
           preTokenBalances: [
