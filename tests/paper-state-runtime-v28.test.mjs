@@ -1,0 +1,221 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Miniflare } from "miniflare";
+
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(testDir, "..");
+const runtimeName = "solana-smart-bot-paper-runtime-v28";
+const authToken = "paper-runtime-auth-token-v28";
+
+function collectRuntimeModules(directory = repoRoot, modules = {}) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if ([".git", ".wrangler", "node_modules", ".github"].includes(entry.name)) continue;
+      collectRuntimeModules(path.join(directory, entry.name), modules);
+      continue;
+    }
+    if (!entry.isFile() || !/\.(?:js|mjs)$/.test(entry.name)) continue;
+    const absolutePath = path.join(directory, entry.name);
+    const moduleName = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
+    modules[moduleName] = {
+      type: "esm",
+      contents: fs.readFileSync(absolutePath, "utf8")
+    };
+  }
+  return modules;
+}
+
+function createRuntime(name = runtimeName, resourcePersistencePath) {
+  const modules = Object.fromEntries(
+    Object.entries(collectRuntimeModules()).map(([key, value]) => [
+      key,
+      { type: "esm", contents: value.contents }
+    ])
+  );
+  const config = {
+    name,
+    compatibilityDate: "2026-12-01",
+    manifest: {
+      mainModule: "worker.js",
+      modulesRoot: repoRoot,
+      modules
+    },
+    env: {
+      BOT_STATE: { type: "kv_namespace", id: "paper-runtime-bot-state" },
+      PAPER_STATE_COORDINATOR: {
+        type: "durable-object",
+        worker: name,
+        exportName: "PaperStateCoordinator"
+      },
+      LIVE_ORDER_LEDGER: {
+        type: "durable-object",
+        worker: name,
+        exportName: "LiveOrderLedgerObject"
+      },
+      AUTH_RATE_LIMITER: {
+        type: "durable-object",
+        worker: name,
+        exportName: "MfaRateLimiter"
+      }
+    },
+    exports: {
+      PaperStateCoordinator: { type: "durable-object", storage: "sqlite" },
+      LiveOrderLedgerObject: { type: "durable-object", storage: "sqlite" },
+      MfaRateLimiter: { type: "durable-object", storage: "sqlite" }
+    }
+  };
+  return new Miniflare({
+    workers: [{ config }],
+    ...(resourcePersistencePath ? { resourcePersistencePath } : {})
+  });
+}
+
+async function seedSession(mf) {
+  const kv = await mf.getKVNamespace("BOT_STATE");
+  await kv.put("admin_profile", JSON.stringify({ authVersion: 7, totpEnabled: false }));
+  await kv.put("session:" + authToken, JSON.stringify({
+    expiresAt: Date.now() + 60_000,
+    authVersion: 7
+  }));
+}
+
+function validState(overrides = {}) {
+  return {
+    balance: 100,
+    trades: [],
+    autoEnabled: false,
+    paused: false,
+    scannedMints: [],
+    deferredMints: [],
+    lastRunAt: null,
+    lastMessage: "V28 runtime test",
+    lastScanReport: [],
+    updatedAt: null,
+    ...overrides
+  };
+}
+
+function postJson(url, body) {
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  };
+}
+
+async function coordinatorStub(mf) {
+  const namespace = await mf.getDurableObjectNamespace("PAPER_STATE_COORDINATOR");
+  return namespace.get(namespace.idFromName("paper-state"));
+}
+
+test("Miniflare runs the production Worker and PaperStateCoordinator with real SQLite Durable Object storage", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+
+  const unauthenticated = await mf.dispatchFetch("https://paper-runtime.test/api/state");
+  assert.equal(unauthenticated.status, 401);
+
+  await seedSession(mf);
+  const response = await mf.dispatchFetch("https://paper-runtime.test/api/state", {
+    headers: { Authorization: "Bearer " + authToken }
+  });
+  assert.equal(response.status, 200);
+  const state = await response.json();
+  assert.equal(state.mode, "paper");
+  assert.equal(state.balance, 100);
+  assert.deepEqual(state.trades, []);
+});
+
+test("Worker reads state written through the production Durable Object binding", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+
+  const stub = await coordinatorStub(mf);
+  const initial = validState({ balance: 73.25, lastMessage: "written through SQLite DO" });
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("https://paper-state.internal/import", initial)
+  );
+  assert.equal(imported.status, 200);
+  assert.equal((await imported.json()).version, 1);
+
+  const response = await mf.dispatchFetch("https://paper-runtime.test/api/state", {
+    headers: { Authorization: "Bearer " + authToken }
+  });
+  assert.equal(response.status, 200);
+  const state = await response.json();
+  assert.equal(state.balance, 73.25);
+  assert.equal(state.lastMessage, "written through SQLite DO");
+  assert.equal(state.mode, "paper");
+});
+
+test("SQLite Durable Object compare-and-swap serializes concurrent Paper commits", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("https://paper-state.internal/import", validState())
+  );
+  assert.equal(imported.status, 200);
+
+  const candidates = [
+    validState({ balance: 91, lastMessage: "concurrent writer A" }),
+    validState({ balance: 82, lastMessage: "concurrent writer B" })
+  ];
+  const responses = await Promise.all(candidates.map(state => stub.fetch(
+    "https://paper-state.internal/commit",
+    postJson("https://paper-state.internal/commit", { expectedVersion: 1, state })
+  )));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  assert.equal(snapshotResponse.status, 200);
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 2);
+  assert.ok(["concurrent writer A", "concurrent writer B"].includes(snapshot.state.lastMessage));
+});
+
+test("SQLite Paper state survives Miniflare runtime restart", async t => {
+  const persistencePath = fs.mkdtempSync(path.join(os.tmpdir(), "paper-state-runtime-v28-"));
+  let first;
+  let restarted;
+  t.after(async () => {
+    if (first) await first.dispose();
+    if (restarted) await restarted.dispose();
+    fs.rmSync(persistencePath, { recursive: true, force: true });
+  });
+
+  try {
+    first = createRuntime(runtimeName, persistencePath);
+    const stub = await coordinatorStub(first);
+    const initial = validState({ balance: 64.5, lastMessage: "persisted before restart" });
+    const imported = await stub.fetch(
+      "https://paper-state.internal/import",
+      postJson("https://paper-state.internal/import", initial)
+    );
+    assert.equal(imported.status, 200);
+    await first.dispose();
+    first = undefined;
+
+    restarted = createRuntime(runtimeName, persistencePath);
+    await seedSession(restarted);
+    const response = await restarted.dispatchFetch("https://paper-runtime.test/api/state", {
+      headers: { Authorization: "Bearer " + authToken }
+    });
+    assert.equal(response.status, 200);
+    const state = await response.json();
+    assert.equal(state.balance, 64.5);
+    assert.equal(state.lastMessage, "persisted before restart");
+  } finally {
+    if (first) {
+      await first.dispose();
+      first = undefined;
+    }
+  }
+});
