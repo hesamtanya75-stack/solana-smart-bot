@@ -114,7 +114,7 @@ async function readBoundedJsonRequest(request, maxBytes) {
 
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null &&
-      (!/^\\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
+      (!/^[0-9]+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
        Number(declaredLength) > maxBytes)) {
     throw new TypeError("Trusted-time proof body is oversized or has an invalid content length");
   }
