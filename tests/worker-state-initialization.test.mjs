@@ -140,7 +140,7 @@ test("frontend never sends full-state PUT and persists only automation preferenc
   const block = html.slice(start, end);
   assert.ok(block.includes('serverRequest("/api/automation"'),
     "only automation preferences may be sent through the generic persistence helper");
-  assert.doesNotMatch(block, /method:\\s*"PUT"|balance:\\s*demoBalance|trades:\\s*demoTrades/,
+  assert.doesNotMatch(block, /method:\s*"PUT"|balance:\s*demoBalance|trades:\s*demoTrades/,
     "browser persistence must not replace balance or trades");
   assert.ok(html.includes('serverRequest("/api/paper-buy"'), "Paper Buy must use the dedicated Worker endpoint");
   assert.ok(html.includes('serverRequest("/api/paper-sell"'), "Paper Sell must use the dedicated Worker endpoint");
