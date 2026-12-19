@@ -8,6 +8,8 @@ on:
       - "solana-unsigned-swap-builder.js"
       - "solana-unsigned-transaction-simulator.js"
       - "solana-cpi-trace-resolver.js"
+      - "solana-alt-snapshot-verifier.js"
+      - "tests/solana-alt-snapshot-verifier.test.mjs"
       - "tests/solana-cpi-trace-resolver.test.mjs"
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "tests/solana-unsigned-swap-builder.test.mjs"
@@ -40,6 +42,8 @@ on:
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
+      - "solana-alt-snapshot-verifier.js"
+      - "tests/solana-alt-snapshot-verifier.test.mjs"
       - "solana-unsigned-swap-builder.js"
       - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-swap-builder.test.mjs"
@@ -95,6 +99,8 @@ jobs:
         run: node --test tests/solana-unsigned-transaction-simulator.test.mjs
       - name: Run compiled CPI and ALT account-key resolution tests
         run: node --test tests/solana-cpi-trace-resolver.test.mjs
+      - name: Run ALT snapshot freshness and deactivation tests
+        run: node --experimental-default-type=module --test tests/solana-alt-snapshot-verifier.test.mjs
       - name: Run raw Token and Token-2022 account binding tests
         run: node --test tests/solana-token-account-verifier.test.mjs
       - name: Run standard SPL Token and Token-2022 TransferChecked decoder tests
