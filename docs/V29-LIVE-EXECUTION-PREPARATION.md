@@ -169,7 +169,7 @@ No production program IDs or instruction variants are approved by this audit. Do
 
 The reconciler currently requires two HTTPS URLs with different normalized hostnames and requires their finalized signature status, slot, and transaction metadata to agree. This is useful endpoint-level corroboration, but it does **not** establish independent provider ownership or independent upstream infrastructure. Two hostnames may be aliases, resellers, reverse proxies, or endpoints backed by the same upstream.
 
-The current result fields `rpcProvidersVerified: 2` and `corroboratingProviderVerified: true` must therefore not be interpreted as proof of independent provider ownership. The code only establishes two distinct configured hostnames and matching responses.
+The current result fields `rpcEndpointsCorroborated: 2` and `corroboratingEndpointMatched: true` must therefore not be interpreted as proof of independent provider ownership. The code only establishes two distinct configured hostnames and matching responses.
 
 ### Release-blocking requirements
 
