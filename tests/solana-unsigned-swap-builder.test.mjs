@@ -279,6 +279,9 @@ test("snapshots the order binding and quote before asynchronous ALT resolution",
   });
   input.buildResponse.addressesByLookupTableAddress = { [lookup]: [] };
   input.resolveAddressLookupTables = async () => {
+    // Mutating the original lookup map after the builder snapshots it must
+    // not change the expected table contents used for comparison.
+    input.buildResponse.addressesByLookupTableAddress[lookup].push(recipient);
     // Simulate a hostile or buggy async resolver mutating caller-owned objects.
     input.expected.owner = recipient;
     input.expected.inputMint = recipient;
