@@ -6,7 +6,7 @@ import { prepareLiveOrderEvidence } from "../live-order-evidence-service.js";
 // Explicit test-only approval exercises the reconciliation mechanics. The
 // production Durable Object constructor approves no RPC pair by default.
 function createTestLedgerObject(ctx, env, options = {}) {
-  return createTestLedgerObject(ctx, env, {
+  return new LiveOrderLedgerObject(ctx, env, {
     rpcProviderPairPolicy: () => true,
     ...options
   });
