@@ -113,6 +113,8 @@ export async function simulateUnsignedTransaction({
     try {
       response = await fetchImpl(url.toString(), {
         method: "POST",
+        redirect: "error",
+        cache: "no-store",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           jsonrpc: "2.0",
