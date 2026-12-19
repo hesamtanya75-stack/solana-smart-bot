@@ -7,7 +7,10 @@ const PUBLIC_RPC_ENDPOINTS = [
 function isPublicHttpsRpc(value) {
   try {
     const url = new URL(value);
-    const host = url.hostname.toLowerCase();
+    // DNS treats a terminal dot as the same absolute hostname. Normalize it
+    // before private/special-use suffix checks so "service.internal." cannot
+    // bypass the fail-closed hostname policy.
+    const host = url.hostname.toLowerCase().replace(/\.+$/, "");
     if (url.protocol !== "https:" || url.username || url.password) return false;
     if (!host.includes(".") || host === "localhost" || host.endsWith(".localhost") ||
         host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") ||
