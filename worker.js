@@ -1,11 +1,11 @@
-const BUILD_ID = "provider-resilience-v7-more-buys";
+const BUILD_ID = "provider-resilience-v8-faster-exits";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ===== Risk settings (tune these after testing) =====
-const TAKE_PROFIT_PCT = 50;     // sell everything when profit reaches +50%
-const STOP_LOSS_PCT = 20;       // sell when loss reaches -20%
-const TRAIL_START_PCT = 25;     // trailing stop starts after the peak was +25%
-const TRAIL_DROP_PCT = 12;      // sell if price falls 12% from its peak (after trailing started)
+const TAKE_PROFIT_PCT = 40;     // v8: was 50
+const STOP_LOSS_PCT = 15;       // v8: was 20
+const TRAIL_START_PCT = 20;     // v8: was 25
+const TRAIL_DROP_PCT = 10;      // v8: was 12
 const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell)
 const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
 const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
@@ -23,7 +23,7 @@ const MAX_H24_PUMP_PCT = 600;   // skip if already +600% in 24h
 const MIN_H1_PCT = -30;         // do not catch a falling knife: skip if -30% in the last hour
 const MIN_H1_BUY_SELL = 1.0;    // in the last hour buys must be >= sells x this (needs >= 20 trades)
 const MIN_LIQ_TO_MCAP = 0.03;   // liquidity must be >= 3% of market cap (thin pools are easy to dump)
-const MAX_HOLD_MS = 6 * 60 * 60 * 1000; // time-stop: close dead positions after 6 hours
+const MAX_HOLD_MS = 4 * 60 * 60 * 1000; // v8: was 6h, frees slots faster
 
 const DEFAULT_STATE = {
   balance: 100,
