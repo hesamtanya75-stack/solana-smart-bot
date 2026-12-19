@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fetchTrustedTimeAttestation,
-  trustedTimeSigningPayload
+  trustedTimeSigningPayload,
+  verifyTrustedTimeAttestationProof
 } from "../trusted-time-attestation.js";
 
 const encoder = new TextEncoder();
@@ -218,4 +219,24 @@ test("in-process local trusted-time gateway test service signs a fresh nonce wit
   assert.equal(result.ok, true);
   assert.equal(result.timestampMs, timestampMs);
   assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
+});
+
+test("trusted-time proof can be independently re-verified by a durable authority", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const nonce = "a".repeat(64);
+  const timestampMs = now;
+  const signature = toBase64(await crypto.subtle.sign(
+    { name: "Ed25519" }, keyPair.privateKey,
+    encoder.encode(trustedTimeSigningPayload(nonce, timestampMs))
+  ));
+  assert.equal((await verifyTrustedTimeAttestationProof({
+    nonce, timestampMs, signature, publicKeyBase64: publicKey
+  })).ok, true);
+  assert.equal((await verifyTrustedTimeAttestationProof({
+    nonce, timestampMs: timestampMs + 1, signature, publicKeyBase64: publicKey
+  })).ok, false);
+  assert.equal((await verifyTrustedTimeAttestationProof({
+    nonce, timestampMs, signature, publicKeyBase64: toBase64(new Uint8Array(32))
+  })).ok, false);
 });
