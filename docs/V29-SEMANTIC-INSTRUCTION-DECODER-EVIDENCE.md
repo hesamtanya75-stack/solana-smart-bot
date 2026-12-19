@@ -4,28 +4,27 @@ Date: 2026-12-19
 
 ## Scope and disposition
 
-This is a standards-evidence and implementation-requirements note for PR #139. It is not an implementation, security audit, ABI approval, or authorization to sign or submit transactions.
+This is an implementation-evidence and remaining-gate note for PR #139. It is not an independent security audit, ABI approval, or authorization to sign or submit transactions.
 
-Current disposition remains:
+Current disposition:
 
 - PR #139 stays Draft, Open, and Unmerged.
 - The production program manifest stays empty and fail-closed.
 - The unsigned builder remains construction-only and non-authorizing.
-- No wallet signing, RPC submission, Mainnet trading, Production deployment, or live-state access is permitted by this work.
+- No wallet signing, RPC transaction submission, Mainnet trading, Production deployment, or live-state access is permitted by this work.
 
-## Primary-source findings
+## Primary-source requirements
 
 ### 1. Token accounts and associated token addresses
 
-Solana's token documentation states that a token account holds one owner's balance for one mint, and that an associated token account (ATA) is derived deterministically using the wallet owner, mint, and token-program address. The original Token Program and Token-2022 are distinct programs; the correct token program is part of the derivation.
+Solana token accounts hold a balance for one mint and token-account owner. An associated token address is derived from the wallet owner, token-program ID, and mint under the Associated Token Program. Classic Token and Token-2022 are distinct programs; the selected token program is part of the derivation.
 
-Required verifier behavior before any future authorization:
-
-- Decode and bind the mint account's owning token program.
-- Derive the expected ATA using the immutable wallet owner, mint, and that exact token-program ID.
-- Compare the derived address to the account address actually referenced by the instruction.
-- Independently validate the fetched token account's account owner program, internal token-account owner, mint, state, and relevant extensions.
-- Reject ambiguous or unsupported Token-2022 extensions rather than treating them as ordinary SPL Token accounts.
+Before any future authorization, a complete policy must:
+- Bind the mint account's owning token program using authenticated, sufficiently fresh account evidence.
+- Derive the expected ATA using the immutable wallet owner, mint, and exact token-program ID.
+- Compare the derived address with the account address actually referenced by the compiled instruction.
+- Validate the fetched token account's outer program owner, internal mint, token-account owner, state, and all policy-relevant extensions.
+- Reject ambiguous or unsupported Token-2022 extensions.
 
 Sources:
 - https://solana.com/developers/docs/tokens
@@ -34,86 +33,77 @@ Sources:
 
 ### 2. Transfer instruction semantics
 
-Solana's token transfer documentation describes TransferChecked as requiring the mint and decimals, so the token program can check the expected mint and token precision. The Token-2022 documentation recommends checked transfer variants rather than the unchecked Transfer instruction.
+TransferChecked carries the mint and decimals so the token program can check mint identity and token precision. Token-2022 has additional extension-aware transfer paths and behaviors; decoding the base TransferChecked layout is not equivalent to understanding every Token-2022 mint/account extension.
 
-Required decoder behavior:
-
-- Decode the exact instruction variant and reject unknown/trailing or malformed encodings.
-- Bind source token account, mint, destination token account, authority, amount, and decimals to the immutable order intent.
-- Verify the source and destination are distinct where the policy requires an actual transfer.
-- Validate signer and writable flags for every account role.
-- Account for Token-2022 transfer-fee, transfer-hook, permanent-delegate, and other relevant extensions; reject unsupported extension paths.
+A complete policy must:
+- Decode exact instruction variants and reject unknown, trailing, or malformed encodings.
+- Bind source token account, mint, destination token account, authority, atomic amount, and decimals to authenticated immutable order intent.
+- Validate distinct account roles and signer/writable privileges.
+- Account for transfer-fee, transfer-hook, permanent-delegate, confidential-transfer, and other relevant extensions; reject unsupported paths.
 
 Sources:
 - https://solana.com/developers/docs/tokens/basics/transfer-tokens
 - https://github.com/solana-program/token/blob/main/interface/src/instruction.rs
 - https://spl.solana.com/token/
 
-### 3. Jupiter Swap API v2 /build
+### 3. Jupiter Swap API v2 /build and CPI
 
-Jupiter documents /build as a raw-instruction route (Metis on-chain routing). The response can contain compute-budget, setup, swap, cleanup, other instructions, and address lookup tables. Integrators assemble the transaction and are responsible for their own simulation and transaction landing. Jupiter's /program-id-to-label endpoint maps program IDs to human-readable labels; labels are descriptive metadata, not a reviewed instruction ABI or trust root.
+Jupiter /build returns raw instructions and may include compute-budget, setup, swap, cleanup, other instructions, and address lookup tables. Integrators assemble the transaction and remain responsible for validation and simulation. Program labels are descriptive metadata, not a reviewed ABI or trust root.
 
-Required verifier behavior:
-
-- Treat every returned instruction as untrusted input, including setup, cleanup, and other instructions.
-- Resolve each instruction's program ID from the compiled transaction message, including address lookup table indexes.
-- Require a separately reviewed program identity and exact instruction ABI/discriminator for every instruction that may be authorized.
-- Validate every account role, signer/writable privilege, mint, owner, amount, fee, and destination against immutable order evidence.
-- Reject unknown programs, unknown instruction variants, unreviewed CPI paths, and unreviewed ALT usage.
-- Simulate only the exact serialized unsigned transaction through an explicitly injected read-only transport; simulation is not proof of semantic safety and must never sign or submit.
-- Do not treat Jupiter labels, route labels, or caller-supplied allowedProgramIds as authorization.
+A complete transaction policy must treat every instruction as untrusted, resolve all compiled account indexes, validate each top-level instruction and the transitive CPI call graph, and reject unknown programs, variants, account roles, privileges, and ALT state. Simulation is not semantic proof and must never sign or submit.
 
 Sources:
 - https://developers.jup.ag/docs/swap/build
 - https://developers.jup.ag/docs/api-reference/swap/program-id-to-label
 - https://developers.jup.ag/docs/swap
 
-## Repository implications
+## Implemented offline/test-only components at this revision
 
-The current unsigned builder accepts a caller-provided allowedProgramIds set to perform a bounded envelope check. That set is not an independently governed trust root. The builder reports semanticVerification = "not-performed", quoteAuthenticityVerified = false, execution = "not-authorized", authorization = false, signed = false, and submitted = false.
+### ATA derivation
 
-The new `solana-token-instruction-decoder.js` decodes only the base single-authority `TransferChecked` layout (tag 12, exact 10-byte data, four account metas) for the original Token Program and Token-2022. It deliberately rejects multisig, Token-2022 extension instructions, and all other variants. Its output explicitly marks account state, ATA, deployment identity, CPI, and authorization as unverified/false.
+`solana-associated-token-address.js` derives the ATA PDA using the canonical seed order [owner, tokenProgramId, mint] under the Associated Token Program. It uses Node built-ins and local Base58/Ed25519 point checks, requires an explicit supported token program, and does not default to classic Token. Tests include a pinned classic-token reference vector and a distinct Token-2022 derivation. Derivation alone does not prove mint ownership, account existence, account state, or authorization.
 
-The new `solana-associated-token-address.js` derives the ATA PDA using the canonical seed order `[owner, tokenProgramId, mint]` under the Associated Token Program. It uses Node's built-in `node:crypto` SHA-256 plus local Base58 and Ed25519 compressed-point checks; it does not rely on an undeclared `@solana/web3.js` package. It requires an explicit allowlisted token program and never defaults to classic Token. Its tests pin a classic-token reference vector and check that Token-2022 derives a distinct address for the same owner/mint. The result is only a deterministic address; it does not establish mint ownership, account existence, account initialization, or execution authorization.
+### Raw token-account binding
 
-The current program manifest is intentionally empty. Its identity fields (cluster, program ID, ProgramData address, loader ID, deployed code hash, IDL hash, instruction discriminator, account-schema hash, and upgrade authority) are appropriate evidence categories, but no DEX instruction is approved merely because its program ID or display label is known.
+`solana-token-account-verifier.js` is an offline parser for caller-supplied raw account bytes; it makes no RPC call and proves no freshness. It checks the derived ATA address, outer account program owner, internal mint, token-account owner, initialized state, and base-layout COption tags.
 
-No code-level semantic approval can be responsibly added from the documentation alone. The exact deployed program identity, canonical ABI/IDL, account-role schemas, CPI behavior, upgrade authority, and token/ALT behavior must be independently reviewed for each supported instruction variant.
+For classic Token it accepts exactly the 165-byte base layout. For Token-2022 it accepts only the exact 170-byte base-plus-zero-length-ImmutableOwner layout (account type 2 and extension type 7); other lengths, extension types, and TLV layouts fail closed. This is deliberately not a general Token-2022 TLV parser and does not verify transfer-fee, transfer-hook, permanent-delegate, or other mint/account extension semantics. Successful output remains non-authorizing.
 
-## Next implementation sequence — offline/test-only
+### Narrow TransferChecked decoding and intent comparison
 
-1. Define a typed decoded-instruction representation whose source is the compiled unsigned transaction, not caller-supplied instruction metadata.
-2. Add a reviewed decoder for narrowly scoped standard Token and Token-2022 instructions, with explicit supported-variant tables and negative tests.
-3. Add ATA derivation and token-account state binding tests for both token programs.
-4. Keep all Jupiter/DEX program instructions rejected until exact deployed identity and canonical ABI/account-role/CPI evidence has been reviewed and pinned in a separately governed manifest.
-5. Add tests for unknown discriminators, malformed data, wrong mint, wrong owner, wrong token program, wrong ATA, incorrect decimals, unsupported extensions, extra signers, writable escalation, unknown CPI, and ALT index resolution.
-6. Preserve the empty production manifest and all non-authorizing result flags until a separate independent review approves a complete instruction policy.
+`solana-token-instruction-decoder.js` decodes only the standard single-authority TransferChecked wire layout (tag 12, exact 10-byte payload, four account roles) for classic Token and Token-2022. It rejects multisig, unknown variants, malformed layouts, and extra bytes. It does not decode extension-specific transfer instructions or establish deployed program identity, CPI behavior, or account state.
 
-## Safety statement
+`solana-token-intent-validator.js` compares the decoded token program, source, mint, destination, authority, atomic amount, and decimals with a frozen, flat intent object. It proves only equality of supplied values at comparison time; it does not authenticate the intent's origin or prove the decoded values came from a trusted order store.
 
-This note changes no runtime behavior and authorizes no transaction. No production program ID, RPC endpoint, credential, private key, trusted-time root, Cloudflare resource, or live-state value is added or modified. No merge, deployment, signing, submission, or Mainnet action is performed.
+### Compiled top-level instruction decoding
 
+`solana-compiled-token-instruction-decoder.js` accepts a bounded canonical serialized unsigned v0 transaction, derives program/account keys and signer/writable flags from the compiled message plus supplied ALT objects, and decodes supported top-level TransferChecked instructions. It does not accept caller-supplied normalized instruction metadata.
 
-### 4. Offline raw token-account binding verifier
+The helper does not authenticate ALT account ownership or freshness, transaction provenance, account-state freshness, program deployment identity, CPI behavior, Token-2022 extension semantics, or transaction-wide economic meaning. A successful decode is descriptive only.
 
-The new `solana-token-account-verifier.js` accepts an already-fetched raw account record and performs no RPC or other network access. It checks that the account address equals the deterministically derived ATA, the outer account program owner equals the explicitly selected Token or Token-2022 program, and the base-layout internal mint and token-account owner equal the expected mint and wallet. It also checks the base account state and COption tags.
+### CPI trace account-index resolution and stack-height sanity
 
-The parser intentionally accepts only the exact 165-byte base token-account layout. It rejects longer Token-2022 records, including extension-bearing ATAs, until a complete and reviewed TLV extension parser exists. It does not infer that the base prefix is sufficient to understand Token-2022 extension semantics. The result is a verification of the supplied byte record only; it is not an RPC freshness guarantee, deployed-program identity check, semantic instruction approval, or transaction authorization. All result flags retain `authorization: false`.
+`solana-cpi-trace-resolver.js` resolves bounded RPC inner-instruction program/account indexes against the exact unsigned compiled v0 message and matching supplied ALT account objects. It validates top-level group ordering, index bounds, duplicate groups, and available stack-height metadata. When stack height is present, it requires an inner level of at least 2, caps depth at 64, and rejects upward jumps greater than one level while permitting returns to shallower levels.
 
-The corresponding tests cover correct binding, mismatched outer program owner, mismatched internal mint/owner, wrong address, uninitialized/frozen state, malformed option tags, and fail-closed rejection of extension-bearing Token-2022 data.
+This is structural trace validation only. The RPC trace is not authenticated by this helper; it does not prove that the trace is complete, establish actual CPI invocation semantics, decode inner instruction ABIs, bind nested token movements to the order, or verify deployed program identity. It explicitly returns cpiSemanticsVerified=false and authorization=false. Missing stackHeight values remain unknown, not verified.
 
+### Program manifest
 
-### 5. Offline TransferChecked order-intent binding
+`solana-program-manifest.js` keeps the production instruction manifest empty. It requires deployment identity, code/IDL/schema hashes, discriminator, loader, and upgrade-authority fields for any future entry, and provides an all-or-nothing instruction-set gate. No DEX program or instruction is approved at this revision. Caller-provided allowlists cannot populate or override the manifest.
 
-The new `solana-token-intent-validator.js` compares the narrow decoder's seven output fields (token program, source, mint, destination, authority, atomic amount, and decimals) against a frozen, flat order-intent object. It rejects missing/extra fields, unfrozen objects, malformed values, and any mismatch. This proves only that the supplied decoded fields equal the supplied frozen object at comparison time.
+## Remaining blockers — not verified
 
-It does not authenticate who created the intent, prove that it came from a trusted order store, derive the decoded instruction from the compiled transaction, verify account state/ATA/program deployment/CPI, or authorize signing/submission. All successful results continue to report `authorization: false`, `signed: false`, and `submitted: false`. This helper is an offline policy-binding primitive, not a production semantic approval gate.
+1. Independently governed, immutable deployed-program identities and canonical ABI/account-role schemas for each supported DEX instruction.
+2. A complete transaction-wide semantic decoder that derives every instruction from the serialized message, including nested CPI, and verifies the entire transitive program/instruction/account-role graph against the reviewed manifest.
+3. Authenticated and sufficiently fresh RPC evidence for mint/account ownership, token-account state, ALT owner/content/deactivation/warm-up state, and transaction provenance.
+4. Full reviewed Token-2022 mint/account TLV and transfer-extension handling, or an explicit policy that rejects every unsupported extension-bearing asset/path.
+5. Authenticated immutable order-intent provenance and end-to-end binding of all token movements, fees, slippage, and destinations to that intent.
+6. Independent security review and separate explicit approval before any future signing/submission implementation.
 
+No semantic approval can be responsibly inferred from documentation, labels, a matching program ID, or structural CPI index resolution. The production manifest must remain empty until independent deployment and ABI evidence is reviewed and pinned.
 
-### 6. Compiled-message-derived top-level TransferChecked decoding
+## Test evidence and safety
 
-The new `solana-compiled-token-instruction-decoder.js` accepts only a bounded, canonical base64 serialized unsigned v0 transaction. It deserializes the actual message, resolves compiled instruction program/account indexes from the message plus explicitly supplied AddressLookupTableAccount objects, and derives signer/writable privileges from the compiled message before passing the normalized instruction to the narrow TransferChecked decoder. It does not accept caller-supplied decoded instruction metadata.
+Focused tests exist for ATA derivation, raw account binding, TransferChecked decoding, frozen-intent comparison, compiled-message decoding, CPI index resolution/stack-height bounds, and the empty manifest's fail-closed behavior. Their status is established only by CI runs attached to the exact current PR head SHA; prior-SHA runs are stale.
 
-The focused tests construct a real unsigned v0 message and check that the decoded token accounts, mint, authority, amount, and decimals come from the compiled message. Signed transactions and malformed serialized input are rejected. The helper reports only supported top-level TransferChecked decodes; it does not decode CPI instructions.
-
-Important limitations remain: supplied ALT objects are not independently authenticated or freshness-verified; transaction origin and intent provenance are not authenticated; RPC simulation and account-state freshness are not established; CPI semantics, program deployment identity, Token-2022 extensions, and transaction-wide economic meaning are not verified. A successful decode remains descriptive and non-authorizing (`authorization: false`, `signed: false`, `submitted: false`). The production program manifest remains empty.
+All helpers remain offline or read-only and non-authorizing. No production program ID, RPC endpoint, credential, private key, trusted-time root, Cloudflare resource, or live-state value is added or modified by this evidence note. No merge, deployment, signing, submission, or Mainnet action is performed.
