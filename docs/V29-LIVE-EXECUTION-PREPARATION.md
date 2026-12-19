@@ -319,3 +319,30 @@ This section supersedes any earlier blanket statement in this document that no l
 - Therefore trusted-time quorum remains **BLOCKED / FAIL-CLOSED**. GNPK receives no quorum credit. Do not populate production root pins, gateway keys, Program Manifest, or Instruction Allowlist from the CI candidate probe.
 
 The above is a status clarification based on the recorded CI result and documentary review. It does not represent a new probe in this documentation commit. No production deployment, Cloudflare resource/binding/secret change, live-state access or migration, signing, submission, Mainnet action, or PR merge was performed.
+
+
+## Gateway service trust-boundary audit — 2026-12-19
+
+A source review of `trusted-time-gateway-v2-service.js`, `roughtime-rfc10049-tcp-transport.js`, `roughtime-rfc10049-v1.js`, and their focused tests confirms the following code boundaries:
+
+### Verified in source and test fixtures
+
+- The RFC 10049 v1 verifier checks request/response nonce binding, request binding to the pinned root-key hint, root-signed online-key delegation, delegated-key validity interval, online response signature, response version/type, bounded uncertainty, and the request Merkle inclusion proof.
+- The six-exchange collector verifies each response before using it to derive the next chained nonce. It rejects duplicate operator IDs and duplicate pinned root keys.
+- The gateway service snapshots endpoint, root-key bytes, and independence metadata at construction. It requires three distinct operator IDs, endpoints, root keys, legal-entity IDs, operational-control IDs, hosting-control IDs, and non-overlapping upstream-source identifiers.
+- The service requires two verified-round intervals per configured operator, intersects the two rounds per operator, then applies the three-source interval quorum before signing a nonce-bound V2 assertion.
+- The V2 client verifies the gateway Ed25519 assertion against its configured key and checks nonce freshness/binding. It does not itself authenticate upstream Roughtime packets.
+
+### Important trust-boundary limitation — collector injection
+
+`createTrustedTimeV2GatewayService` exposes `collectSequence` as an injectable dependency, defaulting to the real TCP collector. This is useful for deterministic unit tests, but it is a security-sensitive dependency-injection seam: a caller that supplies an alternate collector can return fabricated `ok: true` samples, because the service treats the collector's output as already cryptographically verified. The current service tests intentionally use this seam with synthetic intervals and test keys.
+
+**Production requirement:** the deployment composition must bind the default reviewed `collectAndVerifyRoughtimeV1TcpTwoRoundSequence` implementation directly. Do not expose `collectSequence` as an HTTP/request/configuration option, do not accept collector modules from untrusted callers, and do not treat service unit tests with injected collectors as proof of end-to-end Roughtime verification. A future hardening change should separate the test factory from the production factory or otherwise make the production entry point impossible to configure with an alternate collector.
+
+### Independence metadata limitation
+
+The service validates that operator independence identifiers are distinct, but those identifiers are assertions in a reviewed provisioning record. Distinct strings do not prove distinct legal ownership, infrastructure, upstream clocks, or administrative control. GNPK currently lacks enough operator-authored evidence for such a provisioning record and must not be inserted into an approved three-operator configuration.
+
+### Current gate
+
+The source-level verifier and orchestration tests are implementation evidence, not an approved deployment. No production gateway is deployed, no production root keys or V2 gateway key are provisioned, and no live quorum is approved. Trusted Time remains **BLOCKED / FAIL-CLOSED** pending production-composition hardening, independently evidenced operator provisioning, and external review.
