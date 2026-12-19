@@ -20,6 +20,9 @@ on:
       - "trusted-time-attestation-v2.js"
       - "tests/trusted-time-attestation-v2.test.mjs"
       - "tests/trusted-time-gateway-v2.test.mjs"
+      - "trusted-time-gateway-v2-service-core.js"
+      - "trusted-time-gateway-v2-service.js"
+      - "tests/trusted-time-gateway-v2-service.test.mjs"
       - "trusted-time-gateway-v2-client.js"
       - "tests/trusted-time-gateway-v2-client.test.mjs"
       - "roughtime-rfc10049-v1.js"
@@ -46,6 +49,9 @@ on:
       - "trusted-time-attestation-v2.js"
       - "tests/trusted-time-attestation-v2.test.mjs"
       - "tests/trusted-time-gateway-v2.test.mjs"
+      - "trusted-time-gateway-v2-service-core.js"
+      - "trusted-time-gateway-v2-service.js"
+      - "tests/trusted-time-gateway-v2-service.test.mjs"
       - "trusted-time-gateway-v2-client.js"
       - "tests/trusted-time-gateway-v2-client.test.mjs"
       - "roughtime-rfc10049-v1.js"
@@ -89,6 +95,8 @@ jobs:
         run: node --test tests/trusted-time-attestation-v2.test.mjs
       - name: Run local V2 trusted-time gateway contract tests
         run: node --test tests/trusted-time-gateway-v2.test.mjs
+      - name: Run V2 trusted-time gateway service tests
+        run: node --test tests/trusted-time-gateway-v2-service.test.mjs
       - name: Run V2 trusted-time gateway client tests
         run: node --test tests/trusted-time-gateway-v2-client.test.mjs
       - name: Run RFC 10049 Roughtime v1 parser and sequence tests
