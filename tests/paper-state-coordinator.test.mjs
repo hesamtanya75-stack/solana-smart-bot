@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PaperStateCoordinator } from "../paper-state-coordinator.js";
 import { trustedTimeSigningPayload } from "../trusted-time-attestation.js";
+import { trustedTimeV2SigningPayload } from "../trusted-time-attestation-v2.js";
 
 class MemoryStorage {
   values = new Map();
@@ -295,4 +296,75 @@ test("trusted-time advance rejects a declared body length that does not match by
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /length does not match/);
   assert.equal(storage.values.size, 0);
+});
+
+async function makeTrustedTimeV2Proof(keyPair, overrides = {}) {
+  const fields = {
+    keyId: "gateway-v2-test-key",
+    nonce: crypto.randomUUID().replaceAll("-", "").padEnd(64, "0").slice(0, 64),
+    timestampMs: 1_800_000_000_000,
+    uncertaintyMs: 100,
+    sourceOperatorIds: ["cloudflare-roughtime", "int08h-roughtime"],
+    ...overrides
+  };
+  const signature = await crypto.subtle.sign(
+    { name: "Ed25519" }, keyPair.privateKey,
+    new TextEncoder().encode(trustedTimeV2SigningPayload(fields))
+  );
+  return {
+    ...fields,
+    signature: btoa(String.fromCharCode(...new Uint8Array(signature)))
+  };
+}
+
+test("trusted-time V2 authority requires pinned key and stores non-overlapping intervals", async () => {
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pinnedPublicKey = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey)
+  )));
+  const env = {
+    TRUSTED_TIME_V2_KEY_ID: "gateway-v2-test-key",
+    TRUSTED_TIME_V2_PUBLIC_KEY: pinnedPublicKey
+  };
+  const { coordinator, storage } = fixture(env);
+  const first = await makeTrustedTimeV2Proof(keyPair);
+  const firstResponse = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(first)
+  }));
+  assert.equal(firstResponse.status, 200);
+  const firstResult = await firstResponse.json();
+  assert.equal(firstResult.version, 2);
+  assert.equal(firstResult.lowerBoundMs, first.timestampMs - first.uncertaintyMs);
+
+  const overlapping = await makeTrustedTimeV2Proof(keyPair, {
+    timestampMs: first.timestampMs + 150,
+    nonce: "b".repeat(64)
+  });
+  const overlapResponse = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(overlapping)
+  }));
+  assert.equal(overlapResponse.status, 503);
+  assert.match((await overlapResponse.json()).error, /interval rollback, overlap, or replay/);
+
+  const later = await makeTrustedTimeV2Proof(keyPair, {
+    timestampMs: first.timestampMs + 1000,
+    nonce: "c".repeat(64)
+  });
+  const laterResponse = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(later)
+  }));
+  assert.equal(laterResponse.status, 200);
+  assert.equal((await laterResponse.json()).lowerBoundMs, later.timestampMs - later.uncertaintyMs);
+  assert.ok(storage.values.has("trusted-time-v2-interval-watermark"));
+});
+
+test("trusted-time V2 authority rejects missing or mismatched pinned key configuration", async () => {
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const proof = await makeTrustedTimeV2Proof(keyPair);
+  const { coordinator } = fixture({ TRUSTED_TIME_V2_KEY_ID: "another-key" });
+  const result = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/v2/advance", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(proof)
+  }));
+  assert.equal(result.status, 400);
+  assert.match((await result.json()).error, /key ID is not pinned or does not match/);
 });
