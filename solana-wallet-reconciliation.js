@@ -39,19 +39,41 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     return { ok: false, reason: "Read-only RPC functions are not configured" };
   }
 
-  const [native, classic, token2022] = await Promise.all([
-    getBalance(owner, { commitment: "finalized" }),
-    getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[0], { encoding: "jsonParsed", commitment: "finalized" }),
-    getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[1], { encoding: "jsonParsed", commitment: "finalized" })
-  ]);
+  // Read finalized snapshots in ascending context-slot order. minContextSlot
+  // prevents a later RPC read from silently coming from an older bank, while
+  // still making no claim that independent RPC calls form one atomic snapshot.
+  const native = await getBalance(owner, { commitment: "finalized" });
   if (!native || !Number.isSafeInteger(native.value) || native.value < 0) {
     return { ok: false, reason: "Finalized native balance response is invalid" };
   }
+  const nativeSlot = positiveSlot(native.context);
+  if (nativeSlot === null) {
+    return { ok: false, reason: "Finalized native balance is missing a valid context slot" };
+  }
 
-  const accountSets = [classic, token2022];
+  const classic = await getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[0], {
+    encoding: "jsonParsed", commitment: "finalized", minContextSlot: nativeSlot
+  });
+  const classicSlot = positiveSlot(classic?.context);
+  if (classicSlot === null || classicSlot < nativeSlot) {
+    return { ok: false, reason: "Classic token snapshot regressed below the native finalized context slot" };
+  }
+
+  const token2022 = await getTokenAccountsByOwner(owner, TOKEN_PROGRAMS[1], {
+    encoding: "jsonParsed", commitment: "finalized", minContextSlot: classicSlot
+  });
+  const token2022Slot = positiveSlot(token2022?.context);
+  if (token2022Slot === null || token2022Slot < classicSlot) {
+    return { ok: false, reason: "Token-2022 snapshot regressed below the classic-token finalized context slot" };
+  }
+
+  const accountSets = [
+    [classic, TOKEN_PROGRAMS[0]],
+    [token2022, TOKEN_PROGRAMS[1]]
+  ];
   const positions = new Map();
   let accountCount = 0;
-  for (const response of accountSets) {
+  for (const [response, expectedProgram] of accountSets) {
     const accounts = response?.value;
     if (!Array.isArray(accounts)) return { ok: false, reason: "Finalized token-account response is invalid" };
     accountCount += accounts.length;
@@ -62,8 +84,8 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
       const amount = info?.tokenAmount?.amount;
       const decimals = info?.tokenAmount?.decimals;
       if (!isValidSolanaPublicKey(mint) ||
-          info.owner !== owner || item?.account?.owner !== TOKEN_PROGRAMS[accountSets.indexOf(response)] ||
-          typeof amount !== "string" || !/^\d+$/.test(amount) ||
+          info.owner !== owner || item?.account?.owner !== expectedProgram ||
+          typeof amount !== "string" || !/^\\d+$/.test(amount) ||
           !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
         return { ok: false, reason: "Token account parsing failed; refusing partial wallet snapshot" };
       }
@@ -96,11 +118,11 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
     positions: [...positions.values()].sort((a, b) => a.mint.localeCompare(b.mint)),
     tokenAccountCount: accountCount,
     slots: {
-      native: positiveSlot(native.context),
-      classicToken: positiveSlot(classic.context),
-      token2022: positiveSlot(token2022.context)
+      native: nativeSlot,
+      classicToken: classicSlot,
+      token2022: token2022Slot
     },
-    consistency: "separate finalized RPC reads; slots reported, not claimed atomic",
+    consistency: "sequential finalized reads with monotonic minContextSlot; not an atomic snapshot",
     observedAt: new Date().toISOString()
   };
 }
