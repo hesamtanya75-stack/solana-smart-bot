@@ -2018,6 +2018,77 @@ if (serverToken) {
     }catch(e){status().textContent=e.message;}
   };
 })();
+
+function paperNumberToDecimal(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) throw new TypeError("Invalid Paper token quantity");
+  let valueText = String(number);
+  if (!/[eE]/.test(valueText)) return valueText;
+  const [coefficient, exponentText] = valueText.toLowerCase().split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const digits = whole + fraction, decimalAt = whole.length + Number(exponentText);
+  let expanded = decimalAt <= 0 ? "0." + "0".repeat(-decimalAt) + digits :
+    decimalAt >= digits.length ? digits + "0".repeat(decimalAt - digits.length) :
+    digits.slice(0, decimalAt) + "." + digits.slice(decimalAt);
+  expanded = expanded.replace(/(\\.\\d*?)0+$/, "$1").replace(/\\.$/, "");
+  if (expanded.includes(".") && expanded.split(".")[1].length > 18) throw new TypeError("Paper quantity precision too large");
+  return expanded;
+}
+function attachPaperSellButtons() {
+  const history = document.getElementById("demoHistory");
+  if (!history || !serverModeReady) return;
+  const sections = [...history.querySelectorAll(".section")];
+  const openSection = sections.find(section => (section.querySelector("h2")?.textContent || "").includes("مامەڵە کراوەکان"));
+  if (!openSection) return;
+  const openTrades = demoTrades.filter(trade => trade.sold !== true);
+  const cards = [...openSection.querySelectorAll(".item")];
+  cards.forEach((card, index) => {
+    if (!openTrades[index] || card.querySelector("[data-paper-sell-index]")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "فرۆشتنی Paper";
+    button.dataset.paperSellIndex = String(index);
+    button.style.marginTop = "8px";
+    card.appendChild(button);
+  });
+}
+const paperHistoryNode = document.getElementById("demoHistory");
+if (paperHistoryNode) {
+  paperHistoryNode.addEventListener("click", async event => {
+    const button = event.target?.closest?.("[data-paper-sell-index]");
+    if (!button) return;
+    event.preventDefault();
+    if (!serverModeReady) {
+      const status = document.getElementById("demoStatus");
+      if (status) status.textContent = "Paper API ئامادە نییە؛ هیچ فرۆشتنێک ئەنجام نەدرا.";
+      return;
+    }
+    const index = Number(button.dataset.paperSellIndex);
+    const trade = demoTrades.filter(row => row.sold !== true)[index];
+    if (!trade || trade.mode !== "paper") return;
+    const payload = { mint: String(trade.mint || ""), positionId: String(trade.id || trade.boughtAt || ""), amount: paperNumberToDecimal(trade.tokens) };
+    const identity = await paperIdempotencyKey("sell", payload);
+    button.disabled = true;
+    try {
+      const result = await serverRequest("/api/paper-sell", {
+        method: "POST", headers: { "Idempotency-Key": identity.key }, body: JSON.stringify(payload)
+      });
+      if (result?.ok !== true || result?.action !== "sell" || result?.state?.mode !== "paper") {
+        throw new Error("Worker did not confirm the Paper Sell commit");
+      }
+      localStorage.removeItem(identity.storageKey);
+      applyServerState(result.state);
+      const status = document.getElementById("demoStatus");
+      if (status) status.textContent = "فرۆشتنی Paper لە Worker پشتڕاست کرایەوە؛ هیچ Transaction ـێکی Mainnet نەچوو.";
+    } catch (error) {
+      const status = document.getElementById("demoStatus");
+      if (status) status.textContent = "فرۆشتنی Paper پشتڕاست نەکرایەوە: " + String(error?.message || error) + "؛ هەمان Idempotency-Key بۆ retry پارێزراوە.";
+    } finally { button.disabled = false; }
+  });
+  const paperSellObserver = new MutationObserver(attachPaperSellButtons);
+  paperSellObserver.observe(paperHistoryNode, { childList: true, subtree: true });
+  attachPaperSellButtons();
+}
 </script>
 </body>
 </html>
