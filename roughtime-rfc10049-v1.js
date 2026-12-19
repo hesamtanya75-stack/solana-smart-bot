@@ -402,6 +402,11 @@ export async function verifyRoughtimeV1TwoRoundSequence({
         new Set(operatorIds).size !== 3) {
       throw new TypeError("Roughtime measurement sequence requires three distinct operator identities");
     }
+    const firstRoundRoots = samples.slice(0, 3).map(sample => asBytes(sample?.rootPublicKey));
+    if (firstRoundRoots.some(root => !root || root.byteLength !== 32) ||
+        new Set(firstRoundRoots.map(root => Array.from(root).join(","))).size !== 3) {
+      throw new TypeError("Roughtime measurement sequence requires three distinct pinned root public keys");
+    }
     for (let i = 0; i < 3; i++) {
       if (samples[i + 3]?.operatorId !== operatorIds[i] ||
           !equalBytes(asBytes(samples[i].rootPublicKey), asBytes(samples[i + 3]?.rootPublicKey))) {
