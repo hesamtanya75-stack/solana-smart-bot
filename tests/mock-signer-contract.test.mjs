@@ -140,6 +140,10 @@ test("requires independently captured valid order and transaction digests when c
       expectedTransactionDigest: expectedTransactionDigest()
     }), TypeError);
   }
+  assert.throws(() => createMockSignerContract({
+    approvedProgramIds: [approved],
+    expectedOrderDigest: orderDigest
+  }), TypeError);
 });
 
 test("rejects malformed program lists and order digests", () => {
