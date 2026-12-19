@@ -19,10 +19,21 @@ export class LiveOrderLedgerObject {
     this.env = env;
     this.fetchImpl = fetchImpl;
     this.now = now;
-    const configuredRpc = resolveSolanaRpcEndpoints(env).endpoints.find(endpoint => !endpoint.fallback);
-    this.ledger = new LiveOrderLedger(ctx.storage, configuredRpc ? {
+    const configuredProviders = resolveSolanaRpcEndpoints(env).endpoints
+      .filter(endpoint => !endpoint.fallback);
+    const primaryRpc = configuredProviders[0];
+    const corroboratingRpc = configuredProviders.find(endpoint =>
+      endpoint !== primaryRpc &&
+      new URL(endpoint.url).hostname.toLowerCase() !== new URL(primaryRpc?.url || "https://invalid.example").hostname.toLowerCase()
+    );
+    // A single configured RPC is insufficient evidence for terminal settlement.
+    this.ledger = new LiveOrderLedger(ctx.storage, primaryRpc && corroboratingRpc ? {
       reconcileSignature: signature => reconcileFinalizedSignature({
-        signature, rpcUrl: configuredRpc.url, fetchImpl: this.fetchImpl, now: this.now
+        signature,
+        rpcUrl: primaryRpc.url,
+        corroboratingRpcUrl: corroboratingRpc.url,
+        fetchImpl: this.fetchImpl,
+        now: this.now
       })
     } : {});
   }
