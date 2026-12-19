@@ -109,6 +109,15 @@ test("rejects duplicate source/destination/mint roles and privilege escalation",
   assert.equal(decodeStandardTransferChecked(writableAuthority).ok, false);
 });
 
+
+test("rejects aliased authority, source, mint, and destination account roles", () => {
+  for (const authorityIndex of [0, 1, 2]) {
+    const aliased = fixture();
+    aliased.keys[3].pubkey = aliased.keys[authorityIndex].pubkey;
+    assert.equal(decodeStandardTransferChecked(aliased).ok, false);
+  }
+});
+
 test("rejects zero amount and leaves amount policy to the immutable order validator", () => {
   const result = decodeStandardTransferChecked(fixture({ amount: 0n }));
   assert.equal(result.ok, true);
