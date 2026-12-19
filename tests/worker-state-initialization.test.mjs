@@ -4,13 +4,17 @@ import { readFile } from "node:fs/promises";
 
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const coordinatorSource = await readFile(new URL("../paper-state-coordinator.js", import.meta.url), "utf8");
+const trustedTimeSource = await readFile(new URL("../trusted-time-attestation.js", import.meta.url), "utf8");
+const trustedTimeModuleUrl = "data:text/javascript;base64," + Buffer.from(trustedTimeSource).toString("base64");
 const coordinatorModuleUrl = "data:text/javascript;base64," + Buffer.from(coordinatorSource).toString("base64");
 const limiterSource = await readFile(new URL("../mfa-rate-limiter.js", import.meta.url), "utf8");
 const limiterModuleUrl = "data:text/javascript;base64," + Buffer.from(limiterSource).toString("base64");
 const workerWithStubbedProviders = workerSource
+  .replace('import { fetchTrustedTimeAttestation } from "./trusted-time-attestation.js";', "const { fetchTrustedTimeAttestation } = await import(" + JSON.stringify(trustedTimeModuleUrl) + ");")
   .replace('import { isAcceptableRugCheckScore } from "./rugcheck-score.js";', "const isAcceptableRugCheckScore = () => true;")
   .replace('import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";', "const resolveSolanaRpcEndpoints = () => [];")
   .replace('import { fetchJupiterQuote } from "./jupiter-quote-client.js";', "const fetchJupiterQuote = async () => null;")
+  .replace('import { atomicUnitRatioToNumber, comparePaperPrices } from "./paper-price-agreement.js";', "const atomicUnitRatioToNumber = () => 0; const comparePaperPrices = () => ({ ok: false });")
   .replace('import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";', "const prepareLiveOrderEvidence = async () => null;")
   .replace('import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";', "const parseLiveOrderEvidenceRequest = () => null;")
   .replace('import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";', "const reconcileWalletReadOnly = async () => null;")

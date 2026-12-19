@@ -1,0 +1,242 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  fetchTrustedTimeAttestation,
+  trustedTimeSigningPayload,
+  verifyTrustedTimeAttestationProof
+} from "../trusted-time-attestation.js";
+
+const encoder = new TextEncoder();
+const now = 1_800_000_000_000;
+
+function toBase64(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+
+async function signedGatewayResponse(requestBody, timestampMs, keyPair, overrides = {}) {
+  const payload = encoder.encode(trustedTimeSigningPayload(requestBody.nonce, timestampMs));
+  const signature = await crypto.subtle.sign({ name: "Ed25519" }, keyPair.privateKey, payload);
+  return {
+    nonce: requestBody.nonce,
+    timestampMs,
+    signature: toBase64(signature),
+    ...overrides
+  };
+}
+
+async function makeKeyPair() {
+  return crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+}
+
+function jsonResponse(body, contentType = "application/json; charset=utf-8", declaredLength) {
+  const raw = JSON.stringify(body);
+  return {
+    ok: true,
+    headers: {
+      get: name => name.toLowerCase() === "content-type" ? contentType :
+        name.toLowerCase() === "content-length" ? (declaredLength ?? null) : null
+    },
+    text: async () => raw
+  };
+}
+
+test("trusted time accepts a fresh Ed25519 attestation bound to the request nonce", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let request;
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse(request, now - 1000, keyPair));
+    }
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.timestampMs, now - 1000);
+  assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
+  assert.match(request.nonce, /^[a-f0-9]{64}$/);
+});
+
+test("trusted time rejects JSONP and other non-JSON MIME types", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      const body = await signedGatewayResponse(request, now, keyPair);
+      return jsonResponse(body, "application/jsonp");
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /content type is invalid/);
+});
+
+test("trusted time rejects a response signed for a different nonce", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse({ nonce: "f".repeat(64) }, now, keyPair));
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /nonce/);
+});
+
+test("trusted time evaluates freshness after the gateway response returns", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let observedNow = now;
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now: () => observedNow,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      const body = await signedGatewayResponse(request, now, keyPair);
+      observedNow = now + 15001;
+      return jsonResponse(body);
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /stale/);
+});
+
+test("trusted time rejects invalid signatures and stale or future attestations", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const invalidSignature = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      const body = await signedGatewayResponse(request, now, keyPair);
+      body.timestampMs += 1;
+      return jsonResponse(body);
+    }
+  });
+  assert.equal(invalidSignature.ok, false);
+  assert.match(invalidSignature.reason, /signature verification/);
+
+  for (const timestampMs of [now - 15001, now + 30001]) {
+    const result = await fetchTrustedTimeAttestation({
+      url: "https://time-gateway.example/v1/attest",
+      publicKeyBase64: publicKey,
+      now,
+      fetchImpl: async (_url, options) => {
+        const request = JSON.parse(options.body);
+        return jsonResponse(await signedGatewayResponse(request, timestampMs, keyPair));
+      }
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /stale|clock-skew/);
+  }
+});
+
+test("trusted time rejects missing configuration, non-HTTPS endpoints, and malformed response fields", async () => {
+  const missing = await fetchTrustedTimeAttestation({});
+  assert.equal(missing.ok, false);
+
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const insecure = await fetchTrustedTimeAttestation({
+    url: "http://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now
+  });
+  assert.equal(insecure.ok, false);
+  assert.match(insecure.reason, /HTTPS/);
+
+  const malformed = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse({ nonce: request.nonce, timestampMs: now, signature: "bad", extra: true });
+    }
+  });
+  assert.equal(malformed.ok, false);
+  assert.match(malformed.reason, /shape or nonce/);
+});
+
+
+test("trusted time rejects oversized and mismatched response bodies before parsing", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const oversized = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse({ nonce: request.nonce, timestampMs: now, signature: "x".repeat(1400) });
+    }
+  });
+  assert.equal(oversized.ok, false);
+  assert.match(oversized.reason, /too large/);
+
+  const mismatch = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse(request, now, keyPair), "application/json", "1");
+    }
+  });
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason, /mismatched length/);
+});
+
+test("in-process local trusted-time gateway test service signs a fresh nonce without network access", async () => {
+  const timestampMs = now - 1000;
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const localGatewayService = {
+    async fetch(_url, options) {
+      const request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse(request, timestampMs, keyPair));
+    }
+  };
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://local-time-gateway.test/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: (url, options) => localGatewayService.fetch(url, options)
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.timestampMs, timestampMs);
+  assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
+});
+
+test("trusted-time proof can be independently re-verified by a durable authority", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const nonce = "a".repeat(64);
+  const timestampMs = now;
+  const signature = toBase64(await crypto.subtle.sign(
+    { name: "Ed25519" }, keyPair.privateKey,
+    encoder.encode(trustedTimeSigningPayload(nonce, timestampMs))
+  ));
+  assert.equal((await verifyTrustedTimeAttestationProof({
+    nonce, timestampMs, signature, publicKeyBase64: publicKey
+  })).ok, true);
+  assert.equal((await verifyTrustedTimeAttestationProof({
+    nonce, timestampMs: timestampMs + 1, signature, publicKeyBase64: publicKey
+  })).ok, false);
+  assert.equal((await verifyTrustedTimeAttestationProof({
+    nonce, timestampMs, signature, publicKeyBase64: toBase64(new Uint8Array(32))
+  })).ok, false);
+});

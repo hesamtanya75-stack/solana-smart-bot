@@ -18,12 +18,18 @@ test("unsafe or malformed custom RPC URLs fail closed without echoing secrets", 
     "https://user:password@rpc.provider.example",
     "https://localhost/rpc",
     "https://service.internal/rpc",
+    "https://service.internal./rpc",
+    "https://localhost./rpc",
+    "https://host.local./rpc",
+    "https://host.lan./rpc",
+    "https://host.test./rpc",
+    "https://host.invalid./rpc",
     "https://127.0.0.1/rpc",
     "not-a-url?secret=do-not-log"
   ]) {
     const result = resolveSolanaRpcEndpoints({ SOLANA_RPC_URL: value });
-    assert.equal(result.endpoints.some(e => e.label === "Configured Solana RPC"), false);
-    assert.ok(result.errors.some(e => e.startsWith("SOLANA_RPC_URL invalid")));
+    assert.equal(result.endpoints.some(e => e.label === "Configured Solana RPC"), false, value);
+    assert.ok(result.errors.some(e => e.startsWith("SOLANA_RPC_URL invalid")), value);
     assert.ok(!result.errors.join(" ").includes("secret"));
   }
 });
@@ -33,6 +39,14 @@ test("Alchemy raw keys and full HTTPS endpoint are accepted", () => {
   assert.equal(raw.endpoints[0].url, "https://solana-mainnet.g.alchemy.com/v2/abc123");
   const full = resolveSolanaRpcEndpoints({ ALCHEMY_API_KEY: "https://solana-mainnet.g.alchemy.com/v2/abc123" });
   assert.equal(full.endpoints[0].url, "https://solana-mainnet.g.alchemy.com/v2/abc123");
+  for (const unsafe of [
+    "https://user:password@solana-mainnet.g.alchemy.com/v2/abc123",
+    "https://solana-mainnet.g.alchemy.com:8443/v2/abc123"
+  ]) {
+    const rejected = resolveSolanaRpcEndpoints({ ALCHEMY_API_KEY: unsafe });
+    assert.equal(rejected.endpoints.some(e => e.label === "Alchemy Solana RPC"), false);
+    assert.ok(rejected.errors.some(e => e.startsWith("ALCHEMY_API_KEY invalid")));
+  }
 });
 
 test("known public mainnet endpoints remain as fallback providers", () => {

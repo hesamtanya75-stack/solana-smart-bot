@@ -28,7 +28,16 @@ function fakeStorage() {
     }
   };
 }
-const order = { orderId: "ledger-order-123456", status: "created", createdAt: 1_800_000_000_000 };
+const order = {
+  orderId: "ledger-order-123456", status: "created", createdAt: 1_800_000_000_000,
+  settlement: {
+    owner: "11111111111111111111111111111111",
+    inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    outputMint: "So11111111111111111111111111111111111111112",
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750"
+  }
+};
 const hash = "a".repeat(64);
 
 test("mock transaction discards staged writes when callback throws", async () => {
@@ -44,10 +53,14 @@ test("returned ledger records are defensive copies", async () => {
   const ledger = new LiveOrderLedger(fakeStorage());
   const created = await ledger.create(order, hash);
   created.record.status = "confirmed";
+  created.record.settlement.inputMint = "attacker-mutated";
   const fetched = await ledger.get(order.orderId);
   fetched.record.status = "failed";
+  fetched.record.settlement.minOutputAmountAtomic = "1";
   const again = await ledger.get(order.orderId);
   assert.equal(again.record.status, "created");
+  assert.equal(again.record.settlement.inputMint, order.settlement.inputMint);
+  assert.equal(again.record.settlement.minOutputAmountAtomic, "750");
   assert.equal(again.version, 1);
 });
 
@@ -169,7 +182,23 @@ test("server reconciler binds finalized evidence to stored signature before term
   const ledger = new LiveOrderLedger(fakeStorage(), {
     reconcileSignature: async signature => {
       observedSignature = signature;
-      return { signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99 };
+      return {
+        signature, outcome: "confirmed", observedAt: 1_800_000_000_100, slot: 99,
+        transactionMetaVerified: true,
+        rpcProvidersVerified: 2,
+        corroboratingProviderVerified: true,
+        transactionMeta: {
+          err: null,
+          preTokenBalances: [
+            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "2000", decimals: 6 } },
+            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 9 } }
+          ],
+          postTokenBalances: [
+            { accountIndex: 2, owner: order.settlement.owner, mint: order.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "1000", decimals: 6 } },
+            { accountIndex: 3, owner: order.settlement.owner, mint: order.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "900", decimals: 9 } }
+          ]
+        }
+      };
     }
   });
   await makeUncertain(ledger);
@@ -180,6 +209,8 @@ test("server reconciler binds finalized evidence to stored signature before term
   assert.equal(reconciled.record.signature, observedSignature);
   assert.equal(reconciled.record.reconciliationResult, "confirmed");
   assert.equal(reconciled.record.reconciledAt, 1_800_000_000_100);
+  assert.equal(reconciled.record.settlementProof.outputReceivedAtomic, "800");
+  assert.equal(reconciled.record.settlementProof.finalizedSlot, 99);
   assert.equal(reconciled.version, 5);
 });
 

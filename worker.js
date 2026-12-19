@@ -3,6 +3,8 @@ export { PaperStateCoordinator } from "./paper-state-coordinator.js";
 export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
+import { atomicUnitRatioToNumber, comparePaperPrices } from "./paper-price-agreement.js";
+import { fetchTrustedTimeAttestation } from "./trusted-time-attestation.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
@@ -12,6 +14,14 @@ import { buildCompleteHolderEnumeration } from "./holder-enumeration.js";
 export { MfaRateLimiter } from "./mfa-rate-limiter.js";
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+// Paper-only fill assumptions. These are simulation safeguards, not live-order settings.
+const SLIPPAGE_PCT = 1;
+const MIN_SELL_RETURN = 0.70;
+const PAPER_BUY_USDC_ATOMIC = "5000000";
+const PAPER_QUOTE_MAX_AGE_MS = 15000;
+// Hard cap for simultaneous simulated positions; this never authorizes live orders.
+const MAX_OPEN_POSITIONS = 10;
+const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -108,6 +118,31 @@ async function authRateLimitRequest(env, path, body) {
     unavailable.status = 503;
     throw unavailable;
   }
+}
+
+async function liveOrderLedgerRequest(env, path, body) {
+  if (!env.LIVE_ORDER_LEDGER) {
+    const error = new Error("Live Order Ledger binding is unavailable");
+    error.status = 503;
+    throw error;
+  }
+  const id = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+  const stub = env.LIVE_ORDER_LEDGER.get(id);
+  const response = await stub.fetch("https://live-order-ledger.internal" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  let result;
+  try { result = await response.json(); }
+  catch { throw Object.assign(new Error("Live Order Ledger returned an invalid response"), { status: 503 }); }
+  if (!response.ok) {
+    const error = new Error(result.error || result.reason || "Live Order Ledger request failed");
+    error.status = response.status;
+    error.result = result;
+    throw error;
+  }
+  return result;
 }
 async function readStoredState(env) {
   const snapshot = await coordinatorRequest(env, "snapshot");
@@ -368,40 +403,198 @@ async function getDexJson(url, env, ttlSeconds = 30) {
   return data;
 }
 
-function mintDetails(account) {
+export function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
-  let mintAuthority = null, freezeAuthority = null, extensions = [];
+  let mintAuthority = null, freezeAuthority = null, extensions = [], decimals = null;
+  let extensionsMalformed = false, transferFeeConfig = null;
   const parsed = value.data?.parsed?.info;
   if (parsed) {
     mintAuthority = !!parsed.mintAuthority;
     freezeAuthority = !!parsed.freezeAuthority;
+    if (Number.isInteger(parsed.decimals)) decimals = parsed.decimals;
+    // Parsed JSON does not carry the raw Token-2022 TLV bytes needed to
+    // independently inspect transfer-fee extensions. Do not treat an omitted
+    // parsed extension list as proof that no transfer fee is configured.
+    if (value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
+      extensionsMalformed = true;
+    }
   }
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
-    const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
-    if (bytes.length >= 82) {
-      const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
-      const ma = u32(0), fa = u32(46);
-      if (ma <= 1 && fa <= 1) {
-        mintAuthority = ma === 1;
-        freezeAuthority = fa === 1;
-      }
+    let bytes;
+    try {
+      bytes = Uint8Array.from(atob(raw[0]), character => character.charCodeAt(0));
+    } catch {
+      bytes = null;
+      extensionsMalformed = true;
     }
-    if (bytes.length >= 166) {
-      let offset = 166;
-      while (offset + 4 <= bytes.length) {
-        const type = bytes[offset] | (bytes[offset+1] << 8);
-        const length = bytes[offset+2] | (bytes[offset+3] << 8);
-        if (type === 0 && length === 0) break;
-        if (offset + 4 + length > bytes.length) break;
-        extensions.push(type);
-        offset += 4 + length;
+    if (bytes && bytes.length >= 82) {
+      decimals = bytes[44];
+      const u32 = index => (bytes[index] | (bytes[index + 1] << 8) |
+        (bytes[index + 2] << 16) | (bytes[index + 3] << 24)) >>> 0;
+      const mintAuthorityOption = u32(0), freezeAuthorityOption = u32(46);
+      if (mintAuthorityOption <= 1 && freezeAuthorityOption <= 1 && bytes[45] === 1) {
+        mintAuthority = mintAuthorityOption === 1;
+        freezeAuthority = freezeAuthorityOption === 1;
+      } else {
+        extensionsMalformed = true;
       }
+      if (bytes.length > 82) {
+        if (bytes.length < 166 || bytes[165] !== 1) {
+          extensionsMalformed = true;
+        } else {
+          const readU16 = index => bytes[index] | (bytes[index + 1] << 8);
+          const readU64 = index => {
+            let result = 0n;
+            for (let i = 7; i >= 0; i--) result = (result << 8n) | BigInt(bytes[index + i]);
+            return result;
+          };
+          const seen = new Set();
+          let offset = 166;
+          while (offset < bytes.length) {
+            if (offset + 4 > bytes.length) {
+              extensionsMalformed = true;
+              break;
+            }
+            const type = readU16(offset), length = readU16(offset + 2);
+            if (type === 0 && length === 0) {
+              if (bytes.subarray(offset).some(byte => byte !== 0)) extensionsMalformed = true;
+              break;
+            }
+            if (type === 0 || length === 0 || seen.has(type) || offset + 4 + length > bytes.length) {
+              extensionsMalformed = true;
+              break;
+            }
+            seen.add(type);
+            extensions.push(type);
+            const dataOffset = offset + 4;
+            if (type === 1) {
+              if (length !== 108) {
+                extensionsMalformed = true;
+                break;
+              }
+              const older = {
+                epoch: readU64(dataOffset + 72).toString(),
+                maximumFeeAtomic: readU64(dataOffset + 80).toString(),
+                basisPoints: readU16(dataOffset + 88)
+              };
+              const newer = {
+                epoch: readU64(dataOffset + 90).toString(),
+                maximumFeeAtomic: readU64(dataOffset + 98).toString(),
+                basisPoints: readU16(dataOffset + 106)
+              };
+              if (older.basisPoints > 10000 || newer.basisPoints > 10000) {
+                extensionsMalformed = true;
+                break;
+              }
+              const withheldAmountAtomic = readU64(dataOffset + 64).toString();
+              transferFeeConfig = {
+                configAuthorityPresent: bytes.subarray(dataOffset, dataOffset + 32).some(byte => byte !== 0),
+                withdrawAuthorityPresent: bytes.subarray(dataOffset + 32, dataOffset + 64).some(byte => byte !== 0),
+                withheldAmountAtomic,
+                older,
+                newer,
+                hasConfiguredFee: BigInt(older.maximumFeeAtomic) > 0n ||
+                  BigInt(newer.maximumFeeAtomic) > 0n || older.basisPoints > 0 ||
+                  newer.basisPoints > 0 || BigInt(withheldAmountAtomic) > 0n
+              };
+            }
+            offset += 4 + length;
+          }
+        }
+      }
+    } else if (bytes) {
+      extensionsMalformed = true;
     }
+  } else if (!parsed) {
+    extensionsMalformed = true;
   }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
+  return {
+    mintAuthority, freezeAuthority, extensions, extensionsMalformed,
+    transferFeeConfig, decimals, owner: value.owner
+  };
 }
+// The endpoint and pinned Ed25519 public key are deployment configuration,
+// not secrets. Missing or invalid configuration keeps Paper Buy fail-closed.
+async function checkTrustedTime(env) {
+  const attestation = await fetchTrustedTimeAttestation({
+    url: env.TRUSTED_TIME_URL,
+    publicKeyBase64: env.TRUSTED_TIME_PUBLIC_KEY
+  });
+  if (!attestation.ok) return attestation;
+  try {
+    const authority = await coordinatorRequest(env, "trusted-time/advance", {
+      nonce: attestation.nonce,
+      timestampMs: attestation.timestampMs,
+      signature: attestation.signature
+    });
+    return { ...attestation, authorityVerified: authority.ok === true };
+  } catch {
+    return {
+      ok: false,
+      reason: "Durable trusted-time anti-rollback authority rejected or could not persist the attestation"
+    };
+  }
+}
+
+async function checkPriceAgreement(mint, env) {
+  // Always fetch both observations directly; do not use the cached DexScreener
+  // market snapshot for this safety gate.
+  const [quote, dexResponse] = await Promise.all([
+    fetchJupiterQuote({
+      inputMint: SOLANA_USDC_MINT,
+      outputMint: mint,
+      amountAtomic: PAPER_BUY_USDC_ATOMIC,
+      apiKey: env.JUPITER_API_KEY
+    }),
+    fetch("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+      redirect: "error"
+    })
+  ]);
+  if (!dexResponse?.ok) throw new Error("Fresh DexScreener price unavailable");
+  const dexData = await dexResponse.json();
+  const market = (dexData?.pairs || [])
+    .filter(pair => pair.chainId === "solana" && pair.baseToken?.address === mint)
+    .sort((a, b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
+  const dexPriceUsd = Number(market?.priceUsd || 0);
+  if (!(dexPriceUsd > 0) || !Number.isFinite(dexPriceUsd)) {
+    throw new Error("Fresh DexScreener price is invalid");
+  }
+  if (!Number.isSafeInteger(quote.fetchedAt) ||
+      quote.fetchedAt > Date.now() ||
+      Date.now() - quote.fetchedAt > PAPER_QUOTE_MAX_AGE_MS ||
+      quote.inputMint !== SOLANA_USDC_MINT || quote.outputMint !== mint ||
+      quote.inputAmountAtomic !== PAPER_BUY_USDC_ATOMIC ||
+      quote.evidenceClass !== "provider-response-unverified") {
+    throw new Error("Jupiter quote is stale or does not match the requested Paper Buy");
+  }
+  const [mintAccount] = await rpcBatch([
+    { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "confirmed" }] }
+  ], env);
+  const decimals = mintDetails(mintAccount).decimals;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+    throw new Error("Mint decimals unavailable; price agreement cannot be verified");
+  }
+  const jupiterPriceUsd = atomicUnitRatioToNumber({
+    numeratorAtomic: PAPER_BUY_USDC_ATOMIC,
+    numeratorDecimals: 6, // USDC has six decimal places.
+    denominatorAtomic: quote.outputAmountAtomic,
+    denominatorDecimals: decimals
+  });
+  const comparison = comparePaperPrices({ dexPriceUsd, jupiterPriceUsd });
+  if (!comparison.ok) {
+    return { ok: false, reason: "Jupiter/DexScreener price deviation exceeds the 1% Paper Buy limit",
+      deviationPct: comparison.deviationPct };
+  }
+  return { ok: true, deviationPct: comparison.deviationPct,
+    dexPriceUsd, jupiterPriceUsd, quoteFetchedAt: quote.fetchedAt,
+    evidenceClass: "provider-response-unverified" };
+}
+
 async function inspectMint(mint, env) {
   // Check for a real Solana market first. New-token profile entries can exist
   // before DexScreener has indexed a tradable pair; avoid spending RPC calls then.
@@ -445,6 +638,14 @@ async function inspectMint(mint, env) {
   if (volume < 1000) reasons.push("24h volume below $1,000");
   if (sells <= 0) reasons.push("No 24h sells");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
+  if (!["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"].includes(details.owner)) {
+    reasons.push("Mint account owner is not a recognized SPL token program");
+  }
+  if (details.extensionsMalformed) reasons.push("Token-2022 mint extension data is malformed or incomplete");
+  if (details.transferFeeConfig &&
+      (details.transferFeeConfig.configAuthorityPresent || details.transferFeeConfig.hasConfiguredFee)) {
+    reasons.push("Token-2022 transfer-fee configuration requires manual fee review");
+  }
   if (concentration.largestOwnerAbove30Percent) reasons.push("Largest holder above 30%");
   if (concentration.topTenOwnersAbove50Percent) reasons.push("Top 10 holders above 50%");
   const rugScore = Number(rug?.score);
@@ -865,6 +1066,88 @@ export default {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
         }
       }
+      if (url.pathname === "/api/live-order/lifecycle" && request.method === "POST") {
+        // Administrative bookkeeping only. This endpoint never signs or submits a transaction.
+        try {
+          if (!(await authorizedFreshMfa(request, env))) {
+            return json({ error: "Fresh MFA verification required for live-order lifecycle changes" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; lifecycle request denied" }, 503);
+        }
+        const contentLength = request.headers.get("Content-Length");
+        if (contentLength !== null &&
+            (!/^\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
+          return json({ error: "Lifecycle request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        let body;
+        try {
+          const raw = await request.text();
+          const actualLength = new TextEncoder().encode(raw).length;
+          if (actualLength > 2048) return json({ error: "Lifecycle request is too large" }, 413);
+          if (contentLength !== null && Number(contentLength) !== actualLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          body = JSON.parse(raw);
+        } catch {
+          return json({ error: "Lifecycle request JSON is malformed" }, 400);
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            typeof body.operation !== "string") {
+          return json({ error: "Invalid lifecycle operation" }, 400);
+        }
+        try {
+          if (body.operation === "create") {
+            if (Object.keys(body).sort().join(",") !== "operation,record" ||
+                !body.record || typeof body.record !== "object" || Array.isArray(body.record)) {
+              return json({ error: "Invalid create lifecycle payload" }, 400);
+            }
+            const requestHashBytes = await crypto.subtle.digest(
+              "SHA-256", new TextEncoder().encode(JSON.stringify(body.record))
+            );
+            const requestHash = [...new Uint8Array(requestHashBytes)]
+              .map(byte => byte.toString(16).padStart(2, "0")).join("");
+            const result = await liveOrderLedgerRequest(env, "/create-order", {
+              record: body.record, requestHash
+            });
+            return json({ ok: true, ...result });
+          }
+          if (body.operation === "transition") {
+            if (Object.keys(body).sort().join(",") !==
+                "expectedVersion,metadata,nextStatus,operation,orderId" ||
+                !["validated", "submitted", "reconciliation_required", "rejected"].includes(body.nextStatus)) {
+              return json({ error: "Invalid or disallowed lifecycle transition" }, 400);
+            }
+            const result = await liveOrderLedgerRequest(env, "/transition-order", {
+              orderId: body.orderId,
+              expectedVersion: body.expectedVersion,
+              nextStatus: body.nextStatus,
+              metadata: body.metadata
+            });
+            return json({ ok: true, ...result });
+          }
+          if (body.operation === "reconcile") {
+            if (Object.keys(body).sort().join(",") !== "expectedVersion,operation,orderId") {
+              return json({ error: "Invalid reconcile lifecycle payload" }, 400);
+            }
+            const result = await liveOrderLedgerRequest(env, "/reconcile-order", {
+              orderId: body.orderId, expectedVersion: body.expectedVersion
+            });
+            return json({ ok: true, ...result });
+          }
+          return json({ error: "Unsupported lifecycle operation" }, 400);
+        } catch (error) {
+          return json({
+            error: error?.status === 503
+              ? "Live-order lifecycle service unavailable; no transaction was signed or submitted"
+              : error.message || "Lifecycle request rejected",
+            ...(error?.result?.reason ? { reason: error.result.reason } : {})
+          }, error?.status || 400);
+        }
+      }
       if (url.pathname === "/api/live-order/evidence" && request.method === "POST") {
         // Read-only preparation endpoint. It never builds, signs, or submits a transaction.
         // Require the existing authenticated dashboard session before invoking
@@ -1028,13 +1311,21 @@ export default {
           if (!trustedTime.ok) return json({ error: "Paper Buy blocked: " + trustedTime.reason }, 503);
           const inspection = await inspectMint(mint, env);
           if (!inspection.ok) return json({ error: "Paper Buy safety checks rejected the mint", reasons: inspection.reasons || [] }, 409);
-          const agreement = await checkPriceAgreement(mint, inspection.price, env);
+          const agreement = await checkPriceAgreement(mint, env);
           if (!agreement.ok) return json({ error: "Paper Buy blocked: " + agreement.reason }, 503);
-          const now = new Date().toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
+          // Re-attest immediately before creating the simulated fill so lengthy
+          // market/RPC checks cannot leave the trusted timestamp stale.
+          const commitTime = await checkTrustedTime(env);
+          if (!commitTime.ok) return json({ error: "Paper Buy blocked: " + commitTime.reason }, 503);
+          const quoteAgeMs = commitTime.timestampMs - agreement.quoteFetchedAt;
+          if (!Number.isSafeInteger(quoteAgeMs) || quoteAgeMs > PAPER_QUOTE_MAX_AGE_MS || quoteAgeMs < -30000) {
+            return json({ error: "Paper Buy blocked: Jupiter quote is outside the trusted-time freshness window" }, 503);
+          }
+          const now = new Date(commitTime.timestampMs).toISOString(), fillPrice = agreement.dexPriceUsd * (1 + SLIPPAGE_PCT / 100);
           const trade = {
             id: crypto.randomUUID(), mint, name: inspection.market?.baseToken?.name || "Unknown token",
             symbol: inspection.market?.baseToken?.symbol || "", imageUrl: inspection.market?.imageUrl || inspection.market?.info?.imageUrl || null,
-            amount: 5, buyPrice: fillPrice, quotedPrice: Number(inspection.price), currentPrice: Number(inspection.price),
+            amount: 5, buyPrice: fillPrice, quotedPrice: agreement.dexPriceUsd, currentPrice: agreement.dexPriceUsd,
             peakPrice: fillPrice, lastPriceAt: now, tokens: 5 / fillPrice, sold: false, boughtAt: now,
             mode: "paper", riskChecks: "passed", entry: entryFeatures(inspection)
           };

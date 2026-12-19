@@ -90,3 +90,302 @@ test("Durable Object rejects malformed payloads and missing secret", async () =>
   assert.equal((await configured.fetch(request([]))).status, 400);
   assert.equal((await configured.fetch(request({}, { "Content-Type": "text/plain" }))).status, 415);
 });
+
+test("Durable Object exposes no caller-controlled order transition or reconciliation route", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  for (const [pathname, method, body] of [
+    ["/transition", "POST", { orderId: binding.idempotencyKey, expectedVersion: 1, nextStatus: "submitted", signature: "S".repeat(64) }],
+    ["/reconcile", "POST", { orderId: binding.idempotencyKey, expectedVersion: 1 }],
+    ["/submit", "POST", { signature: "S".repeat(64) }]
+  ]) {
+    const response = await object.fetch(new Request("https://do.internal" + pathname, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }));
+    assert.equal(response.status, 404, pathname + " must remain unavailable");
+    assert.deepEqual(await response.json(), { error: "Not found" });
+  }
+});
+
+
+const orderHash = "a".repeat(64);
+const orderRecord = {
+  orderId: "internal-order-lifecycle-123",
+  status: "created",
+  createdAt: 1_800_000_000_000,
+  settlement: {
+    owner: "11111111111111111111111111111111",
+    inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    outputMint: "So11111111111111111111111111111111111111112",
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750"
+  }
+};
+function internalRequest(path, body) {
+  return new Request("https://do.internal" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+function rpcOk(payload) {
+  return new Response(JSON.stringify(payload), {
+    status: 200, headers: { "Content-Type": "application/json" }
+  });
+}
+
+test("internal Durable Object API creates lifecycle records idempotently", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const payload = { record: orderRecord, requestHash: orderHash };
+  const first = await object.fetch(internalRequest("/create-order", payload));
+  const duplicate = await object.fetch(internalRequest("/create-order", payload));
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).duplicate, false);
+  assert.equal(duplicate.status, 200);
+  assert.equal((await duplicate.json()).duplicate, true);
+  const conflict = await object.fetch(internalRequest("/create-order", {
+    record: { ...orderRecord, createdAt: orderRecord.createdAt + 1 },
+    requestHash: "b".repeat(64)
+  }));
+  assert.equal(conflict.status, 409);
+});
+
+test("internal lifecycle API uses versioned transitions and rejects caller terminal outcomes", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const create = await object.fetch(internalRequest("/create-order", {
+    record: orderRecord, requestHash: orderHash
+  }));
+  assert.equal(create.status, 200);
+  const transition = async (expectedVersion, nextStatus, metadata = {}) => object.fetch(
+    internalRequest("/transition-order", {
+      orderId: orderRecord.orderId, expectedVersion, nextStatus, metadata
+    })
+  );
+  assert.equal((await transition(1, "validated")).status, 200);
+  assert.equal((await transition(2, "submitted", { signature: "S".repeat(64) })).status, 200);
+  assert.equal((await transition(3, "reconciliation_required")).status, 200);
+  const forged = await transition(4, "confirmed", {
+    finalizedAt: 1_800_000_000_100,
+    reconciledAt: 1_800_000_000_100,
+    reconciliationResult: "confirmed"
+  });
+  assert.equal(forged.status, 400);
+  const stale = await transition(2, "reconciliation_required");
+  assert.equal(stale.status, 409);
+});
+
+test("internal reconcile route finalizes only from finalized signature and transaction metadata", async () => {
+  const rpcCalls = [];
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
+  }, {
+    now: () => 1_800_000_000_100,
+    fetchImpl: async (url, options) => {
+      const payload = JSON.parse(options.body);
+      rpcCalls.push(payload);
+      if (payload.method === "getSignatureStatuses") {
+        return rpcOk({
+          jsonrpc: "2.0", id: "signature-reconcile",
+          result: { value: [{ slot: 99, err: null, confirmationStatus: "finalized" }] }
+        });
+      }
+      return rpcOk({
+        jsonrpc: "2.0", id: "signature-transaction-reconcile",
+        result: {
+          slot: 99,
+          transaction: { signatures: ["S".repeat(64)] },
+          meta: {
+            err: null,
+            preTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "2000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 9 } }
+            ],
+            postTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "1000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "900", decimals: 9 } }
+            ]
+          }
+        }
+      });
+    }
+  });
+  await object.fetch(internalRequest("/create-order", {
+    record: orderRecord, requestHash: orderHash
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 1,
+    nextStatus: "validated", metadata: {}
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 2,
+    nextStatus: "submitted", metadata: { signature: "S".repeat(64) }
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 3,
+    nextStatus: "reconciliation_required", metadata: {}
+  }));
+  const requests = await Promise.all([
+    object.fetch(internalRequest("/reconcile-order", {
+      orderId: orderRecord.orderId, expectedVersion: 4
+    })),
+    object.fetch(internalRequest("/reconcile-order", {
+      orderId: orderRecord.orderId, expectedVersion: 4
+    }))
+  ]);
+  const results = await Promise.all(requests.map(response => response.json()));
+  assert.deepEqual(requests.map(response => response.status).sort(), [200, 409]);
+  const result = results.find(value => value.ok);
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.reconciliationResult, "confirmed");
+  assert.equal(result.record.settlementProof.inputSpentAtomic, "1000");
+  assert.equal(result.record.settlementProof.outputReceivedAtomic, "800");
+  assert.equal(result.record.settlementProof.mode, "read-only-finalized-token-settlement");
+  assert.equal(result.record.settlementProof.finalizedSlot, 99);
+  assert.equal(result.version, 5);
+  assert.equal(rpcCalls.filter(call => call.method === "getSignatureStatuses").length, 4);
+  assert.equal(rpcCalls.filter(call => call.method === "getTransaction").length, 4);
+  const replay = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(replay.status, 409);
+});
+
+test("reconciliation stays fail-closed with only one configured RPC provider", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com"
+  });
+  await object.fetch(internalRequest("/create-order", {
+    record: orderRecord, requestHash: orderHash
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 1,
+    nextStatus: "validated", metadata: {}
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 2,
+    nextStatus: "submitted", metadata: { signature: "S".repeat(64) }
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 3,
+    nextStatus: "reconciliation_required", metadata: {}
+  }));
+  const response = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).reason, /not configured/);
+});
+
+test("internal lifecycle routes reject extra fields and non-POST requests", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const extra = await object.fetch(internalRequest("/create-order", {
+    record: orderRecord, requestHash: orderHash, execute: true
+  }));
+  assert.equal(extra.status, 400);
+  const get = await object.fetch(new Request("https://do.internal/create-order"));
+  assert.equal(get.status, 404);
+});
+
+
+async function stageReconciliationOrder(object) {
+  await object.fetch(internalRequest("/create-order", {
+    record: orderRecord, requestHash: orderHash
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 1,
+    nextStatus: "validated", metadata: {}
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 2,
+    nextStatus: "submitted", metadata: { signature: "S".repeat(64) }
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 3,
+    nextStatus: "reconciliation_required", metadata: {}
+  }));
+}
+
+test("insufficient finalized output cannot confirm an order and can be retried safely", async () => {
+  let underpay = true;
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
+  }, {
+    now: () => 1_800_000_000_200,
+    fetchImpl: async (url, options) => {
+      const payload = JSON.parse(options.body);
+      if (payload.method === "getSignatureStatuses") {
+        return rpcOk({
+          jsonrpc: "2.0", id: "signature-reconcile",
+          result: { value: [{ slot: 101, err: null, confirmationStatus: "finalized" }] }
+        });
+      }
+      const outputAfter = underpay ? "700" : "900";
+      return rpcOk({
+        jsonrpc: "2.0", id: "signature-transaction-reconcile",
+        result: {
+          slot: 101,
+          transaction: { signatures: ["S".repeat(64)] },
+          meta: {
+            err: null,
+            preTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "2000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 9 } }
+            ],
+            postTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "1000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: outputAfter, decimals: 9 } }
+            ]
+          }
+        }
+      });
+    }
+  });
+  await stageReconciliationOrder(object);
+  const rejected = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).reason, /do not satisfy/);
+  underpay = false;
+  const retried = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(retried.status, 200);
+  const result = await retried.json();
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.settlementProof.outputReceivedAtomic, "800");
+});
+
+test("RPC timeout leaves the order non-terminal and does not authorize confirmation", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
+  }, {
+    fetchImpl: async () => { throw new Error("simulated network timeout"); }
+  });
+  await stageReconciliationOrder(object);
+  const first = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(first.status, 503);
+  assert.match((await first.json()).reason, /reconciliation failed/);
+  const retry = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(retry.status, 503);
+});

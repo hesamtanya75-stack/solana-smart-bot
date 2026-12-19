@@ -4,13 +4,18 @@
  * Caller must supply a stable SHA-256 request fingerprint (hex).
  */
 import { transitionOrder, validateOrderRecord } from "./live-order-lifecycle.js";
+import { verifyFinalizedTokenSettlement } from "./solana-wallet-reconciliation.js";
 
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const copyEntry = entry => entry === undefined ? undefined : {
   ...entry,
-  record: entry.record ? { ...entry.record } : entry.record
+  record: entry.record ? {
+    ...entry.record,
+    ...(entry.record.settlement ? { settlement: { ...entry.record.settlement } } : {}),
+    ...(entry.record.settlementProof ? { settlementProof: { ...entry.record.settlementProof } } : {})
+  } : entry.record
 };
 
 export class LiveOrderLedger {
@@ -47,11 +52,18 @@ export class LiveOrderLedger {
             existingEvidenceDigest !== incomingEvidenceDigest) {
           return { ok: false, conflict: true, reason: "Idempotency key reused with different evidence" };
         }
-        return { ok: true, duplicate: true, record: { ...existing.record }, version: existing.version };
+        return { ok: true, duplicate: true, record: copyEntry(existing).record, version: existing.version };
       }
-      const entry = { requestHash: normalizedHash, record: { ...record }, version: 1 };
+      const entry = {
+        requestHash: normalizedHash,
+        record: {
+          ...record,
+          ...(record.settlement ? { settlement: { ...record.settlement } } : {})
+        },
+        version: 1
+      };
       await txn.put(key, entry);
-      return { ok: true, duplicate: false, record: { ...entry.record }, version: entry.version };
+      return { ok: true, duplicate: false, record: copyEntry(entry).record, version: entry.version };
     });
   }
 
@@ -84,7 +96,7 @@ export class LiveOrderLedger {
       if (!result.ok) return result;
       const updated = { ...entry, record: result.record, version: entry.version + 1 };
       await txn.put(key, updated);
-      return { ok: true, record: { ...updated.record }, version: updated.version };
+      return { ok: true, record: copyEntry(updated).record, version: updated.version };
     });
   }
 
@@ -117,11 +129,50 @@ export class LiveOrderLedger {
         !Number.isSafeInteger(evidence.observedAt) || evidence.observedAt <= 0) {
       return { ok: false, reason: "Reconciliation evidence is invalid or mismatched" };
     }
+    if (evidence.outcome !== "pending" &&
+        (evidence.rpcProvidersVerified !== 2 || evidence.corroboratingProviderVerified !== true)) {
+      return { ok: false, reason: "Terminal reconciliation requires independent RPC provider agreement" };
+    }
     if (evidence.outcome === "pending") {
       return { ok: true, pending: true, version: current.version };
     }
     if (!Number.isSafeInteger(evidence.slot) || evidence.slot < 1) {
       return { ok: false, reason: "Finalized reconciliation must include a valid slot" };
+    }
+
+    let settlementProof;
+    if (evidence.outcome === "confirmed") {
+      const expectations = current.record.settlement;
+      if (evidence.transactionMetaVerified !== true || !evidence.transactionMeta ||
+          !expectations) {
+        return {
+          ok: false,
+          settlementPending: true,
+          reason: "Confirmed signature is not sufficient; finalized wallet token settlement evidence is required"
+        };
+      }
+      const settlement = verifyFinalizedTokenSettlement({
+        ...expectations,
+        transactionMeta: evidence.transactionMeta
+      });
+      if (!settlement.ok) {
+        return {
+          ok: false,
+          settlementPending: true,
+          reason: settlement.reason || "Finalized wallet token settlement could not be verified"
+        };
+      }
+      settlementProof = {
+        mode: settlement.mode,
+        finalizedSlot: evidence.slot,
+        inputSpentAtomic: settlement.inputSpentAtomic,
+        outputReceivedAtomic: settlement.outputReceivedAtomic,
+        inputDecimals: settlement.inputDecimals,
+        outputDecimals: settlement.outputDecimals,
+        rpcProvidersVerified: evidence.rpcProvidersVerified,
+        corroboratingProviderVerified: evidence.corroboratingProviderVerified,
+        verifiedAt: evidence.observedAt
+      };
     }
 
     return this.storage.transaction(async txn => {
@@ -136,15 +187,32 @@ export class LiveOrderLedger {
         return { ok: false, conflict: true, reason: "Order changed during reconciliation" };
       }
       const terminal = evidence.outcome;
-      const result = transitionOrder(entry.record, terminal, {
-        finalizedAt: evidence.observedAt,
-        reconciledAt: evidence.observedAt,
-        reconciliationResult: terminal
-      });
-      if (!result.ok) return result;
-      const updated = { ...entry, record: result.record, version: entry.version + 1 };
+      let finalizedRecord;
+      if (terminal === "confirmed") {
+        // Construct the terminal record only after the immutable settlement
+        // expectations have been verified against finalized token balances.
+        finalizedRecord = {
+          ...entry.record,
+          status: "confirmed",
+          finalizedAt: evidence.observedAt,
+          reconciledAt: evidence.observedAt,
+          reconciliationResult: "confirmed",
+          settlementProof
+        };
+      } else {
+        const result = transitionOrder(entry.record, terminal, {
+          finalizedAt: evidence.observedAt,
+          reconciledAt: evidence.observedAt,
+          reconciliationResult: terminal
+        });
+        if (!result.ok) return result;
+        finalizedRecord = result.record;
+      }
+      const finalizedValid = validateOrderRecord(finalizedRecord);
+      if (!finalizedValid.ok) return finalizedValid;
+      const updated = { ...entry, record: finalizedRecord, version: entry.version + 1 };
       await txn.put(key, updated);
-      return { ok: true, pending: false, record: { ...updated.record }, version: updated.version };
+      return { ok: true, pending: false, record: copyEntry(updated).record, version: updated.version };
     });
   }
 }

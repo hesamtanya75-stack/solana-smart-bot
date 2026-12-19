@@ -1,6 +1,46 @@
+
+const TRUSTED_TIME_DOMAIN = "solana-smart-bot-trusted-time-v1";
+
+function decodeTrustedTimeBase64(value, expectedLength) {
+  if (typeof value !== "string" || value.length > 256) return null;
+  try {
+    const binary = atob(value);
+    if (btoa(binary) !== value) return null;
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    return bytes.length === expectedLength ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyTrustedTimeAttestationProof({ nonce, timestampMs, signature, publicKeyBase64 } = {}) {
+  if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
+      !Number.isSafeInteger(timestampMs) || timestampMs <= 0) {
+    return { ok: false, reason: "Trusted time proof fields are invalid" };
+  }
+  const publicKey = decodeTrustedTimeBase64(publicKeyBase64, 32);
+  const signatureBytes = decodeTrustedTimeBase64(signature, 64);
+  if (!publicKey || !signatureBytes) {
+    return { ok: false, reason: "Trusted time proof key or signature encoding is invalid" };
+  }
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" }, key, signatureBytes,
+      new TextEncoder().encode(TRUSTED_TIME_DOMAIN + "\n" + nonce + "\n" + String(timestampMs))
+    );
+    return verified
+      ? { ok: true, nonce, timestampMs }
+      : { ok: false, reason: "Trusted time attestation signature verification failed" };
+  } catch {
+    return { ok: false, reason: "Trusted time attestation signature verification failed" };
+  }
+}
+
 const STATE_KEY = "paper-state";
 const VERSION_KEY = "paper-state-version";
 const IMPORT_KEY = "paper-state-imported";
+const TRUSTED_TIME_WATERMARK_KEY = "trusted-time-watermark";
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -139,14 +179,23 @@ function validateState(input) {
 }
 
 export class PaperStateCoordinator {
-  constructor(stateful) {
+  constructor(stateful, env = {}) {
     this.stateful = stateful;
     this.storage = stateful.storage;
+    this.env = env;
   }
 
   async fetch(request) {
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/trusted-time/advance" && request.method === "POST") {
+        const body = await request.json();
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).sort().join(",") !== "nonce,signature,timestampMs") {
+          throw new TypeError("Invalid trusted-time proof payload");
+        }
+        return response(await this.advanceTrustedTime(body));
+      }
       if (url.pathname === "/snapshot" && request.method === "GET") {
         return response(await this.snapshot());
       }
@@ -175,13 +224,35 @@ export class PaperStateCoordinator {
       return response({ error: "Not found" }, 404);
     } catch (error) {
       const message = String(error?.message || error);
-      const status = message === "Version conflict" || message === "Already initialized" || message === "Operation conflict"
+      const status = message === "Version conflict" || message === "Already initialized" ||
+        message === "Operation conflict" || message === "Trusted time rollback or replay detected"
         ? 409
         : error instanceof TypeError || error instanceof SyntaxError
           ? 400
           : 503;
       return response({ error: message }, status);
     }
+  }
+
+  async advanceTrustedTime(proof) {
+    const verified = await verifyTrustedTimeAttestationProof({
+      ...proof,
+      publicKeyBase64: this.env.TRUSTED_TIME_PUBLIC_KEY
+    });
+    if (!verified.ok) throw new TypeError(verified.reason);
+    return this.storage.transaction(async txn => {
+      const previous = await txn.get(TRUSTED_TIME_WATERMARK_KEY);
+      if (previous !== undefined &&
+          (!Number.isSafeInteger(previous) || verified.timestampMs <= previous)) {
+        throw new Error("Trusted time rollback or replay detected");
+      }
+      await txn.put(TRUSTED_TIME_WATERMARK_KEY, verified.timestampMs);
+      return {
+        ok: true,
+        timestampMs: verified.timestampMs,
+        previousTimestampMs: previous ?? null
+      };
+    });
   }
 
   async snapshot() {
