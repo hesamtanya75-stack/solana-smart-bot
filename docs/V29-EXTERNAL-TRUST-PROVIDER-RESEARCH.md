@@ -207,3 +207,31 @@ The RFC's transport requirements and IANA registration are documented at:
 - https://www.iana.org/assignments/service-names-port-numbers/
 
 This is a documentation correction only. No network probe, live Roughtime request, UDP adapter implementation, provider approval, production key pinning, gateway provisioning, or runtime configuration change was performed.
+
+## 2D. Cloudflare Roughtime-2 — third-source documentary candidate — 2026-12-19
+
+A stronger third-source candidate is now documented by Cloudflare itself (not merely an aggregator):
+
+- Operator: Cloudflare, via its official Time Services documentation.
+- Endpoint: `roughtime.cloudflare.com:2003`.
+- Transport: UDP only in the published client configuration.
+- Public key (Ed25519): `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`.
+- Cloudflare's usage documentation explicitly supplies the endpoint and matching key and shows a client invocation that uses that key. It also states the service is in beta and the root public key may change.
+- Cloudflare's official ecosystem configuration independently lists the same endpoint/key.
+- This is a different named service/operator from time.txryan.com and SIDN Labs TimeNL. Cloudflare documents its service as using its anycast network.
+
+Evidence:
+- Cloudflare usage docs: https://developers.cloudflare.com/time-services/roughtime/usage/
+- Cloudflare Roughtime docs: https://developers.cloudflare.com/time-services/roughtime/
+- Cloudflare official ecosystem config: https://github.com/cloudflare/roughtime/blob/master/ecosystem.json.go
+- Cloudflare service overview: https://www.cloudflare.com/en-gb/time/
+
+Assessment:
+- Operator identity and endpoint/key association: DOCUMENTED by the operator; independent external ownership audit/key-custody attestation not obtained.
+- RFC 10049 v1 profile: Cloudflare's current docs identify the service as Roughtime; verify actual on-wire v1 response in a live test before marking runtime verified.
+- Transport fit: UDP-only in official configuration. RFC 10049 supports UDP and TCP and recommends servers support both, so UDP-only is not an RFC violation. It does not work with this branch's current TCP-only adapter without a separately reviewed UDP transport implementation.
+- Live reachability, fresh-nonce response, delegated certificate chain, signature, Merkle inclusion proof, timestamp/radius bounds, and key-rotation behavior: NOT TESTED in this documentation review.
+
+**Disposition: DOCUMENTED THIRD-SOURCE CANDIDATE; NOT LIVE-VERIFIED; NOT YET APPROVED FOR THE GATEWAY.** Do not count it as an operationally verified quorum source until the UDP adapter (or operator-confirmed TCP endpoint) is reviewed and a live cryptographic verification is recorded. Because Cloudflare labels the service beta and warns that its root key may change, production pinning must include an authenticated key-update/rotation process and fail-closed behavior.
+
+No live probe was run and no runtime, manifest, allowlist, key pin, secret, Cloudflare resource, or Mainnet setting was changed.
