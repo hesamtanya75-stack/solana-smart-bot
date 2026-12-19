@@ -162,7 +162,7 @@ A pure gateway-side policy module now accepts exactly three upstream time sample
 
 **Critical boundary:** `trusted-time-quorum-policy.js` does not parse Roughtime packets and does not verify signatures, root delegations, or operator identity. Its `verified: true` input is an internal assertion from the future cryptographic verifier, not proof by itself. Do not expose this helper to untrusted callers or treat its unit tests as evidence that either upstream is authenticated.
 
-The Worker currently signs/verifies the V1 nonce + timestamp payload and has no signed uncertainty field. Production use therefore remains blocked until the V2 attestation contract includes bounded uncertainty and the gateway's signed statement binds all three source identities and the resulting interval. The gateway must not discard the interval uncertainty when producing an attestation.
+The Worker now uses the V2 nonce-bound Ed25519 attestation contract, including bounded uncertainty and all three source identities, and advances the coordinator's V2 interval watermark. This is runtime integration of the gateway assertion only; it does not authenticate upstream Roughtime packets or establish operator independence. The external gateway must not discard interval uncertainty when producing an attestation.
 
 ### Quorum policy tests
 
@@ -173,6 +173,6 @@ The V29 workflow now runs `tests/trusted-time-quorum-policy.test.mjs` for both p
 
 The branch now contains `trusted-time-attestation-v2.js` and its unit tests. The canonical Ed25519 payload binds the domain/version, key ID, request nonce, timestamp, bounded uncertainty, and three distinct sorted source-operator IDs. Verification requires an expected key ID and a public key supplied from trusted out-of-band pinning configuration; a self-supplied key or an unpinned key ID is rejected.
 
-**Scope boundary:** this is not yet wired into `fetchTrustedTimeAttestation` or the Worker policy path. The existing runtime fetch flow remains V1 (nonce + timestamp). V2 does not fetch upstream Roughtime, validate Roughtime signatures/delegations, prove operator independence, manage key rotation, or provision a gateway. A passing V2 unit test proves only that the isolated verifier checks its signed payload against the provided pinned key.
+**Scope boundary:** the V2 client and coordinator path are now wired into the Worker policy path, with no V1 downgrade. V2 still does not fetch or parse upstream Roughtime packets, validate upstream signatures/root delegations, prove operator independence, manage production key rotation, or provision an external gateway. The client verifies the gateway's signed payload against deployment-provided pinned configuration; a passing unit test proves only this contract behavior, not upstream time authenticity.
 
 Before V2 can become a runtime trust gate, implement and test a versioned response parser/fetch path, bind the configured pinned key ID and key to deployment-controlled configuration, add freshness checks against the full uncertainty interval, add replay/nonce handling and key-rotation policy, and connect only after the gateway has independently verified all three upstream roots. Until then, V2 is a contract primitive and the trusted-time production gate remains blocked.
