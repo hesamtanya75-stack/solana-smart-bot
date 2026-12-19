@@ -6,7 +6,9 @@
 
 import {
   createRoughtimeV1Request,
-  verifyRoughtimeV1Response
+  deriveRoughtimeV1ChainedNonce,
+  verifyRoughtimeV1Response,
+  verifyRoughtimeV1TwoRoundSequence
 } from "./roughtime-rfc10049-v1.js";
 
 const MAGIC = new Uint8Array([0x52, 0x4f, 0x55, 0x47, 0x48, 0x54, 0x49, 0x4d]);
@@ -203,5 +205,113 @@ export async function queryAndVerifyRoughtimeV1Tcp({
     return { ...verified, transport: "tcp", requestPacket, responsePacket: exchange.responsePacket };
   } catch (error) {
     return { ok: false, reason: String(error?.message || "Roughtime TCP query failed") };
+  }
+}
+
+
+/**
+ * Query the same three pinned operators twice in RFC 10049 measurement order,
+ * chaining each fresh nonce from the complete preceding response. The
+ * sequence verifier re-checks all six packets, delegations, signatures,
+ * Merkle proofs, root-key identity, nonce chain, and causal ordering.
+ *
+ * Operator IDs, endpoints, and root keys must come from reviewed trusted
+ * configuration. Distinct labels/keys alone do not prove real-world operator
+ * or upstream independence.
+ */
+export async function collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
+  operators,
+  connect,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  maxUncertaintyMs = 10_000,
+  firstNonce
+} = {}) {
+  const initialNonce = firstNonce === undefined
+    ? (globalThis.crypto?.getRandomValues
+        ? crypto.getRandomValues(new Uint8Array(32))
+        : null)
+    : bytes(firstNonce);
+  if (!Array.isArray(operators) || operators.length !== 3 ||
+      typeof connect !== "function" || !initialNonce || initialNonce.byteLength !== 32 ||
+      !Number.isSafeInteger(maxUncertaintyMs) || maxUncertaintyMs < 1) {
+    return { ok: false, reason: "Roughtime TCP quorum configuration is invalid" };
+  }
+
+  const normalized = operators.map(operator => ({
+    operatorId: operator?.operatorId,
+    hostname: operator?.hostname,
+    port: operator?.port ?? 5319,
+    rootPublicKey: bytes(operator?.rootPublicKey)
+  }));
+  if (!normalized.every(operator =>
+        typeof operator.operatorId === "string" &&
+        /^[a-z0-9][a-z0-9.-]{2,127}$/.test(operator.operatorId) &&
+        validEndpoint(operator.hostname, operator.port) &&
+        operator.rootPublicKey?.byteLength === 32) ||
+      new Set(normalized.map(operator => operator.operatorId)).size !== 3 ||
+      new Set(normalized.map(operator => Array.from(operator.rootPublicKey).join(","))).size !== 3) {
+    return { ok: false, reason: "Roughtime TCP quorum requires three distinct configured operators and pinned root keys" };
+  }
+
+  const samples = [];
+  let expectedNonce = initialNonce;
+  try {
+    for (let index = 0; index < 6; index++) {
+      const operator = normalized[index % 3];
+      const requestPacket = await createRoughtimeV1Request({
+        nonce: expectedNonce,
+        rootPublicKey: operator.rootPublicKey
+      });
+      const exchange = await exchangeRoughtimeV1Tcp({
+        hostname: operator.hostname,
+        port: operator.port,
+        requestPacket,
+        connect,
+        timeoutMs,
+        maxResponseBytes: requestPacket.byteLength
+      });
+      if (!exchange.ok) {
+        return {
+          ok: false,
+          reason: "Roughtime TCP sample " + (index + 1) + " (" +
+            operator.operatorId + ") failed: " + exchange.reason
+        };
+      }
+      const randomBytes = index < 5
+        ? crypto.getRandomValues(new Uint8Array(32))
+        : undefined;
+      samples.push({
+        operatorId: operator.operatorId,
+        rootPublicKey: operator.rootPublicKey,
+        requestPacket,
+        responsePacket: exchange.responsePacket,
+        randomBytes
+      });
+      if (index < 5) {
+        expectedNonce = await deriveRoughtimeV1ChainedNonce({
+          previousResponsePacket: exchange.responsePacket,
+          randomBytes
+        });
+      }
+    }
+
+    const verified = await verifyRoughtimeV1TwoRoundSequence({
+      firstNonce: initialNonce,
+      samples,
+      maxUncertaintyMs
+    });
+    if (!verified.ok) return verified;
+    return {
+      ok: true,
+      version: verified.version,
+      transport: "tcp",
+      operatorIds: verified.operatorIds,
+      samples: verified.samples
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: String(error?.message || "Roughtime TCP quorum verification failed")
+    };
   }
 }
