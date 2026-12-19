@@ -4,7 +4,7 @@
  */
 import { LiveOrderLedger } from "./live-order-ledger.js";
 import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
-import { reconcileFinalizedSignature } from "./solana-signature-reconciler.js";
+import { reconcileFinalizedSignatureWithIndependentProviders } from "./solana-signature-reconciler.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 
 function reply(data, status = 200) {
@@ -28,7 +28,7 @@ export class LiveOrderLedgerObject {
     );
     // A single configured RPC is insufficient evidence for terminal settlement.
     this.ledger = new LiveOrderLedger(ctx.storage, primaryRpc && corroboratingRpc ? {
-      reconcileSignature: signature => reconcileFinalizedSignature({
+      reconcileSignature: signature => reconcileFinalizedSignatureWithIndependentProviders({
         signature,
         rpcUrl: primaryRpc.url,
         corroboratingRpcUrl: corroboratingRpc.url,
