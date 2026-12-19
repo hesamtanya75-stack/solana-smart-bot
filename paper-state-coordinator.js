@@ -39,7 +39,7 @@ async function verifyTrustedTimeV2AttestationProof({
   const payload = [
     TRUSTED_TIME_V2_DOMAIN, keyId, nonce, String(timestampMs), String(uncertaintyMs),
     sourceOperatorIds[0], sourceOperatorIds[1]
-  ].join("\\n");
+  ].join("\n");
   try {
     const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
     const verified = await crypto.subtle.verify(
