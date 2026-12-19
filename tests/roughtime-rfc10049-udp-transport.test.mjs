@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import {
   exchangeRoughtimeV1Udp,
-  queryAndVerifyRoughtimeV1Udp
+  queryAndVerifyRoughtimeV1Udp,
+  collectAndVerifyRoughtimeV1UdpTwoRoundSequence
 } from "../roughtime-rfc10049-udp-transport.js";
 
 const MAGIC = new TextEncoder().encode("ROUGHTIM");
@@ -113,4 +114,38 @@ test("RFC 10049 UDP verifier rejects invalid pinned keys and retry bounds before
   });
   assert.equal(invalidRetry.ok, false);
   assert.match(invalidRetry.reason, /configuration is invalid/);
+});
+
+
+test("RFC 10049 UDP two-round quorum rejects duplicate operators and roots before network access", async () => {
+  const rootA = new Uint8Array(32).fill(1);
+  const rootB = new Uint8Array(32).fill(2);
+  const duplicateIdentity = await collectAndVerifyRoughtimeV1UdpTwoRoundSequence({
+    operators: [
+      { operatorId: "operator-alpha", hostname: "127.0.0.1", port: 5319, rootPublicKey: rootA },
+      { operatorId: "operator-alpha", hostname: "127.0.0.1", port: 2002, rootPublicKey: rootB },
+      { operatorId: "operator-gamma", hostname: "127.0.0.1", port: 5319, rootPublicKey: new Uint8Array(32).fill(3) }
+    ]
+  });
+  assert.equal(duplicateIdentity.ok, false);
+  assert.match(duplicateIdentity.reason, /three distinct configured operators/);
+
+  const duplicateRoot = await collectAndVerifyRoughtimeV1UdpTwoRoundSequence({
+    operators: [
+      { operatorId: "operator-alpha", hostname: "127.0.0.1", rootPublicKey: rootA },
+      { operatorId: "operator-beta", hostname: "127.0.0.1", rootPublicKey: rootB },
+      { operatorId: "operator-gamma", hostname: "127.0.0.1", rootPublicKey: rootA }
+    ]
+  });
+  assert.equal(duplicateRoot.ok, false);
+  assert.match(duplicateRoot.reason, /three distinct configured operators/);
+});
+
+test("RFC 10049 UDP two-round quorum rejects invalid configuration without network access", async () => {
+  const result = await collectAndVerifyRoughtimeV1UdpTwoRoundSequence({
+    operators: [],
+    firstNonce: new Uint8Array(31)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /quorum configuration is invalid/);
 });
