@@ -979,7 +979,7 @@ export default {
         }
         const contentLength = request.headers.get("Content-Length");
         if (contentLength !== null &&
-            (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
+            (!/^\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
           return json({ error: "Lifecycle request is too large or malformed" }, 413);
         }
         if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
