@@ -192,7 +192,10 @@ test("independent RPC providers must agree on finalized slot and transaction met
     signature,
     rpcUrl: "https://rpc-a.example.com",
     corroboratingRpcUrl: "https://rpc-b.example.net",
-    fetchImpl: responseSequence(status, firstTx, status, firstTx)
+    fetchImpl: async (url, options) => {
+      if (JSON.parse(options.body).method === "getSignatureStatuses") return ok(status);
+      return ok(url.includes("rpc-a.example.com") ? firstTx : firstTx);
+    }
   });
   assert.equal(out.outcome, "confirmed");
   assert.equal(out.rpcProvidersVerified, 2);
@@ -202,7 +205,10 @@ test("independent RPC providers must agree on finalized slot and transaction met
     signature,
     rpcUrl: "https://rpc-a.example.com",
     corroboratingRpcUrl: "https://rpc-b.example.net",
-    fetchImpl: responseSequence(status, firstTx, status, secondTx)
+    fetchImpl: async (url, options) => {
+      if (JSON.parse(options.body).method === "getSignatureStatuses") return ok(status);
+      return ok(url.includes("rpc-a.example.com") ? firstTx : secondTx);
+    }
   }), /providers disagree/);
 });
 
