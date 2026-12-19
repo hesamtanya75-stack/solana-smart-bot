@@ -14,10 +14,10 @@ export function evaluateTrustedTimeQuoteWindow({
   allowedFutureMs = 30_000
 } = {}) {
   if (!Number.isSafeInteger(startTimestampMs) || startTimestampMs <= 0 ||
-      !Number.isSafeInteger(startUncertaintyMs) || startUncertaintyMs < 0 ||
+      !Number.isSafeInteger(startUncertaintyMs) || startUncertaintyMs < 0 || startUncertaintyMs > 10_000 ||
       !Number.isFinite(elapsedMs) || elapsedMs < 0 ||
       !Number.isSafeInteger(commitTimestampMs) || commitTimestampMs <= 0 ||
-      !Number.isSafeInteger(commitUncertaintyMs) || commitUncertaintyMs < 0 ||
+      !Number.isSafeInteger(commitUncertaintyMs) || commitUncertaintyMs < 0 || commitUncertaintyMs > 10_000 ||
       !Number.isSafeInteger(maxAgeMs) || maxAgeMs <= 0 ||
       !Number.isSafeInteger(allowedFutureMs) || allowedFutureMs < 0) {
     return { ok: false, reason: "Trusted-time quote window inputs are invalid" };
