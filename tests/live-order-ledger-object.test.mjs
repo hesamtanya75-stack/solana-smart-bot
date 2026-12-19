@@ -90,3 +90,22 @@ test("Durable Object rejects malformed payloads and missing secret", async () =>
   assert.equal((await configured.fetch(request([]))).status, 400);
   assert.equal((await configured.fetch(request({}, { "Content-Type": "text/plain" }))).status, 415);
 });
+
+test("Durable Object exposes no caller-controlled order transition or reconciliation route", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  for (const [pathname, method, body] of [
+    ["/transition", "POST", { orderId: binding.idempotencyKey, expectedVersion: 1, nextStatus: "submitted", signature: "S".repeat(64) }],
+    ["/reconcile", "POST", { orderId: binding.idempotencyKey, expectedVersion: 1 }],
+    ["/submit", "POST", { signature: "S".repeat(64) }]
+  ]) {
+    const response = await object.fetch(new Request("https://do.internal" + pathname, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }));
+    assert.equal(response.status, 404, pathname + " must remain unavailable");
+    assert.deepEqual(await response.json(), { error: "Not found" });
+  }
+});
