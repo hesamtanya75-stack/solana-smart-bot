@@ -2169,7 +2169,12 @@ test("authenticated Worker reconciliation route reaches the production ledger Du
   const ledgerStorage = new MemoryStorage();
   const ledger = new LiveOrderLedgerObject(
     { storage: ledgerStorage },
-    { LIVE_ORDER_EVIDENCE_HMAC_SECRET: "worker-do-integration-test-secret-at-least-32-characters" }
+    {
+      LIVE_ORDER_EVIDENCE_HMAC_SECRET: "worker-do-integration-test-secret-at-least-32-characters",
+      // Configure a valid public RPC so the ledger can distinguish an unknown
+      // order from an unavailable server-side reconciler. This test never calls RPC.
+      SOLANA_RPC_URL: "https://rpc.example.com"
+    }
   );
   let forwarded = 0;
   env.LIVE_ORDER_LEDGER = {
