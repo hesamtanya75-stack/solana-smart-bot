@@ -40,7 +40,11 @@ function readOwnerMintAmount(rows, owner, mint) {
   let found = false;
   const indexes = new Set();
   for (const row of rows) {
-    if (row?.owner !== owner || row?.mint !== mint) continue;
+    if (row?.mint !== mint) continue;
+    if (typeof row.owner !== "string" || !isValidSolanaPublicKey(row.owner)) {
+      return { ok: false, reason: "Matching-mint token-balance entry is missing a valid owner" };
+    }
+    if (row.owner !== owner) continue;
     if (!Number.isSafeInteger(row.accountIndex) || row.accountIndex < 0 ||
         indexes.has(row.accountIndex) ||
         !row.uiTokenAmount || typeof row.uiTokenAmount.amount !== "string" ||
@@ -71,6 +75,7 @@ export function verifyFinalizedTokenSettlement({
 }) {
   if (!isValidSolanaPublicKey(owner) || !isValidSolanaPublicKey(inputMint) ||
       !isValidSolanaPublicKey(outputMint) || inputMint === outputMint ||
+      inputMint === "11111111111111111111111111111111" || outputMint === "11111111111111111111111111111111" ||
       typeof inputAmountAtomic !== "string" || !/^[1-9]\d*$/.test(inputAmountAtomic) ||
       typeof minOutputAmountAtomic !== "string" || !/^[1-9]\d*$/.test(minOutputAmountAtomic)) {
     return { ok: false, reason: "Token settlement expectations are invalid" };
