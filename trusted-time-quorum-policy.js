@@ -4,6 +4,7 @@
 // delegations, or signatures. Its caller must pass samples only after a
 // cryptographic Roughtime verifier has authenticated each response against a
 // separately pinned operator root. Never expose this as a public trust API.
+// The V29 CI workflow runs dedicated interval-policy regression tests.
 const MAX_SOURCES = 2;
 const MAX_UNCERTAINTY_MS = 10_000;
 
