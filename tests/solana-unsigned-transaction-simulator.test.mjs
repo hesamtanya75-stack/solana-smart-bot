@@ -152,3 +152,51 @@ test("rejects non-JSON response content types", async () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /content type/);
 });
+
+
+test("aborts a stalled RPC request at the configured deadline", async () => {
+  let aborted = false;
+  const result = await simulateUnsignedTransaction({
+    rpcUrl,
+    transactionBase64,
+    timeoutMs: 100,
+    fetchImpl: async (_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => {
+        aborted = true;
+        reject(new Error("aborted"));
+      }, { once: true });
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /failed or timed out/);
+  assert.equal(aborted, true);
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
+test("aborts a stalled RPC response body at the configured deadline", async () => {
+  let aborted = false;
+  const result = await simulateUnsignedTransaction({
+    rpcUrl,
+    transactionBase64,
+    timeoutMs: 100,
+    fetchImpl: async (_url, options) => {
+      const stream = new ReadableStream({
+        start(controller) {
+          options.signal.addEventListener("abort", () => {
+            aborted = true;
+            controller.error(new Error("aborted"));
+          }, { once: true });
+        }
+      });
+      return new Response(stream, {
+        headers: { "content-type": "application/json" }
+      });
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /malformed or unreadable/);
+  assert.equal(aborted, true);
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
