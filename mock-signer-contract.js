@@ -1,10 +1,9 @@
+import { VersionedTransaction } from "@solana/web3.js";
+
 /**
  * Test-only mock signer boundary.
- *
- * This module never creates a cryptographic signature, never contacts an RPC
- * endpoint, and never authorizes execution. The supplied program policy is
- * captured at factory construction and is independent of caller order data.
- * Production signer integration is intentionally not implemented here.
+ * Parses the serialized transaction itself. It never signs, authorizes,
+ * submits, contacts RPC, or exposes a real signer method.
  */
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -29,7 +28,8 @@ export function createMockSignerContract({ approvedProgramIds } = {}) {
     throw new TypeError("A non-empty, unique, bounded test program policy is required");
   }
 
-  const policy = new Set(approvedProgramIds);
+  // Copy and freeze the policy at construction; caller mutation cannot change it.
+  const policy = new Set(Object.freeze([...approvedProgramIds]));
 
   return Object.freeze({
     validate(request) {
@@ -50,22 +50,61 @@ export function createMockSignerContract({ approvedProgramIds } = {}) {
           transaction.signerPublicKeys[0] !== transaction.owner ||
           typeof transaction.transactionBase64 !== "string" ||
           !BASE64.test(transaction.transactionBase64) ||
-          transaction.transactionBase64.length === 0) {
-        return reject("Transaction is not a valid unsigned-only construction result");
+          transaction.transactionBase64.length === 0 ||
+          transaction.transactionBase64.length > 4096) {
+        return reject("Transaction is not a bounded unsigned-only construction result");
       }
+
+      let decoded;
+      let serialized;
+      try {
+        serialized = Buffer.from(transaction.transactionBase64, "base64");
+        if (serialized.toString("base64") !== transaction.transactionBase64) {
+          return reject("Serialized transaction is not canonical base64");
+        }
+        decoded = VersionedTransaction.deserialize(serialized);
+      } catch {
+        return reject("Serialized transaction cannot be decoded");
+      }
+
+      const message = decoded.message;
+      const signerCount = message.header.numRequiredSignatures;
+      const signerKeys = message.staticAccountKeys.slice(0, signerCount).map(key => key.toBase58());
+      if (decoded.signatures.length !== 1 ||
+          decoded.signatures.some(signature => signature.some(byte => byte !== 0)) ||
+          signerCount !== 1 ||
+          signerKeys.length !== 1 ||
+          signerKeys[0] !== transaction.owner ||
+          !Array.isArray(message.compiledInstructions) ||
+          message.compiledInstructions.length === 0 ||
+          message.compiledInstructions.length > 64) {
+        return reject("Serialized message is signed, has an unexpected signer set, or has no bounded instructions");
+      }
+
+      const derivedProgramIds = [];
+      for (const instruction of message.compiledInstructions) {
+        const program = message.staticAccountKeys[instruction.programIdIndex];
+        if (!program) return reject("Instruction program index is invalid or not statically resolvable");
+        const programId = program.toBase58();
+        if (!policy.has(programId)) {
+          return reject("Serialized transaction contains a program outside the independent test policy");
+        }
+        derivedProgramIds.push(programId);
+      }
+
+      // The caller list is only a consistency assertion; authorization decisions
+      // are based on IDs independently derived from the serialized message.
       if (!Array.isArray(request.instructionProgramIds) ||
-          request.instructionProgramIds.length === 0 ||
-          request.instructionProgramIds.length > 64 ||
-          request.instructionProgramIds.some(id =>
-            typeof id !== "string" || !policy.has(id))) {
-        return reject("Instruction program set is missing, malformed, or outside the independent test policy");
+          request.instructionProgramIds.length !== derivedProgramIds.length ||
+          request.instructionProgramIds.some((id, index) => id !== derivedProgramIds[index])) {
+        return reject("Caller program list does not exactly match the serialized transaction message");
       }
+
       if (typeof request.orderDigest !== "string" ||
           !/^[a-f0-9]{64}$/.test(request.orderDigest)) {
         return reject("A SHA-256 order digest is required");
       }
-      // Acceptance means only that the mock interface contract is well-formed.
-      // It is deliberately not an authorization decision or a signature.
+
       return Object.freeze({
         ok: true,
         decision: "mock-contract-accepted-no-signature",
@@ -74,7 +113,7 @@ export function createMockSignerContract({ approvedProgramIds } = {}) {
         submitted: false,
         owner: transaction.owner,
         orderDigest: request.orderDigest,
-        instructionProgramIds: Object.freeze([...request.instructionProgramIds])
+        instructionProgramIds: Object.freeze(derivedProgramIds)
       });
     }
   });
