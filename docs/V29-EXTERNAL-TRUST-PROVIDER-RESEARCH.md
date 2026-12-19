@@ -44,13 +44,15 @@ Do not create a production allowlist from a Jupiter quote, a program label, a sa
 
 ### Three-source contract selected — not provisioned or production-approved
 
-The V2 contract and local tests require exactly three distinct operator identities. The current evidence pack identifies three candidates, but does not establish that all three are independent production trust sources:
+The V2 contract and local tests require exactly three distinct operator identities. Current upstream ecosystem documentation identifies three plausible candidates and gives better operator/hosting details than the initial evidence pack. This is documentation-level evidence only; it does not prove live reachability or operational independence:
 
-1. **Cloudflare Roughtime** — `roughtime.cloudflare.com:2003`; documented root key `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`. Cloudflare labels the service beta and warns its root key may change; re-check official publication before any future provisioning.
-2. **roughtime.se** — `roughtime.se`; root key `S3AzfZJ5CjSdkJ21ZJGbxqdYP/SoE8fXKY0+aicsehI=`. The evidence pack cites mailing-list posts and an operator reply, but no live packet verification was performed.
-3. **int08h** — `roughtime.int08h.com:2002`; key `iBVjxg/1j7y1+kQUTBYdTabxCppesU/07D4PMDJk2WA=` appears in a community-maintained server list. The evidence notes an inconsistent duplicate-key entry for another hostname. This is an unverified candidate only.
+1. **Cloudflare Roughtime** — `roughtime.cloudflare.com:2003`; documented root key `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`. Cloudflare describes an anycast service, marks it beta, and warns its root key may change. Its ecosystem page says its IETF implementation is draft-08.
+2. **roughtime.se** — `roughtime.se:2002`; root key `S3AzfZJ5CjSdkJ21ZJGbxqdYP/SoE8fXKY0+aicsehI=`. The Cloudflare ecosystem describes it as a stratum-1 service hosted by STUPI AB in Stockholm and directly connected to atomic clocks. Its operator site and DNS TXT record are the stated key-publication locations.
+3. **int08h** — `roughtime.int08h.com:2002`; the key in the current Cloudflare ecosystem is `AW5uAoTSTDfG5NfY1bTh08GUnOqlRb+HVhbJ3ODJvsE=`. The ecosystem identifies it as operated by the author of Roughtime Rust/Java implementations, hosted on DigitalOcean droplets in NYC, and sourced from Google's, Amazon's, and NIST's public NTP servers.
 
-The evidence pack reports different protocol revisions across these servers (approximately draft-11, draft-12, and draft-14). A future gateway must explicitly support and test each selected protocol revision; it must not assume wire compatibility.
+**Key-attribution correction:** the earlier evidence pack assigned `iBVjxg/1j7y1+kQUTBYdTabxCppesU/07D4PMDJk2WA=` to int08h. The current Cloudflare ecosystem source instead associates that key with `time.txryan.com`; it lists the distinct int08h key above. Do not provision the earlier int08h key without fresh authoritative confirmation. `time.txryan.com` is a separate possible replacement candidate, described in the same ecosystem as stratum-2 with GNSS/NIST/NRC-backed upstreams.
+
+The protocol versions must not be conflated. Cloudflare's ecosystem documents draft-08 support, while RFC 10049 (published October 2026) defines Roughtime version 1 and is Experimental, not Internet Standards Track. The future gateway must negotiate and validate the exact version each selected server actually supports; do not infer RFC 10049 compatibility from a generic “IETF Roughtime” label.
 
 The gateway must run outside the bot Worker's Cloudflare account/runtime trust boundary. It must obtain fresh nonces, validate each server's protocol response, verify response signatures and delegation chains against separately pinned operator roots, and verify the three uncertainty intervals intersect. It must reject missing, duplicate, stale, malformed, unverified, or disagreeing sources. A boolean `verified: true` assertion is not a substitute for cryptographic verification.
 
@@ -66,9 +68,9 @@ The gateway signing private key must remain in its own KMS/HSM or protected secr
 ### Important limitations and evidence gaps
 
 - No live Roughtime response was fetched or verified; the evidence pack is documentation research only.
-- Independence of all three operators, including shared upstream clocks, hosting, routing, or operational control, has not been proven.
-- Cloudflare's service is beta and its root key can change; the int08h key is community-sourced and requires authoritative operator confirmation.
-- The Cloudflare reference client supports older protocol drafts and carries a "do not use in production software" notice. It is not an approved production gateway implementation.
+- Independence of all three operators, including shared upstream clocks, hosting, routing, or operational control, has not been proven; public ecosystem descriptions are not an independent audit.
+- Cloudflare's service is beta and its root key can change; every root key must be re-confirmed from the operator's current publication before pinning.
+- Cloudflare's reference client supports draft-08 and draft-11 and carries a "do not use in production software" notice. It is not an approved production gateway implementation; RFC 10049 version 1 requires separate compatibility verification.
 - The evidence pack notes Cloudflare Workers cannot send UDP; a separate relay may transport packets, but cryptographic verification and trust decisions must remain inside the trusted gateway, not in an untrusted relay.
 - Roughtime is rough-time evidence, not a precision clock. Preserve source uncertainty and fail closed when it exceeds the reviewed bound.
 
