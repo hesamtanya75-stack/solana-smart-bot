@@ -163,3 +163,20 @@ A regression test now makes this boundary explicit: arbitrary instruction bytes 
 - Adversarial fixtures from reviewed real instruction encodings, plus negative tests for unknown discriminators, reordered/aliased accounts, writable escalation, unexpected signers, token-account substitution, and unexpected CPI.
 
 No production program IDs or instruction variants are approved by this audit. Do not infer an ABI from arbitrary test fixtures or Jupiter response shape. Until the inputs above are reviewed and tests cover the supported variants, semantic verification remains unperformed and no signing/submission path may consume builder output.
+
+
+## V29 RPC provider-independence audit — hostname check is not provider proof
+
+The reconciler currently requires two HTTPS URLs with different normalized hostnames and requires their finalized signature status, slot, and transaction metadata to agree. This is useful endpoint-level corroboration, but it does **not** establish independent provider ownership or independent upstream infrastructure. Two hostnames may be aliases, resellers, reverse proxies, or endpoints backed by the same upstream.
+
+The current result fields `rpcProvidersVerified: 2` and `corroboratingProviderVerified: true` must therefore not be interpreted as proof of independent provider ownership. The code only establishes two distinct configured hostnames and matching responses.
+
+### Release-blocking requirements
+
+- Obtain provider identity and ownership evidence for each endpoint from independently verifiable sources.
+- Establish that the providers do not share the same upstream RPC infrastructure or a common proxy/operator trust boundary.
+- Bind the reviewed provider identities to configuration controlled outside the request/caller input.
+- Test aliasing, shared-upstream, provider outage, disagreement, stale responses, and fail-closed behavior.
+- Until this is independently established, reconciliation evidence is hostname-corroborated only and must not be described as provider-independent verification.
+
+No provider ownership or upstream-independence claim is made by this audit. No endpoint credentials, secrets, or live RPC configuration were changed.
