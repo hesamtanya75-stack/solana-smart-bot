@@ -551,8 +551,13 @@ async function checkTrustedTime(env) {
 async function checkPriceAgreement(mint, env) {
   // Anchor the request window to trusted time, then use monotonic elapsed time;
   // never compare trusted timestamps against the host wall clock.
+  const trustedStartRequestStartedAt = performance.now();
   const trustedStart = await checkTrustedTime(env);
+  const trustedStartElapsedMs = performance.now() - trustedStartRequestStartedAt;
   if (!trustedStart.ok) return trustedStart;
+  if (!Number.isFinite(trustedStartElapsedMs) || trustedStartElapsedMs < 0) {
+    throw new Error("Monotonic trusted-time request duration is invalid");
+  }
   const quoteRequestStartedAt = performance.now();
   // Always fetch both observations directly; do not use the cached DexScreener
   // market snapshot for this safety gate.
@@ -612,7 +617,8 @@ async function checkPriceAgreement(mint, env) {
     quoteWindow: {
       startTimestampMs: trustedStart.timestampMs,
       startUncertaintyMs: trustedStart.uncertaintyMs,
-      elapsedMs: Math.ceil(quoteRequestElapsedMs)
+      // Include the trusted-time gateway round trip before quote retrieval.
+      elapsedMs: Math.ceil(trustedStartElapsedMs + quoteRequestElapsedMs)
     },
     evidenceClass: "provider-response-unverified" };
 }
