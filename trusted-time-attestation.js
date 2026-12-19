@@ -81,9 +81,28 @@ export async function fetchTrustedTimeAttestation({
     return { ok: false, reason: "Trusted time gateway response content type is invalid" };
   }
 
+  const declaredLength = response.headers?.get?.("content-length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      (!/^\\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
+       Number(declaredLength) > 1024)) {
+    return { ok: false, reason: "Trusted time gateway response is too large or has an invalid length" };
+  }
+
+  let rawBody;
+  try {
+    rawBody = await response.text();
+  } catch {
+    return { ok: false, reason: "Trusted time gateway response body could not be read" };
+  }
+  const actualLength = new TextEncoder().encode(rawBody).length;
+  if (actualLength > 1024 ||
+      (declaredLength !== null && declaredLength !== undefined && Number(declaredLength) !== actualLength)) {
+    return { ok: false, reason: "Trusted time gateway response is too large or has a mismatched length" };
+  }
+
   let body;
   try {
-    body = await response.json();
+    body = JSON.parse(rawBody);
   } catch {
     return { ok: false, reason: "Trusted time gateway response is not valid JSON" };
   }
