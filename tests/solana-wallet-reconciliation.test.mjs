@@ -309,3 +309,39 @@ test("rejects a token account index reused across different mints", () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /indexes or mints are malformed or duplicated/);
 });
+
+
+test("Token-2022 transfer-fee settlement compares the net spendable wallet receipt", () => {
+  // getTransaction pre/post token balances expose the recipient's spendable
+  // token amount; withheld transfer fees are not spendable wallet balance.
+  // A gross route output of 1,100 with 100 withheld therefore settles as 1,000.
+  const token2022Mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
+  const transactionMeta = {
+    err: null,
+    preTokenBalances: [
+      tokenBalance(2, owner, inputMint, "5000", 6),
+      tokenBalance(3, owner, token2022Mint, "200", 6)
+    ],
+    postTokenBalances: [
+      tokenBalance(2, owner, inputMint, "4000", 6),
+      tokenBalance(3, owner, token2022Mint, "1200", 6)
+    ]
+  };
+  const accepted = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint: token2022Mint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "1000",
+    transactionMeta
+  });
+  assert.equal(accepted.ok, true, JSON.stringify(accepted));
+  assert.equal(accepted.outputReceivedAtomic, "1000");
+
+  const rejected = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint: token2022Mint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "1001",
+    transactionMeta
+  });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.reason, /do not satisfy/);
+});
