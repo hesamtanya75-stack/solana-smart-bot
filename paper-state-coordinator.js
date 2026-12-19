@@ -105,6 +105,65 @@ function response(data, status = 200) {
   });
 }
 
+async function readBoundedJsonRequest(request, maxBytes) {
+  const contentType = String(request.headers.get("content-type") || "")
+    .split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    throw new TypeError("Trusted-time proof content type must be application/json");
+  }
+
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null &&
+      (!/^\\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
+       Number(declaredLength) > maxBytes)) {
+    throw new TypeError("Trusted-time proof body is oversized or has an invalid content length");
+  }
+  if (!request.body || typeof request.body.getReader !== "function") {
+    throw new TypeError("Trusted-time proof body is missing");
+  }
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        await reader.cancel();
+        throw new TypeError("Trusted-time proof body is invalid");
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new TypeError("Trusted-time proof body exceeds the size limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    try { await reader.cancel(); } catch {}
+    if (error instanceof TypeError) throw error;
+    throw new TypeError("Trusted-time proof body could not be read");
+  }
+
+  if (declaredLength !== null && Number(declaredLength) !== total) {
+    throw new TypeError("Trusted-time proof body length does not match content-length");
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new TypeError("Trusted-time proof body is not valid UTF-8");
+  }
+  return JSON.parse(raw);
+}
+
 function validateState(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("State must be an object");
@@ -189,7 +248,7 @@ export class PaperStateCoordinator {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/trusted-time/advance" && request.method === "POST") {
-        const body = await request.json();
+        const body = await readBoundedJsonRequest(request, 1024);
         if (!body || typeof body !== "object" || Array.isArray(body) ||
             Object.keys(body).sort().join(",") !== "nonce,signature,timestampMs") {
           throw new TypeError("Invalid trusted-time proof payload");
