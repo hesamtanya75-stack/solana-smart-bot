@@ -115,7 +115,14 @@ const orderHash = "a".repeat(64);
 const orderRecord = {
   orderId: "internal-order-lifecycle-123",
   status: "created",
-  createdAt: 1_800_000_000_000
+  createdAt: 1_800_000_000_000,
+  settlement: {
+    owner: "11111111111111111111111111111111",
+    inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    outputMint: "So11111111111111111111111111111111111111112",
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750"
+  }
 };
 function internalRequest(path, body) {
   return new Request("https://do.internal" + path, {
@@ -193,7 +200,17 @@ test("internal reconcile route finalizes only from finalized signature and trans
         result: {
           slot: 99,
           transaction: { signatures: ["S".repeat(64)] },
-          meta: { err: null }
+          meta: {
+            err: null,
+            preTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "2000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: "100", decimals: 9 } }
+            ],
+            postTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "1000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: "900", decimals: 9 } }
+            ]
+          }
         }
       });
     }
@@ -220,8 +237,15 @@ test("internal reconcile route finalizes only from finalized signature and trans
   assert.equal(response.status, 200);
   assert.equal(result.record.status, "confirmed");
   assert.equal(result.record.reconciliationResult, "confirmed");
+  assert.equal(result.record.settlementProof.inputSpentAtomic, "1000");
+  assert.equal(result.record.settlementProof.outputReceivedAtomic, "800");
+  assert.equal(result.record.settlementProof.mode, "read-only-finalized-token-settlement");
   assert.equal(result.version, 5);
   assert.deepEqual(rpcCalls.map(call => call.method), ["getSignatureStatuses", "getTransaction"]);
+  const replay = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(replay.status, 409);
 });
 
 test("reconciliation stays fail-closed without a configured RPC endpoint", async () => {
