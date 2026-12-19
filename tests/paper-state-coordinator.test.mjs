@@ -262,3 +262,37 @@ test("trusted-time advance endpoint requires an exact signed proof payload", asy
   }));
   assert.equal(response.status, 400);
 });
+
+
+test("trusted-time advance rejects non-JSON and oversized bodies before parsing", async () => {
+  const { coordinator, storage } = fixture();
+  const wrongType = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/advance", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({ nonce: "a".repeat(64), timestampMs: 1_800_000_000_000, signature: "x" })
+  }));
+  assert.equal(wrongType.status, 400);
+  assert.match((await wrongType.json()).error, /content type/);
+
+  const oversized = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/advance", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nonce: "a".repeat(64), timestampMs: 1_800_000_000_000, signature: "x".repeat(1100) })
+  }));
+  assert.equal(oversized.status, 400);
+  assert.match((await oversized.json()).error, /size limit|oversized/);
+  assert.equal(storage.values.size, 0);
+});
+
+test("trusted-time advance rejects a declared body length that does not match bytes", async () => {
+  const { coordinator, storage } = fixture();
+  const payload = JSON.stringify({ nonce: "a".repeat(64), timestampMs: 1_800_000_000_000, signature: "x" });
+  const response = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/advance", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Content-Length": String(payload.length + 1) },
+    body: payload
+  }));
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /length does not match/);
+  assert.equal(storage.values.size, 0);
+});
