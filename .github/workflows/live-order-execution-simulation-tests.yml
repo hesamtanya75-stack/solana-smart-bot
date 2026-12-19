@@ -88,7 +88,7 @@ jobs:
       - name: Run test-only mock signer contract tests
         run: node --test tests/mock-signer-contract.test.mjs
       - name: Run immutable program manifest fail-closed tests
-        run: node --test tests/solana-program-manifest.test.mjs
+        run: node --experimental-default-type=module --test tests/solana-program-manifest.test.mjs
       - name: Run three-source trusted-time quorum policy tests
         run: node --test tests/trusted-time-quorum-policy.test.mjs
       - name: Run V2 signed trusted-time contract tests
