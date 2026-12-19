@@ -50,27 +50,44 @@ test("trusted-time quorum rejects missing, extra, or malformed source samples", 
   }
 });
 
+test("trusted-time quorum rejects an interval whose upper endpoint exceeds safe integer precision", () => {
+  const nearLimit = Number.MAX_SAFE_INTEGER - 5_000;
+  const result = evaluateTrustedTimeQuorum([
+    { ...sourceA, timestampMs: nearLimit, uncertaintyMs: 10_000 },
+    { ...sourceB, timestampMs: nearLimit, uncertaintyMs: 10_000 },
+    { ...sourceC, timestampMs: nearLimit, uncertaintyMs: 10_000 }
+  ]);
+  assert.equal(result.ok, false);
+});
+
+test("trusted-time quorum calculates an exact midpoint near the safe integer limit", () => {
+  const center = Number.MAX_SAFE_INTEGER - 10_000;
+  const result = evaluateTrustedTimeQuorum([
+    { ...sourceA, timestampMs: center, uncertaintyMs: 5_000 },
+    { ...sourceB, timestampMs: center, uncertaintyMs: 5_000 },
+    { ...sourceC, timestampMs: center, uncertaintyMs: 5_000 }
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.timestampMs, center);
+  assert.equal(result.uncertaintyMs, 5_000);
+  assert.equal(Number.isSafeInteger(result.timestampMs), true);
+});
+
 test("trusted-time quorum rejects samples not marked as cryptographically verified", () => {
   assert.equal(evaluateTrustedTimeQuorum([
-    { ...sourceA, verified: false },
-    sourceB,
-    sourceC
+    { ...sourceA, verified: false }, sourceB, sourceC
   ]).ok, false);
 });
 
 test("trusted-time quorum rejects duplicate operator identities even with different timestamps", () => {
   assert.equal(evaluateTrustedTimeQuorum([
-    sourceA,
-    { ...sourceB, operatorId: sourceA.operatorId },
-    sourceC
+    sourceA, { ...sourceB, operatorId: sourceA.operatorId }, sourceC
   ]).ok, false);
 });
 
 test("trusted-time quorum rejects non-overlapping source intervals", () => {
   assert.equal(evaluateTrustedTimeQuorum([
-    sourceA,
-    { ...sourceB, timestampMs: sourceA.timestampMs + 20_001 },
-    sourceC
+    sourceA, { ...sourceB, timestampMs: sourceA.timestampMs + 20_001 }, sourceC
   ]).ok, false);
 });
 
