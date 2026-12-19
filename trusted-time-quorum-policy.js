@@ -9,17 +9,20 @@ const MAX_SOURCES = 3;
 const MAX_UNCERTAINTY_MS = 10_000;
 
 function validSample(sample) {
-  return sample !== null &&
-    typeof sample === "object" &&
-    !Array.isArray(sample) &&
-    sample.verified === true &&
-    typeof sample.operatorId === "string" &&
-    /^[a-z0-9][a-z0-9.-]{2,127}$/.test(sample.operatorId) &&
-    Number.isSafeInteger(sample.timestampMs) &&
-    sample.timestampMs > 0 &&
-    Number.isSafeInteger(sample.uncertaintyMs) &&
-    sample.uncertaintyMs >= 0 &&
-    sample.uncertaintyMs <= MAX_UNCERTAINTY_MS;
+  if (sample === null || typeof sample !== "object" || Array.isArray(sample) ||
+      sample.verified !== true ||
+      typeof sample.operatorId !== "string" ||
+      !/^[a-z0-9][a-z0-9.-]{2,127}$/.test(sample.operatorId) ||
+      !Number.isSafeInteger(sample.timestampMs) || sample.timestampMs <= 0 ||
+      !Number.isSafeInteger(sample.uncertaintyMs) ||
+      sample.uncertaintyMs < 0 || sample.uncertaintyMs > MAX_UNCERTAINTY_MS) {
+    return false;
+  }
+
+  // Reject intervals whose endpoints cannot be represented exactly as safe
+  // integers. A safe center timestamp alone does not make its bounds safe.
+  return Number.isSafeInteger(sample.timestampMs - sample.uncertaintyMs) &&
+    Number.isSafeInteger(sample.timestampMs + sample.uncertaintyMs);
 }
 
 /**
@@ -48,8 +51,14 @@ export function evaluateTrustedTimeQuorum(samples) {
     return { ok: false, reason: "trusted-time source intervals do not overlap" };
   }
 
-  const timestampMs = Math.floor((lowerBound + upperBound) / 2);
+  // The intersecting interval is at most 2 * MAX_UNCERTAINTY_MS wide, so
+  // subtracting its endpoints is safe; avoid adding two large epoch values.
+  const timestampMs = lowerBound + Math.floor((upperBound - lowerBound) / 2);
   const uncertaintyMs = Math.ceil((upperBound - lowerBound) / 2);
+  if (!Number.isSafeInteger(timestampMs) || !Number.isSafeInteger(uncertaintyMs)) {
+    return { ok: false, reason: "trusted-time quorum interval is outside safe integer bounds" };
+  }
+
   return Object.freeze({
     ok: true,
     timestampMs,
