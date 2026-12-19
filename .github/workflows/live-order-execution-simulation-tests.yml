@@ -52,6 +52,7 @@ on:
       - "tests/roughtime-rfc10049-v1.test.mjs"
       - "roughtime-rfc10049-tcp-transport.js"
       - "tests/roughtime-rfc10049-tcp-transport.test.mjs"
+      - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
       - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
