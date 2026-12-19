@@ -13,6 +13,7 @@ on:
       - "tests/worker-state-initialization.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/paper-state-coordinator.test.mjs"
+      - "tests/paper-state-runtime-v28.test.mjs"
       - "tests/wrangler-preview-isolation.test.mjs"
       - "scripts/preview-smoke-check.mjs"
       - "scripts/extract-preview-url.mjs"
@@ -58,11 +59,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install unsigned transaction and browser test dependencies
-        run: npm install --no-save --package-lock=false @solana/web3.js@1.98.4 playwright@1.56.1
+      - name: Install Worker, browser, and Miniflare runtime test dependencies
+        run: npm install --no-save --package-lock=false @solana/web3.js@1.98.4 playwright@1.56.1 miniflare@5.20261201.0-beta
       - name: Install Chromium for browser E2E tests
         run: npx playwright install --with-deps chromium
-      - name: Run Worker state regression tests
+      - name: Run Worker state and Cloudflare runtime regression tests
         run: npm test
       - name: Remove test-only dependencies before Worker asset validation
         run: rm -rf node_modules
