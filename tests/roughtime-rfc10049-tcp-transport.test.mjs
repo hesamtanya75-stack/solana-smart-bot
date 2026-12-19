@@ -110,3 +110,24 @@ test("RFC 10049 TCP exchange rejects response larger than original request", asy
   assert.equal(result.ok, false);
   assert.match(result.reason, /request-size bound/);
 });
+
+
+test("RFC 10049 TCP quorum refuses duplicate operator identities or pinned roots before connecting", async () => {
+  const rootA = new Uint8Array(32).fill(1);
+  const rootB = new Uint8Array(32).fill(2);
+  let connectCalls = 0;
+  const { collectAndVerifyRoughtimeV1TcpTwoRoundSequence } =
+    await import("../roughtime-rfc10049-tcp-transport.js");
+  const operators = [
+    { operatorId: "operator-alpha", hostname: "a.example.net", rootPublicKey: rootA },
+    { operatorId: "operator-beta", hostname: "b.example.net", rootPublicKey: rootB },
+    { operatorId: "operator-gamma", hostname: "c.example.net", rootPublicKey: rootA }
+  ];
+  const result = await collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
+    operators,
+    connect: async () => { connectCalls++; throw new Error("must not connect"); }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /three distinct configured operators and pinned root keys/);
+  assert.equal(connectCalls, 0);
+});
