@@ -175,6 +175,52 @@ export async function exchangeRoughtimeV1Tcp({
   }
 }
 
+const RETRYABLE_TRANSPORT_FAILURE =
+  /timed out|connection refused|connection reset|connection closed|network error|stream ended before|broken pipe|socket hang up/i;
+
+/**
+ * Retry only transient connection/stream failures. Malformed framing,
+ * invalid configuration, and cryptographic verification failures are never
+ * retried. The same nonce-bound request is reused only for transport retries;
+ * each attempt opens a fresh TCP connection.
+ */
+export async function exchangeRoughtimeV1TcpWithRetry({
+  maxAttempts = 3,
+  baseDelayMs = 100,
+  maxDelayMs = 1_000,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  random = Math.random,
+  ...exchangeOptions
+} = {}) {
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 3 ||
+      !Number.isInteger(baseDelayMs) || baseDelayMs < 1 || baseDelayMs > 1_000 ||
+      !Number.isInteger(maxDelayMs) || maxDelayMs < baseDelayMs || maxDelayMs > 5_000 ||
+      typeof sleep !== "function" || typeof random !== "function") {
+    return { ok: false, reason: "Roughtime TCP retry configuration is invalid", attempts: 0 };
+  }
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const result = await exchangeRoughtimeV1Tcp(exchangeOptions);
+    if (result.ok) return { ...result, attempts: attempt };
+    if (attempt === maxAttempts || !RETRYABLE_TRANSPORT_FAILURE.test(result.reason)) {
+      return { ...result, attempts: attempt };
+    }
+    const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
+    let sample;
+    try { sample = random(); } catch {
+      return { ok: false, reason: "Roughtime TCP retry jitter source failed", attempts: attempt };
+    }
+    if (typeof sample !== "number" || !Number.isFinite(sample) || sample < 0 || sample >= 1) {
+      return { ok: false, reason: "Roughtime TCP retry jitter value is invalid", attempts: attempt };
+    }
+    const delayMs = Math.floor(sample * (ceiling + 1));
+    try { await sleep(delayMs); } catch {
+      return { ok: false, reason: "Roughtime TCP retry delay failed", attempts: attempt };
+    }
+  }
+  return { ok: false, reason: "Roughtime TCP retry attempts exhausted", attempts: maxAttempts };
+}
+
 /**
  * Create a fresh nonce-bound request, exchange it over TCP, and immediately
  * verify the response against the caller's independently pinned root key.
@@ -187,7 +233,8 @@ export async function queryAndVerifyRoughtimeV1Tcp({
   rootPublicKey,
   connect,
   timeoutMs = DEFAULT_TIMEOUT_MS,
-  maxUncertaintyMs = 10_000
+  maxUncertaintyMs = 10_000,
+  retry = {}
 } = {}) {
   const root = bytes(rootPublicKey);
   if (!root || root.byteLength !== 32 || !globalThis.crypto?.getRandomValues) {
@@ -199,9 +246,9 @@ export async function queryAndVerifyRoughtimeV1Tcp({
       nonce,
       rootPublicKey: root
     });
-    const exchange = await exchangeRoughtimeV1Tcp({
+    const exchange = await exchangeRoughtimeV1TcpWithRetry({
       hostname, port, requestPacket, connect, timeoutMs,
-      maxResponseBytes: requestPacket.byteLength
+      maxResponseBytes: requestPacket.byteLength, ...retry
     });
     if (!exchange.ok) return exchange;
     const verified = await verifyRoughtimeV1Response({
@@ -236,7 +283,8 @@ export async function collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
   connect,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxUncertaintyMs = 10_000,
-  firstNonce
+  firstNonce,
+  retry = {}
 } = {}) {
   const initialNonce = firstNonce === undefined
     ? (globalThis.crypto?.getRandomValues
@@ -274,13 +322,14 @@ export async function collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
         nonce: expectedNonce,
         rootPublicKey: operator.rootPublicKey
       });
-      const exchange = await exchangeRoughtimeV1Tcp({
+      const exchange = await exchangeRoughtimeV1TcpWithRetry({
         hostname: operator.hostname,
         port: operator.port,
         requestPacket,
         connect,
         timeoutMs,
-        maxResponseBytes: requestPacket.byteLength
+        maxResponseBytes: requestPacket.byteLength,
+        ...retry
       });
       if (!exchange.ok) {
         return {
