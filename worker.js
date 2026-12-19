@@ -119,6 +119,31 @@ async function authRateLimitRequest(env, path, body) {
     throw unavailable;
   }
 }
+
+async function liveOrderLedgerRequest(env, path, body) {
+  if (!env.LIVE_ORDER_LEDGER) {
+    const error = new Error("Live Order Ledger binding is unavailable");
+    error.status = 503;
+    throw error;
+  }
+  const id = env.LIVE_ORDER_LEDGER.idFromName("live-order-evidence");
+  const stub = env.LIVE_ORDER_LEDGER.get(id);
+  const response = await stub.fetch("https://live-order-ledger.internal" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  let result;
+  try { result = await response.json(); }
+  catch { throw Object.assign(new Error("Live Order Ledger returned an invalid response"), { status: 503 }); }
+  if (!response.ok) {
+    const error = new Error(result.error || result.reason || "Live Order Ledger request failed");
+    error.status = response.status;
+    error.result = result;
+    throw error;
+  }
+  return result;
+}
 async function readStoredState(env) {
   const snapshot = await coordinatorRequest(env, "snapshot");
   if (!snapshot.initialized || !snapshot.state) return null;
@@ -941,6 +966,88 @@ export default {
           return json({ ok: true, wallet: snapshot });
         } catch {
           return json({ error: "Finalized wallet RPC reconciliation unavailable; no paper or live state changed" }, 503);
+        }
+      }
+      if (url.pathname === "/api/live-order/lifecycle" && request.method === "POST") {
+        // Administrative bookkeeping only. This endpoint never signs or submits a transaction.
+        try {
+          if (!(await authorizedFreshMfa(request, env))) {
+            return json({ error: "Fresh MFA verification required for live-order lifecycle changes" }, 401);
+          }
+        } catch {
+          return json({ error: "Authentication service unavailable; lifecycle request denied" }, 503);
+        }
+        const contentLength = request.headers.get("Content-Length");
+        if (contentLength !== null &&
+            (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)) {
+          return json({ error: "Lifecycle request is too large or malformed" }, 413);
+        }
+        if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json({ error: "JSON content type required" }, 415);
+        }
+        let body;
+        try {
+          const raw = await request.text();
+          const actualLength = new TextEncoder().encode(raw).length;
+          if (actualLength > 2048) return json({ error: "Lifecycle request is too large" }, 413);
+          if (contentLength !== null && Number(contentLength) !== actualLength) {
+            return json({ error: "Content-Length does not match request body" }, 400);
+          }
+          body = JSON.parse(raw);
+        } catch {
+          return json({ error: "Lifecycle request JSON is malformed" }, 400);
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            typeof body.operation !== "string") {
+          return json({ error: "Invalid lifecycle operation" }, 400);
+        }
+        try {
+          if (body.operation === "create") {
+            if (Object.keys(body).sort().join(",") !== "operation,record" ||
+                !body.record || typeof body.record !== "object" || Array.isArray(body.record)) {
+              return json({ error: "Invalid create lifecycle payload" }, 400);
+            }
+            const requestHashBytes = await crypto.subtle.digest(
+              "SHA-256", new TextEncoder().encode(JSON.stringify(body.record))
+            );
+            const requestHash = [...new Uint8Array(requestHashBytes)]
+              .map(byte => byte.toString(16).padStart(2, "0")).join("");
+            const result = await liveOrderLedgerRequest(env, "/create-order", {
+              record: body.record, requestHash
+            });
+            return json({ ok: true, ...result });
+          }
+          if (body.operation === "transition") {
+            if (Object.keys(body).sort().join(",") !==
+                "expectedVersion,metadata,nextStatus,operation,orderId" ||
+                !["validated", "submitted", "reconciliation_required", "rejected"].includes(body.nextStatus)) {
+              return json({ error: "Invalid or disallowed lifecycle transition" }, 400);
+            }
+            const result = await liveOrderLedgerRequest(env, "/transition-order", {
+              orderId: body.orderId,
+              expectedVersion: body.expectedVersion,
+              nextStatus: body.nextStatus,
+              metadata: body.metadata
+            });
+            return json({ ok: true, ...result });
+          }
+          if (body.operation === "reconcile") {
+            if (Object.keys(body).sort().join(",") !== "expectedVersion,operation,orderId") {
+              return json({ error: "Invalid reconcile lifecycle payload" }, 400);
+            }
+            const result = await liveOrderLedgerRequest(env, "/reconcile-order", {
+              orderId: body.orderId, expectedVersion: body.expectedVersion
+            });
+            return json({ ok: true, ...result });
+          }
+          return json({ error: "Unsupported lifecycle operation" }, 400);
+        } catch (error) {
+          return json({
+            error: error?.status === 503
+              ? "Live-order lifecycle service unavailable; no transaction was signed or submitted"
+              : error.message || "Lifecycle request rejected",
+            ...(error?.result?.reason ? { reason: error.result.reason } : {})
+          }, error?.status || 400);
         }
       }
       if (url.pathname === "/api/live-order/evidence" && request.method === "POST") {
