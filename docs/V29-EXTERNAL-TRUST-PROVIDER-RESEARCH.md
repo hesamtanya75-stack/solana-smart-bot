@@ -1,0 +1,145 @@
+# V29 External Trust Provider Research — 2026-12-19
+
+## Decision summary
+
+This research narrows the provider choices but does **not** approve a production trust root or authorize signing, submission, Mainnet use, or deployment.
+
+| Gate | Research outcome | Current disposition |
+|---|---|---|
+| Program manifest / instruction allowlist | Jupiter Swap API V2 is the current documented API. Its build path returns raw instruction groups and address lookup tables; the program-ID-to-label endpoint is a discovery aid, not a semantic authorization policy. Legacy Jupiter V6 IDL material exists, but must not be silently treated as the complete/current V2 ABI. | **BLOCKED** — no production program or instruction variant approved. |
+| Trusted time | Cloudflare Roughtime and int08h Roughtime are two candidate signed-time operators. A separate gateway can verify both, enforce agreement, and issue this project's nonce-bound Ed25519 attestation. | **DESIGN SELECTED; NOT PROVISIONED** — gateway, key custody, and runtime verification remain outstanding. |
+| RPC independence | Helius and Alchemy are the preferred commercial candidates to qualify as separate operators; QuickNode is an alternative third candidate. Public company/product pages establish separate vendor identities and describe their own infrastructure, but do not prove the absence of shared upstreams, resellers, or subcontracted infrastructure. | **BLOCKED** — require provider-specific written ownership/upstream evidence before treating a pair as independent. |
+
+## 1. Program manifest and instruction allowlist
+
+### Current official integration surface
+
+- Jupiter's current Swap API documentation identifies Swap API V2 at `https://api.jup.ag/swap/v2`.
+- The V2 `/build` path returns raw instruction groups (compute budget, setup, swap, cleanup, other instructions) and address lookup tables for integrators to compose and submit using their own RPC.
+- Jupiter's `/program-id-to-label` endpoint maps program IDs to labels. A label is not proof of ABI, account semantics, CPI behavior, or safety.
+- Jupiter's older V1 common-errors page links the Jupiter Swap V6 IDL and identifies the legacy program address `JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4`. That legacy reference is useful for historical identification only; do not assume it is a complete V2 manifest or approve it without confirming the current deployed program, version, IDL, and upgrade authority.
+- Solana's official program deployment documentation explains that upgradeable programs can change while retaining their Program ID. A manifest therefore needs deployment/ProgramData identity, upgrade-authority status, and reviewed version/hash—not only a base58 address.
+
+### Required manifest format
+
+Each approved entry must be reviewed and versioned with at least:
+
+- cluster (Mainnet/Devnet) and exact program ID;
+- official source URL, source commit/tag, IDL/ABI digest, and review date;
+- on-chain executable/program-data account and loader;
+- upgrade authority and explicit policy for mutable vs immutable deployments;
+- instruction discriminator/variant and exact data schema;
+- ordered account-role schema, signer/writable constraints, owner/mint/token-program constraints, and amount/slippage invariants;
+- permitted address lookup tables and their resolved addresses;
+- CPI/inner-instruction policy, including all reachable downstream programs;
+- positive and adversarial negative fixtures tied to the reviewed ABI version.
+
+### Fail-closed disposition
+
+Do not create a production allowlist from a Jupiter quote, a program label, a sample transaction, or a caller-provided list. The route may include DEX programs and token/account-management instructions beyond the Jupiter router. Unknown programs, unreviewed variants, unresolved lookup-table indexes, unexpected signers/accounts, and unsupported CPI paths must reject. The existing caller-supplied `expected.allowedProgramIds` remains input validation only and must never authorize a signer.
+
+**Implementation gate:** first obtain a canonical, versioned V2 transaction/IDL contract from Jupiter for the exact integration path, then independently verify every program and deployed version on-chain. Until that evidence exists, keep the production manifest empty and execution unsigned-only.
+
+## 2. Independent trusted-time gateway
+
+### Selected research design
+
+Use two independently operated signed-time sources as upstream evidence:
+
+1. Cloudflare Roughtime: `roughtime.cloudflare.com:2003`, Ed25519 root public key documented by Cloudflare as `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`.
+2. int08h Roughtime: `roughtime.int08h.com:2002` (operator-published public Roughtime service; obtain and pin its current root key from its authoritative publication/DNS record during provisioning).
+
+The gateway must run outside the bot Worker's Cloudflare account/runtime trust boundary. It should query both Roughtime operators with fresh nonces, verify their signed responses and key delegations, validate their reported uncertainty intervals, and reject if their intervals do not overlap within a small reviewed tolerance. It must not sign a timestamp sourced solely from its own host clock.
+
+The gateway then returns the existing project contract:
+- exact echoed 256-bit request nonce;
+- integer Unix timestamp in milliseconds, derived from the agreed trusted-time interval;
+- Ed25519 signature over `solana-smart-bot-trusted-time-v1\n<nonce>\n<timestampMs>`.
+
+The gateway signing private key must remain in its own KMS/HSM or protected secret store. Only the corresponding 32-byte public key is pinned in the Worker configuration. Key rotation requires an explicit reviewed overlap/rollover procedure; never place private material in Git, Worker plaintext environment variables, logs, or test fixtures.
+
+### Important limitation
+
+Roughtime is designed for authenticated rough time, not precision time service. Cloudflare documents a roughly 10-second use case. The gateway must carry source uncertainty, define an acceptable maximum uncertainty and source disagreement, and fail closed outside it. The present Worker response schema has no uncertainty field; before production use, either extend the signed canonical contract to include a bounded uncertainty value/version or document and test a conservative fixed bound. Do not silently discard source uncertainty.
+
+### Runtime acceptance tests
+
+- each upstream signature/delegation and pinned root key validated;
+- nonce freshness, request/response binding, replay rejection, and no-store behavior;
+- agreement/intersection of both source time intervals;
+- stale, future, excessive uncertainty, source disagreement, wrong key, malformed packet, timeout, and single-provider outage all fail closed;
+- gateway KMS key inaccessible to Worker and repository;
+- gateway-host outage and key rotation tested;
+- Worker and Durable Object watermark checks pass across restart/replay tests.
+
+**Provisioning status:** no gateway has been deployed, no keypair has been generated, and no Worker secret/binding has been changed.
+
+## 3. RPC provider identity and independence
+
+### Preferred candidates to qualify
+
+- **Helius** — Solana-focused operator; its public materials describe RPC nodes, validator operations, and its own infrastructure.
+- **Alchemy** — separate blockchain infrastructure company; its public Solana materials describe purpose-built Solana RPC/streaming infrastructure.
+- **QuickNode** — alternative candidate; its public materials describe itself as an infrastructure operator running its stack.
+
+These public materials support treating the vendors as separate commercial operators for procurement discovery. They do **not** establish that two specific endpoints have independent physical nodes, cloud accounts, upstream validator feeds, data vendors, routing layers, or subcontractors.
+
+### Required evidence before a pair can be trusted
+
+Obtain from each selected provider, in writing and tied to the exact service/plan/endpoint:
+
+- legal operating entity and confirmation it directly operates the endpoint;
+- whether the endpoint is first-party infrastructure, reseller, proxy, or white-label;
+- node ownership/operation model and upstream validator/data dependencies;
+- cloud/region/account and control-plane dependencies relevant to correlated failure;
+- whether any shared third-party RPC, validator, archive database, or routing provider is used by the other selected endpoint;
+- incident/status history and contractual service/SLA identity;
+- endpoint-to-provider binding and rotation notice process.
+
+Then bind reviewed provider identities to immutable server-side configuration. A caller must not be able to claim that an arbitrary hostname belongs to a trusted provider. Distinct hostnames remain a necessary hygiene check, not proof of independence.
+
+### Candidate recommendation
+
+Start qualification with **Helius + Alchemy** and keep **QuickNode** as a replacement/third-party candidate if either vendor cannot provide adequate upstream-independence evidence. Do not mark this pair independent based only on their public marketing pages. Do not use the public Solana endpoints or PublicNode as the second independent corroborator unless their operator/upstream identity is separately established. Public/fallback RPC endpoints may remain read-only availability fallbacks, but must not count as independent corroboration.
+
+### Runtime acceptance tests
+
+- pinned provider identity and exact endpoint binding;
+- reject aliases, redirects, shared provider IDs, unknown endpoints, and configuration drift;
+- compare finalized status, slot, and canonical transaction metadata;
+- disagreements, stale data, outage, malformed data, and partial responses leave orders uncertain and do not advance terminal state;
+- provider identity changes require explicit review and a new evidence record.
+
+## Sources
+
+### Solana and Jupiter
+- Solana Program Deployment: https://solana.com/developers/docs/core/programs/program-deployment
+- Solana Programs overview: https://solana.com/developers/docs/core/programs
+- Jupiter Swap API V2 documentation: https://developers.jup.ag/docs/swap
+- Jupiter Swap V2 program-ID-to-label reference: https://developers.jup.ag/docs/api-reference/swap/program-id-to-label
+- Jupiter legacy V1 common errors / V6 IDL reference: https://developers.jup.ag/docs/swap/v1/common-errors
+- Jupiter official docs repository (Swap API V2 contract): https://github.com/jup-ag/docs/blob/main/swap/index.mdx
+
+### Trusted time
+- Cloudflare Time Services: https://www.cloudflare.com/time/
+- Cloudflare Roughtime configuration and pinned key: https://developers.cloudflare.com/time-services/roughtime/recipes/
+- Cloudflare Roughtime usage: https://developers.cloudflare.com/time-services/roughtime/usage/
+- int08h Roughtime ecosystem entry: https://github.com/cloudflare/roughtime/blob/master/ecosystem.md
+- IETF RFC 10049 (Roughtime): https://www.rfc-editor.org/rfc/rfc10049.html
+- IETF RFC 8915 (NTS): https://www.rfc-editor.org/rfc/rfc8915.html
+
+### RPC candidates
+- Helius company and infrastructure: https://www.helius.dev/about
+- Helius Trust Center: https://security.helius.dev/
+- Alchemy company: https://www.alchemy.com/company
+- Alchemy Solana infrastructure: https://www.alchemy.com/solana
+- QuickNode company and infrastructure: https://www.quicknode.com/about
+
+## Safety status
+
+- PR remains Draft/Open and unmerged.
+- No production deployment.
+- No Mainnet trading, signing, or transaction submission.
+- No Cloudflare namespace, KV, Durable Object binding, secret, or live-state changes.
+- No live-state migration or inspection.
+- No real gateway, provider credentials, or signing key provisioned.
