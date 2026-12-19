@@ -413,6 +413,12 @@ export function mintDetails(account) {
     mintAuthority = !!parsed.mintAuthority;
     freezeAuthority = !!parsed.freezeAuthority;
     if (Number.isInteger(parsed.decimals)) decimals = parsed.decimals;
+    // Parsed JSON does not carry the raw Token-2022 TLV bytes needed to
+    // independently inspect transfer-fee extensions. Do not treat an omitted
+    // parsed extension list as proof that no transfer fee is configured.
+    if (value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb") {
+      extensionsMalformed = true;
+    }
   }
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
