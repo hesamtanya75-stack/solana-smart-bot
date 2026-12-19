@@ -208,6 +208,7 @@ test("server reconciler binds finalized evidence to stored signature before term
   assert.equal(reconciled.record.reconciliationResult, "confirmed");
   assert.equal(reconciled.record.reconciledAt, 1_800_000_000_100);
   assert.equal(reconciled.record.settlementProof.outputReceivedAtomic, "800");
+  assert.equal(reconciled.record.settlementProof.finalizedSlot, 99);
   assert.equal(reconciled.version, 5);
 });
 
