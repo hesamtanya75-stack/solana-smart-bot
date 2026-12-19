@@ -76,6 +76,8 @@ test("V2 rejects malformed, duplicate, unsorted, or excessive-uncertainty eviden
     { uncertaintyMs: -1 },
     { uncertaintyMs: 10_001 },
     { sourceOperatorIds: ["same-operator", "same-operator", "third-operator"] },
+    { sourceOperatorIds: ["alpha-operator", "beta-operator", "beta-operator"] },
+    { sourceOperatorIds: ["alpha-operator", "charlie-operator", "bravo-operator"] },
     { sourceOperatorIds: ["zulu-operator", "middle-operator", "alpha-operator"] },
     { sourceOperatorIds: ["only-one-operator"] },
     { sourceOperatorIds: ["cloudflare-roughtime", "int08h-roughtime"] }
