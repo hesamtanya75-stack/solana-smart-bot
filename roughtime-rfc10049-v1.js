@@ -369,3 +369,84 @@ export async function verifyRoughtimeV1Response({
     return { ok: false, reason: String(error?.message || "Roughtime v1 verification failed") };
   }
 }
+
+
+/** Derive the next RFC 10049 probe nonce from the complete previous response. */
+export async function deriveRoughtimeV1ChainedNonce({ previousResponsePacket, randomBytes } = {}) {
+  const response = asBytes(previousResponsePacket);
+  const random = asBytes(randomBytes);
+  if (!response || response.byteLength < 12 || !random || random.byteLength !== 32) {
+    throw new TypeError("Roughtime chained nonce inputs are invalid");
+  }
+  return sha512First32(concatBytes(response, random));
+}
+
+/**
+ * Verify the RFC 10049 measurement sequence: three distinct operators queried
+ * sequentially twice in the same order, with response-derived nonces and
+ * causal-order checks. The caller performs transport and supplies CSPRNG bytes.
+ */
+export async function verifyRoughtimeV1TwoRoundSequence({
+  firstNonce,
+  samples,
+  maxUncertaintyMs = 10_000
+} = {}) {
+  try {
+    const initialNonce = nonceBytes(firstNonce);
+    if (!initialNonce || !Array.isArray(samples) || samples.length !== 6) {
+      throw new TypeError("Roughtime measurement sequence must contain six ordered samples and a 32-byte first nonce");
+    }
+
+    const operatorIds = samples.slice(0, 3).map(sample => sample?.operatorId);
+    if (!operatorIds.every(id => typeof id === "string" && /^[a-z0-9][a-z0-9.-]{2,127}$/.test(id)) ||
+        new Set(operatorIds).size !== 3) {
+      throw new TypeError("Roughtime measurement sequence requires three distinct operator identities");
+    }
+    for (let i = 0; i < 3; i++) {
+      if (samples[i + 3]?.operatorId !== operatorIds[i] ||
+          !equalBytes(asBytes(samples[i].rootPublicKey), asBytes(samples[i + 3]?.rootPublicKey))) {
+        throw new TypeError("Roughtime second measurement round must repeat the same operators, order, and pinned roots");
+      }
+    }
+
+    const verifiedSamples = [];
+    let expectedNonce = initialNonce;
+    for (let i = 0; i < samples.length; i++) {
+      const sample = samples[i];
+      const verified = await verifyRoughtimeV1Response({
+        requestPacket: sample.requestPacket,
+        responsePacket: sample.responsePacket,
+        expectedNonce,
+        rootPublicKey: sample.rootPublicKey,
+        maxUncertaintyMs
+      });
+      if (!verified.ok) {
+        return { ok: false, reason: "Roughtime sample " + (i + 1) + " (" + sample.operatorId + ") failed: " + verified.reason };
+      }
+      verifiedSamples.push({ ...verified, operatorId: sample.operatorId });
+      if (i < samples.length - 1) {
+        expectedNonce = await deriveRoughtimeV1ChainedNonce({
+          previousResponsePacket: sample.responsePacket,
+          randomBytes: sample.randomBytes
+        });
+      }
+    }
+
+    for (let i = 0; i < verifiedSamples.length; i++) {
+      for (let j = i + 1; j < verifiedSamples.length; j++) {
+        if (verifiedSamples[i].lowerBoundMs > verifiedSamples[j].upperBoundMs) {
+          return { ok: false, reason: "Roughtime measurement sequence violates causal time ordering" };
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      version: VERSION,
+      operatorIds,
+      samples: verifiedSamples
+    };
+  } catch (error) {
+    return { ok: false, reason: String(error?.message || "Roughtime measurement sequence verification failed") };
+  }
+}
