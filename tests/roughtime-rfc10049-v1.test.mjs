@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createRoughtimeV1Request,
-  verifyRoughtimeV1Response
+  deriveRoughtimeV1ChainedNonce,
+  verifyRoughtimeV1Response,
+  verifyRoughtimeV1TwoRoundSequence
 } from "../roughtime-rfc10049-v1.js";
 
 const NOW_SECONDS = 1_800_000_000;
@@ -66,12 +68,12 @@ async function signed(key, context, payload) {
   ));
 }
 
-async function makeFixture({ radiusSeconds = 2, midpointSeconds = NOW_SECONDS, mint = NOW_SECONDS - 60, maxt = NOW_SECONDS + 60 } = {}) {
-  const rootPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+async function makeFixture({ radiusSeconds = 2, midpointSeconds = NOW_SECONDS, mint = NOW_SECONDS - 60, maxt = NOW_SECONDS + 60, rootPair: suppliedRootPair, nonce: suppliedNonce } = {}) {
+  const rootPair = suppliedRootPair || await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const onlinePair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const rootPublicKey = new Uint8Array(await crypto.subtle.exportKey("raw", rootPair.publicKey));
   const onlinePublicKey = new Uint8Array(await crypto.subtle.exportKey("raw", onlinePair.publicKey));
-  const nonce = crypto.getRandomValues(new Uint8Array(32));
+  const nonce = suppliedNonce || crypto.getRandomValues(new Uint8Array(32));
   const requestPacket = await createRoughtimeV1Request({ nonce, rootPublicKey });
   const leaf = new Uint8Array(await crypto.subtle.digest(
     "SHA-512", concat(new Uint8Array([0]), requestPacket)
@@ -201,4 +203,116 @@ test("RFC 10049 v1 verifier rejects malformed packet lengths and wrong request r
     requestPacket: wrongRequestRoot
   });
   assert.equal(requestResult.ok, false);
+});
+
+
+test("RFC 10049 v1 verifies the chained six-probe, two-round three-operator measurement", async () => {
+  const operatorIds = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
+  const rootPairs = await Promise.all(operatorIds.map(() =>
+    crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
+  ));
+  const firstNonce = crypto.getRandomValues(new Uint8Array(32));
+  const samples = [];
+  let nonce = firstNonce;
+
+  for (let i = 0; i < 6; i++) {
+    const operatorIndex = i % 3;
+    const fixture = await makeFixture({
+      rootPair: rootPairs[operatorIndex],
+      nonce,
+      midpointSeconds: NOW_SECONDS + i
+    });
+    const randomBytes = i < 5 ? crypto.getRandomValues(new Uint8Array(32)) : undefined;
+    samples.push({
+      ...fixture,
+      operatorId: operatorIds[operatorIndex],
+      randomBytes
+    });
+    if (i < 5) {
+      nonce = await deriveRoughtimeV1ChainedNonce({
+        previousResponsePacket: fixture.responsePacket,
+        randomBytes
+      });
+    }
+  }
+
+  const result = await verifyRoughtimeV1TwoRoundSequence({ firstNonce, samples });
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.operatorIds, operatorIds);
+  assert.equal(result.samples.length, 6);
+});
+
+test("RFC 10049 v1 two-round measurement rejects broken nonce chains and changed operator order", async () => {
+  const operatorIds = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
+  const rootPairs = await Promise.all(operatorIds.map(() =>
+    crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
+  ));
+  const firstNonce = crypto.getRandomValues(new Uint8Array(32));
+  const samples = [];
+  let nonce = firstNonce;
+  for (let i = 0; i < 6; i++) {
+    const operatorIndex = i % 3;
+    const fixture = await makeFixture({
+      rootPair: rootPairs[operatorIndex],
+      nonce,
+      midpointSeconds: NOW_SECONDS + i
+    });
+    const randomBytes = i < 5 ? crypto.getRandomValues(new Uint8Array(32)) : undefined;
+    samples.push({ ...fixture, operatorId: operatorIds[operatorIndex], randomBytes });
+    if (i < 5) nonce = await deriveRoughtimeV1ChainedNonce({
+      previousResponsePacket: fixture.responsePacket, randomBytes
+    });
+  }
+
+  const wrongOrder = samples.map(sample => ({ ...sample }));
+  wrongOrder[4].operatorId = "unapproved-operator";
+  const orderResult = await verifyRoughtimeV1TwoRoundSequence({ firstNonce, samples: wrongOrder });
+  assert.equal(orderResult.ok, false);
+  assert.match(orderResult.reason, /same operators, order, and pinned roots/);
+
+  const wrongNonce = crypto.getRandomValues(new Uint8Array(32));
+  const replacement = await makeFixture({
+    rootPair: rootPairs[1],
+    nonce: wrongNonce,
+    midpointSeconds: NOW_SECONDS + 1
+  });
+  const brokenChain = samples.map(sample => ({ ...sample }));
+  brokenChain[1] = {
+    ...replacement,
+    operatorId: operatorIds[1],
+    randomBytes: samples[1].randomBytes
+  };
+  const chainResult = await verifyRoughtimeV1TwoRoundSequence({ firstNonce, samples: brokenChain });
+  assert.equal(chainResult.ok, false);
+  assert.match(chainResult.reason, /sample 2 .*nonce/);
+});
+
+test("RFC 10049 v1 two-round measurement rejects causal time-order violations", async () => {
+  const operatorIds = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
+  const rootPairs = await Promise.all(operatorIds.map(() =>
+    crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
+  ));
+  const firstNonce = crypto.getRandomValues(new Uint8Array(32));
+  const midpoints = [
+    NOW_SECONDS, NOW_SECONDS + 1, NOW_SECONDS + 2,
+    NOW_SECONDS + 3, NOW_SECONDS - 10, NOW_SECONDS + 5
+  ];
+  const samples = [];
+  let nonce = firstNonce;
+  for (let i = 0; i < 6; i++) {
+    const operatorIndex = i % 3;
+    const fixture = await makeFixture({
+      rootPair: rootPairs[operatorIndex],
+      nonce,
+      midpointSeconds: midpoints[i]
+    });
+    const randomBytes = i < 5 ? crypto.getRandomValues(new Uint8Array(32)) : undefined;
+    samples.push({ ...fixture, operatorId: operatorIds[operatorIndex], randomBytes });
+    if (i < 5) nonce = await deriveRoughtimeV1ChainedNonce({
+      previousResponsePacket: fixture.responsePacket, randomBytes
+    });
+  }
+  const result = await verifyRoughtimeV1TwoRoundSequence({ firstNonce, samples });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /causal time ordering/);
 });
