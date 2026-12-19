@@ -33,5 +33,5 @@ test("Dashboard migration is explicit, one-time, and retains retry identity", ()
   assert.match(html, /IMPORT-LEGACY-PAPER-STATE-V1/);
   assert.match(html, /X-Paper-Migration-Confirm/);
   assert.match(html, /ssb:paper-migration:v27:key/);
-  assert.match(html, /Fresh MFA/);
+  assert.match(html, /Authenticator/);
 });
