@@ -35,7 +35,9 @@ function verify(overrides = {}) {
 test("accepts an active decoded table snapshot fetched at or after the simulation slot", () => {
   const result = verify();
   assert.equal(result.ok, true);
-  assert.equal(result.lookupTableFreshnessVerified, true);
+  assert.equal(result.lookupTableFreshnessVerified, false);
+  assert.equal(result.lookupTableSlotConsistencyVerified, true);
+  assert.equal(result.lookupTableDeactivationStateChecked, true);
   assert.equal(result.lookupTableDeactivationVerified, true);
   assert.equal(result.lookupTableAccountOwnerVerified, false);
   assert.equal(result.canonicalAccountDataVerified, false);
