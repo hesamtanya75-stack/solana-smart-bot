@@ -33,6 +33,21 @@ function positiveSlot(context) {
   return Number.isSafeInteger(context?.slot) && context.slot >= 0 ? context.slot : null;
 }
 
+function validateTokenBalanceIndexes(rows) {
+  if (!Array.isArray(rows)) {
+    return { ok: false, reason: "Finalized transaction token-balance arrays are missing" };
+  }
+  const indexes = new Set();
+  for (const row of rows) {
+    if (!Number.isSafeInteger(row?.accountIndex) || row.accountIndex < 0 ||
+        indexes.has(row.accountIndex) || !isValidSolanaPublicKey(row?.mint)) {
+      return { ok: false, reason: "Finalized transaction token-balance indexes or mints are malformed or duplicated" };
+    }
+    indexes.add(row.accountIndex);
+  }
+  return { ok: true };
+}
+
 function readOwnerMintAmount(rows, owner, mint) {
   if (!Array.isArray(rows)) return { ok: false, reason: "Finalized transaction token-balance arrays are missing" };
   let total = 0n;
@@ -86,6 +101,10 @@ export function verifyFinalizedTokenSettlement({
   }
   const pre = transactionMeta.preTokenBalances;
   const post = transactionMeta.postTokenBalances;
+  const preIndexes = validateTokenBalanceIndexes(pre);
+  const postIndexes = validateTokenBalanceIndexes(post);
+  if (!preIndexes.ok) return preIndexes;
+  if (!postIndexes.ok) return postIndexes;
   const inputPre = readOwnerMintAmount(pre, owner, inputMint);
   const inputPost = readOwnerMintAmount(post, owner, inputMint);
   const outputPre = readOwnerMintAmount(pre, owner, outputMint);
