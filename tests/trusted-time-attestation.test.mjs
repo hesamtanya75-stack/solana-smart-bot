@@ -205,13 +205,27 @@ test("trusted time rejects oversized and mismatched response bodies before parsi
   assert.match(mismatch.reason, /mismatched length/);
 });
 
-test("in-process local trusted-time gateway test service signs a fresh nonce without network access", async () => {
+test("in-process local trusted-time gateway enforces the provider contract without network access", async () => {
   const timestampMs = now - 1000;
   const keyPair = await makeKeyPair();
   const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const observed = {};
   const localGatewayService = {
-    async fetch(_url, options) {
+    async fetch(url, options) {
+      observed.url = url;
+      observed.method = options.method;
+      observed.accept = options.headers.Accept;
+      observed.contentType = options.headers["Content-Type"];
+      assert.equal(url, "https://local-time-gateway.test/v1/attest");
+      assert.equal(options.method, "POST");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.cache, "no-store");
+      assert.equal(options.headers.Accept, "application/json");
+      assert.equal(options.headers["Content-Type"], "application/json");
       const request = JSON.parse(options.body);
+      assert.deepEqual(Object.keys(request), ["nonce"]);
+      assert.match(request.nonce, /^[a-f0-9]{64}$/);
+      observed.nonce = request.nonce;
       return jsonResponse(await signedGatewayResponse(request, timestampMs, keyPair));
     }
   };
@@ -224,6 +238,10 @@ test("in-process local trusted-time gateway test service signs a fresh nonce wit
   assert.equal(result.ok, true);
   assert.equal(result.timestampMs, timestampMs);
   assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
+  assert.equal(observed.method, "POST");
+  assert.equal(observed.accept, "application/json");
+  assert.equal(observed.contentType, "application/json");
+  assert.match(observed.nonce, /^[a-f0-9]{64}$/);
 });
 
 test("trusted-time proof can be independently re-verified by a durable authority", async () => {
