@@ -32,8 +32,9 @@ async function makeProof(keyPair, overrides = {}) {
   );
   return {
     ...fields,
+    expectedKeyId: fields.keyId,
     signature: toBase64(signature),
-    publicKeyBase64: toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey))
+    pinnedPublicKeyBase64: toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey))
   };
 }
 
@@ -91,7 +92,7 @@ test("V2 rejects invalid signature and key encodings", async () => {
     ...proof, signature: "invalid"
   })).ok, false);
   assert.equal((await verifyTrustedTimeV2AttestationProof({
-    ...proof, publicKeyBase64: "invalid"
+    ...proof, pinnedPublicKeyBase64: "invalid"
   })).ok, false);
 });
 
@@ -106,4 +107,16 @@ test("V2 canonical payload is stable and includes every trust field", () => {
   assert.equal(payload.split("\n").length, 7);
   assert.match(payload, /solana-smart-bot-trusted-time-v2/);
   assert.match(payload, /cloudflare-roughtime\nint08h-roughtime$/);
+});
+
+test("V2 rejects an unpinned or mismatched gateway key identity", async () => {
+  const keyPair = await makeKeyPair();
+  const proof = await makeProof(keyPair);
+  assert.equal((await verifyTrustedTimeV2AttestationProof({
+    ...proof, expectedKeyId: "different-pinned-key"
+  })).ok, false);
+  assert.equal((await verifyTrustedTimeV2AttestationProof((({ expectedKeyId, ...rest }) => rest)(proof))).ok, false);
+  assert.equal((await verifyTrustedTimeV2AttestationProof({
+    ...proof, pinnedPublicKeyBase64: undefined
+  })).ok, false);
 });
