@@ -1,4 +1,4 @@
-const BUILD_ID = "provider-resilience-v6-separate-controls";
+const BUILD_ID = "provider-resilience-v7-more-buys";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ===== Risk settings (tune these after testing) =====
@@ -9,8 +9,15 @@ const TRAIL_DROP_PCT = 12;      // sell if price falls 12% from its peak (after 
 const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell)
 const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
 const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
+// ----- v7: settings changed to buy MORE coins per 24h -----
+const MAX_OPEN_POSITIONS = 15;  // was 10 (balance $100 / $5 = 20 max)
+const MAX_PENDING = 40;         // was 20: bigger waiting queue
+const MAX_NEW_QUEUED = 20;      // was 10: new candidates accepted per cycle
+const DEFAULT_INSPECT = 3;      // was 2: tokens inspected per cycle (env MAX_INSPECT overrides)
+const MIN_LIQUIDITY_USD = 5000; // was 10000
+const MAX_TOP10_PCT = 60;       // was 50
 // ----- smarter entry filters (a filter is skipped when its data is missing) -----
-const MIN_AGE_MIN = 30;         // do not buy pairs younger than 30 minutes (re-checked later, not discarded)
+const MIN_AGE_MIN = 15;         // was 30: do not buy pairs younger than 15 minutes (re-checked later, not discarded)
 const MAX_H1_PUMP_PCT = 150;    // do not chase: skip if already +150% in the last hour
 const MAX_H24_PUMP_PCT = 600;   // skip if already +600% in 24h
 const MIN_H1_PCT = -30;         // do not catch a falling knife: skip if -30% in the last hour
@@ -73,7 +80,7 @@ function cleanState(value) {
     paused: s.paused === true,
     scannedMints: Array.isArray(s.scannedMints) ? s.scannedMints.slice(-1000) : [],
     deferredMints: Array.isArray(s.deferredMints) ? s.deferredMints.slice(-1000) : [],
-    pendingMints: Array.isArray(s.pendingMints) ? [...new Set(s.pendingMints.filter(m => typeof m === "string"))].slice(0, 20) : [],
+    pendingMints: Array.isArray(s.pendingMints) ? [...new Set(s.pendingMints.filter(m => typeof m === "string"))].slice(0, MAX_PENDING) : [],
     lastScanReport: Array.isArray(s.lastScanReport) ? s.lastScanReport.slice(-20) : [],
     lastScanData: s.lastScanData && typeof s.lastScanData === "object" ? s.lastScanData : null
   };
@@ -373,13 +380,12 @@ async function getLatestSolanaProfiles(env) {
         }
       );
       if (response.status === 429) {
-        // GeckoTerminal can keep rate-limiting after a normal cooldown.
-        // Increase only this provider's backoff gradually, up to six hours.
+        // v7: shorter backoff (10 min, doubling up to 1 hour) so this source comes back sooner.
         const cooldownKey = "provider_cooldown:geckoterminal";
         const previous = await env?.BOT_STATE?.get(cooldownKey, "json").catch(() => null);
         const failures = Math.max(0, Number(previous?.failures) || 0) + 1;
-        const cooldownMs = Math.min(6 * 60 * 60 * 1000,
-          30 * 60 * 1000 * Math.pow(2, Math.min(failures - 1, 4)));
+        const cooldownMs = Math.min(60 * 60 * 1000,
+          10 * 60 * 1000 * Math.pow(2, Math.min(failures - 1, 3)));
         const until = Date.now() + cooldownMs;
         const ttl = Math.max(60, Math.ceil(cooldownMs / 1000));
         await env?.BOT_STATE?.put(cooldownKey, JSON.stringify({ until, failures }), {
@@ -641,9 +647,9 @@ async function getMarketForMint(mint, env) {
       }
     );
     if (response.status === 429) {
-      const until = Date.now() + 30 * 60 * 1000;
+      const until = Date.now() + 10 * 60 * 1000;
       await writeProviderCooldown(env, "geckoterminal", until);
-      throw new Error("GeckoTerminal HTTP 429; cooldown 1800s");
+      throw new Error("GeckoTerminal HTTP 429; cooldown 600s");
     }
     if (!response.ok) throw new Error("GeckoTerminal HTTP " + response.status);
     const payload = await response.json();
@@ -773,13 +779,13 @@ async function inspectMint(mint, env) {
   const volume = Number(market.volume?.h24 || 0);
   const sells = Number(market.txns?.h24?.sells || 0);
   const reasons = [];
-  if (liquidity < 10000) reasons.push("Liquidity below $10,000");
+  if (liquidity < MIN_LIQUIDITY_USD) reasons.push("Liquidity below $" + MIN_LIQUIDITY_USD.toLocaleString("en-US"));
   if (volume < 1000) reasons.push("24h volume below $1,000");
   if (sells <= 0) reasons.push("No 24h sells");
   if (sells > Number(market.txns?.h24?.buys || 0) * 3) reasons.push("24h sells exceed 3x buys");
   if (details.mintAuthority !== false || details.freezeAuthority !== false) reasons.push("Mint/Freeze authority not confirmed inactive");
   if (largestPct > 30) reasons.push("Largest holder above 30% (observed + 5% safety margin)");
-  if (topTenPct > 50) reasons.push("Top-10 holders above 50% (observed + 5% safety margin)");
+  if (topTenPct > MAX_TOP10_PCT) reasons.push("Top-10 holders above " + MAX_TOP10_PCT + "% (observed + 5% safety margin)");
   if (!rug || rug.score == null || Number(rug.score) > 2500) reasons.push("RugCheck unavailable or score above 2500");
 
   // Additional fail-closed checks from RugCheck's structured report.
@@ -967,7 +973,7 @@ async function refreshTrades(state, env) {
   return sold;
 }
 async function autoBuy(state, env) {
-  if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10) return "Auto-buy inactive, paused, or limit reached.";
+  if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return "Auto-buy inactive, paused, or limit reached.";
   const profiles = await getLatestSolanaProfiles(env);
   const discoveryDiagnostics = profiles.discoveryDiagnostics || { sources: [], errors: ["Discovery diagnostics unavailable"], totalCandidates: profiles.length };
   state.lastDiscoveryDiagnostics = discoveryDiagnostics;
@@ -992,21 +998,21 @@ async function autoBuy(state, env) {
   }
   const scanned = new Set(state.scannedMints);
   const traded = new Set(state.trades.map(t => t.mint));
-  // Keep a bounded FIFO backlog; accept at most ten new candidates per cycle.
-  state.pendingMints = [...new Set(state.pendingMints)].slice(0, 20);
+  // Keep a bounded FIFO backlog; accept at most MAX_NEW_QUEUED new candidates per cycle.
+  state.pendingMints = [...new Set(state.pendingMints)].slice(0, MAX_PENDING);
   const queued = new Set(state.pendingMints);
   for (const token of tokens) {
     const mint = token.tokenAddress;
-    if (newlyQueued >= 10 || state.pendingMints.length >= 20) break;
+    if (newlyQueued >= MAX_NEW_QUEUED || state.pendingMints.length >= MAX_PENDING) break;
     if (!scanned.has(mint) && !traded.has(mint) && !queued.has(mint)) {
       state.pendingMints.push(mint);
       queued.add(mint);
       newlyQueued++;
     }
   }
-  // Inspect several candidates IN PARALLEL each cycle (default 2; set the
+  // Inspect several candidates IN PARALLEL each cycle (default 3; set the
   // MAX_INSPECT variable to raise it on a paid Workers plan).
-  const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || 2));
+  const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || DEFAULT_INSPECT));
   const batch = [];
   let queueChecksRemaining = state.pendingMints.length;
   while (batch.length < maxInspect && queueChecksRemaining-- > 0 && state.pendingMints.length) {
@@ -1039,7 +1045,7 @@ async function autoBuy(state, env) {
       continue;
     }
     const result = outcome.value;
-    if (result.ok && (state.balance < 5 || state.trades.filter(t => !t.sold).length >= 10)) {
+    if (result.ok && (state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS)) {
       // Passed, but no room for another position: keep it queued, do not mark scanned.
       state.pendingMints.push(mint);
       report.push({ mint, status: "deferred", reasons: ["پشکنین تێپەڕی؛ چاوەڕێی شوێنی پۆزیشنی بەتاڵ"] });
@@ -1076,7 +1082,7 @@ async function autoBuy(state, env) {
   }
   state.scannedMints = state.scannedMints.slice(-1000);
   state.deferredMints = [...new Map(state.deferredMints.map(item => [item.mint, item])).values()].slice(-1000);
-  state.pendingMints = [...new Set(state.pendingMints)].slice(0, 20);
+  state.pendingMints = [...new Set(state.pendingMints)].slice(0, MAX_PENDING);
   state.lastScanReport = report.slice(0, 20);
   const sourceSummary = discoveryDiagnostics.sources.map(source =>
     source.name + ": " + (source.ok ? source.candidates + " candidates" : "FAILED")
@@ -1087,7 +1093,7 @@ async function autoBuy(state, env) {
   const noNewTokens = checked === 0
     ? " No unscanned candidates were processed; " + skippedExisting + " already-seen tokens skipped."
     : "";
-  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max 2 per 5-minute cycle; up to 10 candidates are processed across five cycles); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
+  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max " + maxInspect + " per cycle; up to " + MAX_NEW_QUEUED + " new candidates queued per cycle); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
 }
 
 
@@ -1749,7 +1755,7 @@ export default {
           if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return json({ error: "ئادرەسی کۆین دروست نییە" }, 400);
           const state = await readState(env);
           if (state.balance < 5) return json({ error: "باڵانسی دیمۆ بۆ کڕینی $5 بەس نییە" }, 409);
-          if (state.trades.filter(t => !t.sold).length >= 10) return json({ error: "زۆرترین ژمارەی پۆزیشنی کراوە ١٠ دانەیە" }, 409);
+          if (state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return json({ error: "زۆرترین ژمارەی پۆزیشنی کراوە " + MAX_OPEN_POSITIONS + " دانەیە" }, 409);
           if (state.trades.some(t => t.mint === mint)) return json({ error: "ئەم کۆینە پێشتر لە تاقیکردنەوەدا کڕدراوە" }, 409);
           const result = await inspectMint(mint, env);
           if (!result.ok) return json({ error: "کڕینی دیمۆ ڕێگەپێنەدرا؛ پشکنینی سەلامەتی تێنەپەڕاند: " + result.reasons.join("؛ "), reasons: result.reasons }, 409);
