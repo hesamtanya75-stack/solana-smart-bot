@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createTrustedTimeV2GatewayService } from "../trusted-time-gateway-v2-service.js";
+import { createTrustedTimeV2GatewayServiceWithCollector } from "../trusted-time-gateway-v2-service-core.js";
 import { verifyTrustedTimeV2AttestationProof } from "../trusted-time-attestation-v2.js";
 
 const NOW = 1_800_000_000_000;
@@ -33,7 +33,7 @@ async function fixture(overrides = {}) {
     assert.equal(firstNonce.byteLength, 32);
     return { ok: true, operatorIds: IDS, samples };
   };
-  const service = createTrustedTimeV2GatewayService({
+  const service = createTrustedTimeV2GatewayServiceWithCollector({
     operators, connect: async () => { throw new Error("not used by injected collector"); },
     gatewayKeyId: "gateway-test-key", gatewayPrivateKey: gatewayKeys.privateKey,
     collectSequence, ...overrides
@@ -74,7 +74,7 @@ test("gateway service rejects disjoint rounds for one operator", async () => {
   const f = await fixture();
   const broken = f.samples.map(sample => ({ ...sample }));
   broken[1] = { ...broken[1], lowerBoundMs: NOW + 50_000, upperBoundMs: NOW + 51_000 };
-  const service = createTrustedTimeV2GatewayService({
+  const service = createTrustedTimeV2GatewayServiceWithCollector({
     operators: f.operators, connect: async () => {},
     gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey,
     collectSequence: async () => ({ ok: true, operatorIds: IDS, samples: broken })
@@ -88,13 +88,13 @@ test("gateway service rejects duplicate endpoints and duplicate root keys", asyn
   const f = await fixture();
   const duplicateEndpoint = f.operators.map(item => ({ ...item }));
   duplicateEndpoint[2].hostname = duplicateEndpoint[1].hostname;
-  assert.throws(() => createTrustedTimeV2GatewayService({
+  assert.throws(() => createTrustedTimeV2GatewayServiceWithCollector({
     operators: duplicateEndpoint, connect: async () => {},
     gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
   }), /configuration/);
   const duplicateRoot = f.operators.map(item => ({ ...item, rootPublicKey: new Uint8Array(item.rootPublicKey) }));
   duplicateRoot[2].rootPublicKey = duplicateRoot[1].rootPublicKey;
-  assert.throws(() => createTrustedTimeV2GatewayService({
+  assert.throws(() => createTrustedTimeV2GatewayServiceWithCollector({
     operators: duplicateRoot, connect: async () => {},
     gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
   }), /configuration/);
@@ -122,7 +122,7 @@ test("gateway service snapshots operator endpoints and pinned root keys at const
       { operatorId, lowerBoundMs: NOW - 400, upperBoundMs: NOW + 400 }
     ]) };
   };
-  const service = createTrustedTimeV2GatewayService({
+  const service = createTrustedTimeV2GatewayServiceWithCollector({
     operators, connect: async () => {}, gatewayKeyId: "gateway-test-key",
     gatewayPrivateKey: gatewayKeys.privateKey, collectSequence
   });
@@ -153,7 +153,7 @@ test("gateway service rejects shared legal entity, operational control, hosting 
       }
     }));
     mutate(operators);
-    assert.throws(() => createTrustedTimeV2GatewayService({
+    assert.throws(() => createTrustedTimeV2GatewayServiceWithCollector({
       operators, connect: async () => {},
       gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
     }), /configuration/);
@@ -163,7 +163,7 @@ test("gateway service rejects shared legal entity, operational control, hosting 
 test("gateway service snapshots operator independence metadata at construction", async () => {
   const f = await fixture();
   const observed = [];
-  const service = createTrustedTimeV2GatewayService({
+  const service = createTrustedTimeV2GatewayServiceWithCollector({
     operators: f.operators,
     connect: async () => {},
     gatewayKeyId: "gateway-test-key",
