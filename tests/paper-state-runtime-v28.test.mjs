@@ -219,3 +219,32 @@ test("SQLite Paper state survives Miniflare runtime restart", async t => {
     }
   }
 });
+
+
+test("production Worker rejects legacy state replacement and malformed Paper Buy/Sell requests in Miniflare", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+  const headers = { Authorization: "Bearer " + authToken };
+
+  const replacement = await mf.dispatchFetch("https://paper-runtime.test/api/state", {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(validState({ balance: 999999 }))
+  });
+  assert.equal(replacement.status, 405);
+
+  const invalidBuy = await mf.dispatchFetch("https://paper-runtime.test/api/paper-buy", {
+    ...postJson("https://paper-runtime.test/api/paper-buy", { mint: "not-a-valid-mint", injected: true }),
+    headers: { ...headers, "Content-Type": "application/json" }
+  });
+  assert.equal(invalidBuy.status, 400);
+
+  const invalidSell = await mf.dispatchFetch("https://paper-runtime.test/api/paper-sell", {
+    ...postJson("https://paper-runtime.test/api/paper-sell", {
+      mint: "not-a-valid-mint", positionId: "position", amount: "1", injected: true
+    }),
+    headers: { ...headers, "Content-Type": "application/json" }
+  });
+  assert.equal(invalidSell.status, 400);
+});
