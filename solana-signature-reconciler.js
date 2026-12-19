@@ -63,9 +63,51 @@ export async function reconcileFinalizedSignature({
   if (status.confirmationStatus !== "finalized") {
     return Object.freeze({ outcome: "pending", signature, observedAt: now(), slot: status.slot });
   }
+  // A finalized status alone is not sufficient evidence of transaction
+  // execution. Fetch the finalized transaction and verify its signature, slot,
+  // and metadata before classifying the chain-level result.
+  let transactionResponse;
+  try {
+    transactionResponse = await fetchImpl(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: "signature-transaction-reconcile", method: "getTransaction",
+        params: [signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 }]
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error"
+    });
+  } catch {
+    throw new Error("Finalized transaction reconciliation RPC request failed or timed out");
+  }
+  if (!transactionResponse?.ok) {
+    throw new Error("Finalized transaction reconciliation RPC returned HTTP " +
+      (Number.isInteger(transactionResponse?.status) ? transactionResponse.status : "unknown"));
+  }
+  let transactionPayload;
+  try { transactionPayload = await transactionResponse.json(); }
+  catch { throw new Error("Finalized transaction reconciliation RPC returned invalid JSON"); }
+  const transactionResult = transactionPayload?.result;
+  const transactionSignatures = transactionResult?.transaction?.signatures;
+  const transactionMeta = transactionResult?.meta;
+  if (!transactionPayload || typeof transactionPayload !== "object" ||
+      Array.isArray(transactionPayload) || transactionPayload.error ||
+      !transactionResult || !Number.isSafeInteger(transactionResult.slot) ||
+      transactionResult.slot !== status.slot ||
+      !Array.isArray(transactionSignatures) || !transactionSignatures.includes(signature) ||
+      !transactionMeta || typeof transactionMeta !== "object" || Array.isArray(transactionMeta) ||
+      !Object.prototype.hasOwnProperty.call(transactionMeta, "err")) {
+    throw new Error("Finalized transaction evidence is missing or inconsistent");
+  }
+  const transactionFailed = transactionMeta.err !== null;
+  if (transactionFailed !== (status.err !== null)) {
+    throw new Error("Finalized signature status and transaction metadata disagree");
+  }
   return Object.freeze({
-    outcome: status.err === null ? "confirmed" : "failed",
+    outcome: transactionFailed ? "failed" : "confirmed",
     signature, observedAt: now(), slot: status.slot,
-    chainError: status.err === null ? null : status.err
+    transactionMetaVerified: true,
+    chainError: transactionFailed ? transactionMeta.err : null
   });
 }
