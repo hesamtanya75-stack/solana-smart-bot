@@ -6,6 +6,7 @@ on:
       - v29-live-execution-preparation
     paths:
       - "scripts/verify-roughtime-gnpk-live.mjs"
+      - "tests/roughtime-rfc10049-udp-transport.test.mjs"
       - "roughtime-rfc10049-tcp-transport.js"
       - "roughtime-rfc10049-udp-transport.js"
       - "roughtime-rfc10049-v1.js"
@@ -34,5 +35,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Run RFC 10049 UDP transport regression tests
+        run: node --test tests/roughtime-rfc10049-udp-transport.test.mjs
       - name: Verify all published UDP and TCP listeners
         run: node scripts/verify-roughtime-gnpk-live.mjs
