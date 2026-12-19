@@ -245,3 +245,20 @@ test("caller-supplied program IDs remain untrusted input and never authorize exe
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
 });
+
+
+test("arbitrary instruction bytes never imply semantic verification or execution authorization", async () => {
+  const input = fixture();
+  // This byte sequence is intentionally not tied to an approved program ABI.
+  // The builder may assemble it for offline inspection, but must not claim
+  // that its instruction variant, accounts, or CPI semantics were verified.
+  input.buildResponse.swapInstruction.data = Buffer.from([255, 0, 127, 1]).toString("base64");
+
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.semanticVerification, "not-performed");
+  assert.equal(result.authorization, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
