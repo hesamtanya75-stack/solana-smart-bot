@@ -307,3 +307,32 @@ test("each trusted-time request uses a fresh nonce and a prior signed response c
   assert.match(seen[0], /^[a-f0-9]{64}$/);
   assert.match(seen[1], /^[a-f0-9]{64}$/);
 });
+
+
+test("trusted-time response streaming is cancelled when the byte limit is exceeded", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let cancelled = false;
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async () => ({
+      ok: true,
+      headers: {
+        get: name => name.toLowerCase() === "content-type" ? "application/json" : null
+      },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(1024).fill(0x20));
+          controller.enqueue(new Uint8Array(1024).fill(0x20));
+        },
+        cancel() { cancelled = true; }
+      })
+    })
+  });
+
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /too large/);
+  assert.equal(cancelled, true);
+});
