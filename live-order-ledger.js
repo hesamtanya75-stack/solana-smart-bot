@@ -52,7 +52,7 @@ export class LiveOrderLedger {
             existingEvidenceDigest !== incomingEvidenceDigest) {
           return { ok: false, conflict: true, reason: "Idempotency key reused with different evidence" };
         }
-        return { ok: true, duplicate: true, record: { ...existing.record }, version: existing.version };
+        return { ok: true, duplicate: true, record: copyEntry(existing).record, version: existing.version };
       }
       const entry = {
         requestHash: normalizedHash,
@@ -63,7 +63,7 @@ export class LiveOrderLedger {
         version: 1
       };
       await txn.put(key, entry);
-      return { ok: true, duplicate: false, record: { ...entry.record }, version: entry.version };
+      return { ok: true, duplicate: false, record: copyEntry(entry).record, version: entry.version };
     });
   }
 
@@ -96,7 +96,7 @@ export class LiveOrderLedger {
       if (!result.ok) return result;
       const updated = { ...entry, record: result.record, version: entry.version + 1 };
       await txn.put(key, updated);
-      return { ok: true, record: { ...updated.record }, version: updated.version };
+      return { ok: true, record: copyEntry(updated).record, version: updated.version };
     });
   }
 
@@ -205,7 +205,7 @@ export class LiveOrderLedger {
       if (!finalizedValid.ok) return finalizedValid;
       const updated = { ...entry, record: finalizedRecord, version: entry.version + 1 };
       await txn.put(key, updated);
-      return { ok: true, pending: false, record: { ...updated.record }, version: updated.version };
+      return { ok: true, pending: false, record: copyEntry(updated).record, version: updated.version };
     });
   }
 }
