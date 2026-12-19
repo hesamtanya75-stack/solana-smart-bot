@@ -213,7 +213,7 @@ export async function reconcileFinalizedSignatureWithDistinctEndpoints({
   if (first.outcome !== second.outcome || first.slot !== second.slot ||
       (first.outcome !== "pending" &&
        canonicalJson(first.transactionMeta) !== canonicalJson(second.transactionMeta))) {
-    throw new Error("Independent RPC providers disagree on finalized transaction evidence");
+    throw new Error("Distinct RPC endpoints disagree on finalized transaction evidence");
   }
   return Object.freeze({
     ...first,
@@ -224,5 +224,5 @@ export async function reconcileFinalizedSignatureWithDistinctEndpoints({
 
 
 // Single-provider primitive retained for isolated unit tests and read-only diagnostics.
-// The production ledger object uses the independent-provider function above.
+// The production ledger object uses the distinct-endpoint function above.
 export const reconcileFinalizedSignature = reconcileFinalizedSignatureSingle;
