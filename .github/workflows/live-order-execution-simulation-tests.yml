@@ -18,6 +18,8 @@ on:
       - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-swap-builder.test.mjs"
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
+      - "trusted-time-attestation.js"
+      - "tests/trusted-time-attestation.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
@@ -41,3 +43,5 @@ jobs:
         run: node --test tests/solana-unsigned-swap-builder.test.mjs
       - name: Run read-only unsigned transaction simulation tests
         run: node --test tests/solana-unsigned-transaction-simulator.test.mjs
+      - name: Run trusted-time attestation contract tests
+        run: node --test tests/trusted-time-attestation.test.mjs
