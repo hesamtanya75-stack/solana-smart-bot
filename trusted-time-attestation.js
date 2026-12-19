@@ -1,0 +1,129 @@
+// Signed trusted-time attestation contract for the Paper-only safety gate.
+// The Worker does not trust HTTPS or the provider response by itself: it verifies
+// an Ed25519 signature over a one-time nonce and timestamp using a pinned key.
+const DOMAIN = "solana-smart-bot-trusted-time-v1";
+const NONCE_BYTES = 32;
+const MAX_PUBLIC_KEY_BYTES = 32;
+const MAX_SIGNATURE_BYTES = 64;
+
+function decodeBase64(value, expectedLength) {
+  if (typeof value !== "string" || value.length > 256) return null;
+  try {
+    const binary = atob(value);
+    if (btoa(binary) !== value) return null;
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    return bytes.length === expectedLength ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+function createNonce() {
+  const bytes = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
+  return [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function trustedTimeSigningPayload(nonce, timestampMs) {
+  return DOMAIN + "\\n" + nonce + "\\n" + String(timestampMs);
+}
+
+export async function fetchTrustedTimeAttestation({
+  url,
+  publicKeyBase64,
+  fetchImpl = fetch,
+  now = Date.now(),
+  maxAgeMs = 15000,
+  maxClockSkewMs = 30000,
+  timeoutMs = 5000
+} = {}) {
+  if (typeof url !== "string" || !url || typeof publicKeyBase64 !== "string" ||
+      typeof fetchImpl !== "function" || !Number.isSafeInteger(now) ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1000 || maxAgeMs > 60000 ||
+      !Number.isSafeInteger(maxClockSkewMs) || maxClockSkewMs < 1000 || maxClockSkewMs > 120000 ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000) {
+    return { ok: false, reason: "Trusted time provider configuration is incomplete or invalid" };
+  }
+
+  let endpoint;
+  try {
+    endpoint = new URL(url);
+  } catch {
+    return { ok: false, reason: "Trusted time endpoint URL is invalid" };
+  }
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
+      endpoint.search || endpoint.hash) {
+    return { ok: false, reason: "Trusted time endpoint must be an HTTPS URL without credentials, query, or fragment" };
+  }
+
+  const publicKeyBytes = decodeBase64(publicKeyBase64, MAX_PUBLIC_KEY_BYTES);
+  if (!publicKeyBytes) {
+    return { ok: false, reason: "Trusted time Ed25519 public key is invalid" };
+  }
+
+  const nonce = createNonce();
+  let response;
+  try {
+    response = await fetchImpl(endpoint.toString(), {
+      method: "POST",
+      headers: { "Accept": "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ nonce }),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error"
+    });
+  } catch {
+    return { ok: false, reason: "Trusted time gateway request failed or timed out" };
+  }
+  if (!response?.ok) {
+    return { ok: false, reason: "Trusted time gateway returned an unsuccessful response" };
+  }
+  if (!String(response.headers?.get?.("content-type") || "").toLowerCase().includes("application/json")) {
+    return { ok: false, reason: "Trusted time gateway response content type is invalid" };
+  }
+
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    return { ok: false, reason: "Trusted time gateway response is not valid JSON" };
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).sort().join(",") !== "nonce,signature,timestampMs" ||
+      body.nonce !== nonce || !Number.isSafeInteger(body.timestampMs) || body.timestampMs <= 0) {
+    return { ok: false, reason: "Trusted time gateway response shape or nonce is invalid" };
+  }
+
+  const signature = decodeBase64(body.signature, MAX_SIGNATURE_BYTES);
+  if (!signature) {
+    return { ok: false, reason: "Trusted time attestation signature encoding is invalid" };
+  }
+
+  let verified = false;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]
+    );
+    verified = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      key,
+      signature,
+      new TextEncoder().encode(trustedTimeSigningPayload(nonce, body.timestampMs))
+    );
+  } catch {
+    verified = false;
+  }
+  if (!verified) {
+    return { ok: false, reason: "Trusted time attestation signature verification failed" };
+  }
+
+  const ageMs = now - body.timestampMs;
+  if (ageMs > maxAgeMs || ageMs < -maxClockSkewMs) {
+    return { ok: false, reason: "Trusted time attestation is stale or outside the allowed clock-skew window" };
+  }
+
+  return {
+    ok: true,
+    timestampMs: body.timestampMs,
+    nonce,
+    evidenceClass: "ed25519-signed-trusted-time"
+  };
+}
