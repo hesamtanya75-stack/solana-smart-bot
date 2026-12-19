@@ -92,3 +92,12 @@ No code-level semantic approval can be responsibly added from the documentation 
 ## Safety statement
 
 This note changes no runtime behavior and authorizes no transaction. No production program ID, RPC endpoint, credential, private key, trusted-time root, Cloudflare resource, or live-state value is added or modified. No merge, deployment, signing, submission, or Mainnet action is performed.
+
+
+### 4. Offline raw token-account binding verifier
+
+The new `solana-token-account-verifier.js` accepts an already-fetched raw account record and performs no RPC or other network access. It checks that the account address equals the deterministically derived ATA, the outer account program owner equals the explicitly selected Token or Token-2022 program, and the base-layout internal mint and token-account owner equal the expected mint and wallet. It also checks the base account state and COption tags.
+
+The parser intentionally accepts only the exact 165-byte base token-account layout. It rejects longer Token-2022 records, including extension-bearing ATAs, until a complete and reviewed TLV extension parser exists. It does not infer that the base prefix is sufficient to understand Token-2022 extension semantics. The result is a verification of the supplied byte record only; it is not an RPC freshness guarantee, deployed-program identity check, semantic instruction approval, or transaction authorization. All result flags retain `authorization: false`.
+
+The corresponding tests cover correct binding, mismatched outer program owner, mismatched internal mint/owner, wrong address, uninitialized/frozen state, malformed option tags, and fail-closed rejection of extension-bearing Token-2022 data.
