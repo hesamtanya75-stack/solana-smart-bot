@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - live-trading-readiness-prep
+      - v29-live-execution-preparation
     paths:
       - "live-order-policy.js"
       - "live-order-units.js"
