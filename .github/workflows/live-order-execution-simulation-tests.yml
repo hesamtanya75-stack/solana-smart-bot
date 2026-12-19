@@ -9,13 +9,13 @@ on:
       - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "tests/solana-unsigned-swap-builder.test.mjs"
-      - "solana-unsigned-transaction-simulator.js"
-      - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
       - "solana-unsigned-swap-builder.js"
+      - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
