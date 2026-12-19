@@ -272,6 +272,9 @@ export async function verifyRoughtimeV1Response({
   try {
     const request = parsePacket(requestPacket);
     const response = parsePacket(responsePacket);
+    if (response.packet.byteLength > request.packet.byteLength) {
+      throw new TypeError("Roughtime response packet is larger than its request");
+    }
     const nonce = nonceBytes(expectedNonce);
     const rootKey = asBytes(rootPublicKey);
     if (!nonce || !rootKey || rootKey.byteLength !== 32 ||
