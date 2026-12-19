@@ -153,6 +153,17 @@ async function authorized(request, env) {
   const profile = await readProfile(env);
   return Number(session.authVersion || 0) === Number(profile.authVersion || 0);
 }
+async function authorizedFreshMfa(request, env) {
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const session = await env.BOT_STATE.get("session:" + token, "json");
+  if (!session || !(session.expiresAt > Date.now()) || session.mfaVerified !== true) return false;
+  const verifiedAt = Number(session.mfaVerifiedAt || 0);
+  if (!Number.isFinite(verifiedAt) || verifiedAt <= 0 || verifiedAt > Date.now() + 30000 ||
+      Date.now() - verifiedAt > 5 * 60 * 1000) return false;
+  const profile = await readProfile(env);
+  return profile.totpEnabled === true && Number(session.authVersion || 0) === Number(profile.authVersion || 0);
+}
 async function rpc(method, params, env) {
   const resolved = getRpcEndpoints(env);
   const errors = [...resolved.errors];
@@ -726,7 +737,7 @@ export default {
           await env.BOT_STATE.delete(key);
           const token = crypto.randomUUID();
           const expiresAt = Date.now() + SESSION_MS;
-          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0) }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
+          await env.BOT_STATE.put("session:" + token, JSON.stringify({ expiresAt, authVersion: Number(profile.authVersion || 0), mfaVerified: true, mfaVerifiedAt: Date.now() }), { expirationTtl: Math.ceil(SESSION_MS / 1000) });
           return json({ ok: true, token });
         } catch (error) {
           try { await authRateLimitRequest(env, "/mfa-credential-release", { credentialHash: credentialClaimHash }); } catch {}
@@ -955,63 +966,123 @@ export default {
         return json(await coordinatorRequest(env, "status"));
       }
       if (url.pathname === "/api/state/import" && request.method === "POST") {
+        if (!(await authorizedFreshMfa(request, env))) return json({ error: "Fresh MFA verification required for Paper migration" }, 403);
+        if (request.headers.get("X-Paper-Migration-Confirm") !== "IMPORT-LEGACY-PAPER-STATE-V1") {
+          return json({ error: "Explicit one-time migration confirmation required" }, 400);
+        }
         try {
           const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
-          const result = await coordinatorRequest(env, "import", body);
-          return json(result);
-        } catch (error) {
-          return json({ error: error.status === 409 ? "State is already initialized" : "Invalid state" }, error.status || 400);
-        }
+          if (!body || typeof body !== "object" || Array.isArray(body) ||
+              Object.keys(body).some(key => !["balance", "trades", "autoEnabled", "paused", "scannedMints", "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"].includes(key)) ||
+              typeof body.balance !== "number" || !Number.isFinite(body.balance) || body.balance < 0 ||
+              !Array.isArray(body.trades) || body.trades.length > 500) return json({ error: "Invalid legacy Paper state" }, 400);
+          const trades = body.trades.map((row, index) => {
+            if (!row || typeof row !== "object" || Array.isArray(row) ||
+                !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(row.mint || "")) ||
+                !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0 ||
+                !Number.isFinite(Number(row.tokens)) || Number(row.tokens) <= 0 ||
+                !Number.isFinite(Number(row.buyPrice)) || Number(row.buyPrice) <= 0 ||
+                (row.sold !== undefined && typeof row.sold !== "boolean") ||
+                (row.id !== undefined && (typeof row.id !== "string" || !row.id || row.id.length > 80)) ||
+                (row.boughtAt !== undefined && (typeof row.boughtAt !== "string" || row.boughtAt.length > 64))) {
+              throw new Error("Legacy Paper trade row is invalid");
+            }
+            // Older browser trades had no stable position ID. Assign one
+            // deterministically so an ambiguous migration retry is identical
+            // and every imported open position remains manually sellable.
+            const id = row.id || ("legacy-" + index + "-" + String(row.mint).slice(-8));
+            const boughtAt = row.boughtAt || "1970-01-01T00:00:00.000Z";
+            return { ...row, id, boughtAt, mode: "paper" };
+          });
+          const idempotencyKey = request.headers.get("Idempotency-Key") || "";
+          if (!/^[A-Za-z0-9:_-]{16,160}$/.test(idempotencyKey)) return json({ error: "Idempotency-Key required" }, 400);
+          const nextState = cleanState({ ...body, trades, autoEnabled: false, paused: false });
+          const requestHash = await hashText(JSON.stringify(nextState));
+          const result = await coordinatorRequest(env, "import-once", { idempotencyKey, requestHash, state: nextState });
+          return json({ ok: true, migration: "legacy-browser-paper-v1", replay: result.replay === true,
+            state: { ...result.state, mode: "paper" } });
+        } catch (error) { return json({ error: String(error?.message || error) }, Number(error?.status) || 400); }
       }
       if (url.pathname === "/api/state" && request.method === "GET") {
         const state = await readStoredState(env);
-        return json(state || cleanState(null));
+        return json({ ...(state || cleanState(null)), mode: "paper" });
       }
-      if (url.pathname === "/api/state" && request.method === "PUT") {
+      if (url.pathname === "/api/paper-buy" && request.method === "POST") {
         try {
           const body = await request.json();
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ error: "Invalid state" }, 400);
-          }
-          const allowedKeys = new Set([
-            "balance", "trades", "autoEnabled", "paused", "scannedMints",
-            "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"
-          ]);
-          if (Object.keys(body).some(key => !allowedKeys.has(key))) {
-            return json({ error: "State contains unsupported fields" }, 400);
-          }
-          const stringFields = ["lastRunAt", "lastMessage", "updatedAt"];
-          for (const key of stringFields) {
-            if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
-              return json({ error: "Invalid " + key }, 400);
-            }
-          }
-          const limits = { trades: 500, scannedMints: 1000, deferredMints: 1000, lastScanReport: 20 };
-          for (const [key, limit] of Object.entries(limits)) {
-            if (body[key] !== undefined && (!Array.isArray(body[key]) || body[key].length > limit)) {
-              return json({ error: "Invalid or oversized " + key }, 400);
-            }
-          }
-          if (body.balance !== undefined && (typeof body.balance !== "number" || !Number.isFinite(body.balance) || body.balance < 0)) {
-            return json({ error: "Invalid balance" }, 400);
-          }
-          for (const key of ["autoEnabled", "paused"]) {
-            if (body[key] !== undefined && typeof body[key] !== "boolean") {
-              return json({ error: "Invalid " + key }, 400);
-            }
-          }
-          const current = await readState(env);
-          const expectedVersion = current[STATE_VERSION];
-          const state = cleanState({ ...current, ...body, lastScanReport: body.lastScanReport ?? current.lastScanReport });
-          if (Number.isSafeInteger(expectedVersion)) Object.defineProperty(state, STATE_VERSION, { value: expectedVersion, writable: true });
-          await saveState(env, state);
-          return json({ ok: true, state });
-        } catch (error) {
-          return json({ error: error.status === 409 ? "State changed; reload and retry" : "Invalid state" }, error.status || 400);
-        }
+          if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => key !== "mint")) return json({ error: "Invalid Paper Buy request" }, 400);
+          const mint = String(body.mint || "").trim(), idempotencyKey = request.headers.get("Idempotency-Key") || "";
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || !/^[A-Za-z0-9:_-]{16,160}$/.test(idempotencyKey)) return json({ error: "Valid mint and Idempotency-Key required" }, 400);
+          const requestHash = await hashText(["buy", mint, "5.00", "manual"].join("\\n"));
+          const identity = { idempotencyKey, requestHash, action: "buy" };
+          const prior = await coordinatorRequest(env, "operation/read", identity);
+          if (prior.found) return json({ ...prior.result, replay: true, state: { ...prior.state, mode: "paper" } });
+          const snapshot = await coordinatorRequest(env, "snapshot");
+          if (!snapshot.initialized || !snapshot.state) return json({ error: "Paper state is not initialized; explicit setup required" }, 409);
+          const state = cleanState(snapshot.state);
+          if (state.trades.some(trade => trade.mode !== "paper")) return json({ error: "Non-Paper history found; operation blocked" }, 409);
+          if (state.balance < 5) return json({ error: "Insufficient Paper balance" }, 409);
+          if (state.trades.filter(trade => !trade.sold).length >= MAX_OPEN_POSITIONS) return json({ error: "Maximum open Paper positions reached" }, 409);
+          if (state.trades.some(trade => trade.mint === mint)) return json({ error: "Mint already exists in Paper history" }, 409);
+          const trustedTime = await checkTrustedTime(env);
+          if (!trustedTime.ok) return json({ error: "Paper Buy blocked: " + trustedTime.reason }, 503);
+          const inspection = await inspectMint(mint, env);
+          if (!inspection.ok) return json({ error: "Paper Buy safety checks rejected the mint", reasons: inspection.reasons || [] }, 409);
+          const agreement = await checkPriceAgreement(mint, inspection.price, env);
+          if (!agreement.ok) return json({ error: "Paper Buy blocked: " + agreement.reason }, 503);
+          const now = new Date().toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
+          const trade = {
+            id: crypto.randomUUID(), mint, name: inspection.market?.baseToken?.name || "Unknown token",
+            symbol: inspection.market?.baseToken?.symbol || "", imageUrl: inspection.market?.imageUrl || inspection.market?.info?.imageUrl || null,
+            amount: 5, buyPrice: fillPrice, quotedPrice: Number(inspection.price), currentPrice: Number(inspection.price),
+            peakPrice: fillPrice, lastPriceAt: now, tokens: 5 / fillPrice, sold: false, boughtAt: now,
+            mode: "paper", riskChecks: "passed", entry: entryFeatures(inspection)
+          };
+          const nextState = { ...state, balance: Number((state.balance - 5).toFixed(2)), trades: [...state.trades, trade] };
+          const committed = await coordinatorRequest(env, "operation/commit", {
+            ...identity, expectedVersion: snapshot.version, state: nextState, result: { ok: true, action: "buy", trade }
+          });
+          return json({ ...committed.result, replay: committed.replay === true, state: { ...committed.state, mode: "paper" } });
+        } catch (error) { return json({ error: "Paper Buy failed closed: " + String(error?.message || error) }, Number(error?.status) || 503); }
+      }
+      if (url.pathname === "/api/paper-sell" && request.method === "POST") {
+        try {
+          const body = await request.json();
+          if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["mint", "positionId", "amount"].includes(key))) return json({ error: "Invalid Paper Sell request" }, 400);
+          const mint = String(body.mint || "").trim(), positionId = typeof body.positionId === "string" ? body.positionId : "", amount = typeof body.amount === "string" ? body.amount : "";
+          const idempotencyKey = request.headers.get("Idempotency-Key") || "";
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || !positionId || positionId.length > 80 ||
+              !/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,18})?$/.test(amount) || !(Number(amount) > 0) ||
+              !/^[A-Za-z0-9:_-]{16,160}$/.test(idempotencyKey)) return json({ error: "Invalid Paper Sell identity or quantity" }, 400);
+          const requestHash = await hashText(["sell", mint, amount, positionId, "manual"].join("\\n"));
+          const identity = { idempotencyKey, requestHash, action: "sell" };
+          const prior = await coordinatorRequest(env, "operation/read", identity);
+          if (prior.found) return json({ ...prior.result, replay: true, state: { ...prior.state, mode: "paper" } });
+          const snapshot = await coordinatorRequest(env, "snapshot");
+          if (!snapshot.initialized || !snapshot.state) return json({ error: "Paper state is not initialized" }, 409);
+          const state = cleanState(snapshot.state);
+          if (state.trades.some(trade => trade.mode !== "paper")) return json({ error: "Non-Paper history found; operation blocked" }, 409);
+          const index = state.trades.findIndex(trade => trade.mode === "paper" && trade.mint === mint && String(trade.id || trade.boughtAt || "") === positionId);
+          if (index < 0) return json({ error: "Paper position not found" }, 404);
+          const trade = state.trades[index];
+          if (trade.sold) return json({ error: "Paper position already closed" }, 409);
+          const tokens = Number(trade.tokens);
+          if (!Number.isFinite(tokens) || tokens <= 0 || Math.abs(tokens - Number(amount)) > Math.max(1e-12, tokens * 1e-10)) return json({ error: "Sell quantity mismatch" }, 409);
+          const currentPrice = Number(trade.currentPrice), priceAt = Date.parse(trade.lastPriceAt || "");
+          if (!Number.isFinite(currentPrice) || currentPrice <= 0 || !Number.isFinite(priceAt) || priceAt > Date.now() + 30000 || Date.now() - priceAt > 5 * 60 * 1000) return json({ error: "Paper price is stale; refresh before selling" }, 503);
+          const sellPrice = currentPrice * (1 - SLIPPAGE_PCT / 100), saleValue = Number((tokens * sellPrice).toFixed(2));
+          if (!(saleValue >= Number(trade.amount || 5) * MIN_SELL_RETURN)) return json({ error: "Paper Sell return below safety floor" }, 409);
+          const closed = { ...trade, sold: true, sellPrice, saleValue, soldAt: new Date().toISOString(), sellReason: "manual" };
+          const trades = [...state.trades]; trades[index] = closed;
+          const nextState = { ...state, balance: Number((state.balance + saleValue).toFixed(2)), trades };
+          const committed = await coordinatorRequest(env, "operation/commit", {
+            ...identity, expectedVersion: snapshot.version, state: nextState, result: { ok: true, action: "sell", trade: closed }
+          });
+          return json({ ...committed.result, replay: committed.replay === true, state: { ...committed.state, mode: "paper" } });
+        } catch (error) { return json({ error: "Paper Sell failed closed: " + String(error?.message || error) }, Number(error?.status) || 503); }
+      }
+      if (url.pathname === "/api/state" && request.method === "PUT") {
+        return json({ error: "State replacement disabled; use authenticated Paper Buy/Sell endpoints" }, 405);
       }
       if (url.pathname === "/api/automation" && request.method === "POST") {
         try {

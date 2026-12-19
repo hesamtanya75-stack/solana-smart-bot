@@ -21,13 +21,42 @@ const LIMITS = {
   lastScanReport: 20
 };
 const ALLOWED_PATCH_KEYS = new Set([
-  "balance", "trades", "autoEnabled", "paused", "scannedMints",
-  "deferredMints", "lastRunAt", "lastMessage", "lastScanReport"
+  "autoEnabled", "paused", "scannedMints", "deferredMints", "lastRunAt", "lastMessage", "lastScanReport"
 ]);
 const ALLOWED_STATE_KEYS = new Set([
   "balance", "trades", "autoEnabled", "paused", "scannedMints",
   "deferredMints", "lastRunAt", "lastMessage", "lastScanReport", "updatedAt"
 ]);
+
+const OPERATION_PREFIX = "paper-state-operation:";
+const IDEM_RE = /^[A-Za-z0-9:_-]{16,160}$/;
+const MAX_OPERATION_BYTES = 64 * 1024;
+const FORBIDDEN_KEYS = new Set([
+  "privatekey", "secretkey", "seedphrase", "mnemonic", "signedtransaction",
+  "signature", "walletsecret", "walletprivatekey", "walletaddress", "signer",
+  "transaction", "rawtransaction", "transactionbytes", "rpcurl"
+]);
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+function hasForbiddenMaterial(value, depth = 0) {
+  if (depth > 12) return true;
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some(item => hasForbiddenMaterial(item, depth + 1));
+  return Object.entries(value).some(([key, child]) =>
+    FORBIDDEN_KEYS.has(key.replace(/[^a-z]/gi, "").toLowerCase()) || hasForbiddenMaterial(child, depth + 1));
+}
+function validateOperationState(input) {
+  const state = validateState(input);
+  if (state.trades.some(trade => trade.mode !== "paper")) throw new TypeError("Paper operation state contains a non-paper trade");
+  if (hasForbiddenMaterial(state)) throw new TypeError("Paper operation state contains forbidden material");
+  return state;
+}
+
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -134,10 +163,19 @@ export class PaperStateCoordinator {
       if (url.pathname === "/import" && request.method === "POST") {
         return response(await this.importOnce(await request.json()));
       }
+      if (url.pathname === "/import-once" && request.method === "POST") {
+        return response(await this.importOnceWithIdentity(await request.json()));
+      }
+      if (url.pathname === "/operation/read" && request.method === "POST") {
+        return response(await this.readOperation(await request.json()));
+      }
+      if (url.pathname === "/operation/commit" && request.method === "POST") {
+        return response(await this.commitOperation(await request.json()));
+      }
       return response({ error: "Not found" }, 404);
     } catch (error) {
       const message = String(error?.message || error);
-      const status = message === "Version conflict" || message === "Already initialized"
+      const status = message === "Version conflict" || message === "Already initialized" || message === "Operation conflict"
         ? 409
         : error instanceof TypeError || error instanceof SyntaxError
           ? 400
@@ -158,7 +196,7 @@ export class PaperStateCoordinator {
     return this.storage.transaction(async txn => ({
       initialized: (await txn.get(STATE_KEY)) !== undefined,
       version: Number(await txn.get(VERSION_KEY) || 0),
-      imported: (await txn.get(IMPORT_KEY)) === true
+      imported: !!(await txn.get(IMPORT_KEY))
     }));
   }
 
@@ -211,4 +249,81 @@ export class PaperStateCoordinator {
       return { ok: true, version: 1, imported: true };
     });
   }
+
+
+  async importOnceWithIdentity(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        typeof input.idempotencyKey !== "string" || !IDEM_RE.test(input.idempotencyKey) ||
+        typeof input.requestHash !== "string" || !/^[a-f0-9]{64}$/i.test(input.requestHash)) {
+      throw new TypeError("Invalid one-time Paper migration identity");
+    }
+    const next = validateState(input.state);
+    if (next.trades.some(trade => trade.mode !== "paper") || hasForbiddenMaterial(next)) {
+      throw new TypeError("Legacy migration must contain Paper-only data");
+    }
+    return this.storage.transaction(async txn => {
+      const current = await txn.get(STATE_KEY);
+      const prior = await txn.get(IMPORT_KEY);
+      if (prior && typeof prior === "object" &&
+          prior.idempotencyKey === input.idempotencyKey && prior.requestHash === input.requestHash) {
+        return { ok: true, imported: true, replay: true, version: Number(await txn.get(VERSION_KEY) || 1), state: current };
+      }
+      if (current !== undefined || prior) throw new Error("Already initialized");
+      next.updatedAt = new Date().toISOString();
+      await txn.put(STATE_KEY, next);
+      await txn.put(VERSION_KEY, 1);
+      await txn.put(IMPORT_KEY, { idempotencyKey: input.idempotencyKey, requestHash: input.requestHash });
+      return { ok: true, imported: true, replay: false, version: 1, state: next };
+    });
+  }
+
+  async readOperation(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        typeof input.idempotencyKey !== "string" || !IDEM_RE.test(input.idempotencyKey) ||
+        typeof input.requestHash !== "string" || !/^[a-f0-9]{64}$/i.test(input.requestHash) ||
+        !["buy", "sell"].includes(input.action)) throw new TypeError("Invalid Paper operation lookup");
+    return this.storage.transaction(async txn => {
+      const prior = await txn.get(OPERATION_PREFIX + input.idempotencyKey);
+      if (!prior) return { found: false };
+      if (prior.requestHash !== input.requestHash || prior.action !== input.action) throw new Error("Operation conflict");
+      return { found: true, replay: true, result: prior.result, state: prior.state, version: prior.version };
+    });
+  }
+
+  async commitOperation(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        typeof input.idempotencyKey !== "string" || !IDEM_RE.test(input.idempotencyKey) ||
+        typeof input.requestHash !== "string" || !/^[a-f0-9]{64}$/i.test(input.requestHash) ||
+        !["buy", "sell"].includes(input.action) ||
+        !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0 ||
+        !input.result || typeof input.result !== "object" || Array.isArray(input.result) ||
+        hasForbiddenMaterial(input.result)) throw new TypeError("Invalid Paper operation commit");
+    const next = validateOperationState(input.state);
+    const stateBytes = new TextEncoder().encode(stableJson(next)).byteLength;
+    const resultBytes = new TextEncoder().encode(stableJson(input.result)).byteLength;
+    if (stateBytes > MAX_STATE_BYTES || resultBytes > MAX_OPERATION_BYTES) throw new TypeError("Paper operation payload exceeds limit");
+    return this.storage.transaction(async txn => {
+      const operationKey = OPERATION_PREFIX + input.idempotencyKey;
+      const prior = await txn.get(operationKey);
+      if (prior) {
+        if (prior.requestHash !== input.requestHash || prior.action !== input.action) throw new Error("Operation conflict");
+        return { ok: true, replay: true, result: prior.result, state: prior.state, version: prior.version };
+      }
+      const current = await txn.get(STATE_KEY);
+      if (current === undefined) throw new Error("State is not initialized");
+      const version = Number(await txn.get(VERSION_KEY) || 0);
+      if (version !== input.expectedVersion) throw new Error("Version conflict");
+      next.updatedAt = new Date().toISOString();
+      const nextVersion = version + 1;
+      const storedResult = { ...input.result, state: next };
+      await txn.put(STATE_KEY, next);
+      await txn.put(VERSION_KEY, nextVersion);
+      await txn.put(operationKey, {
+        requestHash: input.requestHash, action: input.action,
+        result: storedResult, state: next, version: nextVersion
+      });
+      return { ok: true, replay: false, result: storedResult, state: next, version: nextVersion };
+    });
+  }
+
 }
