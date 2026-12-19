@@ -1,0 +1,73 @@
+# V29 Live Execution Preparation — Safety Gate
+
+## Status
+
+Planning and interface preparation only. This document does not implement or authorize live execution.
+
+- V28 base: `a8f4a03419df6a49ed8e03773262248975d8bf2e`
+- Live signing: not implemented.
+- Transaction submission: not implemented.
+- Mainnet trading: disabled and not authorized.
+- Production deployment: prohibited for this work.
+- PR must remain Draft and unmerged.
+
+## Verified V28 foundation
+
+V28 provides an isolated Cloudflare-compatible runtime test path, persistent SQLite-backed state, atomic/idempotent order-ledger operations, read-only finalized signature reconciliation, and finalized SPL-token settlement verification. The evidence preparation service explicitly returns `execution: "not-authorized"`.
+
+The current trusted-time module verifies nonce-bound Ed25519 attestations, but an independently operated gateway and pinned production public key are not provisioned. An in-process test gateway is not a production trust source.
+
+## V29 work sequence
+
+### Gate 1 — External trusted-time provider (non-production)
+
+- Specify and deploy an independently operated HTTPS gateway in an isolated test environment.
+- Keep its Ed25519 private key outside the Worker and repository.
+- Pin only the corresponding public key in test configuration.
+- Verify nonce freshness, replay rejection, timestamp bounds, key rotation, timeout, malformed response, and provider outage behavior.
+- Do not proceed if the provider is controlled by the same trust boundary as the Worker or if any failure can fail open.
+
+### Gate 2 — Transaction construction and simulation (offline/test only)
+
+- Define a typed transaction-intent schema derived from immutable order evidence.
+- Revalidate mint, owner, amount, decimals, slippage limit, quote age, token extensions, and risk policy at the execution boundary.
+- Simulate the exact serialized transaction before any signing operation.
+- Reject unexpected programs, accounts, instructions, fee/rent changes, address lookup tables, or simulation errors.
+- Bind the simulation result to the immutable order/evidence digest so it cannot be reused for changed inputs.
+
+### Gate 3 — Isolated signer contract (mock only)
+
+- Define a signer interface that accepts only a validated transaction digest and a short-lived, single-use authorization.
+- Keep private keys out of Worker code, environment variables, logs, browser code, and repository files.
+- First implementation must be a deterministic mock signer used only by tests.
+- Require explicit policy approval, MFA freshness, trusted-time proof, idempotency, and independent transaction-policy validation.
+- No real key, wallet connection, HSM/KMS production credential, or Mainnet signature in V29 preparation.
+
+### Gate 4 — Submission adapter (mock transport only)
+
+- Define a bounded RPC submission adapter with explicit timeout and response parsing.
+- Model ambiguous network outcomes as `reconciliation_required`; never blindly resend.
+- Reconcile signature status and finalized transaction metadata through independent RPC providers.
+- Require finalized wallet token settlement proof before marking an order confirmed.
+- Tests must cover timeout-after-acceptance, duplicate submit, provider disagreement, blockhash expiry, malformed RPC responses, and crash/restart recovery.
+
+### Gate 5 — Release review
+
+- All tests and CI must pass on the exact final commit SHA.
+- Complete threat model and independent security review.
+- Verify kill switch, spending limits, token/program allowlists, rate limits, audit trail, and emergency pause behavior.
+- A separate explicit approval is required for any later testnet signing/submission.
+- Mainnet authorization is out of scope and requires a separate review and explicit user approval.
+
+## Non-negotiable safety rules
+
+- Never merge this PR.
+- Never deploy to Production.
+- Never enable Mainnet trading, signing, or transaction submission.
+- Never change Cloudflare namespaces, KV namespaces, Durable Object bindings, secrets, or live state.
+- Never migrate or inspect live trading state.
+- Never place private keys or signing credentials in source control or Worker plaintext configuration.
+
+## Immediate next task
+
+Implement Gate 1's provider contract tests and a local mock gateway only. Do not provision an external production provider or signing key. Keep all work isolated to this branch and verify CI against its exact head SHA.
