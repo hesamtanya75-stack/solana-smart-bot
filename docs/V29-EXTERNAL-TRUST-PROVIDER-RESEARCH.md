@@ -188,3 +188,22 @@ The branch now contains `trusted-time-attestation-v2.js` and its unit tests. The
 **Scope boundary:** the V2 client and coordinator path are now wired into the Worker policy path, with no V1 downgrade. V2 still does not fetch or parse upstream Roughtime packets, validate upstream signatures/root delegations, prove operator independence, manage production key rotation, or provision an external gateway. The client verifies the gateway's signed payload against deployment-provided pinned configuration; a passing unit test proves only this contract behavior, not upstream time authenticity.
 
 Before V2 can be treated as a production trust gate, implement and test a protocol-version-aware Roughtime packet parser and upstream fetch path inside the external gateway; bind the gateway key ID and public key to deployment-controlled configuration; add freshness checks over the full uncertainty interval, replay/nonce handling, and a reviewed key-rotation policy; and connect only after all three upstream roots, delegations, and operator identities have been independently verified. The Worker-side V2 gateway client is integrated, but the upstream Roughtime verifier and production gateway remain absent, so the trusted-time production gate remains blocked.
+
+## 2C. RFC 10049 transport clarification and int08h qualification update — 2026-12-19
+
+The final RFC 10049 text explicitly permits Roughtime packets over UDP datagrams or TCP streams. Section 5 says servers SHOULD support both transports; it does not make a UDP-only implementation protocol-invalid. IANA registered the Roughtime service on port 5319 for both TCP and UDP. Therefore, the earlier shorthand that int08h is "protocol-version-incompatible" must not be read as a protocol violation: its current documented UDP-only server is potentially RFC 10049 v1 compatible, but it is not compatible with this repository's current TCP-only transport adapter.
+
+Updated int08h disposition:
+- RFC 10049 v1 implementation: documented by the current Roughenough project.
+- Client example endpoint `roughtime.int08h.com:5319`: documented, but the operator documentation describes UDP server transport.
+- Historical root key `AW5uAoTSTDfG5NfY1bTh08GUnOqlRb+HVhbJ3ODJvsE=`: documented for the historical public service on port 2002; no reviewed evidence binds it to the current :5319 endpoint.
+- Current TCP adapter compatibility: not established.
+- A UDP adapter could be considered as a separately reviewed implementation path, but adding it does not resolve endpoint-to-key attribution, live reachability, operator ownership, or upstream independence.
+
+**Decision remains BLOCKED / NOT QUALIFIED.** Do not add int08h to the exact-three-source quorum, pin its historical key to :5319, or treat an unverified UDP response as trusted time. Qualification requires the operator to confirm the deployed endpoint, supported transport(s), and the exact long-term root key for each endpoint; then perform fresh-nonce live response verification and independently assess operator/key custody and upstream dependencies.
+
+The RFC's transport requirements and IANA registration are documented at:
+- https://www.rfc-editor.org/rfc/rfc10049.html (Section 5 and Section 12.1)
+- https://www.iana.org/assignments/service-names-port-numbers/
+
+This is a documentation correction only. No network probe, live Roughtime request, UDP adapter implementation, provider approval, production key pinning, gateway provisioning, or runtime configuration change was performed.
