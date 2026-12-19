@@ -126,11 +126,15 @@ export async function simulateUnsignedTransaction({
       });
     } catch {
       return failure("Simulation RPC request failed or timed out");
-    } finally {
+    } catch {
       clearTimeout(timeout);
+      return failure("Simulation RPC request failed or timed out");
     }
 
-    if (!response?.ok) return failure("Simulation RPC returned an unsuccessful HTTP response");
+    if (!response?.ok) {
+      clearTimeout(timeout);
+      return failure("Simulation RPC returned an unsuccessful HTTP response");
+    }
     const contentType = response.headers?.get?.("content-type") || "";
     if (!/^application\\/(?:json|[a-z0-9.+-]+\\+json)(?:\\s*;|$)/i.test(contentType)) {
       return failure("Simulation RPC response content type is invalid");
