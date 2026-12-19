@@ -418,7 +418,16 @@ body{padding-bottom:calc(190px + env(safe-area-inset-bottom))!important}
         <p><span>زیان:</span><b class="bad" id="pLoss">$0.00</b></p>
         <p><span>کڕینەکان:</span><b id="pTotal">0</b></p></div>
     </div>
-    <p class="extra">باڵانسی خەیاڵی: <b id="pBal">$100.00</b> · کراوە / داخراو: <b id="pCount">0 / 0</b> · ڕێژەی بردن: <b id="pWin">0%</b><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٥٠٪ / −٢٠٪ / Trailing Stop.</p>
+    <p class="extra"><span class="pbal">
+<span class="pbal-top"><span class="pbal-lab">💰 باڵانسی خەیاڵی</span><span class="pbal-chip" id="pbChip">—</span></span>
+<b id="pBal" class="pbal-num">$100.00</b>
+<span class="pbal-sub">دەستپێک $100.00</span>
+<span class="pbal-bar"><i id="pbFill"></i></span>
+<span class="pbal-row">
+<span class="pbal-cell"><small>کراوە / داخراو</small><b id="pCount">0 / 0</b></span>
+<span class="pbal-cell"><small>ڕێژەی بردن</small><b id="pWin">0%</b></span>
+<span class="pbal-cell"><small>قازانجی خاڵی</small><b id="pNet">—</b></span>
+</span></span><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٥٠٪ / −٢٠٪ / Trailing Stop.</p>
     <div id="trades"></div>
   </section>
 
@@ -2315,5 +2324,45 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 })();
 </script>
 <script src="/bot-wallet.js"></script>
+<style id="pbal-style">
+.pbal{display:block;position:relative;overflow:hidden;margin:2px 0 12px;padding:16px 16px 14px;border-radius:20px;
+ background:radial-gradient(120% 140% at 100% 0%,rgba(139,92,246,.35),transparent 55%),linear-gradient(145deg,#1d1356,#0b0830);
+ border:1px solid rgba(139,92,246,.55);box-shadow:0 10px 30px rgba(59,20,160,.35),inset 0 1px 0 rgba(255,255,255,.08);color:var(--text)}
+.pbal-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pbal-lab{font-size:14px;font-weight:700;color:var(--muted)}
+.pbal-chip{font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;direction:ltr;background:rgba(255,255,255,.08);color:var(--muted)}
+.pbal-chip.up{background:rgba(34,197,94,.16);color:#4ade80}
+.pbal-chip.dn{background:rgba(244,63,94,.16);color:#fb7185}
+.pbal .pbal-num{display:block;margin:10px 0 0;direction:ltr;text-align:center;font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-.5px;
+ font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.pbal-sub{display:block;text-align:center;font-size:12px;color:var(--muted);margin-top:2px}
+.pbal-bar{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.08);margin:14px 0 12px;overflow:hidden;direction:ltr}
+.pbal-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#8b5cf6,#22c55e);transition:width .5s}
+.pbal-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pbal-cell{display:block;text-align:center;padding:9px 4px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06)}
+.pbal-cell small{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+.pbal-cell b{display:block;font-size:16px;font-weight:800;direction:ltr;font-variant-numeric:tabular-nums}
+.pbal-cell b.up{color:#4ade80}.pbal-cell b.dn{color:#fb7185}
+</style>
+<script id="pbal-script">
+(function(){
+  var num=function(id){var e=document.getElementById(id);if(!e)return NaN;var v=parseFloat(String(e.textContent).replace(/[^0-9.\-]/g,""));return v};
+  function upd(){
+    try{
+      var p=num("pProfit"),l=num("pLoss");
+      var chip=document.getElementById("pbChip"),net=document.getElementById("pNet"),fill=document.getElementById("pbFill"),win=num("pWin");
+      if(fill&&!isNaN(win))fill.style.width=Math.max(0,Math.min(100,win))+"%";
+      if(isNaN(p)||isNaN(l)||!chip||!net)return;
+      var n=p-l,pct=n/100*100,up=n>=0,sg=up?"+":"-";
+      var t=sg+"$"+Math.abs(n).toFixed(2);
+      net.textContent=t;net.className=up?"up":"dn";
+      chip.textContent=(up?"▲ ":"▼ ")+sg+Math.abs(pct).toFixed(1)+"%";
+      chip.className="pbal-chip "+(up?"up":"dn");
+    }catch(e){}
+  }
+  upd();setInterval(upd,1000);
+  try{var mo=new MutationObserver(upd);["pBal","pProfit","pLoss","pWin"].forEach(function(i){var e=document.getElementById(i);if(e)mo.observe(e,{childList:true,characterData:true,subtree:true})})}catch(e){}
+})();
+</script>
 </body>
 </html>
