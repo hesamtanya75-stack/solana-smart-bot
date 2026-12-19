@@ -4,10 +4,23 @@ on:
   push:
     branches:
       - live-trading-readiness-prep
+      - v29-live-execution-preparation
     paths:
       - solana-signature-reconciler.js
       - tests/solana-signature-reconciler.test.mjs
       - .github/workflows/live-order-reconciliation-tests.yml
+      - ".github/workflows/live-order-execution-simulation-tests.yml"
+      - "trusted-time-attestation.js"
+      - "tests/trusted-time-attestation.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
+      - "solana-unsigned-transaction-simulator.js"
+      - "tests/solana-unsigned-transaction-simulator.test.mjs"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "paper-state-coordinator.js"
+      - "tests/paper-state-coordinator.test.mjs"
+      - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
   pull_request:
     paths:
       - solana-signature-reconciler.js

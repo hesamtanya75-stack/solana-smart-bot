@@ -3,9 +3,78 @@
  * Internal Worker binding only; this object cannot sign or submit swaps.
  */
 import { LiveOrderLedger } from "./live-order-ledger.js";
+import { validateOrderRecord } from "./live-order-lifecycle.js";
 import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
-import { reconcileFinalizedSignatureWithIndependentProviders } from "./solana-signature-reconciler.js";
+import { reconcileFinalizedSignatureWithDistinctEndpoints } from "./solana-signature-reconciler.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
+
+async function readBoundedJsonRequest(request, maxBytes) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return { ok: false, status: 415, error: "JSON content type required" };
+  }
+  const declared = request.headers.get("Content-Length");
+  let declaredLength = null;
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared)) return { ok: false, status: 400, error: "Content-Length is invalid" };
+    declaredLength = Number(declared);
+    if (!Number.isSafeInteger(declaredLength)) return { ok: false, status: 400, error: "Content-Length is invalid" };
+    if (declaredLength > maxBytes) return { ok: false, status: 413, error: "Reservation request is too large" };
+  }
+  const reader = request.body?.getReader?.();
+  if (!reader) return { ok: false, status: 400, error: "Request body is missing" };
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!(value instanceof Uint8Array)) {
+      await reader.cancel().catch(() => {});
+      return { ok: false, status: 400, error: "Request body is malformed" };
+    }
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return { ok: false, status: 413, error: "Reservation request is too large" };
+    }
+    chunks.push(value);
+  }
+  if (declaredLength !== null && total !== declaredLength) {
+    return { ok: false, status: 400, error: "Content-Length does not match request body" };
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let source;
+  try { source = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return { ok: false, status: 400, error: "Request body is not valid UTF-8" }; }
+  try {
+    const value = JSON.parse(source);
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, status: 400, error: "Invalid ledger payload" };
+    }
+    return { ok: true, value };
+  } catch {
+    return { ok: false, status: 400, error: "Invalid JSON payload" };
+  }
+}
+
+function canonicalizeJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalizeJson(value[key])]));
+  }
+  return value;
+}
+
+async function fingerprintOrderRecord(record) {
+  const validation = validateOrderRecord(record);
+  if (!validation.ok || record.status !== "created") {
+    throw new TypeError("Only a valid created order can be fingerprinted");
+  }
+  const canonical = JSON.stringify(canonicalizeJson(record));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 function reply(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -28,7 +97,7 @@ export class LiveOrderLedgerObject {
     );
     // A single configured RPC is insufficient evidence for terminal settlement.
     this.ledger = new LiveOrderLedger(ctx.storage, primaryRpc && corroboratingRpc ? {
-      reconcileSignature: signature => reconcileFinalizedSignatureWithIndependentProviders({
+      reconcileSignature: signature => reconcileFinalizedSignatureWithDistinctEndpoints({
         signature,
         rpcUrl: primaryRpc.url,
         corroboratingRpcUrl: corroboratingRpc.url,
@@ -51,20 +120,10 @@ export class LiveOrderLedgerObject {
     if (typeof secret !== "string" || secret.length < 32) {
       return reply({ error: "Ledger evidence verification is not configured" }, 503);
     }
-    const length = request.headers.get("Content-Length");
-    if (length !== null && (!/^\d+$/.test(length) || Number(length) > 8192)) {
-      return reply({ error: "Reservation request is too large" }, 413);
-    }
     try {
-      const raw = await request.text();
-      if (new TextEncoder().encode(raw).length > 8192) return reply({ error: "Reservation request is too large" }, 413);
-      if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-        return reply({ error: "JSON content type required" }, 415);
-      }
-      const body = JSON.parse(raw);
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return reply({ error: "Invalid ledger payload" }, 400);
-      }
+      const parsed = await readBoundedJsonRequest(request, 8192);
+      if (!parsed.ok) return reply({ error: parsed.error }, parsed.status);
+      const body = parsed.value;
 
       if (url.pathname === "/reserve-evidence") {
         if (Object.keys(body).sort().join(",") !== "attestation,binding") {
@@ -81,10 +140,11 @@ export class LiveOrderLedgerObject {
       }
 
       if (url.pathname === "/create-order") {
-        if (Object.keys(body).sort().join(",") !== "record,requestHash") {
+        if (Object.keys(body).sort().join(",") !== "record") {
           return reply({ error: "Invalid create-order payload" }, 400);
         }
-        const result = await this.ledger.create(body.record, body.requestHash);
+        const requestHash = await fingerprintOrderRecord(body.record);
+        const result = await this.ledger.create(body.record, requestHash);
         return reply(result, result.ok ? 200 : result.conflict ? 409 : 400);
       }
 

@@ -1,0 +1,42 @@
+name: Trusted Time Candidate Live UDP and TCP Verification
+
+on:
+  push:
+    branches:
+      - v29-live-execution-preparation
+    paths:
+      - "scripts/verify-roughtime-gnpk-live.mjs"
+      - "tests/roughtime-rfc10049-udp-transport.test.mjs"
+      - "roughtime-rfc10049-tcp-transport.js"
+      - "roughtime-rfc10049-udp-transport.js"
+      - "roughtime-rfc10049-v1.js"
+      - ".github/workflows/trusted-time-candidate-live.yml"
+  pull_request:
+    paths:
+      - "scripts/verify-roughtime-gnpk-live.mjs"
+      - "tests/roughtime-rfc10049-udp-transport.test.mjs"
+      - "roughtime-rfc10049-tcp-transport.js"
+      - "roughtime-rfc10049-udp-transport.js"
+      - "roughtime-rfc10049-v1.js"
+      - ".github/workflows/trusted-time-candidate-live.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-candidate-probe:
+    name: GNPK RFC 10049 v1 live UDP and TCP cryptographic probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run RFC 10049 UDP transport regression tests
+        run: node --test tests/roughtime-rfc10049-udp-transport.test.mjs
+      - name: Verify all published UDP and TCP listeners
+        run: node scripts/verify-roughtime-gnpk-live.mjs

@@ -56,6 +56,56 @@ export async function verifyTrustedTimeAttestationProof({
   }
 }
 
+async function readBoundedResponseText(response, maxBytes) {
+  if (response?.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!(value instanceof Uint8Array)) {
+          await reader.cancel();
+          return { ok: false };
+        }
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          return { ok: false, tooLarge: true };
+        }
+        chunks.push(value);
+      }
+    } catch {
+      try { await reader.cancel(); } catch {}
+      return { ok: false };
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), byteLength: total };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  // Lightweight injected test doubles may expose text() without a stream.
+  if (typeof response?.text !== "function") return { ok: false };
+  try {
+    const text = await response.text();
+    const byteLength = new TextEncoder().encode(text).byteLength;
+    return byteLength <= maxBytes
+      ? { ok: true, text, byteLength }
+      : { ok: false, tooLarge: true };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function fetchTrustedTimeAttestation({
   url,
   publicKeyBase64,
@@ -97,7 +147,8 @@ export async function fetchTrustedTimeAttestation({
       headers: { "Accept": "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ nonce }),
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "error"
+      redirect: "error",
+      cache: "no-store"
     });
   } catch {
     return { ok: false, reason: "Trusted time gateway request failed or timed out" };
@@ -117,15 +168,18 @@ export async function fetchTrustedTimeAttestation({
     return { ok: false, reason: "Trusted time gateway response is too large or has an invalid length" };
   }
 
-  let rawBody;
-  try {
-    rawBody = await response.text();
-  } catch {
-    return { ok: false, reason: "Trusted time gateway response body could not be read" };
+  const boundedBody = await readBoundedResponseText(response, 1024);
+  if (!boundedBody.ok) {
+    return {
+      ok: false,
+      reason: boundedBody.tooLarge
+        ? "Trusted time gateway response is too large or has a mismatched length"
+        : "Trusted time gateway response body could not be read"
+    };
   }
-  const actualLength = new TextEncoder().encode(rawBody).length;
-  if (actualLength > 1024 ||
-      (declaredLength !== null && declaredLength !== undefined && Number(declaredLength) !== actualLength)) {
+  const rawBody = boundedBody.text;
+  const actualLength = boundedBody.byteLength;
+  if (declaredLength !== null && declaredLength !== undefined && Number(declaredLength) !== actualLength) {
     return { ok: false, reason: "Trusted time gateway response is too large or has a mismatched length" };
   }
 

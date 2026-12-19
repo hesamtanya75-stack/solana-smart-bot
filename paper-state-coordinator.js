@@ -1,3 +1,7 @@
+const TRUSTED_TIME_V2_DOMAIN = "solana-smart-bot-trusted-time-v2";
+const TRUSTED_TIME_V2_KEY_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const TRUSTED_TIME_V2_NONCE_RE = /^[a-f0-9]{64}$/;
+const TRUSTED_TIME_V2_OPERATOR_RE = /^[a-z0-9][a-z0-9.-]{2,127}$/;
 
 const TRUSTED_TIME_DOMAIN = "solana-smart-bot-trusted-time-v1";
 
@@ -12,6 +16,47 @@ function decodeTrustedTimeBase64(value, expectedLength) {
     return null;
   }
 }
+
+async function verifyTrustedTimeV2AttestationProof({
+  keyId, expectedKeyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds,
+  signature, pinnedPublicKeyBase64
+} = {}) {
+  if (typeof expectedKeyId !== "string" || !TRUSTED_TIME_V2_KEY_ID_RE.test(expectedKeyId) ||
+      typeof keyId !== "string" || !TRUSTED_TIME_V2_KEY_ID_RE.test(keyId) ||
+      keyId !== expectedKeyId) {
+    return { ok: false, reason: "Trusted time V2 key ID is not pinned or does not match" };
+  }
+  if (typeof nonce !== "string" || !TRUSTED_TIME_V2_NONCE_RE.test(nonce) ||
+      !Number.isSafeInteger(timestampMs) || timestampMs <= 0 ||
+      !Number.isSafeInteger(uncertaintyMs) || uncertaintyMs < 0 || uncertaintyMs > 10_000 ||
+      !Array.isArray(sourceOperatorIds) || sourceOperatorIds.length !== 3 ||
+      !sourceOperatorIds.every(id => typeof id === "string" && TRUSTED_TIME_V2_OPERATOR_RE.test(id)) ||
+      sourceOperatorIds[0] >= sourceOperatorIds[1] ||
+      sourceOperatorIds[1] >= sourceOperatorIds[2]) {
+    return { ok: false, reason: "Trusted time V2 proof fields are invalid" };
+  }
+  const publicKey = decodeTrustedTimeBase64(pinnedPublicKeyBase64, 32);
+  const signatureBytes = decodeTrustedTimeBase64(signature, 64);
+  if (!publicKey || !signatureBytes) {
+    return { ok: false, reason: "Trusted time V2 pinned key or signature encoding is invalid" };
+  }
+  const payload = [
+    TRUSTED_TIME_V2_DOMAIN, keyId, nonce, String(timestampMs), String(uncertaintyMs),
+    sourceOperatorIds[0], sourceOperatorIds[1], sourceOperatorIds[2]
+  ].join("\n");
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" }, key, signatureBytes, new TextEncoder().encode(payload)
+    );
+    return verified
+      ? { ok: true, keyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds: [...sourceOperatorIds] }
+      : { ok: false, reason: "Trusted time V2 signature verification failed" };
+  } catch {
+    return { ok: false, reason: "Trusted time V2 signature verification failed" };
+  }
+}
+
 
 async function verifyTrustedTimeAttestationProof({ nonce, timestampMs, signature, publicKeyBase64 } = {}) {
   if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
@@ -41,6 +86,7 @@ const STATE_KEY = "paper-state";
 const VERSION_KEY = "paper-state-version";
 const IMPORT_KEY = "paper-state-imported";
 const TRUSTED_TIME_WATERMARK_KEY = "trusted-time-watermark";
+const TRUSTED_TIME_V2_WATERMARK_KEY = "trusted-time-v2-interval-watermark";
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -103,6 +149,65 @@ function response(data, status = 200) {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
   });
+}
+
+async function readBoundedJsonRequest(request, maxBytes) {
+  const contentType = String(request.headers.get("content-type") || "")
+    .split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    throw new TypeError("Trusted-time proof content type must be application/json");
+  }
+
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null &&
+      (!/^[0-9]+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
+       Number(declaredLength) > maxBytes)) {
+    throw new TypeError("Trusted-time proof body is oversized or has an invalid content length");
+  }
+  if (!request.body || typeof request.body.getReader !== "function") {
+    throw new TypeError("Trusted-time proof body is missing");
+  }
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        await reader.cancel();
+        throw new TypeError("Trusted-time proof body is invalid");
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new TypeError("Trusted-time proof body exceeds the size limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    try { await reader.cancel(); } catch {}
+    if (error instanceof TypeError) throw error;
+    throw new TypeError("Trusted-time proof body could not be read");
+  }
+
+  if (declaredLength !== null && Number(declaredLength) !== total) {
+    throw new TypeError("Trusted-time proof body length does not match content-length");
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let raw;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new TypeError("Trusted-time proof body is not valid UTF-8");
+  }
+  return JSON.parse(raw);
 }
 
 function validateState(input) {
@@ -188,8 +293,17 @@ export class PaperStateCoordinator {
   async fetch(request) {
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/trusted-time/v2/advance" && request.method === "POST") {
+        const body = await readBoundedJsonRequest(request, 2048);
+        const expectedKeys = "keyId,nonce,signature,sourceOperatorIds,timestampMs,uncertaintyMs";
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).sort().join(",") !== expectedKeys) {
+          throw new TypeError("Invalid trusted-time V2 proof payload");
+        }
+        return response(await this.advanceTrustedTimeV2(body));
+      }
       if (url.pathname === "/trusted-time/advance" && request.method === "POST") {
-        const body = await request.json();
+        const body = await readBoundedJsonRequest(request, 1024);
         if (!body || typeof body !== "object" || Array.isArray(body) ||
             Object.keys(body).sort().join(",") !== "nonce,signature,timestampMs") {
           throw new TypeError("Invalid trusted-time proof payload");
@@ -251,6 +365,43 @@ export class PaperStateCoordinator {
         ok: true,
         timestampMs: verified.timestampMs,
         previousTimestampMs: previous ?? null
+      };
+    });
+  }
+
+  async advanceTrustedTimeV2(proof) {
+    const verified = await verifyTrustedTimeV2AttestationProof({
+      ...proof,
+      expectedKeyId: this.env.TRUSTED_TIME_V2_KEY_ID,
+      pinnedPublicKeyBase64: this.env.TRUSTED_TIME_V2_PUBLIC_KEY
+    });
+    if (!verified.ok) throw new TypeError(verified.reason);
+    const lowerBoundMs = verified.timestampMs - verified.uncertaintyMs;
+    const upperBoundMs = verified.timestampMs + verified.uncertaintyMs;
+    if (!Number.isSafeInteger(lowerBoundMs) || !Number.isSafeInteger(upperBoundMs)) {
+      throw new TypeError("Trusted time V2 interval is outside the safe integer range");
+    }
+    return this.storage.transaction(async txn => {
+      const previous = await txn.get(TRUSTED_TIME_V2_WATERMARK_KEY);
+      if (previous !== undefined &&
+          (!previous || !Number.isSafeInteger(previous.lowerBoundMs) ||
+           !Number.isSafeInteger(previous.upperBoundMs) ||
+           lowerBoundMs <= previous.lowerBoundMs ||
+           upperBoundMs <= previous.upperBoundMs)) {
+        throw new Error("Trusted time V2 interval rollback or replay detected");
+      }
+      const watermark = { lowerBoundMs, upperBoundMs, keyId: verified.keyId };
+      await txn.put(TRUSTED_TIME_V2_WATERMARK_KEY, watermark);
+      return {
+        ok: true,
+        version: 2,
+        timestampMs: verified.timestampMs,
+        uncertaintyMs: verified.uncertaintyMs,
+        lowerBoundMs,
+        upperBoundMs,
+        keyId: verified.keyId,
+        sourceOperatorIds: verified.sourceOperatorIds,
+        previousInterval: previous ?? null
       };
     });
   }
