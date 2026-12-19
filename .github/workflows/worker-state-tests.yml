@@ -45,6 +45,7 @@ on:
       - "fix/worker-empty-state-cron-guard"
       - "migration/cloudflare-only"
       - "live-trading-readiness-prep"
+      - "v29-live-execution-preparation"
     paths:
       - "worker.js"
       - "solana-signature-reconciler.js"
