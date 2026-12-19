@@ -47,6 +47,7 @@ export function resolveSolanaRpcEndpoints(env = {}) {
       const parsed = new URL(url);
       valid = parsed.protocol === "https:" &&
         parsed.hostname === "solana-mainnet.g.alchemy.com" &&
+        !parsed.username && !parsed.password && !parsed.port &&
         parsed.pathname.startsWith("/v2/") &&
         parsed.pathname.length > 4;
     } catch {}
