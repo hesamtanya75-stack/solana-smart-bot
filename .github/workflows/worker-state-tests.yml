@@ -5,6 +5,7 @@ on:
     paths:
       - "worker.js"
       - "trusted-time-attestation.js"
+      - "docs/trusted-time-gateway-v1.md"
       - "solana-wallet-reconciliation.js"
       - "solana-signature-reconciler.js"
       - "live-order-ledger-object.js"
