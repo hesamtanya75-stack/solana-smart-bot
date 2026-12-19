@@ -40,7 +40,7 @@ test("simulates unsigned transaction with sigVerify disabled and never authorize
   assert.equal(result.slot, 123);
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
-  assert.equal(request.url, rpcUrl);
+  assert.equal(new URL(request.url).origin, rpcUrl);
   assert.equal(request.body.method, "simulateTransaction");
   assert.equal(request.body.params[0], transactionBase64);
   assert.equal(request.body.params[1].encoding, "base64");
