@@ -65,7 +65,7 @@ async function call(env, token, path, { method = "GET", body, headers = {} } = {
 const mint = "So11111111111111111111111111111111111111112";
 const legacyState = {
   balance: 95,
-  trades: [{ id: "paper-position-1", mint, amount: 5, tokens: 2.5, buyPrice: 2, sold: false, mode: "paper" }],
+  trades: [{ mint, amount: 5, tokens: 2.5, buyPrice: 2, sold: false }],
   autoEnabled: false, paused: false, scannedMints: [], deferredMints: [],
   lastRunAt: null, lastMessage: "legacy", lastScanReport: [], updatedAt: null
 };
@@ -119,6 +119,8 @@ test("Worker migration requires confirmation and atomically initializes the Pape
   assert.equal(first.data.ok, true);
   assert.equal(first.data.state.mode, "paper");
   assert.equal(first.data.state.trades[0].mode, "paper");
+  assert.equal(first.data.state.trades[0].id, "legacy-0-11111112");
+  assert.equal(first.data.state.trades[0].boughtAt, "1970-01-01T00:00:00.000Z");
   const replay = await call(h.env, h.token, "/api/state/import", { method: "POST", body: legacyState, headers });
   assert.equal(replay.status, 200);
   assert.equal(replay.data.replay, true);
