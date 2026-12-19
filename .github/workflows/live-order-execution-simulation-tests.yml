@@ -13,6 +13,8 @@ on:
       - "tests/trusted-time-attestation.test.mjs"
       - "mock-signer-contract.js"
       - "tests/mock-signer-contract.test.mjs"
+      - "solana-program-manifest.js"
+      - "tests/solana-program-manifest.test.mjs"
       - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
@@ -25,6 +27,8 @@ on:
       - "tests/trusted-time-attestation.test.mjs"
       - "mock-signer-contract.js"
       - "tests/mock-signer-contract.test.mjs"
+      - "solana-program-manifest.js"
+      - "tests/solana-program-manifest.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
@@ -52,3 +56,5 @@ jobs:
         run: node --test tests/trusted-time-attestation.test.mjs
       - name: Run test-only mock signer contract tests
         run: node --test tests/mock-signer-contract.test.mjs
+      - name: Run immutable program manifest fail-closed tests
+        run: node --test tests/solana-program-manifest.test.mjs
