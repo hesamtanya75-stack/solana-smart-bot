@@ -27,10 +27,10 @@ async function makeKeyPair() {
   return crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 }
 
-function jsonResponse(body) {
+function jsonResponse(body, contentType = "application/json; charset=utf-8") {
   return {
     ok: true,
-    headers: { get: name => name.toLowerCase() === "content-type" ? "application/json; charset=utf-8" : null },
+    headers: { get: name => name.toLowerCase() === "content-type" ? contentType : null },
     json: async () => body
   };
 }
@@ -53,6 +53,23 @@ test("trusted time accepts a fresh Ed25519 attestation bound to the request nonc
   assert.equal(result.timestampMs, now - 1000);
   assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
   assert.match(request.nonce, /^[a-f0-9]{64}$/);
+});
+
+test("trusted time rejects JSONP and other non-JSON MIME types", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      const body = await signedGatewayResponse(request, now, keyPair);
+      return jsonResponse(body, "application/jsonp");
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /content type is invalid/);
 });
 
 test("trusted time rejects a response signed for a different nonce", async () => {
