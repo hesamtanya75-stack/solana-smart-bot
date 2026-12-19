@@ -130,3 +130,12 @@ Before any future production terminal reconciliation, provider independence must
 The internal Durable Object `/create-order` boundary no longer accepts a caller-provided request hash. It validates a `created` order record, canonicalizes its JSON keys, computes SHA-256 inside the server boundary, and passes that fingerprint to the ledger's atomic create operation. Reuse of the same order ID with a changed immutable record therefore conflicts even if a caller attempts to choose a matching hash.
 
 The lower-level `LiveOrderLedger.create(record, requestHash)` remains an internal storage adapter contract; callers must not expose it directly to untrusted clients. This hardening does not authorize execution, signing, or submission. CI must validate canonicalization and duplicate/conflict behavior on the exact PR head SHA.
+
+
+### Mock signer immutable order-binding hardening — 2026-12-19
+
+The test-only mock signer contract now captures the expected SHA-256 order digest when the contract is constructed. A request cannot choose or replace that digest at validation time. After canonical base64 decoding, the contract also computes a SHA-256 digest of the exact serialized unsigned transaction and returns it alongside the captured order digest.
+
+New fail-closed tests cover missing/malformed captured digests, request-time digest substitution, and the returned serialized-transaction digest. This improves evidence binding for the mock contract only; it does not validate swap instruction semantics, approve any production program, authorize signing, or permit submission.
+
+The remaining semantic-validation gate is explicit: each future supported program needs a reviewed instruction schema, discriminator/variant allowlist, account-role and signer/writable constraints, amount/mint/owner binding to immutable order evidence, and a fail-closed policy for unsupported instructions and CPI. No production program policy is approved by these test fixtures.
