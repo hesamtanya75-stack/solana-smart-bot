@@ -129,6 +129,10 @@ export class LiveOrderLedger {
         !Number.isSafeInteger(evidence.observedAt) || evidence.observedAt <= 0) {
       return { ok: false, reason: "Reconciliation evidence is invalid or mismatched" };
     }
+    if (evidence.outcome !== "pending" &&
+        (evidence.rpcProvidersVerified !== 2 || evidence.corroboratingProviderVerified !== true)) {
+      return { ok: false, reason: "Terminal reconciliation requires independent RPC provider agreement" };
+    }
     if (evidence.outcome === "pending") {
       return { ok: true, pending: true, version: current.version };
     }
@@ -165,6 +169,8 @@ export class LiveOrderLedger {
         outputReceivedAtomic: settlement.outputReceivedAtomic,
         inputDecimals: settlement.inputDecimals,
         outputDecimals: settlement.outputDecimals,
+        rpcProvidersVerified: evidence.rpcProvidersVerified,
+        corroboratingProviderVerified: evidence.corroboratingProviderVerified,
         verifiedAt: evidence.observedAt
       };
     }
