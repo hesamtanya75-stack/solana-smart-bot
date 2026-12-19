@@ -147,7 +147,8 @@ export async function fetchTrustedTimeAttestation({
       headers: { "Accept": "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ nonce }),
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "error"
+      redirect: "error",
+      cache: "no-store"
     });
   } catch {
     return { ok: false, reason: "Trusted time gateway request failed or timed out" };
