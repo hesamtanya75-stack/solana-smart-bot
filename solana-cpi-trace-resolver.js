@@ -117,6 +117,7 @@ export function resolveCpiTraceAccountKeys({
       }
 
       const resolvedInstructions = [];
+      let previousStackHeight = 1;
       for (const inner of group.instructions) {
         totalInnerInstructions += 1;
         if (totalInnerInstructions > MAX_INNER_INSTRUCTIONS ||
@@ -133,8 +134,12 @@ export function resolveCpiTraceAccountKeys({
             !BASE58.test(inner.data) ||
             (inner.stackHeight !== undefined && inner.stackHeight !== null &&
               (!Number.isSafeInteger(inner.stackHeight) ||
-               inner.stackHeight < 1 || inner.stackHeight > 64))) {
+               inner.stackHeight < 2 || inner.stackHeight > 64 ||
+               inner.stackHeight > previousStackHeight + 1))) {
           return failure("CPI instruction contains an invalid or out-of-range compiled account index");
+        }
+        if (inner.stackHeight !== undefined && inner.stackHeight !== null) {
+          previousStackHeight = inner.stackHeight;
         }
         const programId = messageKeys.get(inner.programIdIndex);
         const accounts = inner.accounts.map(index => messageKeys.get(index));
