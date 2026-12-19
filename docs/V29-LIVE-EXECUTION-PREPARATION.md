@@ -381,3 +381,21 @@ Verified against PR #139 head `2465e62f24c65a83b42e54ca09883a7ba918c4b7` on the 
 4. **Operational evidence:** green CI and dry-run builds do not establish production runtime behavior, provider independence, or Mainnet readiness.
 
 No production trust roots, secrets, Cloudflare resources/bindings/namespaces/KV/Durable Objects, live state, deployment settings, or Mainnet settings were changed. No merge, deployment, signing, or transaction submission occurred. Keep PR #139 Open / Draft / Unmerged and retain all fail-closed gates.
+
+## V29 RPC provider-pair fail-closed implementation — 2026-12-19
+
+The Live Order Ledger Durable Object now requires an explicit RPC provider-pair policy before it installs the terminal signature-reconciliation callback. The production constructor default denies every pair. Two different HTTPS hostnames, even when their responses agree, are not treated as evidence of independent ownership, upstream infrastructure, or operational control.
+
+The policy callback is an internal constructor dependency, not a request field or Worker environment override. The Worker runtime does not inject an approval callback. Tests inject an explicit test-only approval to exercise reconciliation mechanics; a separate regression test constructs the Durable Object with two configured RPC endpoints and no approval policy, then verifies that terminal reconciliation returns the fail-closed response.
+
+Latest exact-head CI evidence for commit `ce8332b873dd31286aa4a1a0e5108650f84827af`:
+- Live Order Policy Tests: 255 passed, 0 failed, including the distinct-hostname/no-approved-policy regression.
+- Worker State initialization/runtime tests: 433 passed, 0 failed.
+- Unsigned transaction construction: 13 passed, 0 failed.
+- Signature reconciliation: 13 passed, 0 failed.
+- GNPK live UDP/TCP probes: 4 cryptographic probes passed, but the workflow explicitly labels GNPK **CANDIDATE ONLY — NOT APPROVED FOR QUORUM OR PRODUCTION**.
+- The separate Deno Deploy commit status remains failed. This is an external deployment status, not a test-suite pass or failure; no deployment or billing/resource change was attempted.
+
+This code gate is an additional fail-closed control, not provider-independence proof. A future approval policy must be backed by reviewed provider identity, ownership, upstream, hosting, and operational-control evidence. No production pair is approved by this change.
+
+No signing, transaction submission, Mainnet action, production deployment, Cloudflare resource/binding/secret modification, live-state access/migration, or PR merge was performed. PR #139 remains Open and Draft.
