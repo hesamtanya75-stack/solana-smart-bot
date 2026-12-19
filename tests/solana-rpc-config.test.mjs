@@ -18,12 +18,18 @@ test("unsafe or malformed custom RPC URLs fail closed without echoing secrets", 
     "https://user:password@rpc.provider.example",
     "https://localhost/rpc",
     "https://service.internal/rpc",
+    "https://service.internal./rpc",
+    "https://localhost./rpc",
+    "https://host.local./rpc",
+    "https://host.lan./rpc",
+    "https://host.test./rpc",
+    "https://host.invalid./rpc",
     "https://127.0.0.1/rpc",
     "not-a-url?secret=do-not-log"
   ]) {
     const result = resolveSolanaRpcEndpoints({ SOLANA_RPC_URL: value });
-    assert.equal(result.endpoints.some(e => e.label === "Configured Solana RPC"), false);
-    assert.ok(result.errors.some(e => e.startsWith("SOLANA_RPC_URL invalid")));
+    assert.equal(result.endpoints.some(e => e.label === "Configured Solana RPC"), false, value);
+    assert.ok(result.errors.some(e => e.startsWith("SOLANA_RPC_URL invalid")), value);
     assert.ok(!result.errors.join(" ").includes("secret"));
   }
 });
