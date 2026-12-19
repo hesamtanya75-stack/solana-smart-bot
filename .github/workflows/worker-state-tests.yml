@@ -40,6 +40,10 @@ on:
       - "scripts/migrate-deno-state.mjs"
       - ".github/workflows/worker-state-tests.yml"
       - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
+      - "trusted-time-gateway-v2-service.js"
+      - "trusted-time-gateway-v2-service-core.js"
+      - "trusted-time-gateway-v2-service-core.js"
+      - "tests/trusted-time-gateway-v2-service.test.mjs"
   push:
     branches:
       - "fix/worker-empty-state-cron-guard"
