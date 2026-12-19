@@ -473,7 +473,8 @@ async function checkPriceAgreement(mint, dexPriceHint, env) {
       deviationPct: comparison.deviationPct };
   }
   return { ok: true, deviationPct: comparison.deviationPct,
-    dexPriceUsd, jupiterPriceUsd, evidenceClass: "provider-response-unverified" };
+    dexPriceUsd, jupiterPriceUsd, quoteFetchedAt: quote.fetchedAt,
+    evidenceClass: "provider-response-unverified" };
 }
 
 async function inspectMint(mint, env) {
@@ -1104,7 +1105,15 @@ export default {
           if (!inspection.ok) return json({ error: "Paper Buy safety checks rejected the mint", reasons: inspection.reasons || [] }, 409);
           const agreement = await checkPriceAgreement(mint, inspection.price, env);
           if (!agreement.ok) return json({ error: "Paper Buy blocked: " + agreement.reason }, 503);
-          const now = new Date(trustedTime.timestampMs).toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
+          // Re-attest immediately before creating the simulated fill so lengthy
+          // market/RPC checks cannot leave the trusted timestamp stale.
+          const commitTime = await checkTrustedTime(env);
+          if (!commitTime.ok) return json({ error: "Paper Buy blocked: " + commitTime.reason }, 503);
+          const quoteAgeMs = commitTime.timestampMs - agreement.quoteFetchedAt;
+          if (!Number.isSafeInteger(quoteAgeMs) || quoteAgeMs > PAPER_QUOTE_MAX_AGE_MS || quoteAgeMs < -30000) {
+            return json({ error: "Paper Buy blocked: Jupiter quote is outside the trusted-time freshness window" }, 503);
+          }
+          const now = new Date(commitTime.timestampMs).toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
           const trade = {
             id: crypto.randomUUID(), mint, name: inspection.market?.baseToken?.name || "Unknown token",
             symbol: inspection.market?.baseToken?.symbol || "", imageUrl: inspection.market?.imageUrl || inspection.market?.info?.imageUrl || null,
