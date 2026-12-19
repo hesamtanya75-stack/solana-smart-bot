@@ -4,6 +4,7 @@
  * Caller must supply a stable SHA-256 request fingerprint (hex).
  */
 import { transitionOrder, validateOrderRecord } from "./live-order-lifecycle.js";
+import { verifyFinalizedTokenSettlement } from "./solana-wallet-reconciliation.js";
 
 const PREFIX = "live-order:";
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
@@ -124,6 +125,38 @@ export class LiveOrderLedger {
       return { ok: false, reason: "Finalized reconciliation must include a valid slot" };
     }
 
+    let settlementProof;
+    if (evidence.outcome === "confirmed") {
+      const expectations = current.record.settlement;
+      if (evidence.transactionMetaVerified !== true || !evidence.transactionMeta ||
+          !expectations) {
+        return {
+          ok: false,
+          settlementPending: true,
+          reason: "Confirmed signature is not sufficient; finalized wallet token settlement evidence is required"
+        };
+      }
+      const settlement = verifyFinalizedTokenSettlement({
+        ...expectations,
+        transactionMeta: evidence.transactionMeta
+      });
+      if (!settlement.ok) {
+        return {
+          ok: false,
+          settlementPending: true,
+          reason: settlement.reason || "Finalized wallet token settlement could not be verified"
+        };
+      }
+      settlementProof = {
+        mode: settlement.mode,
+        inputSpentAtomic: settlement.inputSpentAtomic,
+        outputReceivedAtomic: settlement.outputReceivedAtomic,
+        inputDecimals: settlement.inputDecimals,
+        outputDecimals: settlement.outputDecimals,
+        verifiedAt: evidence.observedAt
+      };
+    }
+
     return this.storage.transaction(async txn => {
       const key = PREFIX + orderId;
       const entry = await txn.get(key);
@@ -142,7 +175,12 @@ export class LiveOrderLedger {
         reconciliationResult: terminal
       });
       if (!result.ok) return result;
-      const updated = { ...entry, record: result.record, version: entry.version + 1 };
+      const finalizedRecord = settlementProof
+        ? { ...result.record, settlementProof }
+        : result.record;
+      const finalizedValid = validateOrderRecord(finalizedRecord);
+      if (!finalizedValid.ok) return finalizedValid;
+      const updated = { ...entry, record: finalizedRecord, version: entry.version + 1 };
       await txn.put(key, updated);
       return { ok: true, pending: false, record: { ...updated.record }, version: updated.version };
     });
