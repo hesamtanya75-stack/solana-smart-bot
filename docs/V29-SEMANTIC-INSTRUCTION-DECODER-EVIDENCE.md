@@ -83,7 +83,7 @@ The helper does not authenticate ALT account ownership or freshness, transaction
 
 ### CPI trace account-index resolution and stack-height sanity
 
-`solana-cpi-trace-resolver.js` resolves bounded RPC inner-instruction program/account indexes against the exact unsigned compiled v0 message and matching supplied ALT account objects. It validates top-level group ordering, index bounds, duplicate groups, and available stack-height metadata. When stack height is present, it requires an inner level of at least 2, caps depth at 64, and rejects upward jumps greater than one level while permitting returns to shallower levels.
+`solana-cpi-trace-resolver.js` resolves bounded RPC inner-instruction program/account indexes against the exact unsigned compiled v0 message and matching supplied ALT account objects. It validates top-level group ordering, index bounds, duplicate groups, and available stack-height metadata. When stack height is present, it requires an inner level of at least 2, caps depth at 64, and rejects upward jumps greater than one level between adjacent entries that both provide stack-height metadata. Missing values break the comparison chain; no depth is inferred across a gap. Regression coverage exercises missing metadata before and between known values.
 
 This is structural trace validation only. The RPC trace is not authenticated by this helper; it does not prove that the trace is complete, establish actual CPI invocation semantics, decode inner instruction ABIs, bind nested token movements to the order, or verify deployed program identity. It explicitly returns cpiSemanticsVerified=false and authorization=false. Missing stackHeight values remain unknown, not verified.
 
