@@ -83,7 +83,14 @@ function reply(data, status = 200) {
 }
 
 export class LiveOrderLedgerObject {
-  constructor(ctx, env, { fetchImpl = fetch, now = Date.now } = {}) {
+  constructor(ctx, env, {
+    fetchImpl = fetch,
+    now = Date.now,
+    // Production default is deliberately closed: distinct DNS names do not
+    // prove independent RPC ownership, hosting, upstreams, or control planes.
+    // Tests may inject a policy to exercise reconciliation mechanics only.
+    rpcProviderPairPolicy = () => false
+  } = {}) {
     this.ctx = ctx;
     this.env = env;
     this.fetchImpl = fetchImpl;
@@ -95,8 +102,14 @@ export class LiveOrderLedgerObject {
       endpoint !== primaryRpc &&
       new URL(endpoint.url).hostname.toLowerCase() !== new URL(primaryRpc?.url || "https://invalid.example").hostname.toLowerCase()
     );
-    // A single configured RPC is insufficient evidence for terminal settlement.
-    this.ledger = new LiveOrderLedger(ctx.storage, primaryRpc && corroboratingRpc ? {
+    // Two distinct endpoint hostnames are only transport-level corroboration.
+    // Do not enable terminal settlement until an independently reviewed provider
+    // pair policy is supplied. The production default above approves no pair.
+    const providerPairApproved = Boolean(
+      primaryRpc && corroboratingRpc &&
+      rpcProviderPairPolicy(primaryRpc, corroboratingRpc) === true
+    );
+    this.ledger = new LiveOrderLedger(ctx.storage, providerPairApproved ? {
       reconcileSignature: signature => reconcileFinalizedSignatureWithDistinctEndpoints({
         signature,
         rpcUrl: primaryRpc.url,
