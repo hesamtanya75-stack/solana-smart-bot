@@ -19,3 +19,33 @@ export function comparePaperPrices({
     maxDeviationPct
   };
 }
+
+/**
+ * Convert an atomic-unit ratio without first rounding either large integer
+ * through Number. Only the final JavaScript Number is rounded.
+ */
+export function atomicUnitRatioToNumber({
+  numeratorAtomic,
+  numeratorDecimals,
+  denominatorAtomic,
+  denominatorDecimals
+} = {}) {
+  const integerPattern = /^[1-9][0-9]{0,39}$/;
+  if (typeof numeratorAtomic !== "string" || !integerPattern.test(numeratorAtomic) ||
+      typeof denominatorAtomic !== "string" || !integerPattern.test(denominatorAtomic) ||
+      !Number.isInteger(numeratorDecimals) || numeratorDecimals < 0 || numeratorDecimals > 18 ||
+      !Number.isInteger(denominatorDecimals) || denominatorDecimals < 0 || denominatorDecimals > 18) {
+    throw new TypeError("Invalid atomic-unit ratio");
+  }
+  const significantDigits = 17;
+  const numeratorHead = Number(numeratorAtomic.slice(0, significantDigits));
+  const denominatorHead = Number(denominatorAtomic.slice(0, significantDigits));
+  const mantissa = numeratorHead / denominatorHead;
+  const exponent = numeratorAtomic.length - denominatorAtomic.length +
+    denominatorDecimals - numeratorDecimals;
+  const result = Number(String(mantissa) + "e" + String(exponent));
+  if (!Number.isFinite(result) || result <= 0) {
+    throw new RangeError("Atomic-unit ratio is outside the supported numeric range");
+  }
+  return result;
+}
