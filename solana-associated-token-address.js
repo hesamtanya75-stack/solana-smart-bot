@@ -94,6 +94,7 @@ function encodeBase58(bytes) {
 }
 
 function canonicalPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return null;
   const bytes = decodeBase58(value);
   if (!bytes || bytes.length !== 32 || encodeBase58(bytes) !== value) return null;
   return bytes;
