@@ -260,3 +260,32 @@ Official references:
 **Disposition:** No UDP adapter should be added to the Worker. Keep the current fail-closed policy and do not count Cloudflare as a live operational quorum source. The current branch's TCP adapter remains the viable in-Worker transport path.
 
 No runtime code, bindings, secrets, Cloudflare resources, production settings, signing/submission settings, or Mainnet configuration were changed. No live Roughtime network probe was performed.
+
+## 2F. Additional operator candidates reviewed — roughtime.se and SturdyStatistics — 2026-12-19
+
+A further candidate sweep found two separately operated services. Neither currently qualifies as the third V29 in-Worker RFC 10049 v1/TCP source.
+
+### roughtime.se / STUPI AB
+- Current operator page says the service is hosted by STUPI AB and directly connected to atomic clocks tracking UTC.
+- Published endpoint: `roughtime.se:2002`.
+- Published long-term key: `S3AzfZJ5CjSdkJ21ZJGbxqdYP/SoE8fXKY0+aicsehI=`; the operator says the key is also published as a DNS TXT record.
+- The operator page identifies the implementation as Roughtime draft-15, not RFC 10049 version 1.
+- Cloudflare's current ecosystem list advertises this endpoint as UDP only.
+- Disposition: potentially valuable independent operator and time-source candidate, but protocol version and transport do not match the current V29 verifier/Worker TCP adapter. Do not pin or count it for the v1 quorum until the operator publishes RFC 10049 v1, a TCP endpoint, and the current root key/endpoint association for that deployment.
+
+### SturdyStatistics RoughTime
+- Operator page says it is operated by SturdyStatistics for community synchronization, timestamping, and testing.
+- Endpoint: `roughtime.sturdystatistics.com:2002`.
+- Published key: `NqIjwLopQn6yQChtE21Mb97dAbAPe5UOuTa0tOakgD8=`; the operator page instructs users to verify it via DNS TXT.
+- Published protocol is UDP and the live example identifies Revision 15 (`0x8000000c`), not RFC 10049 v1.
+- Disposition: a distinct documentary operator candidate, but not compatible with the current V29 RFC 10049 v1/TCP path. No pinning or quorum credit.
+
+Primary operator references:
+- roughtime.se: https://roughtime.se/
+- SturdyStatistics: https://roughtime.sturdystatistics.com/
+- Cloudflare ecosystem inventory: https://github.com/cloudflare/roughtime/blob/master/ecosystem.json
+
+### Current conclusion
+The candidate pool now includes additional named operators, but no third source has been established that simultaneously meets all V29 gates: RFC 10049 v1 on wire, outbound TCP reachable from Workers, current operator-published root key bound to that endpoint, fresh-nonce live cryptographic verification, and operator independence. The exact three-source quorum remains BLOCKED. Do not downgrade protocol checks, silently reinterpret draft versions as v1, or treat UDP endpoints as TCP.
+
+No live network probe was performed. No root keys were pinned, no allowlist/manifest/gateway configuration was changed, and no runtime or infrastructure resource was touched.
