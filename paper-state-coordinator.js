@@ -31,7 +31,8 @@ async function verifyTrustedTimeV2AttestationProof({
       !Number.isSafeInteger(uncertaintyMs) || uncertaintyMs < 0 || uncertaintyMs > 10_000 ||
       !Array.isArray(sourceOperatorIds) || sourceOperatorIds.length !== 3 ||
       !sourceOperatorIds.every(id => typeof id === "string" && TRUSTED_TIME_V2_OPERATOR_RE.test(id)) ||
-      sourceOperatorIds[0] >= sourceOperatorIds[1]) {
+      sourceOperatorIds[0] >= sourceOperatorIds[1] ||
+      sourceOperatorIds[1] >= sourceOperatorIds[2]) {
     return { ok: false, reason: "Trusted time V2 proof fields are invalid" };
   }
   const publicKey = decodeTrustedTimeBase64(pinnedPublicKeyBase64, 32);
