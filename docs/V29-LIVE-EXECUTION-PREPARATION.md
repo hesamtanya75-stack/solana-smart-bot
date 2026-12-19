@@ -292,3 +292,16 @@ nonce, and Merkle proof immediately before using that response to derive the
 next nonce. Invalid responses stop the sequence and cannot reset its retry
 interval or influence later probes. This behavior is covered by local
 contract-level tests; no live Roughtime endpoint was contacted.
+
+
+### Signed TCP-to-verifier integration fixtures
+
+The TCP transport test suite now composes six synthetic but cryptographically
+valid RFC 10049 v1 response fixtures using ephemeral Ed25519 root and online
+keys, serves them through in-memory TCP stream doubles, and runs the complete
+three-operator/two-round collector. It asserts endpoint order, exact request
+bytes, six successful signature/delegation/Merkle verifications, and chained
+nonce continuity. A negative fixture corrupts the first response and confirms
+the collector stops after one connection without issuing later probes. These
+tests validate integration wiring only; they are not live provider tests and
+do not qualify operator independence.
