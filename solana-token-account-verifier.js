@@ -2,6 +2,10 @@ import { deriveAssociatedTokenAddress, ATA_SUPPORTED_TOKEN_PROGRAM_IDS } from ".
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_ACCOUNT_BASE_LENGTH = 165;
+const TOKEN_2022_ACCOUNT_TYPE_OFFSET = 165;
+const TOKEN_2022_ACCOUNT_TYPE = 2;
+const TOKEN_2022_TLV_OFFSET = 166;
+const TOKEN_2022_IMMUTABLE_OWNER_EXTENSION = 7;
 const TOKEN_ACCOUNT_INITIALIZED = 1;
 
 function decodeBase58(value) {
@@ -82,8 +86,22 @@ export function verifyRawTokenAccountBinding({ accountInfo, wallet, mint, tokenP
     }
 
     const data = Buffer.from(accountInfo.data);
-    if (data.length !== TOKEN_ACCOUNT_BASE_LENGTH) {
-      return fail("Unsupported token account data length or Token-2022 extension layout");
+    let layout = "spl-token-base-165-byte";
+    let immutableOwnerExtensionVerified = false;
+
+    if (tokenProgramId === ATA_SUPPORTED_TOKEN_PROGRAM_IDS[1]) {
+      // ATA Program initializes Token-2022 ATAs with the zero-length
+      // ImmutableOwner extension. Accept only that exact 170-byte layout.
+      if (data.length !== 170 ||
+          data[TOKEN_2022_ACCOUNT_TYPE_OFFSET] !== TOKEN_2022_ACCOUNT_TYPE ||
+          data.readUInt16LE(TOKEN_2022_TLV_OFFSET) !== TOKEN_2022_IMMUTABLE_OWNER_EXTENSION ||
+          data.readUInt16LE(TOKEN_2022_TLV_OFFSET + 2) !== 0) {
+        return fail("Unsupported Token-2022 account type or TLV extension layout");
+      }
+      layout = "token-2022-base-165-plus-immutable-owner";
+      immutableOwnerExtensionVerified = true;
+    } else if (data.length !== TOKEN_ACCOUNT_BASE_LENGTH) {
+      return fail("Unsupported token account data length or extension layout");
     }
 
     const storedMint = encodeBase58(data.subarray(0, 32));
@@ -120,7 +138,8 @@ export function verifyRawTokenAccountBinding({ accountInfo, wallet, mint, tokenP
       isNative: nativeTag === 1,
       hasCloseAuthority: closeAuthorityTag === 1,
       state: "initialized",
-      layout: "spl-token-base-165-byte",
+      layout,
+      immutableOwnerExtensionVerified,
       associatedTokenAddressVerified: true,
       programOwnerVerified: true,
       mintBindingVerified: true,
