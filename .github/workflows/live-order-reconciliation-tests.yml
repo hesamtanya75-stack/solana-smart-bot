@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - live-trading-readiness-prep
+      - v29-live-execution-preparation
     paths:
       - solana-signature-reconciler.js
       - tests/solana-signature-reconciler.test.mjs
