@@ -264,9 +264,8 @@ test("settlement accepts newly created output accounts and closed input accounts
 });
 
 test("settlement verifier accepts Token-2022 mints from finalized token balance metadata", () => {
-  // Transaction metadata exposes mint/owner/accountIndex/amount, not a token
-  // program identifier. The wallet read path separately validates both
-  // classic Token and Token-2022 program ownership.
+  // Transaction token-balance metadata includes programId; settlement must
+  // bind the mint to the correct classic Token or Token-2022 program.
   const token2022Mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
   const result = verifyFinalizedTokenSettlement({
     owner,
@@ -347,4 +346,47 @@ test("Token-2022 transfer-fee settlement compares the net spendable wallet recei
   });
   assert.equal(rejected.ok, false);
   assert.match(rejected.reason, /do not satisfy/);
+});
+
+
+test("settlement requires recognized and consistent token program ownership", () => {
+  const valid = {
+    err: null,
+    preTokenBalances: [
+      tokenBalance(2, owner, inputMint, "2000"),
+      tokenBalance(3, owner, outputMint, "100")
+    ],
+    postTokenBalances: [
+      tokenBalance(2, owner, inputMint, "1000"),
+      tokenBalance(3, owner, outputMint, "900")
+    ]
+  };
+  const base = {
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750"
+  };
+  const missingProgram = {
+    ...valid,
+    preTokenBalances: [
+      { ...tokenBalance(2, owner, inputMint, "2000"), programId: undefined },
+      tokenBalance(3, owner, outputMint, "100")
+    ]
+  };
+  assert.equal(verifyFinalizedTokenSettlement({
+    ...base, transactionMeta: missingProgram
+  }).ok, false);
+
+  const changedProgram = {
+    ...valid,
+    postTokenBalances: [
+      tokenBalance(2, owner, inputMint, "1000"),
+      { ...tokenBalance(3, owner, outputMint, "900"), programId: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }
+    ]
+  };
+  const mismatch = verifyFinalizedTokenSettlement({
+    ...base, transactionMeta: changedProgram
+  });
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason, /changed token program ownership/);
 });
