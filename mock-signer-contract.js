@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { VersionedTransaction } from "@solana/web3.js";
 
 /**
@@ -19,17 +20,20 @@ function reject(reason) {
   });
 }
 
-export function createMockSignerContract({ approvedProgramIds } = {}) {
+export function createMockSignerContract({ approvedProgramIds, expectedOrderDigest } = {}) {
   if (!Array.isArray(approvedProgramIds) ||
       approvedProgramIds.length === 0 ||
       approvedProgramIds.length > 32 ||
       approvedProgramIds.some(id => typeof id !== "string" || !BASE58.test(id)) ||
-      new Set(approvedProgramIds).size !== approvedProgramIds.length) {
+      new Set(approvedProgramIds).size !== approvedProgramIds.length ||
+      typeof expectedOrderDigest !== "string" ||
+      !/^[a-f0-9]{64}$/.test(expectedOrderDigest)) {
     throw new TypeError("A non-empty, unique, bounded test program policy is required");
   }
 
   // Copy and freeze the policy at construction; caller mutation cannot change it.
   const policy = new Set(Object.freeze([...approvedProgramIds]));
+  const capturedOrderDigest = expectedOrderDigest;
 
   return Object.freeze({
     validate(request) {
@@ -67,6 +71,7 @@ export function createMockSignerContract({ approvedProgramIds } = {}) {
         return reject("Serialized transaction cannot be decoded");
       }
 
+      const transactionDigest = createHash("sha256").update(serialized).digest("hex");
       const message = decoded.message;
       const signerCount = message.header.numRequiredSignatures;
       const signerKeys = message.staticAccountKeys.slice(0, signerCount).map(key => key.toBase58());
@@ -100,9 +105,8 @@ export function createMockSignerContract({ approvedProgramIds } = {}) {
         return reject("Caller program list does not exactly match the serialized transaction message");
       }
 
-      if (typeof request.orderDigest !== "string" ||
-          !/^[a-f0-9]{64}$/.test(request.orderDigest)) {
-        return reject("A SHA-256 order digest is required");
+      if (request.orderDigest !== capturedOrderDigest) {
+        return reject("Order digest does not match the independently captured immutable order binding");
       }
 
       return Object.freeze({
@@ -112,7 +116,8 @@ export function createMockSignerContract({ approvedProgramIds } = {}) {
         signed: false,
         submitted: false,
         owner: transaction.owner,
-        orderDigest: request.orderDigest,
+        orderDigest: capturedOrderDigest,
+        transactionDigest,
         instructionProgramIds: Object.freeze(derivedProgramIds)
       });
     }
