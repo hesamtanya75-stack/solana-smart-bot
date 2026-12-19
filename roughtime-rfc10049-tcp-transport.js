@@ -247,8 +247,17 @@ export async function queryAndVerifyRoughtimeV1Tcp({
       rootPublicKey: root
     });
     const exchange = await exchangeRoughtimeV1TcpWithRetry({
-      hostname, port, requestPacket, connect, timeoutMs,
-      maxResponseBytes: requestPacket.byteLength, ...retry
+      hostname,
+      port,
+      requestPacket,
+      connect,
+      timeoutMs,
+      maxResponseBytes: requestPacket.byteLength,
+      maxAttempts: retry.maxAttempts,
+      baseDelayMs: retry.baseDelayMs,
+      maxDelayMs: retry.maxDelayMs,
+      sleep: retry.sleep,
+      random: retry.random
     });
     if (!exchange.ok) return exchange;
     const verified = await verifyRoughtimeV1Response({
@@ -329,7 +338,11 @@ export async function collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
         connect,
         timeoutMs,
         maxResponseBytes: requestPacket.byteLength,
-        ...retry
+        maxAttempts: retry.maxAttempts,
+        baseDelayMs: retry.baseDelayMs,
+        maxDelayMs: retry.maxDelayMs,
+        sleep: retry.sleep,
+        random: retry.random
       });
       if (!exchange.ok) {
         return {
