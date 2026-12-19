@@ -10,6 +10,10 @@ on:
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "tests/solana-unsigned-swap-builder.test.mjs"
       - "trusted-time-attestation.js"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
       - "tests/trusted-time-attestation.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
@@ -45,3 +49,5 @@ jobs:
         run: node --test tests/solana-unsigned-transaction-simulator.test.mjs
       - name: Run trusted-time attestation contract tests
         run: node --test tests/trusted-time-attestation.test.mjs
+      - name: Run test-only mock signer contract tests
+        run: node --test tests/mock-signer-contract.test.mjs
