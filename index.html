@@ -1158,7 +1158,7 @@ const safeValue = Number.isFinite(value) ? value : 0;
 }
 
 async function paperIdempotencyKey(action, payload) {
-  const fingerprintBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(action + "\\n" + JSON.stringify(payload)));
+  const fingerprintBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(action + "\n" + JSON.stringify(payload)));
   const fingerprint = [...new Uint8Array(fingerprintBytes)].map(value => value.toString(16).padStart(2, "0")).join("");
   const storageKey = "ssb:paper-op:v27:" + action + ":" + fingerprint;
   let key = localStorage.getItem(storageKey);
@@ -1174,7 +1174,7 @@ document.getElementById("demoBuy").onclick = async function () {
     return;
   }
   if (window.demoBuyAllowed !== true) {
-    if (status) status.textContent = "⛔ کڕینی Paper ڕەتکرایەوە:\\n" + (window.demoBuyBlockReasons || ["پشکنین تەواو نییە."]).join("\\n");
+    if (status) status.textContent = "⛔ کڕینی Paper ڕەتکرایەوە:\n" + (window.demoBuyBlockReasons || ["پشکنین تەواو نییە."]).join("\n");
     return;
   }
   if (!serverModeReady) {
@@ -2030,7 +2030,7 @@ function paperNumberToDecimal(value) {
   let expanded = decimalAt <= 0 ? "0." + "0".repeat(-decimalAt) + digits :
     decimalAt >= digits.length ? digits + "0".repeat(decimalAt - digits.length) :
     digits.slice(0, decimalAt) + "." + digits.slice(decimalAt);
-  expanded = expanded.replace(/(\\.\\d*?)0+$/, "$1").replace(/\\.$/, "");
+  expanded = expanded.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
   if (expanded.includes(".") && expanded.split(".")[1].length > 18) throw new TypeError("Paper quantity precision too large");
   return expanded;
 }
