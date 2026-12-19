@@ -25,7 +25,7 @@ test("requires matching finalized transaction metadata before reporting success"
   const out = await reconcileFinalizedSignature({
     signature, rpcUrl, now: () => 12345,
     fetchImpl: async (url, options) => {
-      requests.push({ url, body: JSON.parse(options.body) });
+      requests.push({ url, options, body: JSON.parse(options.body) });
       return ok(requests.length === 1
         ? result({ slot: 77, confirmations: null, err: null, confirmationStatus: "finalized" })
         : transactionResult(77));
@@ -33,6 +33,10 @@ test("requires matching finalized transaction metadata before reporting success"
   });
   assert.equal(requests.length, 2);
   assert.equal(requests[0].url, rpcUrl);
+  assert.equal(requests[0].options.redirect, "error");
+  assert.equal(requests[0].options.cache, "no-store");
+  assert.equal(requests[1].options.redirect, "error");
+  assert.equal(requests[1].options.cache, "no-store");
   assert.equal(requests[0].body.method, "getSignatureStatuses");
   assert.deepEqual(requests[0].body.params, [[signature], { searchTransactionHistory: true }]);
   assert.equal(requests[1].body.method, "getTransaction");
