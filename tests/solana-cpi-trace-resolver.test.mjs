@@ -185,6 +185,25 @@ test("rejects impossible CPI stack-height starts and upward jumps", () => {
   assert.equal(resolve([inner(2), inner(3), inner(2)]).ok, true);
 });
 
+test("does not infer stack-height continuity across entries with missing metadata", () => {
+  const fixture = buildFixture();
+  const resolve = instructions => resolveCpiTraceAccountKeys({
+    transactionBase64: fixture.transactionBase64,
+    innerInstructions: [{ index: 0, instructions }]
+  });
+  const inner = stackHeight => ({
+    programIdIndex: fixture.programIdIndex,
+    accounts: [fixture.recipientIndex],
+    data: "",
+    ...(stackHeight === undefined ? {} : { stackHeight })
+  });
+
+  assert.equal(resolve([inner(undefined), inner(3)]).ok, true);
+  assert.equal(resolve([inner(2), inner(undefined), inner(4)]).ok, true);
+  assert.equal(resolve([inner(2), inner(undefined), inner(4), inner(6)]).ok, false);
+  assert.equal(resolve([inner(undefined), inner(undefined)]).ok, true);
+});
+
 test("rejects a transaction with a nonzero signature", () => {
   const fixture = buildFixture();
   fixture.transaction.signatures[0][0] = 1;
