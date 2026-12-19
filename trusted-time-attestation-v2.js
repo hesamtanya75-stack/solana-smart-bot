@@ -23,8 +23,9 @@ function decodeBase64(value, expectedLength) {
 function validOperatorIds(value) {
   return Array.isArray(value) && value.length === 3 &&
     value.every(id => typeof id === "string" && OPERATOR_PATTERN.test(id)) &&
-    value[0] !== value[1] &&
-    value[0] < value[1];
+    new Set(value).size === 3 &&
+    value[0] < value[1] &&
+    value[1] < value[2];
 }
 
 /** Canonical V2 payload. Operator IDs must be distinct and sorted. */
