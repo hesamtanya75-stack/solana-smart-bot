@@ -155,9 +155,7 @@ test("gateway service rejects shared legal entity, operational control, hosting 
     mutate(operators);
     assert.throws(() => createTrustedTimeV2GatewayService({
       operators, connect: async () => {},
-      gatewayKeyId: "gateway-test-key", gatewayPrivateKey: (await crypto.subtle.generateKey(
-        { name: "Ed25519" }, true, ["sign", "verify"]
-      )).privateKey
+      gatewayKeyId: "gateway-test-key", gatewayPrivateKey: f.gatewayKeys.privateKey
     }), /configuration/);
   }
 });
