@@ -12,7 +12,7 @@ test("Paper price agreement accepts matching prices within the 1% limit", () => 
 test("Paper price agreement accepts exactly the configured 1% boundary", () => {
   const result = comparePaperPrices({ dexPriceUsd: 1, jupiterPriceUsd: 1.01 });
   assert.equal(result.ok, true);
-  assert.equal(result.deviationPct, 1);
+  assert.ok(Math.abs(result.deviationPct - 1) < 1e-12);
 });
 
 test("Paper price agreement rejects deviations above 1%", () => {
