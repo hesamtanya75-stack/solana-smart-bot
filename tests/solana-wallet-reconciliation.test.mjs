@@ -85,3 +85,50 @@ test("rejects invalid owner before making RPC calls", async () => {
   assert.equal(result.ok, false);
   assert.equal(calls, 0);
 });
+
+test("requests finalized token snapshots with monotonic minContextSlot bounds", async () => {
+  const calls = [];
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async (_, config) => {
+      calls.push(["native", config]);
+      return { context: { slot: 500 }, value: 1 };
+    },
+    getTokenAccountsByOwner: async (_, program, config) => {
+      calls.push([program, config]);
+      return {
+        context: { slot: program === classicProgram ? 503 : 507 },
+        value: []
+      };
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(calls[0][1].commitment, "finalized");
+  assert.equal(calls[1][1].minContextSlot, 500);
+  assert.equal(calls[2][1].minContextSlot, 503);
+  assert.deepEqual(result.slots, { native: 500, classicToken: 503, token2022: 507 });
+  assert.match(result.consistency, /monotonic minContextSlot; not an atomic snapshot/);
+});
+
+test("fails closed when a finalized RPC response regresses below the required context slot", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ context: { slot: 500 }, value: 1 }),
+    getTokenAccountsByOwner: async (_, program, config) => ({
+      context: { slot: program === classicProgram ? 499 : 507 },
+      value: []
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /regressed below the native finalized context slot/);
+});
+
+test("fails closed when finalized RPC context slots are missing", async () => {
+  const result = await reconcileWalletReadOnly({
+    owner,
+    getBalance: async () => ({ value: 1 }),
+    getTokenAccountsByOwner: async () => ({ context: { slot: 1 }, value: [] })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /missing a valid context slot/);
+});
