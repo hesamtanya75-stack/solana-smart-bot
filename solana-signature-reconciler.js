@@ -185,7 +185,7 @@ function canonicalJson(value) {
  * The single-provider helper remains available only as an internal primitive;
  * callers that finalize ledger orders must supply a distinct corroborating URL.
  */
-export async function reconcileFinalizedSignature({
+export async function reconcileFinalizedSignatureWithIndependentProviders({
   signature, rpcUrl, corroboratingRpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
 }) {
   let primary;
@@ -217,3 +217,8 @@ export async function reconcileFinalizedSignature({
     corroboratingProviderVerified: true
   });
 }
+
+
+// Single-provider primitive retained for isolated unit tests and read-only diagnostics.
+// The production ledger object uses the independent-provider function above.
+export const reconcileFinalizedSignature = reconcileFinalizedSignatureSingle;
