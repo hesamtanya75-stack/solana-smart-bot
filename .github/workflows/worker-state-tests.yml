@@ -39,6 +39,7 @@ on:
       - "package.json"
       - "scripts/migrate-deno-state.mjs"
       - ".github/workflows/worker-state-tests.yml"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
   push:
     branches:
       - "fix/worker-empty-state-cron-guard"
@@ -72,6 +73,7 @@ on:
       - "scripts/migrate-deno-state.mjs"
       - "package.json"
       - ".github/workflows/worker-state-tests.yml"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
 
 jobs:
   worker-state-tests:
