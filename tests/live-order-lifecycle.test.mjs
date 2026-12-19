@@ -16,6 +16,8 @@ const settlementProof = {
   outputReceivedAtomic: "800",
   inputDecimals: 6,
   outputDecimals: 9,
+  rpcProvidersVerified: 2,
+  corroboratingProviderVerified: true,
   verifiedAt: 1_800_000_000_100
 };
 
