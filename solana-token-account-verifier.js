@@ -60,9 +60,10 @@ function fail(reason) {
 /**
  * Validate an already-fetched, raw token-account record without network access.
  *
- * This intentionally supports only the exact 165-byte base account layout.
- * Token-2022 accounts carrying extensions (including extended ATAs) are
- * rejected until a complete, reviewed TLV parser is implemented.
+ * Classic Token support is limited to the exact 165-byte base account layout.
+ * Token-2022 support is intentionally limited to the exact 170-byte ATA
+ * base-plus-zero-length-ImmutableOwner layout; all other extension layouts
+ * are rejected until a complete, reviewed TLV parser is implemented.
  */
 export function verifyRawTokenAccountBinding({ accountInfo, wallet, mint, tokenProgramId } = {}) {
   try {
