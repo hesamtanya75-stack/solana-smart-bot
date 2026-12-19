@@ -2,7 +2,10 @@ import {
   AddressLookupTableAccount,
   VersionedTransaction
 } from "@solana/web3.js";
-import { decodeStandardTransferChecked } from "./solana-token-instruction-decoder.js";
+import {
+  decodeStandardTransferChecked,
+  STANDARD_TOKEN_PROGRAM_IDS
+} from "./solana-token-instruction-decoder.js";
 
 const MAX_TRANSACTION_BYTES = 1232;
 const MAX_LOOKUP_TABLES = 32;
@@ -88,6 +91,9 @@ export function decodeCompiledTopLevelTokenInstructions({
         data: compiled.data,
         keys
       });
+      if (!decoded.ok && STANDARD_TOKEN_PROGRAM_IDS.includes(program.toBase58())) {
+        return failure("Unsupported or malformed top-level Token or Token-2022 instruction");
+      }
       if (decoded.ok) {
         decodedInstructions.push(Object.freeze({
           instructionIndex,
