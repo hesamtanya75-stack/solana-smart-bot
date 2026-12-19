@@ -85,7 +85,7 @@ export async function reconcileWalletReadOnly({ owner, getBalance, getTokenAccou
       const decimals = info?.tokenAmount?.decimals;
       if (!isValidSolanaPublicKey(mint) ||
           info.owner !== owner || item?.account?.owner !== expectedProgram ||
-          typeof amount !== "string" || !/^\\d+$/.test(amount) ||
+          typeof amount !== "string" || !/^\d+$/.test(amount) ||
           !Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
         return { ok: false, reason: "Token account parsing failed; refusing partial wallet snapshot" };
       }
