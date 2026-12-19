@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidSolanaPublicKey, reconcileWalletReadOnly } from "../solana-wallet-reconciliation.js";
+import { isValidSolanaPublicKey, reconcileWalletReadOnly, verifyFinalizedTokenSettlement } from "../solana-wallet-reconciliation.js";
 
 const owner = "11111111111111111111111111111111";
 const mint = "So11111111111111111111111111111111111111112";
@@ -131,4 +131,88 @@ test("fails closed when finalized RPC context slots are missing", async () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /missing a valid context slot/);
+});
+
+
+function tokenBalance(accountIndex, owner, tokenMint, amount, decimals = 6) {
+  return { accountIndex, owner, mint: tokenMint, uiTokenAmount: { amount, decimals } };
+}
+const inputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const outputMint = "So11111111111111111111111111111111111111112";
+
+test("verifies exact finalized SPL input spend and minimum output receipt across multiple accounts", () => {
+  const result = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750",
+    transactionMeta: {
+      err: null,
+      preTokenBalances: [
+        tokenBalance(2, owner, inputMint, "700"),
+        tokenBalance(3, owner, inputMint, "500"),
+        tokenBalance(4, owner, outputMint, "100")
+      ],
+      postTokenBalances: [
+        tokenBalance(2, owner, inputMint, "200"),
+        tokenBalance(3, owner, inputMint, "0"),
+        tokenBalance(4, owner, outputMint, "900")
+      ]
+    }
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.inputSpentAtomic, "1000");
+  assert.equal(result.outputReceivedAtomic, "800");
+  assert.equal(result.execution, "not-authorized");
+});
+
+test("fails closed when finalized token deltas do not match the order expectation", () => {
+  const result = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750",
+    transactionMeta: {
+      err: null,
+      preTokenBalances: [tokenBalance(2, owner, inputMint, "2000"), tokenBalance(3, owner, outputMint, "100")],
+      postTokenBalances: [tokenBalance(2, owner, inputMint, "1200"), tokenBalance(3, owner, outputMint, "800")]
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /do not satisfy/);
+});
+
+test("fails closed on missing owner evidence, malformed balances, and duplicate account indexes", () => {
+  const base = {
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750"
+  };
+  const cases = [
+    { err: null, preTokenBalances: [], postTokenBalances: [] },
+    {
+      err: null,
+      preTokenBalances: [tokenBalance(2, owner, inputMint, "2000"), tokenBalance(3, owner, outputMint, "100")],
+      postTokenBalances: [tokenBalance(2, owner, inputMint, "1000"), tokenBalance(3, owner, outputMint, "900")]
+    },
+    {
+      err: null,
+      preTokenBalances: [tokenBalance(2, owner, inputMint, "2000"), tokenBalance(3, owner, outputMint, "100")],
+      postTokenBalances: [tokenBalance(2, owner, inputMint, "1000"), tokenBalance(2, owner, inputMint, "1000"), tokenBalance(3, owner, outputMint, "900")]
+    }
+  ];
+  for (const transactionMeta of cases) {
+    const result = verifyFinalizedTokenSettlement({ ...base, transactionMeta });
+    assert.equal(result.ok, false);
+  }
+});
+
+test("rejects native SOL settlement, invalid expectations, and failed transaction metadata", () => {
+  const base = {
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750",
+    transactionMeta: { err: null, preTokenBalances: [], postTokenBalances: [] }
+  };
+  assert.equal(verifyFinalizedTokenSettlement({ ...base, inputMint: "So11111111111111111111111111111111111111112" }).ok, false);
+  assert.equal(verifyFinalizedTokenSettlement({ ...base, inputAmountAtomic: "0" }).ok, false);
+  assert.equal(verifyFinalizedTokenSettlement({ ...base, transactionMeta: { ...base.transactionMeta, err: { InstructionError: [0, "Custom"] } } }).ok, false);
 });
