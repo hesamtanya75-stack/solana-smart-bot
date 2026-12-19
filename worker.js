@@ -4,6 +4,7 @@ export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { comparePaperPrices } from "./paper-price-agreement.js";
+import { fetchTrustedTimeAttestation } from "./trusted-time-attestation.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
@@ -413,15 +414,13 @@ function mintDetails(account) {
   }
   return { mintAuthority, freezeAuthority, extensions, decimals, owner: value.owner };
 }
-// V28 intentionally has no configured independent trusted-time provider.
-// The Worker runtime clock (Date.now) is useful for local freshness checks, but
-// is not promoted to a trusted-time attestation. Keep Paper Buy blocked until a
-// reviewed provider contract and binding are added with dedicated tests.
-async function checkTrustedTime() {
-  return {
-    ok: false,
-    reason: "Trusted time provider is not configured; Paper Buy remains disabled"
-  };
+// The endpoint and pinned Ed25519 public key are deployment configuration,
+// not secrets. Missing or invalid configuration keeps Paper Buy fail-closed.
+async function checkTrustedTime(env) {
+  return fetchTrustedTimeAttestation({
+    url: env.TRUSTED_TIME_URL,
+    publicKeyBase64: env.TRUSTED_TIME_PUBLIC_KEY
+  });
 }
 
 async function checkPriceAgreement(mint, dexPriceHint, env) {
@@ -1105,7 +1104,7 @@ export default {
           if (!inspection.ok) return json({ error: "Paper Buy safety checks rejected the mint", reasons: inspection.reasons || [] }, 409);
           const agreement = await checkPriceAgreement(mint, inspection.price, env);
           if (!agreement.ok) return json({ error: "Paper Buy blocked: " + agreement.reason }, 503);
-          const now = new Date().toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
+          const now = new Date(trustedTime.timestampMs).toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
           const trade = {
             id: crypto.randomUUID(), mint, name: inspection.market?.baseToken?.name || "Unknown token",
             symbol: inspection.market?.baseToken?.symbol || "", imageUrl: inspection.market?.imageUrl || inspection.market?.info?.imageUrl || null,
