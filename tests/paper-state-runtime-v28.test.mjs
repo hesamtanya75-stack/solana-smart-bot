@@ -287,7 +287,7 @@ test("Paper Buy fails closed with an explicit reason while no trusted-time provi
   });
   assert.equal(response.status, 503);
   const result = await response.json();
-  assert.match(result.error, /Trusted time provider is not configured/);
+  assert.match(result.error, /Trusted time V2 gateway configuration/);
 
   const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
   const snapshot = await snapshotResponse.json();
