@@ -25,9 +25,15 @@ function decodeCanonicalBase64(value) {
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
     return null;
   }
-  const bytes = Buffer.from(value, "base64");
+  let binary;
+  try {
+    binary = atob(value);
+  } catch {
+    return null;
+  }
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
   if (bytes.length < 1 || bytes.length > MAX_TRANSACTION_BYTES ||
-      bytes.toString("base64") !== value) return null;
+      btoa(binary) !== value) return null;
   return bytes;
 }
 
