@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - "worker.js"
+      - "trusted-time-attestation.js"
+      - "solana-wallet-reconciliation.js"
+      - "tests/trusted-time-attestation.test.mjs"
+      - "tests/solana-wallet-reconciliation.test.mjs"
       - "index.html"
       - "paper-state-coordinator.js"
       - "mfa-rate-limiter.js"
