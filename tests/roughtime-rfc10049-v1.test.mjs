@@ -151,6 +151,16 @@ test("RFC 10049 v1 verifier rejects nonce substitution, wrong roots, and tampere
   });
   assert.equal(wrongRootResult.ok, false);
 
+  const oversized = new Uint8Array(fixture.responsePacket.byteLength + 1024);
+  oversized.set(fixture.responsePacket);
+  new DataView(oversized.buffer).setUint32(8, oversized.byteLength - 12, true);
+  const oversizedResult = await verifyRoughtimeV1Response({
+    ...fixture,
+    responsePacket: oversized
+  });
+  assert.equal(oversizedResult.ok, false);
+  assert.match(oversizedResult.reason, /larger than its request/);
+
   const tampered = fixture.responsePacket.slice();
   tampered[tampered.length - 1] = 1;
   const tamperedResult = await verifyRoughtimeV1Response({
