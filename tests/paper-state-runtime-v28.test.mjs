@@ -45,7 +45,7 @@ function createRuntime(name = runtimeName, resourcePersistencePath) {
       modules
     },
     env: {
-      BOT_STATE: { type: "kv_namespace", id: "paper-runtime-bot-state" },
+      BOT_STATE: { type: "kv", id: "paper-runtime-bot-state" },
       PAPER_STATE_COORDINATOR: {
         type: "durable-object",
         worker: name,
