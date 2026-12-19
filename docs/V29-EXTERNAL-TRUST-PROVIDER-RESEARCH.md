@@ -316,3 +316,68 @@ Evidence:
 This candidate is now the best next endpoint to qualify through the existing TCP transport. Before adding it to any trusted manifest, obtain operator confirmation of (1) endpoint and transport, (2) exact current root public key and authenticated rotation process, (3) protocol version 1, (4) time-source/upstream, and (5) operational contact/incident process. Then perform a fresh-nonce live request and validate the full RFC 10049 v1 chain, signatures, Merkle inclusion proof, timestamp/radius bounds, and retry behavior. Verify operator independence from TXRyan and SIDN rather than assuming that separate DNS names imply independent upstreams.
 
 No live network probe was performed. Do not yet pin this key, count this server in the trusted quorum, or populate the Program Manifest/Instruction Allowlist. No runtime, secret, Cloudflare resource, signing, submission, Mainnet, merge, or production deployment change was made.
+
+
+## 2H. GNPK operator, NTP provenance, hosting, and trust-root review — 2026-12-19
+
+This review records additional documentary findings supplied for the GNPK candidate. These findings refine operator attribution but do not qualify GNPK as an authenticated time authority.
+
+### NTP/time-source provenance — NOT ESTABLISHED
+
+- The related `ntp.gnpk.zip` service is reported as NTP Stratum 2. Stratum 2 means it synchronizes from one or more upstream NTP sources; it does **not** by itself prove that the upstream lacks GPS or an atomic-clock reference.
+- The public `gnpk.zip/ntp` page does not identify the upstream servers or publish sufficient Stratum/provenance detail to trace the chain to UTC.
+- No operator statement or technical evidence currently establishes which clock source feeds `roughtime.gnpk.zip`.
+- It is unknown whether the Roughtime service and NTP service share a VM, host, upstream, or reference clock. Any such relationship is a hypothesis until the operator confirms it.
+
+**Disposition:** NTP Stratum 2 is contextual evidence only. It is not proof of a primary time source, and it is not proof that the Roughtime service uses the same source.
+
+### Operator identity — GOOD DOCUMENTARY EVIDENCE, NOT A CUSTODY AUDIT
+
+- The `gnpk.zip` website identifies itself as the personal website of Gavin Phratsachack and associates him with network AS218248 in Minnesota.
+- A separate public GitLab Alpine request reportedly lists Gavin Phratsachack as maintainer with `me@gnpk.zip`, linking the name and domain.
+- The GitHub profile `gncnpk` reportedly identifies Minnesota and `gc-p.zip`; it does not independently establish control of `gnpk.zip`.
+
+**Disposition:** The supplied evidence supports a reasonable operator-identity association. It does not prove that the named person exclusively controls the Roughtime signing key, host, clock source, or operational process.
+
+### Hosting attribution — PARTIAL
+
+- The related `ntp.gnpk.zip` service is reported on a VPS in Düsseldorf, Germany, associated with AS218248.
+- A public-ntp-servers PR discussion reportedly says the observed IP addresses originate in AS34872 rather than AS218248. The hosting company's full legal identity was not established.
+- No service-specific hosting evidence has been established for `roughtime.gnpk.zip`; NTP hosting observations must not be silently transferred to the Roughtime endpoint.
+
+**Disposition:** Hosting attribution remains partial and applies only to the evidence scope stated. It does not establish Roughtime host identity, isolation, or independence.
+
+### Root key and delegation — NOT ESTABLISHED
+
+- No operator-authored GNPK documentation was found publishing the current Roughtime root key or a certificate/delegation chain.
+- The public `tannerryan/roughtime` ecosystem entry and maintainer-merged PR #17 associate `roughtime.gnpk.zip` with key `nfvS0Ds8q3bSIgwDmnNn+xPUj68K5W4upHuJIJ/QrSM=`.
+- The upstream implementation's certificate-refresh support is not evidence that GNPK operates that mechanism, uses a particular delegation chain, or rotates its key securely.
+
+**Disposition:** The ecosystem entry is useful third-party endpoint/key attribution, but operator confirmation and independently verifiable root/delegation evidence are still required. Do not treat implementation capability in the client as proof of server configuration.
+
+### Updated GNPK qualification decision
+
+| Gate | Current assessment |
+|---|---|
+| RFC 10049 v1 endpoint and UDP/TCP live probes | LIVE-VERIFIED by the V29 CI probe for the tested endpoint/key |
+| Operator identity association | GOOD DOCUMENTARY EVIDENCE |
+| Operator control of Roughtime service/key | NOT INDEPENDENTLY CONFIRMED |
+| NTP upstream / traceability to UTC | NOT ESTABLISHED |
+| Roughtime clock-source provenance | NOT ESTABLISHED |
+| Roughtime-specific hosting attribution | NOT ESTABLISHED |
+| Root/delegation chain and rotation practice | NOT ESTABLISHED |
+| Independence from other quorum operators/upstreams | NOT ESTABLISHED |
+| Trusted-time quorum eligibility | BLOCKED |
+
+### Required evidence before reconsideration
+
+1. Operator-authored confirmation of the Roughtime endpoint, protocol version, current root key, key custody, and authenticated rotation procedure.
+2. A verifiable description of the clock source feeding Roughtime, including upstream/reference-clock provenance and whether it is shared with the NTP service.
+3. If NTP is offered as supporting evidence, the actual upstream chain and relevant Stratum/reference-source details; do not infer GPS or atomic-clock use from Stratum alone.
+4. Roughtime-specific hosting/provider and network attribution, plus confirmation of any shared infrastructure with other candidate operators.
+5. The deployed certificate/delegation chain and a fresh live verification against the operator-confirmed root, including signature and Merkle-proof validation.
+6. Independent review of operator and upstream independence from the other quorum members.
+
+**Final disposition: GNPK remains a live-verified RFC 10049 v1 endpoint candidate, but is NOT an approved trusted-time authority and receives NO quorum credit.** Keep the V29 quorum fail-closed. Do not pin a production root, provision a gateway trust key, populate Program Manifest or Instruction Allowlist, or enable signing/submission/Mainnet based on this evidence.
+
+This is a documentation-only qualification update. No live provider was contacted during this documentary review; no runtime code, root pin, secret, Cloudflare resource, live state, signing, submission, deployment, or merge setting was changed.
