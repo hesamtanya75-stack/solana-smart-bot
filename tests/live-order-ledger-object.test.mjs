@@ -292,3 +292,93 @@ test("internal lifecycle routes reject extra fields and non-POST requests", asyn
   const get = await object.fetch(new Request("https://do.internal/create-order"));
   assert.equal(get.status, 404);
 });
+
+
+async function stageReconciliationOrder(object) {
+  await object.fetch(internalRequest("/create-order", {
+    record: orderRecord, requestHash: orderHash
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 1,
+    nextStatus: "validated", metadata: {}
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 2,
+    nextStatus: "submitted", metadata: { signature: "S".repeat(64) }
+  }));
+  await object.fetch(internalRequest("/transition-order", {
+    orderId: orderRecord.orderId, expectedVersion: 3,
+    nextStatus: "reconciliation_required", metadata: {}
+  }));
+}
+
+test("insufficient finalized output cannot confirm an order and can be retried safely", async () => {
+  let underpay = true;
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com"
+  }, {
+    now: () => 1_800_000_000_200,
+    fetchImpl: async (url, options) => {
+      const payload = JSON.parse(options.body);
+      if (payload.method === "getSignatureStatuses") {
+        return rpcOk({
+          jsonrpc: "2.0", id: "signature-reconcile",
+          result: { value: [{ slot: 101, err: null, confirmationStatus: "finalized" }] }
+        });
+      }
+      const outputAfter = underpay ? "700" : "900";
+      return rpcOk({
+        jsonrpc: "2.0", id: "signature-transaction-reconcile",
+        result: {
+          slot: 101,
+          transaction: { signatures: ["S".repeat(64)] },
+          meta: {
+            err: null,
+            preTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "2000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: "100", decimals: 9 } }
+            ],
+            postTokenBalances: [
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "1000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: outputAfter, decimals: 9 } }
+            ]
+          }
+        }
+      });
+    }
+  });
+  await stageReconciliationOrder(object);
+  const rejected = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).reason, /do not satisfy/);
+  underpay = false;
+  const retried = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(retried.status, 200);
+  const result = await retried.json();
+  assert.equal(result.record.status, "confirmed");
+  assert.equal(result.record.settlementProof.outputReceivedAtomic, "800");
+});
+
+test("RPC timeout leaves the order non-terminal and does not authorize confirmation", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com"
+  }, {
+    fetchImpl: async () => { throw new Error("simulated network timeout"); }
+  });
+  await stageReconciliationOrder(object);
+  const first = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(first.status, 503);
+  assert.match((await first.json()).reason, /reconciliation failed/);
+  const retry = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(retry.status, 503);
+});
