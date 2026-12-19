@@ -71,11 +71,27 @@ export function createTrustedTimeV2GatewayService({
   if (!validGatewayConfig(config) || typeof collectSequence !== "function" ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000 ||
       !Number.isSafeInteger(maxUncertaintyMs) || maxUncertaintyMs < 1 ||
-      maxUncertaintyMs > 10_000) {
+      maxUncertaintyMs > 10_000 ||
+      (retry !== null && (typeof retry !== "object" || Array.isArray(retry)))) {
     throw new TypeError("Trusted Time V2 gateway service configuration is invalid");
   }
 
-  const configuredIds = operators.map(operator => operator.operatorId).sort();
+  // Snapshot operator identities, endpoints, and roots at construction so a
+  // caller cannot mutate the trust configuration after the service is created.
+  const pinnedOperators = Object.freeze(operators.map(operator => Object.freeze({
+    operatorId: operator.operatorId,
+    hostname: operator.hostname,
+    port: operator.port ?? 5319,
+    rootPublicKey: new Uint8Array(asBytes(operator.rootPublicKey))
+  })));
+  const configuredIds = pinnedOperators.map(operator => operator.operatorId).sort();
+  const retryPolicy = Object.freeze({
+    maxAttempts: retry?.maxAttempts,
+    baseDelayMs: retry?.baseDelayMs,
+    maxDelayMs: retry?.maxDelayMs,
+    sleep: retry?.sleep,
+    random: retry?.random
+  });
 
   return Object.freeze({
     async issue({ nonce } = {}) {
@@ -90,12 +106,15 @@ export function createTrustedTimeV2GatewayService({
       let collected;
       try {
         collected = await collectSequence({
-          operators,
+          operators: pinnedOperators.map(operator => ({
+            ...operator,
+            rootPublicKey: new Uint8Array(operator.rootPublicKey)
+          })),
           connect,
           timeoutMs,
           maxUncertaintyMs,
           firstNonce,
-          retry
+          retry: retryPolicy
         });
       } catch {
         return { ok: false, reason: "Roughtime quorum collection failed" };
