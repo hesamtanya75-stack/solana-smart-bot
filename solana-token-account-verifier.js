@@ -48,6 +48,13 @@ function readCOptionTag(data, offset) {
   return tag === 0 || tag === 1 ? tag : null;
 }
 
+function isZeroRange(data, start, end) {
+  for (let index = start; index < end; index += 1) {
+    if (data[index] !== 0) return false;
+  }
+  return true;
+}
+
 function fail(reason) {
   return Object.freeze({
     ok: false,
@@ -116,6 +123,11 @@ export function verifyRawTokenAccountBinding({ accountInfo, wallet, mint, tokenP
 
     if (delegateTag === null || nativeTag === null || closeAuthorityTag === null) {
       return fail("Token account contains an invalid COption tag");
+    }
+    if ((delegateTag === 0 && !isZeroRange(data, 76, 108)) ||
+        (nativeTag === 0 && !isZeroRange(data, 113, 121)) ||
+        (closeAuthorityTag === 0 && !isZeroRange(data, 133, 165))) {
+      return fail("Token account contains non-canonical payload bytes for an absent COption value");
     }
     if (state !== TOKEN_ACCOUNT_INITIALIZED) {
       return fail("Token account is not in the initialized, transferable base state");
