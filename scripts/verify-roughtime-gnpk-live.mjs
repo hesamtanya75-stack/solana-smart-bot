@@ -1,18 +1,24 @@
-// One-shot live qualification probe for the documented gnpk.zip candidate.
-// The key below is third-party ecosystem-list evidence only. A successful
-// signature check proves possession of this key for this response; it does not
-// authenticate the operator, key custody, upstream clock, or independence.
-// Never copy this candidate key into production trusted configuration.
+// One-shot live qualification probe for the documented GNPK RFC 10049 v1
+// candidate. It tests all four published listeners with a fresh nonce per
+// exchange. Passing proves possession of the pinned candidate key for these
+// responses; it does not authenticate operator custody, clock provenance, or
+// independence. Never copy this candidate key into production trust config.
 import { createHash } from "node:crypto";
 import { connect as netConnect } from "node:net";
 import { Duplex } from "node:stream";
 import { queryAndVerifyRoughtimeV1Tcp } from "../roughtime-rfc10049-tcp-transport.js";
+import { queryAndVerifyRoughtimeV1Udp } from "../roughtime-rfc10049-udp-transport.js";
 
 const HOST = "roughtime.gnpk.zip";
-const PORT = 5319;
 const ROOT_KEY_BASE64 = "nfvS0Ds8q3bSIgwDmnNn+xPUj68K5W4upHuJIJ/QrSM=";
 const ROOT_KEY = new Uint8Array(Buffer.from(ROOT_KEY_BASE64, "base64"));
 const MAX_UNCERTAINTY_MS = 10_000;
+const ENDPOINTS = [
+  { transport: "udp", port: 5319 },
+  { transport: "tcp", port: 5319 },
+  { transport: "udp", port: 2002 },
+  { transport: "tcp", port: 2002 }
+];
 
 function connectTcp({ hostname, port }) {
   return new Promise((resolve, reject) => {
@@ -40,34 +46,55 @@ if (ROOT_KEY.byteLength !== 32) {
 
 const fingerprint = createHash("sha256").update(ROOT_KEY).digest("hex");
 const startedAt = Date.now();
-const result = await queryAndVerifyRoughtimeV1Tcp({
-  hostname: HOST,
-  port: PORT,
-  rootPublicKey: ROOT_KEY,
-  connect: connectTcp,
-  timeoutMs: 5_000,
-  maxUncertaintyMs: MAX_UNCERTAINTY_MS,
-  retry: { maxAttempts: 1 }
-});
+const results = [];
+for (const endpoint of ENDPOINTS) {
+  const started = Date.now();
+  const common = {
+    hostname: HOST,
+    port: endpoint.port,
+    rootPublicKey: ROOT_KEY,
+    timeoutMs: 5_000,
+    maxUncertaintyMs: MAX_UNCERTAINTY_MS
+  };
+  const result = endpoint.transport === "tcp"
+    ? await queryAndVerifyRoughtimeV1Tcp({
+        ...common,
+        connect: connectTcp,
+        retry: { maxAttempts: 1 }
+      })
+    : await queryAndVerifyRoughtimeV1Udp({
+        ...common,
+        maxAttempts: 1
+      });
+  results.push({
+    endpoint: `${HOST}:${endpoint.port}`,
+    transport: endpoint.transport,
+    protocol: "RFC 10049 v1",
+    nonceBoundFreshRequest: true,
+    elapsedMs: Date.now() - started,
+    cryptographicVerification: result.ok ? "PASS" : "FAIL",
+    ...(result.ok ? {
+      timestampMs: result.timestampMs,
+      uncertaintyMs: result.uncertaintyMs,
+      lowerBoundMs: result.lowerBoundMs,
+      upperBoundMs: result.upperBoundMs
+    } : { reason: result.reason })
+  });
+}
 
+const passed = results.filter(result => result.cryptographicVerification === "PASS").length;
 const report = {
-  endpoint: `${HOST}:${PORT}`,
-  transport: "tcp",
-  protocol: "RFC 10049 v1",
-  rootKeySource: "third-party ecosystem inventory; operator attestation pending",
+  candidate: HOST,
+  rootKeySource: "upstream maintainer-merged ecosystem entry; operator custody and clock provenance pending",
   rootKeySha256: fingerprint,
-  nonceBoundFreshRequest: true,
+  totalEndpoints: ENDPOINTS.length,
+  passed,
+  failed: ENDPOINTS.length - passed,
   elapsedMs: Date.now() - startedAt,
-  cryptographicVerification: result.ok ? "PASS" : "FAIL",
-  ...(result.ok ? {
-    timestampMs: result.timestampMs,
-    uncertaintyMs: result.uncertaintyMs,
-    lowerBoundMs: result.lowerBoundMs,
-    upperBoundMs: result.upperBoundMs
-  } : { reason: result.reason }),
+  results,
   trustDisposition: "CANDIDATE ONLY — NOT APPROVED FOR QUORUM OR PRODUCTION"
 };
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-if (!result.ok) process.exitCode = 1;
+if (passed !== ENDPOINTS.length) process.exitCode = 1;
 
-// Live probe is intentionally isolated from production trust configuration.
+// This live probe is intentionally isolated from production trust configuration.
