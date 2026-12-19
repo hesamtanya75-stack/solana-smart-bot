@@ -1,4 +1,42 @@
-import { verifyTrustedTimeAttestationProof } from "./trusted-time-attestation.js";
+
+const TRUSTED_TIME_DOMAIN = "solana-smart-bot-trusted-time-v1";
+
+function decodeTrustedTimeBase64(value, expectedLength) {
+  if (typeof value !== "string" || value.length > 256) return null;
+  try {
+    const binary = atob(value);
+    if (btoa(binary) !== value) return null;
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    return bytes.length === expectedLength ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyTrustedTimeAttestationProof({ nonce, timestampMs, signature, publicKeyBase64 } = {}) {
+  if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
+      !Number.isSafeInteger(timestampMs) || timestampMs <= 0) {
+    return { ok: false, reason: "Trusted time proof fields are invalid" };
+  }
+  const publicKey = decodeTrustedTimeBase64(publicKeyBase64, 32);
+  const signatureBytes = decodeTrustedTimeBase64(signature, 64);
+  if (!publicKey || !signatureBytes) {
+    return { ok: false, reason: "Trusted time proof key or signature encoding is invalid" };
+  }
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" }, key, signatureBytes,
+      new TextEncoder().encode(TRUSTED_TIME_DOMAIN + "\\n" + nonce + "\\n" + String(timestampMs))
+    );
+    return verified
+      ? { ok: true, nonce, timestampMs }
+      : { ok: false, reason: "Trusted time attestation signature verification failed" };
+  } catch {
+    return { ok: false, reason: "Trusted time attestation signature verification failed" };
+  }
+}
+
 const STATE_KEY = "paper-state";
 const VERSION_KEY = "paper-state-version";
 const IMPORT_KEY = "paper-state-imported";
