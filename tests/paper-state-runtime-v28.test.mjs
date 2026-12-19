@@ -482,3 +482,81 @@ test("Worker Paper Sell commits once and replays the identical request without c
   assert.equal(snapshot.state.balance, firstResult.state.balance);
   assert.equal(snapshot.state.trades[0].sold, true);
 });
+
+test("Worker Paper Buy replays an existing atomic operation without a second debit", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  await seedSession(mf);
+
+  const mint = "11111111111111111111111111111111";
+  const idempotencyKey = "v28-worker-paper-buy-replay-001";
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(["buy", mint, "5.00", "manual"].join("\\n"))
+  );
+  const requestHash = [...new Uint8Array(digest)]
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+  const trade = {
+    id: "paper-position-v28-buy-001",
+    mint,
+    amount: 5,
+    buyPrice: 1,
+    currentPrice: 1,
+    tokens: 5,
+    sold: false,
+    boughtAt: "2026-12-19T00:00:00.000Z",
+    mode: "paper"
+  };
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("", validState())
+  );
+  assert.equal(imported.status, 200);
+
+  const committed = await stub.fetch(
+    "https://paper-state.internal/operation/commit",
+    postJson("", {
+      idempotencyKey,
+      requestHash,
+      action: "buy",
+      expectedVersion: 1,
+      state: validState({ balance: 95, trades: [trade] }),
+      result: { ok: true, action: "buy", trade }
+    })
+  );
+  assert.equal(committed.status, 200);
+  assert.equal((await committed.json()).replay, false);
+
+  const url = "https://paper-runtime.test/api/paper-buy";
+  const makeRequest = requestMint => ({
+    ...postJson(url, { mint: requestMint }),
+    headers: {
+      Authorization: "Bearer " + authToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey
+    }
+  });
+
+  const replay = await mf.dispatchFetch(url, makeRequest(mint));
+  assert.equal(replay.status, 200);
+  const replayResult = await replay.json();
+  assert.equal(replayResult.ok, true);
+  assert.equal(replayResult.action, "buy");
+  assert.equal(replayResult.replay, true);
+  assert.equal(replayResult.trade.id, trade.id);
+  assert.equal(replayResult.state.balance, 95);
+  assert.equal(replayResult.state.trades.length, 1);
+
+  const conflict = await mf.dispatchFetch(url, makeRequest("11111111111111111111111111111112"));
+  assert.equal(conflict.status, 409);
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.state.balance, 95);
+  assert.equal(snapshot.state.trades.length, 1);
+  assert.equal(snapshot.state.trades[0].id, trade.id);
+});
+
