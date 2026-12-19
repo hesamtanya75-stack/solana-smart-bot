@@ -31,13 +31,13 @@ export async function fetchTrustedTimeAttestation({
   url,
   publicKeyBase64,
   fetchImpl = fetch,
-  now = Date.now(),
+  now = () => Date.now(),
   maxAgeMs = 15000,
   maxClockSkewMs = 30000,
   timeoutMs = 5000
 } = {}) {
   if (typeof url !== "string" || !url || typeof publicKeyBase64 !== "string" ||
-      typeof fetchImpl !== "function" || !Number.isSafeInteger(now) ||
+      typeof fetchImpl !== "function" || !(typeof now === "function" || Number.isSafeInteger(now)) ||
       !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1000 || maxAgeMs > 60000 ||
       !Number.isSafeInteger(maxClockSkewMs) || maxClockSkewMs < 1000 || maxClockSkewMs > 120000 ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000) {
@@ -116,7 +116,11 @@ export async function fetchTrustedTimeAttestation({
     return { ok: false, reason: "Trusted time attestation signature verification failed" };
   }
 
-  const ageMs = now - body.timestampMs;
+  const verificationNow = typeof now === "function" ? now() : now;
+  if (!Number.isSafeInteger(verificationNow)) {
+    return { ok: false, reason: "Trusted time verification clock is invalid" };
+  }
+  const ageMs = verificationNow - body.timestampMs;
   if (ageMs > maxAgeMs || ageMs < -maxClockSkewMs) {
     return { ok: false, reason: "Trusted time attestation is stale or outside the allowed clock-skew window" };
   }
