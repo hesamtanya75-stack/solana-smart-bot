@@ -34,8 +34,8 @@ export function validateOrderRecord(record) {
         ![settlement.owner, settlement.inputMint, settlement.outputMint].every(value =>
           typeof value === "string" && keyPattern.test(value)) ||
         settlement.inputMint === settlement.outputMint ||
-        typeof settlement.inputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(settlement.inputAmountAtomic) ||
-        typeof settlement.minOutputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(settlement.minOutputAmountAtomic)) {
+        typeof settlement.inputAmountAtomic !== "string" || !/^[1-9]\d*$/.test(settlement.inputAmountAtomic) ||
+        typeof settlement.minOutputAmountAtomic !== "string" || !/^[1-9]\d*$/.test(settlement.minOutputAmountAtomic)) {
       return { ok: false, reason: "Token settlement expectations are invalid" };
     }
   }
@@ -45,8 +45,8 @@ export function validateOrderRecord(record) {
         Object.keys(proof).sort().join(",") !==
           "inputDecimals,inputSpentAtomic,mode,outputDecimals,outputReceivedAtomic,verifiedAt" ||
         proof.mode !== "read-only-finalized-token-settlement" ||
-        typeof proof.inputSpentAtomic !== "string" || !/^\\d+$/.test(proof.inputSpentAtomic) ||
-        typeof proof.outputReceivedAtomic !== "string" || !/^\\d+$/.test(proof.outputReceivedAtomic) ||
+        typeof proof.inputSpentAtomic !== "string" || !/^\d+$/.test(proof.inputSpentAtomic) ||
+        typeof proof.outputReceivedAtomic !== "string" || !/^\d+$/.test(proof.outputReceivedAtomic) ||
         !Number.isInteger(proof.inputDecimals) || proof.inputDecimals < 0 || proof.inputDecimals > 18 ||
         !Number.isInteger(proof.outputDecimals) || proof.outputDecimals < 0 || proof.outputDecimals > 18 ||
         !Number.isSafeInteger(proof.verifiedAt) || proof.verifiedAt <= 0) {
