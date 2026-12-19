@@ -470,3 +470,20 @@ No code change is justified by the supplied documentation alone. In particular, 
 **V29 remains BLOCKED for live signing, trading, and submission.** Keep the program manifest empty, trusted-time quorum fail-closed, RPC reconciliation read-only, PR #139 Draft/Open/Unmerged, and all production/Mainnet/Cloudflare/live-state restrictions unchanged.
 
 This section is documentation-only. No live provider probe, external gateway provisioning, root-key pinning, RPC credential setup, Cloudflare resource change, live-state access, signing, submission, merge, or production deployment was performed.
+
+## 2H. GNPK RFC 10049 v1 live UDP/TCP probe — 2026-12-19
+
+A GitHub Actions live-candidate probe completed successfully on PR head `22d174d6a1bea7d8dbfbb68ad5f0b54093a96dee` (PR workflow run `50517257741`, job `155874453568`). The job ran the UDP transport regression suite (7/7 passed) and then performed fresh nonce-bound live requests against the published GNPK candidate.
+
+Observed live results:
+- `roughtime.gnpk.zip:5319` over UDP — RFC 10049 v1, cryptographic verification PASS.
+- `roughtime.gnpk.zip:5319` over TCP — RFC 10049 v1, cryptographic verification PASS.
+- `roughtime.gnpk.zip:2002` over UDP — RFC 10049 v1, cryptographic verification PASS.
+- `roughtime.gnpk.zip:2002` over TCP — RFC 10049 v1, cryptographic verification PASS.
+- All four responses were marked nonce-bound fresh requests; reported uncertainty was 3000 ms for each response.
+
+The workflow output itself records the root-key source as an upstream maintainer-merged ecosystem entry and explicitly says operator custody and clock provenance are pending. It also labels the result: **CANDIDATE ONLY — NOT APPROVED FOR QUORUM OR PRODUCTION**.
+
+Important independence boundary: these four endpoint/transport combinations all belong to the same hostname and the same GNPK candidate. They count as one candidate/operator identity, not four independent time sources. This probe does not prove operator key custody, clock provenance, independent upstream time sources, or independence from other providers. It does not satisfy the exact-three-independent-operator V2 quorum.
+
+This live probe supersedes earlier statements in this document that no live probe had yet been performed, but only for the four GNPK endpoint/transport combinations listed above. It does not change the trust disposition: GNPK remains a live-verified technical candidate only; Trusted Time quorum remains BLOCKED. No production root was approved or provisioned, no manifest or allowlist was changed, and no signing, submission, deployment, Cloudflare resource, secret, or live-state action occurred.
