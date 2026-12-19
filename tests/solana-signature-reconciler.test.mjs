@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reconcileFinalizedSignature } from "../solana-signature-reconciler.js";
+import {
+  reconcileFinalizedSignature,
+  reconcileFinalizedSignatureWithIndependentProviders
+} from "../solana-signature-reconciler.js";
 
 const signature = "S".repeat(64);
 const rpcUrl = "https://rpc.example.invalid";
@@ -170,4 +173,52 @@ test("bounds the finalized transaction response as well as the status response",
     fetchImpl: async () => (++calls === 1 ? status : oversizedTransaction)
   }), /response exceeds size limit/);
   assert.equal(calls, 2);
+});
+
+
+test("independent RPC providers must agree on finalized slot and transaction metadata", async () => {
+  const status = result({
+    slot: 77, confirmations: null, err: null, confirmationStatus: "finalized"
+  });
+  const firstTx = transactionResult(77);
+  const secondTx = {
+    ...transactionResult(77),
+    result: {
+      ...transactionResult(77).result,
+      meta: { err: null, fee: 6000 }
+    }
+  };
+  const out = await reconcileFinalizedSignatureWithIndependentProviders({
+    signature,
+    rpcUrl: "https://rpc-a.example.com",
+    corroboratingRpcUrl: "https://rpc-b.example.net",
+    fetchImpl: responseSequence(status, firstTx, status, firstTx)
+  });
+  assert.equal(out.outcome, "confirmed");
+  assert.equal(out.rpcProvidersVerified, 2);
+  assert.equal(out.corroboratingProviderVerified, true);
+
+  await assert.rejects(reconcileFinalizedSignatureWithIndependentProviders({
+    signature,
+    rpcUrl: "https://rpc-a.example.com",
+    corroboratingRpcUrl: "https://rpc-b.example.net",
+    fetchImpl: responseSequence(status, firstTx, status, secondTx)
+  }), /providers disagree/);
+});
+
+test("independent RPC corroboration rejects same-host and insecure endpoints", async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls++; return ok(result(null)); };
+  for (const corroboratingRpcUrl of [
+    "https://rpc-a.example.com/other-path",
+    "http://rpc-b.example.net"
+  ]) {
+    await assert.rejects(reconcileFinalizedSignatureWithIndependentProviders({
+      signature,
+      rpcUrl: "https://rpc-a.example.com",
+      corroboratingRpcUrl,
+      fetchImpl
+    }), /independent HTTPS RPC providers/);
+  }
+  assert.equal(calls, 0);
 });
