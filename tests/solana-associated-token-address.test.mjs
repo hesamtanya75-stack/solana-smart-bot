@@ -29,6 +29,17 @@ test("derives deterministic classic-token ATA using owner, token program, mint s
   assert.equal(first.authorization, false);
 });
 
+test("matches the canonical classic-token ATA reference vector", () => {
+  const result = deriveAssociatedTokenAddress({
+    owner: "11111111111111111111111111111111",
+    mint: "So11111111111111111111111111111111111111112",
+    tokenProgramId: classic
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.address, "aqxoAhCwpy3oB1BpNw9hL1HdLYLgPpbPjzxDrrQj3Fs");
+  assert.equal(result.bump, 254);
+});
+
 test("derives a distinct ATA when Token-2022 is selected for the same wallet and mint", () => {
   const classicAta = deriveAssociatedTokenAddress({ owner, mint, tokenProgramId: classic });
   const token2022Ata = deriveAssociatedTokenAddress({ owner, mint, tokenProgramId: token2022 });
