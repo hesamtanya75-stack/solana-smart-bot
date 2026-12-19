@@ -248,3 +248,79 @@ test("production Worker rejects legacy state replacement and malformed Paper Buy
   });
   assert.equal(invalidSell.status, 400);
 });
+
+
+test("SQLite Durable Object atomically replays the same operation identity without double-committing", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("https://paper-state.internal/import", validState())
+  );
+  assert.equal(imported.status, 200);
+
+  const operation = {
+    idempotencyKey: "v28-runtime-operation-identity-001",
+    requestHash: "a".repeat(64),
+    action: "buy",
+    expectedVersion: 1,
+    state: validState({ balance: 95, lastMessage: "single committed Paper operation" }),
+    result: { ok: true, action: "buy", operationId: "paper-operation-001" }
+  };
+  const responses = await Promise.all([
+    stub.fetch("https://paper-state.internal/operation/commit", postJson("", operation)),
+    stub.fetch("https://paper-state.internal/operation/commit", postJson("", operation))
+  ]);
+  assert.deepEqual(responses.map(response => response.status), [200, 200]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.deepEqual(results.map(result => result.replay).sort(), [false, true]);
+  assert.ok(results.every(result => result.version === 2));
+  assert.ok(results.every(result => result.result.operationId === "paper-operation-001"));
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.state.balance, 95);
+
+  const replayLookup = await stub.fetch(
+    "https://paper-state.internal/operation/read",
+    postJson("", { idempotencyKey: operation.idempotencyKey, requestHash: operation.requestHash, action: "buy" })
+  );
+  assert.equal(replayLookup.status, 200);
+  assert.equal((await replayLookup.json()).found, true);
+});
+
+test("SQLite Durable Object rejects reuse of an operation key for a different request", async t => {
+  const mf = createRuntime();
+  t.after(async () => mf.dispose());
+  const stub = await coordinatorStub(mf);
+  const imported = await stub.fetch(
+    "https://paper-state.internal/import",
+    postJson("", validState())
+  );
+  assert.equal(imported.status, 200);
+
+  const operation = {
+    idempotencyKey: "v28-runtime-operation-conflict-001",
+    requestHash: "b".repeat(64),
+    action: "sell",
+    expectedVersion: 1,
+    state: validState({ balance: 110 }),
+    result: { ok: true, action: "sell", operationId: "paper-sell-001" }
+  };
+  const first = await stub.fetch("https://paper-state.internal/operation/commit", postJson("", operation));
+  assert.equal(first.status, 200);
+
+  const conflicting = await stub.fetch("https://paper-state.internal/operation/commit", postJson("", {
+    ...operation,
+    requestHash: "c".repeat(64),
+    state: validState({ balance: 120 })
+  }));
+  assert.equal(conflicting.status, 409);
+
+  const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
+  const snapshot = await snapshotResponse.json();
+  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.state.balance, 110);
+});
