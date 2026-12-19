@@ -341,3 +341,54 @@ test("trusted-time response streaming is cancelled when the byte limit is exceed
   assert.match(result.reason, /too large/);
   assert.equal(cancelled, true);
 });
+
+
+test("trusted-time gateway request deadline aborts a stalled provider", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let aborted = false;
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    timeoutMs: 100,
+    fetchImpl: async (_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => {
+        aborted = true;
+        reject(new Error("aborted"));
+      }, { once: true });
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /failed or timed out/);
+  assert.equal(aborted, true);
+});
+
+test("trusted-time gateway deadline also bounds a stalled streamed response body", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  let aborted = false;
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    timeoutMs: 100,
+    fetchImpl: async (_url, options) => ({
+      ok: true,
+      headers: {
+        get: name => name.toLowerCase() === "content-type" ? "application/json" : null
+      },
+      body: new ReadableStream({
+        start(controller) {
+          options.signal.addEventListener("abort", () => {
+            aborted = true;
+            controller.error(new Error("aborted"));
+          }, { once: true });
+        }
+      })
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /body could not be read/);
+  assert.equal(aborted, true);
+});
