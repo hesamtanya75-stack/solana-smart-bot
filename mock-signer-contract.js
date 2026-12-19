@@ -27,8 +27,10 @@ export function createMockSignerContract({ approvedProgramIds, expectedOrderDige
       approvedProgramIds.some(id => typeof id !== "string" || !BASE58.test(id)) ||
       new Set(approvedProgramIds).size !== approvedProgramIds.length ||
       typeof expectedOrderDigest !== "string" ||
-      !/^[a-f0-9]{64}$/.test(expectedOrderDigest)) {
-    throw new TypeError("A non-empty, unique, bounded test program policy and immutable SHA-256 order digest are required");
+      !/^[a-f0-9]{64}$/.test(expectedOrderDigest) ||
+      typeof expectedTransactionDigest !== "string" ||
+      !/^[a-f0-9]{64}$/.test(expectedTransactionDigest)) {
+    throw new TypeError("A non-empty test program policy and immutable SHA-256 order and transaction digests are required");
   }
 
   // Copy and freeze the policy at construction; caller mutation cannot change it.
