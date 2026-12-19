@@ -1,7 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateOrderRecord, transitionOrder, mayResubmit } from "../live-order-lifecycle.js";
-const base = { orderId: "order-id-1234567890", status: "created", createdAt: 1_800_000_000_000 };
+const settlement = {
+  owner: "11111111111111111111111111111111",
+  inputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  outputMint: "So11111111111111111111111111111111111111112",
+  inputAmountAtomic: "1000",
+  minOutputAmountAtomic: "750"
+};
+const base = { orderId: "order-id-1234567890", status: "created", createdAt: 1_800_000_000_000, settlement };
+const settlementProof = {
+  mode: "read-only-finalized-token-settlement",
+  inputSpentAtomic: "1000",
+  outputReceivedAtomic: "800",
+  inputDecimals: 6,
+  outputDecimals: 9,
+  verifiedAt: 1_800_000_000_100
+};
 
 test("validates created order and allows only preparation transitions", () => {
   assert.equal(validateOrderRecord(base).ok, true);
@@ -23,7 +38,7 @@ test("uncertain outcomes must reconcile before terminal resolution", () => {
   const sent = transitionOrder({ ...base, status: "validated" }, "submitted", { signature: "S".repeat(64) }).record;
   assert.equal(transitionOrder(sent, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   const uncertain = transitionOrder(sent, "reconciliation_required").record;
-  assert.equal(transitionOrder(uncertain, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed" }).ok, true);
+  assert.equal(transitionOrder(uncertain, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed" }).ok, false);
   assert.equal(transitionOrder(uncertain, "failed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, true);
 });
 
@@ -70,7 +85,8 @@ test("transition metadata is accepted only for compatible target statuses", () =
   const reconciled = transitionOrder(submitted, "reconciliation_required").record;
   assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100 }).ok, false);
   assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "failed" }).ok, false);
-  assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed" }).ok, true);
+  assert.equal(transitionOrder(reconciled, "confirmed", { finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed" }).ok, false);
+  assert.equal(validateOrderRecord({ ...reconciled, status: "confirmed", finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_090, reconciliationResult: "confirmed", settlementProof }).ok, true);
 });
 
 test("transition metadata cannot overwrite immutable order identity", () => {
