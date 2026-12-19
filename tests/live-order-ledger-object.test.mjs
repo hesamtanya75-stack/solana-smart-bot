@@ -185,7 +185,8 @@ test("internal reconcile route finalizes only from finalized signature and trans
   const rpcCalls = [];
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
-    SOLANA_RPC_URL: "https://rpc.example.com"
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
   }, {
     now: () => 1_800_000_000_100,
     fetchImpl: async (url, options) => {
@@ -250,17 +251,18 @@ test("internal reconcile route finalizes only from finalized signature and trans
   assert.equal(result.record.settlementProof.mode, "read-only-finalized-token-settlement");
   assert.equal(result.record.settlementProof.finalizedSlot, 99);
   assert.equal(result.version, 5);
-  assert.equal(rpcCalls.filter(call => call.method === "getSignatureStatuses").length, 2);
-  assert.equal(rpcCalls.filter(call => call.method === "getTransaction").length, 2);
+  assert.equal(rpcCalls.filter(call => call.method === "getSignatureStatuses").length, 4);
+  assert.equal(rpcCalls.filter(call => call.method === "getTransaction").length, 4);
   const replay = await object.fetch(internalRequest("/reconcile-order", {
     orderId: orderRecord.orderId, expectedVersion: 4
   }));
   assert.equal(replay.status, 409);
 });
 
-test("reconciliation stays fail-closed without a configured RPC endpoint", async () => {
+test("reconciliation stays fail-closed with only one configured RPC provider", async () => {
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
-    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc.example.com"
   });
   await object.fetch(internalRequest("/create-order", {
     record: orderRecord, requestHash: orderHash
@@ -319,7 +321,8 @@ test("insufficient finalized output cannot confirm an order and can be retried s
   let underpay = true;
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
-    SOLANA_RPC_URL: "https://rpc.example.com"
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
   }, {
     now: () => 1_800_000_000_200,
     fetchImpl: async (url, options) => {
@@ -370,7 +373,8 @@ test("insufficient finalized output cannot confirm an order and can be retried s
 test("RPC timeout leaves the order non-terminal and does not authorize confirmation", async () => {
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
-    SOLANA_RPC_URL: "https://rpc.example.com"
+    SOLANA_RPC_URL: "https://rpc.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
   }, {
     fetchImpl: async () => { throw new Error("simulated network timeout"); }
   });
