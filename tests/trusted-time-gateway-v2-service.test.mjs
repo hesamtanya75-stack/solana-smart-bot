@@ -68,7 +68,7 @@ test("gateway service rejects missing or failed six-packet verification", async 
   const f = await fixture({ collectSequence: async () => ({ ok: false, reason: "bad signature" }) });
   const result = await f.service.issue({ nonce: NONCE });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /two-round/);
+  assert.match(result.reason, /collection failed/);
 });
 
 test("gateway service rejects disjoint rounds for one operator", async () => {
