@@ -149,7 +149,10 @@ export function createTrustedTimeV2GatewayServiceWithCollector({
       } catch {
         return { ok: false, reason: "Roughtime quorum collection failed" };
       }
-      if (!collected?.ok || !Array.isArray(collected.samples) ||
+      if (!collected?.ok) {
+        return { ok: false, reason: "Roughtime quorum collection failed" };
+      }
+      if (!Array.isArray(collected.samples) ||
           collected.samples.length !== 6 ||
           !Array.isArray(collected.operatorIds) ||
           collected.operatorIds.length !== 3 ||
