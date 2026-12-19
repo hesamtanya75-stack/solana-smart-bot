@@ -17,6 +17,8 @@ on:
       - "tests/solana-program-manifest.test.mjs"
       - "trusted-time-quorum-policy.js"
       - "tests/trusted-time-quorum-policy.test.mjs"
+      - "trusted-time-attestation-v2.js"
+      - "tests/trusted-time-attestation-v2.test.mjs"
       - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
@@ -33,6 +35,8 @@ on:
       - "tests/solana-program-manifest.test.mjs"
       - "trusted-time-quorum-policy.js"
       - "tests/trusted-time-quorum-policy.test.mjs"
+      - "trusted-time-attestation-v2.js"
+      - "tests/trusted-time-attestation-v2.test.mjs"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
@@ -64,3 +68,5 @@ jobs:
         run: node --test tests/solana-program-manifest.test.mjs
       - name: Run dual trusted-time quorum policy tests
         run: node --test tests/trusted-time-quorum-policy.test.mjs
+      - name: Run V2 signed trusted-time contract tests
+        run: node --test tests/trusted-time-attestation-v2.test.mjs
