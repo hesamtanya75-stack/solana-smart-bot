@@ -89,6 +89,8 @@ on:
       - "tests/live-order-evidence-request.test.mjs"
       - "tests/live-order-evidence-reservation.test.mjs"
       - ".github/workflows/live-order-policy-tests.yml"
+      - "live-order-ledger-object.js"
+      - "tests/live-order-ledger-object.test.mjs"
 
 permissions:
   contents: read
