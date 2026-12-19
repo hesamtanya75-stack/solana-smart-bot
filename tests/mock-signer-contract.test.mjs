@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PublicKey, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { createMockSignerContract } from "../mock-signer-contract.js";
 
 const owner = "SysvarC1ock11111111111111111111111111111111";
@@ -10,7 +10,7 @@ const blockhash = "11111111111111111111111111111111";
 const orderDigest = "a".repeat(64);
 
 function unsignedTransaction(programId = approved) {
-  const instruction = new (awaitlessInstruction())({
+  const instruction = new TransactionInstruction({
     programId: new PublicKey(programId),
     keys: [],
     data: Buffer.from([1, 2, 3])
@@ -32,11 +32,6 @@ function unsignedTransaction(programId = approved) {
     signerPublicKeys: [owner],
     transactionBase64: Buffer.from(tx.serialize()).toString("base64")
   };
-}
-
-// Kept as a tiny helper so test setup uses the same installed SDK classes.
-function awaitlessInstruction() {
-  return class extends (Object.getPrototypeOf(SystemProgram.transfer({fromPubkey:new PublicKey(owner),toPubkey:new PublicKey(unknown),lamports:1})).constructor) {};
 }
 
 function request(overrides = {}) {
