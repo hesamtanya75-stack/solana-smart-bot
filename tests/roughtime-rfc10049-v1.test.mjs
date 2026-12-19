@@ -58,15 +58,11 @@ function packet(message) {
   return concat(magic, u32(message.length), message);
 }
 
-function toBase64(bytes) {
-  return btoa(String.fromCharCode(...bytes));
-}
-
 async function signed(key, context, payload) {
   return new Uint8Array(await crypto.subtle.sign(
     { name: "Ed25519" },
     key,
-    concat(new TextEncoder().encode(context + "\\0"), payload)
+    concat(new TextEncoder().encode(context + "\0"), payload)
   ));
 }
 
@@ -112,7 +108,7 @@ async function makeFixture({ radiusSeconds = 2, midpointSeconds = NOW_SECONDS, m
     ["CERT", certificate],
     ["INDX", u32(0)]
   ]));
-  return { rootPublicKey, nonce, requestPacket, responsePacket };
+  return { rootPublicKey, nonce, expectedNonce: nonce, requestPacket, responsePacket };
 }
 
 test("RFC 10049 v1 request builder emits a padded 1024-byte request bound to the root key", async () => {
