@@ -27,11 +27,15 @@ async function makeKeyPair() {
   return crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 }
 
-function jsonResponse(body, contentType = "application/json; charset=utf-8") {
+function jsonResponse(body, contentType = "application/json; charset=utf-8", declaredLength) {
+  const raw = JSON.stringify(body);
   return {
     ok: true,
-    headers: { get: name => name.toLowerCase() === "content-type" ? contentType : null },
-    json: async () => body
+    headers: {
+      get: name => name.toLowerCase() === "content-type" ? contentType :
+        name.toLowerCase() === "content-length" ? (declaredLength ?? null) : null
+    },
+    text: async () => raw
   };
 }
 
@@ -164,4 +168,54 @@ test("trusted time rejects missing configuration, non-HTTPS endpoints, and malfo
   });
   assert.equal(malformed.ok, false);
   assert.match(malformed.reason, /shape or nonce/);
+});
+
+
+test("trusted time rejects oversized and mismatched response bodies before parsing", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const oversized = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse({ nonce: request.nonce, timestampMs: now, signature: "x".repeat(1400) });
+    }
+  });
+  assert.equal(oversized.ok, false);
+  assert.match(oversized.reason, /too large/);
+
+  const mismatch = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse(request, now, keyPair), "application/json", "1");
+    }
+  });
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason, /mismatched length/);
+});
+
+test("in-process local trusted-time gateway test service signs a fresh nonce without network access", async () => {
+  const timestampMs = now - 1000;
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const localGatewayService = {
+    async fetch(_url, options) {
+      const request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse(request, timestampMs, keyPair));
+    }
+  };
+  const result = await fetchTrustedTimeAttestation({
+    url: "https://local-time-gateway.test/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: (url, options) => localGatewayService.fetch(url, options)
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.timestampMs, timestampMs);
+  assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
 });
