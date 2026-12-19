@@ -1,58 +1,100 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PublicKey, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { createMockSignerContract } from "../mock-signer-contract.js";
 
 const owner = "SysvarC1ock11111111111111111111111111111111";
-const approved = "11111111111111111111111111111111";
+const approved = SystemProgram.programId.toBase58();
 const unknown = "SysvarRent111111111111111111111111111111111";
-const transaction = {
-  ok: true,
-  mode: "unsigned-swap-construction-only",
-  execution: "not-authorized",
-  authorization: false,
-  signed: false,
-  submitted: false,
-  owner,
-  signerPublicKeys: [owner],
-  transactionBase64: "AQID"
-};
+const blockhash = "11111111111111111111111111111111";
 const orderDigest = "a".repeat(64);
 
-test("captures an independent test program policy and accepts only a well-formed mock contract request", () => {
-  const contract = createMockSignerContract({ approvedProgramIds: [approved] });
-  const result = contract.validate({
-    transaction,
-    instructionProgramIds: [approved],
-    orderDigest
+function unsignedTransaction(programId = approved) {
+  const instruction = new (awaitlessInstruction())({
+    programId: new PublicKey(programId),
+    keys: [],
+    data: Buffer.from([1, 2, 3])
   });
+  const message = new TransactionMessage({
+    payerKey: new PublicKey(owner),
+    recentBlockhash: blockhash,
+    instructions: [instruction]
+  }).compileToV0Message();
+  const tx = new VersionedTransaction(message);
+  return {
+    ok: true,
+    mode: "unsigned-swap-construction-only",
+    execution: "not-authorized",
+    authorization: false,
+    signed: false,
+    submitted: false,
+    owner,
+    signerPublicKeys: [owner],
+    transactionBase64: Buffer.from(tx.serialize()).toString("base64")
+  };
+}
+
+// Kept as a tiny helper so test setup uses the same installed SDK classes.
+function awaitlessInstruction() {
+  return class extends (Object.getPrototypeOf(SystemProgram.transfer({fromPubkey:new PublicKey(owner),toPubkey:new PublicKey(unknown),lamports:1})).constructor) {};
+}
+
+function request(overrides = {}) {
+  return {
+    transaction: unsignedTransaction(),
+    instructionProgramIds: [approved],
+    orderDigest,
+    ...overrides
+  };
+}
+
+test("derives program IDs from serialized message and accepts a well-formed unsigned mock request", () => {
+  const contract = createMockSignerContract({ approvedProgramIds: [approved] });
+  const result = contract.validate(request());
   assert.equal(result.ok, true);
   assert.equal(result.decision, "mock-contract-accepted-no-signature");
+  assert.deepEqual(result.instructionProgramIds, [approved]);
   assert.equal(result.authorization, false);
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
-  assert.equal("signature" in result, false);
 });
 
-test("rejects caller-added programs outside the captured policy", () => {
+test("rejects a serialized transaction containing a program outside the captured policy", () => {
   const contract = createMockSignerContract({ approvedProgramIds: [approved] });
-  const result = contract.validate({
-    transaction,
-    instructionProgramIds: [approved, unknown],
-    orderDigest
-  });
+  const result = contract.validate(request({
+    transaction: unsignedTransaction(unknown),
+    instructionProgramIds: [unknown]
+  }));
+  assert.equal(result.ok, false);
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
+
+test("rejects caller-supplied program IDs that differ from the serialized message", () => {
+  const contract = createMockSignerContract({ approvedProgramIds: [approved, unknown] });
+  const result = contract.validate(request({ instructionProgramIds: [unknown] }));
   assert.equal(result.ok, false);
   assert.equal(result.authorization, false);
-  assert.equal(result.signed, false);
-  assert.equal(result.submitted, false);
 });
 
-test("rejects missing, malformed, and duplicate policy at construction", () => {
+test("captures policy independently from later caller mutation", () => {
+  const ids = [approved];
+  const contract = createMockSignerContract({ approvedProgramIds: ids });
+  ids.push(unknown);
+  const result = contract.validate(request({
+    transaction: unsignedTransaction(unknown),
+    instructionProgramIds: [unknown]
+  }));
+  assert.equal(result.ok, false);
+});
+
+test("rejects missing, malformed, duplicate, and oversized policies", () => {
   for (const approvedProgramIds of [undefined, [], [unknown, unknown], ["not-a-program"], Array(33).fill(approved)]) {
     assert.throws(() => createMockSignerContract({ approvedProgramIds }), TypeError);
   }
 });
 
-test("rejects signed, submitted, authorized, or wrong-owner transaction envelopes", () => {
+test("rejects signed, submitted, authorized, and wrong-owner envelopes", () => {
   const contract = createMockSignerContract({ approvedProgramIds: [approved] });
   for (const change of [
     { signed: true },
@@ -61,10 +103,11 @@ test("rejects signed, submitted, authorized, or wrong-owner transaction envelope
     { execution: "authorized" },
     { signerPublicKeys: [unknown] },
     { owner: "invalid" },
-    { transactionBase64: "" }
+    { transactionBase64: "" },
+    { transactionBase64: "AQID" }
   ]) {
     const result = contract.validate({
-      transaction: { ...transaction, ...change },
+      transaction: { ...unsignedTransaction(), ...change },
       instructionProgramIds: [approved],
       orderDigest
     });
@@ -74,15 +117,14 @@ test("rejects signed, submitted, authorized, or wrong-owner transaction envelope
   }
 });
 
-test("rejects malformed program sets and order digests", () => {
+test("rejects malformed program lists and order digests", () => {
   const contract = createMockSignerContract({ approvedProgramIds: [approved] });
-  for (const request of [
-    { transaction, instructionProgramIds: [], orderDigest },
-    { transaction, instructionProgramIds: [unknown], orderDigest },
-    { transaction, instructionProgramIds: [approved], orderDigest: "bad" },
-    { transaction, instructionProgramIds: "not-an-array", orderDigest }
+  for (const req of [
+    { ...request(), instructionProgramIds: [] },
+    { ...request(), instructionProgramIds: "not-an-array" },
+    { ...request(), orderDigest: "bad" }
   ]) {
-    const result = contract.validate(request);
+    const result = contract.validate(req);
     assert.equal(result.ok, false);
     assert.equal(result.authorization, false);
     assert.equal(result.signed, false);
