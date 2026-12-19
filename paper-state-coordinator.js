@@ -21,8 +21,7 @@ const LIMITS = {
   lastScanReport: 20
 };
 const ALLOWED_PATCH_KEYS = new Set([
-  "balance", "trades", "autoEnabled", "paused", "scannedMints",
-  "deferredMints", "lastRunAt", "lastMessage", "lastScanReport"
+  "autoEnabled", "paused", "scannedMints", "deferredMints", "lastRunAt", "lastMessage", "lastScanReport"
 ]);
 const ALLOWED_STATE_KEYS = new Set([
   "balance", "trades", "autoEnabled", "paused", "scannedMints",
