@@ -2,7 +2,12 @@
 // Roughtime packet (the same 12-byte magic/length envelope used by TCP).
 // Transport success is never trust: callers must verify nonce, delegation,
 // signature, Merkle proof, and uncertainty with the independent RFC verifier.
-import { createRoughtimeV1Request, verifyRoughtimeV1Response } from "./roughtime-rfc10049-v1.js";
+import {
+  createRoughtimeV1Request,
+  deriveRoughtimeV1ChainedNonce,
+  verifyRoughtimeV1Response,
+  verifyRoughtimeV1TwoRoundSequence
+} from "./roughtime-rfc10049-v1.js";
 import { createSocket } from "node:dgram";
 
 const MAGIC = new Uint8Array([0x52, 0x4f, 0x55, 0x47, 0x48, 0x54, 0x49, 0x4d]);
@@ -169,4 +174,123 @@ export async function queryAndVerifyRoughtimeV1Udp({
     }
   }
   return { ok: false, reason: "Roughtime UDP retry attempts exhausted", attempts: maxAttempts };
+}
+
+
+/**
+ * Query three configured UDP operators twice in the same order. Each next
+ * nonce is derived from the complete preceding response plus fresh CSPRNG
+ * bytes. Every response is verified before it can influence the nonce chain.
+ * Distinct labels and keys do not prove real-world operator independence.
+ */
+export async function collectAndVerifyRoughtimeV1UdpTwoRoundSequence({
+  operators,
+  timeoutMs = 5_000,
+  maxUncertaintyMs = 10_000,
+  firstNonce,
+  randomBytes = () => crypto.getRandomValues(new Uint8Array(32))
+} = {}) {
+  const initialNonce = firstNonce === undefined
+    ? (globalThis.crypto?.getRandomValues
+        ? crypto.getRandomValues(new Uint8Array(32))
+        : null)
+    : asBytes(firstNonce);
+  if (!Array.isArray(operators) || operators.length !== 3 ||
+      !initialNonce || initialNonce.byteLength !== 32 ||
+      !Number.isSafeInteger(maxUncertaintyMs) || maxUncertaintyMs < 1 ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15_000 ||
+      typeof randomBytes !== "function") {
+    return { ok: false, reason: "Roughtime UDP quorum configuration is invalid" };
+  }
+
+  const normalized = operators.map(operator => ({
+    operatorId: operator?.operatorId,
+    hostname: operator?.hostname,
+    port: operator?.port ?? 5319,
+    rootPublicKey: asBytes(operator?.rootPublicKey)
+  }));
+  if (!normalized.every(operator =>
+        typeof operator.operatorId === "string" &&
+        /^[a-z0-9][a-z0-9.-]{2,127}$/.test(operator.operatorId) &&
+        validEndpoint(operator.hostname, operator.port) &&
+        operator.rootPublicKey?.byteLength === 32) ||
+      new Set(normalized.map(operator => operator.operatorId)).size !== 3 ||
+      new Set(normalized.map(operator => Array.from(operator.rootPublicKey).join(","))).size !== 3) {
+    return { ok: false, reason: "Roughtime UDP quorum requires three distinct configured operators and pinned root keys" };
+  }
+
+  const samples = [];
+  let expectedNonce = initialNonce;
+  try {
+    for (let index = 0; index < 6; index++) {
+      const operator = normalized[index % 3];
+      const requestPacket = await createRoughtimeV1Request({
+        nonce: expectedNonce,
+        rootPublicKey: operator.rootPublicKey
+      });
+      const exchange = await exchangeRoughtimeV1Udp({
+        hostname: operator.hostname,
+        port: operator.port,
+        requestPacket,
+        timeoutMs
+      });
+      if (!exchange.ok) {
+        return {
+          ok: false,
+          reason: "Roughtime UDP sample " + (index + 1) + " (" +
+            operator.operatorId + ") failed: " + exchange.reason
+        };
+      }
+      const verified = await verifyRoughtimeV1Response({
+        requestPacket,
+        responsePacket: exchange.responsePacket,
+        expectedNonce,
+        rootPublicKey: operator.rootPublicKey,
+        maxUncertaintyMs
+      });
+      if (!verified.ok) {
+        return {
+          ok: false,
+          reason: "Roughtime UDP sample " + (index + 1) + " (" +
+            operator.operatorId + ") failed verification: " + verified.reason
+        };
+      }
+      const random = index < 5 ? asBytes(randomBytes()) : undefined;
+      if (index < 5 && (!random || random.byteLength !== 32)) {
+        throw new TypeError("Each chained Roughtime UDP probe requires 32 random bytes");
+      }
+      samples.push({
+        operatorId: operator.operatorId,
+        rootPublicKey: operator.rootPublicKey,
+        requestPacket,
+        responsePacket: exchange.responsePacket,
+        randomBytes: random
+      });
+      if (index < 5) {
+        expectedNonce = await deriveRoughtimeV1ChainedNonce({
+          previousResponsePacket: exchange.responsePacket,
+          randomBytes: random
+        });
+      }
+    }
+
+    const sequence = await verifyRoughtimeV1TwoRoundSequence({
+      firstNonce: initialNonce,
+      samples,
+      maxUncertaintyMs
+    });
+    if (!sequence.ok) return sequence;
+    return {
+      ok: true,
+      version: sequence.version,
+      transport: "udp",
+      operatorIds: sequence.operatorIds,
+      samples: sequence.samples
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: String(error?.message || "Roughtime UDP quorum verification failed")
+    };
+  }
 }
