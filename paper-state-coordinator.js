@@ -342,8 +342,9 @@ export class PaperStateCoordinator {
       if (previous !== undefined &&
           (!previous || !Number.isSafeInteger(previous.lowerBoundMs) ||
            !Number.isSafeInteger(previous.upperBoundMs) ||
-           lowerBoundMs <= previous.upperBoundMs)) {
-        throw new Error("Trusted time V2 interval rollback, overlap, or replay detected");
+           lowerBoundMs <= previous.lowerBoundMs ||
+           upperBoundMs <= previous.upperBoundMs)) {
+        throw new Error("Trusted time V2 interval rollback or replay detected");
       }
       const watermark = { lowerBoundMs, upperBoundMs, keyId: verified.keyId };
       await txn.put(TRUSTED_TIME_V2_WATERMARK_KEY, watermark);
