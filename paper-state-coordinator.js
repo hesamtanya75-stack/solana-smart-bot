@@ -1,3 +1,4 @@
+import { verifyTrustedTimeV2AttestationProof } from "./trusted-time-attestation-v2.js";
 
 const TRUSTED_TIME_DOMAIN = "solana-smart-bot-trusted-time-v1";
 
@@ -41,6 +42,7 @@ const STATE_KEY = "paper-state";
 const VERSION_KEY = "paper-state-version";
 const IMPORT_KEY = "paper-state-imported";
 const TRUSTED_TIME_WATERMARK_KEY = "trusted-time-watermark";
+const TRUSTED_TIME_V2_WATERMARK_KEY = "trusted-time-v2-interval-watermark";
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -247,6 +249,15 @@ export class PaperStateCoordinator {
   async fetch(request) {
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/trusted-time/v2/advance" && request.method === "POST") {
+        const body = await readBoundedJsonRequest(request, 2048);
+        const expectedKeys = "keyId,nonce,signature,sourceOperatorIds,timestampMs,uncertaintyMs";
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).sort().join(",") !== expectedKeys) {
+          throw new TypeError("Invalid trusted-time V2 proof payload");
+        }
+        return response(await this.advanceTrustedTimeV2(body));
+      }
       if (url.pathname === "/trusted-time/advance" && request.method === "POST") {
         const body = await readBoundedJsonRequest(request, 1024);
         if (!body || typeof body !== "object" || Array.isArray(body) ||
@@ -310,6 +321,42 @@ export class PaperStateCoordinator {
         ok: true,
         timestampMs: verified.timestampMs,
         previousTimestampMs: previous ?? null
+      };
+    });
+  }
+
+  async advanceTrustedTimeV2(proof) {
+    const verified = await verifyTrustedTimeV2AttestationProof({
+      ...proof,
+      expectedKeyId: this.env.TRUSTED_TIME_V2_KEY_ID,
+      pinnedPublicKeyBase64: this.env.TRUSTED_TIME_V2_PUBLIC_KEY
+    });
+    if (!verified.ok) throw new TypeError(verified.reason);
+    const lowerBoundMs = verified.timestampMs - verified.uncertaintyMs;
+    const upperBoundMs = verified.timestampMs + verified.uncertaintyMs;
+    if (!Number.isSafeInteger(lowerBoundMs) || !Number.isSafeInteger(upperBoundMs)) {
+      throw new TypeError("Trusted time V2 interval is outside the safe integer range");
+    }
+    return this.storage.transaction(async txn => {
+      const previous = await txn.get(TRUSTED_TIME_V2_WATERMARK_KEY);
+      if (previous !== undefined &&
+          (!previous || !Number.isSafeInteger(previous.lowerBoundMs) ||
+           !Number.isSafeInteger(previous.upperBoundMs) ||
+           lowerBoundMs <= previous.upperBoundMs)) {
+        throw new Error("Trusted time V2 interval rollback, overlap, or replay detected");
+      }
+      const watermark = { lowerBoundMs, upperBoundMs, keyId: verified.keyId };
+      await txn.put(TRUSTED_TIME_V2_WATERMARK_KEY, watermark);
+      return {
+        ok: true,
+        version: 2,
+        timestampMs: verified.timestampMs,
+        uncertaintyMs: verified.uncertaintyMs,
+        lowerBoundMs,
+        upperBoundMs,
+        keyId: verified.keyId,
+        sourceOperatorIds: verified.sourceOperatorIds,
+        previousInterval: previous ?? null
       };
     });
   }
