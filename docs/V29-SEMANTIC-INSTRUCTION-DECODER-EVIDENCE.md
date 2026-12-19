@@ -108,3 +108,12 @@ The corresponding tests cover correct binding, mismatched outer program owner, m
 The new `solana-token-intent-validator.js` compares the narrow decoder's seven output fields (token program, source, mint, destination, authority, atomic amount, and decimals) against a frozen, flat order-intent object. It rejects missing/extra fields, unfrozen objects, malformed values, and any mismatch. This proves only that the supplied decoded fields equal the supplied frozen object at comparison time.
 
 It does not authenticate who created the intent, prove that it came from a trusted order store, derive the decoded instruction from the compiled transaction, verify account state/ATA/program deployment/CPI, or authorize signing/submission. All successful results continue to report `authorization: false`, `signed: false`, and `submitted: false`. This helper is an offline policy-binding primitive, not a production semantic approval gate.
+
+
+### 6. Compiled-message-derived top-level TransferChecked decoding
+
+The new `solana-compiled-token-instruction-decoder.js` accepts only a bounded, canonical base64 serialized unsigned v0 transaction. It deserializes the actual message, resolves compiled instruction program/account indexes from the message plus explicitly supplied AddressLookupTableAccount objects, and derives signer/writable privileges from the compiled message before passing the normalized instruction to the narrow TransferChecked decoder. It does not accept caller-supplied decoded instruction metadata.
+
+The focused tests construct a real unsigned v0 message and check that the decoded token accounts, mint, authority, amount, and decimals come from the compiled message. Signed transactions and malformed serialized input are rejected. The helper reports only supported top-level TransferChecked decodes; it does not decode CPI instructions.
+
+Important limitations remain: supplied ALT objects are not independently authenticated or freshness-verified; transaction origin and intent provenance are not authenticated; RPC simulation and account-state freshness are not established; CPI semantics, program deployment identity, Token-2022 extensions, and transaction-wide economic meaning are not verified. A successful decode remains descriptive and non-authorizing (`authorization: false`, `signed: false`, `submitted: false`). The production program manifest remains empty.
