@@ -267,3 +267,13 @@ across transport-only retries; a new chained nonce is generated only after a
 complete preceding response is received. Tests inject the delay and jitter
 sources and use in-memory streams; these remain synthetic tests, not live
 provider measurements. No live endpoint was contacted.
+
+
+### Retry configuration hardening
+
+Retry tuning is now allowlisted to `maxAttempts`, `baseDelayMs`,
+`maxDelayMs`, `sleep`, and `random`. Retry options cannot override the
+reviewed endpoint, port, request packet, connector, timeout, or response-size
+bound. A regression test attempts to inject alternate endpoint and connector
+values through retry configuration and confirms that the pinned endpoint is
+retained. This is a local contract test only.
