@@ -47,7 +47,10 @@ function createRuntime(name = runtimeName, resourcePersistencePath) {
     env: {
       BOT_STATE: { type: "kv", id: "paper-runtime-bot-state" },
       // Test-only key for the isolated local SQLite Durable Object runtime.
-      LIVE_ORDER_EVIDENCE_HMAC_SECRET: "v28-local-test-only-ledger-secret-never-deploy",
+      LIVE_ORDER_EVIDENCE_HMAC_SECRET: {
+        type: "plain_text",
+        value: "v28-local-test-only-ledger-secret-never-deploy"
+      },
       PAPER_STATE_COORDINATOR: {
         type: "durable-object",
         worker: name,
