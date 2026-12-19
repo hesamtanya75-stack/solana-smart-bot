@@ -72,7 +72,8 @@ async function reconcileFinalizedSignatureSingle({
         params: [[signature], { searchTransactionHistory: true }]
       }),
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "error"
+      redirect: "error",
+      cache: "no-store"
     });
   } catch {
     throw new Error("Signature reconciliation RPC request failed or timed out");
@@ -127,7 +128,8 @@ async function reconcileFinalizedSignatureSingle({
         params: [signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 }]
       }),
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "error"
+      redirect: "error",
+      cache: "no-store"
     });
   } catch {
     throw new Error("Finalized transaction reconciliation RPC request failed or timed out");
