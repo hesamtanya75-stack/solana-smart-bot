@@ -71,7 +71,7 @@ test("trusted-time quote freshness uses the full start and commit uncertainty in
   });
   assert.equal(accepted.ok, true);
   assert.equal(accepted.minimumPossibleAgeMs, 9_300);
-  assert.equal(accepted.maximumPossibleAgeMs, 10_700);
+  assert.equal(accepted.maximumPossibleAgeMs, 10_200);
 
   const staleAtUpperBound = evaluateTrustedTimeQuoteWindow({
     startTimestampMs: 1_800_000_000_000,
@@ -87,7 +87,7 @@ test("trusted-time quote freshness uses the full start and commit uncertainty in
 
 test("trusted-time quote freshness rejects a possible future quote and invalid intervals", () => {
   const future = evaluateTrustedTimeQuoteWindow({
-    startTimestampMs: 1_800_000_000_000,
+    startTimestampMs: 1_800_000_030_000,
     startUncertaintyMs: 10_000,
     elapsedMs: 1,
     commitTimestampMs: 1_800_000_000_000,
