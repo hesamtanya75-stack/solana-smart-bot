@@ -75,3 +75,26 @@ test("truncated Token-2022 TLV data is not treated as a mint without extensions"
   });
   assert.equal(details.extensionsMalformed, true);
 });
+
+
+test("parsed Token-2022 JSON without raw TLV bytes fails closed for extension inspection", () => {
+  const details = mintDetails({
+    value: {
+      owner: TOKEN_2022_PROGRAM,
+      data: {
+        program: "spl-token-2022",
+        parsed: {
+          type: "mint",
+          info: {
+            mintAuthority: null,
+            freezeAuthority: null,
+            decimals: 6,
+            extensions: []
+          }
+        }
+      }
+    }
+  });
+  assert.equal(details.extensionsMalformed, true);
+  assert.equal(details.transferFeeConfig, null);
+});
