@@ -20,7 +20,7 @@ function reject(reason) {
   });
 }
 
-export function createMockSignerContract({ approvedProgramIds, expectedOrderDigest } = {}) {
+export function createMockSignerContract({ approvedProgramIds, expectedOrderDigest, expectedTransactionDigest } = {}) {
   if (!Array.isArray(approvedProgramIds) ||
       approvedProgramIds.length === 0 ||
       approvedProgramIds.length > 32 ||
@@ -34,6 +34,7 @@ export function createMockSignerContract({ approvedProgramIds, expectedOrderDige
   // Copy and freeze the policy at construction; caller mutation cannot change it.
   const policy = new Set(Object.freeze([...approvedProgramIds]));
   const capturedOrderDigest = expectedOrderDigest;
+  const capturedTransactionDigest = expectedTransactionDigest;
 
   return Object.freeze({
     validate(request) {
@@ -109,6 +110,10 @@ export function createMockSignerContract({ approvedProgramIds, expectedOrderDige
         return reject("Order digest does not match the independently captured immutable order binding");
       }
 
+      if (transactionDigest !== capturedTransactionDigest) {
+        return reject("Serialized transaction digest does not match the independently captured immutable transaction binding");
+      }
+
       return Object.freeze({
         ok: true,
         decision: "mock-contract-accepted-no-signature",
@@ -117,7 +122,7 @@ export function createMockSignerContract({ approvedProgramIds, expectedOrderDige
         submitted: false,
         owner: transaction.owner,
         orderDigest: capturedOrderDigest,
-        transactionDigest,
+        transactionDigest: capturedTransactionDigest,
         instructionProgramIds: Object.freeze(derivedProgramIds)
       });
     }
