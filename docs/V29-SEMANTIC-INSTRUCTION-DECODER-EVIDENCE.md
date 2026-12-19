@@ -72,6 +72,10 @@ Sources:
 
 The current unsigned builder accepts a caller-provided allowedProgramIds set to perform a bounded envelope check. That set is not an independently governed trust root. The builder reports semanticVerification = "not-performed", quoteAuthenticityVerified = false, execution = "not-authorized", authorization = false, signed = false, and submitted = false.
 
+The new `solana-token-instruction-decoder.js` decodes only the base single-authority `TransferChecked` layout (tag 12, exact 10-byte data, four account metas) for the original Token Program and Token-2022. It deliberately rejects multisig, Token-2022 extension instructions, and all other variants. Its output explicitly marks account state, ATA, deployment identity, CPI, and authorization as unverified/false.
+
+The new `solana-associated-token-address.js` derives the ATA PDA using the canonical seed order `[owner, tokenProgramId, mint]` under the Associated Token Program. It requires an explicit allowlisted token program and never defaults to classic Token. The result is only a deterministic address; it does not establish mint ownership, account existence, account initialization, or execution authorization.
+
 The current program manifest is intentionally empty. Its identity fields (cluster, program ID, ProgramData address, loader ID, deployed code hash, IDL hash, instruction discriminator, account-schema hash, and upgrade authority) are appropriate evidence categories, but no DEX instruction is approved merely because its program ID or display label is known.
 
 No code-level semantic approval can be responsibly added from the documentation alone. The exact deployed program identity, canonical ABI/IDL, account-role schemas, CPI behavior, upgrade authority, and token/ALT behavior must be independently reviewed for each supported instruction variant.
