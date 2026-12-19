@@ -445,7 +445,9 @@ async function checkPriceAgreement(mint, dexPriceHint, env) {
       quote.evidenceClass !== "provider-response-unverified") {
     throw new Error("Jupiter quote is stale or does not match the requested Paper Buy");
   }
-  const mintAccount = await rpcSingle("getAccountInfo", [mint, { encoding: "base64", commitment: "confirmed" }], env);
+  const [mintAccount] = await rpcBatch([
+    { method: "getAccountInfo", params: [mint, { encoding: "base64", commitment: "confirmed" }] }
+  ], env);
   const decimals = mintDetails(mintAccount).decimals;
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
     throw new Error("Mint decimals unavailable; price agreement cannot be verified");
