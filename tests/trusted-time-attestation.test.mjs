@@ -240,3 +240,70 @@ test("trusted-time proof can be independently re-verified by a durable authority
     nonce, timestampMs, signature, publicKeyBase64: toBase64(new Uint8Array(32))
   })).ok, false);
 });
+
+
+test("trusted-time gateway failures, HTTP errors, and malformed lengths fail closed", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+
+  const unavailable = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async () => { throw new Error("network detail must not escape"); }
+  });
+  assert.equal(unavailable.ok, false);
+  assert.match(unavailable.reason, /failed or timed out/);
+  assert.doesNotMatch(unavailable.reason, /network detail/);
+
+  const httpFailure = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async () => ({ ok: false, status: 503 })
+  });
+  assert.equal(httpFailure.ok, false);
+  assert.match(httpFailure.reason, /unsuccessful response/);
+
+  const malformedLength = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      return jsonResponse(await signedGatewayResponse(request, now, keyPair), "application/json", "1x");
+    }
+  });
+  assert.equal(malformedLength.ok, false);
+  assert.match(malformedLength.reason, /too large or has an invalid length/);
+});
+
+test("each trusted-time request uses a fresh nonce and a prior signed response cannot be replayed", async () => {
+  const keyPair = await makeKeyPair();
+  const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const seen = [];
+  const fetchImpl = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    seen.push(request.nonce);
+    return jsonResponse(await signedGatewayResponse(request, now, keyPair));
+  };
+  const first = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl
+  });
+  const second = await fetchTrustedTimeAttestation({
+    url: "https://time-gateway.example/v1/attest",
+    publicKeyBase64: publicKey,
+    now,
+    fetchImpl
+  });
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(seen.length, 2);
+  assert.notEqual(seen[0], seen[1]);
+  assert.match(seen[0], /^[a-f0-9]{64}$/);
+  assert.match(seen[1], /^[a-f0-9]{64}$/);
+});
