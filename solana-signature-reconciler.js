@@ -3,6 +3,53 @@
  * Injects RPC URL/fetch for tests; never signs, sends, or retries transactions.
  */
 const SIGNATURE_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+const MAX_RPC_RESPONSE_BYTES = 64 * 1024;
+
+async function readBoundedJson(response) {
+  const declared = response.headers?.get?.("Content-Length") ?? null;
+  let declaredLength = null;
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared)) {
+      throw new Error("Signature reconciliation RPC response length is malformed");
+    }
+    declaredLength = Number(declared);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength > MAX_RPC_RESPONSE_BYTES) {
+      throw new Error("Signature reconciliation RPC response exceeds size limit");
+    }
+  }
+  const reader = response.body?.getReader?.();
+  if (!reader) throw new Error("Signature reconciliation RPC response body is missing");
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!(value instanceof Uint8Array)) {
+      await reader.cancel().catch(() => {});
+      throw new Error("Signature reconciliation RPC response body is malformed");
+    }
+    total += value.byteLength;
+    if (total > MAX_RPC_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error("Signature reconciliation RPC response exceeds size limit");
+    }
+    chunks.push(value);
+  }
+  if (declaredLength !== null && total !== declaredLength) {
+    throw new Error("Signature reconciliation RPC response length mismatch");
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let source;
+  try { source = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new Error("Signature reconciliation RPC response is not valid UTF-8"); }
+  try { return JSON.parse(source); }
+  catch { throw new Error("Signature reconciliation RPC returned invalid JSON"); }
+}
 
 export async function reconcileFinalizedSignature({
   signature, rpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
@@ -35,8 +82,11 @@ export async function reconcileFinalizedSignature({
       (Number.isInteger(response?.status) ? response.status : "unknown"));
   }
   let payload;
-  try { payload = await response.json(); }
-  catch { throw new Error("Signature reconciliation RPC returned invalid JSON"); }
+  try { payload = await readBoundedJson(response); }
+  catch (error) {
+    if (/response exceeds size limit|response length|valid UTF-8|body is missing|body is malformed/.test(error.message)) throw error;
+    throw new Error("Signature reconciliation RPC returned invalid JSON");
+  }
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
       payload.jsonrpc !== "2.0" || payload.id !== "signature-reconcile" ||
       payload.error || !payload.result || !Array.isArray(payload.result.value) ||
@@ -87,8 +137,11 @@ export async function reconcileFinalizedSignature({
       (Number.isInteger(transactionResponse?.status) ? transactionResponse.status : "unknown"));
   }
   let transactionPayload;
-  try { transactionPayload = await transactionResponse.json(); }
-  catch { throw new Error("Finalized transaction reconciliation RPC returned invalid JSON"); }
+  try { transactionPayload = await readBoundedJson(transactionResponse); }
+  catch (error) {
+    if (/response exceeds size limit|response length|valid UTF-8|body is missing|body is malformed/.test(error.message)) throw error;
+    throw new Error("Finalized transaction reconciliation RPC returned invalid JSON");
+  }
   const transactionResult = transactionPayload?.result;
   const transactionSignatures = transactionResult?.transaction?.signatures;
   const transactionMeta = transactionResult?.meta;
