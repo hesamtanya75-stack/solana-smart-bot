@@ -1163,7 +1163,7 @@ export default {
         }
         const contentLengthHeader = request.headers.get("Content-Length");
         if (contentLengthHeader !== null &&
-            (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
+            (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
           return json({ error: "Evidence request is too large or malformed" }, 413);
         }
         try {
