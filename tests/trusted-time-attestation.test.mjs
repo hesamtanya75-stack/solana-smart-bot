@@ -278,14 +278,18 @@ test("trusted-time gateway failures, HTTP errors, and malformed lengths fail clo
   assert.match(malformedLength.reason, /too large or has an invalid length/);
 });
 
-test("each trusted-time request uses a fresh nonce and a prior signed response cannot be replayed", async () => {
+test("each trusted-time request uses a fresh nonce and rejects a replayed signed response", async () => {
   const keyPair = await makeKeyPair();
   const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
   const seen = [];
+  let firstSignedResponse;
   const fetchImpl = async (_url, options) => {
     const request = JSON.parse(options.body);
     seen.push(request.nonce);
-    return jsonResponse(await signedGatewayResponse(request, now, keyPair));
+    if (!firstSignedResponse) {
+      firstSignedResponse = await signedGatewayResponse(request, now, keyPair);
+    }
+    return jsonResponse(firstSignedResponse);
   };
   const first = await fetchTrustedTimeAttestation({
     url: "https://time-gateway.example/v1/attest",
@@ -301,7 +305,8 @@ test("each trusted-time request uses a fresh nonce and a prior signed response c
   });
 
   assert.equal(first.ok, true);
-  assert.equal(second.ok, true);
+  assert.equal(second.ok, false);
+  assert.match(second.reason, /nonce/);
   assert.equal(seen.length, 2);
   assert.notEqual(seen[0], seen[1]);
   assert.match(seen[0], /^[a-f0-9]{64}$/);
