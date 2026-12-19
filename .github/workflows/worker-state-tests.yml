@@ -58,6 +58,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install unsigned transaction test dependency
+        run: npm install --no-save --package-lock=false @solana/web3.js@1.98.4
       - name: Run Worker state regression tests
         run: npm test
       - name: Check Deno-to-Cloudflare migration helper syntax
