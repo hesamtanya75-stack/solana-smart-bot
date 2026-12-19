@@ -140,7 +140,6 @@ test("Durable Object exposes no caller-controlled order transition or reconcilia
 });
 
 
-const orderHash = "a".repeat(64);
 const orderRecord = {
   orderId: "internal-order-lifecycle-123",
   status: "created",
@@ -170,7 +169,7 @@ test("internal Durable Object API creates lifecycle records idempotently", async
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
   });
-  const payload = { record: orderRecord, requestHash: orderHash };
+  const payload = { record: orderRecord };
   const first = await object.fetch(internalRequest("/create-order", payload));
   const duplicate = await object.fetch(internalRequest("/create-order", payload));
   assert.equal(first.status, 200);
@@ -178,10 +177,20 @@ test("internal Durable Object API creates lifecycle records idempotently", async
   assert.equal(duplicate.status, 200);
   assert.equal((await duplicate.json()).duplicate, true);
   const conflict = await object.fetch(internalRequest("/create-order", {
-    record: { ...orderRecord, createdAt: orderRecord.createdAt + 1 },
-    requestHash: "b".repeat(64)
+    record: { ...orderRecord, createdAt: orderRecord.createdAt + 1 }
   }));
   assert.equal(conflict.status, 409);
+});
+
+test("create-order rejects caller-supplied request fingerprints", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const response = await object.fetch(internalRequest("/create-order", {
+    record: orderRecord,
+    requestHash: "a".repeat(64)
+  }));
+  assert.equal(response.status, 400);
 });
 
 test("internal lifecycle API uses versioned transitions and rejects caller terminal outcomes", async () => {
@@ -189,7 +198,7 @@ test("internal lifecycle API uses versioned transitions and rejects caller termi
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
   });
   const create = await object.fetch(internalRequest("/create-order", {
-    record: orderRecord, requestHash: orderHash
+    record: orderRecord
   }));
   assert.equal(create.status, 200);
   const transition = async (expectedVersion, nextStatus, metadata = {}) => object.fetch(
@@ -248,7 +257,7 @@ test("internal reconcile route finalizes only from finalized signature and trans
     }
   });
   await object.fetch(internalRequest("/create-order", {
-    record: orderRecord, requestHash: orderHash
+    record: orderRecord
   }));
   await object.fetch(internalRequest("/transition-order", {
     orderId: orderRecord.orderId, expectedVersion: 1,
@@ -294,7 +303,7 @@ test("reconciliation stays fail-closed with only one configured RPC provider", a
     SOLANA_RPC_URL: "https://rpc.example.com"
   });
   await object.fetch(internalRequest("/create-order", {
-    record: orderRecord, requestHash: orderHash
+    record: orderRecord
   }));
   await object.fetch(internalRequest("/transition-order", {
     orderId: orderRecord.orderId, expectedVersion: 1,
@@ -320,7 +329,7 @@ test("internal lifecycle routes reject extra fields and non-POST requests", asyn
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
   });
   const extra = await object.fetch(internalRequest("/create-order", {
-    record: orderRecord, requestHash: orderHash, execute: true
+    record: orderRecord, execute: true
   }));
   assert.equal(extra.status, 400);
   const get = await object.fetch(new Request("https://do.internal/create-order"));
@@ -330,7 +339,7 @@ test("internal lifecycle routes reject extra fields and non-POST requests", asyn
 
 async function stageReconciliationOrder(object) {
   await object.fetch(internalRequest("/create-order", {
-    record: orderRecord, requestHash: orderHash
+    record: orderRecord
   }));
   await object.fetch(internalRequest("/transition-order", {
     orderId: orderRecord.orderId, expectedVersion: 1,
