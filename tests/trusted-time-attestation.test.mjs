@@ -44,12 +44,14 @@ test("trusted time accepts a fresh Ed25519 attestation bound to the request nonc
   const keyPair = await makeKeyPair();
   const publicKey = toBase64(await crypto.subtle.exportKey("raw", keyPair.publicKey));
   let request;
+  let requestOptions;
   const result = await fetchTrustedTimeAttestation({
     url: "https://time-gateway.example/v1/attest",
     publicKeyBase64: publicKey,
     now,
     fetchImpl: async (_url, options) => {
       request = JSON.parse(options.body);
+      requestOptions = options;
       return jsonResponse(await signedGatewayResponse(request, now - 1000, keyPair));
     }
   });
@@ -58,6 +60,9 @@ test("trusted time accepts a fresh Ed25519 attestation bound to the request nonc
   assert.equal(result.timestampMs, now - 1000);
   assert.equal(result.evidenceClass, "ed25519-signed-trusted-time");
   assert.match(request.nonce, /^[a-f0-9]{64}$/);
+  assert.equal(requestOptions.method, "POST");
+  assert.equal(requestOptions.redirect, "error");
+  assert.equal(requestOptions.cache, "no-store");
 });
 
 test("trusted time rejects JSONP and other non-JSON MIME types", async () => {
