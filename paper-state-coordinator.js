@@ -1,4 +1,7 @@
-import { verifyTrustedTimeV2AttestationProof } from "./trusted-time-attestation-v2.js";
+const TRUSTED_TIME_V2_DOMAIN = "solana-smart-bot-trusted-time-v2";
+const TRUSTED_TIME_V2_KEY_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const TRUSTED_TIME_V2_NONCE_RE = /^[a-f0-9]{64}$/;
+const TRUSTED_TIME_V2_OPERATOR_RE = /^[a-z0-9][a-z0-9.-]{2,127}$/;
 
 const TRUSTED_TIME_DOMAIN = "solana-smart-bot-trusted-time-v1";
 
@@ -13,6 +16,43 @@ function decodeTrustedTimeBase64(value, expectedLength) {
     return null;
   }
 }
+
+async function verifyTrustedTimeV2AttestationProof({
+  keyId, expectedKeyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds,
+  signature, pinnedPublicKeyBase64
+} = {}) {
+  if (typeof keyId !== "string" || !TRUSTED_TIME_V2_KEY_ID_RE.test(keyId) ||
+      typeof expectedKeyId !== "string" || keyId !== expectedKeyId ||
+      typeof nonce !== "string" || !TRUSTED_TIME_V2_NONCE_RE.test(nonce) ||
+      !Number.isSafeInteger(timestampMs) || timestampMs <= 0 ||
+      !Number.isSafeInteger(uncertaintyMs) || uncertaintyMs < 0 || uncertaintyMs > 10_000 ||
+      !Array.isArray(sourceOperatorIds) || sourceOperatorIds.length !== 2 ||
+      !sourceOperatorIds.every(id => typeof id === "string" && TRUSTED_TIME_V2_OPERATOR_RE.test(id)) ||
+      sourceOperatorIds[0] >= sourceOperatorIds[1]) {
+    return { ok: false, reason: "Trusted time V2 proof fields or pinned key identity are invalid" };
+  }
+  const publicKey = decodeTrustedTimeBase64(pinnedPublicKeyBase64, 32);
+  const signatureBytes = decodeTrustedTimeBase64(signature, 64);
+  if (!publicKey || !signatureBytes) {
+    return { ok: false, reason: "Trusted time V2 pinned key or signature encoding is invalid" };
+  }
+  const payload = [
+    TRUSTED_TIME_V2_DOMAIN, keyId, nonce, String(timestampMs), String(uncertaintyMs),
+    sourceOperatorIds[0], sourceOperatorIds[1]
+  ].join("\\n");
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" }, key, signatureBytes, new TextEncoder().encode(payload)
+    );
+    return verified
+      ? { ok: true, keyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds: [...sourceOperatorIds] }
+      : { ok: false, reason: "Trusted time V2 signature verification failed" };
+  } catch {
+    return { ok: false, reason: "Trusted time V2 signature verification failed" };
+  }
+}
+
 
 async function verifyTrustedTimeAttestationProof({ nonce, timestampMs, signature, publicKeyBase64 } = {}) {
   if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
