@@ -1655,27 +1655,12 @@ async function refreshServerPrices() {
 }
 async function saveServerState() {
   if (!serverModeReady) return;
-  try {
-    await serverRequest("/api/state", {
-      method: "PUT",
-      body: JSON.stringify({
-        balance: demoBalance,
-        trades: demoTrades,
-        autoEnabled: autoDemoBuyEnabled,
-        paused: autoDemoBuyPaused,
-        scannedMints: JSON.parse(localStorage.getItem("solanaSmartBotScannedMints") || "[]")
-      })
-    });
-  } catch (error) {
-    const message = String(error?.message || error);
-    if (message.includes("State changed") || message.includes("409")) {
-      // Stop further full-state writes after a version race. Keep the local
-      // browser copy untouched so a later login can run the history guard.
-      serverModeReady = false;
-      error.message = "داتای سێرڤەر لە کاتی پاشەکەوتکردندا گۆڕاوە؛ پاشەکەوتی ئۆتۆماتیکی ڕاگیرا و داتای ئەم مۆبایلە پارێزراوە. تکایە پێش هاوکاتکردنەوە دووبارە بچۆژوورەوە و مێژووی مامەڵەکان بپشکنە.";
-    }
-    throw error;
-  }
+  // The browser may update preferences only. Balance and trades are owned by
+  // the Worker Paper operation journal and can never be PUT from this page.
+  await serverRequest("/api/automation", {
+    method: "POST",
+    body: JSON.stringify({ enabled: autoDemoBuyEnabled, paused: autoDemoBuyPaused })
+  });
 }
 const localSaveDemoState = saveDemoState;
 saveDemoState = function() {
@@ -1718,41 +1703,93 @@ function hasLegacyEmptyServerConflict(local, remote) {
     JSON.stringify(localTrades) !== JSON.stringify(remoteTrades);
 }
 
+function ensurePaperMigrationButton() {
+  let button = document.getElementById("paperMigrationButton");
+  if (!button) {
+    button = document.createElement("button");
+    button.id = "paperMigrationButton";
+    button.type = "button";
+    button.textContent = "گواستنەوەی یەکجاری مێژووی Paper";
+    const status = document.getElementById("demoStatus");
+    if (status?.parentElement) status.parentElement.insertBefore(button, status.nextSibling);
+    else document.body.appendChild(button);
+  }
+  button.hidden = false;
+  button.onclick = async () => {
+    const phrase = window.prompt("گواستنەوە تەنها یەکجارە و داتای سێرڤەر overwrite ناکات. بۆ پشتڕاستکردنەوە بنووسە: IMPORT-LEGACY-PAPER-STATE-V1");
+    if (phrase !== "IMPORT-LEGACY-PAPER-STATE-V1") {
+      const status = document.getElementById("demoStatus");
+      if (status) status.textContent = "Migration جێبەجێ نەکرا؛ هیچ داتایەک نەگۆڕدرا.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      let legacy = null;
+      try { legacy = JSON.parse(localStorage.getItem("demoTradingData") || "null"); } catch (_) {}
+      const source = legacy && typeof legacy === "object" ? legacy : { balance: demoBalance, trades: demoTrades };
+      const trades = Array.isArray(source.trades) ? source.trades.map(trade => ({ ...trade, mode: "paper" })) : [];
+      const payload = {
+        balance: Number.isFinite(Number(source.balance)) && Number(source.balance) >= 0 ? Number(source.balance) : 100,
+        trades, autoEnabled: false, paused: false,
+        scannedMints: [], deferredMints: [], lastRunAt: null,
+        lastMessage: "Legacy browser Paper history imported by explicit confirmation.",
+        lastScanReport: [], updatedAt: null
+      };
+      const keyStorage = "ssb:paper-migration:v27:key";
+      let key = localStorage.getItem(keyStorage);
+      if (!key) { key = crypto.randomUUID().replace(/-/g, ""); localStorage.setItem(keyStorage, key); }
+      const result = await serverRequest("/api/state/import", {
+        method: "POST",
+        headers: { "Idempotency-Key": key, "X-Paper-Migration-Confirm": "IMPORT-LEGACY-PAPER-STATE-V1" },
+        body: JSON.stringify(payload)
+      });
+      if (result?.ok !== true || result?.migration !== "legacy-browser-paper-v1" || result?.state?.mode !== "paper") {
+        throw new Error("Migration result was not authoritatively confirmed");
+      }
+      localStorage.removeItem(keyStorage);
+      applyServerState(result.state);
+      serverModeReady = true;
+      button.hidden = true;
+      const status = document.getElementById("demoStatus");
+      if (status) status.textContent = "Migration ـی Paper لە سێرڤەر پشتڕاست کرایەوە؛ داتای سێرڤەر سەرچاوەی فەرمییە.";
+      await syncServerState();
+      refreshServerPrices().catch(() => {});
+    } catch (error) {
+      const status = document.getElementById("demoStatus");
+      if (status) status.textContent = "Migration ڕەتکرایەوە: " + String(error?.message || error) + "؛ هەمان کلیلی یەکجارە بۆ retry پارێزراوە. ئەگەر MFA تازە نەکراوە، Authenticator چالاک بکە و دووبارە بچۆ ژوورەوە.";
+    } finally { button.disabled = false; }
+  };
+}
 async function finishServerLogin(token) {
   serverToken = token;
   localStorage.setItem("solanaBotSession", token);
   const remote = await serverRequest("/api/state");
-  // Preserve both copies when a legacy Cron-created server record may be empty
-  // while this browser still has paper-trading history. Never pick a winner silently.
   let local = null;
   try { local = JSON.parse(localStorage.getItem("demoTradingData") || "null"); } catch (_) {}
-  if (hasLegacyEmptyServerConflict(local, remote)) {
+  if (remote.updatedAt && hasLegacyEmptyServerConflict(local, remote)) {
     serverToken = "";
     localStorage.removeItem("solanaBotSession");
     serverModeReady = false;
     throw new Error("مێژووی مامەڵەی ئەم مۆبایلە لەگەڵ داتای سێرڤەر جیاوازە. هیچ داتایەک نەگۆڕدراوە؛ پێویستە پێش هاوکاتکردنەوە مێژووەکان بە دەستی بپشکنرێن.");
   }
-  // Enable server persistence only after the local/remote history check passes.
-  serverModeReady = true;
-  if (!remote.updatedAt) {
-    let old = null;
-    try { old = JSON.parse(localStorage.getItem("demoTradingData") || "null"); } catch (_) {}
-    if (old && Array.isArray(old.trades)) {
-      demoBalance = Number.isFinite(Number(old.balance)) ? Number(old.balance) : 100;
-      demoTrades = old.trades;
-    }
-    await saveServerState();
-  } else {
-    applyServerState(remote);
-  }
-  serverModeReady = true;
   serverLogin.style.display = "none";
   document.getElementById("serverPassword").value = "";
   const logoutButton = document.getElementById("serverLogoutButton");
   if (logoutButton) logoutButton.hidden = false;
-  renderServerControls(remote.updatedAt ? remote : {
-    autoEnabled: false, paused: false
-  });
+  if (!remote.updatedAt) {
+    // Do not silently create or overwrite state during login. Require explicit
+    // confirmation and a fresh TOTP-backed session before one-time import.
+    serverModeReady = false;
+    renderServerControls({ autoEnabled: false, paused: false });
+    ensurePaperMigrationButton();
+    const status = document.getElementById("demoStatus");
+    if (status) status.textContent = "سێرڤەر هێشتا Paper state ـی ئامادەکراوی نییە. مێژووی ئەم براوزەرە پارێزراوە؛ بۆ Migration پێویستە MFA ـی تازە بە Authenticator هەبێت.";
+    return;
+  }
+  const migrationButton = document.getElementById("paperMigrationButton");
+  if (migrationButton) migrationButton.hidden = true;
+  applyServerState(remote);
+  serverModeReady = true;
   await syncServerState();
   refreshServerPrices().catch(() => {});
   if (!serverSyncIntervalsStarted) {
