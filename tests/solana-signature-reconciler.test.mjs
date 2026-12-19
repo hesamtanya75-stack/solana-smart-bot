@@ -91,6 +91,10 @@ test("finalized string transaction errors are reported as failed", async () => {
 
 test("fails closed when finalized transaction metadata is absent or inconsistent", async () => {
   const status = result({ slot: 21, confirmations: null, err: null, confirmationStatus: "finalized" });
+  const wrongStatusId = { ...status, id: "unexpected" };
+  await assert.rejects(reconcileFinalizedSignature({
+    signature, rpcUrl, fetchImpl: async () => ok(wrongStatusId)
+  }), /response shape/);
   for (const tx of [
     { jsonrpc: "2.0", id: "signature-transaction-reconcile", result: null },
     transactionResult(22),
@@ -98,7 +102,10 @@ test("fails closed when finalized transaction metadata is absent or inconsistent
     { jsonrpc: "2.0", id: "signature-transaction-reconcile", result: {
       slot: 21, transaction: { signatures: [signature] }, meta: {}
     } },
-    transactionResult(21, { InstructionError: [0, "Custom"] })
+    transactionResult(21, { InstructionError: [0, "Custom"] }),
+    { ...transactionResult(21), id: "unexpected" },
+    transactionResult(21, false),
+    transactionResult(21, [])
   ]) {
     await assert.rejects(reconcileFinalizedSignature({
       signature, rpcUrl, fetchImpl: responseSequence(status, tx)
