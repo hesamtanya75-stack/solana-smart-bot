@@ -53,10 +53,14 @@ test("returned ledger records are defensive copies", async () => {
   const ledger = new LiveOrderLedger(fakeStorage());
   const created = await ledger.create(order, hash);
   created.record.status = "confirmed";
+  created.record.settlement.inputMint = "attacker-mutated";
   const fetched = await ledger.get(order.orderId);
   fetched.record.status = "failed";
+  fetched.record.settlement.minOutputAmountAtomic = "1";
   const again = await ledger.get(order.orderId);
   assert.equal(again.record.status, "created");
+  assert.equal(again.record.settlement.inputMint, order.settlement.inputMint);
+  assert.equal(again.record.settlement.minOutputAmountAtomic, "750");
   assert.equal(again.version, 1);
 });
 
