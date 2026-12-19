@@ -24,7 +24,7 @@ function createNonce() {
 }
 
 export function trustedTimeSigningPayload(nonce, timestampMs) {
-  return DOMAIN + "\\n" + nonce + "\\n" + String(timestampMs);
+  return DOMAIN + "\n" + nonce + "\n" + String(timestampMs);
 }
 
 export async function fetchTrustedTimeAttestation({
@@ -41,7 +41,7 @@ export async function fetchTrustedTimeAttestation({
       !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1000 || maxAgeMs > 60000 ||
       !Number.isSafeInteger(maxClockSkewMs) || maxClockSkewMs < 1000 || maxClockSkewMs > 120000 ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 15000) {
-    return { ok: false, reason: "Trusted time provider configuration is incomplete or invalid" };
+    return { ok: false, reason: "Trusted time provider is not configured or its configuration is invalid" };
   }
 
   let endpoint;
