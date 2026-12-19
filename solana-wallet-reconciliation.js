@@ -41,9 +41,11 @@ function validateTokenBalanceIndexes(rows) {
   const programs = new Map();
   for (const row of rows) {
     if (!Number.isSafeInteger(row?.accountIndex) || row.accountIndex < 0 ||
-        indexes.has(row.accountIndex) || !isValidSolanaPublicKey(row?.mint) ||
-        !TOKEN_PROGRAMS.includes(row?.programId)) {
-      return { ok: false, reason: "Finalized transaction token-balance indexes, mints, or token programs are malformed or duplicated" };
+        indexes.has(row.accountIndex) || !isValidSolanaPublicKey(row?.mint)) {
+      return { ok: false, reason: "Finalized transaction token-balance indexes or mints are malformed or duplicated" };
+    }
+    if (!TOKEN_PROGRAMS.includes(row?.programId)) {
+      return { ok: false, reason: "Finalized transaction token program is malformed or unsupported" };
     }
     const existingProgram = programs.get(row.mint);
     if (existingProgram && existingProgram !== row.programId) {
