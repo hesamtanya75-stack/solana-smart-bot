@@ -248,6 +248,71 @@ const EMBED = `<style>header.box.full{display:none!important}#srvBot{zoom:1.3514
     prefresh(); setInterval(prefresh, 6000);
   }
 })();
+</script>
+<style id="pbal-style">
+.pbal{display:block;position:relative;overflow:hidden;margin:2px 0 12px;padding:16px 16px 14px;border-radius:20px;background:radial-gradient(120% 140% at 100% 0%,rgba(139,92,246,.35),transparent 55%),linear-gradient(145deg,#1d1356,#0b0830);border:1px solid rgba(139,92,246,.55);box-shadow:0 10px 30px rgba(59,20,160,.35),inset 0 1px 0 rgba(255,255,255,.08);color:#f4f2ff}
+.pbal-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pbal-lab{font-size:14px;font-weight:700;color:#b3afe0}
+.pbal-chip{font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;direction:ltr;background:rgba(255,255,255,.08);color:#b3afe0}
+.pbal-chip.up{background:rgba(34,197,94,.16);color:#4ade80}
+.pbal-chip.dn{background:rgba(244,63,94,.16);color:#fb7185}
+.pbal .pbal-num{display:block;margin:10px 0 0;direction:ltr;text-align:center;font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.pbal-sub{display:block;text-align:center;font-size:12px;color:#b3afe0;margin-top:2px}
+.pbal-bar{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.08);margin:14px 0 12px;overflow:hidden;direction:ltr}
+.pbal-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#8b5cf6,#22c55e);transition:width .5s}
+.pbal-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pbal-cell{display:block;text-align:center;padding:9px 4px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06)}
+.pbal-cell small{display:block;font-size:11px;color:#b3afe0;margin-bottom:3px}
+.pbal-cell b{display:block;font-size:16px;font-weight:800;direction:ltr;font-variant-numeric:tabular-nums}
+.pbal-cell b.up{color:#4ade80}.pbal-cell b.dn{color:#fb7185}
+</style>
+<script>
+(function () {
+  if (window.__pbalCard) return;
+  function num(id) { var e = document.getElementById(id); return e ? parseFloat(String(e.textContent).replace(/[^0-9.\-]/g, "")) : NaN; }
+  function txt(id) { var e = document.getElementById(id); return e ? e.textContent : ""; }
+  function build() {
+    if (window.__pbalCard) return true;
+    var bal = document.getElementById("pBal");
+    var p = bal && bal.closest ? bal.closest(".extra") : null;
+    if (!p) return false;
+    window.__pbalCard = 1;
+    var hid = document.createElement("span");
+    hid.style.display = "none";
+    while (p.firstChild && p.firstChild.nodeName !== "BR") hid.appendChild(p.firstChild);
+    if (p.firstChild) p.removeChild(p.firstChild);
+    var card = document.createElement("span");
+    card.className = "pbal";
+    card.innerHTML = '<span class="pbal-top"><span class="pbal-lab">\uD83D\uDCB0 \u0628\u0627\u06B5\u0627\u0646\u0633\u06CC \u062E\u06D5\u06CC\u0627\u06B5\u06CC</span><span class="pbal-chip" id="cChip">\u2014</span></span>' +
+      '<b class="pbal-num" id="cBal">$100.00</b><span class="pbal-sub">\u062F\u06D5\u0633\u062A\u067E\u06CE\u06A9 $100.00</span>' +
+      '<span class="pbal-bar"><i id="cFill"></i></span><span class="pbal-row">' +
+      '<span class="pbal-cell"><small>\u06A9\u0631\u0627\u0648\u06D5 / \u062F\u0627\u062E\u0631\u0627\u0648</small><b id="cCount">0 / 0</b></span>' +
+      '<span class="pbal-cell"><small>\u0695\u06CE\u0698\u06D5\u06CC \u0628\u0631\u062F\u0646</small><b id="cWin">0%</b></span>' +
+      '<span class="pbal-cell"><small>\u0642\u0627\u0632\u0627\u0646\u062C\u06CC \u062E\u0627\u06B5\u06CC</small><b id="cNet">\u2014</b></span></span>';
+    p.insertBefore(hid, p.firstChild);
+    p.insertBefore(card, p.firstChild);
+    return true;
+  }
+  function upd() {
+    if (!build()) return;
+    try {
+      document.getElementById("cBal").textContent = txt("pBal");
+      document.getElementById("cCount").textContent = txt("pCount");
+      document.getElementById("cWin").textContent = txt("pWin");
+      var w = num("pWin"), pr = num("pProfit"), ls = num("pLoss");
+      if (!isNaN(w)) document.getElementById("cFill").style.width = Math.max(0, Math.min(100, w)) + "%";
+      if (isNaN(pr) || isNaN(ls)) return;
+      var n = pr - ls, up = n >= 0, sg = up ? "+" : "-";
+      var net = document.getElementById("cNet"), chip = document.getElementById("cChip");
+      net.textContent = sg + "$" + Math.abs(n).toFixed(2);
+      net.className = up ? "up" : "dn";
+      chip.textContent = (up ? "\u25B2 " : "\u25BC ") + sg + Math.abs(n).toFixed(1) + "%";
+      chip.className = "pbal-chip " + (up ? "up" : "dn");
+    } catch (e) {}
+  }
+  upd();
+  setInterval(upd, 1000);
+})();
 </script>`;
 
 // One live step: sweep open positions (stop-loss / take-profit / trailing / max hold) and mirror any paper
