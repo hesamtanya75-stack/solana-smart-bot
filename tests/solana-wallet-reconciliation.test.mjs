@@ -287,3 +287,25 @@ test("settlement verifier accepts Token-2022 mints from finalized token balance 
   assert.equal(result.inputSpentAtomic, "2500");
   assert.equal(result.outputReceivedAtomic, "950");
 });
+
+
+test("rejects a token account index reused across different mints", () => {
+  const result = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750",
+    transactionMeta: {
+      err: null,
+      preTokenBalances: [
+        tokenBalance(2, owner, inputMint, "2000"),
+        tokenBalance(3, owner, outputMint, "100")
+      ],
+      postTokenBalances: [
+        tokenBalance(2, owner, inputMint, "1000"),
+        tokenBalance(2, owner, outputMint, "900")
+      ]
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /indexes or mints are malformed or duplicated/);
+});
