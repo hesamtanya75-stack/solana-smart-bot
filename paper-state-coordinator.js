@@ -27,7 +27,7 @@ async function verifyTrustedTimeAttestationProof({ nonce, timestampMs, signature
     const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
     const verified = await crypto.subtle.verify(
       { name: "Ed25519" }, key, signatureBytes,
-      new TextEncoder().encode(TRUSTED_TIME_DOMAIN + "\\n" + nonce + "\\n" + String(timestampMs))
+      new TextEncoder().encode(TRUSTED_TIME_DOMAIN + "\n" + nonce + "\n" + String(timestampMs))
     );
     return verified
       ? { ok: true, nonce, timestampMs }
