@@ -2,6 +2,12 @@ const MAX_TRANSACTION_BYTES = 1232;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const MAX_LOGS = 128;
 const MAX_LOG_LENGTH = 2048;
+const MAX_INNER_INSTRUCTION_GROUPS = 64;
+const MAX_INNER_INSTRUCTIONS = 256;
+const MAX_INNER_ACCOUNTS = 256;
+const MAX_INNER_DATA_LENGTH = 16 * 1024;
+const MAX_INNER_STACK_HEIGHT = 64;
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]*$/;
 
 function failure(reason) {
   return Object.freeze({
@@ -35,6 +41,67 @@ function decodeCanonicalBase64(value) {
   if (bytes.length < 1 || bytes.length > MAX_TRANSACTION_BYTES ||
       btoa(binary) !== value) return null;
   return bytes;
+}
+
+function validateInnerInstructions(value) {
+  if (value === null) return { ok: true, value: null };
+  if (!Array.isArray(value) || value.length > MAX_INNER_INSTRUCTION_GROUPS) {
+    return { ok: false };
+  }
+
+  const groups = [];
+  const seenIndexes = new Set();
+  let totalInstructions = 0;
+  let previousIndex = -1;
+
+  for (const group of value) {
+    if (!isRecord(group) ||
+        !Number.isSafeInteger(group.index) ||
+        group.index < 0 || group.index >= MAX_INNER_INSTRUCTION_GROUPS ||
+        group.index <= previousIndex ||
+        seenIndexes.has(group.index) ||
+        !Array.isArray(group.instructions)) {
+      return { ok: false };
+    }
+    previousIndex = group.index;
+    seenIndexes.add(group.index);
+
+    const instructions = [];
+    for (const instruction of group.instructions) {
+      totalInstructions += 1;
+      if (totalInstructions > MAX_INNER_INSTRUCTIONS ||
+          !isRecord(instruction) ||
+          !Number.isSafeInteger(instruction.programIdIndex) ||
+          instruction.programIdIndex < 0 ||
+          instruction.programIdIndex >= MAX_INNER_ACCOUNTS ||
+          !Array.isArray(instruction.accounts) ||
+          instruction.accounts.length > MAX_INNER_ACCOUNTS ||
+          instruction.accounts.some(index =>
+            !Number.isSafeInteger(index) || index < 0 || index >= MAX_INNER_ACCOUNTS) ||
+          typeof instruction.data !== "string" ||
+          instruction.data.length > Math.ceil(MAX_INNER_DATA_LENGTH * 4 / 3) ||
+          !BASE58.test(instruction.data) ||
+          (instruction.stackHeight !== undefined &&
+            instruction.stackHeight !== null &&
+            (!Number.isSafeInteger(instruction.stackHeight) ||
+             instruction.stackHeight < 1 ||
+             instruction.stackHeight > MAX_INNER_STACK_HEIGHT))) {
+        return { ok: false };
+      }
+      instructions.push(Object.freeze({
+        programIdIndex: instruction.programIdIndex,
+        accounts: Object.freeze([...instruction.accounts]),
+        data: instruction.data,
+        stackHeight: instruction.stackHeight ?? null
+      }));
+    }
+    groups.push(Object.freeze({
+      index: group.index,
+      instructions: Object.freeze(instructions)
+    }));
+  }
+
+  return { ok: true, value: Object.freeze(groups) };
 }
 
 async function readBoundedJson(response, maxBytes) {
@@ -78,8 +145,12 @@ async function readBoundedJson(response, maxBytes) {
 
 /**
  * Read-only simulation boundary for an already-built unsigned Solana
- * transaction. Requires an explicitly injected fetch implementation; there
- * is no default network client, signer, wallet, or transaction submission path.
+ * transaction. Inner instructions are returned as bounded, untrusted CPI
+ * trace data. Their program/account indexes are not resolved to trusted keys,
+ * and the trace does not establish semantics or authorize execution.
+ *
+ * Requires an explicitly injected fetch implementation; there is no default
+ * network client, signer, wallet, or transaction submission path.
  */
 export async function simulateUnsignedTransaction({
   rpcUrl,
@@ -127,7 +198,7 @@ export async function simulateUnsignedTransaction({
               commitment: "processed",
               sigVerify: false,
               replaceRecentBlockhash: false,
-              innerInstructions: false
+              innerInstructions: true
             }
           ]
         }),
@@ -174,8 +245,14 @@ export async function simulateUnsignedTransaction({
     if (!Array.isArray(value.logs) || value.logs.length > MAX_LOGS ||
         value.logs.some(line => typeof line !== "string" || line.length > MAX_LOG_LENGTH) ||
         (value.unitsConsumed !== null && value.unitsConsumed !== undefined &&
-          (!Number.isSafeInteger(value.unitsConsumed) || value.unitsConsumed < 0))) {
-      return failure("Simulation logs or compute-unit metadata are malformed");
+          (!Number.isSafeInteger(value.unitsConsumed) || value.unitsConsumed < 0)) ||
+        !Object.prototype.hasOwnProperty.call(value, "innerInstructions")) {
+      return failure("Simulation logs, CPI trace, or compute-unit metadata are malformed or missing");
+    }
+
+    const innerInstructions = validateInnerInstructions(value.innerInstructions);
+    if (!innerInstructions.ok) {
+      return failure("Simulation CPI trace is malformed or exceeds the configured bounds");
     }
 
     return Object.freeze({
@@ -186,6 +263,9 @@ export async function simulateUnsignedTransaction({
       slot: envelope.result.context.slot,
       unitsConsumed: value.unitsConsumed ?? null,
       logs: Object.freeze([...value.logs]),
+      innerInstructions: innerInstructions.value,
+      cpiTraceAvailable: innerInstructions.value !== null,
+      cpiSemanticVerification: false,
       signed: false,
       submitted: false
     });
