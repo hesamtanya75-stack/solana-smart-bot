@@ -305,3 +305,17 @@ nonce continuity. A negative fixture corrupts the first response and confirms
 the collector stops after one connection without issuing later probes. These
 tests validate integration wiring only; they are not live provider tests and
 do not qualify operator independence.
+
+
+## Current trusted-time qualification snapshot — 2026-12-19
+
+This section supersedes any earlier blanket statement in this document that no live Roughtime endpoint has ever been contacted. The older implementation notes below are historical descriptions of the state when those changes were written; they remain accurate descriptions of their synthetic test fixtures and implementation boundaries.
+
+- The V29 CI workflow `Trusted Time Candidate Live UDP and TCP Verification` performed a fresh-nonce live probe of the GNPK candidate at `roughtime.gnpk.zip` on ports 5319 and 2002 over both UDP and TCP. The four tested endpoint/transport combinations passed the workflow's cryptographic verification, with the reported uncertainty of 3000 ms.
+- The workflow's own trust disposition is **CANDIDATE ONLY — NOT APPROVED FOR QUORUM OR PRODUCTION**.
+- This live probe establishes successful exchanges and verification for the tested endpoint/key/configuration at probe time. It does not establish operator key custody, an operator-authored root/delegation chain, upstream clock provenance, Roughtime-specific hosting, or independence from other quorum operators.
+- The Worker runtime still uses only the V2 gateway assertion client. It does not fetch and verify upstream RFC 10049 Roughtime packets or root/delegation chains. No external trusted-time gateway or production V2 key is provisioned.
+- The quorum policy helper is not a cryptographic verifier. Its `verified: true` input is a trust boundary: callers must only supply samples already authenticated by a separately reviewed verifier and pinned operator roots. The helper's distinct `operatorId` check alone cannot prove real-world operator or infrastructure independence.
+- Therefore trusted-time quorum remains **BLOCKED / FAIL-CLOSED**. GNPK receives no quorum credit. Do not populate production root pins, gateway keys, Program Manifest, or Instruction Allowlist from the CI candidate probe.
+
+The above is a status clarification based on the recorded CI result and documentary review. It does not represent a new probe in this documentation commit. No production deployment, Cloudflare resource/binding/secret change, live-state access or migration, signing, submission, Mainnet action, or PR merge was performed.
