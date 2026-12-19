@@ -83,7 +83,7 @@ export async function fetchTrustedTimeAttestation({
 
   const declaredLength = response.headers?.get?.("content-length");
   if (declaredLength !== null && declaredLength !== undefined &&
-      (!/^\\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
+      (!/^\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength)) ||
        Number(declaredLength) > 1024)) {
     return { ok: false, reason: "Trusted time gateway response is too large or has an invalid length" };
   }
