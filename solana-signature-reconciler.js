@@ -51,7 +51,7 @@ async function readBoundedJson(response) {
   catch { throw new Error("Signature reconciliation RPC returned invalid JSON"); }
 }
 
-export async function reconcileFinalizedSignature({
+async function reconcileFinalizedSignatureSingle({
   signature, rpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
 }) {
   if (typeof signature !== "string" || !SIGNATURE_PATTERN.test(signature)) {
@@ -168,5 +168,52 @@ export async function reconcileFinalizedSignature({
     transactionMetaVerified: true,
     transactionMeta,
     chainError: transactionFailed ? transactionMeta.err : null
+  });
+}
+
+
+function canonicalJson(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  return "{" + Object.keys(value).sort().map(key =>
+    JSON.stringify(key) + ":" + canonicalJson(value[key])
+  ).join(",") + "}";
+}
+
+/**
+ * Require independent RPC providers to agree before terminal reconciliation.
+ * The single-provider helper remains available only as an internal primitive;
+ * callers that finalize ledger orders must supply a distinct corroborating URL.
+ */
+export async function reconcileFinalizedSignature({
+  signature, rpcUrl, corroboratingRpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
+}) {
+  let primary;
+  let corroborating;
+  try {
+    primary = new URL(rpcUrl);
+    corroborating = new URL(corroboratingRpcUrl);
+  } catch {
+    throw new TypeError("Two independent HTTPS RPC providers are required");
+  }
+  if (primary.protocol !== "https:" || corroborating.protocol !== "https:" ||
+      primary.hostname.toLowerCase() === corroborating.hostname.toLowerCase() ||
+      primary.username || primary.password || corroborating.username || corroborating.password ||
+      primary.port || corroborating.port) {
+    throw new TypeError("Two independent HTTPS RPC providers are required");
+  }
+  const [first, second] = await Promise.all([
+    reconcileFinalizedSignatureSingle({ signature, rpcUrl: primary.href, fetchImpl, now, timeoutMs }),
+    reconcileFinalizedSignatureSingle({ signature, rpcUrl: corroborating.href, fetchImpl, now, timeoutMs })
+  ]);
+  if (first.outcome !== second.outcome || first.slot !== second.slot ||
+      (first.outcome !== "pending" &&
+       canonicalJson(first.transactionMeta) !== canonicalJson(second.transactionMeta))) {
+    throw new Error("Independent RPC providers disagree on finalized transaction evidence");
+  }
+  return Object.freeze({
+    ...first,
+    rpcProvidersVerified: 2,
+    corroboratingProviderVerified: true
   });
 }
