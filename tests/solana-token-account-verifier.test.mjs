@@ -122,6 +122,15 @@ test("rejects Token-2022 extension layouts rather than assuming the base prefix 
   assert.match(verifyRawTokenAccountBinding(input).reason, /extension layout/);
 });
 
+test("rejects non-zero payload bytes when a COption tag declares None", () => {
+  for (const [offset, payloadOffset] of [[72, 76], [109, 113], [129, 133]]) {
+    const malformed = fixture();
+    malformed.accountInfo.data.writeUInt32LE(0, offset);
+    malformed.accountInfo.data[payloadOffset] = 1;
+    assert.equal(verifyRawTokenAccountBinding(malformed).ok, false);
+  }
+});
+
 test("rejects malformed COption tags and non-byte account data", () => {
   const malformed = fixture();
   malformed.accountInfo.data.writeUInt32LE(2, 72);
