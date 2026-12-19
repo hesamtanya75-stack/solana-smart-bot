@@ -107,3 +107,11 @@ No semantic approval can be responsibly inferred from documentation, labels, a m
 Focused tests exist for ATA derivation, raw account binding, TransferChecked decoding, frozen-intent comparison, compiled-message decoding, CPI index resolution/stack-height bounds, and the empty manifest's fail-closed behavior. Their status is established only by CI runs attached to the exact current PR head SHA; prior-SHA runs are stale.
 
 All helpers remain offline or read-only and non-authorizing. No production program ID, RPC endpoint, credential, private key, trusted-time root, Cloudflare resource, or live-state value is added or modified by this evidence note. No merge, deployment, signing, submission, or Mainnet action is performed.
+
+## Exact-head review checkpoint — 2026-12-19
+
+The following additional raw token-account canonicalization rule is implemented in `solana-token-account-verifier.js`: when a base-layout COption tag declares `None`, its associated payload bytes must also be all zero. The rule covers the delegate payload, native-reserve payload, and close-authority payload. Non-zero payload bytes are rejected rather than silently accepted as a non-canonical absent value. Regression tests cover all three payload ranges. This remains an offline parser of caller-supplied bytes; it does not authenticate an RPC account response or establish account freshness.
+
+Exact PR #139 head at this checkpoint: `d253936090f6e1b938074a10b8ea6b12b939676e`. The six check-runs attached to that exact SHA completed successfully: order policy, signature reconciliation, unsigned transaction construction (two workflow check-runs), Worker State, and GNPK RFC 10049 v1 live UDP/TCP probes. The PR metadata remains Open / Draft / Unmerged.
+
+The successful checks do not change the semantic release gates above. In particular, the program manifest remains empty; the compiled decoder only describes supported top-level TransferChecked instructions; CPI trace handling remains structural and unauthenticated; and the GNPK result remains one candidate root with four transport/port probes, not an independent multi-operator quorum. The PR is not approved for signing, submission, Mainnet trading, or Production deployment.
