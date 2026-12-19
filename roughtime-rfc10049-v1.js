@@ -8,8 +8,8 @@ const MAX_PACKET_BYTES = 65_507;
 const MAX_TAGS = 64;
 const MAX_PATH_NODES = 32;
 const VERSION = 1;
-const RESPONSE_CONTEXT = new TextEncoder().encode("Roughtime v1 response signature\\0");
-const DELEGATION_CONTEXT = new TextEncoder().encode("Roughtime v1 delegation signature\\0");
+const RESPONSE_CONTEXT = new TextEncoder().encode("Roughtime v1 response signature\0");
+const DELEGATION_CONTEXT = new TextEncoder().encode("Roughtime v1 delegation signature\0");
 
 function asBytes(value) {
   if (value instanceof Uint8Array) return value;
@@ -214,8 +214,8 @@ function encodeMessage(entries) {
   const offsets = [];
   let valueLength = 0;
   for (let i = 0; i < normalized.length - 1; i++) {
-    offsets.push(writeU32(valueLength));
     valueLength += normalized[i].value.byteLength;
+    offsets.push(writeU32(valueLength));
   }
   valueLength += normalized[normalized.length - 1].value.byteLength;
   const header = concatBytes(
