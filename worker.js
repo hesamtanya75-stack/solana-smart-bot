@@ -3,6 +3,7 @@ export { PaperStateCoordinator } from "./paper-state-coordinator.js";
 export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
+import { comparePaperPrices } from "./paper-price-agreement.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
@@ -15,6 +16,9 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 // Paper-only fill assumptions. These are simulation safeguards, not live-order settings.
 const SLIPPAGE_PCT = 1;
 const MIN_SELL_RETURN = 0.70;
+const PAPER_BUY_USDC_ATOMIC = "5000000";
+const PAPER_QUOTE_MAX_AGE_MS = 15000;
+const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const DEFAULT_STATE = {
   balance: 100,
   trades: [],
@@ -374,16 +378,18 @@ async function getDexJson(url, env, ttlSeconds = 30) {
 function mintDetails(account) {
   const value = account?.value;
   if (!value) throw new Error("Mint account unavailable");
-  let mintAuthority = null, freezeAuthority = null, extensions = [];
+  let mintAuthority = null, freezeAuthority = null, extensions = [], decimals = null;
   const parsed = value.data?.parsed?.info;
   if (parsed) {
     mintAuthority = !!parsed.mintAuthority;
     freezeAuthority = !!parsed.freezeAuthority;
+    if (Number.isInteger(parsed.decimals)) decimals = parsed.decimals;
   }
   const raw = value.data;
   if (Array.isArray(raw) && typeof raw[0] === "string") {
     const bytes = Uint8Array.from(atob(raw[0]), c => c.charCodeAt(0));
     if (bytes.length >= 82) {
+      decimals = bytes[44];
       const u32 = i => (bytes[i] | (bytes[i+1] << 8) | (bytes[i+2] << 16) | (bytes[i+3] << 24)) >>> 0;
       const ma = u32(0), fa = u32(46);
       if (ma <= 1 && fa <= 1) {
@@ -403,8 +409,59 @@ function mintDetails(account) {
       }
     }
   }
-  return { mintAuthority, freezeAuthority, extensions, owner: value.owner };
+  return { mintAuthority, freezeAuthority, extensions, decimals, owner: value.owner };
 }
+async function checkPriceAgreement(mint, dexPriceHint, env) {
+  // Always fetch both observations directly; do not use the cached DexScreener
+  // market snapshot for this safety gate.
+  const [quote, dexResponse] = await Promise.all([
+    fetchJupiterQuote({
+      inputMint: SOLANA_USDC_MINT,
+      outputMint: mint,
+      amountAtomic: PAPER_BUY_USDC_ATOMIC,
+      apiKey: env.JUPITER_API_KEY
+    }),
+    fetch("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+      redirect: "error"
+    })
+  ]);
+  if (!dexResponse?.ok) throw new Error("Fresh DexScreener price unavailable");
+  const dexData = await dexResponse.json();
+  const market = (dexData?.pairs || [])
+    .filter(pair => pair.chainId === "solana" && pair.baseToken?.address === mint)
+    .sort((a, b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
+  const dexPriceUsd = Number(market?.priceUsd || 0);
+  if (!(dexPriceUsd > 0) || !Number.isFinite(dexPriceUsd)) {
+    throw new Error("Fresh DexScreener price is invalid");
+  }
+  if (!Number.isSafeInteger(quote.fetchedAt) ||
+      quote.fetchedAt > Date.now() ||
+      Date.now() - quote.fetchedAt > PAPER_QUOTE_MAX_AGE_MS ||
+      quote.inputMint !== SOLANA_USDC_MINT || quote.outputMint !== mint ||
+      quote.inputAmountAtomic !== PAPER_BUY_USDC_ATOMIC ||
+      quote.evidenceClass !== "provider-response-unverified") {
+    throw new Error("Jupiter quote is stale or does not match the requested Paper Buy");
+  }
+  const mintAccount = await rpcSingle("getAccountInfo", [mint, { encoding: "base64", commitment: "confirmed" }], env);
+  const decimals = mintDetails(mintAccount).decimals;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+    throw new Error("Mint decimals unavailable; price agreement cannot be verified");
+  }
+  const outputAtomic = BigInt(quote.outputAmountAtomic);
+  const outputTokens = Number(outputAtomic) / (10 ** decimals);
+  const jupiterPriceUsd = 5 / outputTokens;
+  const comparison = comparePaperPrices({ dexPriceUsd, jupiterPriceUsd });
+  if (!comparison.ok) {
+    return { ok: false, reason: "Jupiter/DexScreener price deviation exceeds the 1% Paper Buy limit",
+      deviationPct: comparison.deviationPct };
+  }
+  return { ok: true, deviationPct: comparison.deviationPct,
+    dexPriceUsd, jupiterPriceUsd, evidenceClass: "provider-response-unverified" };
+}
+
 async function inspectMint(mint, env) {
   // Check for a real Solana market first. New-token profile entries can exist
   // before DexScreener has indexed a tradable pair; avoid spending RPC calls then.
