@@ -982,8 +982,17 @@ export default {
                 !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0 ||
                 !Number.isFinite(Number(row.tokens)) || Number(row.tokens) <= 0 ||
                 !Number.isFinite(Number(row.buyPrice)) || Number(row.buyPrice) <= 0 ||
-                (row.sold !== undefined && typeof row.sold !== "boolean")) throw new Error("Legacy Paper trade row is invalid");
-            return { ...row, mode: "paper" };
+                (row.sold !== undefined && typeof row.sold !== "boolean") ||
+                (row.id !== undefined && (typeof row.id !== "string" || !row.id || row.id.length > 80)) ||
+                (row.boughtAt !== undefined && (typeof row.boughtAt !== "string" || row.boughtAt.length > 64))) {
+              throw new Error("Legacy Paper trade row is invalid");
+            }
+            // Older browser trades had no stable position ID. Assign one
+            // deterministically so an ambiguous migration retry is identical
+            // and every imported open position remains manually sellable.
+            const id = row.id || ("legacy-" + index + "-" + String(row.mint).slice(-8));
+            const boughtAt = row.boughtAt || "1970-01-01T00:00:00.000Z";
+            return { ...row, id, boughtAt, mode: "paper" };
           });
           const idempotencyKey = request.headers.get("Idempotency-Key") || "";
           if (!/^[A-Za-z0-9:_-]{16,160}$/.test(idempotencyKey)) return json({ error: "Idempotency-Key required" }, 400);
