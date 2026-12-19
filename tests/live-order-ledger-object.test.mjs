@@ -496,3 +496,46 @@ test("RPC failure preserves the exact uncertain ledger state and version for saf
   assert.equal(after.record.reconciliationResult, undefined);
   assert.equal(after.record.settlementProof, undefined);
 });
+
+
+test("provider disagreement cannot finalize an uncertain order or advance its version", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret,
+    SOLANA_RPC_URL: "https://rpc-primary.example.com",
+    ALCHEMY_API_KEY: "test-alchemy-key"
+  }, {
+    now: () => 1_800_000_000_300,
+    fetchImpl: async (url, options) => {
+      const payload = JSON.parse(options.body);
+      if (payload.method === "getSignatureStatuses") {
+        return rpcOk({
+          jsonrpc: "2.0", id: "signature-reconcile",
+          result: { value: [{ slot: 102, err: null, confirmationStatus: "finalized" }] }
+        });
+      }
+      const isAlchemy = url.includes("solana-mainnet.g.alchemy.com");
+      return rpcOk({
+        jsonrpc: "2.0", id: "signature-transaction-reconcile",
+        result: {
+          slot: 102,
+          transaction: { signatures: ["S".repeat(64)] },
+          meta: { err: null, fee: isAlchemy ? 6000 : 5000 }
+        }
+      });
+    }
+  });
+  await stageReconciliationOrder(object);
+
+  const response = await object.fetch(internalRequest("/reconcile-order", {
+    orderId: orderRecord.orderId, expectedVersion: 4
+  }));
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).reason, /reconciliation failed/);
+
+  const after = await object.ledger.get(orderRecord.orderId);
+  assert.equal(after.version, 4);
+  assert.equal(after.record.status, "reconciliation_required");
+  assert.equal(after.record.signature, "S".repeat(64));
+  assert.equal(after.record.reconciliationResult, undefined);
+  assert.equal(after.record.settlementProof, undefined);
+});
