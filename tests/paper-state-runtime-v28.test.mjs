@@ -685,7 +685,7 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
     const recoveredStub = await liveOrderStub(restarted);
     const duplicate = await recoveredStub.fetch(
       "https://live-order-ledger.internal/create-order",
-      postJson("https://live-order-ledger.internal/create-order", { record: order, requestHash })
+      postJson("https://live-order-ledger.internal/create-order", { record: order })
     );
     assert.equal(duplicate.status, 200);
     const recovered = await duplicate.json();
@@ -697,7 +697,7 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
     const changedRequest = await recoveredStub.fetch(
       "https://live-order-ledger.internal/create-order",
       postJson("https://live-order-ledger.internal/create-order", {
-        record: order, requestHash: "b".repeat(64)
+        record: { ...order, createdAt: order.createdAt + 1 }
       })
     );
     assert.equal(changedRequest.status, 409);
