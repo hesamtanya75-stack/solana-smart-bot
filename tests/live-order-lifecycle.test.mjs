@@ -75,6 +75,10 @@ test("order records reject unexpected fields and malformed finalization metadata
   assert.equal(validateOrderRecord({ ...base, clientOverride: true }).ok, false);
   assert.equal(validateOrderRecord({ ...base, finalizedAt: "later" }).ok, false);
   assert.equal(validateOrderRecord({ ...base, status: "confirmed", signature: "S".repeat(64), finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_100, reconciliationResult: "confirmed", settlementProof: { ...settlementProof, finalizedSlot: 0 } }).ok, false);
+  const singleProviderProof = { ...settlementProof };
+  delete singleProviderProof.rpcProvidersVerified;
+  delete singleProviderProof.corroboratingProviderVerified;
+  assert.equal(validateOrderRecord({ ...base, status: "confirmed", signature: "S".repeat(64), finalizedAt: 1_800_000_000_100, reconciledAt: 1_800_000_000_100, reconciliationResult: "confirmed", settlementProof: singleProviderProof }).ok, false);
   assert.equal(validateOrderRecord({ ...base, failureReason: "x".repeat(501) }).ok, false);
 });
 
