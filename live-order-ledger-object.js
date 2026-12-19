@@ -3,6 +3,7 @@
  * Internal Worker binding only; this object cannot sign or submit swaps.
  */
 import { LiveOrderLedger } from "./live-order-ledger.js";
+import { validateOrderRecord } from "./live-order-lifecycle.js";
 import { reservePreparedEvidence } from "./live-order-evidence-reservation.js";
 import { reconcileFinalizedSignatureWithIndependentProviders } from "./solana-signature-reconciler.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
@@ -55,6 +56,24 @@ async function readBoundedJsonRequest(request, maxBytes) {
   } catch {
     return { ok: false, status: 400, error: "Invalid JSON payload" };
   }
+}
+
+function canonicalizeJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalizeJson(value[key])]));
+  }
+  return value;
+}
+
+async function fingerprintOrderRecord(record) {
+  const validation = validateOrderRecord(record);
+  if (!validation.ok || record.status !== "created") {
+    throw new TypeError("Only a valid created order can be fingerprinted");
+  }
+  const canonical = JSON.stringify(canonicalizeJson(record));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function reply(data, status = 200) {
@@ -121,10 +140,11 @@ export class LiveOrderLedgerObject {
       }
 
       if (url.pathname === "/create-order") {
-        if (Object.keys(body).sort().join(",") !== "record,requestHash") {
+        if (Object.keys(body).sort().join(",") !== "record") {
           return reply({ error: "Invalid create-order payload" }, 400);
         }
-        const result = await this.ledger.create(body.record, body.requestHash);
+        const requestHash = await fingerprintOrderRecord(body.record);
+        const result = await this.ledger.create(body.record, requestHash);
         return reply(result, result.ok ? 200 : result.conflict ? 409 : 400);
       }
 
