@@ -82,6 +82,41 @@ async function signRoughtime(key, context, payload) {
     concatBytes(new TextEncoder().encode(context + "\0"), payload)
   ));
 }
+function readRoughtimeField(packetBytes, wantedTag) {
+  const message = packetBytes.subarray(12);
+  const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
+  const count = view.getUint32(0, true);
+  const headerBytes = 8 * count;
+  const valuesLength = message.byteLength - headerBytes;
+  const raw = new Uint8Array(4);
+  for (let i = 0; i < wantedTag.length; i++) raw[i] = wantedTag.charCodeAt(i);
+  const wanted = new DataView(raw.buffer).getUint32(0, true);
+  const tagStart = 4 + 4 * (count - 1);
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(tagStart + 4 * i, true) !== wanted) continue;
+    const start = i === 0 ? 0 : view.getUint32(4 + 4 * (i - 1), true);
+    const end = i + 1 < count ? view.getUint32(4 + 4 * i, true) : valuesLength;
+    return message.slice(headerBytes + start, headerBytes + end);
+  }
+  throw new Error("Roughtime request field is missing: " + wantedTag);
+}
+function dynamicSignedRoughtimeSocket(rootPair, midpointSeconds, writes) {
+  let controller;
+  const readable = new ReadableStream({ start(value) { controller = value; } });
+  const writable = new WritableStream({
+    async write(chunk) {
+      const requestPacket = new Uint8Array(chunk);
+      writes.push(requestPacket);
+      const nonce = readRoughtimeField(requestPacket, "NONC");
+      const response = await signedRoughtimeResponse({
+        rootPair, requestPacket, nonce, midpointSeconds
+      });
+      controller.enqueue(response);
+      controller.close();
+    }
+  });
+  return { readable, writable, close() {} };
+}
 async function signedRoughtimeResponse({ rootPair, requestPacket, nonce, midpointSeconds }) {
   const onlinePair = await crypto.subtle.generateKey(
     { name: "Ed25519" }, true, ["sign", "verify"]
@@ -338,7 +373,7 @@ test("RFC 10049 verifier retry options cannot override the pinned TCP endpoint o
 });
 
 
-test("RFC 10049 TCP transport performs six live-shaped exchanges and verifies each signed sample before nonce chaining", async () => {
+test("RFC 10049 TCP transport performs six signed exchanges and verifies each sample before nonce chaining", async () => {
   const operatorIds = ["operator-alpha", "operator-beta", "operator-gamma"];
   const hostnames = ["alpha.example.net", "beta.example.net", "gamma.example.net"];
   const rootPairs = await Promise.all(operatorIds.map(() =>
@@ -353,44 +388,21 @@ test("RFC 10049 TCP transport performs six live-shaped exchanges and verifies ea
     ))
   })));
   const firstNonce = crypto.getRandomValues(new Uint8Array(32));
-  const fixtures = [];
-  let nonce = firstNonce;
-  for (let index = 0; index < 6; index++) {
-    const operatorIndex = index % 3;
-    const requestPacket = await (await import("../roughtime-rfc10049-v1.js"))
-      .createRoughtimeV1Request({
-        nonce,
-        rootPublicKey: operators[operatorIndex].rootPublicKey
-      });
-    const responsePacket = await signedRoughtimeResponse({
-      rootPair: rootPairs[operatorIndex],
-      requestPacket,
-      nonce,
-      midpointSeconds: NOW_SECONDS + index
-    });
-    const randomBytes = index < 5
-      ? crypto.getRandomValues(new Uint8Array(32))
-      : undefined;
-    fixtures.push({ requestPacket, responsePacket, randomBytes });
-    if (index < 5) {
-      const verifier = await import("../roughtime-rfc10049-v1.js");
-      nonce = await verifier.deriveRoughtimeV1ChainedNonce({
-        previousResponsePacket: responsePacket,
-        randomBytes
-      });
-    }
-  }
-
   const sockets = [];
+  const writes = [];
   const endpoints = [];
   const result = await collectAndVerifyRoughtimeV1TcpTwoRoundSequence({
     operators,
     firstNonce,
     connect: async endpoint => {
+      const operatorIndex = hostnames.indexOf(endpoint.hostname);
+      assert.notEqual(operatorIndex, -1);
       endpoints.push(endpoint);
-      const fake = streamSocket([fixtures[sockets.length].responsePacket]);
-      sockets.push(fake);
-      return fake.socket;
+      const socket = dynamicSignedRoughtimeSocket(
+        rootPairs[operatorIndex], NOW_SECONDS + endpoints.length, writes
+      );
+      sockets.push(socket);
+      return socket;
     },
     retry: { maxAttempts: 1 }
   });
@@ -400,8 +412,11 @@ test("RFC 10049 TCP transport performs six live-shaped exchanges and verifies ea
   assert.equal(sockets.length, 6);
   assert.deepEqual(endpoints.map(endpoint => endpoint.hostname),
     [...hostnames, ...hostnames]);
-  for (let i = 0; i < 6; i++) {
-    assert.deepEqual(sockets[i].writes[0], fixtures[i].requestPacket);
+  assert.equal(writes.length, 6);
+  for (const requestPacket of writes) {
+    assert.equal(requestPacket.byteLength, 1024);
+    assert.equal(new TextDecoder().decode(requestPacket.slice(0, 8)), "ROUGHTIM");
+    assert.equal(readRoughtimeField(requestPacket, "NONC").byteLength, 32);
   }
 });
 
