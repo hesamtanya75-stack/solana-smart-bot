@@ -1157,66 +1157,49 @@ const safeValue = Number.isFinite(value) ? value : 0;
   `;
 }
 
-renderDemoHistory();document.getElementById("demoBuy").onclick = function () {
-  const mint = document.getElementById("mint").value.trim();
-  const status = document.getElementById("demoStatus");
-
-  if (!mint || document.getElementById("result").style.display === "none") {
-    status.innerText = "سەرەتا کۆینێک پشکنین بکە.";
-    return;
-  }
-
-  if (window.demoBuyAllowed !== true) {
-    status.innerText =
-      "⛔ کڕینی خەیاڵی ڕەتکرایەوە:\n" +
-      (window.demoBuyBlockReasons || ["پشکنین تەواو نییە."]).join("\n");
-    return;
-  }
-
-  const duplicate = demoTrades.find(
-  t =>
-    String(t.mint).trim().toLowerCase() === mint.trim().toLowerCase() &&
-    t.sold !== true
-);
-
-if (duplicate) {
-  status.innerText =
-    "ئەم کۆینە هێشتا نەفرۆشراوە؛ دووبارە کڕین ڕێگەپێنەدراوە.\nناونیشانی تۆمارکراو:\n" + duplicate.mint;
-  return;
+async function paperIdempotencyKey(action, payload) {
+  const fingerprintBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(action + "\\n" + JSON.stringify(payload)));
+  const fingerprint = [...new Uint8Array(fingerprintBytes)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const storageKey = "ssb:paper-op:v27:" + action + ":" + fingerprint;
+  let key = localStorage.getItem(storageKey);
+  if (!key) { key = crypto.randomUUID().replace(/-/g, ""); localStorage.setItem(storageKey, key); }
+  return { key, storageKey };
 }
-
-  if (demoBalance < 5) {
-    status.innerText = "باڵانسی خەیاڵی بەس نییە.";
+renderDemoHistory();
+document.getElementById("demoBuy").onclick = async function () {
+  const mint = String(document.getElementById("mint")?.value || "").trim();
+  const status = document.getElementById("demoStatus");
+  if (!mint || document.getElementById("result")?.style.display === "none") {
+    if (status) status.textContent = "سەرەتا کۆینێک پشکنین بکە.";
     return;
   }
-
-  const price = Number(window.lastTokenPrice || 0);
-
-  if (price <= 0) {
-    status.innerText = "نرخی کۆین بەردەست نییە.";
+  if (window.demoBuyAllowed !== true) {
+    if (status) status.textContent = "⛔ کڕینی Paper ڕەتکرایەوە:\\n" + (window.demoBuyBlockReasons || ["پشکنین تەواو نییە."]).join("\\n");
     return;
   }
-
-  demoBalance -= 5;
-  demoTrades.push({
-    mint,
-    amount: 5,
-    buyPrice: price,
-    tokens: 5 / price
-  });
-
-  saveDemoState();
-
-  document.getElementById("demoBalance").innerText =
-    "$" + demoBalance.toFixed(2);
-
-  renderDemoHistory();
-
-  status.innerText = "کڕینی خەیاڵی تەواو بوو؛ هیچ پارەی ڕاستەقینە نەچووە.";
-  updateDemoProfit();
-
-  
-};function updateDemoProfit() {
+  if (!serverModeReady) {
+    if (status) status.textContent = "Paper API ئامادە نییە؛ سەرەتا بچۆ ژوورەوە و Migration ـی پێویست تەواو بکە.";
+    return;
+  }
+  const payload = { mint };
+  const identity = await paperIdempotencyKey("buy", payload);
+  const button = document.getElementById("demoBuy");
+  if (button) button.disabled = true;
+  try {
+    const result = await serverRequest("/api/paper-buy", {
+      method: "POST", headers: { "Idempotency-Key": identity.key }, body: JSON.stringify(payload)
+    });
+    if (result?.ok !== true || result?.action !== "buy" || result?.state?.mode !== "paper") {
+      throw new Error("Worker did not confirm the Paper Buy commit");
+    }
+    localStorage.removeItem(identity.storageKey);
+    applyServerState(result.state);
+    if (status) status.textContent = "کڕینی Paper لە Worker پشتڕاست کرایەوە؛ هیچ مامەڵەی Mainnet ئەنجام نەدرا.";
+  } catch (error) {
+    if (status) status.textContent = "کڕینی Paper سەرکەوتوو نەبوو: " + String(error?.message || error) + "؛ هەمان Idempotency-Key بۆ retry پارێزراوە.";
+  } finally { if (button) button.disabled = false; }
+};
+function updateDemoProfit() {
   const box = document.getElementById("demoProfit");
   if (!box) return;
 
