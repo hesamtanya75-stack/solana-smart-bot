@@ -220,3 +220,28 @@ test("production gateway entry point ignores caller-supplied collector injection
   assert.equal(result.ok, false);
   assert.match(result.reason, /collection failed/);
 });
+
+
+test("gateway service computes exact trusted-time midpoint near the safe-integer limit", async () => {
+  const f = await fixture();
+  const lower = Number.MAX_SAFE_INTEGER - 1000;
+  const upper = Number.MAX_SAFE_INTEGER - 1;
+  const edgeSamples = IDS.flatMap(operatorId => [
+    { operatorId, lowerBoundMs: lower, upperBoundMs: upper },
+    { operatorId, lowerBoundMs: lower, upperBoundMs: upper }
+  ]);
+  const service = createTrustedTimeV2GatewayServiceWithCollector({
+    operators: f.operators,
+    connect: async () => {},
+    gatewayKeyId: "gateway-test-key",
+    gatewayPrivateKey: f.gatewayKeys.privateKey,
+    collectSequence: async () => ({ ok: true, operatorIds: IDS, samples: edgeSamples })
+  });
+  const result = await service.issue({ nonce: NONCE });
+  assert.equal(result.ok, true);
+  assert.equal(result.attestation.timestampMs, lower + Math.floor((upper - lower) / 2));
+  assert.equal(result.attestation.uncertaintyMs, Math.ceil((upper - lower) / 2));
+  assert.equal(Number.isSafeInteger(
+    result.attestation.timestampMs + result.attestation.uncertaintyMs
+  ), true);
+});
