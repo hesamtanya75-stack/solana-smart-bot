@@ -213,7 +213,7 @@ test("distinct RPC endpoints must agree on finalized slot and transaction metada
       if (JSON.parse(options.body).method === "getSignatureStatuses") return ok(status);
       return ok(url.includes("rpc-a.example.com") ? firstTx : secondTx);
     }
-  }), /providers disagree/);
+  }), /endpoints disagree/);
 });
 
 test("endpoint corroboration rejects same-host and insecure endpoints", async () => {
