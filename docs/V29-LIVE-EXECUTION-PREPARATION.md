@@ -360,3 +360,24 @@ The V2 gateway collector seam has been separated into two entry points:
 This removes the prior accidental configuration seam from the production factory. It does not establish operator independence or provision a gateway, keys, roots, or deployment. The core module remains an internal test seam and must not be used by production hosting code.
 
 **Gate remains BLOCKED / FAIL-CLOSED** until the new exact-SHA CI run passes, production composition is independently reviewed, and operator/root provenance evidence is accepted. No live probe, production deploy, Cloudflare mutation, live-state migration, signing, submission, Mainnet enablement, or PR merge was performed for this change.
+
+## Exact-head verification checkpoint — 2026-12-19
+
+Verified against PR #139 head `2465e62f24c65a83b42e54ca09883a7ba918c4b7` on the current branch `v29-live-execution-preparation`:
+
+- PR metadata: Open / Draft / Unmerged.
+- Worker State exact-branch push run `50511116387`: success. The full Node test suite reported 432 tests, 432 passed, 0 failed; the Worker/DO validation build completed with Wrangler `--dry-run` and exited without publishing.
+- Live Order Policy exact-branch push run `50511116395`: success; Wrangler validation was dry-run only.
+- PR-associated runs for this same head: Live Order Reconciliation `50511120175`, Trusted Time Candidate Live UDP/TCP `50511120139`, Unsigned Transaction Construction `50511120260`, Worker State `50511120150`, and Live Order Policy `50511120216`: all completed successfully.
+- Worker State PR run completed its runtime regression tests, browser dependency setup, migration-helper syntax check, and Worker/DO build validation successfully.
+- Trusted Time candidate probe reported 4/4 GNPK endpoint/transport combinations passing fresh-nonce RFC 10049 v1 cryptographic verification, with 3,000 ms uncertainty. This is one candidate root/operator only; it does not establish key custody, clock provenance, or independent quorum membership.
+- Combined commit status still reports the external Deno Deploy context as failed. No Deno deployment or billing/resource action was attempted.
+
+### Remaining release blockers — unchanged
+
+1. **Trusted Time:** only GNPK has a recorded live candidate probe in this branch. Three independently governed operators, authenticated root/key custody, upstream clock provenance, and a provisioned external gateway with independently reviewed key custody are not established. Keep the three-source quorum blocked.
+2. **Program/semantic policy:** the immutable program manifest remains intentionally empty. No reviewed deployed program identity, instruction ABI/account-role schema, ALT policy, or CPI policy authorizes transactions.
+3. **Execution path:** signing and submission are not implemented or authorized. The mock signer is test-only; transaction construction/simulation is unsigned; reconciliation is read-only.
+4. **Operational evidence:** green CI and dry-run builds do not establish production runtime behavior, provider independence, or Mainnet readiness.
+
+No production trust roots, secrets, Cloudflare resources/bindings/namespaces/KV/Durable Objects, live state, deployment settings, or Mainnet settings were changed. No merge, deployment, signing, or transaction submission occurred. Keep PR #139 Open / Draft / Unmerged and retain all fail-closed gates.
