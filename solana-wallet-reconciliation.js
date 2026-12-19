@@ -44,7 +44,7 @@ function readOwnerMintAmount(rows, owner, mint) {
     if (!Number.isSafeInteger(row.accountIndex) || row.accountIndex < 0 ||
         indexes.has(row.accountIndex) ||
         !row.uiTokenAmount || typeof row.uiTokenAmount.amount !== "string" ||
-        !/^\\d+$/.test(row.uiTokenAmount.amount) ||
+        !/^\d+$/.test(row.uiTokenAmount.amount) ||
         !Number.isInteger(row.uiTokenAmount.decimals) ||
         row.uiTokenAmount.decimals < 0 || row.uiTokenAmount.decimals > 18) {
       return { ok: false, reason: "Matching owner token-balance entry is malformed or duplicated" };
@@ -71,8 +71,8 @@ export function verifyFinalizedTokenSettlement({
 }) {
   if (!isValidSolanaPublicKey(owner) || !isValidSolanaPublicKey(inputMint) ||
       !isValidSolanaPublicKey(outputMint) || inputMint === outputMint ||
-      typeof inputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(inputAmountAtomic) ||
-      typeof minOutputAmountAtomic !== "string" || !/^[1-9]\\d*$/.test(minOutputAmountAtomic)) {
+      typeof inputAmountAtomic !== "string" || !/^[1-9]\d*$/.test(inputAmountAtomic) ||
+      typeof minOutputAmountAtomic !== "string" || !/^[1-9]\d*$/.test(minOutputAmountAtomic)) {
     return { ok: false, reason: "Token settlement expectations are invalid" };
   }
   if (!transactionMeta || typeof transactionMeta !== "object" ||
