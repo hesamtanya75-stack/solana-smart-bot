@@ -56,8 +56,8 @@ export function trustedTimeV2SigningPayload({
  * that remains a separate provisioning, implementation, and audit gate.
  */
 export async function verifyTrustedTimeV2AttestationProof({
-  keyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds,
-  signature: signatureBase64, publicKeyBase64
+  keyId, expectedKeyId, nonce, timestampMs, uncertaintyMs, sourceOperatorIds,
+  signature: signatureBase64, pinnedPublicKeyBase64
 } = {}) {
   let payload;
   try {
@@ -68,10 +68,16 @@ export async function verifyTrustedTimeV2AttestationProof({
     return { ok: false, reason: "Trusted time V2 proof fields are invalid" };
   }
 
-  const publicKeyBytes = decodeBase64(publicKeyBase64, 32);
+  // A valid signature is not an identity guarantee unless the verifier obtains
+  // the public key from trusted, out-of-band configuration and pins its key ID.
+  if (typeof expectedKeyId !== "string" || !KEY_ID_PATTERN.test(expectedKeyId) ||
+      keyId !== expectedKeyId) {
+    return { ok: false, reason: "Trusted time V2 key ID is not pinned or does not match" };
+  }
+  const publicKeyBytes = decodeBase64(pinnedPublicKeyBase64, 32);
   const signature = decodeBase64(signatureBase64, 64);
   if (!publicKeyBytes || !signature) {
-    return { ok: false, reason: "Trusted time V2 key or signature encoding is invalid" };
+    return { ok: false, reason: "Trusted time V2 pinned key or signature encoding is invalid" };
   }
 
   try {
