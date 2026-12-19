@@ -1,8 +1,11 @@
 // One-shot live qualification probe for the documented GNPK RFC 10049 v1
-// candidate. It tests all four published listeners with a fresh nonce per
-// exchange. Passing proves possession of the pinned candidate key for these
-// responses; it does not authenticate operator custody, clock provenance, or
-// independence. Never copy this candidate key into production trust config.
+// candidate. It tests only the three transport/port combinations configured
+// for this v1 packet protocol. Port 2002/TCP is intentionally excluded:
+// published evidence does not establish RFC 10049 v1 support on that listener,
+// and a different Flex/draft protocol must not be judged by the v1 parser.
+// Passing proves possession of the pinned candidate key for these responses;
+// it does not authenticate operator custody, clock provenance, or independence.
+// Never copy this candidate key into production trust config.
 import { createHash } from "node:crypto";
 import { connect as netConnect } from "node:net";
 import { Duplex } from "node:stream";
@@ -16,8 +19,7 @@ const MAX_UNCERTAINTY_MS = 10_000;
 const ENDPOINTS = [
   { transport: "udp", port: 5319 },
   { transport: "tcp", port: 5319 },
-  { transport: "udp", port: 2002 },
-  { transport: "tcp", port: 2002 }
+  { transport: "udp", port: 2002 }
 ];
 
 function connectTcp({ hostname, port }) {
