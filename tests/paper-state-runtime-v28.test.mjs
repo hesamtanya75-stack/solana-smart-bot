@@ -658,14 +658,12 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
       minOutputAmountAtomic: "750"
     }
   };
-  const requestHash = "a".repeat(64);
-
   try {
     first = createRuntime(runtimeName, persistencePath);
     const stub = await liveOrderStub(first);
     const created = await stub.fetch(
       "https://live-order-ledger.internal/create-order",
-      postJson("https://live-order-ledger.internal/create-order", { record: order, requestHash })
+      postJson("https://live-order-ledger.internal/create-order", { record: order })
     );
     assert.equal(created.status, 200);
     assert.equal((await created.json()).duplicate, false);
