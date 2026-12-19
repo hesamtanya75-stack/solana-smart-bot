@@ -219,3 +219,30 @@ The Paper State Coordinator now exposes an isolated internal `POST /trusted-time
 **Runtime integration status:** the Worker `checkTrustedTime` path uses the V2 gateway client only, requires deployment-configured `TRUSTED_TIME_V2_KEY_ID` and `TRUSTED_TIME_V2_PUBLIC_KEY`, and advances the coordinator's V2 interval watermark. It fails closed unless the coordinator explicitly confirms persistence; there is no V1 downgrade. Paper quote-response retrieval freshness is now bounded using the full start/commit uncertainty intervals and monotonic elapsed time, including the preceding trusted-time gateway round trip, rather than the host wall clock. This proves only when the Worker retrieved the provider response, not when Jupiter generated or last refreshed any cached quote data; the provider response remains `provider-response-unverified`. No production V2 key is provisioned and no external gateway exists. The V2 client verifies only the gateway's nonce-bound Ed25519 assertion; it does not verify upstream Roughtime packets, operator roots, or delegation chains. The coordinator enforces monotonic uncertainty-interval bounds but does not independently establish upstream wall-clock authenticity. This is code-level groundwork, not a production trusted-time guarantee.
 
 This change does not authorize Paper Buy, live execution, signing, submission, or Mainnet. Keep the existing fail-closed behavior until the external gateway, pinned key configuration, upstream cryptographic verification, freshness/replay policy, and independent review are complete.
+
+
+## RFC 10049 V1 TCP transport — implementation boundary
+
+A bounded one-request-per-connection TCP transport adapter now exists in
+`roughtime-rfc10049-tcp-transport.js`. It accepts an injected runtime socket
+connector (so the gateway runtime supplies its own approved TCP API), validates
+the configured host/port shape, writes the complete RFC 10049 request frame,
+reads the 12-byte packet header and exact bounded body across arbitrary stream
+chunk boundaries, rejects malformed magic/length, early EOF, oversized
+responses, and trailing buffered bytes, and closes the socket on success or
+failure. The query helper creates a fresh CSPRNG nonce and passes the returned
+packet directly to the RFC 10049 V1 cryptographic verifier against the supplied
+pinned root key.
+
+The transport deliberately does not select providers, discover DNS endpoints,
+establish operator independence, provision root keys, or make a time sample
+authoritative. The connector and endpoint/root mapping must be supplied by a
+separately governed gateway configuration. TCP exchange tests use in-memory
+stream doubles and are synthetic contract tests, not live Roughtime server
+tests. No live provider was contacted and no gateway was deployed. The three
+operator/two-round sequence verifier remains a separate aggregation step; this
+single-operator TCP helper does not satisfy the three-root trust requirement.
+
+The Worker does not import this gateway-side TCP adapter. No Cloudflare
+bindings, namespaces, KV, Durable Objects, secrets, live state, signing, or
+submission settings were changed by this implementation.
