@@ -38,14 +38,21 @@ function validateTokenBalanceIndexes(rows) {
     return { ok: false, reason: "Finalized transaction token-balance arrays are missing" };
   }
   const indexes = new Set();
+  const programs = new Map();
   for (const row of rows) {
     if (!Number.isSafeInteger(row?.accountIndex) || row.accountIndex < 0 ||
-        indexes.has(row.accountIndex) || !isValidSolanaPublicKey(row?.mint)) {
-      return { ok: false, reason: "Finalized transaction token-balance indexes or mints are malformed or duplicated" };
+        indexes.has(row.accountIndex) || !isValidSolanaPublicKey(row?.mint) ||
+        !TOKEN_PROGRAMS.includes(row?.programId)) {
+      return { ok: false, reason: "Finalized transaction token-balance indexes, mints, or token programs are malformed or duplicated" };
+    }
+    const existingProgram = programs.get(row.mint);
+    if (existingProgram && existingProgram !== row.programId) {
+      return { ok: false, reason: "Finalized transaction mint has inconsistent token program ownership" };
     }
     indexes.add(row.accountIndex);
+    programs.set(row.mint, row.programId);
   }
-  return { ok: true };
+  return { ok: true, programs };
 }
 
 function readOwnerMintAmount(rows, owner, mint) {
@@ -105,6 +112,11 @@ export function verifyFinalizedTokenSettlement({
   const postIndexes = validateTokenBalanceIndexes(post);
   if (!preIndexes.ok) return preIndexes;
   if (!postIndexes.ok) return postIndexes;
+  for (const [mint, programId] of preIndexes.programs) {
+    if (postIndexes.programs.has(mint) && postIndexes.programs.get(mint) !== programId) {
+      return { ok: false, reason: "Finalized transaction mint changed token program ownership" };
+    }
+  }
   const inputPre = readOwnerMintAmount(pre, owner, inputMint);
   const inputPost = readOwnerMintAmount(post, owner, inputMint);
   const outputPre = readOwnerMintAmount(pre, owner, outputMint);
