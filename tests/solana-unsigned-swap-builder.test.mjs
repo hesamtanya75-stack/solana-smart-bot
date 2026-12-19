@@ -227,3 +227,21 @@ test("rejects an instruction program not present in the supplied allowlist", asy
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
 });
+
+test("caller-supplied program IDs remain untrusted input and never authorize execution", async () => {
+  const input = fixture();
+  // Deliberately substitute a different valid program and let the caller add
+  // it to the supplied list. Construction may succeed, but this is not a
+  // governed allowlist or semantic instruction approval.
+  input.expected.allowedProgramIds = [recipient];
+  input.buildResponse.swapInstruction.programId = recipient;
+
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, true);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.authorization, false);
+  assert.equal(result.semanticVerification, "not-performed");
+  assert.equal(result.quoteAuthenticityVerified, false);
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
