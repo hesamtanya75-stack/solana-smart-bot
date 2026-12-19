@@ -132,7 +132,9 @@ function internalRequest(path, body) {
   });
 }
 function rpcOk(payload) {
-  return { ok: true, status: 200, async json() { return payload; } };
+  return new Response(JSON.stringify(payload), {
+    status: 200, headers: { "Content-Type": "application/json" }
+  });
 }
 
 test("internal Durable Object API creates lifecycle records idempotently", async () => {
