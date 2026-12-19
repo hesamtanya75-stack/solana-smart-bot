@@ -4,7 +4,7 @@ export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { atomicUnitRatioToNumber, comparePaperPrices } from "./paper-price-agreement.js";
-import { fetchTrustedTimeAttestation } from "./trusted-time-attestation.js";
+import { fetchTrustedTimeV2Attestation } from "./trusted-time-gateway-v2-client.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
@@ -518,22 +518,28 @@ export function mintDetails(account) {
 // The endpoint and pinned Ed25519 public key are deployment configuration,
 // not secrets. Missing or invalid configuration keeps Paper Buy fail-closed.
 async function checkTrustedTime(env) {
-  const attestation = await fetchTrustedTimeAttestation({
-    url: env.TRUSTED_TIME_URL,
-    publicKeyBase64: env.TRUSTED_TIME_PUBLIC_KEY
+  // V2 is the only accepted Worker path. Missing gateway URL, key ID, or
+  // independently pinned gateway key fails closed; there is no V1 downgrade.
+  const attestation = await fetchTrustedTimeV2Attestation({
+    url: env.TRUSTED_TIME_V2_URL,
+    expectedKeyId: env.TRUSTED_TIME_V2_KEY_ID,
+    pinnedPublicKeyBase64: env.TRUSTED_TIME_V2_PUBLIC_KEY
   });
   if (!attestation.ok) return attestation;
   try {
-    const authority = await coordinatorRequest(env, "trusted-time/advance", {
+    const authority = await coordinatorRequest(env, "trusted-time/v2/advance", {
+      keyId: attestation.keyId,
       nonce: attestation.nonce,
       timestampMs: attestation.timestampMs,
+      uncertaintyMs: attestation.uncertaintyMs,
+      sourceOperatorIds: attestation.sourceOperatorIds,
       signature: attestation.signature
     });
     return { ...attestation, authorityVerified: authority.ok === true };
   } catch {
     return {
       ok: false,
-      reason: "Durable trusted-time anti-rollback authority rejected or could not persist the attestation"
+      reason: "Durable trusted-time V2 interval authority rejected or could not persist the attestation"
     };
   }
 }
