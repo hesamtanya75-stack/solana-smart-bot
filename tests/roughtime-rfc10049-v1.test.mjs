@@ -296,6 +296,32 @@ test("RFC 10049 v1 two-round measurement rejects broken nonce chains and changed
   assert.match(chainResult.reason, /sample 2 .*nonce/);
 });
 
+test("RFC 10049 v1 two-round measurement rejects different operator labels sharing one root key", async () => {
+  const operatorIds = ["operator-alpha", "operator-beta", "operator-gamma"];
+  const sharedRoot = await crypto.subtle.generateKey(
+    { name: "Ed25519" }, true, ["sign", "verify"]
+  );
+  const firstNonce = crypto.getRandomValues(new Uint8Array(32));
+  const samples = [];
+  let nonce = firstNonce;
+  for (let i = 0; i < 6; i++) {
+    const fixture = await makeFixture({
+      rootPair: sharedRoot,
+      nonce,
+      midpointSeconds: NOW_SECONDS + i
+    });
+    const randomBytes = i < 5 ? crypto.getRandomValues(new Uint8Array(32)) : undefined;
+    samples.push({ ...fixture, operatorId: operatorIds[i % 3], randomBytes });
+    if (i < 5) nonce = await deriveRoughtimeV1ChainedNonce({
+      previousResponsePacket: fixture.responsePacket,
+      randomBytes
+    });
+  }
+  const result = await verifyRoughtimeV1TwoRoundSequence({ firstNonce, samples });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /three distinct pinned root public keys/);
+});
+
 test("RFC 10049 v1 two-round measurement rejects causal time-order violations", async () => {
   const operatorIds = ["cloudflare-roughtime", "int08h-roughtime", "roughtime-se"];
   const rootPairs = await Promise.all(operatorIds.map(() =>
