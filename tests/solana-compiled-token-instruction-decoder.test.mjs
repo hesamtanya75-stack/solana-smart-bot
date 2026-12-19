@@ -31,7 +31,7 @@ function transaction({ signed = false } = {}) {
     data
   });
   const message = new TransactionMessage({
-    payerKey: authority,
+    payerKey: key(220),
     recentBlockhash: key(180).toBase58(),
     instructions: [instruction]
   }).compileToV0Message();
