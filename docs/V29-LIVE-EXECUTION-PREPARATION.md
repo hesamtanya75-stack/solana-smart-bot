@@ -109,3 +109,10 @@ A test-only mock signer contract has been added. It captures a separate bounded 
 - A future real signer must independently parse the serialized transaction, derive instruction program IDs from the message itself, validate instruction semantics/accounts/CPI policy, and bind approval to immutable order evidence. It must not trust caller-supplied `instructionProgramIds`.
 
 This mock contract is a test interface only and must never be wired to a wallet, key, HSM/KMS credential, or live transaction path.
+
+
+### Mock signer serialized-message verification hardening
+
+The test-only mock contract now deserializes the unsigned VersionedTransaction and derives each compiled instruction's program ID from the message's static account keys. It compares the derived ordered list against the caller's list only as a consistency assertion, then evaluates the derived IDs against a copied, frozen-at-construction test policy. It rejects non-canonical base64, undecodable messages, non-zero signatures, unexpected signer sets, unresolved program indexes, unknown programs, caller-list mismatch, and malformed order digests.
+
+This remains a mock contract, not a production authorization boundary. The policy values are test fixtures; no production program IDs have been approved. The mock must not be connected to a wallet or signing/submission path. A production verifier must also account for address lookup tables and independently validate instruction semantics, account roles, CPI behavior, and immutable order evidence before any signer can be considered.
