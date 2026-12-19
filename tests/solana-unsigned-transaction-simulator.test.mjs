@@ -15,6 +15,7 @@ function rpcResponse(value, overrides = {}) {
         err: null,
         logs: ["Program log: simulation only"],
         unitsConsumed: 1200,
+        innerInstructions: null,
         ...value
       }
     },
@@ -22,7 +23,7 @@ function rpcResponse(value, overrides = {}) {
   }), { headers: { "content-type": "application/json" } });
 }
 
-test("simulates unsigned transaction with sigVerify disabled and never authorizes execution", async () => {
+test("simulates unsigned transaction with sigVerify disabled, requests CPI trace, and never authorizes execution", async () => {
   let request;
   const result = await simulateUnsignedTransaction({
     rpcUrl,
@@ -38,6 +39,9 @@ test("simulates unsigned transaction with sigVerify disabled and never authorize
   assert.equal(result.execution, "not-authorized");
   assert.equal(result.simulationPassed, true);
   assert.equal(result.slot, 123);
+  assert.equal(result.cpiTraceAvailable, false);
+  assert.equal(result.innerInstructions, null);
+  assert.equal(result.cpiSemanticVerification, false);
   assert.equal(result.signed, false);
   assert.equal(result.submitted, false);
   assert.equal(new URL(request.url).origin, rpcUrl);
@@ -46,9 +50,73 @@ test("simulates unsigned transaction with sigVerify disabled and never authorize
   assert.equal(request.body.params[1].encoding, "base64");
   assert.equal(request.body.params[1].sigVerify, false);
   assert.equal(request.body.params[1].replaceRecentBlockhash, false);
+  assert.equal(request.body.params[1].innerInstructions, true);
   assert.equal(request.method, "POST");
   assert.equal(request.redirect, "error");
   assert.equal(request.cache, "no-store");
+});
+
+test("returns bounded CPI trace as untrusted instruction indexes without claiming semantic verification", async () => {
+  const trace = [{
+    index: 0,
+    instructions: [{
+      programIdIndex: 2,
+      accounts: [0, 1, 3],
+      data: "3Bxs",
+      stackHeight: 2
+    }]
+  }];
+  const result = await simulateUnsignedTransaction({
+    rpcUrl,
+    transactionBase64,
+    fetchImpl: async () => rpcResponse({ innerInstructions: trace })
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.cpiTraceAvailable, true);
+  assert.deepEqual(result.innerInstructions, trace);
+  assert.equal(result.cpiSemanticVerification, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+  assert.equal(Object.isFrozen(result.innerInstructions), true);
+  assert.equal(Object.isFrozen(result.innerInstructions[0].instructions[0].accounts), true);
+});
+
+test("rejects malformed, duplicate, unordered, and oversized CPI trace records", async () => {
+  const invalidTraces = [
+    [{ index: 0, instructions: [{ programIdIndex: 0, accounts: [0], data: "0" }] }],
+    [{ index: 0, instructions: [{ programIdIndex: 256, accounts: [], data: "" }] }],
+    [{ index: 0, instructions: [{ programIdIndex: 0, accounts: [256], data: "" }] }],
+    [{ index: 0, instructions: [{ programIdIndex: 0, accounts: [], data: "", stackHeight: 65 }] }],
+    [{ index: 1, instructions: [] }, { index: 0, instructions: [] }],
+    [{ index: 0, instructions: [] }, { index: 0, instructions: [] }],
+    [{ index: 0, instructions: Array.from({ length: 257 }, () => ({
+      programIdIndex: 0, accounts: [], data: ""
+    })) }]
+  ];
+
+  for (const trace of invalidTraces) {
+    const result = await simulateUnsignedTransaction({
+      rpcUrl,
+      transactionBase64,
+      fetchImpl: async () => rpcResponse({ innerInstructions: trace })
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+    assert.equal(result.signed, false);
+    assert.equal(result.submitted, false);
+  }
+});
+
+test("fails closed when RPC omits the requested innerInstructions field", async () => {
+  const result = await simulateUnsignedTransaction({
+    rpcUrl,
+    transactionBase64,
+    fetchImpl: async () => rpcResponse({ innerInstructions: undefined })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /CPI trace/);
 });
 
 test("rejects malformed transaction bytes and unsafe RPC URLs before transport", async () => {
@@ -131,7 +199,8 @@ test("rejects malformed logs and compute metadata", async () => {
 test("cancels oversized streamed RPC responses", async () => {
   let cancelled = false;
   const result = await simulateUnsignedTransaction({
-    rpcUrl, transactionBase64,
+    rpcUrl,
+    transactionBase64,
     maxResponseBytes: 256,
     fetchImpl: async () => new Response(new ReadableStream({
       start(controller) {
