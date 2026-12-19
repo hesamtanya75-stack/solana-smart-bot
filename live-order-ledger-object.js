@@ -92,7 +92,9 @@ export class LiveOrderLedgerObject {
           return reply({ error: "Invalid reconcile-order payload" }, 400);
         }
         const result = await this.ledger.reconcile(body.orderId, body.expectedVersion);
-        return reply(result, result.conflict ? 409 : result.ok ? 200 : 400);
+        const unavailable = result.reason === "Server-side signature reconciler is not configured" ||
+          result.reason === "Server-side signature reconciliation failed";
+        return reply(result, result.conflict ? 409 : result.ok ? 200 : unavailable ? 503 : 400);
       }
       return reply({ error: "Not found" }, 404);
     } catch {
