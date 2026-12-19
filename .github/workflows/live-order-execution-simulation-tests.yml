@@ -22,6 +22,8 @@ on:
       - "tests/trusted-time-gateway-v2.test.mjs"
       - "trusted-time-gateway-v2-client.js"
       - "tests/trusted-time-gateway-v2-client.test.mjs"
+      - "roughtime-rfc10049-v1.js"
+      - "tests/roughtime-rfc10049-v1.test.mjs"
       - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
       - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
@@ -44,6 +46,8 @@ on:
       - "tests/trusted-time-gateway-v2.test.mjs"
       - "trusted-time-gateway-v2-client.js"
       - "tests/trusted-time-gateway-v2-client.test.mjs"
+      - "roughtime-rfc10049-v1.js"
+      - "tests/roughtime-rfc10049-v1.test.mjs"
       - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
@@ -82,3 +86,5 @@ jobs:
         run: node --test tests/trusted-time-gateway-v2.test.mjs
       - name: Run V2 trusted-time gateway client tests
         run: node --test tests/trusted-time-gateway-v2-client.test.mjs
+      - name: Run RFC 10049 Roughtime v1 parser and sequence tests
+        run: node --test tests/roughtime-rfc10049-v1.test.mjs
