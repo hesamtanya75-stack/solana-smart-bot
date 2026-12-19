@@ -408,3 +408,12 @@ The read-only unsigned transaction simulator now requests `innerInstructions: tr
 This is **untrusted simulation evidence only**. The simulator does not resolve `programIdIndex` or account indexes to authenticated message keys, decode CPI instruction semantics, establish deployed program identity, verify token/account state, or authorize a transaction. `cpiSemanticVerification` remains false; `execution` remains `not-authorized`; no signing or submission path is added. RPC simulation uses `sigVerify: false` and remains read-only.
 
 Focused tests cover request configuration, valid trace capture, immutable output, missing traces, malformed indexes/data/stack heights, duplicate or unordered groups, and oversized inner instruction lists. Exact-head CI must pass before treating this implementation change as validated. This does not satisfy the independent CPI/program-manifest release blocker.
+
+
+## Compiled CPI account-index resolution — 2026-12-19
+
+Added `solana-cpi-trace-resolver.js` as a separate read-only validation utility. Given the exact unsigned v0 transaction bytes, RPC `innerInstructions`, and the AddressLookupTableAccount objects corresponding to every lookup referenced by the compiled message, it resolves each CPI `programIdIndex` and account index through the compiled message account-key list. That list includes static keys and the loaded writable/readonly address segments in Solana message order. It also binds each CPI group to an existing top-level compiled instruction index.
+
+The resolver rejects legacy messages, nonzero signatures, malformed or out-of-range top-level/CPI indexes, duplicate or unordered CPI groups, missing/extra/mismatched lookup-table accounts, and unsupported bounds. The tests exercise both static account keys and an account key loaded through a v0 address lookup table.
+
+This is **account-index-to-public-key resolution only**. It does not prove the supplied lookup-table account data is fresh, canonical, or active at the simulation slot; it does not verify program deployment identity or upgrade authority; it does not decode arbitrary CPI instruction semantics or prove the invoked program's behavior; and it does not authorize execution. All result paths retain `semanticVerification: false`, `authorization: false`, `execution: "not-authorized"`, `signed: false`, and `submitted: false`. Exact-head CI is required before considering this utility validated.
