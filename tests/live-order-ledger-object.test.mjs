@@ -81,6 +81,35 @@ test("concurrent identical reservations serialize to one record", async () => {
   assert.equal(results[1].reservation.version, 1);
 });
 
+test("Durable Object bounds request reads and rejects declared-length mismatches", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const oversizedDeclared = new Request("https://do.internal/reserve-evidence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Content-Length": "8193" },
+    body: "{}"
+  });
+  assert.equal((await object.fetch(oversizedDeclared)).status, 413);
+
+  const mismatched = new Request("https://do.internal/reserve-evidence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Content-Length": "99" },
+    body: "{}"
+  });
+  assert.equal((await object.fetch(mismatched)).status, 400);
+
+  const streamed = new Request("https://do.internal/reserve-evidence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(8193)); controller.close(); }
+    }),
+    duplex: "half"
+  });
+  assert.equal((await object.fetch(streamed)).status, 413);
+});
+
 test("Durable Object rejects malformed payloads and missing secret", async () => {
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {});
   assert.equal((await object.fetch(request({ binding, attestation: await attested() }))).status, 503);
