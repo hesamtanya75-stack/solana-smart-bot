@@ -32,16 +32,31 @@ function validGatewayConfig({ operators, connect, gatewayKeyId, gatewayPrivateKe
     operatorId: operator?.operatorId,
     hostname: operator?.hostname,
     port: operator?.port ?? 5319,
-    rootPublicKey: asBytes(operator?.rootPublicKey)
+    rootPublicKey: asBytes(operator?.rootPublicKey),
+    legalEntityId: operator?.independence?.legalEntityId,
+    operationalControlId: operator?.independence?.operationalControlId,
+    hostingControlId: operator?.independence?.hostingControlId,
+    upstreamTimeSourceIds: operator?.independence?.upstreamTimeSourceIds
   }));
   if (!normalized.every(operator =>
         typeof operator.operatorId === "string" && OPERATOR_PATTERN.test(operator.operatorId) &&
         typeof operator.hostname === "string" && operator.hostname.length > 0 &&
         Number.isInteger(operator.port) && operator.port >= 1 && operator.port <= 65535 &&
-        operator.rootPublicKey?.byteLength === 32) ||
+        operator.rootPublicKey?.byteLength === 32 &&
+        typeof operator.legalEntityId === "string" && /^[a-z0-9][a-z0-9._-]{2,127}$/.test(operator.legalEntityId) &&
+        typeof operator.operationalControlId === "string" && /^[a-z0-9][a-z0-9._-]{2,127}$/.test(operator.operationalControlId) &&
+        typeof operator.hostingControlId === "string" && /^[a-z0-9][a-z0-9._-]{2,127}$/.test(operator.hostingControlId) &&
+        Array.isArray(operator.upstreamTimeSourceIds) && operator.upstreamTimeSourceIds.length > 0 &&
+        operator.upstreamTimeSourceIds.every(id => typeof id === "string" && /^[a-z0-9][a-z0-9._-]{2,127}$/.test(id)) &&
+        new Set(operator.upstreamTimeSourceIds).size === operator.upstreamTimeSourceIds.length) ||
       new Set(normalized.map(operator => operator.operatorId)).size !== 3 ||
       new Set(normalized.map(operator => operator.hostname.toLowerCase() + ":" + operator.port)).size !== 3 ||
-      new Set(normalized.map(operator => Array.from(operator.rootPublicKey).join(","))).size !== 3) {
+      new Set(normalized.map(operator => Array.from(operator.rootPublicKey).join(","))).size !== 3 ||
+      new Set(normalized.map(operator => operator.legalEntityId)).size !== 3 ||
+      new Set(normalized.map(operator => operator.operationalControlId)).size !== 3 ||
+      new Set(normalized.map(operator => operator.hostingControlId)).size !== 3 ||
+      new Set(normalized.flatMap(operator => operator.upstreamTimeSourceIds)).size !==
+        normalized.reduce((count, operator) => count + operator.upstreamTimeSourceIds.length, 0)) {
     return false;
   }
   return true;
@@ -49,7 +64,12 @@ function validGatewayConfig({ operators, connect, gatewayKeyId, gatewayPrivateKe
 
 /**
  * Gateway-side orchestration only. It requires three externally governed
- * operator/root configurations and an injected TCP connector. The collector
+ * operator/root configurations and an injected TCP connector. Each operator
+ * configuration must include externally reviewed legal-entity, operational-
+ * control, hosting-control, and upstream-time-source identifiers. These
+ * identifiers are assertions from a reviewed provisioning record, not proof
+ * of real-world independence; evidence review remains a separate gate.
+ * The collector
  * verifies six real RFC 10049 packets (three operators, two chained rounds);
  * this module intersects both rounds per operator, applies the three-source
  * quorum, and signs the nonce-bound V2 envelope.
@@ -82,7 +102,13 @@ export function createTrustedTimeV2GatewayService({
     operatorId: operator.operatorId,
     hostname: operator.hostname,
     port: operator.port ?? 5319,
-    rootPublicKey: new Uint8Array(asBytes(operator.rootPublicKey))
+    rootPublicKey: new Uint8Array(asBytes(operator.rootPublicKey)),
+    independence: Object.freeze({
+      legalEntityId: operator.independence.legalEntityId,
+      operationalControlId: operator.independence.operationalControlId,
+      hostingControlId: operator.independence.hostingControlId,
+      upstreamTimeSourceIds: Object.freeze([...operator.independence.upstreamTimeSourceIds])
+    })
   })));
   const configuredIds = pinnedOperators.map(operator => operator.operatorId).sort();
   const retryPolicy = Object.freeze({
