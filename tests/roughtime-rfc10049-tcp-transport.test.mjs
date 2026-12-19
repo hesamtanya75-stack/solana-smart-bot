@@ -131,3 +131,27 @@ test("RFC 10049 TCP quorum refuses duplicate operator identities or pinned roots
   assert.match(result.reason, /three distinct configured operators and pinned root keys/);
   assert.equal(connectCalls, 0);
 });
+
+
+test("RFC 10049 TCP exchange closes a socket that connects after its timeout", async () => {
+  let resolveConnect;
+  let closeCalls = 0;
+  const delayedSocket = {
+    readable: new ReadableStream({ start() {} }),
+    writable: new WritableStream(),
+    close() { closeCalls++; }
+  };
+  const pending = new Promise(resolve => { resolveConnect = resolve; });
+  const resultPromise = exchangeRoughtimeV1Tcp({
+    hostname: "time.example.net",
+    requestPacket: request,
+    timeoutMs: 100,
+    connect: () => pending
+  });
+  const result = await resultPromise;
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /timed out/);
+  resolveConnect(delayedSocket);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(closeCalls, 1);
+});
