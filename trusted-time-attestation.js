@@ -97,7 +97,7 @@ export async function fetchTrustedTimeAttestation({
   const actualLength = new TextEncoder().encode(rawBody).length;
   if (actualLength > 1024 ||
       (declaredLength !== null && declaredLength !== undefined && Number(declaredLength) !== actualLength)) {
-    return { ok: false, reason: "Trusted time gateway response has a mismatched length or exceeds the size limit" };
+    return { ok: false, reason: "Trusted time gateway response is too large or has a mismatched length" };
   }
 
   let body;
