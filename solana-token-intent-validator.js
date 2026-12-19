@@ -1,3 +1,4 @@
+import { PublicKey } from "@solana/web3.js";
 import { STANDARD_TOKEN_PROGRAM_IDS } from "./solana-token-instruction-decoder.js";
 
 const REQUIRED_FIELDS = Object.freeze([
@@ -9,7 +10,14 @@ const REQUIRED_FIELDS = Object.freeze([
   "amountAtomic",
   "decimals"
 ]);
-const BASE58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+function isPublicKey(value) {
+  if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) return false;
+  try {
+    return new PublicKey(value).toBytes().length === 32;
+  } catch {
+    return false;
+  }
+}
 const POSITIVE_ATOMIC = /^[1-9][0-9]{0,39}$/;
 
 function failure(reason) {
@@ -48,10 +56,10 @@ export function bindTransferCheckedToIntent(decoded, intent) {
     return failure("Order intent fields are incomplete or contain unsupported fields");
   }
   if (!STANDARD_TOKEN_PROGRAM_IDS.includes(intent.tokenProgramId) ||
-      !BASE58_KEY.test(intent.source) ||
-      !BASE58_KEY.test(intent.mint) ||
-      !BASE58_KEY.test(intent.destination) ||
-      !BASE58_KEY.test(intent.authority) ||
+      !isPublicKey(intent.source) ||
+      !isPublicKey(intent.mint) ||
+      !isPublicKey(intent.destination) ||
+      !isPublicKey(intent.authority) ||
       intent.source === intent.destination ||
       !POSITIVE_ATOMIC.test(intent.amountAtomic) ||
       !Number.isInteger(intent.decimals) ||
