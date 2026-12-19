@@ -2,6 +2,8 @@ name: Live Order Unsigned Transaction Construction Tests
 
 on:
   push:
+      - "trusted-time-gateway-v2-client.js"
+      - "tests/trusted-time-gateway-v2-client.test.mjs"
     branches:
       - v29-live-execution-preparation
     paths:
@@ -24,6 +26,8 @@ on:
       - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
+      - "trusted-time-gateway-v2-client.js"
+      - "tests/trusted-time-gateway-v2-client.test.mjs"
     paths:
       - "solana-unsigned-swap-builder.js"
       - "solana-unsigned-transaction-simulator.js"
@@ -75,3 +79,5 @@ jobs:
         run: node --test tests/trusted-time-attestation-v2.test.mjs
       - name: Run local V2 trusted-time gateway contract tests
         run: node --test tests/trusted-time-gateway-v2.test.mjs
+      - name: Run V2 trusted-time gateway client tests
+        run: node --test tests/trusted-time-gateway-v2-client.test.mjs
