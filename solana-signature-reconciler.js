@@ -38,6 +38,7 @@ export async function reconcileFinalizedSignature({
   try { payload = await response.json(); }
   catch { throw new Error("Signature reconciliation RPC returned invalid JSON"); }
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      payload.jsonrpc !== "2.0" || payload.id !== "signature-reconcile" ||
       payload.error || !payload.result || !Array.isArray(payload.result.value) ||
       payload.result.value.length !== 1) {
     throw new Error("Signature reconciliation RPC response shape is invalid");
@@ -91,13 +92,17 @@ export async function reconcileFinalizedSignature({
   const transactionResult = transactionPayload?.result;
   const transactionSignatures = transactionResult?.transaction?.signatures;
   const transactionMeta = transactionResult?.meta;
+  const validTransactionError = transactionMeta?.err === null ||
+    (typeof transactionMeta?.err === "string" && transactionMeta.err.length > 0) ||
+    (typeof transactionMeta?.err === "object" && transactionMeta.err !== null && !Array.isArray(transactionMeta.err));
   if (!transactionPayload || typeof transactionPayload !== "object" ||
-      Array.isArray(transactionPayload) || transactionPayload.error ||
+      Array.isArray(transactionPayload) || transactionPayload.jsonrpc !== "2.0" ||
+      transactionPayload.id !== "signature-transaction-reconcile" || transactionPayload.error ||
       !transactionResult || !Number.isSafeInteger(transactionResult.slot) ||
       transactionResult.slot !== status.slot ||
       !Array.isArray(transactionSignatures) || !transactionSignatures.includes(signature) ||
       !transactionMeta || typeof transactionMeta !== "object" || Array.isArray(transactionMeta) ||
-      !Object.prototype.hasOwnProperty.call(transactionMeta, "err")) {
+      !Object.prototype.hasOwnProperty.call(transactionMeta, "err") || !validTransactionError) {
     throw new Error("Finalized transaction evidence is missing or inconsistent");
   }
   const transactionFailed = transactionMeta.err !== null;
