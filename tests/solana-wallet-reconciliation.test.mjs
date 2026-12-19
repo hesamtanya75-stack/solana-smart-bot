@@ -205,6 +205,27 @@ test("fails closed on missing owner evidence, malformed balances, and duplicate 
   }
 });
 
+test("fails closed when a matching-mint transaction balance omits its owner", () => {
+  const result = verifyFinalizedTokenSettlement({
+    owner, inputMint, outputMint,
+    inputAmountAtomic: "1000",
+    minOutputAmountAtomic: "750",
+    transactionMeta: {
+      err: null,
+      preTokenBalances: [
+        tokenBalance(2, owner, inputMint, "2000"),
+        { accountIndex: 3, mint: outputMint, uiTokenAmount: { amount: "100", decimals: 6 } }
+      ],
+      postTokenBalances: [
+        tokenBalance(2, owner, inputMint, "1000"),
+        tokenBalance(3, owner, outputMint, "900")
+      ]
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /missing a valid owner/);
+});
+
 test("rejects native SOL settlement, invalid expectations, and failed transaction metadata", () => {
   const base = {
     owner, inputMint, outputMint,
@@ -214,5 +235,6 @@ test("rejects native SOL settlement, invalid expectations, and failed transactio
   };
   assert.equal(verifyFinalizedTokenSettlement({ ...base, inputMint: "So11111111111111111111111111111111111111112" }).ok, false);
   assert.equal(verifyFinalizedTokenSettlement({ ...base, inputAmountAtomic: "0" }).ok, false);
+  assert.equal(verifyFinalizedTokenSettlement({ ...base, inputMint: owner }).ok, false);
   assert.equal(verifyFinalizedTokenSettlement({ ...base, transactionMeta: { ...base.transactionMeta, err: { InstructionError: [0, "Custom"] } } }).ok, false);
 });
