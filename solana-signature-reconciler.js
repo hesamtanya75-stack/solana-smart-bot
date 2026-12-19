@@ -196,8 +196,10 @@ export async function reconcileFinalizedSignatureWithIndependentProviders({
   } catch {
     throw new TypeError("Two independent HTTPS RPC providers are required");
   }
+  const primaryHost = primary.hostname.toLowerCase().replace(/\\.+$/, "");
+  const corroboratingHost = corroborating.hostname.toLowerCase().replace(/\\.+$/, "");
   if (primary.protocol !== "https:" || corroborating.protocol !== "https:" ||
-      primary.hostname.toLowerCase() === corroborating.hostname.toLowerCase() ||
+      !primaryHost || !corroboratingHost || primaryHost === corroboratingHost ||
       primary.username || primary.password || corroborating.username || corroborating.password ||
       primary.port || corroborating.port) {
     throw new TypeError("Two independent HTTPS RPC providers are required");
