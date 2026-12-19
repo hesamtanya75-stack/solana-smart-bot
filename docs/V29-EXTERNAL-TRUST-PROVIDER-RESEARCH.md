@@ -7,7 +7,7 @@ This research narrows the provider choices but does **not** approve a production
 | Gate | Research outcome | Current disposition |
 |---|---|---|
 | Program manifest / instruction allowlist | Jupiter Swap API V2 is the current documented API. Its build path returns raw instruction groups and address lookup tables; the program-ID-to-label endpoint is a discovery aid, not a semantic authorization policy. Legacy Jupiter V6 IDL material exists, but must not be silently treated as the complete/current V2 ABI. | **BLOCKED** — no production program or instruction variant approved. |
-| Trusted time | Cloudflare Roughtime and int08h Roughtime are two candidate signed-time operators. A separate gateway can verify both, enforce agreement, and issue this project's nonce-bound Ed25519 attestation. | **DESIGN SELECTED; NOT PROVISIONED** — gateway, key custody, and runtime verification remain outstanding. |
+| Trusted time | Cloudflare Roughtime, roughtime.se, and int08h are three candidates for the exact-three-source V2 contract. Their independence and live operation are not yet proven; a separate gateway must verify all three before issuing this project's nonce-bound Ed25519 attestation. | **DESIGN SELECTED; NOT PROVISIONED** — gateway, key custody, and runtime verification remain outstanding. |
 | RPC independence | Helius and Alchemy are the preferred commercial candidates to qualify as separate operators; QuickNode is an alternative third candidate. Public company/product pages establish separate vendor identities and describe their own infrastructure, but do not prove the absence of shared upstreams, resellers, or subcontracted infrastructure. | **BLOCKED** — require provider-specific written ownership/upstream evidence before treating a pair as independent. |
 
 ## 1. Program manifest and instruction allowlist
@@ -156,13 +156,13 @@ Start qualification with **Helius + Alchemy** and keep **QuickNode** as a replac
 - No real gateway, provider credentials, or signing key provisioned.
 
 
-## 2A. Gateway-side dual-source interval policy — implemented, verifier still outstanding
+## 2A. Gateway-side three-source interval policy — implemented, verifier still outstanding
 
-A pure gateway-side policy module now accepts exactly two upstream time samples only after the caller's Roughtime verifier has authenticated each response against a separately pinned operator root. It rejects unverified samples, duplicate operator identities, malformed timestamps/uncertainties, uncertainty above 10 seconds, and non-overlapping time intervals. For overlapping intervals it returns the midpoint and the half-width uncertainty of the intersection.
+A pure gateway-side policy module now accepts exactly three upstream time samples only after the caller's Roughtime verifier has authenticated each response against a separately pinned operator root. It rejects unverified samples, duplicate operator identities, malformed timestamps/uncertainties, uncertainty above 10 seconds, and non-overlapping three-way intervals. For overlapping intervals it returns the midpoint and the half-width uncertainty of the intersection.
 
 **Critical boundary:** `trusted-time-quorum-policy.js` does not parse Roughtime packets and does not verify signatures, root delegations, or operator identity. Its `verified: true` input is an internal assertion from the future cryptographic verifier, not proof by itself. Do not expose this helper to untrusted callers or treat its unit tests as evidence that either upstream is authenticated.
 
-The Worker currently signs/verifies the V1 nonce + timestamp payload and has no signed uncertainty field. Production use therefore remains blocked until a versioned attestation contract (V2) includes the bounded uncertainty and the gateway's signed statement binds both source identities and the resulting interval. The gateway must not discard the interval uncertainty when producing an attestation.
+The Worker currently signs/verifies the V1 nonce + timestamp payload and has no signed uncertainty field. Production use therefore remains blocked until the V2 attestation contract includes bounded uncertainty and the gateway's signed statement binds all three source identities and the resulting interval. The gateway must not discard the interval uncertainty when producing an attestation.
 
 ### Quorum policy tests
 
@@ -171,8 +171,8 @@ The V29 workflow now runs `tests/trusted-time-quorum-policy.test.mjs` for both p
 
 ## 2B. V2 signed evidence contract — implemented as isolated verifier primitive
 
-The branch now contains `trusted-time-attestation-v2.js` and its unit tests. The canonical Ed25519 payload binds the domain/version, key ID, request nonce, timestamp, bounded uncertainty, and two distinct sorted source-operator IDs. Verification requires both an expected key ID and a public key supplied from trusted out-of-band pinning configuration; a self-supplied key or an unpinned key ID is rejected.
+The branch now contains `trusted-time-attestation-v2.js` and its unit tests. The canonical Ed25519 payload binds the domain/version, key ID, request nonce, timestamp, bounded uncertainty, and three distinct sorted source-operator IDs. Verification requires an expected key ID and a public key supplied from trusted out-of-band pinning configuration; a self-supplied key or an unpinned key ID is rejected.
 
 **Scope boundary:** this is not yet wired into `fetchTrustedTimeAttestation` or the Worker policy path. The existing runtime fetch flow remains V1 (nonce + timestamp). V2 does not fetch upstream Roughtime, validate Roughtime signatures/delegations, prove operator independence, manage key rotation, or provision a gateway. A passing V2 unit test proves only that the isolated verifier checks its signed payload against the provided pinned key.
 
-Before V2 can become a runtime trust gate, implement and test a versioned response parser/fetch path, bind the configured pinned key ID and key to deployment-controlled configuration, add freshness checks against the full uncertainty interval, add replay/nonce handling and key-rotation policy, and connect only after the gateway has independently verified both upstream roots. Until then, V2 is a contract primitive and the trusted-time production gate remains blocked.
+Before V2 can become a runtime trust gate, implement and test a versioned response parser/fetch path, bind the configured pinned key ID and key to deployment-controlled configuration, add freshness checks against the full uncertainty interval, add replay/nonce handling and key-rotation policy, and connect only after the gateway has independently verified all three upstream roots. Until then, V2 is a contract primitive and the trusted-time production gate remains blocked.
