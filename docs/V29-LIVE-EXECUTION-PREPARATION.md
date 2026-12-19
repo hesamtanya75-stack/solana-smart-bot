@@ -116,3 +116,10 @@ This mock contract is a test interface only and must never be wired to a wallet,
 The test-only mock contract now deserializes the unsigned VersionedTransaction and derives each compiled instruction's program ID from the message's static account keys. It compares the derived ordered list against the caller's list only as a consistency assertion, then evaluates the derived IDs against a copied, frozen-at-construction test policy. It rejects non-canonical base64, undecodable messages, non-zero signatures, unexpected signer sets, unresolved program indexes, unknown programs, caller-list mismatch, and malformed order digests.
 
 This remains a mock contract, not a production authorization boundary. The policy values are test fixtures; no production program IDs have been approved. The mock must not be connected to a wallet or signing/submission path. A production verifier must also account for address lookup tables and independently validate instruction semantics, account roles, CPI behavior, and immutable order evidence before any signer can be considered.
+
+
+## V29 RPC provider-independence audit — 2026-12-19
+
+The read-only signature reconciler requires two HTTPS URLs with different hostnames and compares finalized status, slot, and canonical transaction metadata. This is a useful fail-closed consistency check, but hostname difference alone does **not** prove independent provider ownership or infrastructure: two hostnames may be aliases, resellers, or routes to the same upstream.
+
+Before any future production terminal reconciliation, provider independence must be established through an explicit reviewed provider-identity and operational trust configuration (including ownership/upstream independence), not inferred from URL hostnames. Until then, the two-host check is test-level corroboration only and is not a production trust guarantee. Keep terminal reconciliation and live execution disabled.
