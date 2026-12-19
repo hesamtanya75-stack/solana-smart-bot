@@ -204,3 +204,12 @@ No provider ownership or upstream-independence claim is made by this audit. No e
 ### Safety conclusion
 
 The ledger state machine and unit tests provide useful fail-closed lifecycle protections, but atomic buy/sell execution and production crash recovery are **not certified**. Keep signing, submission, and Mainnet disabled until real Durable Object fault-injection tests, independently verified RPC providers, and a reviewed execution/settlement specification exist. No live order state or infrastructure was changed by this audit.
+
+
+## V29 Trusted Time V2 authority endpoint — non-production groundwork
+
+The Paper State Coordinator now exposes an isolated internal `POST /trusted-time/v2/advance` authority endpoint. It accepts only the exact V2 proof fields, verifies the Ed25519 signature against `TRUSTED_TIME_V2_PUBLIC_KEY`, requires `keyId` to equal `TRUSTED_TIME_V2_KEY_ID`, and stores a separate uncertainty-interval watermark. Each accepted interval must advance both its lower and upper bounds; replay or rollback is rejected. The endpoint is covered by coordinator tests.
+
+**Not yet runtime-integrated:** the Worker `checkTrustedTime` path still calls the V1 `/trusted-time/advance` endpoint and V1 gateway fetch contract. No production V2 key ID/public key is provisioned, and no external gateway exists. The V2 coordinator endpoint is not evidence that Roughtime packets or operator roots were verified; it trusts the signed V2 gateway assertion only after signature/key pinning. It also does not independently enforce wall-clock freshness. A future Worker V2 fetch integration must check the full uncertainty interval against a trusted local freshness policy before advancing the authority watermark.
+
+This change does not authorize Paper Buy, live execution, signing, submission, or Mainnet. Keep the existing fail-closed behavior until the external gateway, pinned key configuration, upstream cryptographic verification, freshness/replay policy, and independent review are complete.
