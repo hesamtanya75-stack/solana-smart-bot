@@ -27,6 +27,35 @@ export function trustedTimeSigningPayload(nonce, timestampMs) {
   return DOMAIN + "\n" + nonce + "\n" + String(timestampMs);
 }
 
+
+export async function verifyTrustedTimeAttestationProof({
+  nonce, timestampMs, signature: signatureBase64, publicKeyBase64
+} = {}) {
+  if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
+      !Number.isSafeInteger(timestampMs) || timestampMs <= 0) {
+    return { ok: false, reason: "Trusted time proof fields are invalid" };
+  }
+  const publicKeyBytes = decodeBase64(publicKeyBase64, MAX_PUBLIC_KEY_BYTES);
+  const signature = decodeBase64(signatureBase64, MAX_SIGNATURE_BYTES);
+  if (!publicKeyBytes || !signature) {
+    return { ok: false, reason: "Trusted time proof key or signature encoding is invalid" };
+  }
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]
+    );
+    const verified = await crypto.subtle.verify(
+      { name: "Ed25519" }, key, signature,
+      new TextEncoder().encode(trustedTimeSigningPayload(nonce, timestampMs))
+    );
+    return verified
+      ? { ok: true, nonce, timestampMs, signature: signatureBase64 }
+      : { ok: false, reason: "Trusted time attestation signature verification failed" };
+  } catch {
+    return { ok: false, reason: "Trusted time attestation signature verification failed" };
+  }
+}
+
 export async function fetchTrustedTimeAttestation({
   url,
   publicKeyBase64,
@@ -112,28 +141,13 @@ export async function fetchTrustedTimeAttestation({
     return { ok: false, reason: "Trusted time gateway response shape or nonce is invalid" };
   }
 
-  const signature = decodeBase64(body.signature, MAX_SIGNATURE_BYTES);
-  if (!signature) {
-    return { ok: false, reason: "Trusted time attestation signature encoding is invalid" };
-  }
-
-  let verified = false;
-  try {
-    const key = await crypto.subtle.importKey(
-      "raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]
-    );
-    verified = await crypto.subtle.verify(
-      { name: "Ed25519" },
-      key,
-      signature,
-      new TextEncoder().encode(trustedTimeSigningPayload(nonce, body.timestampMs))
-    );
-  } catch {
-    verified = false;
-  }
-  if (!verified) {
-    return { ok: false, reason: "Trusted time attestation signature verification failed" };
-  }
+  const proof = await verifyTrustedTimeAttestationProof({
+    nonce: body.nonce,
+    timestampMs: body.timestampMs,
+    signature: body.signature,
+    publicKeyBase64
+  });
+  if (!proof.ok) return proof;
 
   const verificationNow = typeof now === "function" ? now() : now;
   if (!Number.isSafeInteger(verificationNow)) {
@@ -148,6 +162,7 @@ export async function fetchTrustedTimeAttestation({
     ok: true,
     timestampMs: body.timestampMs,
     nonce,
+    signature: body.signature,
     evidenceClass: "ed25519-signed-trusted-time"
   };
 }
