@@ -143,3 +143,16 @@ Start qualification with **Helius + Alchemy** and keep **QuickNode** as a replac
 - No Cloudflare namespace, KV, Durable Object binding, secret, or live-state changes.
 - No live-state migration or inspection.
 - No real gateway, provider credentials, or signing key provisioned.
+
+
+## 2A. Gateway-side dual-source interval policy — implemented, verifier still outstanding
+
+A pure gateway-side policy module now accepts exactly two upstream time samples only after the caller's Roughtime verifier has authenticated each response against a separately pinned operator root. It rejects unverified samples, duplicate operator identities, malformed timestamps/uncertainties, uncertainty above 10 seconds, and non-overlapping time intervals. For overlapping intervals it returns the midpoint and the half-width uncertainty of the intersection.
+
+**Critical boundary:** `trusted-time-quorum-policy.js` does not parse Roughtime packets and does not verify signatures, root delegations, or operator identity. Its `verified: true` input is an internal assertion from the future cryptographic verifier, not proof by itself. Do not expose this helper to untrusted callers or treat its unit tests as evidence that either upstream is authenticated.
+
+The Worker currently signs/verifies the V1 nonce + timestamp payload and has no signed uncertainty field. Production use therefore remains blocked until a versioned attestation contract (V2) includes the bounded uncertainty and the gateway's signed statement binds both source identities and the resulting interval. The gateway must not discard the interval uncertainty when producing an attestation.
+
+### Quorum policy tests
+
+The V29 workflow now runs `tests/trusted-time-quorum-policy.test.mjs` for both push and pull-request changes. These tests validate interval arithmetic and fail-closed policy behavior only; they do not constitute end-to-end Roughtime cryptographic verification or gateway provisioning.
