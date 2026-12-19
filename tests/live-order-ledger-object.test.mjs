@@ -193,6 +193,44 @@ test("create-order rejects caller-supplied request fingerprints", async () => {
   assert.equal(response.status, 400);
 });
 
+test("server-owned fingerprint is stable across reordered JSON object keys", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const reordered = {
+    settlement: {
+      minOutputAmountAtomic: orderRecord.settlement.minOutputAmountAtomic,
+      outputMint: orderRecord.settlement.outputMint,
+      inputAmountAtomic: orderRecord.settlement.inputAmountAtomic,
+      inputMint: orderRecord.settlement.inputMint,
+      owner: orderRecord.settlement.owner
+    },
+    createdAt: orderRecord.createdAt,
+    status: orderRecord.status,
+    orderId: orderRecord.orderId
+  };
+  const first = await object.fetch(internalRequest("/create-order", { record: orderRecord }));
+  const duplicate = await object.fetch(internalRequest("/create-order", { record: reordered }));
+  assert.equal(first.status, 200);
+  assert.equal(duplicate.status, 200);
+  assert.equal((await first.json()).duplicate, false);
+  assert.equal((await duplicate.json()).duplicate, true);
+});
+
+test("concurrent identical create-order requests commit exactly one ledger record", async () => {
+  const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
+    LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
+  });
+  const responses = await Promise.all([
+    object.fetch(internalRequest("/create-order", { record: orderRecord })),
+    object.fetch(internalRequest("/create-order", { record: orderRecord }))
+  ]);
+  const results = await Promise.all(responses.map(response => response.json()));
+  assert.deepEqual(responses.map(response => response.status), [200, 200]);
+  assert.deepEqual(results.map(result => result.duplicate).sort(), [false, true]);
+  assert.deepEqual(results.map(result => result.version), [1, 1]);
+});
+
 test("internal lifecycle API uses versioned transitions and rejects caller terminal outcomes", async () => {
   const object = new LiveOrderLedgerObject({ storage: mockStorage() }, {
     LIVE_ORDER_EVIDENCE_HMAC_SECRET: secret
