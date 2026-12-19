@@ -44,7 +44,7 @@ Do not create a production allowlist from a Jupiter quote, a program label, a sa
 
 ### Three-source contract selected — not provisioned or production-approved
 
-The V2 contract and local tests require exactly three distinct operator identities. Current upstream ecosystem documentation identifies three plausible candidates and gives better operator/hosting details than the initial evidence pack. This is documentation-level evidence only; it does not prove live reachability or operational independence:
+The V2 contract and local tests require exactly three distinct operator identities. Current documentation identifies five plausible candidates; two publish explicit RFC 10049 v1 endpoints, while the other three remain protocol-version-incompatible or unconfirmed for the current parser. This is documentation-level evidence only; it does not prove live reachability or operational independence:
 
 1. **Cloudflare Roughtime** — `roughtime.cloudflare.com:2003`; documented root key `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`. Cloudflare describes an anycast service, marks it beta, and warns its root key may change. Its ecosystem page says its IETF implementation is draft-08.
 2. **roughtime.se** — `roughtime.se:2002`; root key `S3AzfZJ5CjSdkJ21ZJGbxqdYP/SoE8fXKY0+aicsehI=`. The Cloudflare ecosystem describes it as a stratum-1 service hosted by STUPI AB in Stockholm and directly connected to atomic clocks. Its operator site and DNS TXT record are the stated key-publication locations.
