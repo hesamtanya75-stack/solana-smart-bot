@@ -2171,6 +2171,20 @@ test("authenticated Worker reconciliation route reaches the production ledger Du
     { storage: ledgerStorage },
     { LIVE_ORDER_EVIDENCE_HMAC_SECRET: "worker-do-integration-test-secret-at-least-32-characters" }
   );
+  // This integration test targets the Worker-to-ledger boundary. Keep the
+  // independent rate-limiter behavior covered by its dedicated tests.
+  env.AUTH_RATE_LIMITER = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (input, init) => {
+        assert.equal(new URL(input).pathname, "/live-order-reconcile-attempt");
+        assert.match(JSON.parse(init.body).ipHash, /^[a-f0-9]{64}$/);
+        return new Response(JSON.stringify({ allowed: true }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+    })
+  };
   let forwarded = 0;
   env.LIVE_ORDER_LEDGER = {
     idFromName: name => name,
