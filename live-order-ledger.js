@@ -11,7 +11,11 @@ const KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/i;
 const copyEntry = entry => entry === undefined ? undefined : {
   ...entry,
-  record: entry.record ? { ...entry.record } : entry.record
+  record: entry.record ? {
+    ...entry.record,
+    ...(entry.record.settlement ? { settlement: { ...entry.record.settlement } } : {}),
+    ...(entry.record.settlementProof ? { settlementProof: { ...entry.record.settlementProof } } : {})
+  } : entry.record
 };
 
 export class LiveOrderLedger {
@@ -50,7 +54,14 @@ export class LiveOrderLedger {
         }
         return { ok: true, duplicate: true, record: { ...existing.record }, version: existing.version };
       }
-      const entry = { requestHash: normalizedHash, record: { ...record }, version: 1 };
+      const entry = {
+        requestHash: normalizedHash,
+        record: {
+          ...record,
+          ...(record.settlement ? { settlement: { ...record.settlement } } : {})
+        },
+        version: 1
+      };
       await txn.put(key, entry);
       return { ok: true, duplicate: false, record: { ...entry.record }, version: entry.version };
     });
