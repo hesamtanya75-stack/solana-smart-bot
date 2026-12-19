@@ -423,7 +423,7 @@ async function checkTrustedTime(env) {
   });
 }
 
-async function checkPriceAgreement(mint, dexPriceHint, env) {
+async function checkPriceAgreement(mint, env) {
   // Always fetch both observations directly; do not use the cached DexScreener
   // market snapshot for this safety gate.
   const [quote, dexResponse] = await Promise.all([
@@ -1106,7 +1106,7 @@ export default {
           if (!trustedTime.ok) return json({ error: "Paper Buy blocked: " + trustedTime.reason }, 503);
           const inspection = await inspectMint(mint, env);
           if (!inspection.ok) return json({ error: "Paper Buy safety checks rejected the mint", reasons: inspection.reasons || [] }, 409);
-          const agreement = await checkPriceAgreement(mint, inspection.price, env);
+          const agreement = await checkPriceAgreement(mint, env);
           if (!agreement.ok) return json({ error: "Paper Buy blocked: " + agreement.reason }, 503);
           // Re-attest immediately before creating the simulated fill so lengthy
           // market/RPC checks cannot leave the trusted timestamp stale.
@@ -1116,11 +1116,11 @@ export default {
           if (!Number.isSafeInteger(quoteAgeMs) || quoteAgeMs > PAPER_QUOTE_MAX_AGE_MS || quoteAgeMs < -30000) {
             return json({ error: "Paper Buy blocked: Jupiter quote is outside the trusted-time freshness window" }, 503);
           }
-          const now = new Date(commitTime.timestampMs).toISOString(), fillPrice = Number(inspection.price) * (1 + SLIPPAGE_PCT / 100);
+          const now = new Date(commitTime.timestampMs).toISOString(), fillPrice = agreement.dexPriceUsd * (1 + SLIPPAGE_PCT / 100);
           const trade = {
             id: crypto.randomUUID(), mint, name: inspection.market?.baseToken?.name || "Unknown token",
             symbol: inspection.market?.baseToken?.symbol || "", imageUrl: inspection.market?.imageUrl || inspection.market?.info?.imageUrl || null,
-            amount: 5, buyPrice: fillPrice, quotedPrice: Number(inspection.price), currentPrice: Number(inspection.price),
+            amount: 5, buyPrice: fillPrice, quotedPrice: agreement.dexPriceUsd, currentPrice: agreement.dexPriceUsd,
             peakPrice: fillPrice, lastPriceAt: now, tokens: 5 / fillPrice, sold: false, boughtAt: now,
             mode: "paper", riskChecks: "passed", entry: entryFeatures(inspection)
           };
