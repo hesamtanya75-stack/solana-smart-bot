@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PaperStateCoordinator } from "../paper-state-coordinator.js";
+import { trustedTimeSigningPayload } from "../trusted-time-attestation.js";
 
 class MemoryStorage {
   values = new Map();
@@ -18,9 +19,19 @@ class MemoryStorage {
     finally { release(); }
   }
 }
-function fixture() {
+function fixture(env = {}) {
   const storage = new MemoryStorage();
-  return { storage, coordinator: new PaperStateCoordinator({ storage }) };
+  return { storage, coordinator: new PaperStateCoordinator({ storage }, env) };
+}
+
+async function trustedTimeFixtureProof(timestampMs, keyPair, nonce = timestampMs.toString(16).padStart(64, "0")) {
+  const payload = new TextEncoder().encode(trustedTimeSigningPayload(nonce, timestampMs));
+  const signature = await crypto.subtle.sign({ name: "Ed25519" }, keyPair.privateKey, payload);
+  return {
+    nonce,
+    timestampMs,
+    signature: btoa(String.fromCharCode(...new Uint8Array(signature)))
+  };
 }
 const initial = {
   balance: 100, trades: [], autoEnabled: false, paused: false,
@@ -207,4 +218,47 @@ test("paper state rejects oversized metadata and collection strings", async () =
     await assert.rejects(() => coordinator.importOnce(state));
     assert.equal(storage.values.size, 0);
   }
+});
+
+test("durable trusted-time watermark rejects rollback and replay across coordinator restart", async () => {
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey)
+  )));
+  const { storage, coordinator } = fixture({ TRUSTED_TIME_PUBLIC_KEY: publicKey });
+  const first = await trustedTimeFixtureProof(1_800_000_000_000, keyPair);
+  const second = await trustedTimeFixtureProof(1_800_000_000_010, keyPair);
+
+  assert.equal((await coordinator.advanceTrustedTime(first)).ok, true);
+  assert.equal((await coordinator.advanceTrustedTime(second)).previousTimestampMs, first.timestampMs);
+
+  const restarted = new PaperStateCoordinator({ storage }, { TRUSTED_TIME_PUBLIC_KEY: publicKey });
+  await assert.rejects(() => restarted.advanceTrustedTime(second), /rollback or replay/);
+  const rollback = await trustedTimeFixtureProof(1_800_000_000_009, keyPair);
+  await assert.rejects(() => restarted.advanceTrustedTime(rollback), /rollback or replay/);
+  const forward = await trustedTimeFixtureProof(1_800_000_000_011, keyPair);
+  assert.equal((await restarted.advanceTrustedTime(forward)).timestampMs, forward.timestampMs);
+});
+
+test("durable trusted-time watermark rejects forged proof without changing stored time", async () => {
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = btoa(String.fromCharCode(...new Uint8Array(
+    await crypto.subtle.exportKey("raw", keyPair.publicKey)
+  )));
+  const { storage, coordinator } = fixture({ TRUSTED_TIME_PUBLIC_KEY: publicKey });
+  const valid = await trustedTimeFixtureProof(1_800_000_000_000, keyPair);
+  await coordinator.advanceTrustedTime(valid);
+  const forged = { ...await trustedTimeFixtureProof(1_800_000_000_100, keyPair), timestampMs: 1_800_000_000_101 };
+  await assert.rejects(() => coordinator.advanceTrustedTime(forged), /signature verification failed/);
+  assert.equal(storage.values.get("trusted-time-watermark"), valid.timestampMs);
+});
+
+test("trusted-time advance endpoint requires an exact signed proof payload", async () => {
+  const { coordinator } = fixture();
+  const response = await coordinator.fetch(new Request("https://paper-state.internal/trusted-time/advance", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nonce: "a".repeat(64), timestampMs: 1_800_000_000_000, signature: "x", extra: true })
+  }));
+  assert.equal(response.status, 400);
 });
