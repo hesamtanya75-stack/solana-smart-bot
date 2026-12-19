@@ -64,6 +64,13 @@ export function decodeCompiledTopLevelTokenInstructions({
       return failure("Only unsigned version-0 transactions are supported");
     }
 
+    const tableLookups = message.addressTableLookups || [];
+    if (lookupTableAccounts.length !== tableLookups.length ||
+        lookupTableAccounts.some((table, index) =>
+          table.key.toBase58() !== tableLookups[index].accountKey.toBase58())) {
+      return failure("Address lookup table accounts do not exactly match the compiled message lookups");
+    }
+
     const accountKeys = message.getAccountKeys({
       addressLookupTableAccounts: lookupTableAccounts
     });
