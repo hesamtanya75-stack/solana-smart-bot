@@ -195,3 +195,35 @@ test("rejects Jupiter tip instructions rather than silently dropping them", asyn
   };
   assert.equal((await buildUnsignedSwapTransaction(input)).ok, false);
 });
+
+
+test("rejects empty, duplicate, oversized, and malformed program allowlists", async () => {
+  const cases = [
+    input => { input.expected.allowedProgramIds = []; },
+    input => { input.expected.allowedProgramIds = [programId, programId]; },
+    input => { input.expected.allowedProgramIds = Array.from({ length: 33 }, () => programId); },
+    input => { input.expected.allowedProgramIds = ["not-a-public-key"]; },
+    input => { delete input.expected.allowedProgramIds; }
+  ];
+
+  for (const mutate of cases) {
+    const input = fixture();
+    mutate(input);
+    const result = await buildUnsignedSwapTransaction(input);
+    assert.equal(result.ok, false);
+    assert.equal(result.execution, "not-authorized");
+    assert.equal(result.authorization, undefined);
+    assert.equal(result.signed, false);
+    assert.equal(result.submitted, false);
+  }
+});
+
+test("rejects an instruction program not present in the supplied allowlist", async () => {
+  const input = fixture();
+  input.buildResponse.swapInstruction.programId = recipient;
+  const result = await buildUnsignedSwapTransaction(input);
+  assert.equal(result.ok, false);
+  assert.equal(result.execution, "not-authorized");
+  assert.equal(result.signed, false);
+  assert.equal(result.submitted, false);
+});
