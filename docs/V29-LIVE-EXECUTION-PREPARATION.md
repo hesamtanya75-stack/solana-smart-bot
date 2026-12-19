@@ -146,3 +146,20 @@ The remaining semantic-validation gate is explicit: each future supported progra
 A further evidence-binding gap was found: capturing the immutable order digest alone still allowed a different unsigned transaction to be presented with that same order digest. The test-only mock contract now also requires an independently captured SHA-256 digest of the exact serialized transaction bytes and rejects any byte-level transaction substitution. Both expected digests are validated at contract construction; the returned transaction digest is the captured value after exact-byte comparison.
 
 This closes only the mock envelope's transaction-substitution gap. It does not provide semantic safety, quote authenticity, program authorization, signing, or submission. A future trusted caller must compute and approve the expected transaction digest only after independent transaction-policy validation. The mock remains non-authorizing and must not be connected to a real signer.
+
+
+## V29 Instruction semantic validation audit — 2026-12-19
+
+The unsigned builder currently validates the transaction envelope, bounded canonical instruction data, account-meta shape, signer set, and membership in a caller-supplied program-ID set. It does not decode program-specific instruction discriminators or variants, prove account-role semantics, inspect CPI effects, or validate token-program transfer semantics.
+
+A regression test now makes this boundary explicit: arbitrary instruction bytes can pass construction for offline inspection, but the result must continue to report `semanticVerification: "not-performed"`, `authorization: false`, `execution: "not-authorized"`, `signed: false`, and `submitted: false`.
+
+### Required release-blocking inputs
+
+- A separately reviewed immutable program manifest, with exact program IDs, deployment/upgrade authority assumptions, and supported program versions.
+- Versioned instruction ABI schemas and discriminator/variant decoders for each approved program.
+- Per-variant account-role, signer, writable, mint, owner, amount, and token-program constraints.
+- An explicit policy for address lookup tables and CPI/inner-instruction effects; unsupported or unobservable behavior must fail closed.
+- Adversarial fixtures from reviewed real instruction encodings, plus negative tests for unknown discriminators, reordered/aliased accounts, writable escalation, unexpected signers, token-account substitution, and unexpected CPI.
+
+No production program IDs or instruction variants are approved by this audit. Do not infer an ABI from arbitrary test fixtures or Jupiter response shape. Until the inputs above are reviewed and tests cover the supported variants, semantic verification remains unperformed and no signing/submission path may consume builder output.
