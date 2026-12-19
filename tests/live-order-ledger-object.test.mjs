@@ -203,12 +203,12 @@ test("internal reconcile route finalizes only from finalized signature and trans
           meta: {
             err: null,
             preTokenBalances: [
-              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "2000", decimals: 6 } },
-              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: "100", decimals: 9 } }
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "2000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 9 } }
             ],
             postTokenBalances: [
-              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "1000", decimals: 6 } },
-              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: "900", decimals: 9 } }
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "1000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "900", decimals: 9 } }
             ]
           }
         }
@@ -337,12 +337,12 @@ test("insufficient finalized output cannot confirm an order and can be retried s
           meta: {
             err: null,
             preTokenBalances: [
-              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "2000", decimals: 6 } },
-              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: "100", decimals: 9 } }
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "2000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "100", decimals: 9 } }
             ],
             postTokenBalances: [
-              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, uiTokenAmount: { amount: "1000", decimals: 6 } },
-              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, uiTokenAmount: { amount: outputAfter, decimals: 9 } }
+              { accountIndex: 2, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.inputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: "1000", decimals: 6 } },
+              { accountIndex: 3, owner: orderRecord.settlement.owner, mint: orderRecord.settlement.outputMint, programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", uiTokenAmount: { amount: outputAfter, decimals: 9 } }
             ]
           }
         }
