@@ -63,9 +63,7 @@ export function decodeStandardTransferChecked(instruction) {
     return Object.freeze({ ok: false, reason: "TransferChecked account metadata is malformed" });
   }
 
-  if (source.pubkey === destination.pubkey ||
-      source.pubkey === mint.pubkey ||
-      destination.pubkey === mint.pubkey ||
+  if (new Set(accounts.map(account => account.pubkey)).size !== 4 ||
       !source.isWritable ||
       mint.isWritable ||
       !destination.isWritable ||
