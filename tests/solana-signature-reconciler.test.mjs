@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   reconcileFinalizedSignature,
-  reconcileFinalizedSignatureWithIndependentProviders
+  reconcileFinalizedSignatureWithDistinctEndpoints
 } from "../solana-signature-reconciler.js";
 
 const signature = "S".repeat(64);
@@ -180,7 +180,7 @@ test("bounds the finalized transaction response as well as the status response",
 });
 
 
-test("independent RPC providers must agree on finalized slot and transaction metadata", async () => {
+test("distinct RPC endpoints must agree on finalized slot and transaction metadata", async () => {
   const status = result({
     slot: 77, confirmations: null, err: null, confirmationStatus: "finalized"
   });
@@ -192,7 +192,7 @@ test("independent RPC providers must agree on finalized slot and transaction met
       meta: { err: null, fee: 6000 }
     }
   };
-  const out = await reconcileFinalizedSignatureWithIndependentProviders({
+  const out = await reconcileFinalizedSignatureWithDistinctEndpoints({
     signature,
     rpcUrl: "https://rpc-a.example.com",
     corroboratingRpcUrl: "https://rpc-b.example.net",
@@ -202,10 +202,10 @@ test("independent RPC providers must agree on finalized slot and transaction met
     }
   });
   assert.equal(out.outcome, "confirmed");
-  assert.equal(out.rpcProvidersVerified, 2);
-  assert.equal(out.corroboratingProviderVerified, true);
+  assert.equal(out.rpcEndpointsCorroborated, 2);
+  assert.equal(out.corroboratingEndpointMatched, true);
 
-  await assert.rejects(reconcileFinalizedSignatureWithIndependentProviders({
+  await assert.rejects(reconcileFinalizedSignatureWithDistinctEndpoints({
     signature,
     rpcUrl: "https://rpc-a.example.com",
     corroboratingRpcUrl: "https://rpc-b.example.net",
@@ -216,7 +216,7 @@ test("independent RPC providers must agree on finalized slot and transaction met
   }), /providers disagree/);
 });
 
-test("independent RPC corroboration rejects same-host and insecure endpoints", async () => {
+test("endpoint corroboration rejects same-host and insecure endpoints", async () => {
   let calls = 0;
   const fetchImpl = async () => { calls++; return ok(result(null)); };
   for (const corroboratingRpcUrl of [
@@ -224,12 +224,12 @@ test("independent RPC corroboration rejects same-host and insecure endpoints", a
     "https://rpc-a.example.com./v1",
     "http://rpc-b.example.net"
   ]) {
-    await assert.rejects(reconcileFinalizedSignatureWithIndependentProviders({
+    await assert.rejects(reconcileFinalizedSignatureWithDistinctEndpoints({
       signature,
       rpcUrl: "https://rpc-a.example.com",
       corroboratingRpcUrl,
       fetchImpl
-    }), /independent HTTPS RPC providers/);
+    }), /distinct HTTPS RPC endpoints/);
   }
   assert.equal(calls, 0);
 });
