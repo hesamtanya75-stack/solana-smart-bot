@@ -410,6 +410,7 @@ export async function verifyRoughtimeV1TwoRoundSequence({
     }
 
     const verifiedSamples = [];
+    const usedRandomValues = new Set([Array.from(initialNonce).join(",")]);
     let expectedNonce = initialNonce;
     for (let i = 0; i < samples.length; i++) {
       const sample = samples[i];
@@ -425,9 +426,18 @@ export async function verifyRoughtimeV1TwoRoundSequence({
       }
       verifiedSamples.push({ ...verified, operatorId: sample.operatorId });
       if (i < samples.length - 1) {
+        const random = asBytes(sample.randomBytes);
+        if (!random || random.byteLength !== 32) {
+          throw new TypeError("Each chained Roughtime probe requires a 32-byte random value");
+        }
+        const randomIdentity = Array.from(random).join(",");
+        if (usedRandomValues.has(randomIdentity)) {
+          throw new TypeError("Roughtime chained random values must be unique");
+        }
+        usedRandomValues.add(randomIdentity);
         expectedNonce = await deriveRoughtimeV1ChainedNonce({
           previousResponsePacket: sample.responsePacket,
-          randomBytes: sample.randomBytes
+          randomBytes: random
         });
       }
     }
