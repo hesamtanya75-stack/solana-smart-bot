@@ -18,6 +18,8 @@ const SLIPPAGE_PCT = 1;
 const MIN_SELL_RETURN = 0.70;
 const PAPER_BUY_USDC_ATOMIC = "5000000";
 const PAPER_QUOTE_MAX_AGE_MS = 15000;
+// Hard cap for simultaneous simulated positions; this never authorizes live orders.
+const MAX_OPEN_POSITIONS = 10;
 const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const DEFAULT_STATE = {
   balance: 100,
