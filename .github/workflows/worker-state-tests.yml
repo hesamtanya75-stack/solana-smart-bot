@@ -62,6 +62,8 @@ jobs:
         run: npm install --no-save --package-lock=false @solana/web3.js@1.98.4
       - name: Run Worker state regression tests
         run: npm test
+      - name: Remove test-only dependencies before Worker asset validation
+        run: rm -rf node_modules
       - name: Check Deno-to-Cloudflare migration helper syntax
         run: node --check scripts/migrate-deno-state.mjs
       - name: Validate Cloudflare Worker and Durable Object build
