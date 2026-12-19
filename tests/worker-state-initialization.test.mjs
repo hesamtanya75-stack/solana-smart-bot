@@ -11,6 +11,7 @@ const limiterSource = await readFile(new URL("../mfa-rate-limiter.js", import.me
 const limiterModuleUrl = "data:text/javascript;base64," + Buffer.from(limiterSource).toString("base64");
 const workerWithStubbedProviders = workerSource
   .replace('import { fetchTrustedTimeV2Attestation } from "./trusted-time-gateway-v2-client.js";', "const fetchTrustedTimeV2Attestation = async () => null;")
+  .replace('import { evaluateTrustedTimeQuoteWindow } from "./trusted-time-quote-window.js";', 'const evaluateTrustedTimeQuoteWindow = () => ({ ok: false, reason: "test stub" });')
   .replace('import { isAcceptableRugCheckScore } from "./rugcheck-score.js";', "const isAcceptableRugCheckScore = () => true;")
   .replace('import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";', "const resolveSolanaRpcEndpoints = () => [];")
   .replace('import { fetchJupiterQuote } from "./jupiter-quote-client.js";', "const fetchJupiterQuote = async () => null;")
