@@ -17,7 +17,13 @@ async function fixture(overrides = {}) {
     operatorId,
     hostname: `time-${index}.example.test`,
     port: 5319,
-    rootPublicKey: new Uint8Array(32).fill(index + 1)
+    rootPublicKey: new Uint8Array(32).fill(index + 1),
+    independence: {
+      legalEntityId: `legal-entity-${index}`,
+      operationalControlId: `ops-control-${index}`,
+      hostingControlId: `hosting-control-${index}`,
+      upstreamTimeSourceIds: [`upstream-time-${index}`]
+    }
   }));
   const samples = IDS.flatMap((operatorId, index) => [
     { operatorId, lowerBoundMs: NOW - 1000 + index * 100, upperBoundMs: NOW + 1000 + index * 100 },
@@ -98,7 +104,13 @@ test("gateway service snapshots operator endpoints and pinned root keys at const
   const gatewayKeys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const operators = IDS.map((operatorId, index) => ({
     operatorId, hostname: `pinned-${index}.example.test`, port: 5319,
-    rootPublicKey: new Uint8Array(32).fill(index + 10)
+    rootPublicKey: new Uint8Array(32).fill(index + 10),
+    independence: {
+      legalEntityId: `legal-entity-${index}`,
+      operationalControlId: `ops-control-${index}`,
+      hostingControlId: `hosting-control-${index}`,
+      upstreamTimeSourceIds: [`upstream-time-${index}`]
+    }
   }));
   const originalRoot = new Uint8Array(operators[0].rootPublicKey);
   let observed;
@@ -120,4 +132,55 @@ test("gateway service snapshots operator endpoints and pinned root keys at const
   assert.equal(result.ok, true);
   assert.equal(observed[0].hostname, "pinned-0.example.test");
   assert.deepEqual(observed[0].rootPublicKey, originalRoot);
+});
+
+
+test("gateway service rejects shared legal entity, operational control, hosting control, or upstream time source", async () => {
+  const f = await fixture();
+  const cases = [
+    operators => { operators[2].independence.legalEntityId = operators[1].independence.legalEntityId; },
+    operators => { operators[2].independence.operationalControlId = operators[1].independence.operationalControlId; },
+    operators => { operators[2].independence.hostingControlId = operators[1].independence.hostingControlId; },
+    operators => { operators[2].independence.upstreamTimeSourceIds = [...operators[1].independence.upstreamTimeSourceIds]; }
+  ];
+  for (const mutate of cases) {
+    const operators = f.operators.map(item => ({
+      ...item,
+      rootPublicKey: new Uint8Array(item.rootPublicKey),
+      independence: {
+        ...item.independence,
+        upstreamTimeSourceIds: [...item.independence.upstreamTimeSourceIds]
+      }
+    }));
+    mutate(operators);
+    assert.throws(() => createTrustedTimeV2GatewayService({
+      operators, connect: async () => {},
+      gatewayKeyId: "gateway-test-key", gatewayPrivateKey: (await crypto.subtle.generateKey(
+        { name: "Ed25519" }, true, ["sign", "verify"]
+      )).privateKey
+    }), /configuration/);
+  }
+});
+
+test("gateway service snapshots operator independence metadata at construction", async () => {
+  const f = await fixture();
+  const observed = [];
+  const service = createTrustedTimeV2GatewayService({
+    operators: f.operators,
+    connect: async () => {},
+    gatewayKeyId: "gateway-test-key",
+    gatewayPrivateKey: f.gatewayKeys.privateKey,
+    collectSequence: async ({ operators, firstNonce }) => {
+      assert.equal(firstNonce.byteLength, 32);
+      observed.push(operators);
+      return { ok: true, operatorIds: IDS, samples: f.samples };
+    }
+  });
+  f.operators[0].independence.legalEntityId = "attacker-entity";
+  f.operators[0].independence.upstreamTimeSourceIds[0] = "attacker-upstream";
+  const result = await service.issue({ nonce: NONCE });
+  assert.equal(result.ok, true);
+  assert.equal(observed[0][0].independence.legalEntityId, "legal-entity-0");
+  assert.deepEqual(observed[0][0].independence.upstreamTimeSourceIds, ["upstream-time-0"]);
+  assert.equal(Object.isFrozen(observed[0][0].independence), true);
 });
