@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { comparePaperPrices, MAX_PAPER_PRICE_DEVIATION_PCT } from "../paper-price-agreement.js";
+import { evaluateTrustedTimeQuoteWindow } from "../trusted-time-quote-window.js";
 
 test("Paper price agreement accepts matching prices within the 1% limit", () => {
   assert.equal(MAX_PAPER_PRICE_DEVIATION_PCT, 1);
@@ -56,4 +57,55 @@ test("atomic-unit price ratio handles ordinary values and rejects invalid inputs
     numeratorAtomic: "1", numeratorDecimals: 19,
     denominatorAtomic: "1", denominatorDecimals: 6
   }), /Invalid atomic-unit ratio/);
+});
+
+
+test("trusted-time quote freshness uses the full start and commit uncertainty intervals", () => {
+  const accepted = evaluateTrustedTimeQuoteWindow({
+    startTimestampMs: 1_800_000_000_000,
+    startUncertaintyMs: 100,
+    elapsedMs: 500,
+    commitTimestampMs: 1_800_000_010_000,
+    commitUncertaintyMs: 100,
+    maxAgeMs: 15_000
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.minimumPossibleAgeMs, 9_300);
+  assert.equal(accepted.maximumPossibleAgeMs, 10_700);
+
+  const staleAtUpperBound = evaluateTrustedTimeQuoteWindow({
+    startTimestampMs: 1_800_000_000_000,
+    startUncertaintyMs: 1_000,
+    elapsedMs: 100,
+    commitTimestampMs: 1_800_000_014_500,
+    commitUncertaintyMs: 1_000,
+    maxAgeMs: 15_000
+  });
+  assert.equal(staleAtUpperBound.ok, false);
+  assert.match(staleAtUpperBound.reason, /may be stale/);
+});
+
+test("trusted-time quote freshness rejects a possible future quote and invalid intervals", () => {
+  const future = evaluateTrustedTimeQuoteWindow({
+    startTimestampMs: 1_800_000_000_000,
+    startUncertaintyMs: 10_000,
+    elapsedMs: 1,
+    commitTimestampMs: 1_800_000_000_000,
+    commitUncertaintyMs: 0,
+    maxAgeMs: 15_000,
+    allowedFutureMs: 30_000
+  });
+  assert.equal(future.ok, false);
+  assert.match(future.reason, /may be in the future/);
+
+  const invalid = evaluateTrustedTimeQuoteWindow({
+    startTimestampMs: 1_800_000_000_000,
+    startUncertaintyMs: -1,
+    elapsedMs: 10,
+    commitTimestampMs: 1_800_000_001_000,
+    commitUncertaintyMs: 10,
+    maxAgeMs: 15_000
+  });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.reason, /inputs are invalid/);
 });
