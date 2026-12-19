@@ -14,7 +14,7 @@ export function comparePaperPrices({
   }
   const deviationPct = Math.abs(jupiterPriceUsd - dexPriceUsd) / dexPriceUsd * 100;
   return {
-    ok: deviationPct <= maxDeviationPct,
+    ok: deviationPct <= maxDeviationPct + Number.EPSILON * Math.max(1, maxDeviationPct) * 8,
     deviationPct,
     maxDeviationPct
   };
