@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import worker, { PaperStateCoordinator, MfaRateLimiter } from "../worker.js";
+import worker, { PaperStateCoordinator, MfaRateLimiter, LiveOrderLedgerObject } from "../worker.js";
 
 class MemoryStorage {
   values = new Map();
@@ -28,7 +28,7 @@ class MemoryStorage {
   async getAlarm() { return this.alarmAt; }
   async setAlarm(timestamp) { this.alarmAt = timestamp; }
 }
-function environment({ freshMfa = false } = {}) {
+function environment({ freshMfa = false, liveLedger = false } = {}) {
   const storage = new MemoryStorage();
   const coordinator = new PaperStateCoordinator({ storage });
   const stub = { fetch: (input, init) => coordinator.fetch(new Request(input, init)) };
@@ -59,7 +59,15 @@ function environment({ freshMfa = false } = {}) {
       get: () => authStub
     }
   };
-  return { env, coordinator, touchedKvKeys, authStorage, authLimiter };
+  let ledgerStorage;
+  if (liveLedger) {
+    ledgerStorage = new MemoryStorage();
+    env.LIVE_ORDER_EVIDENCE_HMAC_SECRET = "preview-only-test-secret-at-least-32-characters";
+    const ledgerObject = new LiveOrderLedgerObject({ storage: ledgerStorage }, env);
+    const ledgerStub = { fetch: (input, init) => ledgerObject.fetch(new Request(input, init)) };
+    env.LIVE_ORDER_LEDGER = { idFromName: name => name, get: () => ledgerStub };
+  }
+  return { env, coordinator, touchedKvKeys, authStorage, authLimiter, ledgerStorage };
 }
 function request(path, method = "GET", body, extraHeaders = {}) {
   return new Request("https://worker.test" + path, {
@@ -940,4 +948,105 @@ test("live evidence endpoint rejects unexpected client evidence fields before pr
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("live-order lifecycle Worker route requires fresh MFA before accessing the ledger", async () => {
+  const { env, ledgerStorage } = environment({ liveLedger: true });
+  const response = await worker.fetch(request("/api/live-order/lifecycle", "POST", {
+    operation: "create",
+    record: {
+      orderId: "worker-lifecycle-order-001",
+      status: "created",
+      createdAt: Date.now()
+    }
+  }), env);
+  assert.equal(response.status, 401);
+  assert.equal(await ledgerStorage.list().then(entries => entries.size), 0);
+});
+
+test("fresh-MFA Worker lifecycle route creates idempotent orders and enforces versioned transitions", async () => {
+  const { env, ledgerStorage } = environment({ freshMfa: true, liveLedger: true });
+  const record = {
+    orderId: "worker-lifecycle-order-002",
+    status: "created",
+    createdAt: Date.now()
+  };
+  const create = () => worker.fetch(request("/api/live-order/lifecycle", "POST", {
+    operation: "create", record
+  }), env);
+  const first = await create();
+  const replay = await create();
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).duplicate, false);
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).duplicate, true);
+
+  const transition = (expectedVersion, nextStatus, metadata = {}) =>
+    worker.fetch(request("/api/live-order/lifecycle", "POST", {
+      operation: "transition",
+      orderId: record.orderId,
+      expectedVersion,
+      nextStatus,
+      metadata
+    }), env);
+  assert.equal( (await transition(1, "validated")).status, 200);
+  assert.equal((await transition(2, "submitted", { signature: "S".repeat(64) })).status, 200);
+  assert.equal((await transition(3, "reconciliation_required")).status, 200);
+  const stale = await transition(2, "reconciliation_required");
+  assert.equal(stale.status, 409);
+  const forged = await transition(4, "confirmed", {
+    finalizedAt: Date.now(), reconciledAt: Date.now(), reconciliationResult: "confirmed"
+  });
+  assert.equal(forged.status, 400);
+  const entries = await ledgerStorage.list({ prefix: "live-order:" });
+  assert.equal(entries.size, 1);
+  assert.equal([...entries.values()][0].record.status, "reconciliation_required");
+});
+
+test("Worker lifecycle route fails closed when the ledger binding is missing", async () => {
+  const { env } = environment({ freshMfa: true });
+  const response = await worker.fetch(request("/api/live-order/lifecycle", "POST", {
+    operation: "create",
+    record: {
+      orderId: "worker-lifecycle-order-003",
+      status: "created",
+      createdAt: Date.now()
+    }
+  }), env);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /service unavailable/i);
+});
+
+test("Worker lifecycle route rejects unknown fields, oversized bodies, and terminal client transitions", async () => {
+  const { env, ledgerStorage } = environment({ freshMfa: true, liveLedger: true });
+  const extra = await worker.fetch(request("/api/live-order/lifecycle", "POST", {
+    operation: "create",
+    record: {
+      orderId: "worker-lifecycle-order-004",
+      status: "created",
+      createdAt: Date.now(),
+      privateKey: "must-not-be-accepted"
+    }
+  }), env);
+  assert.equal(extra.status, 400);
+  const terminal = await worker.fetch(request("/api/live-order/lifecycle", "POST", {
+    operation: "transition",
+    orderId: "worker-lifecycle-order-004",
+    expectedVersion: 1,
+    nextStatus: "confirmed",
+    metadata: {}
+  }), env);
+  assert.equal(terminal.status, 400);
+  const oversized = await worker.fetch(new Request("https://worker.test/api/live-order/lifecycle", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer test-session",
+      "Content-Type": "application/json",
+      "Content-Length": "3000"
+    },
+    body: JSON.stringify({ operation: "create", padding: "x".repeat(3000) })
+  }), env);
+  assert.equal(oversized.status, 413);
+  assert.equal((await ledgerStorage.list()).size, 0);
 });
