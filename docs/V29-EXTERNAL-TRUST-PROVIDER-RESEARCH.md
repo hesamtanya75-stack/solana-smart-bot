@@ -381,3 +381,92 @@ This review records additional documentary findings supplied for the GNPK candid
 **Final disposition: GNPK remains a live-verified RFC 10049 v1 endpoint candidate, but is NOT an approved trusted-time authority and receives NO quorum credit.** Keep the V29 quorum fail-closed. Do not pin a production root, provision a gateway trust key, populate Program Manifest or Instruction Allowlist, or enable signing/submission/Mainnet based on this evidence.
 
 This is a documentation-only qualification update. No live provider was contacted during this documentary review; no runtime code, root pin, secret, Cloudflare resource, live state, signing, submission, deployment, or merge setting was changed.
+
+## 2I. Supplied operator and Solana program evidence review — 2026-12-19
+
+This section reviews the additional public-documentation findings supplied for V29. It is a documentary assessment, not an independent security audit, key-custody audit, provider-independence attestation, or live probe. Claims are deliberately separated from what the repository can safely configure.
+
+### A. Seven Solana core-program IDs — documented, not a project allowlist
+
+Solana's current official Core Programs page lists these seven IDs and links source code for each:
+
+| Program | ID | Documentary status |
+|---|---|---|
+| System | `11111111111111111111111111111111` | VERIFIED against official Solana docs |
+| Vote | `Vote111111111111111111111111111111111111111` | VERIFIED against official Solana docs |
+| Stake | `Stake11111111111111111111111111111111111111` | VERIFIED against official Solana docs |
+| Config | `Config1111111111111111111111111111111111111` | VERIFIED against official Solana docs |
+| Compute Budget | `ComputeBudget111111111111111111111111111111` | VERIFIED against official Solana docs |
+| Address Lookup Table | `AddressLookupTab1e1111111111111111111111111` | VERIFIED against official Solana docs |
+| ZK ElGamal Proof | `ZkE1Gama1Proof11111111111111111111111111111` | VERIFIED against official Solana docs |
+
+Primary source: https://solana.com/developers/docs/core/programs/builtin-programs
+
+Terminology note: the current Solana documentation page calls this collection "Core Programs". Do not infer that every listed program is necessarily a native runtime builtin in the strict implementation sense; Solana's program/runtime classification can evolve.
+
+**V29 decision: do not add these seven IDs to `solana-program-manifest.js` or to the unsigned builder's caller-supplied `allowedProgramIds` as an authorization shortcut.** Their canonical IDs are protocol documentation, not evidence that a particular transaction instruction is safe. A future manifest entry still requires exact deployed identity, loader/program-data identity where applicable, code hash, canonical instruction ABI/discriminator, account-role/signer/writable constraints, amount/mint/owner binding, ALT rules, CPI policy, upgrade-authority assessment, and independent review. The current production manifest remains intentionally empty and execution authorization remains false.
+
+### B. Roughtime source candidates — endpoint/key evidence is not quorum approval
+
+| Candidate | Official/documentary evidence | Compatibility with current V29 path | Disposition |
+|---|---|---|---|
+| Cloudflare | Official docs publish `roughtime.cloudflare.com:2003` and Ed25519 key `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`; the service is explicitly beta and the key may change. | Published configuration specifies UDP; Cloudflare's client docs say currently only UDP is supported. V29's in-Worker transport is outbound TCP. | DOCUMENTED candidate only; not reachable through the current Worker TCP adapter and not live-verified by this branch. Could be considered only behind a separately reviewed UDP-capable external gateway, which is not provisioned. |
+| Netnod / STUPI AB (`roughtime.se`) | Operator page publishes port 2002 and key `S3AzfZJ5CjSdkJ21ZJGbxqdYP/SoE8fXKY0+aicsehI=`, says hosted by STUPI AB, and describes direct atomic-clock connection. | The operator page explicitly identifies the implementation as Roughtime draft-19, not the RFC 10049 v1 profile used by V29. | DOCUMENTED operator/key; NOT compatible with the current v1 verifier contract without operator-confirmed protocol support and a reviewed adapter. No quorum credit. |
+| int08h | Operator-authored post publishes `roughtime.int08h.com:2002` and key `AW5uAoTSTDfG5NfY1bTh08GUnOqlRb+HVhbJ3ODJvsE=`; it says the service runs on Google Compute Engine in us-central1 and sources time from Google's public NTP servers. | This is historical endpoint/key documentation (2018). The current deployment's protocol version, transport compatibility with the current V29 TCP adapter, current endpoint/key binding, and present operational state have not been established by this review. | DOCUMENTED historical candidate; not live-verified for this branch and not approved for quorum. Obtain current operator confirmation and fresh RFC 10049 v1/TCP verification before reconsideration. |
+| GNPK | Earlier V29 CI recorded successful fresh-nonce cryptographic endpoint probes for the configured candidate. | Endpoint probe success is not independent evidence of operator key custody, upstream time provenance, or governance. | LIVE-VERIFIED endpoint candidate only; still receives no trusted-time quorum credit. |
+
+Primary references:
+- Cloudflare client configuration and UDP-only transport note: https://developers.cloudflare.com/time-services/roughtime/recipes/
+- Cloudflare current usage/key and beta warning: https://developers.cloudflare.com/time-services/roughtime/usage/
+- Netnod/STUPI operator page: https://roughtime.se/
+- int08h operator post and historical key/time-source description: https://int08h.com/post/public-roughtime-server/
+- RFC 10049: https://www.rfc-editor.org/rfc/rfc10049.html
+
+The three names supplied do not form a usable V29 quorum as-is. Netnod's published draft-19 profile does not match the current RFC 10049 v1 verifier; Cloudflare's published endpoint is UDP-only and the Worker cannot originate outbound UDP; int08h's supplied endpoint/key are historical and current compatibility has not been re-established. Do not silently change protocol versions, transport, endpoint, or key associations to make the list appear compatible.
+
+### C. RPC provider candidates — vendor distinction does not establish infrastructure independence
+
+Helius and Triton One are reasonable candidates for a future read-only RPC provider evaluation. The supplied corporate and founder details may help identify the vendors, but different legal entities, founders, or countries do not prove that their RPC endpoints use independent data centres, cloud accounts, network transit, upstream validators, or operational control planes.
+
+Solana's official provider guidance recommends comparing actual workload requirements, methods, history, limits, freshness, transaction-delivery behavior, regions, reliability, access controls, and portability. Solana's public data dashboard also benchmarks providers including Helius and Triton, but comparative performance data is not an ownership or infrastructure-independence audit.
+
+- Solana RPC provider evaluation guidance: https://solana.com/developers/docs/rpc/providers
+- Solana live provider data: https://solana.com/data
+- Triton describes Dragon's Mouth / Yellowstone gRPC as its Geyser-based streaming stack: https://www.triton.one/who-we-are and https://blog.triton.one/announcing-rpc-2-0-with-solana-foundation-rethinking-their-solana-read-layer-from-the-ground-up/
+
+**Disposition:** keep Helius and Triton as unselected evaluation candidates. Do not hardcode endpoint URLs, credentials, or provider preference from this research. Before using two RPCs as independent reconciliation witnesses, obtain provider-specific evidence for legal/operator identity, hosting/cloud/network dependencies, upstream data sources, regions, failover, and incident/control-plane separation; then test identical finalized queries and disagreement behavior. Distinct hostnames alone remain insufficient.
+
+### D. Security assurance evidence
+
+- **Helius SOC 2 Type II:** VERIFIED as a vendor-published claim. Helius's own announcement dated 2025-06-05 says a SOC 2 Type II audit was performed by Sensiba LLP and reports a clean opinion with no noted exceptions. This is useful assurance evidence, but the actual report, system scope, audit period, exceptions, and bridge/currentness should be reviewed through the vendor Trust Center before relying on it.
+  - Vendor announcement: https://www.helius.dev/blog/soc2
+  - Trust Center: https://security.helius.dev/
+- **Triton One SOC 2:** UNVERIFIED in this review. No conclusion is made that Triton lacks a report; obtain a direct vendor statement or report under NDA.
+- **Independent review of Solana Smart Bot V29:** NOT FOUND / NOT PROVIDED. Vendor SOC 2 reports do not constitute an audit of this repository, transaction policy, signing boundary, or deployment.
+
+No independent V29 security review is claimed or implied by this section.
+
+### E. Code-level implications confirmed at the current PR head
+
+Inspection of `solana-program-manifest.js`, `trusted-time-quorum-policy.js`, `trusted-time-gateway-v2-service-core.js`, `trusted-time-gateway-v2-service.js`, and the associated tests at the reviewed PR head confirms:
+
+1. The program manifest is frozen and empty (`blocked-no-reviewed-programs`); `executionAuthorization` is false. This is the correct fail-closed state. Do not populate it from the seven Solana core IDs alone.
+2. The quorum policy requires three verified samples with distinct operator ID strings and intersecting bounded intervals. The gateway config additionally requires three distinct operator IDs, endpoint tuples, root keys, legal-entity IDs, operational-control IDs, hosting-control IDs, and disjoint upstream-time-source ID sets.
+3. The independence identifiers in gateway configuration are explicitly documented in code as assertions from a reviewed provisioning record, **not proof of real-world independence**. The code validates distinct labels; it cannot establish their factual truth. External evidence review remains mandatory.
+4. The production gateway entry point fixes the cryptographic collector and does not accept a caller-supplied collector. The gateway still requires provisioned operator roots, endpoint/transport configuration, a TCP connector, and gateway signing key; no such production trust configuration is approved by this research.
+5. The unsigned swap builder still treats `expected.allowedProgramIds` as caller-provided input and explicitly reports `semanticVerification: "not-performed"`. It is not a production allowlist and must not authorize a signer.
+
+No code change is justified by the supplied documentation alone. In particular, no new Program ID, Roughtime root, RPC URL, gateway key, operator-independence label, or vendor credential was added to runtime configuration.
+
+### Final disposition
+
+- Solana core IDs: VERIFIED as official protocol identifiers; NOT approved as a V29 transaction allowlist.
+- Cloudflare / Netnod / int08h: DOCUMENTED candidates with compatibility and current-verification gaps; no three-source quorum.
+- GNPK: prior live endpoint verification only; no proof of key custody/upstream provenance; no quorum credit.
+- Helius / Triton: RPC evaluation candidates; no proven independent infrastructure pair.
+- Helius SOC 2 Type II: vendor-published assurance claim verified; underlying report scope still needs review.
+- Triton SOC 2 and independent V29 audit: not established in this review.
+
+**V29 remains BLOCKED for live signing, trading, and submission.** Keep the program manifest empty, trusted-time quorum fail-closed, RPC reconciliation read-only, PR #139 Draft/Open/Unmerged, and all production/Mainnet/Cloudflare/live-state restrictions unchanged.
+
+This section is documentation-only. No live provider probe, external gateway provisioning, root-key pinning, RPC credential setup, Cloudflare resource change, live-state access, signing, submission, merge, or production deployment was performed.
