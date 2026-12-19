@@ -9,6 +9,8 @@ on:
       - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
       - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "solana-token-account-verifier.js"
+      - "tests/solana-token-account-verifier.test.mjs"
       - "trusted-time-attestation.js"
       - "tests/trusted-time-attestation.test.mjs"
       - "mock-signer-contract.js"
@@ -38,6 +40,8 @@ on:
       - "solana-unsigned-transaction-simulator.js"
       - "tests/solana-unsigned-swap-builder.test.mjs"
       - "tests/solana-unsigned-transaction-simulator.test.mjs"
+      - "solana-token-account-verifier.js"
+      - "tests/solana-token-account-verifier.test.mjs"
       - "trusted-time-attestation.js"
       - "tests/trusted-time-attestation.test.mjs"
       - "mock-signer-contract.js"
@@ -83,6 +87,8 @@ jobs:
         run: node --test tests/solana-unsigned-swap-builder.test.mjs
       - name: Run read-only unsigned transaction simulation tests
         run: node --test tests/solana-unsigned-transaction-simulator.test.mjs
+      - name: Run raw Token and Token-2022 account binding tests
+        run: node --test tests/solana-token-account-verifier.test.mjs
       - name: Run trusted-time attestation contract tests
         run: node --test tests/trusted-time-attestation.test.mjs
       - name: Run test-only mock signer contract tests
