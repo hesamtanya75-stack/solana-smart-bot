@@ -19,6 +19,7 @@ on:
       - "paper-state-coordinator.js"
       - "tests/paper-state-coordinator.test.mjs"
       - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
   pull_request:
     paths:
       - solana-signature-reconciler.js
