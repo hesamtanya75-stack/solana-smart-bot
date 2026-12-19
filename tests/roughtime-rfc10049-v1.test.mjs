@@ -270,6 +270,15 @@ test("RFC 10049 v1 two-round measurement rejects broken nonce chains and changed
   assert.equal(orderResult.ok, false);
   assert.match(orderResult.reason, /same operators, order, and pinned roots/);
 
+  const repeatedRandoms = samples.map(sample => ({ ...sample }));
+  repeatedRandoms[1].randomBytes = samples[0].randomBytes;
+  const repeatedRandomResult = await verifyRoughtimeV1TwoRoundSequence({
+    firstNonce,
+    samples: repeatedRandoms
+  });
+  assert.equal(repeatedRandomResult.ok, false);
+  assert.match(repeatedRandomResult.reason, /random values must be unique/);
+
   const wrongNonce = crypto.getRandomValues(new Uint8Array(32));
   const replacement = await makeFixture({
     rootPair: rootPairs[1],
