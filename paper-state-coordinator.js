@@ -164,6 +164,9 @@ export class PaperStateCoordinator {
       if (url.pathname === "/import" && request.method === "POST") {
         return response(await this.importOnce(await request.json()));
       }
+      if (url.pathname === "/import-once" && request.method === "POST") {
+        return response(await this.importOnceWithIdentity(await request.json()));
+      }
       if (url.pathname === "/operation/read" && request.method === "POST") {
         return response(await this.readOperation(await request.json()));
       }
@@ -194,7 +197,7 @@ export class PaperStateCoordinator {
     return this.storage.transaction(async txn => ({
       initialized: (await txn.get(STATE_KEY)) !== undefined,
       version: Number(await txn.get(VERSION_KEY) || 0),
-      imported: (await txn.get(IMPORT_KEY)) === true
+      imported: !!(await txn.get(IMPORT_KEY))
     }));
   }
 
@@ -245,6 +248,33 @@ export class PaperStateCoordinator {
       await txn.put(VERSION_KEY, 1);
       await txn.put(IMPORT_KEY, true);
       return { ok: true, version: 1, imported: true };
+    });
+  }
+
+
+  async importOnceWithIdentity(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        typeof input.idempotencyKey !== "string" || !IDEM_RE.test(input.idempotencyKey) ||
+        typeof input.requestHash !== "string" || !/^[a-f0-9]{64}$/i.test(input.requestHash)) {
+      throw new TypeError("Invalid one-time Paper migration identity");
+    }
+    const next = validateState(input.state);
+    if (next.trades.some(trade => trade.mode !== "paper") || hasForbiddenMaterial(next)) {
+      throw new TypeError("Legacy migration must contain Paper-only data");
+    }
+    return this.storage.transaction(async txn => {
+      const current = await txn.get(STATE_KEY);
+      const prior = await txn.get(IMPORT_KEY);
+      if (prior && typeof prior === "object" &&
+          prior.idempotencyKey === input.idempotencyKey && prior.requestHash === input.requestHash) {
+        return { ok: true, imported: true, replay: true, version: Number(await txn.get(VERSION_KEY) || 1), state: current };
+      }
+      if (current !== undefined || prior) throw new Error("Already initialized");
+      next.updatedAt = new Date().toISOString();
+      await txn.put(STATE_KEY, next);
+      await txn.put(VERSION_KEY, 1);
+      await txn.put(IMPORT_KEY, { idempotencyKey: input.idempotencyKey, requestHash: input.requestHash });
+      return { ok: true, imported: true, replay: false, version: 1, state: next };
     });
   }
 
