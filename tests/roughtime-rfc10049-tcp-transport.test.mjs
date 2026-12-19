@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  exchangeRoughtimeV1Tcp
+  exchangeRoughtimeV1Tcp,
+  exchangeRoughtimeV1TcpWithRetry
 } from "../roughtime-rfc10049-tcp-transport.js";
 
 const MAGIC = new TextEncoder().encode("ROUGHTIM");
@@ -154,4 +155,79 @@ test("RFC 10049 TCP exchange closes a socket that connects after its timeout", a
   resolveConnect(delayedSocket);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(closeCalls, 1);
+});
+
+
+test("RFC 10049 TCP retry reconnects after a transient failure and succeeds with bounded jitter", async () => {
+  const response = packet(new Uint8Array([4, 3, 2, 1]));
+  let connects = 0;
+  const delays = [];
+  const result = await exchangeRoughtimeV1TcpWithRetry({
+    hostname: "time.example.net",
+    requestPacket: request,
+    maxAttempts: 3,
+    baseDelayMs: 20,
+    maxDelayMs: 100,
+    random: () => 0.5,
+    sleep: async ms => { delays.push(ms); },
+    connect: async () => {
+      connects++;
+      if (connects === 1) throw new Error("connection refused");
+      return streamSocket([response]).socket;
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.attempts, 2);
+  assert.equal(connects, 2);
+  assert.deepEqual(delays, [10]);
+});
+
+test("RFC 10049 TCP retry does not retry malformed protocol responses", async () => {
+  const malformed = packet();
+  malformed[0] ^= 1;
+  let connects = 0;
+  let sleeps = 0;
+  const result = await exchangeRoughtimeV1TcpWithRetry({
+    hostname: "time.example.net",
+    requestPacket: request,
+    maxAttempts: 3,
+    sleep: async () => { sleeps++; },
+    connect: async () => {
+      connects++;
+      return streamSocket([malformed]).socket;
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.attempts, 1);
+  assert.equal(connects, 1);
+  assert.equal(sleeps, 0);
+});
+
+test("RFC 10049 TCP retry enforces attempt, delay, and jitter bounds", async () => {
+  let connects = 0;
+  const result = await exchangeRoughtimeV1TcpWithRetry({
+    hostname: "time.example.net",
+    requestPacket: request,
+    maxAttempts: 3,
+    baseDelayMs: 10,
+    maxDelayMs: 20,
+    random: () => 1,
+    sleep: async () => {},
+    connect: async () => {
+      connects++;
+      throw new Error("connection reset");
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /jitter value is invalid/);
+  assert.equal(connects, 1);
+
+  const invalid = await exchangeRoughtimeV1TcpWithRetry({
+    hostname: "time.example.net",
+    requestPacket: request,
+    maxAttempts: 4,
+    connect: async () => { throw new Error("must not connect"); }
+  });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.reason, /retry configuration is invalid/);
 });
