@@ -311,11 +311,11 @@ Evidence:
 - PeeringDB operator/network record: https://www.peeringdb.com/asn/218248
 - Operator domain: https://gnpk.zip/
 
-**Disposition: PRIORITY RFC 10049 v1/TCP CANDIDATE — DOCUMENTED IN THIRD-PARTY ECOSYSTEM INVENTORY; OPERATOR KEY ATTESTATION AND LIVE VERIFICATION PENDING.**
+**Historical disposition at the time of the original research: PRIORITY RFC 10049 v1/TCP CANDIDATE — DOCUMENTED IN THIRD-PARTY ECOSYSTEM INVENTORY; OPERATOR KEY ATTESTATION AND LIVE VERIFICATION PENDING.** The later V29 CI live probe is recorded in section 2H; it verifies endpoint behavior for the tested key, not operator key custody or trust-root provenance.
 
 This candidate is now the best next endpoint to qualify through the existing TCP transport. Before adding it to any trusted manifest, obtain operator confirmation of (1) endpoint and transport, (2) exact current root public key and authenticated rotation process, (3) protocol version 1, (4) time-source/upstream, and (5) operational contact/incident process. Then perform a fresh-nonce live request and validate the full RFC 10049 v1 chain, signatures, Merkle inclusion proof, timestamp/radius bounds, and retry behavior. Verify operator independence from TXRyan and SIDN rather than assuming that separate DNS names imply independent upstreams.
 
-No live network probe was performed. Do not yet pin this key, count this server in the trusted quorum, or populate the Program Manifest/Instruction Allowlist. No runtime, secret, Cloudflare resource, signing, submission, Mainnet, merge, or production deployment change was made.
+At the time of this original research entry, no live network probe had been performed. A later V29 CI run performed the endpoint probe; see section 2H for its scope and limitations. Do not pin this key or count this server in the trusted quorum. Keep the Program Manifest/Instruction Allowlist empty. No runtime, secret, Cloudflare resource, signing, submission, Mainnet, merge, or production deployment change was made.
 
 
 ## 2H. GNPK operator, NTP provenance, hosting, and trust-root review — 2026-12-19
