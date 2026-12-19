@@ -89,29 +89,37 @@ function decodeInstruction(value, allowedProgramIds) {
  */
 export async function buildUnsignedSwapTransaction({
   buildResponse,
-  expected,
+  expected: expectedInput,
   recentBlockhash,
   resolveAddressLookupTables,
   maxTransactionBytes = MAX_TRANSACTION_BYTES
 } = {}) {
   try {
-    if (!isRecord(expected) ||
-        !["buy", "sell"].includes(expected.side) ||
-        !validKey(expected.owner) ||
-        !validKey(expected.inputMint) ||
-        !validKey(expected.outputMint) ||
-        expected.inputMint === expected.outputMint ||
-        typeof expected.amountAtomic !== "string" ||
-        !ATOMIC.test(expected.amountAtomic) ||
-        typeof expected.minimumOutputAtomic !== "string" ||
-        !ATOMIC.test(expected.minimumOutputAtomic) ||
-        !Array.isArray(expected.allowedProgramIds) ||
-        expected.allowedProgramIds.length < 1 ||
-        expected.allowedProgramIds.length > 32 ||
-        expected.allowedProgramIds.some(id => !validKey(id)) ||
-        new Set(expected.allowedProgramIds).size !== expected.allowedProgramIds.length) {
+    if (!isRecord(expectedInput) ||
+        !["buy", "sell"].includes(expectedInput.side) ||
+        !validKey(expectedInput.owner) ||
+        !validKey(expectedInput.inputMint) ||
+        !validKey(expectedInput.outputMint) ||
+        expectedInput.inputMint === expectedInput.outputMint ||
+        typeof expectedInput.amountAtomic !== "string" ||
+        !ATOMIC.test(expectedInput.amountAtomic) ||
+        typeof expectedInput.minimumOutputAtomic !== "string" ||
+        !ATOMIC.test(expectedInput.minimumOutputAtomic) ||
+        !Array.isArray(expectedInput.allowedProgramIds) ||
+        expectedInput.allowedProgramIds.length < 1 ||
+        expectedInput.allowedProgramIds.length > 32 ||
+        expectedInput.allowedProgramIds.some(id => !validKey(id)) ||
+        new Set(expectedInput.allowedProgramIds).size !== expectedInput.allowedProgramIds.length) {
       return fail("Immutable Buy/Sell construction binding is malformed");
     }
+    // Snapshot the caller's order binding before the first await. The lookup-table
+    // resolver is asynchronous and must not be able to mutate the order that this
+    // transaction was checked against (time-of-check/time-of-use protection).
+    const expected = Object.freeze({
+      ...expectedInput,
+      allowedProgramIds: Object.freeze([...expectedInput.allowedProgramIds])
+    });
+
     if (!validKey(recentBlockhash)) {
       return fail("A separately obtained valid recent blockhash is required");
     }
@@ -155,7 +163,12 @@ export async function buildUnsignedSwapTransaction({
     }
 
     const lookupMap = response.addressesByLookupTableAddress || {};
-    const lookupAddresses = Object.keys(lookupMap);
+    const lookupSnapshot = new Map(Object.entries(lookupMap).map(([key, addresses]) =>
+      [key, Object.freeze([...addresses])]
+    ));
+    const lookupAddresses = [...lookupSnapshot.keys()];
+    const quotedOutputAtomic = response.outAmount;
+    const quotedMinimumOutputAtomic = response.otherAmountThreshold;
     if (lookupAddresses.length > 32 ||
         lookupAddresses.some(id => !validKey(id)) ||
         new Set(lookupAddresses).size !== lookupAddresses.length) {
@@ -238,8 +251,8 @@ export async function buildUnsignedSwapTransaction({
       outputMint: expected.outputMint,
       inputAmountAtomic: expected.amountAtomic,
       minimumOutputAtomic: expected.minimumOutputAtomic,
-      quotedOutputAtomic: response.outAmount,
-      quotedMinimumOutputAtomic: response.otherAmountThreshold,
+      quotedOutputAtomic,
+      quotedMinimumOutputAtomic,
       transactionVersion: 0,
       transactionBase64: serialized.toString("base64"),
       transactionBytes: serialized.length,
