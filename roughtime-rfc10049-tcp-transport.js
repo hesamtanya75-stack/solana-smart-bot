@@ -87,10 +87,13 @@ function createExactReader(reader) {
   };
 }
 
-function timeoutPromise(timeoutMs) {
+function timeoutPromise(timeoutMs, onTimeout) {
   let timer;
   const promise = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Roughtime TCP transport timed out")), timeoutMs);
+    timer = setTimeout(() => {
+      try { onTimeout?.(); } catch {}
+      reject(new Error("Roughtime TCP transport timed out"));
+    }, timeoutMs);
   });
   return { promise, clear: () => clearTimeout(timer) };
 }
@@ -121,10 +124,19 @@ export async function exchangeRoughtimeV1Tcp({
   let socket;
   let reader;
   let writer;
-  const timeout = timeoutPromise(timeoutMs);
+  let timedOut = false;
+  const timeout = timeoutPromise(timeoutMs, () => {
+    timedOut = true;
+    try { socket?.close(); } catch {}
+  });
   try {
     const exchange = (async () => {
-      socket = await connect({ hostname, port });
+      const connectedSocket = await connect({ hostname, port });
+      if (timedOut) {
+        try { connectedSocket?.close?.(); } catch {}
+        throw new Error("Roughtime TCP transport timed out");
+      }
+      socket = connectedSocket;
       if (!socket || !socket.readable || !socket.writable ||
           typeof socket.close !== "function") {
         throw new TypeError("Roughtime TCP connector returned an invalid socket");
