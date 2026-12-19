@@ -139,3 +139,10 @@ The test-only mock signer contract now captures the expected SHA-256 order diges
 New fail-closed tests cover missing/malformed captured digests, request-time digest substitution, and the returned serialized-transaction digest. This improves evidence binding for the mock contract only; it does not validate swap instruction semantics, approve any production program, authorize signing, or permit submission.
 
 The remaining semantic-validation gate is explicit: each future supported program needs a reviewed instruction schema, discriminator/variant allowlist, account-role and signer/writable constraints, amount/mint/owner binding to immutable order evidence, and a fail-closed policy for unsupported instructions and CPI. No production program policy is approved by these test fixtures.
+
+
+### Mock signer exact-transaction binding audit — 2026-12-19
+
+A further evidence-binding gap was found: capturing the immutable order digest alone still allowed a different unsigned transaction to be presented with that same order digest. The test-only mock contract now also requires an independently captured SHA-256 digest of the exact serialized transaction bytes and rejects any byte-level transaction substitution. Both expected digests are validated at contract construction; the returned transaction digest is the captured value after exact-byte comparison.
+
+This closes only the mock envelope's transaction-substitution gap. It does not provide semantic safety, quote authenticity, program authorization, signing, or submission. A future trusted caller must compute and approve the expected transaction digest only after independent transaction-policy validation. The mock remains non-authorizing and must not be connected to a real signer.
