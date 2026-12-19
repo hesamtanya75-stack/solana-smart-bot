@@ -71,7 +71,7 @@ The gateway signing private key must remain in its own KMS/HSM or protected secr
 
 ### Important limitations and evidence gaps
 
-- No live Roughtime response was fetched or verified; the evidence pack is documentation research only.
+- The exact-head CI includes a live, nonce-bound RFC 10049 v1 cryptographic probe of the single `roughtime.gnpk.zip` candidate. At the recorded successful run, all four advertised transport/port combinations (UDP/TCP on 5319/2002) verified against the candidate root key. This proves only that those responses validated under that pinned candidate key at probe time; it does not prove operator key custody, clock provenance, legal/operational independence, or a three-operator quorum. The other provider research remains documentation-level evidence, and no production gateway or provider quorum has been provisioned.
 - SIDN Labs TimeNL labels its Roughtime service experimental and disclaims warranty; its published time-source details concern the TimeNL NTS pool and do not, by themselves, prove the exact Roughtime instance's clock feed.
 - Independence of all three operators, including shared upstream clocks, hosting, routing, or operational control, has not been proven; public ecosystem descriptions are not an independent audit.
 - Cloudflare's service is beta and its root key can change; every root key must be re-confirmed from the operator's current publication before pinning.
