@@ -42,37 +42,48 @@ Do not create a production allowlist from a Jupiter quote, a program label, a sa
 
 ## 2. Independent trusted-time gateway
 
-### Selected research design
+### Three-source contract selected — not provisioned or production-approved
 
-Use two independently operated signed-time sources as upstream evidence:
+The V2 contract and local tests require exactly three distinct operator identities. The current evidence pack identifies three candidates, but does not establish that all three are independent production trust sources:
 
-1. Cloudflare Roughtime: `roughtime.cloudflare.com:2003`, Ed25519 root public key documented by Cloudflare as `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`.
-2. int08h Roughtime: `roughtime.int08h.com:2002` (operator-published public Roughtime service; obtain and pin its current root key from its authoritative publication/DNS record during provisioning).
+1. **Cloudflare Roughtime** — `roughtime.cloudflare.com:2003`; documented root key `0GD7c3yP8xEc4Zl2zeuN2SlLvDVVocjsPSL8/Rl/7zg=`. Cloudflare labels the service beta and warns its root key may change; re-check official publication before any future provisioning.
+2. **roughtime.se** — `roughtime.se`; root key `S3AzfZJ5CjSdkJ21ZJGbxqdYP/SoE8fXKY0+aicsehI=`. The evidence pack cites mailing-list posts and an operator reply, but no live packet verification was performed.
+3. **int08h** — `roughtime.int08h.com:2002`; key `iBVjxg/1j7y1+kQUTBYdTabxCppesU/07D4PMDJk2WA=` appears in a community-maintained server list. The evidence notes an inconsistent duplicate-key entry for another hostname. This is an unverified candidate only.
 
-The gateway must run outside the bot Worker's Cloudflare account/runtime trust boundary. It should query both Roughtime operators with fresh nonces, verify their signed responses and key delegations, validate their reported uncertainty intervals, and reject if their intervals do not overlap within a small reviewed tolerance. It must not sign a timestamp sourced solely from its own host clock.
+The evidence pack reports different protocol revisions across these servers (approximately draft-11, draft-12, and draft-14). A future gateway must explicitly support and test each selected protocol revision; it must not assume wire compatibility.
 
-The gateway then returns the existing project contract:
+The gateway must run outside the bot Worker's Cloudflare account/runtime trust boundary. It must obtain fresh nonces, validate each server's protocol response, verify response signatures and delegation chains against separately pinned operator roots, and verify the three uncertainty intervals intersect. It must reject missing, duplicate, stale, malformed, unverified, or disagreeing sources. A boolean `verified: true` assertion is not a substitute for cryptographic verification.
+
+The gateway then returns the V2 contract:
 - exact echoed 256-bit request nonce;
-- integer Unix timestamp in milliseconds, derived from the agreed trusted-time interval;
-- Ed25519 signature over `solana-smart-bot-trusted-time-v1\n<nonce>\n<timestampMs>`.
+- integer Unix timestamp in milliseconds derived from the three-way interval intersection;
+- bounded uncertainty in milliseconds;
+- exactly three distinct, sorted source-operator IDs;
+- Ed25519 signature over the canonical V2 payload, including domain/version, key ID, nonce, timestamp, uncertainty, and all three operator IDs.
 
-The gateway signing private key must remain in its own KMS/HSM or protected secret store. Only the corresponding 32-byte public key is pinned in the Worker configuration. Key rotation requires an explicit reviewed overlap/rollover procedure; never place private material in Git, Worker plaintext environment variables, logs, or test fixtures.
+The gateway signing private key must remain in its own KMS/HSM or protected secret store. Only the corresponding 32-byte public key is pinned in Worker configuration. Key rotation requires an explicit reviewed overlap/rollover procedure; never place private material in Git, Worker plaintext environment variables, logs, or test fixtures.
 
-### Important limitation
+### Important limitations and evidence gaps
 
-Roughtime is designed for authenticated rough time, not precision time service. Cloudflare documents a roughly 10-second use case. The gateway must carry source uncertainty, define an acceptable maximum uncertainty and source disagreement, and fail closed outside it. The present Worker response schema has no uncertainty field; before production use, either extend the signed canonical contract to include a bounded uncertainty value/version or document and test a conservative fixed bound. Do not silently discard source uncertainty.
+- No live Roughtime response was fetched or verified; the evidence pack is documentation research only.
+- Independence of all three operators, including shared upstream clocks, hosting, routing, or operational control, has not been proven.
+- Cloudflare's service is beta and its root key can change; the int08h key is community-sourced and requires authoritative operator confirmation.
+- The Cloudflare reference client supports older protocol drafts and carries a "do not use in production software" notice. It is not an approved production gateway implementation.
+- The evidence pack notes Cloudflare Workers cannot send UDP; a separate relay may transport packets, but cryptographic verification and trust decisions must remain inside the trusted gateway, not in an untrusted relay.
+- Roughtime is rough-time evidence, not a precision clock. Preserve source uncertainty and fail closed when it exceeds the reviewed bound.
 
 ### Runtime acceptance tests
 
-- each upstream signature/delegation and pinned root key validated;
+- all three upstream signatures, delegations, protocol versions, and pinned root keys validated;
+- operator ownership and infrastructure independence documented for the exact endpoints;
 - nonce freshness, request/response binding, replay rejection, and no-store behavior;
-- agreement/intersection of both source time intervals;
-- stale, future, excessive uncertainty, source disagreement, wrong key, malformed packet, timeout, and single-provider outage all fail closed;
+- three-way uncertainty interval intersection and reviewed maximum disagreement;
+- stale, future, excessive-uncertainty, source-disagreement, wrong-key, malformed-packet, timeout, and any single-provider outage all fail closed;
 - gateway KMS key inaccessible to Worker and repository;
 - gateway-host outage and key rotation tested;
 - Worker and Durable Object watermark checks pass across restart/replay tests.
 
-**Provisioning status:** no gateway has been deployed, no keypair has been generated, and no Worker secret/binding has been changed.
+**Provisioning status:** no gateway has been deployed, no keypair has been generated, no provider has been approved as an independent production operator, and no Worker secret/binding has been changed.
 
 ## 3. RPC provider identity and independence
 

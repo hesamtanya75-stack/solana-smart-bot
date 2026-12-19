@@ -206,6 +206,12 @@ No provider ownership or upstream-independence claim is made by this audit. No e
 The ledger state machine and unit tests provide useful fail-closed lifecycle protections, but atomic buy/sell execution and production crash recovery are **not certified**. Keep signing, submission, and Mainnet disabled until real Durable Object fault-injection tests, independently verified RPC providers, and a reviewed execution/settlement specification exist. No live order state or infrastructure was changed by this audit.
 
 
+## V29 Trusted Time V2 authority endpoint — three-source contract, non-production groundwork
+
+The V2 signed contract now requires exactly three distinct, sorted source-operator IDs and binds all three into the canonical Ed25519 payload. The local mock gateway and Durable Object verifier use the same three-source contract. This is contract/test coverage only: mock roots are generated test keys, not real provider roots, and no Roughtime packet or delegation parser is implemented.
+
+The available evidence identifies Cloudflare, roughtime.se, and int08h as candidates, but does not prove all three are independently operated or live. Cloudflare is beta, roughtime.se is supported by operator-linked mailing-list evidence, and the int08h key is community-sourced. Do not provision any as production trust roots until current authoritative keys, protocol compatibility, live responses, and operator independence are independently reviewed.
+
 ## V29 Trusted Time V2 authority endpoint — non-production groundwork
 
 The Paper State Coordinator now exposes an isolated internal `POST /trusted-time/v2/advance` authority endpoint. It accepts only the exact V2 proof fields, verifies the Ed25519 signature against `TRUSTED_TIME_V2_PUBLIC_KEY`, requires `keyId` to equal `TRUSTED_TIME_V2_KEY_ID`, and stores a separate uncertainty-interval watermark. Each accepted interval must advance both its lower and upper bounds; replay or rollback is rejected. The endpoint is covered by coordinator tests.
