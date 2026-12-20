@@ -45,7 +45,10 @@ an already-fetched getTransaction-style result and checks the expected
 transaction signature and slot, successful execution status, presence of
 inner-instruction metadata, unique/in-range outer indexes, and in-range
 program/account indexes for both outer and inner instructions. It also
-requires each compiled instruction's data to be a canonical base58 string.
+requires the expected transaction ID and RPC first signature to be canonical
+base58 encodings of exactly 64 bytes, and each compiled instruction's data to
+be a canonical base58 string. This is structural signature-format validation,
+not cryptographic transaction-signature verification.
 It resolves account indexes in Solana's ordered
 sequence: static keys, loaded writable keys, then loaded readonly keys.
 
