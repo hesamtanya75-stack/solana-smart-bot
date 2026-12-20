@@ -144,3 +144,19 @@ attestation/collection design and live provider evidence.
 Regression coverage added for missing loaded-address metadata, mismatched
 descriptor counts, and malformed lookup indexes. CI status for these new
 changes is pending until a new exact-head GitHub Actions run completes.
+
+
+## Additional CPI ALT descriptor provenance guard
+
+The verifier now also fails closed when an RPC transaction explicitly reports
+version `0` but omits `message.addressTableLookups`. It rejects any response
+that includes `meta.loadedAddresses` without the corresponding raw lookup
+descriptors, even when the top-level transaction version is omitted. This
+prevents accepting resolved writable/readonly keys without a descriptor
+envelope that can be cross-checked.
+
+This remains a structural RPC-response consistency check. It does not
+cryptographically authenticate `getTransaction` metadata or establish that
+the RPC provider is independent. Parsed/normalized responses and upstream
+collector provenance remain outside the verifier's trust boundary and must
+remain blocked for production use until independently attested.
