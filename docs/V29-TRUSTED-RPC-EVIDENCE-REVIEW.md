@@ -61,6 +61,9 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 - GitHub Actions run 84 passed on commit `514a5f04e71bb6f6a27f358e036c0fab37fb3836`: 83 tests passed, 0 failed. The parser now also enforces the 64 top-level instruction ceiling; exactly 64 is accepted and 65 is rejected.
 - The isolated [Cloudflare workerd compatibility run 21](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50629281062) passed on the same commit.
 
+- GitHub Actions run 86 passed on commit `ef48ad4d38295a36cb0e64192610fe3005c25d58`: 83 tests passed, 0 failed. The Node regression suite still enforces the 64-instruction boundary.
+- The isolated [Cloudflare workerd compatibility run 23](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50629553641) passed on the same commit. The worker smoke test now also verifies fail-closed rejection of 65 instructions, 13 signatures, and an oversized V0 packet inside local workerd, in addition to Ed25519, SHA-256, base64, V0 parsing, Trusted RPC quorum, SlotHashes, and ALT binding.
+
 The successful runs validate the isolated code and local runtime harness. This stage remains partial because production provider provenance and live Worker integration are still blocked.
 
 All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. They validate local parsing and verification behavior only; they are not live RPC collection, production trust, or on-chain truth evidence.
