@@ -127,3 +127,12 @@ test("rejects an incorrect public key request", async () => {
   });
   assert.equal(result.ok, false);
 });
+
+test("rejects a SlotHashes quorum split across different bank contexts", async () => {
+  const f = await fixture({ contextSlots: [101, 102] });
+  const result = await verifySlotHashesEvidence({
+    evidence: f.evidence, policy: f.policy, nowMs, minContextSlot: 101
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /does not exactly match the evaluation slot/);
+});
