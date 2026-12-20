@@ -150,12 +150,12 @@ function encodeBase58(bytes) {
 }
 const destination = encodeBase58(new Uint8Array(32).fill(7));
 
-function systemTransferTransaction({ readonlyUnsigned = 1 } = {}) {
+function systemTransferTransaction({ readonlyUnsigned = 1, sourceIndex = 0 } = {}) {
   const data = Uint8Array.from([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
   const instruction = concat(
     Uint8Array.from([2]), // System Program is static key index 2
     Uint8Array.from(shortVec(2)),
-    Uint8Array.from([0, 1]), // wallet source, destination
+    Uint8Array.from([sourceIndex, sourceIndex === 0 ? 1 : 0]), // source, destination
     Uint8Array.from(shortVec(data.length)),
     data
   );
@@ -231,4 +231,13 @@ test("rejects a SOL transfer whose destination is readonly", () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /source and destination must be writable/);
+});
+
+test("rejects a System Program transfer funded by an account other than the configured wallet", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: systemTransferTransaction({ sourceIndex: 1 }),
+    config: { ...config, expectedSwapAccounts: [destination] }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /source must be the configured wallet/);
 });
