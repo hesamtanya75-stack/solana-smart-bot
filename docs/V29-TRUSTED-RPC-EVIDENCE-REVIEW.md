@@ -19,7 +19,7 @@ This is an isolated code-review and test record. It does not authorize signing, 
 
 ### 2. V0 message and ALT descriptor binding
 
-`v0-alt-transaction-binding.js` parses an unsigned V0 transaction, enforces the V0 runtime ceilings (1,232 serialized bytes, 12 signatures, and 64 resolved account keys), rejects nonzero signature slots, non-canonical compact lengths, unsupported/legacy versions, duplicate table descriptors, duplicate/overlapping indexes, malformed lengths, and trailing bytes. These limits are format-specific: the larger 4,096-byte transaction size applies to v1, not v0. It extracts the exact lookup table public keys and writable/readonly index arrays, parses compiled instructions, rejects duplicate static/resolved account keys, validates every program/account index against the final Solana account-key ordering (static keys, all loaded writable keys, then all loaded readonly keys), and computes SHA-256 over the exact serialized message bytes.
+`v0-alt-transaction-binding.js` parses an unsigned V0 transaction, enforces the V0 runtime ceilings (1,232 serialized bytes, 12 signatures, 64 resolved account keys, and at most 64 top-level instructions), rejects nonzero signature slots, non-canonical compact lengths, unsupported/legacy versions, duplicate table descriptors, duplicate/overlapping indexes, malformed lengths, and trailing bytes. These limits are format-specific: the larger 4,096-byte transaction size applies to v1, not v0. It extracts the exact lookup table public keys and writable/readonly index arrays, parses compiled instructions, rejects duplicate static/resolved account keys, validates every program/account index against the final Solana account-key ordering (static keys, all loaded writable keys, then all loaded readonly keys), and computes SHA-256 over the exact serialized message bytes.
 
 For each lookup table, it verifies signed finalized account evidence, checks that the evidence public key is the exact table key in the transaction, and resolves only the indexes listed in that descriptor against the authenticated raw ALT account bytes. The returned binding includes the transaction message digest and resolved index/address data. The regression suite covers the exact 64-account boundary and rejects 65, more than 12 signatures, and payloads over 1,232 bytes.
 
@@ -57,6 +57,9 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 
 - GitHub Actions run 79 passed on commit `afe6a29d218828dbcbb7bf5ca159f451847af3e8`: 82 tests passed, 0 failed. A new two-ALT regression confirms Solana's global loaded-key order (all writable keys across tables, then all readonly keys) and validates compiled instruction indexes against that final order. Resolved ALT address records are now individually frozen.
 - The isolated [Cloudflare workerd compatibility run 16](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50629035826) passed on the same commit.
+
+- GitHub Actions run 84 passed on commit `514a5f04e71bb6f6a27f358e036c0fab37fb3836`: 83 tests passed, 0 failed. The parser now also enforces the 64 top-level instruction ceiling; exactly 64 is accepted and 65 is rejected.
+- The isolated [Cloudflare workerd compatibility run 21](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50629281062) passed on the same commit.
 
 The successful runs validate the isolated code and local runtime harness. This stage remains partial because production provider provenance and live Worker integration are still blocked.
 
