@@ -48,10 +48,11 @@ program/account indexes. It resolves account indexes in Solana's ordered
 sequence: static keys, loaded writable keys, then loaded readonly keys.
 
 The verifier preserves outer instruction index, inner instruction index,
-program ID, account-index mapping, and loaded-address provenance. A supplied
-stack height must be an integer of at least 2; when absent it is explicitly
-marked unavailable and is never inferred. It enforces the runtime's 64-entry
-maximum across the combined top-level and CPI instruction trace. Missing
+program ID, account-index mapping, and loaded-address provenance. It enforces
+the 64-account resolved-key ceiling and the runtime's 64-entry maximum across
+the combined top-level and CPI instruction trace. A supplied stack height must
+be an integer of at least 2; when absent it is explicitly marked unavailable
+and is never inferred. Missing
 inner-instruction metadata fails closed. A present empty array is
 distinguished as "trace metadata present, no CPI observed" rather than being
 confused with missing evidence.
