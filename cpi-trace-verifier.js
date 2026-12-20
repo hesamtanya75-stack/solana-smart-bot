@@ -17,9 +17,43 @@ function fail(reason) {
 }
 
 function keyString(value) {
-  if (typeof value === "string" && value.length > 0) return value;
-  if (value && typeof value.pubkey === "string" && value.pubkey.length > 0) return value.pubkey;
-  throw new Error("account key entry is missing a public key");
+  const key = typeof value === "string" ? value :
+    (value && typeof value.pubkey === "string" ? value.pubkey : null);
+  if (typeof key !== "string" || key.length < 32 || key.length > 44) {
+    throw new Error("account key entry is not a canonical 32-byte base58 public key");
+  }
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const char of key) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) throw new Error("account key entry is not a canonical 32-byte base58 public key");
+    number = number * 58n + BigInt(digit);
+  }
+  const body = [];
+  while (number > 0n) {
+    body.push(Number(number & 0xffn));
+    number >>= 8n;
+  }
+  body.reverse();
+  let leadingZeroes = 0;
+  while (leadingZeroes < key.length && key[leadingZeroes] === "1") leadingZeroes++;
+  const bytes = new Uint8Array(leadingZeroes + body.length);
+  bytes.set(body, leadingZeroes);
+  if (bytes.length !== 32) {
+    throw new Error("account key entry is not a canonical 32-byte base58 public key");
+  }
+  let encodedNumber = 0n;
+  for (const byte of bytes) encodedNumber = (encodedNumber << 8n) | BigInt(byte);
+  let encoded = "";
+  while (encodedNumber > 0n) {
+    const remainder = Number(encodedNumber % 58n);
+    encoded = alphabet[remainder] + encoded;
+    encodedNumber /= 58n;
+  }
+  if ("1".repeat(leadingZeroes) + encoded !== key) {
+    throw new Error("account key entry is not a canonical 32-byte base58 public key");
+  }
+  return key;
 }
 
 function validIndex(value, upperBound, label) {
