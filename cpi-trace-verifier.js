@@ -10,6 +10,7 @@
  */
 
 const MAX_INSTRUCTION_TRACE_LENGTH = 64;
+const MAX_RESOLVED_ACCOUNT_KEYS = 64;
 
 function fail(reason) {
   return { ok: false, reason: String(reason) };
@@ -79,6 +80,9 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       ...loadedWritable.map((pubkey, index) => ({ pubkey, source: "loaded-writable", index })),
       ...loadedReadonly.map((pubkey, index) => ({ pubkey, source: "loaded-readonly", index }))
     ];
+    if (accountKeys.length > MAX_RESOLVED_ACCOUNT_KEYS) {
+      throw new Error("resolved account key count exceeds runtime limit of 64");
+    }
 
     const seenOuterIndexes = new Set();
     const traces = [];
@@ -132,6 +136,7 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       signature: expectedSignature,
       slot: expectedSlot,
       outerInstructionCount: message.instructions.length,
+      accountKeyCount: accountKeys.length,
       totalInstructionTraceCount: message.instructions.length + traces.length,
       cpiObserved: traces.length > 0,
       traceMetadataPresent: true,
