@@ -13,7 +13,7 @@ This is an isolated code-review and test record. It does not authorize signing, 
 
 ### 1. Trusted RPC evidence envelope
 
-`trusted-rpc-evidence-verifier.js` validates project-defined Ed25519-signed account evidence against an explicit provider/operator registry. It requires at least two distinct configured operator identities, a canonical finalized `getAccountInfo` request, recent observations, acceptable context-slot skew, matching account owner and raw account bytes, and valid signatures.
+`trusted-rpc-evidence-verifier.js` validates project-defined Ed25519-signed account evidence against an explicit provider/operator registry. It requires at least two distinct configured operator identities and distinct attestation public keys, a canonical finalized `getAccountInfo` request, recent observations, acceptable context-slot skew, matching account owner and raw account bytes, and valid signatures.
 
 **Trust boundary:** this is not a Solana JSON-RPC signature standard and ordinary RPC nodes do not emit this envelope. The public keys in `policy.providers` must be provisioned through a separately trusted, immutable configuration path. If a caller can choose or replace that policy, the verifier does not establish provider trust. A passing signature proves only that the configured attestor key signed the captured response; it does not independently prove upstream RPC truth or provider independence. No production provider keys, collector service, key custody, rotation, revocation, or operator-independence evidence has been approved.
 
