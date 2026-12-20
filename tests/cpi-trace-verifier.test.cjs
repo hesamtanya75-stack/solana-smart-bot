@@ -245,7 +245,9 @@ test("accepts 64 resolved account keys and rejects 65", () => {
   assert.equal(accepted.accountKeyCount, 64);
 
   const overLimit = fixture();
-  overLimit.transaction.message.accountKeys = Array.from({ length: 65 }, (_, i) => "static-" + i);
+  overLimit.transaction.message.accountKeys = Array.from({ length: 65 }, (_, i) =>
+    encodeBase58(new Uint8Array(32).fill(i + 1))
+  );
   overLimit.meta.loadedAddresses = { writable: [], readonly: [] };
   const rejected = verify(overLimit);
   assert.equal(rejected.ok, false);
