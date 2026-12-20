@@ -186,12 +186,17 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
 
     const seenOuterIndexes = new Set();
     const traces = [];
+    let previousOuterIndex = -1;
     for (const group of meta.innerInstructions) {
       if (!group || typeof group !== "object") throw new Error("invalid inner-instruction group");
       const outerIndex = group.index;
       validIndex(outerIndex, message.instructions.length, "outer instruction index");
       if (seenOuterIndexes.has(outerIndex)) throw new Error("duplicate outer instruction trace group");
+      if (outerIndex <= previousOuterIndex) {
+        throw new Error("outer instruction trace groups are not in canonical ascending order");
+      }
       seenOuterIndexes.add(outerIndex);
+      previousOuterIndex = outerIndex;
       if (!Array.isArray(group.instructions) || group.instructions.length === 0) {
         throw new Error("inner-instruction group is empty or malformed");
       }
