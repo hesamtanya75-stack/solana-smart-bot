@@ -47,6 +47,8 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 - GitHub Actions run 64 passed on commit `63ad06bd62d111e2ce246fd9702ba945a6e3303f`: 77 tests passed, 0 failed, on the complete Node.js regression suite.
 - The separate [Cloudflare workerd compatibility run 1](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50627565326) passed on the same commit. It executed the verifier modules inside a local workerd runtime and confirmed Ed25519, SHA-256, base64 globals, V0 parsing, the synthetic two-operator Trusted RPC quorum, SlotHashes parsing, and complete V0-to-ALT binding. The smoke harness uses only synthetic ephemeral keys and fabricated data; it is not a deployment and does not import or mutate the live `worker.js` or production Wrangler configuration.
 
+- GitHub Actions run 66 passed on commit `14ccf0da7bb89b8a4cc362da0363a05bf8326bf3`: 78 tests passed, 0 failed. The added signing-boundary regression confirms that V0 still cannot reach the injected signer.
+
 The successful runs validate the isolated code and local runtime harness. This stage remains partial because production provider provenance and live Worker integration are still blocked.
 
 All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. They validate local parsing and verification behavior only; they are not live RPC collection, production trust, or on-chain truth evidence.
@@ -57,7 +59,7 @@ All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. 
 2. No authenticated live RPC evidence collected from independent production providers.
 3. No independent verification of provider/operator independence or upstream RPC truth.
 4. No integration evidence for the live Worker or its production Cloudflare bindings. The isolated workerd harness tests only the verifier modules.
-5. The binding result is not consumed by `tx-guard.js`, `tx-guard-signing-boundary.js`, or `worker.js`. The workerd smoke harness is isolated and test-only.
+5. The binding result is not consumed by `tx-guard.js`, `tx-guard-signing-boundary.js`, or `worker.js`. A new signing-boundary regression proves that a V0 message is rejected before the injected signer is invoked. The workerd smoke harness is isolated and test-only.
 6. V0 remains rejected by the existing transaction guard. The new V0 verifier is isolated test/review code, not authorization to sign.
 7. No real wallet-signing boundary test, transaction submission, or Mainnet readiness proof has been performed.
 
