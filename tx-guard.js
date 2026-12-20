@@ -293,8 +293,10 @@ function createTxGuardConfig(input) {
   return cloneAndFreezeConfig(input);
 }
 
-function guardJupiterTransaction({ transactionBase64, config } = {}) {
+function guardJupiterTransaction(input) {
   try {
+    const transactionBase64 = input?.transactionBase64;
+    const config = input?.config;
     const safeConfig = cloneAndFreezeConfig(config);
     const bytes = decodeBase64(transactionBase64);
     if (bytes.length > safeConfig.maxTransactionBytes) throw new Error("transaction exceeds configured byte limit");
@@ -312,7 +314,11 @@ function guardJupiterTransaction({ transactionBase64, config } = {}) {
 
     return { ok: true, reason: "ok" };
   } catch (error) {
-    return fail(error && error.message ? error.message : "transaction rejected");
+    let reason = "transaction rejected";
+    try {
+      if (typeof error?.message === "string" && error.message) reason = error.message;
+    } catch {}
+    return { ok: false, reason };
   }
 }
 
