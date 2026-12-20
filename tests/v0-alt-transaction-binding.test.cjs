@@ -35,18 +35,21 @@ function shortVec(value) {
   return out;
 }
 
-function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [] } = {}) {
+function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [], staticKeyCount = 1, instructionData = Buffer.alloc(0) } = {}) {
   const payer = Buffer.alloc(32, 9);
+  const staticKeys = [payer];
+  for (let i = 1; i < staticKeyCount; i++) staticKeys.push(Buffer.alloc(32, 10 + i));
   const message = Buffer.concat([
-    Buffer.from([0x80, 1, 0, 0]),
-    Buffer.from(shortVec(1)),
-    payer,
+    Buffer.from([0x80, signatures.length, 0, 0]),
+    Buffer.from(shortVec(staticKeys.length)),
+    ...staticKeys,
     Buffer.alloc(32, 3), // recent blockhash
     Buffer.from(shortVec(1)), // instruction count
     Buffer.from([programIdIndex]), // program id index
     Buffer.from(shortVec(instructionAccounts.length)), // account index count
     Buffer.from(instructionAccounts), // account indexes
-    Buffer.from(shortVec(0)), // instruction data
+    Buffer.from(shortVec(instructionData.length)), // instruction data length
+    instructionData, // instruction data
     Buffer.from(shortVec(1)), // lookup count
     table,
     Buffer.from(shortVec(writable.length)), Buffer.from(writable),
@@ -287,4 +290,46 @@ test("rejects a program id index outside the fully resolved account key list", a
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /compiled instruction account index is out of range/);
+});
+
+
+test("rejects V0 transactions larger than the 1232-byte runtime packet limit", () => {
+  assert.throws(() => parseV0Transaction(makeTransaction({
+    instructionData: Buffer.alloc(1200)
+  })), /1232-byte maximum/);
+});
+
+test("rejects V0 transactions with more than 12 signatures", () => {
+  const signatures = Array.from({ length: 13 }, () => Buffer.alloc(64));
+  assert.throws(() => parseV0Transaction(makeTransaction({
+    signatures,
+    staticKeyCount: 13
+  })), /signature count exceeds the runtime limit of 12/);
+});
+
+test("rejects more than 64 static V0 account keys", () => {
+  assert.throws(() => parseV0Transaction(makeTransaction({
+    staticKeyCount: 65
+  })), /invalid V0 static account key count/);
+});
+
+test("accepts exactly 64 resolved V0 account keys and rejects 65", async () => {
+  const f = await fixture();
+  const accepted = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction({ staticKeyCount: 62 }),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(accepted.ok, true, accepted.reason);
+  assert.equal(accepted.accountKeyCount, 64);
+
+  const rejected = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction({ staticKeyCount: 63 }),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.reason, /runtime limit of 64/);
 });
