@@ -8,6 +8,7 @@ const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const MAX_V0_TRANSACTION_BYTES = 1232;
 const MAX_V0_SIGNATURES = 12;
 const MAX_V0_ACCOUNT_KEYS = 64;
+const MAX_V0_INSTRUCTIONS = 64;
 
 function fail(reason) {
   return Object.freeze({ ok: false, reason: String(reason || "V0 ALT binding rejected") });
@@ -105,8 +106,8 @@ function parseV0Transaction(transactionBase64) {
   readBytes(bytes, state, 32); // recent blockhash
 
   const instructionCount = readShortVec(bytes, state);
-  if (instructionCount < 1 || instructionCount > 256) {
-    throw new Error("V0 message must contain between 1 and 256 compiled instructions");
+  if (instructionCount < 1 || instructionCount > MAX_V0_INSTRUCTIONS) {
+    throw new Error("V0 message must contain between 1 and 64 compiled instructions");
   }
   const instructions = [];
   for (let i = 0; i < instructionCount; i++) {
