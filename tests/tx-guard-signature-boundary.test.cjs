@@ -89,3 +89,37 @@ test("rejects an impossible readonly unsigned account count", () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /readonly unsigned account count/);
 });
+
+const { signGuardedTransaction } = require("../tx-guard-signing-boundary.js");
+
+test("invokes the injected signer only after the transaction passes the guard", async () => {
+  let calls = 0;
+  const result = await signGuardedTransaction({
+    transactionBase64: transaction(),
+    config,
+    signer: async payload => { calls++; return payload + "signed"; }
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.signedTransactionBase64, transaction() + "signed");
+  assert.equal(result.guard.ok, true);
+});
+
+test("never invokes the signer when the transaction is rejected", async () => {
+  let calls = 0;
+  await assert.rejects(
+    signGuardedTransaction({
+      transactionBase64: transaction({ signatureByte: 1 }),
+      config,
+      signer: async payload => { calls++; return payload; }
+    }),
+    /transaction rejected before signing/
+  );
+  assert.equal(calls, 0);
+});
+
+test("requires an explicitly injected signer", async () => {
+  await assert.rejects(
+    signGuardedTransaction({ transactionBase64: transaction(), config }),
+    /signer function must be explicitly provided/
+  );
+});
