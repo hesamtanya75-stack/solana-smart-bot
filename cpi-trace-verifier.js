@@ -30,7 +30,7 @@ function validIndex(value, upperBound, label) {
 
 function decodeCanonicalBase58Signature(value) {
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  if (typeof value !== "string" || value.length < 86 || value.length > 90) {
+  if (typeof value !== "string" || value.length < 64 || value.length > 88) {
     throw new Error("transaction signature must be canonical base58 encoding of 64 bytes");
   }
   let number = 0n;
@@ -60,7 +60,7 @@ function decodeCanonicalBase58Signature(value) {
     encoded = alphabet[remainder] + encoded;
     encodedNumber /= 58n;
   }
-  if (encoded !== "1".repeat(leadingZeroes) + encoded) {
+  if ("1".repeat(leadingZeroes) + encoded !== value) {
     throw new Error("transaction signature base58 encoding is not canonical");
   }
   return bytes;
