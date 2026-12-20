@@ -205,6 +205,7 @@ function parseTransaction(bytes, config) {
 
   readBytes(bytes, state, 32); // recent blockhash
   const instructionCount = readShortVec(bytes, state);
+  if (instructionCount < 1) throw new Error("transaction must contain at least one instruction");
   if (instructionCount > config.maxInstructions) throw new Error("instruction count exceeds configured maximum");
 
   const instructions = [];
