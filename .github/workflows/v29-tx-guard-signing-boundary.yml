@@ -1,0 +1,22 @@
+name: V29 Tx Guard Signing Boundary Tests
+
+on:
+  push:
+    branches:
+      - v29-tx-guard-signing-boundary-review
+
+permissions:
+  contents: read
+
+jobs:
+  tx-guard-signing-boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated review branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated Tx Guard regression tests
+        run: node --test tests/tx-guard-signature-boundary.test.cjs
