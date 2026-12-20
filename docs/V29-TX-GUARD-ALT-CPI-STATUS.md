@@ -160,3 +160,11 @@ cryptographically authenticate `getTransaction` metadata or establish that
 the RPC provider is independent. Parsed/normalized responses and upstream
 collector provenance remain outside the verifier's trust boundary and must
 remain blocked for production use until independently attested.
+
+
+The regression fixtures use Solana's JSON `getTransaction` response shape:
+the transaction version is a top-level response field, while
+`message.addressTableLookups` belongs to the transaction message. The 64-key
+boundary case also aligns descriptor index counts with the corresponding
+loaded writable/readonly metadata counts. Exact-head CI for this follow-up
+fixture correction must complete before this checkpoint is marked PASS.
