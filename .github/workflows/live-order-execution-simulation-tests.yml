@@ -1,25 +1,95 @@
-name: Live Order Execution Simulation Tests
+name: Live Order Unsigned Transaction Construction Tests
 
 on:
   push:
     branches:
-      - execution-simulation-prep
+      - v29-live-execution-preparation
     paths:
-      - "solana-execution-simulator.js"
-      - "tests/solana-execution-simulator.test.mjs"
+      - "solana-unsigned-swap-builder.js"
+      - "solana-unsigned-transaction-simulator.js"
+      - "solana-cpi-trace-resolver.js"
+      - "solana-alt-snapshot-verifier.js"
+      - "tests/solana-alt-snapshot-verifier.test.mjs"
+      - "tests/solana-cpi-trace-resolver.test.mjs"
+      - "tests/solana-unsigned-transaction-simulator.test.mjs"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "solana-token-account-verifier.js"
+      - "tests/solana-token-account-verifier.test.mjs"
+      - "solana-token-instruction-decoder.js"
+      - "tests/solana-token-instruction-decoder.test.mjs"
+      - "solana-compiled-token-instruction-decoder.js"
+      - "tests/solana-compiled-token-instruction-decoder.test.mjs"
+      - "solana-token-intent-validator.js"
+      - "tests/solana-token-intent-validator.test.mjs"
+      - "trusted-time-attestation.js"
+      - "tests/trusted-time-attestation.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
+      - "solana-program-manifest.js"
+      - "tests/solana-program-manifest.test.mjs"
+      - "trusted-time-quorum-policy.js"
+      - "tests/trusted-time-quorum-policy.test.mjs"
+      - "trusted-time-attestation-v2.js"
+      - "tests/trusted-time-attestation-v2.test.mjs"
+      - "tests/trusted-time-gateway-v2.test.mjs"
+      - "trusted-time-gateway-v2-service-core.js"
+      - "trusted-time-gateway-v2-service.js"
+      - "tests/trusted-time-gateway-v2-service.test.mjs"
+      - "trusted-time-gateway-v2-client.js"
+      - "tests/trusted-time-gateway-v2-client.test.mjs"
+      - "roughtime-rfc10049-v1.js"
+      - "tests/roughtime-rfc10049-v1.test.mjs"
+      - "roughtime-rfc10049-tcp-transport.js"
+      - "tests/roughtime-rfc10049-tcp-transport.test.mjs"
+      - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
   pull_request:
     paths:
-      - "solana-execution-simulator.js"
-      - "tests/solana-execution-simulator.test.mjs"
+      - "solana-alt-snapshot-verifier.js"
+      - "tests/solana-alt-snapshot-verifier.test.mjs"
+      - "solana-unsigned-swap-builder.js"
+      - "solana-unsigned-transaction-simulator.js"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "tests/solana-unsigned-transaction-simulator.test.mjs"
+      - "solana-token-account-verifier.js"
+      - "tests/solana-token-account-verifier.test.mjs"
+      - "solana-token-instruction-decoder.js"
+      - "tests/solana-token-instruction-decoder.test.mjs"
+      - "solana-token-intent-validator.js"
+      - "tests/solana-token-intent-validator.test.mjs"
+      - "trusted-time-attestation.js"
+      - "tests/trusted-time-attestation.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
+      - "solana-program-manifest.js"
+      - "tests/solana-program-manifest.test.mjs"
+      - "trusted-time-quorum-policy.js"
+      - "tests/trusted-time-quorum-policy.test.mjs"
+      - "trusted-time-attestation-v2.js"
+      - "tests/trusted-time-attestation-v2.test.mjs"
+      - "tests/trusted-time-gateway-v2.test.mjs"
+      - "trusted-time-gateway-v2-service-core.js"
+      - "trusted-time-gateway-v2-service.js"
+      - "tests/trusted-time-gateway-v2-service.test.mjs"
+      - "trusted-time-gateway-v2-client.js"
+      - "tests/trusted-time-gateway-v2-client.test.mjs"
+      - "roughtime-rfc10049-v1.js"
+      - "tests/roughtime-rfc10049-v1.test.mjs"
+      - "roughtime-rfc10049-tcp-transport.js"
+      - "tests/roughtime-rfc10049-tcp-transport.test.mjs"
+      - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
       - ".github/workflows/live-order-execution-simulation-tests.yml"
 
 permissions:
   contents: read
 
 jobs:
-  unsigned-transaction-simulation:
+  unsigned-transaction-construction:
+    name: Fail-closed unsigned transaction construction tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -27,5 +97,41 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run read-only execution simulation tests
-        run: node --test tests/solana-execution-simulator.test.mjs
+      - name: Install isolated transaction test dependency
+        run: npm install --no-save --package-lock=false @solana/web3.js@1.98.4
+      - name: Run unsigned transaction construction tests
+        run: node --test tests/solana-unsigned-swap-builder.test.mjs
+      - name: Run read-only unsigned transaction simulation tests
+        run: node --test tests/solana-unsigned-transaction-simulator.test.mjs
+      - name: Run compiled CPI and ALT account-key resolution tests
+        run: node --test tests/solana-cpi-trace-resolver.test.mjs
+      - name: Run ALT snapshot freshness and deactivation tests
+        run: node --experimental-default-type=module --test tests/solana-alt-snapshot-verifier.test.mjs
+      - name: Run raw Token and Token-2022 account binding tests
+        run: node --test tests/solana-token-account-verifier.test.mjs
+      - name: Run standard SPL Token and Token-2022 TransferChecked decoder tests
+        run: node --test tests/solana-token-instruction-decoder.test.mjs
+      - name: Run compiled-message-derived top-level token instruction decoder tests
+        run: node --test tests/solana-compiled-token-instruction-decoder.test.mjs
+      - name: Run fail-closed TransferChecked order-intent binding tests
+        run: node --test tests/solana-token-intent-validator.test.mjs
+      - name: Run trusted-time attestation contract tests
+        run: node --test tests/trusted-time-attestation.test.mjs
+      - name: Run test-only mock signer contract tests
+        run: node --test tests/mock-signer-contract.test.mjs
+      - name: Run immutable program manifest fail-closed tests
+        run: node --experimental-default-type=module --test tests/solana-program-manifest.test.mjs
+      - name: Run three-source trusted-time quorum policy tests
+        run: node --test tests/trusted-time-quorum-policy.test.mjs
+      - name: Run V2 signed trusted-time contract tests
+        run: node --test tests/trusted-time-attestation-v2.test.mjs
+      - name: Run local V2 trusted-time gateway contract tests
+        run: node --test tests/trusted-time-gateway-v2.test.mjs
+      - name: Run V2 trusted-time gateway service tests
+        run: node --test tests/trusted-time-gateway-v2-service.test.mjs
+      - name: Run V2 trusted-time gateway client tests
+        run: node --test tests/trusted-time-gateway-v2-client.test.mjs
+      - name: Run RFC 10049 Roughtime v1 parser and sequence tests
+        run: node --test tests/roughtime-rfc10049-v1.test.mjs
+      - name: Run RFC 10049 bounded TCP stream transport tests
+        run: node --test tests/roughtime-rfc10049-tcp-transport.test.mjs

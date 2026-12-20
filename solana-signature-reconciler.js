@@ -72,7 +72,8 @@ async function reconcileFinalizedSignatureSingle({
         params: [[signature], { searchTransactionHistory: true }]
       }),
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "error"
+      redirect: "error",
+      cache: "no-store"
     });
   } catch {
     throw new Error("Signature reconciliation RPC request failed or timed out");
@@ -127,7 +128,8 @@ async function reconcileFinalizedSignatureSingle({
         params: [signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 }]
       }),
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "error"
+      redirect: "error",
+      cache: "no-store"
     });
   } catch {
     throw new Error("Finalized transaction reconciliation RPC request failed or timed out");
@@ -181,11 +183,11 @@ function canonicalJson(value) {
 }
 
 /**
- * Require independent RPC providers to agree before terminal reconciliation.
+ * Require distinct RPC endpoints to agree before terminal reconciliation.
  * The single-provider helper remains available only as an internal primitive;
  * callers that finalize ledger orders must supply a distinct corroborating URL.
  */
-export async function reconcileFinalizedSignatureWithIndependentProviders({
+export async function reconcileFinalizedSignatureWithDistinctEndpoints({
   signature, rpcUrl, corroboratingRpcUrl, fetchImpl = fetch, now = Date.now, timeoutMs = 7000
 }) {
   let primary;
@@ -194,7 +196,7 @@ export async function reconcileFinalizedSignatureWithIndependentProviders({
     primary = new URL(rpcUrl);
     corroborating = new URL(corroboratingRpcUrl);
   } catch {
-    throw new TypeError("Two independent HTTPS RPC providers are required");
+    throw new TypeError("Two distinct HTTPS RPC endpoints are required");
   }
   const primaryHost = primary.hostname.toLowerCase().replace(/\.+$/, "");
   const corroboratingHost = corroborating.hostname.toLowerCase().replace(/\.+$/, "");
@@ -202,7 +204,7 @@ export async function reconcileFinalizedSignatureWithIndependentProviders({
       !primaryHost || !corroboratingHost || primaryHost === corroboratingHost ||
       primary.username || primary.password || corroborating.username || corroborating.password ||
       primary.port || corroborating.port) {
-    throw new TypeError("Two independent HTTPS RPC providers are required");
+    throw new TypeError("Two distinct HTTPS RPC endpoints are required");
   }
   const [first, second] = await Promise.all([
     reconcileFinalizedSignatureSingle({ signature, rpcUrl: primary.href, fetchImpl, now, timeoutMs }),
@@ -211,16 +213,16 @@ export async function reconcileFinalizedSignatureWithIndependentProviders({
   if (first.outcome !== second.outcome || first.slot !== second.slot ||
       (first.outcome !== "pending" &&
        canonicalJson(first.transactionMeta) !== canonicalJson(second.transactionMeta))) {
-    throw new Error("Independent RPC providers disagree on finalized transaction evidence");
+    throw new Error("Distinct RPC endpoints disagree on finalized transaction evidence");
   }
   return Object.freeze({
     ...first,
-    rpcProvidersVerified: 2,
-    corroboratingProviderVerified: true
+    rpcEndpointsCorroborated: 2,
+    corroboratingEndpointMatched: true
   });
 }
 
 
 // Single-provider primitive retained for isolated unit tests and read-only diagnostics.
-// The production ledger object uses the independent-provider function above.
+// The production ledger object uses the distinct-endpoint function above.
 export const reconcileFinalizedSignature = reconcileFinalizedSignatureSingle;

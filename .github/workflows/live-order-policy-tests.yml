@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - live-trading-readiness-prep
+      - v29-live-execution-preparation
     paths:
       - "live-order-policy.js"
       - "live-order-units.js"
@@ -21,7 +22,13 @@ on:
       - "tests/solana-wallet-reconciliation.test.mjs"
       - "tests/worker-state-routing.test.mjs"
       - "tests/live-order-ledger-object.test.mjs"
+      - "paper-state-coordinator.js"
+      - "tests/paper-state-coordinator.test.mjs"
       - "worker.js"
+      - "trusted-time-quote-window.js"
+      - "roughtime-rfc10049-v1.js"
+      - "tests/roughtime-rfc10049-v1.test.mjs"
+      - "tests/paper-price-agreement.test.mjs"
       - "holder-concentration.js"
       - "holder-enumeration.js"
       - "tests/holder-enumeration.test.mjs"
@@ -41,6 +48,18 @@ on:
       - "tests/live-order-evidence-request.test.mjs"
       - "tests/live-order-evidence-reservation.test.mjs"
       - ".github/workflows/live-order-policy-tests.yml"
+      - ".github/workflows/live-order-execution-simulation-tests.yml"
+      - "trusted-time-attestation.js"
+      - "tests/trusted-time-attestation.test.mjs"
+      - "mock-signer-contract.js"
+      - "tests/mock-signer-contract.test.mjs"
+      - "solana-unsigned-transaction-simulator.js"
+      - "tests/solana-unsigned-transaction-simulator.test.mjs"
+      - "tests/solana-unsigned-swap-builder.test.mjs"
+      - "paper-state-coordinator.js"
+      - "tests/paper-state-coordinator.test.mjs"
+      - "docs/V29-LIVE-EXECUTION-PREPARATION.md"
+      - "docs/V29-EXTERNAL-TRUST-PROVIDER-RESEARCH.md"
   pull_request:
     paths:
       - "live-order-policy.js"
@@ -57,7 +76,13 @@ on:
       - "tests/worker-state-routing.test.mjs"
       - "wrangler.jsonc"
       - "tests/live-order-ledger-object.test.mjs"
+      - "paper-state-coordinator.js"
+      - "tests/paper-state-coordinator.test.mjs"
       - "worker.js"
+      - "trusted-time-quote-window.js"
+      - "roughtime-rfc10049-v1.js"
+      - "tests/roughtime-rfc10049-v1.test.mjs"
+      - "tests/paper-price-agreement.test.mjs"
       - "holder-concentration.js"
       - "holder-enumeration.js"
       - "tests/holder-concentration.test.mjs"
@@ -78,6 +103,8 @@ on:
       - "tests/live-order-evidence-request.test.mjs"
       - "tests/live-order-evidence-reservation.test.mjs"
       - ".github/workflows/live-order-policy-tests.yml"
+      - "live-order-ledger-object.js"
+      - "tests/live-order-ledger-object.test.mjs"
 
 permissions:
   contents: read
@@ -98,4 +125,4 @@ jobs:
       - name: Validate Wrangler deployment configuration (dry run only)
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc
       - name: Run policy unit tests
-        run: node --test tests/live-order-policy.test.mjs tests/live-order-units.test.mjs tests/live-order-lifecycle.test.mjs tests/live-order-ledger.test.mjs tests/jupiter-quote-client.test.mjs tests/solana-signature-reconciler.test.mjs tests/live-order-evidence-attestation.test.mjs tests/live-order-evidence-service.test.mjs tests/live-order-evidence-request.test.mjs tests/live-order-evidence-reservation.test.mjs tests/live-order-ledger-object.test.mjs tests/worker-state-routing.test.mjs tests/solana-wallet-reconciliation.test.mjs tests/solana-rpc-response.test.mjs tests/holder-concentration.test.mjs tests/holder-enumeration.test.mjs tests/wrangler-preview-isolation.test.mjs
+        run: node --test tests/paper-state-coordinator.test.mjs tests/paper-price-agreement.test.mjs tests/roughtime-rfc10049-v1.test.mjs tests/live-order-policy.test.mjs tests/live-order-units.test.mjs tests/live-order-lifecycle.test.mjs tests/live-order-ledger.test.mjs tests/jupiter-quote-client.test.mjs tests/solana-signature-reconciler.test.mjs tests/live-order-evidence-attestation.test.mjs tests/live-order-evidence-service.test.mjs tests/live-order-evidence-request.test.mjs tests/live-order-evidence-reservation.test.mjs tests/live-order-ledger-object.test.mjs tests/worker-state-routing.test.mjs tests/solana-wallet-reconciliation.test.mjs tests/solana-rpc-response.test.mjs tests/holder-concentration.test.mjs tests/holder-enumeration.test.mjs tests/wrangler-preview-isolation.test.mjs

@@ -287,7 +287,7 @@ test("Paper Buy fails closed with an explicit reason while no trusted-time provi
   });
   assert.equal(response.status, 503);
   const result = await response.json();
-  assert.match(result.error, /Trusted time provider is not configured/);
+  assert.match(result.error, /Trusted time V2 gateway configuration/);
 
   const snapshotResponse = await stub.fetch("https://paper-state.internal/snapshot");
   const snapshot = await snapshotResponse.json();
@@ -658,14 +658,12 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
       minOutputAmountAtomic: "750"
     }
   };
-  const requestHash = "a".repeat(64);
-
   try {
     first = createRuntime(runtimeName, persistencePath);
     const stub = await liveOrderStub(first);
     const created = await stub.fetch(
       "https://live-order-ledger.internal/create-order",
-      postJson("https://live-order-ledger.internal/create-order", { record: order, requestHash })
+      postJson("https://live-order-ledger.internal/create-order", { record: order })
     );
     assert.equal(created.status, 200);
     assert.equal((await created.json()).duplicate, false);
@@ -687,7 +685,7 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
     const recoveredStub = await liveOrderStub(restarted);
     const duplicate = await recoveredStub.fetch(
       "https://live-order-ledger.internal/create-order",
-      postJson("https://live-order-ledger.internal/create-order", { record: order, requestHash })
+      postJson("https://live-order-ledger.internal/create-order", { record: order })
     );
     assert.equal(duplicate.status, 200);
     const recovered = await duplicate.json();
@@ -699,7 +697,7 @@ test("SQLite live-order ledger survives runtime restart and blocks duplicate res
     const changedRequest = await recoveredStub.fetch(
       "https://live-order-ledger.internal/create-order",
       postJson("https://live-order-ledger.internal/create-order", {
-        record: order, requestHash: "b".repeat(64)
+        record: { ...order, createdAt: order.createdAt + 1 }
       })
     );
     assert.equal(changedRequest.status, 409);

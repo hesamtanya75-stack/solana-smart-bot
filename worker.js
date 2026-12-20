@@ -4,7 +4,8 @@ export { LiveOrderLedgerObject } from "./live-order-ledger-object.js";
 import { resolveSolanaRpcEndpoints } from "./solana-rpc-config.js";
 import { fetchJupiterQuote } from "./jupiter-quote-client.js";
 import { atomicUnitRatioToNumber, comparePaperPrices } from "./paper-price-agreement.js";
-import { fetchTrustedTimeAttestation } from "./trusted-time-attestation.js";
+import { fetchTrustedTimeV2Attestation } from "./trusted-time-gateway-v2-client.js";
+import { evaluateTrustedTimeQuoteWindow } from "./trusted-time-quote-window.js";
 import { prepareLiveOrderEvidence } from "./live-order-evidence-service.js";
 import { parseLiveOrderEvidenceRequest } from "./live-order-evidence-request.js";
 import { reconcileWalletReadOnly } from "./solana-wallet-reconciliation.js";
@@ -518,27 +519,46 @@ export function mintDetails(account) {
 // The endpoint and pinned Ed25519 public key are deployment configuration,
 // not secrets. Missing or invalid configuration keeps Paper Buy fail-closed.
 async function checkTrustedTime(env) {
-  const attestation = await fetchTrustedTimeAttestation({
-    url: env.TRUSTED_TIME_URL,
-    publicKeyBase64: env.TRUSTED_TIME_PUBLIC_KEY
+  // V2 is the only accepted Worker path. Missing gateway URL, key ID, or
+  // independently pinned gateway key fails closed; there is no V1 downgrade.
+  const attestation = await fetchTrustedTimeV2Attestation({
+    url: env.TRUSTED_TIME_V2_URL,
+    expectedKeyId: env.TRUSTED_TIME_V2_KEY_ID,
+    pinnedPublicKeyBase64: env.TRUSTED_TIME_V2_PUBLIC_KEY
   });
   if (!attestation.ok) return attestation;
   try {
-    const authority = await coordinatorRequest(env, "trusted-time/advance", {
+    const authority = await coordinatorRequest(env, "trusted-time/v2/advance", {
+      keyId: attestation.keyId,
       nonce: attestation.nonce,
       timestampMs: attestation.timestampMs,
+      uncertaintyMs: attestation.uncertaintyMs,
+      sourceOperatorIds: attestation.sourceOperatorIds,
       signature: attestation.signature
     });
-    return { ...attestation, authorityVerified: authority.ok === true };
+    if (authority?.ok !== true) {
+      return { ok: false, reason: "Durable trusted-time V2 interval authority did not confirm persistence" };
+    }
+    return { ...attestation, authorityVerified: true };
   } catch {
     return {
       ok: false,
-      reason: "Durable trusted-time anti-rollback authority rejected or could not persist the attestation"
+      reason: "Durable trusted-time V2 interval authority rejected or could not persist the attestation"
     };
   }
 }
 
 async function checkPriceAgreement(mint, env) {
+  // Anchor the request window to trusted time, then use monotonic elapsed time;
+  // never compare trusted timestamps against the host wall clock.
+  const trustedStartRequestStartedAt = performance.now();
+  const trustedStart = await checkTrustedTime(env);
+  const trustedStartElapsedMs = performance.now() - trustedStartRequestStartedAt;
+  if (!trustedStart.ok) return trustedStart;
+  if (!Number.isFinite(trustedStartElapsedMs) || trustedStartElapsedMs < 0) {
+    throw new Error("Monotonic trusted-time request duration is invalid");
+  }
+  const quoteRequestStartedAt = performance.now();
   // Always fetch both observations directly; do not use the cached DexScreener
   // market snapshot for this safety gate.
   const [quote, dexResponse] = await Promise.all([
@@ -555,6 +575,10 @@ async function checkPriceAgreement(mint, env) {
       redirect: "error"
     })
   ]);
+  const quoteRequestElapsedMs = performance.now() - quoteRequestStartedAt;
+  if (!Number.isFinite(quoteRequestElapsedMs) || quoteRequestElapsedMs < 0) {
+    throw new Error("Monotonic quote request duration is invalid");
+  }
   if (!dexResponse?.ok) throw new Error("Fresh DexScreener price unavailable");
   const dexData = await dexResponse.json();
   const market = (dexData?.pairs || [])
@@ -565,8 +589,6 @@ async function checkPriceAgreement(mint, env) {
     throw new Error("Fresh DexScreener price is invalid");
   }
   if (!Number.isSafeInteger(quote.fetchedAt) ||
-      quote.fetchedAt > Date.now() ||
-      Date.now() - quote.fetchedAt > PAPER_QUOTE_MAX_AGE_MS ||
       quote.inputMint !== SOLANA_USDC_MINT || quote.outputMint !== mint ||
       quote.inputAmountAtomic !== PAPER_BUY_USDC_ATOMIC ||
       quote.evidenceClass !== "provider-response-unverified") {
@@ -591,7 +613,13 @@ async function checkPriceAgreement(mint, env) {
       deviationPct: comparison.deviationPct };
   }
   return { ok: true, deviationPct: comparison.deviationPct,
-    dexPriceUsd, jupiterPriceUsd, quoteFetchedAt: quote.fetchedAt,
+    dexPriceUsd, jupiterPriceUsd,
+    quoteWindow: {
+      startTimestampMs: trustedStart.timestampMs,
+      startUncertaintyMs: trustedStart.uncertaintyMs,
+      // Include the trusted-time gateway round trip before quote retrieval.
+      elapsedMs: Math.ceil(trustedStartElapsedMs + quoteRequestElapsedMs)
+    },
     evidenceClass: "provider-response-unverified" };
 }
 
@@ -1105,13 +1133,10 @@ export default {
                 !body.record || typeof body.record !== "object" || Array.isArray(body.record)) {
               return json({ error: "Invalid create lifecycle payload" }, 400);
             }
-            const requestHashBytes = await crypto.subtle.digest(
-              "SHA-256", new TextEncoder().encode(JSON.stringify(body.record))
-            );
-            const requestHash = [...new Uint8Array(requestHashBytes)]
-              .map(byte => byte.toString(16).padStart(2, "0")).join("");
+            // The Durable Object computes the canonical immutable-record
+            // fingerprint inside its trusted boundary; never forward a caller hash.
             const result = await liveOrderLedgerRequest(env, "/create-order", {
-              record: body.record, requestHash
+              record: body.record
             });
             return json({ ok: true, ...result });
           }
@@ -1166,7 +1191,7 @@ export default {
         }
         const contentLengthHeader = request.headers.get("Content-Length");
         if (contentLengthHeader !== null &&
-            (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
+            (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > 2048)) {
           return json({ error: "Evidence request is too large or malformed" }, 413);
         }
         try {
@@ -1317,9 +1342,15 @@ export default {
           // market/RPC checks cannot leave the trusted timestamp stale.
           const commitTime = await checkTrustedTime(env);
           if (!commitTime.ok) return json({ error: "Paper Buy blocked: " + commitTime.reason }, 503);
-          const quoteAgeMs = commitTime.timestampMs - agreement.quoteFetchedAt;
-          if (!Number.isSafeInteger(quoteAgeMs) || quoteAgeMs > PAPER_QUOTE_MAX_AGE_MS || quoteAgeMs < -30000) {
-            return json({ error: "Paper Buy blocked: Jupiter quote is outside the trusted-time freshness window" }, 503);
+          const quoteFreshness = evaluateTrustedTimeQuoteWindow({
+            ...agreement.quoteWindow,
+            commitTimestampMs: commitTime.timestampMs,
+            commitUncertaintyMs: commitTime.uncertaintyMs,
+            maxAgeMs: PAPER_QUOTE_MAX_AGE_MS,
+            allowedFutureMs: 30_000
+          });
+          if (!quoteFreshness.ok) {
+            return json({ error: "Paper Buy blocked: " + quoteFreshness.reason }, 503);
           }
           const now = new Date(commitTime.timestampMs).toISOString(), fillPrice = agreement.dexPriceUsd * (1 + SLIPPAGE_PCT / 100);
           const trade = {
