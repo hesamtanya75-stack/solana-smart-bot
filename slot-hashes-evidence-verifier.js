@@ -94,8 +94,8 @@ async function verifySlotHashesEvidence({
     if (trusted.accountOwner !== SYSVAR_PROGRAM_ID) {
       throw new Error("SlotHashes account owner is not the Sysvar Program");
     }
-    if (trusted.minContextSlot < minContextSlot) {
-      throw new Error("SlotHashes RPC context is below the requested evaluation slot");
+    if (trusted.minContextSlot !== minContextSlot || trusted.maxContextSlot !== minContextSlot) {
+      throw new Error("SlotHashes quorum context does not exactly match the evaluation slot");
     }
     const entries = parseSlotHashesAccount(trusted.accountDataBase64);
     const slots = entries.map(entry => entry.slot);
