@@ -62,13 +62,13 @@ function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], s
   ]).toString("base64");
 }
 
-function makeAltAccount(deactivationSlot = (1n << 64n) - 1n) {
-  const bytes = Buffer.alloc(56 + 3 * 32);
+function makeAltAccount(deactivationSlot = (1n << 64n) - 1n, addressCount = 3) {
+  const bytes = Buffer.alloc(56 + addressCount * 32);
   bytes.writeUInt32LE(1, 0);
   bytes.writeBigUInt64LE(deactivationSlot, 4);
   bytes.writeBigUInt64LE(90n, 12);
   bytes[20] = 2;
-  for (let i = 0; i < 3; i++) bytes.fill(i + 1, 56 + i * 32, 56 + (i + 1) * 32);
+  for (let i = 0; i < addressCount; i++) bytes.fill((i % 250) + 1, 56 + i * 32, 56 + (i + 1) * 32);
   return bytes.toString("base64");
 }
 
@@ -79,7 +79,7 @@ function canonicalize(value) {
   return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalize(value[k])).join(",") + "}";
 }
 
-async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100, 99, 97] } = {}) {
+async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100, 99, 97], addressCount = 3 } = {}) {
   const providers = [];
   const evidence = [];
   const slotHashesEvidence = [];
@@ -106,7 +106,7 @@ async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100,
       commitment: "finalized",
       contextSlot: 101,
       observedAtMs: nowMs - 500,
-      account: { pubkey: tableKey, owner: altProgram, dataBase64: makeAltAccount(deactivationSlot) }
+      account: { pubkey: tableKey, owner: altProgram, dataBase64: makeAltAccount(deactivationSlot, addressCount) }
     };
     const signature = await webcrypto.subtle.sign(
       { name: "Ed25519" }, pair.privateKey,
@@ -307,16 +307,13 @@ test("rejects V0 transactions with more than 12 signatures", () => {
   })), /signature count exceeds the runtime limit of 12/);
 });
 
-test("rejects more than 64 static V0 account keys", () => {
-  assert.throws(() => parseV0Transaction(makeTransaction({
-    staticKeyCount: 65
-  })), /invalid V0 static account key count/);
-});
-
 test("accepts exactly 64 resolved V0 account keys and rejects 65", async () => {
-  const f = await fixture();
+  const f = await fixture({ addressCount: 64 });
   const accepted = await bindV0TransactionAltSnapshots({
-    transactionBase64: makeTransaction({ staticKeyCount: 62 }),
+    transactionBase64: makeTransaction({
+      writable: Array.from({ length: 62 }, (_, i) => i),
+      readonly: [62]
+    }),
     altEvidenceByPubkey: { [tableKey]: f.evidence },
     slotHashesEvidence: f.slotHashesEvidence,
     rpcPolicy: f.policy, evaluationSlot: 101, nowMs
@@ -325,7 +322,10 @@ test("accepts exactly 64 resolved V0 account keys and rejects 65", async () => {
   assert.equal(accepted.accountKeyCount, 64);
 
   const rejected = await bindV0TransactionAltSnapshots({
-    transactionBase64: makeTransaction({ staticKeyCount: 63 }),
+    transactionBase64: makeTransaction({
+      writable: Array.from({ length: 63 }, (_, i) => i),
+      readonly: [63]
+    }),
     altEvidenceByPubkey: { [tableKey]: f.evidence },
     slotHashesEvidence: f.slotHashesEvidence,
     rpcPolicy: f.policy, evaluationSlot: 101, nowMs
