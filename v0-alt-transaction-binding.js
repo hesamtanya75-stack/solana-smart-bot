@@ -2,6 +2,7 @@
 
 const { verifyTrustedRpcEvidence } = require("./trusted-rpc-evidence-verifier.js");
 const { ALT_PROGRAM_ID, verifyAltSnapshot } = require("./alt-snapshot-verifier.js");
+const { verifySlotHashesEvidence } = require("./slot-hashes-evidence-verifier.js");
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -132,6 +133,7 @@ function parseV0Transaction(transactionBase64) {
 async function bindV0TransactionAltSnapshots({
   transactionBase64,
   altEvidenceByPubkey,
+  slotHashesEvidence,
   rpcPolicy,
   evaluationSlot,
   nowMs,
@@ -152,6 +154,20 @@ async function bindV0TransactionAltSnapshots({
     }
 
     const parsed = parseV0Transaction(transactionBase64);
+    for (const lookup of parsed.lookups) {
+      if (!Array.isArray(altEvidenceByPubkey[lookup.tableKey])) {
+        throw new Error("missing Trusted RPC evidence for ALT table " + lookup.tableKey);
+      }
+    }
+    const verifiedSlotHashes = await verifySlotHashesEvidence({
+      evidence: slotHashesEvidence,
+      policy: rpcPolicy,
+      nowMs,
+      minContextSlot: evaluationSlot,
+      maxObservedAgeMs,
+      maxSlotSkew
+    });
+    if (!verifiedSlotHashes.ok) throw new Error("SlotHashes evidence rejected: " + verifiedSlotHashes.reason);
     const messageHash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", parsed.messageBytes));
     const messageHashBase64 = btoa(String.fromCharCode(...messageHash));
     const bindings = [];
@@ -189,9 +205,8 @@ async function bindV0TransactionAltSnapshots({
         accountDataBase64: trusted.accountDataBase64,
         contextSlot: trusted.maxContextSlot,
         evaluationSlot,
-        // A deactivated table cannot pass without independently authenticated
-        // SlotHashes evidence. Until that verifier exists, only active tables pass.
-        slotHashes: [],
+        // Authenticated finalized SlotHashes sysvar evidence, not caller numbers.
+        slotHashes: verifiedSlotHashes.slots,
         maxSnapshotAgeSlots,
         writableIndexes: lookup.writableIndexes,
         readonlyIndexes: lookup.readonlyIndexes
@@ -217,6 +232,8 @@ async function bindV0TransactionAltSnapshots({
       transactionVersion: 0,
       messageHashBase64,
       lookupCount: bindings.length,
+      slotHashesContextSlot: verifiedSlotHashes.minContextSlot,
+      slotHashesEntryCount: verifiedSlotHashes.entryCount,
       bindings: Object.freeze(bindings)
     });
   } catch (error) {
