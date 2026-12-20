@@ -58,10 +58,10 @@ function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], s
   ]).toString("base64");
 }
 
-function makeAltAccount() {
+function makeAltAccount(deactivationSlot = (1n << 64n) - 1n) {
   const bytes = Buffer.alloc(56 + 3 * 32);
   bytes.writeUInt32LE(1, 0);
-  bytes.writeBigUInt64LE((1n << 64n) - 1n, 4);
+  bytes.writeBigUInt64LE(deactivationSlot, 4);
   bytes.writeBigUInt64LE(90n, 12);
   bytes[20] = 2;
   for (let i = 0; i < 3; i++) bytes.fill(i + 1, 56 + i * 32, 56 + (i + 1) * 32);
@@ -75,13 +75,13 @@ function canonicalize(value) {
   return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalize(value[k])).join(",") + "}";
 }
 
-async function fixture() {
+async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100, 99, 97] } = {}) {
   const providers = [];
   const evidence = [];
   const slotHashesEvidence = [];
-  const slotData = Buffer.alloc(8 + 3 * 40);
-  slotData.writeBigUInt64LE(3n, 0);
-  [100, 99, 97].forEach((slot, i) => {
+  const slotData = Buffer.alloc(8 + slotValues.length * 40);
+  slotData.writeBigUInt64LE(BigInt(slotValues.length), 0);
+  slotValues.forEach((slot, i) => {
     slotData.writeBigUInt64LE(BigInt(slot), 8 + i * 40);
     slotData.fill(i + 4, 16 + i * 40, 48 + i * 40);
   });
@@ -102,7 +102,7 @@ async function fixture() {
       commitment: "finalized",
       contextSlot: 100 + i,
       observedAtMs: nowMs - 500,
-      account: { pubkey: tableKey, owner: altProgram, dataBase64: makeAltAccount() }
+      account: { pubkey: tableKey, owner: altProgram, dataBase64: makeAltAccount(deactivationSlot) }
     };
     const signature = await webcrypto.subtle.sign(
       { name: "Ed25519" }, pair.privateKey,
@@ -185,6 +185,7 @@ test("rejects an ALT snapshot newer than evaluation slot", async () => {
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction(),
     altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
     rpcPolicy: f.policy, evaluationSlot: 99, nowMs
   });
   assert.equal(result.ok, false);
@@ -231,4 +232,28 @@ test("rejects a snapshot with an out-of-range selected index", async () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /out of range/);
+});
+
+test("accepts a deactivating ALT only when signed SlotHashes contains its deactivation slot", async () => {
+  const f = await fixture({ deactivationSlot: 100n });
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction(),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.bindings[0].active, false);
+});
+
+test("rejects a deactivating ALT when its slot is absent from signed SlotHashes", async () => {
+  const f = await fixture({ deactivationSlot: 98n, slotValues: [100, 99, 97] });
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction(),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /deactivated outside/);
 });
