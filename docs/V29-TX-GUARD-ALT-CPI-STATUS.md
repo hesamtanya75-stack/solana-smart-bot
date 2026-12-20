@@ -43,8 +43,9 @@ An isolated, pure metadata verifier now exists in `cpi-trace-verifier.js`,
 with regression coverage in `tests/cpi-trace-verifier.test.cjs`. It accepts
 an already-fetched getTransaction-style result and checks the expected
 transaction signature and slot, successful execution status, presence of
-inner-instruction metadata, unique/in-range outer indexes, and in-range
-program/account indexes for both outer and inner instructions. It also
+inner-instruction metadata, unique/in-range outer indexes in canonical
+ascending order, and in-range program/account indexes for both outer and inner
+instructions. It also
 requires the expected transaction ID and RPC first signature to be canonical
 base58 encodings of exactly 64 bytes, and each compiled instruction's data to
 be a canonical base58 string. This is structural signature-format validation,
