@@ -78,7 +78,7 @@ test("rejects a readonly fee payer", () => {
     config
   });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /signature header is inconsistent/);
+  assert.match(result.reason, /transaction must require only/);
 });
 
 test("rejects an impossible readonly unsigned account count", () => {
@@ -133,4 +133,63 @@ test("rejects an empty result from the injected signer", async () => {
     }),
     /signer returned an invalid transaction payload/
   );
+});
+
+const destination = "SysvarRent111111111111111111111111111111111";
+
+function systemTransferTransaction() {
+  const data = Uint8Array.from([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+  const instruction = concat(
+    Uint8Array.from([1]), // System Program is static key index 1
+    Uint8Array.from(shortVec(2)),
+    Uint8Array.from([0, 2]), // wallet source, destination
+    Uint8Array.from(shortVec(data.length)),
+    data
+  );
+  const message = concat(
+    Uint8Array.from([1, 0, 2]), // one signer; two readonly unsigned keys
+    Uint8Array.from(shortVec(3)),
+    decodeBase58(wallet),
+    decodeBase58(system),
+    decodeBase58(destination),
+    new Uint8Array(32),
+    Uint8Array.from(shortVec(1)),
+    instruction
+  );
+  return Buffer.from(concat(Uint8Array.from([1]), new Uint8Array(64), message)).toString("base64");
+}
+
+test("requires exactly one signer for the dedicated wallet", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: transaction({ header: [2, 0, 1] }),
+    config
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /only the dedicated writable fee-payer signature/);
+});
+
+test("rejects a System Program transfer destination not pinned in account allowlist", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: systemTransferTransaction(),
+    config
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /outside the configured account allowlist/);
+});
+
+test("accepts a System Program transfer only when destination is pinned", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: systemTransferTransaction(),
+    config: { ...config, expectedSwapAccounts: [destination] }
+  });
+  assert.deepEqual(result, { ok: true, reason: "ok" });
+});
+
+test("rejects a System Program instruction when the program is not allowlisted", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: systemTransferTransaction(),
+    config: { ...config, allowedProgramIds: [destination], expectedSwapAccounts: [destination] }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /unknown program is not in the configured allowlist/);
 });
