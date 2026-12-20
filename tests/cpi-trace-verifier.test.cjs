@@ -64,6 +64,14 @@ test("binds CPI trace to the exact expected transaction signature", () => {
   assert.match(result.reason, /signature does not match/);
 });
 
+test("rejects a matching co-signer signature when the transaction id differs", () => {
+  const rpc = fixture();
+  rpc.transaction.signatures = ["4".repeat(64), signature];
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /first signature does not match expected transaction id/);
+});
+
 test("binds CPI trace to the exact expected slot", () => {
   const rpc = fixture();
   rpc.slot = 901;
