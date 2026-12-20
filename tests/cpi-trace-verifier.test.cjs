@@ -289,3 +289,41 @@ test("rejects more than 64 top-level instructions even when no CPI is present", 
   assert.equal(result.ok, false);
   assert.match(result.reason, /total top-level and CPI instruction trace exceeds runtime limit of 64/);
 });
+
+
+test("rejects missing loaded-address metadata for declared address table lookups", () => {
+  const rpc = fixture();
+  rpc.transaction.message.addressTableLookups = [{
+    accountKey: staticA,
+    writableIndexes: [1],
+    readonlyIndexes: []
+  }];
+  delete rpc.meta.loadedAddresses;
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /loaded address metadata is missing/);
+});
+
+test("rejects loaded-address counts that do not match lookup descriptors", () => {
+  const rpc = fixture();
+  rpc.transaction.message.addressTableLookups = [{
+    accountKey: staticA,
+    writableIndexes: [1, 2],
+    readonlyIndexes: [3]
+  }];
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /count does not match address table lookup descriptors/);
+});
+
+test("rejects malformed address table lookup descriptors", () => {
+  const rpc = fixture();
+  rpc.transaction.message.addressTableLookups = [{
+    accountKey: staticA,
+    writableIndexes: [256],
+    readonlyIndexes: []
+  }];
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /writable lookup index is invalid/);
+});
