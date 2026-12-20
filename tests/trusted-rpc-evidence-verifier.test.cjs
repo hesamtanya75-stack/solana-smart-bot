@@ -200,6 +200,20 @@ test("rejects evidence signed by a provider outside the pinned registry", async 
   assert.match(result.reason, /not in the pinned trust policy/);
 });
 
+test("rejects malformed minimum context-slot policy values", async () => {
+  const f = await fixture();
+  for (const minContextSlot of [-1, 1.5, NaN, "900"]) {
+    const result = await verifyTrustedRpcEvidence({
+      evidence: f.evidence,
+      policy: { quorum: 2, providers: f.providers },
+      expectedRequest: { ...request, minContextSlot },
+      nowMs
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /minimum context slot is invalid/);
+  }
+});
+
 test("rejects an account context below the required minimum slot", async () => {
   const f = await fixture();
   const item = { ...f.evidence[0], contextSlot: 899 };
