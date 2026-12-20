@@ -264,12 +264,14 @@ function inspectSystemInstruction(instruction, keys, config) {
     sourceIndex = instruction.accountIndexes[0];
     destinationIndex = instruction.accountIndexes[1];
   } else if (discriminator === 11) {
-    if (instruction.accountIndexes.length < 3 || data.length < 48) {
+    if (instruction.accountIndexes.length < 3 || data.length < 52) {
       throw new Error("malformed System Program transfer-with-seed");
     }
-    const seedLength = data[12] | (data[13] << 8) | (data[14] << 16) | (data[15] << 24);
-    const expectedLength = 4 + 8 + 4 + seedLength + 32;
-    if (seedLength < 0 || expectedLength !== data.length) throw new Error("malformed transfer-with-seed data");
+    let seedLength = 0n;
+    for (let i = 0; i < 8; i++) seedLength |= BigInt(data[12 + i]) << (8n * BigInt(i));
+    if (seedLength > 32n) throw new Error("malformed transfer-with-seed data");
+    const expectedLength = 4 + 8 + 8 + Number(seedLength) + 32;
+    if (expectedLength !== data.length) throw new Error("malformed transfer-with-seed data");
     sourceIndex = instruction.accountIndexes[0];
     destinationIndex = instruction.accountIndexes[2];
   } else {
