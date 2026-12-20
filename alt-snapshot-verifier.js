@@ -83,7 +83,7 @@ function verifyAltSnapshot({
 
     const isActive = deactivationSlot === U64_MAX;
     if (!isActive && deactivationSlot !== BigInt(evaluationSlot) &&
-        !slotHashes.includes(Number(deactivationSlot))) {
+        !slotHashes.some(slot => BigInt(slot) === deactivationSlot)) {
       throw new Error("ALT is deactivated outside the recent SlotHashes window");
     }
 
