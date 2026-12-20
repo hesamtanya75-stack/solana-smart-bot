@@ -1,0 +1,137 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { verifyCpiTrace } = require("../cpi-trace-verifier.js");
+
+const signature = "5".repeat(64);
+const staticA = "11111111111111111111111111111111";
+const staticB = "SysvarRent111111111111111111111111111111111";
+const loadedW = "Vote111111111111111111111111111111111111111";
+const loadedR = "Stake11111111111111111111111111111111111111";
+
+function fixture(overrides = {}) {
+  return {
+    slot: 900,
+    transaction: {
+      signatures: [signature],
+      message: {
+        accountKeys: [staticA, staticB],
+        instructions: [{ programIdIndex: 1, accounts: [0], data: "" }]
+      }
+    },
+    meta: {
+      err: null,
+      loadedAddresses: { writable: [loadedW], readonly: [loadedR] },
+      innerInstructions: [{
+        index: 0,
+        instructions: [{
+          programIdIndex: 2,
+          accounts: [0, 3],
+          data: "abc",
+          stackHeight: 2
+        }]
+      }]
+    },
+    ...overrides
+  };
+}
+
+function verify(rpcTransaction = fixture(), extra = {}) {
+  return verifyCpiTrace({
+    expectedSignature: signature,
+    expectedSlot: 900,
+    rpcTransaction,
+    ...extra
+  });
+}
+
+test("resolves CPI program and accounts using static, loaded-writable, loaded-readonly order", () => {
+  const result = verify();
+  assert.equal(result.ok, true);
+  assert.equal(result.cpiObserved, true);
+  assert.equal(result.trace[0].programId, loadedW);
+  assert.equal(result.trace[0].programIdSource, "loaded-writable");
+  assert.deepEqual(result.trace[0].accounts.map(item => item.source), ["static", "loaded-readonly"]);
+});
+
+test("binds CPI trace to the exact expected transaction signature", () => {
+  const rpc = fixture();
+  rpc.transaction.signatures = ["4".repeat(64)];
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /signature does not match/);
+});
+
+test("binds CPI trace to the exact expected slot", () => {
+  const rpc = fixture();
+  rpc.slot = 901;
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /slot does not match/);
+});
+
+test("fails closed when inner-instruction metadata is missing", () => {
+  const rpc = fixture();
+  delete rpc.meta.innerInstructions;
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /absence is not proof of no CPI/);
+});
+
+test("distinguishes a present empty CPI trace from missing trace metadata", () => {
+  const rpc = fixture();
+  rpc.meta.innerInstructions = [];
+  const result = verify(rpc);
+  assert.equal(result.ok, true);
+  assert.equal(result.traceMetadataPresent, true);
+  assert.equal(result.cpiObserved, false);
+  assert.deepEqual(result.trace, []);
+});
+
+test("rejects duplicate outer instruction trace groups", () => {
+  const rpc = fixture();
+  rpc.meta.innerInstructions.push({ ...rpc.meta.innerInstructions[0] });
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicate outer instruction/);
+});
+
+test("rejects out-of-range outer and account indexes", () => {
+  const badOuter = fixture();
+  badOuter.meta.innerInstructions[0].index = 1;
+  assert.match(verify(badOuter).reason, /outer instruction index is out of range/);
+
+  const badAccount = fixture();
+  badAccount.meta.innerInstructions[0].instructions[0].accounts = [99];
+  assert.match(verify(badAccount).reason, /inner account index is out of range/);
+});
+
+test("rejects invalid stack heights but preserves missing stack height as unavailable", () => {
+  const bad = fixture();
+  bad.meta.innerInstructions[0].instructions[0].stackHeight = 1;
+  assert.match(verify(bad).reason, /stack height is invalid/);
+
+  const missing = fixture();
+  delete missing.meta.innerInstructions[0].instructions[0].stackHeight;
+  const result = verify(missing);
+  assert.equal(result.ok, true);
+  assert.equal(result.trace[0].stackHeight, null);
+  assert.equal(result.trace[0].stackHeightAvailable, false);
+});
+
+test("rejects incomplete loaded-address metadata and unsuccessful transactions", () => {
+  const badLoaded = fixture();
+  badLoaded.meta.loadedAddresses = { writable: [loadedW] };
+  assert.match(verify(badLoaded).reason, /loaded address metadata is incomplete/);
+
+  const failed = fixture();
+  failed.meta.err = { InstructionError: [0, "Custom"] };
+  assert.match(verify(failed).reason, /missing or unsuccessful/);
+});
+
+test("rejects an inner instruction with an out-of-range program index", () => {
+  const rpc = fixture();
+  rpc.meta.innerInstructions[0].instructions[0].programIdIndex = 99;
+  assert.match(verify(rpc).reason, /inner program id index is out of range/);
+});
