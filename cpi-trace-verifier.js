@@ -138,26 +138,32 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       throw new Error("CPI trace metadata is missing; absence is not proof of no CPI");
     }
 
-    const staticKeys = message.accountKeys.map(keyString);
+    if (message.accountKeys.length > MAX_RESOLVED_ACCOUNT_KEYS) {
+      throw new Error("resolved account key count exceeds runtime limit of 64");
+    }
     const loaded = meta.loadedAddresses;
-    let loadedWritable = [];
-    let loadedReadonly = [];
+    let loadedWritableRaw = [];
+    let loadedReadonlyRaw = [];
     if (loaded !== undefined && loaded !== null) {
       if (!Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly)) {
         throw new Error("loaded address metadata is incomplete");
       }
-      loadedWritable = loaded.writable.map(keyString);
-      loadedReadonly = loaded.readonly.map(keyString);
+      loadedWritableRaw = loaded.writable;
+      loadedReadonlyRaw = loaded.readonly;
+    }
+    if (message.accountKeys.length + loadedWritableRaw.length + loadedReadonlyRaw.length >
+        MAX_RESOLVED_ACCOUNT_KEYS) {
+      throw new Error("resolved account key count exceeds runtime limit of 64");
     }
 
+    const staticKeys = message.accountKeys.map(keyString);
+    const loadedWritable = loadedWritableRaw.map(keyString);
+    const loadedReadonly = loadedReadonlyRaw.map(keyString);
     const accountKeys = [
       ...staticKeys.map((pubkey, index) => ({ pubkey, source: "static", index })),
       ...loadedWritable.map((pubkey, index) => ({ pubkey, source: "loaded-writable", index })),
       ...loadedReadonly.map((pubkey, index) => ({ pubkey, source: "loaded-readonly", index }))
     ];
-    if (accountKeys.length > MAX_RESOLVED_ACCOUNT_KEYS) {
-      throw new Error("resolved account key count exceeds runtime limit of 64");
-    }
 
     // Validate the complete outer-instruction envelope before trusting CPI
     // group indexes. getTransaction JSON/base58 encoding supplies data strings.
