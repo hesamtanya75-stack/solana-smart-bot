@@ -189,9 +189,9 @@ function parseTransaction(bytes, config) {
     numReadonlyUnsignedAccounts = header[2];
   }
 
-  if (numRequiredSignatures !== signatureCount || numRequiredSignatures < 1 ||
-      numReadonlySignedAccounts >= numRequiredSignatures) {
-    throw new Error("signature header is inconsistent or fee payer is readonly");
+  if (numRequiredSignatures !== signatureCount || numRequiredSignatures !== 1 ||
+      numReadonlySignedAccounts !== 0) {
+    throw new Error("transaction must require only the dedicated writable fee-payer signature");
   }
 
   const staticKeyCount = readShortVec(bytes, state);
@@ -317,6 +317,17 @@ function guardJupiterTransaction(input) {
       const programId = parsed.accountKeys[instruction.programIdIndex];
       if (!safeConfig.allowedProgramIds.includes(programId)) {
         throw new Error("unknown program is not in the configured allowlist");
+      }
+      // The account allowlist is independent from the program allowlist.
+      // Only the wallet, an explicitly allowed program ID, or an account
+      // pinned in trusted config may be referenced by an instruction.
+      for (const index of instruction.accountIndexes) {
+        const account = parsed.accountKeys[index];
+        if (account !== safeConfig.walletPublicKey &&
+            !safeConfig.allowedProgramIds.includes(account) &&
+            !safeConfig.expectedSwapAccounts.includes(account)) {
+          throw new Error("instruction references an account outside the configured account allowlist");
+        }
       }
       inspectSystemInstruction(instruction, parsed.accountKeys, safeConfig);
     }
