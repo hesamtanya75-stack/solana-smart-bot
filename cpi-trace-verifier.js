@@ -44,8 +44,9 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
     }
 
     const signatures = rpcTransaction.transaction?.signatures;
-    if (!Array.isArray(signatures) || !signatures.includes(expectedSignature)) {
-      throw new Error("RPC transaction signature does not match expected signature");
+    if (!Array.isArray(signatures) || signatures.length === 0 ||
+        signatures[0] !== expectedSignature) {
+      throw new Error("RPC transaction first signature does not match expected transaction id");
     }
 
     const message = rpcTransaction.transaction?.message;
