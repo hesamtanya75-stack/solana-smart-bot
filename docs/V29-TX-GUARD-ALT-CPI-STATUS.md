@@ -80,9 +80,11 @@ validation of completeness and provenance.
 
 The branch contains 21 Tx Guard/signing-boundary regression tests plus 10 CPI
 trace verifier regression tests (31 total). The signing tests use a deterministic
-test-only Ed25519 keypair; no real wallet key is used. The previous isolated test workflow completed successfully as run 19, before
-the Ed25519 verification change. A new CI run is required to verify the latest
-31-test state; do not treat the earlier run as validation of these new changes. The separate
+test-only Ed25519 keypair; no real wallet key is used. The isolated test workflow completed successfully as run 23, job
+`tx-guard-signing-boundary`, after the Ed25519 verification change. The
+workflow's Node.js command completed successfully for both test files; this
+validates the 31-test code state at commit
+`5081d07a5e74acd38a2c39e92277caa50b26045a`. The separate
 Deno Deploy status remains failed and is not evidence of a test failure; no
 deployment was initiated as part of this work.
 
