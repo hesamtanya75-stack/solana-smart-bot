@@ -1,0 +1,202 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { webcrypto } = require("node:crypto");
+const { parseV0Transaction, bindV0TransactionAltSnapshots } = require("../v0-alt-transaction-binding.js");
+
+const nowMs = 1_800_000_000_000;
+const tableBytes = Buffer.alloc(32, 7);
+const tableKey = encodeBase58(tableBytes);
+const altProgram = "AddressLookupTab1e1111111111111111111111111";
+
+function encodeBase58(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = BigInt("0x" + Buffer.from(bytes).toString("hex"));
+  let out = "";
+  while (number > 0n) {
+    const r = Number(number % 58n);
+    out = alphabet[r] + out;
+    number /= 58n;
+  }
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  return "1".repeat(zeros) + out;
+}
+
+function shortVec(value) {
+  const out = [];
+  let n = value;
+  while (n >= 128) {
+    out.push((n & 127) | 128);
+    n >>>= 7;
+  }
+  out.push(n);
+  return out;
+}
+
+function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], signatures = [Buffer.alloc(64)] } = {}) {
+  const payer = Buffer.alloc(32, 9);
+  const message = Buffer.concat([
+    Buffer.from([0x80, 1, 0, 0]),
+    Buffer.from(shortVec(1)),
+    payer,
+    Buffer.alloc(32, 3), // recent blockhash
+    Buffer.from(shortVec(1)), // instruction count
+    Buffer.from([0]), // program id index
+    Buffer.from(shortVec(0)), // account indexes
+    Buffer.from(shortVec(0)), // instruction data
+    Buffer.from(shortVec(1)), // lookup count
+    table,
+    Buffer.from(shortVec(writable.length)), Buffer.from(writable),
+    Buffer.from(shortVec(readonly.length)), Buffer.from(readonly)
+  ]);
+  return Buffer.concat([
+    Buffer.from(shortVec(signatures.length)),
+    ...signatures,
+    message
+  ]).toString("base64");
+}
+
+function makeAltAccount() {
+  const bytes = Buffer.alloc(56 + 3 * 32);
+  bytes.writeUInt32LE(1, 0);
+  bytes.writeBigUInt64LE((1n << 64n) - 1n, 4);
+  bytes.writeBigUInt64LE(90n, 12);
+  bytes[20] = 2;
+  for (let i = 0; i < 3; i++) bytes.fill(i + 1, 56 + i * 32, 56 + (i + 1) * 32);
+  return bytes.toString("base64");
+}
+
+function canonicalize(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
+  const keys = Object.keys(value).sort();
+  return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalize(value[k])).join(",") + "}";
+}
+
+async function fixture() {
+  const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64");
+  const item = {
+    providerId: "rpc-a",
+    operatorId: "operator-a",
+    method: "getAccountInfo",
+    params: { pubkey: tableKey, encoding: "base64", commitment: "finalized" },
+    commitment: "finalized",
+    contextSlot: 100,
+    observedAtMs: nowMs - 500,
+    account: {
+      pubkey: tableKey,
+      owner: altProgram,
+      dataBase64: makeAltAccount()
+    }
+  };
+  const signature = await webcrypto.subtle.sign(
+    { name: "Ed25519" }, pair.privateKey,
+    new TextEncoder().encode(canonicalize(item))
+  );
+  return {
+    policy: { quorum: 1, providers: [{ providerId: "rpc-a", operatorId: "operator-a", publicKeyBase64: publicKey }] },
+    evidence: [{ ...item, signatureBase64: Buffer.from(signature).toString("base64") }]
+  };
+}
+
+test("parses V0 message and extracts exact ALT lookup descriptor", () => {
+  const parsed = parseV0Transaction(makeTransaction());
+  assert.equal(parsed.lookups.length, 1);
+  assert.equal(parsed.lookups[0].tableKey, tableKey);
+  assert.deepEqual(parsed.lookups[0].writableIndexes, [0]);
+  assert.deepEqual(parsed.lookups[0].readonlyIndexes, [1]);
+});
+
+test("binds signed finalized ALT evidence to exact transaction message and indexes", async () => {
+  const f = await fixture();
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction(),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    rpcPolicy: f.policy,
+    evaluationSlot: 101,
+    nowMs
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.transactionVersion, 0);
+  assert.equal(result.lookupCount, 1);
+  assert.equal(result.bindings[0].tableKey, tableKey);
+  assert.equal(result.bindings[0].writableIndexes[0], 0);
+  assert.equal(result.bindings[0].readonlyIndexes[0], 1);
+  assert.equal(Object.isFrozen(result.bindings[0]), true);
+});
+
+test("rejects a missing table evidence envelope", async () => {
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction(), altEvidenceByPubkey: {},
+    rpcPolicy: { quorum: 1, providers: [] }, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /missing Trusted RPC evidence/);
+});
+
+test("rejects a snapshot from another ALT public key", async () => {
+  const f = await fixture();
+  const otherKey = encodeBase58(Buffer.alloc(32, 8));
+  const item = { ...f.evidence[0], account: { ...f.evidence[0].account, pubkey: otherKey } };
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction(),
+    altEvidenceByPubkey: { [tableKey]: [{ ...item, signatureBase64: f.evidence[0].signatureBase64 }] },
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, false);
+});
+
+test("rejects an ALT snapshot newer than evaluation slot", async () => {
+  const f = await fixture();
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction(),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    rpcPolicy: f.policy, evaluationSlot: 99, nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /newer than the transaction evaluation slot|snapshot is newer/);
+});
+
+test("rejects a nonzero pre-existing transaction signature", () => {
+  assert.throws(() => parseV0Transaction(makeTransaction({
+    signatures: [Buffer.alloc(64, 1)]
+  })), /signature slots must be empty/);
+});
+
+test("rejects legacy and unsupported message versions", () => {
+  assert.throws(() => parseV0Transaction(Buffer.from([1, ...Buffer.alloc(64), 1, 0, 0]).toString("base64")), /version-0/);
+  const unsupported = Buffer.concat([
+    Buffer.from([1]), Buffer.alloc(64), Buffer.from([0x81])
+  ]).toString("base64");
+  assert.throws(() => parseV0Transaction(unsupported), /version-0/);
+});
+
+test("rejects duplicate ALT descriptors and duplicate indexes", () => {
+  const duplicateTables = makeTransaction();
+  const parsed = Buffer.from(duplicateTables, "base64");
+  const withTwo = Buffer.concat([
+    parsed.subarray(0, parsed.length - 1),
+    Buffer.from([1, ...tableBytes, 1, 0, 1, 1])
+  ]).toString("base64");
+  assert.throws(() => parseV0Transaction(withTwo), /trailing|duplicate/);
+  assert.throws(() => parseV0Transaction(makeTransaction({ writable: [1], readonly: [1] })), /duplicate writable or readonly/);
+});
+
+test("rejects malformed or trailing V0 bytes", () => {
+  const tx = Buffer.from(makeTransaction(), "base64");
+  assert.throws(() => parseV0Transaction(Buffer.concat([tx, Buffer.from([0])]).toString("base64")), /trailing bytes/);
+});
+
+test("rejects a snapshot with an out-of-range selected index", async () => {
+  const f = await fixture();
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction({ writable: [9] }),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /out of range/);
+});
