@@ -5,6 +5,9 @@ const { ALT_PROGRAM_ID, verifyAltSnapshot } = require("./alt-snapshot-verifier.j
 const { verifySlotHashesEvidence } = require("./slot-hashes-evidence-verifier.js");
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const MAX_V0_TRANSACTION_BYTES = 1232;
+const MAX_V0_SIGNATURES = 12;
+const MAX_V0_ACCOUNT_KEYS = 64;
 
 function fail(reason) {
   return Object.freeze({ ok: false, reason: String(reason || "V0 ALT binding rejected") });
@@ -37,11 +40,13 @@ function readBytes(bytes, state, length) {
 }
 
 function decodeBase64(value) {
-  if (typeof value !== "string" || value.length === 0 || value.length % 4 !== 0 ||
+  if (typeof value !== "string" || value.length === 0 ||
+      value.length > Math.ceil(MAX_V0_TRANSACTION_BYTES / 3) * 4 || value.length % 4 !== 0 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
     throw new Error("V0 transaction must be canonical base64");
   }
   const binary = atob(value);
+  if (binary.length > MAX_V0_TRANSACTION_BYTES) throw new Error("V0 transaction exceeds the 1232-byte maximum");
   if (btoa(binary) !== value) throw new Error("V0 transaction base64 is not canonical");
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
@@ -64,7 +69,7 @@ function parseV0Transaction(transactionBase64) {
   const bytes = decodeBase64(transactionBase64);
   const state = { offset: 0 };
   const signatureCount = readShortVec(bytes, state);
-  if (signatureCount < 1 || signatureCount > 64) throw new Error("invalid V0 signature count");
+  if (signatureCount < 1 || signatureCount > MAX_V0_SIGNATURES) throw new Error("V0 signature count exceeds the runtime limit of 12");
   const signatureSlots = readBytes(bytes, state, signatureCount * 64);
   if (signatureSlots.some(byte => byte !== 0)) {
     throw new Error("V0 transaction signature slots must be empty before signing");
@@ -80,7 +85,7 @@ function parseV0Transaction(transactionBase64) {
   }
 
   const staticKeyCount = readShortVec(bytes, state);
-  if (staticKeyCount < header[0] || staticKeyCount > 256 ||
+  if (staticKeyCount < header[0] || staticKeyCount > MAX_V0_ACCOUNT_KEYS ||
       header[2] > staticKeyCount - header[0]) {
     throw new Error("invalid V0 static account key count");
   }
@@ -256,7 +261,7 @@ async function bindV0TransactionAltSnapshots({
     }
 
     const resolvedAccountKeys = parsed.staticKeys.concat(loadedWritableKeys, loadedReadonlyKeys);
-    if (resolvedAccountKeys.length > 256) throw new Error("resolved V0 account key count exceeds 256");
+    if (resolvedAccountKeys.length > MAX_V0_ACCOUNT_KEYS) throw new Error("resolved V0 account key count exceeds the runtime limit of 64");
     if (new Set(resolvedAccountKeys).size !== resolvedAccountKeys.length) {
       throw new Error("duplicate account key after V0 ALT resolution");
     }
