@@ -65,20 +65,24 @@ validation of completeness and provenance.
   writable source/destination accounts, and target a pinned expected account.
 - Versioned transactions are rejected pending verified ALT snapshots.
 - The signing boundary requires an explicitly injected signer, checks that the
-  signed payload preserves the exact guarded message, and rejects an empty
-  signature slot. It does **not** cryptographically verify Ed25519 signatures
-  and is not an integrated production signer.
+  signed payload preserves the exact guarded message, rejects an empty
+  signature slot, and verifies the Ed25519 signature against the configured
+  wallet public key using WebCrypto. This is still a standalone test boundary,
+  not an integrated production signer or approval to sign live transactions.
 - The CPI verifier consumes caller-supplied RPC-shaped data only; it does not
   access RPC or establish RPC provider trust.
-- No keys are loaded, no RPC is accessed, and no transaction is submitted.
+- The only private key used in regression tests is a deterministic,
+  test-generated Ed25519 fixture; it is not a user wallet key.
+- No production wallet keys are loaded, no RPC is accessed, and no transaction
+  is submitted.
 
 ## Verification status
 
-The branch contains 20 Tx Guard regression tests plus 10 CPI trace verifier
-regression tests (30 total). GitHub Actions run 19 completed successfully,
-including both test files. The isolated test workflow completed successfully: run 19, job
-`tx-guard-signing-boundary`, including the Node.js test command for both
-files. This is evidence that the 30 tests passed in that CI run. The separate
+The branch contains 21 Tx Guard/signing-boundary regression tests plus 10 CPI
+trace verifier regression tests (31 total). The signing tests use a deterministic
+test-only Ed25519 keypair; no real wallet key is used. The previous isolated test workflow completed successfully as run 19, before
+the Ed25519 verification change. A new CI run is required to verify the latest
+31-test state; do not treat the earlier run as validation of these new changes. The separate
 Deno Deploy status remains failed and is not evidence of a test failure; no
 deployment was initiated as part of this work.
 
