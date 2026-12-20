@@ -35,10 +35,11 @@ function shortVec(value) {
   return out;
 }
 
-function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [], staticKeyCount = 1, instructionData = Buffer.alloc(0) } = {}) {
+function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], additionalLookups = [], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [], staticKeyCount = 1, instructionData = Buffer.alloc(0) } = {}) {
   const payer = Buffer.alloc(32, 9);
   const staticKeys = [payer];
   for (let i = 1; i < staticKeyCount; i++) staticKeys.push(Buffer.alloc(32, 10 + i));
+  const lookups = [{ table, writable, readonly }, ...additionalLookups];
   const message = Buffer.concat([
     Buffer.from([0x80, signatures.length, 0, 0]),
     Buffer.from(shortVec(staticKeys.length)),
@@ -50,10 +51,12 @@ function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], s
     Buffer.from(instructionAccounts), // account indexes
     Buffer.from(shortVec(instructionData.length)), // instruction data length
     instructionData, // instruction data
-    Buffer.from(shortVec(1)), // lookup count
-    table,
-    Buffer.from(shortVec(writable.length)), Buffer.from(writable),
-    Buffer.from(shortVec(readonly.length)), Buffer.from(readonly)
+    Buffer.from(shortVec(lookups.length)), // lookup count
+    ...lookups.flatMap(lookup => [
+      Buffer.from(lookup.table),
+      Buffer.from(shortVec(lookup.writable.length)), Buffer.from(lookup.writable),
+      Buffer.from(shortVec(lookup.readonly.length)), Buffer.from(lookup.readonly)
+    ])
   ]);
   return Buffer.concat([
     Buffer.from(shortVec(signatures.length)),
@@ -62,14 +65,14 @@ function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], s
   ]).toString("base64");
 }
 
-function makeAltAccount(deactivationSlot = (1n << 64n) - 1n, addressCount = 3) {
+function makeAltAccount(deactivationSlot = (1n << 64n) - 1n, addressCount = 3, addressSeed = 0) {
   const bytes = Buffer.alloc(56 + addressCount * 32);
   bytes.writeUInt32LE(1, 0);
   bytes.writeBigUInt64LE(deactivationSlot, 4);
   bytes.writeBigUInt64LE(90n, 12);
   bytes[20] = 2;
   for (let i = 0; i < addressCount; i++) {
-    const addressByte = i < 8 ? i + 1 : i + 2; // avoid the static payer fixture byte (9)
+    const addressByte = (i < 8 ? i + 1 : i + 2) + addressSeed; // avoid collisions across tables and with the payer
     bytes.fill(addressByte, 56 + i * 32, 56 + (i + 1) * 32);
   }
   return bytes.toString("base64");
@@ -85,6 +88,9 @@ function canonicalize(value) {
 async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100, 99, 97], addressCount = 3 } = {}) {
   const providers = [];
   const evidence = [];
+  const secondEvidence = [];
+  const secondTableBytes = Buffer.alloc(32, 8);
+  const secondTableKey = encodeBase58(secondTableBytes);
   const slotHashesEvidence = [];
   const slotData = Buffer.alloc(8 + slotValues.length * 40);
   slotData.writeBigUInt64LE(BigInt(slotValues.length), 0);
@@ -117,6 +123,21 @@ async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100,
     );
     evidence.push({ ...item, signatureBase64: Buffer.from(signature).toString("base64") });
 
+    const secondItem = {
+      ...item,
+      params: { ...item.params, pubkey: secondTableKey },
+      account: {
+        ...item.account,
+        pubkey: secondTableKey,
+        dataBase64: makeAltAccount(deactivationSlot, addressCount, 100)
+      }
+    };
+    const secondSignature = await webcrypto.subtle.sign(
+      { name: "Ed25519" }, pair.privateKey,
+      new TextEncoder().encode(canonicalize(secondItem))
+    );
+    secondEvidence.push({ ...secondItem, signatureBase64: Buffer.from(secondSignature).toString("base64") });
+
     const slotItem = {
       providerId, operatorId,
       method: "getAccountInfo",
@@ -132,7 +153,7 @@ async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100,
     );
     slotHashesEvidence.push({ ...slotItem, signatureBase64: Buffer.from(slotSignature).toString("base64") });
   }
-  return { policy: { quorum: 2, providers }, evidence, slotHashesEvidence };
+  return { policy: { quorum: 2, providers }, evidence, secondEvidence, secondTableKey, secondTableBytes, slotHashesEvidence };
 }
 
 test("parses V0 message and extracts exact ALT lookup descriptor", () => {
@@ -345,4 +366,43 @@ test("accepts exactly 64 resolved V0 account keys and rejects 65", async () => {
   });
   assert.equal(rejected.ok, false);
   assert.match(rejected.reason, /runtime limit of 64/);
+});
+
+
+test("resolves writable keys across multiple ALTs before all readonly keys", async () => {
+  const f = await fixture({ addressCount: 2 });
+  const transactionBase64 = makeTransaction({
+    writable: [0],
+    readonly: [1],
+    additionalLookups: [{
+      table: f.secondTableBytes,
+      writable: [0],
+      readonly: [1]
+    }],
+    programIdIndex: 4,
+    instructionAccounts: [1, 2, 3, 4]
+  });
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64,
+    altEvidenceByPubkey: {
+      [tableKey]: f.evidence,
+      [f.secondTableKey]: f.secondEvidence
+    },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy,
+    evaluationSlot: 101,
+    nowMs
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.lookupCount, 2);
+  assert.deepEqual(result.resolvedAccountKeys, [
+    encodeBase58(Buffer.alloc(32, 9)),
+    encodeBase58(Buffer.alloc(32, 1)),
+    encodeBase58(Buffer.alloc(32, 101)),
+    encodeBase58(Buffer.alloc(32, 2)),
+    encodeBase58(Buffer.alloc(32, 102))
+  ]);
+  assert.equal(result.instructions[0].programIdIndex, 4);
+  assert.deepEqual(result.instructions[0].accountIndexes, [1, 2, 3, 4]);
+  assert.equal(Object.isFrozen(result.bindings[0].writableAddresses[0]), true);
 });
