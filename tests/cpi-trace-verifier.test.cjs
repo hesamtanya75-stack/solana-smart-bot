@@ -139,6 +139,34 @@ test("rejects incomplete loaded-address metadata and unsuccessful transactions",
   assert.match(verify(failed).reason, /missing or unsuccessful/);
 });
 
+test("rejects malformed outer instruction indexes and missing/non-base58 data", () => {
+  const badProgram = fixture();
+  badProgram.transaction.message.instructions[0].programIdIndex = 99;
+  assert.match(verify(badProgram).reason, /outer program id index is out of range/);
+
+  const badAccount = fixture();
+  badAccount.transaction.message.instructions[0].accounts = [99];
+  assert.match(verify(badAccount).reason, /outer account index is out of range/);
+
+  const missingData = fixture();
+  delete missingData.transaction.message.instructions[0].data;
+  assert.match(verify(missingData).reason, /outer instruction data is missing/);
+
+  const invalidData = fixture();
+  invalidData.transaction.message.instructions[0].data = "0OIl";
+  assert.match(verify(invalidData).reason, /outer instruction data is missing or not canonical base58/);
+});
+
+test("rejects missing or non-base58 inner instruction data", () => {
+  const missing = fixture();
+  delete missing.meta.innerInstructions[0].instructions[0].data;
+  assert.match(verify(missing).reason, /inner instruction data is missing/);
+
+  const invalid = fixture();
+  invalid.meta.innerInstructions[0].instructions[0].data = "0OIl";
+  assert.match(verify(invalid).reason, /inner instruction data is missing or not canonical base58/);
+});
+
 test("rejects an inner instruction with an out-of-range program index", () => {
   const rpc = fixture();
   rpc.meta.innerInstructions[0].instructions[0].programIdIndex = 99;
