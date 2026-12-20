@@ -180,6 +180,12 @@ async function runSmoke() {
     throw new Error("V0 transaction parser did not resolve the expected lookup descriptor");
   }
 
+  const maxInstructionParse = parseV0Transaction(
+    makeV0Transaction({ instructionCount: 64 }).transactionBase64
+  );
+  if (maxInstructionParse.instructions.length !== 64) {
+    throw new Error("V0 parser did not accept the 64-instruction boundary inside workerd");
+  }
   const expectParserReject = (options, label) => {
     try {
       parseV0Transaction(makeV0Transaction(options).transactionBase64);
