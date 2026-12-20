@@ -56,7 +56,7 @@ function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], a
     ...staticKeys,
     Buffer.alloc(32, 3), // recent blockhash
     Buffer.from(shortVec(instructionCount)), // instruction count
-    ...compiledInstructions
+    ...compiledInstructions,
     Buffer.from(shortVec(lookups.length)), // lookup count
     ...lookups.flatMap(lookup => [
       Buffer.from(lookup.table),
