@@ -29,9 +29,9 @@ const loadedR = "Stake11111111111111111111111111111111111111";
 function fixture(overrides = {}) {
   return {
     slot: 900,
+    version: 0,
     transaction: {
       signatures: [signature],
-      version: 0,
       message: {
         accountKeys: [staticA, staticB],
         addressTableLookups: [{
@@ -255,6 +255,11 @@ test("accepts 64 resolved account keys and rejects 65", () => {
   atLimit.transaction.message.accountKeys = Array.from({ length: 2 }, (_, i) =>
     encodeBase58(new Uint8Array(32).fill(i + 1))
   );
+  atLimit.transaction.message.addressTableLookups = [{
+    accountKey: staticA,
+    writableIndexes: Array.from({ length: 61 }, (_, i) => i),
+    readonlyIndexes: [61]
+  }];
   atLimit.meta.loadedAddresses = {
     writable: Array.from({ length: 61 }, (_, i) =>
       encodeBase58(new Uint8Array(32).fill(i + 3))
@@ -269,6 +274,9 @@ test("accepts 64 resolved account keys and rejects 65", () => {
   overLimit.transaction.message.accountKeys = Array.from({ length: 65 }, (_, i) =>
     encodeBase58(new Uint8Array(32).fill(i + 1))
   );
+  overLimit.transaction.message.addressTableLookups = [{
+    accountKey: staticA, writableIndexes: [], readonlyIndexes: []
+  }];
   overLimit.meta.loadedAddresses = { writable: [], readonly: [] };
   const rejected = verify(overLimit);
   assert.equal(rejected.ok, false);
@@ -345,7 +353,7 @@ test("rejects version-0 transactions with missing address table lookup descripto
 
 test("rejects loaded-address metadata without matching lookup descriptors", () => {
   const rpc = fixture();
-  delete rpc.transaction.version;
+  delete rpc.version;
   delete rpc.transaction.message.addressTableLookups;
   const result = verify(rpc);
   assert.equal(result.ok, false);
