@@ -231,10 +231,14 @@ test("accepts exactly 64 combined top-level and CPI instructions and rejects 65"
 
 test("accepts 64 resolved account keys and rejects 65", () => {
   const atLimit = fixture();
-  atLimit.transaction.message.accountKeys = Array.from({ length: 2 }, (_, i) => "static-" + i);
+  atLimit.transaction.message.accountKeys = Array.from({ length: 2 }, (_, i) =>
+    encodeBase58(new Uint8Array(32).fill(i + 1))
+  );
   atLimit.meta.loadedAddresses = {
-    writable: Array.from({ length: 61 }, (_, i) => "writable-" + i),
-    readonly: ["readonly-0"]
+    writable: Array.from({ length: 61 }, (_, i) =>
+      encodeBase58(new Uint8Array(32).fill(i + 3))
+    ),
+    readonly: [encodeBase58(new Uint8Array(32).fill(66))]
   };
   const accepted = verify(atLimit);
   assert.equal(accepted.ok, true, accepted.reason);
@@ -246,6 +250,16 @@ test("accepts 64 resolved account keys and rejects 65", () => {
   const rejected = verify(overLimit);
   assert.equal(rejected.ok, false);
   assert.match(rejected.reason, /resolved account key count exceeds runtime limit of 64/);
+});
+
+test("rejects malformed static and loaded account public keys", () => {
+  const badStatic = fixture();
+  badStatic.transaction.message.accountKeys[0] = "not-a-solana-public-key";
+  assert.match(verify(badStatic).reason, /canonical 32-byte base58 public key/);
+
+  const badLoaded = fixture();
+  badLoaded.meta.loadedAddresses.writable[0] = "also-invalid";
+  assert.match(verify(badLoaded).reason, /canonical 32-byte base58 public key/);
 });
 
 test("rejects more than 64 top-level instructions even when no CPI is present", () => {
