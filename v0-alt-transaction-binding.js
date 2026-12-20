@@ -178,7 +178,8 @@ async function bindV0TransactionAltSnapshots({
             pubkey: lookup.tableKey,
             encoding: "base64",
             commitment: "finalized"
-          }
+          },
+          minContextSlot: evaluationSlot
         },
         nowMs,
         maxObservedAgeMs,
@@ -188,8 +189,8 @@ async function bindV0TransactionAltSnapshots({
       if (trusted.accountPubkey !== lookup.tableKey) {
         throw new Error("ALT evidence account does not match the transaction lookup key");
       }
-      if (trusted.maxContextSlot > evaluationSlot) {
-        throw new Error("ALT RPC evidence is newer than the transaction evaluation slot");
+      if (trusted.minContextSlot !== evaluationSlot || trusted.maxContextSlot !== evaluationSlot) {
+        throw new Error("ALT RPC quorum context does not exactly match the evaluation slot");
       }
 
       verifiedAltAccounts.push({ lookup, trusted });
