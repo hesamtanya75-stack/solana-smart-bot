@@ -145,6 +145,21 @@ test("requires an explicitly injected signer", async () => {
   );
 });
 
+test("uses an immutable wallet policy snapshot across the async signer boundary", async () => {
+  const mutableConfig = { ...config, expectedSwapAccounts: [destination] };
+  const result = await signGuardedTransaction({
+    transactionBase64: systemTransferTransaction(),
+    config: mutableConfig,
+    signer: async payload => {
+      // Simulate caller-owned policy mutation while signing is in flight.
+      mutableConfig.walletPublicKey = system;
+      return mockSigned(payload);
+    }
+  });
+  assert.equal(result.guard.ok, true);
+  assert.equal(mutableConfig.walletPublicKey, system);
+});
+
 test("rejects an empty result from the injected signer", async () => {
   await assert.rejects(
     signGuardedTransaction({
