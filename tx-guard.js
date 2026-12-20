@@ -175,6 +175,12 @@ function parseTransaction(bytes, config) {
   if ((firstMessageByte & 0x80) !== 0) {
     const messageVersion = firstMessageByte & 0x7f;
     if (messageVersion !== 0) throw new Error("unsupported message version");
+    // V0 messages require canonical, freshness-checked on-chain ALT snapshots.
+    // The current config shape cannot prove table ownership, slot freshness,
+    // deactivation state, or the single canonical address-index mapping.
+    // Fail closed rather than trusting caller-supplied writable/readonly arrays.
+    throw new Error("versioned transactions are disabled until verified ALT snapshot validation is implemented");
+    /* istanbul ignore next */
     version = 0;
     const header = readBytes(bytes, state, 3);
     numRequiredSignatures = header[0];
