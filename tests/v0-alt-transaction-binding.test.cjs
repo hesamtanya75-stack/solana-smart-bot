@@ -413,7 +413,9 @@ test("resolves writable keys across multiple ALTs before all readonly keys", asy
   assert.equal(Object.isFrozen(result.bindings[0].writableAddresses[0]), true);
 });
 
-test("rejects more than 64 top-level V0 instructions", () => {
+test("accepts exactly 64 top-level V0 instructions and rejects 65", () => {
+  const atLimit = parseV0Transaction(makeTransaction({ instructionCount: 64 }));
+  assert.equal(atLimit.instructions.length, 64);
   assert.throws(() => parseV0Transaction(makeTransaction({
     instructionCount: 65
   })), /between 1 and 64 compiled instructions/);
