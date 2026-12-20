@@ -158,7 +158,13 @@ function parseTransaction(bytes, config) {
   const state = { offset: 0 };
   const signatureCount = readShortVec(bytes, state);
   if (signatureCount < 1 || signatureCount > 64) throw new Error("invalid signature count");
-  readBytes(bytes, state, signatureCount * 64);
+  const signatureSlots = readBytes(bytes, state, signatureCount * 64);
+  // The guard is called before the wallet signs. Reject partially signed or
+  // pre-signed payloads so the signer cannot silently endorse another party's
+  // signature context.
+  if (signatureSlots.some(byte => byte !== 0)) {
+    throw new Error("transaction signature slots must be empty before signing");
+  }
 
   const firstMessageByte = readBytes(bytes, state, 1)[0];
   let version = "legacy";
@@ -184,12 +190,15 @@ function parseTransaction(bytes, config) {
   }
 
   if (numRequiredSignatures !== signatureCount || numRequiredSignatures < 1 ||
-      numReadonlySignedAccounts > numRequiredSignatures) {
-    throw new Error("signature header is inconsistent");
+      numReadonlySignedAccounts >= numRequiredSignatures) {
+    throw new Error("signature header is inconsistent or fee payer is readonly");
   }
 
   const staticKeyCount = readShortVec(bytes, state);
-  if (staticKeyCount < numRequiredSignatures || staticKeyCount > 256) throw new Error("invalid static account count");
+  if (staticKeyCount < numRequiredSignatures || staticKeyCount > 256 ||
+      numReadonlyUnsignedAccounts > staticKeyCount - numRequiredSignatures) {
+    throw new Error("invalid static account count or readonly unsigned account count");
+  }
   const staticKeys = [];
   for (let i = 0; i < staticKeyCount; i++) staticKeys.push(encodeBase58(readBytes(bytes, state, 32)));
   const feePayer = staticKeys[0];
