@@ -45,7 +45,7 @@ function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, 
   const message = [
     1, 0, 1, // one required signer, fee payer writable, program readonly
     ...shortVec(keys.length),
-    ...keys.flatMap(k => Array.from(Buffer.from(k, "base64"))), // replaced below by decoded base58 bytes
+    ...new Array(keys.length * 32).fill(0), // replaced below by decoded base58 bytes
     ...new Array(32).fill(7),
     ...shortVec(count),
     ...ix
