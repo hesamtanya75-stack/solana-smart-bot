@@ -141,6 +141,37 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
     if (message.accountKeys.length > MAX_RESOLVED_ACCOUNT_KEYS) {
       throw new Error("resolved account key count exceeds runtime limit of 64");
     }
+    const lookupDescriptors = message.addressTableLookups;
+    let expectedLoadedWritable = 0;
+    let expectedLoadedReadonly = 0;
+    if (lookupDescriptors !== undefined) {
+      if (!Array.isArray(lookupDescriptors)) {
+        throw new Error("address table lookup descriptors are malformed");
+      }
+      for (const lookup of lookupDescriptors) {
+        if (!lookup || typeof lookup !== "object") {
+          throw new Error("address table lookup descriptor is malformed");
+        }
+        keyString(lookup.accountKey);
+        if (!Array.isArray(lookup.writableIndexes) ||
+            !Array.isArray(lookup.readonlyIndexes)) {
+          throw new Error("address table lookup indexes are incomplete");
+        }
+        for (const index of lookup.writableIndexes) {
+          if (!Number.isSafeInteger(index) || index < 0 || index > 255) {
+            throw new Error("address table writable lookup index is invalid");
+          }
+        }
+        for (const index of lookup.readonlyIndexes) {
+          if (!Number.isSafeInteger(index) || index < 0 || index > 255) {
+            throw new Error("address table readonly lookup index is invalid");
+          }
+        }
+        expectedLoadedWritable += lookup.writableIndexes.length;
+        expectedLoadedReadonly += lookup.readonlyIndexes.length;
+      }
+    }
+
     const loaded = meta.loadedAddresses;
     let loadedWritableRaw = [];
     let loadedReadonlyRaw = [];
@@ -150,6 +181,13 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       }
       loadedWritableRaw = loaded.writable;
       loadedReadonlyRaw = loaded.readonly;
+    } else if (expectedLoadedWritable + expectedLoadedReadonly > 0) {
+      throw new Error("loaded address metadata is missing for declared address table lookups");
+    }
+    if (lookupDescriptors !== undefined &&
+        (loadedWritableRaw.length !== expectedLoadedWritable ||
+         loadedReadonlyRaw.length !== expectedLoadedReadonly)) {
+      throw new Error("loaded address metadata count does not match address table lookup descriptors");
     }
     if (message.accountKeys.length + loadedWritableRaw.length + loadedReadonlyRaw.length >
         MAX_RESOLVED_ACCOUNT_KEYS) {
