@@ -116,7 +116,7 @@ function verifyAltSnapshot({
       for (const byte of value) binary += String.fromCharCode(byte);
       return btoa(binary);
     };
-    const resolve = index => ({
+    const resolve = index => Object.freeze({
       index,
       addressBytesBase64: toBase64(addresses[index]),
       source: "verified-alt-snapshot"
