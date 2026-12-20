@@ -85,8 +85,13 @@ validation of completeness and provenance.
 - The signing boundary requires an explicitly injected signer, checks that the
   signed payload preserves the exact guarded message, rejects an empty
   signature slot, and verifies the Ed25519 signature against the configured
-  wallet public key using WebCrypto. This is still a standalone test boundary,
-  not an integrated production signer or approval to sign live transactions.
+  wallet public key using WebCrypto. It snapshots and deep-freezes the validated
+  policy before crossing the asynchronous signer boundary, then verifies the
+  result against that immutable wallet key; caller mutation of the original
+  config while the signer is pending cannot change the verification identity.
+  A regression test covers this mutation race. This is still a standalone test
+  boundary, not an integrated production signer or approval to sign live
+  transactions.
 - The CPI and ALT verifiers consume caller-supplied RPC-shaped data only; they
   do not access RPC or establish RPC provider/SlotHashes trust.
 - The ALT verifier is not wired into the v0 transaction parser; v0 remains
