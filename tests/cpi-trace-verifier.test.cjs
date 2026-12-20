@@ -72,6 +72,16 @@ test("resolves CPI program and accounts using static, loaded-writable, loaded-re
   assert.equal(result.totalInstructionTraceCount, 2);
 });
 
+test("accepts canonical 64-byte signatures with leading zero bytes", () => {
+  const leadingZeroSignature = encodeBase58(
+    Uint8Array.from([0, ...new Uint8Array(63).fill(6)])
+  );
+  const rpc = fixture();
+  rpc.transaction.signatures = [leadingZeroSignature];
+  const result = verify(rpc, { expectedSignature: leadingZeroSignature });
+  assert.equal(result.ok, true, result.reason);
+});
+
 test("rejects malformed non-canonical transaction signatures", () => {
   assert.match(verify(fixture(), { expectedSignature: "5".repeat(64) }).reason,
     /canonical base58 encoding of 64 bytes/);
