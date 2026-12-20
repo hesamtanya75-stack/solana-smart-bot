@@ -58,7 +58,7 @@ function transaction({ signatureByte = 0, header = [1, 0, 1] } = {}) {
 
 test("accepts a structurally valid unsigned legacy transaction", () => {
   assert.deepEqual(
-    guardJupiterTransaction({ transactionBase64: transaction(), config }),
+    guardJupiterTransaction({ transactionBase64: systemTransferTransaction(), config: { ...config, expectedSwapAccounts: [destination] } }),
     { ok: true, reason: "ok" }
   );
 });
@@ -95,12 +95,12 @@ const { signGuardedTransaction } = require("../tx-guard-signing-boundary.js");
 test("invokes the injected signer only after the transaction passes the guard", async () => {
   let calls = 0;
   const result = await signGuardedTransaction({
-    transactionBase64: transaction(),
-    config,
+    transactionBase64: systemTransferTransaction(),
+    config: { ...config, expectedSwapAccounts: [destination] },
     signer: async payload => { calls++; return payload + "signed"; }
   });
   assert.equal(calls, 1);
-  assert.equal(result.signedTransactionBase64, transaction() + "signed");
+  assert.equal(result.signedTransactionBase64, systemTransferTransaction() + "signed");
   assert.equal(result.guard.ok, true);
 });
 
@@ -127,8 +127,8 @@ test("requires an explicitly injected signer", async () => {
 test("rejects an empty result from the injected signer", async () => {
   await assert.rejects(
     signGuardedTransaction({
-      transactionBase64: transaction(),
-      config,
+      transactionBase64: systemTransferTransaction(),
+      config: { ...config, expectedSwapAccounts: [destination] },
       signer: async () => ""
     }),
     /signer returned an invalid transaction payload/
@@ -192,4 +192,10 @@ test("rejects a System Program instruction when the program is not allowlisted",
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /unknown program is not in the configured allowlist/);
+});
+
+test("rejects a transaction with no instructions", () => {
+  const result = guardJupiterTransaction({ transactionBase64: transaction(), config });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /at least one instruction/);
 });
