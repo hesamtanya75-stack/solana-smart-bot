@@ -35,22 +35,28 @@ function shortVec(value) {
   return out;
 }
 
-function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], additionalLookups = [], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [], staticKeyCount = 1, instructionData = Buffer.alloc(0) } = {}) {
+function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], additionalLookups = [], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [], instructionCount = 1, staticKeyCount = 1, instructionData = Buffer.alloc(0) } = {}) {
   const payer = Buffer.alloc(32, 9);
   const staticKeys = [payer];
   for (let i = 1; i < staticKeyCount; i++) staticKeys.push(Buffer.alloc(32, 10 + i));
   const lookups = [{ table, writable, readonly }, ...additionalLookups];
+  const compiledInstructions = [];
+  for (let i = 0; i < instructionCount; i++) {
+    compiledInstructions.push(
+      Buffer.from([programIdIndex]),
+      Buffer.from(shortVec(instructionAccounts.length)),
+      Buffer.from(instructionAccounts),
+      Buffer.from(shortVec(instructionData.length)),
+      instructionData
+    );
+  }
   const message = Buffer.concat([
     Buffer.from([0x80, signatures.length, 0, 0]),
     Buffer.from(shortVec(staticKeys.length)),
     ...staticKeys,
     Buffer.alloc(32, 3), // recent blockhash
-    Buffer.from(shortVec(1)), // instruction count
-    Buffer.from([programIdIndex]), // program id index
-    Buffer.from(shortVec(instructionAccounts.length)), // account index count
-    Buffer.from(instructionAccounts), // account indexes
-    Buffer.from(shortVec(instructionData.length)), // instruction data length
-    instructionData, // instruction data
+    Buffer.from(shortVec(instructionCount)), // instruction count
+    ...compiledInstructions
     Buffer.from(shortVec(lookups.length)), // lookup count
     ...lookups.flatMap(lookup => [
       Buffer.from(lookup.table),
@@ -405,4 +411,10 @@ test("resolves writable keys across multiple ALTs before all readonly keys", asy
   assert.equal(result.instructions[0].programIdIndex, 4);
   assert.deepEqual(result.instructions[0].accountIndexes, [1, 2, 3, 4]);
   assert.equal(Object.isFrozen(result.bindings[0].writableAddresses[0]), true);
+});
+
+test("rejects more than 64 top-level V0 instructions", () => {
+  assert.throws(() => parseV0Transaction(makeTransaction({
+    instructionCount: 65
+  })), /between 1 and 64 compiled instructions/);
 });
