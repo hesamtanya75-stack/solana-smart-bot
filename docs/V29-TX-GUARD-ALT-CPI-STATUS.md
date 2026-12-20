@@ -75,11 +75,12 @@ validation of completeness and provenance.
 ## Verification status
 
 The branch contains 20 Tx Guard regression tests plus 10 CPI trace verifier
-regression tests, and a dedicated GitHub Actions workflow runs both suites. At the time this note was written, no workflow run
-was returned for the latest push commit, so the tests are **not yet verified
-as passing**. The latest commit still has no associated Actions run in the
-available GitHub run query. A reported Deno Deploy status failure is not
-evidence that these tests ran; no deployment was initiated as part of this work.
+regression tests (30 total). GitHub Actions run 19 completed successfully,
+including both test files. The isolated test workflow completed successfully: run 19, job
+`tx-guard-signing-boundary`, including the Node.js test command for both
+files. This is evidence that the 30 tests passed in that CI run. The separate
+Deno Deploy status remains failed and is not evidence of a test failure; no
+deployment was initiated as part of this work.
 
 ## Explicit non-actions
 
