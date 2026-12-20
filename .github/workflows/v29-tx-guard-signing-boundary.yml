@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: 22
       - name: Run isolated Tx Guard regression tests
-        run: node --test tests/tx-guard-signature-boundary.test.cjs
+        run: node --test tests/tx-guard-signature-boundary.test.cjs tests/cpi-trace-verifier.test.cjs
