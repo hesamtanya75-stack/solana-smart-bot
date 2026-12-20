@@ -159,18 +159,10 @@ async function bindV0TransactionAltSnapshots({
         throw new Error("missing Trusted RPC evidence for ALT table " + lookup.tableKey);
       }
     }
-    const verifiedSlotHashes = await verifySlotHashesEvidence({
-      evidence: slotHashesEvidence,
-      policy: rpcPolicy,
-      nowMs,
-      minContextSlot: evaluationSlot,
-      maxObservedAgeMs,
-      maxSlotSkew
-    });
-    if (!verifiedSlotHashes.ok) throw new Error("SlotHashes evidence rejected: " + verifiedSlotHashes.reason);
     const messageHash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", parsed.messageBytes));
     const messageHashBase64 = btoa(String.fromCharCode(...messageHash));
     const bindings = [];
+    const verifiedAltAccounts = [];
 
     for (const lookup of parsed.lookups) {
       const evidence = altEvidenceByPubkey[lookup.tableKey];
@@ -200,12 +192,26 @@ async function bindV0TransactionAltSnapshots({
         throw new Error("ALT RPC evidence is newer than the transaction evaluation slot");
       }
 
+      verifiedAltAccounts.push({ lookup, trusted });
+
+    }
+
+    const verifiedSlotHashes = await verifySlotHashesEvidence({
+      evidence: slotHashesEvidence,
+      policy: rpcPolicy,
+      nowMs,
+      minContextSlot: evaluationSlot,
+      maxObservedAgeMs,
+      maxSlotSkew
+    });
+    if (!verifiedSlotHashes.ok) throw new Error("SlotHashes evidence rejected: " + verifiedSlotHashes.reason);
+
+    for (const { lookup, trusted } of verifiedAltAccounts) {
       const snapshot = verifyAltSnapshot({
         accountOwner: trusted.accountOwner,
         accountDataBase64: trusted.accountDataBase64,
         contextSlot: trusted.maxContextSlot,
         evaluationSlot,
-        // Authenticated finalized SlotHashes sysvar evidence, not caller numbers.
         slotHashes: verifiedSlotHashes.slots,
         maxSnapshotAgeSlots,
         writableIndexes: lookup.writableIndexes,
@@ -213,12 +219,12 @@ async function bindV0TransactionAltSnapshots({
       });
       if (!snapshot.ok) throw new Error("ALT snapshot rejected: " + snapshot.reason);
       if (snapshot.owner !== ALT_PROGRAM_ID) throw new Error("ALT snapshot owner mismatch");
-
       bindings.push(Object.freeze({
         tableKey: lookup.tableKey,
         messageHashBase64,
         contextSlot: snapshot.contextSlot,
         evaluationSlot: snapshot.evaluationSlot,
+        active: snapshot.active,
         writableIndexes: lookup.writableIndexes,
         readonlyIndexes: lookup.readonlyIndexes,
         writableAddresses: snapshot.writableAddresses,
