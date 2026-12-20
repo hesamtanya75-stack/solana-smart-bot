@@ -323,6 +323,21 @@ test("rejects non-canonical compact-u16 signature count encoding", () => {
   assert.match(result.reason, /non-canonical compact length/);
 });
 
+test("Ed25519 verifier rejects non-canonical compact signature-count encoding", async () => {
+  const valid = Buffer.from(mockSigned(systemTransferTransaction()), "base64");
+  const overlong = Buffer.concat([
+    Buffer.from([0x81, 0x00]),
+    valid.subarray(1)
+  ]);
+  await assert.rejects(
+    require("../tx-guard-signing-boundary.js").assertEd25519Signature(
+      overlong.toString("base64"),
+      wallet
+    ),
+    /non-canonical signature count/
+  );
+});
+
 test("rejects a nonzero but cryptographically invalid Ed25519 signature", async () => {
   await assert.rejects(
     signGuardedTransaction({
