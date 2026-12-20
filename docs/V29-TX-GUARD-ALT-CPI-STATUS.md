@@ -8,8 +8,18 @@ submission, deployment, or production activation.
 
 ## Address Lookup Tables (ALT)
 
-Versioned Solana transactions are rejected by `tx-guard.js` until a separate
-verified ALT snapshot path exists.
+Versioned Solana transactions remain rejected by `tx-guard.js`. A standalone
+pure verifier now exists in `alt-snapshot-verifier.js`, with tests in
+`tests/alt-snapshot-verifier.test.cjs`. It validates the supplied account
+owner, canonical ALT account-data layout, initialized state, address-vector
+length, snapshot freshness, last-extension metadata, same-slot warm-up
+visibility, selected indexes, and deactivation status against supplied
+SlotHashes evidence.
+
+This is structural validation of caller-supplied data only. It does not fetch
+or authenticate the RPC account response, authenticate SlotHashes provenance,
+or prove the snapshot belongs to the transaction's bank. It is not connected
+to the v0 parser and does not authorize enabling versioned transactions.
 
 The current caller-supplied ALT configuration is not sufficient evidence for
 signing because it does not establish, by itself:
@@ -69,8 +79,10 @@ validation of completeness and provenance.
   signature slot, and verifies the Ed25519 signature against the configured
   wallet public key using WebCrypto. This is still a standalone test boundary,
   not an integrated production signer or approval to sign live transactions.
-- The CPI verifier consumes caller-supplied RPC-shaped data only; it does not
-  access RPC or establish RPC provider trust.
+- The CPI and ALT verifiers consume caller-supplied RPC-shaped data only; they
+  do not access RPC or establish RPC provider/SlotHashes trust.
+- The ALT verifier is not wired into the v0 transaction parser; v0 remains
+  rejected.
 - The only private key used in regression tests is a deterministic,
   test-generated Ed25519 fixture; it is not a user wallet key.
 - No production wallet keys are loaded, no RPC is accessed, and no transaction
@@ -78,13 +90,12 @@ validation of completeness and provenance.
 
 ## Verification status
 
-The branch contains 21 Tx Guard/signing-boundary regression tests plus 10 CPI
-trace verifier regression tests (31 total). The signing tests use a deterministic
-test-only Ed25519 keypair; no real wallet key is used. The isolated test workflow completed successfully as run 23, job
-`tx-guard-signing-boundary`, after the Ed25519 verification change. The
-workflow's Node.js command completed successfully for both test files; this
-validates the 31-test code state at commit
-`5081d07a5e74acd38a2c39e92277caa50b26045a`. The separate
+The branch contains 21 Tx Guard/signing-boundary tests, 10 CPI trace verifier
+tests, and 11 ALT snapshot verifier tests (42 total). The signing tests use a
+deterministic test-only Ed25519 keypair; no real wallet key is used. The isolated test workflow completed successfully as run 23, job
+`tx-guard-signing-boundary`, validating the 31-test Ed25519/CPI code state.
+A new workflow run is required to validate the added ALT verifier and its
+11 tests; do not treat run 23 as evidence for these later ALT changes. The separate
 Deno Deploy status remains failed and is not evidence of a test failure; no
 deployment was initiated as part of this work.
 
