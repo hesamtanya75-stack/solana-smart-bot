@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createPrivateKey, createPublicKey, sign: ed25519Sign } = require("node:crypto");
 const { guardJupiterTransaction } = require("../tx-guard.js");
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -32,12 +33,24 @@ function concat(...parts) {
   return Uint8Array.from(parts.flatMap(p => Array.from(p)));
 }
 
-const wallet = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+const testSeed = Buffer.alloc(32, 7);
+const testPrivateKey = createPrivateKey({
+  key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), testSeed]),
+  format: "der",
+  type: "pkcs8"
+});
+const testPublicKeyDer = createPublicKey(testPrivateKey).export({ format: "der", type: "spki" });
+const wallet = encodeBase58(new Uint8Array(testPublicKeyDer.subarray(-32)));
 const system = "11111111111111111111111111111111";
 
-function mockSigned(payload, { mutateMessage = false, emptySignature = false } = {}) {
+function mockSigned(payload, { mutateMessage = false, emptySignature = false, invalidSignature = false } = {}) {
   const bytes = Buffer.from(payload, "base64");
-  if (!emptySignature) bytes[1] = 9; // nonzero test signature marker; not a cryptographic signature
+  const messageOffset = 65; // one compact-u16 signature count + one 64-byte signature
+  if (!emptySignature) {
+    const signature = ed25519Sign(null, bytes.subarray(messageOffset), testPrivateKey);
+    signature.copy(bytes, 1);
+    if (invalidSignature) bytes[1] ^= 1;
+  }
   if (mutateMessage) bytes[bytes.length - 1] ^= 1;
   return bytes.toString("base64");
 }
@@ -290,4 +303,15 @@ test("rejects non-canonical compact-u16 signature count encoding", () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /non-canonical compact length/);
+});
+
+test("rejects a nonzero but cryptographically invalid Ed25519 signature", async () => {
+  await assert.rejects(
+    signGuardedTransaction({
+      transactionBase64: systemTransferTransaction(),
+      config: { ...config, expectedSwapAccounts: [destination] },
+      signer: async payload => mockSigned(payload, { invalidSignature: true })
+    }),
+    /Ed25519 signature verification failed/
+  );
 });
