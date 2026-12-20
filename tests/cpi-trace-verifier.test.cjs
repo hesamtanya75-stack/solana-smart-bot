@@ -157,6 +157,25 @@ test("accepts exactly 64 combined top-level and CPI instructions and rejects 65"
   assert.match(rejected.reason, /total top-level and CPI instruction trace exceeds runtime limit of 64/);
 });
 
+test("accepts 64 resolved account keys and rejects 65", () => {
+  const atLimit = fixture();
+  atLimit.transaction.message.accountKeys = Array.from({ length: 2 }, (_, i) => "static-" + i);
+  atLimit.meta.loadedAddresses = {
+    writable: Array.from({ length: 61 }, (_, i) => "writable-" + i),
+    readonly: ["readonly-0"]
+  };
+  const accepted = verify(atLimit);
+  assert.equal(accepted.ok, true, accepted.reason);
+  assert.equal(accepted.accountKeyCount, 64);
+
+  const overLimit = fixture();
+  overLimit.transaction.message.accountKeys = Array.from({ length: 65 }, (_, i) => "static-" + i);
+  overLimit.meta.loadedAddresses = { writable: [], readonly: [] };
+  const rejected = verify(overLimit);
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.reason, /resolved account key count exceeds runtime limit of 64/);
+});
+
 test("rejects more than 64 top-level instructions even when no CPI is present", () => {
   const rpc = fixture();
   rpc.transaction.message.instructions = Array.from({ length: 65 }, () => ({
