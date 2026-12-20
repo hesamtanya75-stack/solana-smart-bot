@@ -78,6 +78,17 @@ function canonicalize(value) {
 async function fixture() {
   const providers = [];
   const evidence = [];
+  const slotHashesEvidence = [];
+  const slotData = Buffer.alloc(8 + 3 * 40);
+  slotData.writeBigUInt64LE(3n, 0);
+  [100, 99, 97].forEach((slot, i) => {
+    slotData.writeBigUInt64LE(BigInt(slot), 8 + i * 40);
+    slotData.fill(i + 4, 16 + i * 40, 48 + i * 40);
+  });
+  const slotHashesDataBase64 = slotData.toString("base64");
+  const slotHashesPubkey = "SysvarS1otHashes111111111111111111111111111";
+  const sysvarOwner = "Sysvar1111111111111111111111111111111111111";
+
   for (let i = 0; i < 2; i++) {
     const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
     const publicKey = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64");
@@ -85,29 +96,36 @@ async function fixture() {
     const operatorId = "operator-" + i;
     providers.push({ providerId, operatorId, publicKeyBase64: publicKey });
     const item = {
-      providerId,
-      operatorId,
+      providerId, operatorId,
       method: "getAccountInfo",
       params: { pubkey: tableKey, encoding: "base64", commitment: "finalized" },
       commitment: "finalized",
       contextSlot: 100 + i,
       observedAtMs: nowMs - 500,
-      account: {
-        pubkey: tableKey,
-        owner: altProgram,
-        dataBase64: makeAltAccount()
-      }
+      account: { pubkey: tableKey, owner: altProgram, dataBase64: makeAltAccount() }
     };
     const signature = await webcrypto.subtle.sign(
       { name: "Ed25519" }, pair.privateKey,
       new TextEncoder().encode(canonicalize(item))
     );
     evidence.push({ ...item, signatureBase64: Buffer.from(signature).toString("base64") });
+
+    const slotItem = {
+      providerId, operatorId,
+      method: "getAccountInfo",
+      params: { pubkey: slotHashesPubkey, encoding: "base64", commitment: "finalized" },
+      commitment: "finalized",
+      contextSlot: 101 + i,
+      observedAtMs: nowMs - 400,
+      account: { pubkey: slotHashesPubkey, owner: sysvarOwner, dataBase64: slotHashesDataBase64 }
+    };
+    const slotSignature = await webcrypto.subtle.sign(
+      { name: "Ed25519" }, pair.privateKey,
+      new TextEncoder().encode(canonicalize(slotItem))
+    );
+    slotHashesEvidence.push({ ...slotItem, signatureBase64: Buffer.from(slotSignature).toString("base64") });
   }
-  return {
-    policy: { quorum: 2, providers },
-    evidence
-  };
+  return { policy: { quorum: 2, providers }, evidence, slotHashesEvidence };
 }
 
 test("parses V0 message and extracts exact ALT lookup descriptor", () => {
@@ -123,6 +141,7 @@ test("binds signed finalized ALT evidence to exact transaction message and index
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction(),
     altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
     rpcPolicy: f.policy,
     evaluationSlot: 101,
     nowMs
@@ -130,6 +149,8 @@ test("binds signed finalized ALT evidence to exact transaction message and index
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.transactionVersion, 0);
   assert.equal(result.lookupCount, 1);
+  assert.equal(result.slotHashesEntryCount, 3);
+  assert.equal(result.slotHashesContextSlot, 101);
   assert.equal(result.bindings[0].tableKey, tableKey);
   assert.equal(result.bindings[0].writableIndexes[0], 0);
   assert.equal(result.bindings[0].readonlyIndexes[0], 1);
@@ -139,6 +160,7 @@ test("binds signed finalized ALT evidence to exact transaction message and index
 test("rejects a missing table evidence envelope", async () => {
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction(), altEvidenceByPubkey: {},
+    slotHashesEvidence: [],
     rpcPolicy: { quorum: 2, providers: [] }, evaluationSlot: 101, nowMs
   });
   assert.equal(result.ok, false);
@@ -152,6 +174,7 @@ test("rejects a snapshot from another ALT public key", async () => {
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction(),
     altEvidenceByPubkey: { [tableKey]: [{ ...item, signatureBase64: f.evidence[0].signatureBase64 }] },
+    slotHashesEvidence: f.slotHashesEvidence,
     rpcPolicy: f.policy, evaluationSlot: 101, nowMs
   });
   assert.equal(result.ok, false);
@@ -203,6 +226,7 @@ test("rejects a snapshot with an out-of-range selected index", async () => {
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction({ writable: [9] }),
     altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
     rpcPolicy: f.policy, evaluationSlot: 101, nowMs
   });
   assert.equal(result.ok, false);
