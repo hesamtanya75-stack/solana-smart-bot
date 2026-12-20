@@ -296,16 +296,27 @@ test("rejects a program id index outside the fully resolved account key list", a
 });
 
 
-test("rejects V0 transactions larger than the 1232-byte runtime packet limit", () => {
-  assert.throws(() => parseV0Transaction(makeTransaction({
-    instructionData: Buffer.alloc(1200)
-  })), /1232-byte maximum/);
+test("accepts a V0 transaction at exactly 1232 bytes and rejects 1233 bytes", () => {
+  const atLimit = makeTransaction({ instructionData: Buffer.alloc(1056) });
+  assert.equal(Buffer.from(atLimit, "base64").length, 1232);
+  assert.equal(parseV0Transaction(atLimit).instructions.length, 1);
+
+  const overLimit = makeTransaction({ instructionData: Buffer.alloc(1057) });
+  assert.equal(Buffer.from(overLimit, "base64").length, 1233);
+  assert.throws(() => parseV0Transaction(overLimit), /1232-byte maximum/);
 });
 
-test("rejects V0 transactions with more than 12 signatures", () => {
-  const signatures = Array.from({ length: 13 }, () => Buffer.alloc(64));
+test("accepts 12 V0 signatures and rejects 13", () => {
+  const maxSignatures = Array.from({ length: 12 }, () => Buffer.alloc(64));
+  const accepted = parseV0Transaction(makeTransaction({
+    signatures: maxSignatures,
+    staticKeyCount: 12
+  }));
+  assert.equal(accepted.signatureCount, 12);
+
+  const tooMany = Array.from({ length: 13 }, () => Buffer.alloc(64));
   assert.throws(() => parseV0Transaction(makeTransaction({
-    signatures
+    signatures: tooMany
   })), /signature count exceeds the runtime limit of 12/);
 });
 
