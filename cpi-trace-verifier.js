@@ -142,6 +142,13 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       throw new Error("resolved account key count exceeds runtime limit of 64");
     }
     const lookupDescriptors = message.addressTableLookups;
+    if (rpcTransaction.version === 0 && lookupDescriptors === undefined) {
+      throw new Error("version-0 transaction is missing address table lookup descriptors");
+    }
+    if ((meta.loadedAddresses !== undefined && meta.loadedAddresses !== null) &&
+        lookupDescriptors === undefined) {
+      throw new Error("loaded address metadata has no matching address table lookup descriptors");
+    }
     let expectedLoadedWritable = 0;
     let expectedLoadedReadonly = 0;
     if (lookupDescriptors !== undefined) {
