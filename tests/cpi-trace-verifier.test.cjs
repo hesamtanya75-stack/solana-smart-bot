@@ -4,7 +4,23 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { verifyCpiTrace } = require("../cpi-trace-verifier.js");
 
-const signature = "5".repeat(64);
+function encodeBase58(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) | BigInt(byte);
+  let output = "";
+  while (number > 0n) {
+    const remainder = Number(number % 58n);
+    output = alphabet[remainder] + output;
+    number /= 58n;
+  }
+  let leadingZeroes = 0;
+  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
+  return "1".repeat(leadingZeroes) + output;
+}
+
+const signature = encodeBase58(new Uint8Array(64).fill(5));
+const otherSignature = encodeBase58(new Uint8Array(64).fill(4));
 const staticA = "11111111111111111111111111111111";
 const staticB = "SysvarRent111111111111111111111111111111111";
 const loadedW = "Vote111111111111111111111111111111111111111";
@@ -56,9 +72,19 @@ test("resolves CPI program and accounts using static, loaded-writable, loaded-re
   assert.equal(result.totalInstructionTraceCount, 2);
 });
 
+test("rejects malformed non-canonical transaction signatures", () => {
+  assert.match(verify(fixture(), { expectedSignature: "5".repeat(64) }).reason,
+    /canonical base58 encoding of 64 bytes/);
+
+  const malformedRpc = fixture();
+  malformedRpc.transaction.signatures = ["5".repeat(64)];
+  assert.match(verify(malformedRpc).reason,
+    /canonical base58 encoding of 64 bytes/);
+});
+
 test("binds CPI trace to the exact expected transaction signature", () => {
   const rpc = fixture();
-  rpc.transaction.signatures = ["4".repeat(64)];
+  rpc.transaction.signatures = [otherSignature];
   const result = verify(rpc);
   assert.equal(result.ok, false);
   assert.match(result.reason, /signature does not match/);
@@ -66,7 +92,7 @@ test("binds CPI trace to the exact expected transaction signature", () => {
 
 test("rejects a matching co-signer signature when the transaction id differs", () => {
   const rpc = fixture();
-  rpc.transaction.signatures = ["4".repeat(64), signature];
+  rpc.transaction.signatures = [otherSignature, signature];
   const result = verify(rpc);
   assert.equal(result.ok, false);
   assert.match(result.reason, /first signature does not match expected transaction id/);
