@@ -29,17 +29,27 @@ support.
 
 ## CPI and inner-instruction evidence
 
-No independently validated CPI trace capture/resolver has been added in this
-isolated branch. A future implementation must not infer CPI execution solely
-from top-level instructions. It must preserve transaction signature, slot,
-outer instruction index, inner instruction index, stack height (when supplied),
-program ID, account-index mapping, and loaded-address provenance. Missing,
-inconsistent, or truncated trace data must fail closed for any policy that
-depends on CPI behavior.
+An isolated, pure metadata verifier now exists in `cpi-trace-verifier.js`,
+with regression coverage in `tests/cpi-trace-verifier.test.cjs`. It accepts
+an already-fetched getTransaction-style result and checks the expected
+transaction signature and slot, successful execution status, presence of
+inner-instruction metadata, unique/in-range outer indexes, and in-range
+program/account indexes. It resolves account indexes in Solana's ordered
+sequence: static keys, loaded writable keys, then loaded readonly keys.
 
-The trace evidence must be bound to the exact unsigned message being reviewed;
-it must not be treated as proof that a later-mutated transaction has the same
-execution path.
+The verifier preserves outer instruction index, inner instruction index,
+program ID, account-index mapping, and loaded-address provenance. A supplied
+stack height must be an integer of at least 2; when absent it is explicitly
+marked unavailable and is never inferred. Missing inner-instruction metadata
+fails closed. A present empty array is distinguished as "trace metadata
+present, no CPI observed" rather than being confused with missing evidence.
+
+This is structural verification only. It does not fetch RPC data, authenticate
+the RPC provider, cryptographically verify the transaction signature, prove
+metadata completeness against a validator, or connect CPI results to a live
+signer. It must not be used as production authorization. Policies depending on
+CPI still require a trusted RPC/evidence acquisition path and independent
+validation of completeness and provenance.
 
 ## Current guard boundary
 
@@ -58,12 +68,14 @@ execution path.
   signed payload preserves the exact guarded message, and rejects an empty
   signature slot. It does **not** cryptographically verify Ed25519 signatures
   and is not an integrated production signer.
+- The CPI verifier consumes caller-supplied RPC-shaped data only; it does not
+  access RPC or establish RPC provider trust.
 - No keys are loaded, no RPC is accessed, and no transaction is submitted.
 
 ## Verification status
 
-The branch contains 20 focused Node.js regression tests and a dedicated
-GitHub Actions workflow. At the time this note was written, no workflow run
+The branch contains 20 Tx Guard regression tests plus 10 CPI trace verifier
+regression tests, and a dedicated GitHub Actions workflow runs both suites. At the time this note was written, no workflow run
 was returned for the latest push commit, so the tests are **not yet verified
 as passing**. The latest commit still has no associated Actions run in the
 available GitHub run query. A reported Deno Deploy status failure is not
