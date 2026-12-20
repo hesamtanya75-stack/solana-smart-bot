@@ -1,67 +1,67 @@
-# V29 Trusted RPC Evidence Review
+# V29 Trusted RPC, SlotHashes, and ALT Evidence Review
 
 ## Status
 
-**PARTIAL — signed-attestation verification and an isolated V0-to-ALT evidence binding verifier now have regression coverage. Production provider provenance, authenticated SlotHashes, live integration, and V0 activation remain BLOCKED.**
+**PARTIAL — isolated verifiers and synthetic regression tests now cover signed RPC account attestations, V0 lookup descriptors, ALT account resolution, and SlotHashes sysvar parsing. Production provider provenance, collector/key operations, runtime integration, and V0 activation remain BLOCKED.**
 
 Review branch: `v29-tx-guard-signing-boundary-review`  
-Reviewed head: `610a8d242529031f33ded956845fd7b7769dc009`  
 Base branch: `v29-tx-guard-isolated`
 
-This is a read-only security review record. It does not authorize signing, submission, deployment, Mainnet activation, or trading.
+This is an isolated code-review and test record. It does not authorize signing, submission, deployment, Mainnet activation, or trading.
 
-## Repository evidence
+## Work verified on this branch
 
-The review branch contains the standalone `alt-snapshot-verifier.js`, `cpi-trace-verifier.js`, `tx-guard.js`, and their isolated tests. It does not contain a Trusted RPC evidence collector/verifier or a V0 transaction parser that consumes verified ALT evidence.
+### 1. Trusted RPC evidence envelope
 
-The new `trusted-rpc-evidence-verifier.js` validates a signed Ed25519 attestation envelope against a supplied provider/operator registry, requires at least two distinct configured operator identities, enforces a finalized `getAccountInfo` request, checks observation age and context-slot skew, compares raw account bytes and owner across providers, and returns a deeply frozen result. Its tests cover valid quorum, duplicate identities/evidence, non-finalized requests, invalid signatures, stale evidence, slot disagreement, provider disagreement, untrusted providers, and malformed data. CI run 36 passes all 54 tests across the four isolated suites.
+`trusted-rpc-evidence-verifier.js` validates project-defined Ed25519-signed account evidence against an explicit provider/operator registry. It requires at least two distinct configured operator identities, a canonical finalized `getAccountInfo` request, recent observations, acceptable context-slot skew, matching account owner and raw account bytes, and valid signatures.
 
-**Important trust boundary:** this is a project-defined collector/attestor envelope, not a Solana JSON-RPC standard and not a signature emitted by ordinary RPC nodes. The public keys in `policy.providers` must be provisioned through a separately trusted, immutable configuration path. If a caller can choose or replace that policy, the verifier does not establish provider trust. Even a valid collector signature proves only that the configured attestor signed the captured response; it does not independently prove upstream RPC truth or provider independence. No production provider keys or attestor service have been approved or configured.
+**Trust boundary:** this is not a Solana JSON-RPC signature standard and ordinary RPC nodes do not emit this envelope. The public keys in `policy.providers` must be provisioned through a separately trusted, immutable configuration path. If a caller can choose or replace that policy, the verifier does not establish provider trust. A passing signature proves only that the configured attestor key signed the captured response; it does not independently prove upstream RPC truth or provider independence. No production provider keys, collector service, key custody, rotation, revocation, or operator-independence evidence has been approved.
 
-The new `v0-alt-transaction-binding.js` parses an unsigned V0 wire transaction, rejects pre-existing signatures and non-canonical compact lengths, extracts exact ordered lookup-table descriptors, rejects duplicate tables/indexes, hashes the exact message bytes with SHA-256, verifies the pinned-provider finalized account-evidence quorum for each referenced ALT table, and passes the authenticated account owner/data into the ALT structural verifier. It checks the table key against the transaction descriptor and resolves the descriptor's exact writable/readonly indexes against that one snapshot. Its regression suite covers valid binding, missing evidence, table-key mismatch, future context, pre-existing signatures, legacy/unsupported versions, duplicate descriptors/indexes, malformed/trailing bytes, and out-of-range indexes.
+### 2. V0 message and ALT descriptor binding
 
-GitHub Actions run 41 passed on `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including 10 V0/ALT binding tests. This is isolated test evidence only; the existing production transaction guard still rejects V0.
+`v0-alt-transaction-binding.js` parses an unsigned V0 transaction, rejects nonzero signature slots, non-canonical compact lengths, unsupported/legacy versions, duplicate table descriptors, duplicate/overlapping indexes, malformed lengths, and trailing bytes. It extracts the exact lookup table public keys and writable/readonly index arrays and computes SHA-256 over the exact serialized message bytes.
 
-**Important limitation:** the binding verifier currently passes an empty SlotHashes list to the ALT verifier. Therefore only active ALTs can pass; deactivated/deactivating ALTs fail closed until SlotHashes account data is independently authenticated and decoded. The binding result is an in-memory evaluation result and is not yet consumed by `tx-guard.js` or any signing boundary.
+For each lookup table, it verifies signed finalized account evidence, checks that the evidence public key is the exact table key in the transaction, and resolves only the indexes listed in that descriptor against the authenticated raw ALT account bytes. The returned binding includes the transaction message digest and resolved index/address data.
 
-The ALT verifier explicitly consumes caller-supplied values. It does not fetch RPC data, authenticate the RPC provider, authenticate SlotHashes provenance, or prove that the supplied snapshot belongs to the bank/state used to evaluate a particular transaction.
+### 3. SlotHashes sysvar evidence
 
-The ALT verifier checks useful structural properties, including the Address Lookup Table Program owner value, canonical base64 encoding, ALT account layout, initialized state, address-vector bounds, context/evaluation slot freshness, last-extension warm-up, selected indexes, and deactivation against supplied SlotHashes values. Those checks do not establish the authenticity of the supplied RPC response.
+`slot-hashes-evidence-verifier.js` verifies a separate signed finalized `getAccountInfo` quorum for the canonical SlotHashes sysvar address. It checks the Sysvar Program owner, canonical base64, bincode vector length, the configured maximum entry count, safe u64 slot values, and strictly descending unique slot order. It retains each 32-byte bank hash with its slot in the immutable parsed result.
 
-The verifier input does not bind evidence to a transaction signature, serialized message digest, recent blockhash, or the transaction's exact compiled address-table lookup descriptors. The transaction guard therefore continues to reject V0 messages before attempting lookup resolution. This fail-closed behavior must remain in place.
+The V0 binding now requires ALT and SlotHashes provider evidence to report the **same exact evaluation bank slot**. Provider context values that differ from the requested evaluation slot are rejected, even if their skew would otherwise fit the general RPC policy. This intentionally strict rule avoids combining an older ALT account snapshot with a newer SlotHashes snapshot and silently missing a later ALT deactivation.
 
-The current branch has no worker integration for `tx-guard.js` or `tx-guard-signing-boundary.js`; a source scan of `worker.js` found no references to these modules or their exported functions. No Worker or Cloudflare configuration changes were made during this review.
+The SlotHashes account identity and purpose are documented by the [Solana account types documentation](https://solana.com/developers/docs/core/accounts/account-types). The serialized account is parsed as the SlotHashes vector; the Solana SDK documentation describes retrieving the account through RPC and deserializing it as `SlotHashes` ([SDK SlotHashes module](https://docs.rs/solana-sdk/latest/solana_sdk/sysvar/slot_hashes/index.html)).
 
-## Remaining requirements before production use
+### 4. ALT deactivation and warm-up
 
-The current verifier is not called by `worker.js`, `tx-guard.js`, or the signing boundary. It is not a live RPC collector and it does not enable V0. Its result is not yet transaction-bound. No production provider registry, attestation key lifecycle, rotation/revocation process, or operator-independence evidence has been approved.
+The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not caller-supplied slot numbers. A deactivating table is accepted only if its deactivation slot is still represented in the authenticated recent SlotHashes list (or equals the evaluation slot, per ALT rules). A deactivation slot absent from that list fails closed. Same-slot extension warm-up and selected index bounds remain enforced by the ALT verifier.
 
-## Required evidence contract before implementation can be considered
+## CI evidence
 
-A future Trusted RPC evidence implementation must, at minimum:
+- GitHub Actions run 36 passed on commit `f39250c7413ba65c667532fa81636c5d20257343`: 54 tests passed, 0 failed, including the original Trusted RPC evidence suite.
+- GitHub Actions run 41 passed on commit `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including the initial V0/ALT binding suite.
+- GitHub Actions run 49 passed on commit `2ea4047921e560098db195b33b09acde63984458`: 74 tests passed, 0 failed. This run preceded the final exact-bank-context tightening and the added SlotHashes suite; it is not evidence for the latest head.
+- The workflow now runs the Tx Guard/signature-boundary, CPI, ALT snapshot, Trusted RPC evidence, V0/ALT binding, and SlotHashes evidence suites. The latest head must receive its own completed CI run before this review stage is marked verified.
 
-1. Use an explicit, immutable trust policy for provider identities and operator ownership. Distinct hostnames alone must never be treated as proof of independent providers.
-2. Preserve the exact RPC method, canonical request parameters, endpoint identity, commitment level, response context slot, collection time, and account address for every evidence item.
-3. Require the configured finality policy (normally `finalized` for this signing-boundary evidence); reject missing, weaker, inconsistent, or downgraded commitment evidence.
-4. Validate provider provenance against the configured trust policy. A collector HMAC can authenticate the collector's envelope, but by itself does not prove the upstream RPC provider's identity, independence, or truthfulness.
-5. Require the configured independent-provider quorum and compare the relevant account owner and canonical raw account bytes. A provider quorum must not be inferred from multiple URLs operated by the same entity.
-6. Validate SlotHashes evidence from the same authenticated provenance path and the same coherent bank/context policy. Caller-supplied slot numbers alone are insufficient.
-7. Bind the ALT snapshot to the exact transaction being evaluated: transaction/message digest, recent blockhash, lookup-table account key, and the ordered writable/readonly index arrays must match the transaction's compiled lookup descriptors exactly.
-8. Decode and validate the ALT account data, then resolve all indexes against one canonical ordered address vector. Reject duplicate table descriptors, duplicate/overlapping indexes, missing tables, out-of-range indexes, unavailable warm-up addresses, stale snapshots, and deactivated tables.
-9. Fail closed on provider disagreement, missing evidence, malformed data, unsupported commitment, stale context, unverifiable provenance, or any transaction/evidence binding mismatch.
-10. Keep the verified evidence object immutable and scoped to that exact transaction evaluation. It must not be reusable as authorization for a different transaction.
+All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. They validate local parsing and verification behavior only; they are not live RPC collection, production trust, or on-chain truth evidence.
 
-Transport security, collector authentication, provider identity, provider independence, and on-chain account-data correctness are separate claims and must be evidenced separately. Do not describe one as proof of another.
+## Remaining blockers
 
-## CI evidence recorded
+1. No production-approved provider/operator registry, independently governed attestor keys, key rotation/revocation process, or real collection service.
+2. No authenticated live RPC evidence collected from independent production providers.
+3. No independent verification of provider/operator independence or upstream RPC truth.
+4. No live Worker/Cloudflare runtime compatibility evidence.
+5. The binding result is not consumed by `tx-guard.js`, `tx-guard-signing-boundary.js`, or `worker.js`.
+6. V0 remains rejected by the existing transaction guard. The new V0 verifier is isolated test/review code, not authorization to sign.
+7. No real wallet-signing boundary test, transaction submission, or Mainnet readiness proof has been performed.
 
-- GitHub Actions run 28 completed successfully for code commit `dfe75d2a17b8738cd0bb521a1361039eef8142ea`. The isolated `tx-guard-signing-boundary` job completed the original Tx Guard/signature-boundary, CPI, and ALT test files.
-- Run 28's documentation states the three suites contain 21, 10, and 11 tests respectively (42 total).
-- GitHub Actions run 30 also completed successfully on the reviewed documentation-only head `610a8d242529031f33ded956845fd7b7769dc009`; its isolated test job passed.
-- GitHub Actions run 36 passed on commit `f39250c7413ba65c667532fa81636c5d20257343`: 54 tests passed, 0 failed, including 12 new Trusted RPC evidence tests. This validates the pure verifier and its synthetic Ed25519 fixtures only.
-- GitHub Actions run 41 passed on commit `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including 10 V0/ALT binding tests.
-- These workflow runs validate the isolated Node.js regression command only. They do not validate real RPC providers, upstream data truth, production attestor key custody, V0 activation, SlotHashes provenance, Worker integration, Cloudflare runtime compatibility, signing against a real wallet, transaction submission, or Mainnet readiness.
-- The separate Deno Deploy status was reported as failed on the tested code commit. No deployment was initiated by this review.
+## Required next gates
+
+- Re-run the complete isolated CI suite on the latest branch head and inspect all job logs.
+- Independently review the SlotHashes binary layout and ALT deactivation semantics against the exact Solana runtime version targeted by the project.
+- Define and approve immutable production trust-policy provisioning and attestor key custody before accepting any real provider evidence.
+- Prove Worker runtime support for the verifier APIs without modifying live Worker/Cloudflare state.
+- Perform a separate threat-model review of the transaction/message binding and signer boundary before considering any integration.
+- Keep V0 disabled until all of those gates are complete and explicitly approved.
 
 ## Non-actions and release boundary
 
@@ -70,4 +70,4 @@ Transport security, collector authentication, provider identity, provider indepe
 - No wallet secret, private key, or signing credential was requested or used.
 - No Mainnet signing, transaction submission, or trading was performed.
 - `worker.js`, KV, Durable Objects, secrets, Cloudflare Namespace, and live state were not changed.
-- V0 transactions remain rejected.
+- The existing transaction guard continues to reject V0.
