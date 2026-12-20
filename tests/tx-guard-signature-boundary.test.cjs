@@ -212,3 +212,14 @@ test("rejects a transaction with no instructions", () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /at least one instruction/);
 });
+
+test("fails closed on v0 messages until verified ALT snapshot validation exists", () => {
+  const versioned = Buffer.from(concat(
+    Uint8Array.from([1]),
+    new Uint8Array(64),
+    Uint8Array.from([0x80])
+  )).toString("base64");
+  const result = guardJupiterTransaction({ transactionBase64: versioned, config });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /disabled until verified ALT snapshot validation/);
+});
