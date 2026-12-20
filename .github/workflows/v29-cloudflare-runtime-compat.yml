@@ -1,0 +1,44 @@
+name: V29 Isolated Cloudflare Runtime Compatibility
+
+on:
+  push:
+    branches:
+      - v29-tx-guard-signing-boundary-review
+
+permissions:
+  contents: read
+
+jobs:
+  workerd-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated review branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start isolated local workerd runtime
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --config tests/wrangler.runtime-compat.jsonc --show-interactive-dev-session=false > /tmp/v29-workerd.log 2>&1 &
+          echo $! > /tmp/v29-workerd.pid
+      - name: Verify cryptography and transaction evidence modules in workerd
+        run: |
+          for attempt in $(seq 1 45); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/ > /tmp/v29-workerd-response.json; then
+              cat /tmp/v29-workerd-response.json
+              grep -q '"ok":true' /tmp/v29-workerd-response.json
+              grep -q '"altBinding":"PASS"' /tmp/v29-workerd-response.json
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/v29-workerd.log
+          cat /tmp/v29-workerd-response.json || true
+          exit 1
+      - name: Stop isolated local workerd runtime
+        if: always()
+        run: |
+          if [ -f /tmp/v29-workerd.pid ]; then kill "$(cat /tmp/v29-workerd.pid)" || true; fi
