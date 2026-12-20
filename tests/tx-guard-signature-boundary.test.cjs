@@ -34,6 +34,14 @@ function concat(...parts) {
 
 const wallet = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const system = "11111111111111111111111111111111";
+
+function mockSigned(payload, { mutateMessage = false, emptySignature = false } = {}) {
+  const bytes = Buffer.from(payload, "base64");
+  if (!emptySignature) bytes[1] = 9; // nonzero test signature marker; not a cryptographic signature
+  if (mutateMessage) bytes[bytes.length - 1] ^= 1;
+  return bytes.toString("base64");
+}
+
 const config = {
   walletPublicKey: wallet,
   systemProgramId: system,
@@ -97,10 +105,10 @@ test("invokes the injected signer only after the transaction passes the guard", 
   const result = await signGuardedTransaction({
     transactionBase64: systemTransferTransaction(),
     config: { ...config, expectedSwapAccounts: [destination] },
-    signer: async payload => { calls++; return payload + "signed"; }
+    signer: async payload => { calls++; return mockSigned(payload); }
   });
   assert.equal(calls, 1);
-  assert.equal(result.signedTransactionBase64, systemTransferTransaction() + "signed");
+  assert.equal(result.signedTransactionBase64, mockSigned(systemTransferTransaction()));
   assert.equal(result.guard.ok, true);
 });
 
@@ -240,4 +248,26 @@ test("rejects a System Program transfer funded by an account other than the conf
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /source must be the configured wallet/);
+});
+
+test("rejects signer output that changes the guarded transaction message", async () => {
+  await assert.rejects(
+    signGuardedTransaction({
+      transactionBase64: systemTransferTransaction(),
+      config: { ...config, expectedSwapAccounts: [destination] },
+      signer: async payload => mockSigned(payload, { mutateMessage: true })
+    }),
+    /signer changed the transaction message/
+  );
+});
+
+test("rejects signer output with an all-zero signature slot", async () => {
+  await assert.rejects(
+    signGuardedTransaction({
+      transactionBase64: systemTransferTransaction(),
+      config: { ...config, expectedSwapAccounts: [destination] },
+      signer: async payload => mockSigned(payload, { emptySignature: true })
+    }),
+    /signer returned an empty signature/
+  );
 });
