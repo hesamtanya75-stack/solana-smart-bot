@@ -121,3 +121,26 @@ outside the two isolated GitHub Actions workflows.
 - No wallet secret or private key was requested or used.
 - No signing, transaction submission, or Mainnet trading was performed.
 - `worker.js`, KV, Durable Objects, secrets, and live state were not changed.
+
+
+## CPI loaded-address metadata completeness checkpoint
+
+The CPI trace verifier now cross-checks raw JSON `message.addressTableLookups`
+descriptors against `meta.loadedAddresses`. It rejects malformed lookup
+descriptors, non-byte lookup indexes, absent loaded-address metadata when
+lookup indexes are declared, and writable/readonly loaded-address counts that
+do not match the descriptor totals. This prevents a structurally plausible CPI
+trace from silently treating a truncated loaded-address list as complete.
+
+This remains a structural consistency check, not proof that an RPC provider
+returned honest or complete transaction metadata. Parsed RPC encodings may
+represent resolved keys directly in `message.accountKeys`; the verifier does
+not independently authenticate that representation. The separate Trusted RPC
+attestation verifier currently covers finalized `getAccountInfo` account
+evidence, not `getTransaction` CPI metadata. Production provenance for CPI
+metadata therefore remains BLOCKED pending an independently governed
+attestation/collection design and live provider evidence.
+
+Regression coverage added for missing loaded-address metadata, mismatched
+descriptor counts, and malformed lookup indexes. CI status for these new
+changes is pending until a new exact-head GitHub Actions run completes.
