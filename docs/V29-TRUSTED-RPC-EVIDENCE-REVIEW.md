@@ -27,7 +27,7 @@ For each lookup table, it verifies signed finalized account evidence, checks tha
 
 `slot-hashes-evidence-verifier.js` verifies a separate signed finalized `getAccountInfo` quorum for the canonical SlotHashes sysvar address. It checks the Sysvar Program owner, canonical base64, bincode vector length, the configured maximum entry count, safe u64 slot values, and strictly descending unique slot order. It retains each 32-byte bank hash with its slot in the immutable parsed result.
 
-The V0 binding now requires ALT and SlotHashes provider evidence to report the **same exact evaluation bank slot**. Provider context values that differ from the requested evaluation slot are rejected, even if their skew would otherwise fit the general RPC policy. This intentionally strict rule avoids combining an older ALT account snapshot with a newer SlotHashes snapshot and silently missing a later ALT deactivation.
+The V0 binding now requires ALT and SlotHashes provider evidence to report the **same exact evaluation bank slot**. The RPC evidence verifier is given that slot as its minimum context requirement, and the V0 binder additionally requires the quorum minimum and maximum context values to equal the requested evaluation slot exactly. Provider context values that differ from the requested evaluation slot are rejected, even if their skew would otherwise fit the general RPC policy. This intentionally strict rule avoids combining an older ALT account snapshot with a newer SlotHashes snapshot and silently missing a later ALT deactivation.
 
 The SlotHashes account identity and purpose are documented by the [Solana account types documentation](https://solana.com/developers/docs/core/accounts/account-types). The serialized account is parsed as the SlotHashes vector; the Solana SDK documentation describes retrieving the account through RPC and deserializing it as `SlotHashes` ([SDK SlotHashes module](https://docs.rs/solana-sdk/latest/solana_sdk/sysvar/slot_hashes/index.html)).
 
@@ -40,7 +40,9 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 - GitHub Actions run 36 passed on commit `f39250c7413ba65c667532fa81636c5d20257343`: 54 tests passed, 0 failed, including the original Trusted RPC evidence suite.
 - GitHub Actions run 41 passed on commit `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including the initial V0/ALT binding suite.
 - GitHub Actions run 49 passed on commit `2ea4047921e560098db195b33b09acde63984458`: 74 tests passed, 0 failed. This run preceded the final exact-bank-context tightening and the added SlotHashes suite; it is not evidence for the latest head.
-- The workflow now runs the Tx Guard/signature-boundary, CPI, ALT snapshot, Trusted RPC evidence, V0/ALT binding, and SlotHashes evidence suites. The latest head must receive its own completed CI run before this review stage is marked verified.
+- The workflow now runs the Tx Guard/signature-boundary, CPI, ALT snapshot, Trusted RPC evidence, V0/ALT binding, and SlotHashes evidence suites. - GitHub Actions run 57 passed on commit `b686e4d3f3340f11174210aeb12f21aa47af01dc`: 75 tests passed, 0 failed, including the new SlotHashes verifier and exact-bank-context binding tests.
+
+The successful run validates the latest code/test head. This stage remains partial because production provider provenance and runtime integration are still blocked.
 
 All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. They validate local parsing and verification behavior only; they are not live RPC collection, production trust, or on-chain truth evidence.
 
