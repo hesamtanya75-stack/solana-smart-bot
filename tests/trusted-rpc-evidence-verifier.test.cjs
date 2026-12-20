@@ -88,6 +88,24 @@ test("rejects a quorum whose providers share one operator identity", async () =>
   assert.match(result.reason, /independently identified/);
 });
 
+test("rejects distinct provider and operator labels that reuse one attestation key", async () => {
+  const f = await fixture();
+  f.providers[1].publicKeyBase64 = f.providers[0].publicKeyBase64;
+  f.evidence[1] = await resign({
+    ...f.evidence[1],
+    providerId: f.providers[1].providerId,
+    operatorId: f.providers[1].operatorId
+  }, f.keys[0]);
+  const result = await verifyTrustedRpcEvidence({
+    evidence: f.evidence.slice(0, 2),
+    policy: { quorum: 2, providers: f.providers.slice(0, 2) },
+    expectedRequest: request,
+    nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /distinct attestation public keys/);
+});
+
 test("rejects duplicate evidence from one provider", async () => {
   const f = await fixture();
   const result = await verifyTrustedRpcEvidence({
