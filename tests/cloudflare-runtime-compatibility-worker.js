@@ -47,19 +47,27 @@ function concatBytes(parts) {
   return output;
 }
 
-function makeV0Transaction() {
+function makeV0Transaction({ instructionCount = 1, instructionDataLength = 0, signatureCount = 1 } = {}) {
   const payer = new Uint8Array(32).fill(9);
   const blockhash = new Uint8Array(32).fill(3);
   const table = new Uint8Array(32).fill(7);
+  const instructionData = new Uint8Array(instructionDataLength);
+  const compiledInstructions = [];
+  for (let i = 0; i < instructionCount; i++) {
+    compiledInstructions.push(
+      new Uint8Array([0]),
+      new Uint8Array(shortVec(0)),
+      new Uint8Array(shortVec(instructionData.length)),
+      instructionData
+    );
+  }
   const message = concatBytes([
-    new Uint8Array([0x80, 1, 0, 0]),
+    new Uint8Array([0x80, signatureCount, 0, 0]),
     new Uint8Array(shortVec(1)),
     payer,
     blockhash,
-    new Uint8Array(shortVec(1)),
-    new Uint8Array([0]),
-    new Uint8Array(shortVec(0)),
-    new Uint8Array(shortVec(0)),
+    new Uint8Array(shortVec(instructionCount)),
+    ...compiledInstructions,
     new Uint8Array(shortVec(1)),
     table,
     new Uint8Array(shortVec(1)),
@@ -69,8 +77,8 @@ function makeV0Transaction() {
   ]);
   return {
     transactionBase64: toBase64(concatBytes([
-      new Uint8Array(shortVec(1)),
-      new Uint8Array(64),
+      new Uint8Array(shortVec(signatureCount)),
+      new Uint8Array(signatureCount * 64),
       message
     ])),
     table
@@ -171,6 +179,18 @@ async function runSmoke() {
   if (parsed.lookups.length !== 1 || parsed.lookups[0].tableKey !== tableKey) {
     throw new Error("V0 transaction parser did not resolve the expected lookup descriptor");
   }
+
+  const expectParserReject = (options, label) => {
+    try {
+      parseV0Transaction(makeV0Transaction(options).transactionBase64);
+    } catch {
+      return;
+    }
+    throw new Error("V0 parser failed to reject " + label + " inside workerd");
+  };
+  expectParserReject({ instructionCount: 65 }, "65 compiled instructions");
+  expectParserReject({ signatureCount: 13 }, "13 signature slots");
+  expectParserReject({ instructionDataLength: 1200 }, "an oversized 1,233-byte packet");
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64,
     altEvidenceByPubkey: { [tableKey]: altEvidence },
