@@ -19,7 +19,7 @@ This is an isolated code-review and test record. It does not authorize signing, 
 
 ### 2. V0 message and ALT descriptor binding
 
-`v0-alt-transaction-binding.js` parses an unsigned V0 transaction, rejects nonzero signature slots, non-canonical compact lengths, unsupported/legacy versions, duplicate table descriptors, duplicate/overlapping indexes, malformed lengths, and trailing bytes. It extracts the exact lookup table public keys and writable/readonly index arrays and computes SHA-256 over the exact serialized message bytes.
+`v0-alt-transaction-binding.js` parses an unsigned V0 transaction, rejects nonzero signature slots, non-canonical compact lengths, unsupported/legacy versions, duplicate table descriptors, duplicate/overlapping indexes, malformed lengths, and trailing bytes. It extracts the exact lookup table public keys and writable/readonly index arrays, parses compiled instructions, rejects duplicate static/resolved account keys, validates every program/account index against the final Solana account-key ordering (static keys, all loaded writable keys, then all loaded readonly keys), and computes SHA-256 over the exact serialized message bytes.
 
 For each lookup table, it verifies signed finalized account evidence, checks that the evidence public key is the exact table key in the transaction, and resolves only the indexes listed in that descriptor against the authenticated raw ALT account bytes. The returned binding includes the transaction message digest and resolved index/address data.
 
@@ -41,6 +41,8 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 - GitHub Actions run 41 passed on commit `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including the initial V0/ALT binding suite.
 - GitHub Actions run 49 passed on commit `2ea4047921e560098db195b33b09acde63984458`: 74 tests passed, 0 failed. This run preceded the final exact-bank-context tightening and the added SlotHashes suite; it is not evidence for the latest head.
 - The workflow now runs the Tx Guard/signature-boundary, CPI, ALT snapshot, Trusted RPC evidence, V0/ALT binding, and SlotHashes evidence suites. - GitHub Actions run 57 passed on commit `b686e4d3f3340f11174210aeb12f21aa47af01dc`: 75 tests passed, 0 failed, including the new SlotHashes verifier and exact-bank-context binding tests.
+
+- GitHub Actions run 60 passed on commit `dd4c226829a46d405ee806963a7fd0db49533391`: 77 tests passed, 0 failed. This includes the additional V0 compiled-instruction index and final resolved-account-order regression cases.
 
 The successful run validates the latest code/test head. This stage remains partial because production provider provenance and runtime integration are still blocked.
 
