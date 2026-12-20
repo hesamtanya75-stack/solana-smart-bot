@@ -66,6 +66,8 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 
 The successful runs validate the isolated code and local runtime harness. This stage remains partial because production provider provenance and live Worker integration are still blocked.
 
+The parser's 64 top-level-instruction ceiling is a conservative structural upper bound. Solana's runtime `MAX_INSTRUCTION_TRACE_LENGTH` counts the combined top-level and CPI trace, so a transaction with 64 top-level instructions can still fail during execution if it invokes any CPI. Parser acceptance is not runtime execution acceptance. The V0 packet/signature/account ceilings are cross-checked against the [official Solana runtime constants reference](https://solana.com/developers/docs/core/constants-reference) and [transaction pipeline](https://solana.com/developers/docs/core/transactions/transaction-pipeline). The 4,096-byte larger-transaction upgrade applies to transaction v1; it does not relax the legacy/V0 1,232-byte packet ceiling.
+
 All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. They validate local parsing and verification behavior only; they are not live RPC collection, production trust, or on-chain truth evidence.
 
 ## Remaining blockers
