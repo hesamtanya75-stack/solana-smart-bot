@@ -1,11 +1,11 @@
-const BUILD_ID = "provider-resilience-v8-faster-exits";
+const BUILD_ID = "provider-resilience-v9-chart-exits";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ===== Risk settings (tune these after testing) =====
 const TAKE_PROFIT_PCT = 40;     // v8: was 50
 const STOP_LOSS_PCT = 15;       // v8: was 20
-const TRAIL_START_PCT = 20;     // v8: was 25
-const TRAIL_DROP_PCT = 10;      // v8: was 12
+const TRAIL_START_PCT = 30;     // v9: fallback fixed trailing (only used when no fresh chart data); was 20
+const TRAIL_DROP_PCT = 15;      // v9: fallback fixed trailing; was 10
 const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell)
 const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
 const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
@@ -23,7 +23,20 @@ const MAX_H24_PUMP_PCT = 600;   // skip if already +600% in 24h
 const MIN_H1_PCT = -30;         // do not catch a falling knife: skip if -30% in the last hour
 const MIN_H1_BUY_SELL = 1.0;    // in the last hour buys must be >= sells x this (needs >= 20 trades)
 const MIN_LIQ_TO_MCAP = 0.03;   // liquidity must be >= 3% of market cap (thin pools are easy to dump)
-const MAX_HOLD_MS = 4 * 60 * 60 * 1000; // v8: was 6h, frees slots faster
+// ----- v9: chart-based exits (GeckoTerminal 5m candles). There is NO time-based exit: positions close only on price / chart rules. -----
+const CHART_TF = ["minute", 5];           // candle size used for chart exits
+const CHART_FETCH_EVERY_MS = 45 * 1000;   // per pool; protects the free API rate limit
+const CHART_MAX_FETCH_PER_TICK = 3;       // max candle requests per 10 s price tick
+const CHART_FRESH_MS = 3 * 60 * 1000;     // candles older than this are ignored (fixed trailing is used instead)
+const CHART_MIN_PEAK_PCT = 15;            // ATR trailing only starts once the position was +15% at its peak
+const CHART_ATR_MULT = 2;                 // trailing distance = 2 x ATR(14) of the 5m candles ...
+const CHART_MIN_DIST_PCT = 8;             // ... but never tighter than 8% of the peak
+const CHART_MAX_DIST_PCT = 25;            // ... and never wider than 25% of the peak
+const CHART_MIN_PROFIT_PCT = 3;           // structure-break / volume-fade exits need at least +3% profit
+const CHART_DEAD_RANGE_PCT = 1;           // "dead chart": average 5m candle range under 1% ...
+const CHART_DEAD_VOL_RATIO = 0.25;        // ... and volume under 25% of the previous 30 minutes of candles
+const CHART_DEAD_WINDOW_SEC = 30 * 60;    // ... or at most 1 trade-candle in the last 30 minutes of chart time
+const chartCache = new Map();             // pool -> { at, candles }
 
 const DEFAULT_STATE = {
   balance: 100,
@@ -891,6 +904,83 @@ function entryFeatures(r) {
     top10: num(r?.topTenPct) != null ? Math.round(r.topTenPct) : null
   };
 }
+
+// ---------- v9: chart helpers ----------
+async function getChartCandles(pool, env, allowFetch) {
+  const hit = chartCache.get(pool);
+  if (hit && (!allowFetch || Date.now() - hit.at < CHART_FETCH_EVERY_MS)) return hit;
+  if (!allowFetch) return null;
+  const cooldown = await readProviderCooldown(env, "gecko_ohlcv");
+  if (cooldown > Date.now()) return hit || null;
+  try {
+    const response = await fetch(
+      "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pool) +
+        "/ohlcv/" + CHART_TF[0] + "?aggregate=" + CHART_TF[1] + "&limit=40&currency=usd",
+      { headers: { "Accept": "application/json;version=20230302" }, signal: AbortSignal.timeout(8000) }
+    );
+    if (response.status === 429) {
+      await writeProviderCooldown(env, "gecko_ohlcv", Date.now() + 60 * 1000);
+      return hit || null;
+    }
+    if (!response.ok) return hit || null;
+    const payload = await response.json();
+    const list = payload?.data?.attributes?.ohlcv_list;
+    if (!Array.isArray(list)) return hit || null;
+    const candles = list.map(r => ({
+      time: Number(r[0]), open: Number(r[1]), high: Number(r[2]),
+      low: Number(r[3]), close: Number(r[4]), volume: Number(r[5])
+    })).filter(c => [c.time, c.open, c.high, c.low, c.close].every(Number.isFinite))
+      .sort((a, b) => a.time - b.time);
+    const entry = { at: Date.now(), candles };
+    chartCache.set(pool, entry);
+    while (chartCache.size > 60) chartCache.delete(chartCache.keys().next().value);
+    return entry;
+  } catch (error) {
+    console.warn("chart fetch failed", pool, String(error?.message || error));
+    return hit || null;
+  }
+}
+// Returns "" or an exit reason, using only CLOSED 5m candles (the last candle is still forming).
+function chartExitReason(candles, price, peakPrice, gainPct, peakGainPct) {
+  if (!Array.isArray(candles) || candles.length < 8) return "";
+  const closed = candles.slice(0, -1);
+  if (closed.length < 6) return "";
+  // ATR(14) of closed candles
+  const tr = [];
+  for (let i = 1; i < closed.length; i++) {
+    const c = closed[i], pc = closed[i - 1].close;
+    tr.push(Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc)));
+  }
+  const recent = tr.slice(-14);
+  const atr = recent.reduce((a, b) => a + b, 0) / recent.length;
+  if (peakGainPct >= CHART_MIN_PEAK_PCT && atr > 0) {
+    const dist = Math.min(peakPrice * CHART_MAX_DIST_PCT / 100,
+      Math.max(peakPrice * CHART_MIN_DIST_PCT / 100, atr * CHART_ATR_MULT));
+    if (price <= peakPrice - dist) return "chart-atr-trail";
+  }
+  if (gainPct >= CHART_MIN_PROFIT_PCT) {
+    const last = closed[closed.length - 1];
+    const prevLow = Math.min(closed[closed.length - 2].low, closed[closed.length - 3].low);
+    if (last.close < prevLow) return "chart-structure-break";
+    const v3 = closed.slice(-3).reduce((a, c) => a + c.volume, 0);
+    const p3 = closed.slice(-6, -3).reduce((a, c) => a + c.volume, 0);
+    if (p3 > 0 && v3 < p3 * 0.3) return "chart-volume-fade";
+  }
+  // "Dead chart": no real trading any more and not in profit. Frees the slot without using holding time.
+  if (gainPct < CHART_MIN_PROFIT_PCT) {
+    const nowSec = Date.now() / 1000;
+    const recentCount = closed.filter(c => c.time >= nowSec - CHART_DEAD_WINDOW_SEC).length;
+    if (recentCount <= 1) return "chart-dead";
+    const last6 = closed.slice(-6), prev6 = closed.slice(-12, -6);
+    if (last6.length === 6 && prev6.length === 6) {
+      const avgRange = last6.reduce((a, c) => a + (c.close > 0 ? (c.high - c.low) / c.close * 100 : 0), 0) / 6;
+      const v6 = last6.reduce((a, c) => a + c.volume, 0);
+      const pv6 = prev6.reduce((a, c) => a + c.volume, 0);
+      if (avgRange < CHART_DEAD_RANGE_PCT && pv6 > 0 && v6 < pv6 * CHART_DEAD_VOL_RATIO) return "chart-dead";
+    }
+  }
+  return "";
+}
 async function refreshTrades(state, env) {
   const open = state.trades.filter(t => !t.sold);
   if (!open.length) return 0;
@@ -931,12 +1021,27 @@ async function refreshTrades(state, env) {
   }
 
   let sold = 0;
+  // v9: refresh candles for the open positions whose chart data is the stalest (a few per tick, rate-limit friendly).
+  {
+    const pools = [...new Set(open.map(t => t.pairAddress ||
+      (best.get(t.mint)?.pairAddress && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(best.get(t.mint).pairAddress)) ? String(best.get(t.mint).pairAddress) : null)
+    ).filter(Boolean))]
+      .map(pool => ({ pool, at: chartCache.get(pool)?.at || 0 }))
+      .filter(x => Date.now() - x.at >= CHART_FETCH_EVERY_MS)
+      .sort((a, b) => a.at - b.at)
+      .slice(0, CHART_MAX_FETCH_PER_TICK);
+    for (const x of pools) await getChartCandles(x.pool, env, true);
+  }
   const closeTrade = (trade, sellPrice, reason) => {
     const saleValue = Number((Number(trade.tokens) * sellPrice).toFixed(2));
     state.balance = Number((state.balance + saleValue).toFixed(2));
+    const buyP = Number(trade.buyPrice);
     Object.assign(trade, {
       sold: true, sellPrice, saleValue, sellReason: reason,
-      soldAt: new Date().toISOString()
+      soldAt: new Date().toISOString(),
+      // v9: log data needed to tune exits later
+      peakGainPct: buyP > 0 ? Number(((Number(trade.peakPrice || buyP) / buyP - 1) * 100).toFixed(1)) : null,
+      heldMin: Math.round((Date.now() - (Date.parse(trade.boughtAt) || Date.now())) / 60000)
     });
     sold++;
   };
@@ -956,6 +1061,8 @@ async function refreshTrades(state, env) {
     }
     trade.currentPrice = price;
     trade.lastPriceAt = new Date().toISOString();
+    const pairAddr = best.get(trade.mint)?.pairAddress;
+    if (pairAddr && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(pairAddr))) trade.pairAddress = String(pairAddr);
     const buy = Number(trade.buyPrice);
     trade.peakPrice = Math.max(Number(trade.peakPrice || buy), price);
     const gain = (price / buy - 1) * 100;
@@ -964,8 +1071,19 @@ async function refreshTrades(state, env) {
     let reason = "";
     if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
     else if (gain <= -STOP_LOSS_PCT) reason = "stop-loss";
-    else if (peakGain >= TRAIL_START_PCT && fromPeak >= TRAIL_DROP_PCT) reason = "trailing-stop";
-    else if (Date.now() - (Date.parse(trade.boughtAt) || Date.now()) > MAX_HOLD_MS) reason = "time-stop";
+    else {
+      // v9: chart-based exits (the hard stop-loss above always runs every tick, chart rules run on fresh candles)
+      let chartFresh = false;
+      if (trade.pairAddress) {
+        const entry = chartCache.get(trade.pairAddress);
+        if (entry && Date.now() - entry.at < CHART_FRESH_MS) {
+          chartFresh = true;
+          reason = chartExitReason(entry.candles, price, trade.peakPrice, gain, peakGain);
+        }
+      }
+      // Fallback when no fresh candles: the old fixed trailing stop.
+      if (!reason && !chartFresh && peakGain >= TRAIL_START_PCT && fromPeak >= TRAIL_DROP_PCT) reason = "trailing-stop";
+    }
     if (reason) closeTrade(trade, price * (1 - SLIPPAGE_PCT / 100), reason);
   }
   if (fallbackSuccesses) state.lastPriceProvider = "Jupiter fallback (" + fallbackSuccesses + "/" + open.length + ")";
