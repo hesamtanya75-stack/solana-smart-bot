@@ -126,8 +126,12 @@ function readShortVec(bytes, state) {
   for (let i = 0; i < 3; i++) {
     if (state.offset >= bytes.length) throw new Error("truncated compact length");
     const byte = bytes[state.offset++];
-    value |= (byte & 0x7f) << shift;
-    if ((byte & 0x80) === 0) return value;
+    value += (byte & 0x7f) * (2 ** shift);
+    if ((byte & 0x80) === 0) {
+      if (i > 0 && (byte & 0x7f) === 0) throw new Error("non-canonical compact length");
+      if (value > 65535) throw new Error("compact length exceeds u16");
+      return value;
+    }
     shift += 7;
   }
   throw new Error("invalid compact length");
@@ -149,6 +153,7 @@ function decodeBase64(value) {
     throw new Error("transaction must be canonical base64");
   }
   const binary = atob(value);
+  if (btoa(binary) !== value) throw new Error("transaction base64 is not canonical");
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
