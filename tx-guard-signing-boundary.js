@@ -1,6 +1,6 @@
 "use strict";
 
-const { guardJupiterTransaction } = require("./tx-guard.js");
+const { createTxGuardConfig, guardJupiterTransaction } = require("./tx-guard.js");
 
 
 function decodeCanonicalBase64(value) {
@@ -111,7 +111,16 @@ async function signGuardedTransaction({ transactionBase64, config, signer }) {
     throw new Error("a signer function must be explicitly provided");
   }
 
-  const verdict = guardJupiterTransaction({ transactionBase64, config });
+  let safeConfig;
+  try {
+    // Snapshot and freeze policy before the async signer boundary. Never read
+    // mutable caller-owned policy again after awaiting the signer.
+    safeConfig = createTxGuardConfig(config);
+  } catch (error) {
+    throw new Error("transaction rejected before signing: " + String(error?.message || error));
+  }
+
+  const verdict = guardJupiterTransaction({ transactionBase64, config: safeConfig });
   if (!verdict.ok) {
     throw new Error("transaction rejected before signing: " + verdict.reason);
   }
@@ -122,7 +131,7 @@ async function signGuardedTransaction({ transactionBase64, config, signer }) {
   }
   try {
     assertSignedPayloadMatches(transactionBase64, signedTransactionBase64);
-    await assertEd25519Signature(signedTransactionBase64, config?.walletPublicKey);
+    await assertEd25519Signature(signedTransactionBase64, safeConfig.walletPublicKey);
   } catch (error) {
     throw new Error("signer output rejected: " + String(error?.message || error));
   }
