@@ -35,7 +35,7 @@ function shortVec(value) {
   return out;
 }
 
-function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], signatures = [Buffer.alloc(64)] } = {}) {
+function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], signatures = [Buffer.alloc(64)], programIdIndex = 0, instructionAccounts = [] } = {}) {
   const payer = Buffer.alloc(32, 9);
   const message = Buffer.concat([
     Buffer.from([0x80, 1, 0, 0]),
@@ -43,8 +43,9 @@ function makeTransaction({ table = tableBytes, writable = [0], readonly = [1], s
     payer,
     Buffer.alloc(32, 3), // recent blockhash
     Buffer.from(shortVec(1)), // instruction count
-    Buffer.from([0]), // program id index
-    Buffer.from(shortVec(0)), // account indexes
+    Buffer.from([programIdIndex]), // program id index
+    Buffer.from(shortVec(instructionAccounts.length)), // account index count
+    Buffer.from(instructionAccounts), // account indexes
     Buffer.from(shortVec(0)), // instruction data
     Buffer.from(shortVec(1)), // lookup count
     table,
@@ -149,6 +150,12 @@ test("binds signed finalized ALT evidence to exact transaction message and index
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.transactionVersion, 0);
   assert.equal(result.lookupCount, 1);
+  assert.equal(result.accountKeyCount, 3);
+  assert.deepEqual(result.resolvedAccountKeys.slice(1), [
+    encodeBase58(Buffer.alloc(32, 1)),
+    encodeBase58(Buffer.alloc(32, 2))
+  ]);
+  assert.equal(result.instructions.length, 1);
   assert.equal(result.slotHashesEntryCount, 3);
   assert.equal(result.slotHashesContextSlot, 101);
   assert.equal(result.bindings[0].tableKey, tableKey);
@@ -256,4 +263,28 @@ test("rejects a deactivating ALT when its slot is absent from signed SlotHashes"
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /deactivated outside/);
+});
+
+test("rejects compiled instruction indexes outside the fully resolved account key list", async () => {
+  const f = await fixture();
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction({ instructionAccounts: [9] }),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /compiled instruction account index is out of range/);
+});
+
+test("rejects a program id index outside the fully resolved account key list", async () => {
+  const f = await fixture();
+  const result = await bindV0TransactionAltSnapshots({
+    transactionBase64: makeTransaction({ programIdIndex: 9 }),
+    altEvidenceByPubkey: { [tableKey]: f.evidence },
+    slotHashesEvidence: f.slotHashesEvidence,
+    rpcPolicy: f.policy, evaluationSlot: 101, nowMs
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /compiled instruction account index is out of range/);
 });
