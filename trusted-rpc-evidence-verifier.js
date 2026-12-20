@@ -158,7 +158,7 @@ async function verifyTrustedRpcEvidence({
     };
     if (expectedRequest.params.encoding !== "base64" ||
         expectedRequest.params.commitment !== "finalized" ||
-        canonicalize(expectedRequest) !== canonicalize(request)) {
+        canonicalize({ method: expectedRequest.method, params: expectedRequest.params }) !== canonicalize(request)) {
       throw new Error("expected RPC request must exactly match canonical finalized account request");
     }
 
