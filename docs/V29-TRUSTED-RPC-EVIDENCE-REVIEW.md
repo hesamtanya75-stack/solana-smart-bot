@@ -2,7 +2,7 @@
 
 ## Status
 
-**BLOCKED — trusted RPC provenance and transaction-bound ALT evidence are not implemented on this review branch.**
+**PARTIAL — a pure signed-attestation envelope verifier and regression tests now exist. Production provider provenance, transaction-bound ALT evidence, and integration remain BLOCKED.**
 
 Review branch: `v29-tx-guard-signing-boundary-review`  
 Reviewed head: `610a8d242529031f33ded956845fd7b7769dc009`  
@@ -14,6 +14,10 @@ This is a read-only security review record. It does not authorize signing, submi
 
 The review branch contains the standalone `alt-snapshot-verifier.js`, `cpi-trace-verifier.js`, `tx-guard.js`, and their isolated tests. It does not contain a Trusted RPC evidence collector/verifier or a V0 transaction parser that consumes verified ALT evidence.
 
+The new `trusted-rpc-evidence-verifier.js` validates a signed Ed25519 attestation envelope against a supplied provider/operator registry, requires at least two distinct configured operator identities, enforces a finalized `getAccountInfo` request, checks observation age and context-slot skew, compares raw account bytes and owner across providers, and returns a deeply frozen result. Its tests cover valid quorum, duplicate identities/evidence, non-finalized requests, invalid signatures, stale evidence, slot disagreement, provider disagreement, untrusted providers, and malformed data. CI run 36 passes all 54 tests across the four isolated suites.
+
+**Important trust boundary:** this is a project-defined collector/attestor envelope, not a Solana JSON-RPC standard and not a signature emitted by ordinary RPC nodes. The public keys in `policy.providers` must be provisioned through a separately trusted, immutable configuration path. If a caller can choose or replace that policy, the verifier does not establish provider trust. Even a valid collector signature proves only that the configured attestor signed the captured response; it does not independently prove upstream RPC truth or provider independence. No production provider keys or attestor service have been approved or configured.
+
 The ALT verifier explicitly consumes caller-supplied values. It does not fetch RPC data, authenticate the RPC provider, authenticate SlotHashes provenance, or prove that the supplied snapshot belongs to the bank/state used to evaluate a particular transaction.
 
 The ALT verifier checks useful structural properties, including the Address Lookup Table Program owner value, canonical base64 encoding, ALT account layout, initialized state, address-vector bounds, context/evaluation slot freshness, last-extension warm-up, selected indexes, and deactivation against supplied SlotHashes values. Those checks do not establish the authenticity of the supplied RPC response.
@@ -21,6 +25,10 @@ The ALT verifier checks useful structural properties, including the Address Look
 The verifier input does not bind evidence to a transaction signature, serialized message digest, recent blockhash, or the transaction's exact compiled address-table lookup descriptors. The transaction guard therefore continues to reject V0 messages before attempting lookup resolution. This fail-closed behavior must remain in place.
 
 The current branch has no worker integration for `tx-guard.js` or `tx-guard-signing-boundary.js`; a source scan of `worker.js` found no references to these modules or their exported functions. No Worker or Cloudflare configuration changes were made during this review.
+
+## Remaining requirements before production use
+
+The current verifier is not called by `worker.js`, `tx-guard.js`, or the signing boundary. It is not a live RPC collector and it does not enable V0. Its result is not yet transaction-bound. No production provider registry, attestation key lifecycle, rotation/revocation process, or operator-independence evidence has been approved.
 
 ## Required evidence contract before implementation can be considered
 
@@ -41,10 +49,11 @@ Transport security, collector authentication, provider identity, provider indepe
 
 ## CI evidence recorded
 
-- GitHub Actions run 28 completed successfully for code commit `dfe75d2a17b8738cd0bb521a1361039eef8142ea`. The isolated `tx-guard-signing-boundary` job completed the Node.js test command for the Tx Guard/signature-boundary, CPI, and ALT test files.
+- GitHub Actions run 28 completed successfully for code commit `dfe75d2a17b8738cd0bb521a1361039eef8142ea`. The isolated `tx-guard-signing-boundary` job completed the original Tx Guard/signature-boundary, CPI, and ALT test files.
 - Run 28's documentation states the three suites contain 21, 10, and 11 tests respectively (42 total).
 - GitHub Actions run 30 also completed successfully on the reviewed documentation-only head `610a8d242529031f33ded956845fd7b7769dc009`; its isolated test job passed.
-- These workflow runs validate the isolated Node.js regression command only. They do not validate Trusted RPC provenance, V0 activation, Worker integration, Cloudflare runtime compatibility, signing against a real wallet, transaction submission, or Mainnet readiness.
+- GitHub Actions run 36 passed on commit `f39250c7413ba65c667532fa81636c5d20257343`: 54 tests passed, 0 failed, including 12 new Trusted RPC evidence tests. This validates the pure verifier and its synthetic Ed25519 fixtures only.
+- These workflow runs validate the isolated Node.js regression command only. They do not validate real RPC providers, upstream data truth, production attestor key custody, V0 activation, Worker integration, Cloudflare runtime compatibility, signing against a real wallet, transaction submission, or Mainnet readiness.
 - The separate Deno Deploy status was reported as failed on the tested code commit. No deployment was initiated by this review.
 
 ## Non-actions and release boundary
