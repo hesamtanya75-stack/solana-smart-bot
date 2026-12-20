@@ -31,6 +31,52 @@ function signatureLayout(bytes) {
   return { messageOffset: offset + count * 64, signature: bytes.subarray(offset, offset + count * 64) };
 }
 
+
+function decodeBase58PublicKey(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) {
+    throw new Error("invalid wallet public key");
+  }
+  let number = 0n;
+  for (const char of value) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) throw new Error("invalid wallet public key");
+    number = number * 58n + BigInt(digit);
+  }
+  let hex = number.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? [] : hex.match(/.{2}/g).map(part => parseInt(part, 16));
+  let zeros = 0;
+  while (zeros < value.length && value[zeros] === "1") zeros++;
+  const bytes = new Uint8Array(zeros + body.length);
+  bytes.set(body, zeros);
+  if (bytes.length !== 32) throw new Error("wallet public key must decode to 32 bytes");
+  return bytes;
+}
+
+async function assertEd25519Signature(signedBase64, walletPublicKey) {
+  const bytes = decodeCanonicalBase64(signedBase64);
+  const layout = signatureLayout(bytes);
+  if (layout.signature.length !== 64) throw new Error("Ed25519 signature must be 64 bytes");
+  const message = bytes.subarray(layout.messageOffset);
+  const publicKeyBytes = decodeBase58PublicKey(walletPublicKey);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error("WebCrypto Ed25519 verification is unavailable");
+  let key;
+  try {
+    key = await subtle.importKey("raw", publicKeyBytes, { name: "Ed25519" }, false, ["verify"]);
+  } catch (error) {
+    throw new Error("Ed25519 public key import failed: " + String(error?.message || error));
+  }
+  let valid = false;
+  try {
+    valid = await subtle.verify({ name: "Ed25519" }, key, layout.signature, message);
+  } catch (error) {
+    throw new Error("Ed25519 verification failed: " + String(error?.message || error));
+  }
+  if (!valid) throw new Error("Ed25519 signature verification failed");
+}
+
 function assertSignedPayloadMatches(unsignedBase64, signedBase64) {
   const unsignedBytes = decodeCanonicalBase64(unsignedBase64);
   const signedBytes = decodeCanonicalBase64(signedBase64);
@@ -73,6 +119,7 @@ async function signGuardedTransaction({ transactionBase64, config, signer }) {
   }
   try {
     assertSignedPayloadMatches(transactionBase64, signedTransactionBase64);
+    await assertEd25519Signature(signedTransactionBase64, config?.walletPublicKey);
   } catch (error) {
     throw new Error("signer output rejected: " + String(error?.message || error));
   }
@@ -83,4 +130,4 @@ async function signGuardedTransaction({ transactionBase64, config, signer }) {
   });
 }
 
-module.exports = { signGuardedTransaction };
+module.exports = { signGuardedTransaction, assertEd25519Signature };
