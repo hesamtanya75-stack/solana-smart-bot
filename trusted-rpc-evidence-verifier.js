@@ -147,6 +147,10 @@ async function verifyTrustedRpcEvidence({
         typeof expectedRequest.params.pubkey !== "string") {
       throw new Error("expected finalized getAccountInfo request is required");
     }
+    if (expectedRequest.minContextSlot !== undefined &&
+        (!Number.isSafeInteger(expectedRequest.minContextSlot) || expectedRequest.minContextSlot < 0)) {
+      throw new Error("expected RPC minimum context slot is invalid");
+    }
     if (!Number.isSafeInteger(nowMs) || nowMs < 0 ||
         !Number.isSafeInteger(maxObservedAgeMs) || maxObservedAgeMs < 0 ||
         !Number.isSafeInteger(maxSlotSkew) || maxSlotSkew < 0) {
@@ -188,7 +192,7 @@ async function verifyTrustedRpcEvidence({
           !Number.isSafeInteger(item.observedAtMs) || item.observedAtMs < 0) {
         throw new Error("RPC evidence context slot or observation time is invalid");
       }
-      if (item.contextSlot < (expectedRequest.minContextSlot || 0)) {
+      if (item.contextSlot < (expectedRequest.minContextSlot === undefined ? 0 : expectedRequest.minContextSlot)) {
         throw new Error("RPC evidence context slot is below required minimum");
       }
       if (item.observedAtMs > nowMs + MAX_FUTURE_SKEW_MS ||
