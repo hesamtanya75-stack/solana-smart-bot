@@ -1,0 +1,143 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import txGuard from "../tx-guard.js";
+
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function encode58(bytes) {
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  let n = 0n;
+  for (const b of bytes) n = (n << 8n) + BigInt(b);
+  let out = "";
+  while (n > 0n) {
+    const r = Number(n % 58n);
+    out = ALPHABET[r] + out;
+    n /= 58n;
+  }
+  return "1".repeat(zeros) + out;
+}
+function key(fill) { return encode58(new Uint8Array(32).fill(fill)); }
+function shortVec(n) {
+  const out = [];
+  do {
+    let elem = n & 0x7f;
+    n >>>= 7;
+    if (n) elem |= 0x80;
+    out.push(elem);
+  } while (n);
+  return out;
+}
+function u64le(n) {
+  let x = BigInt(n);
+  const out = [];
+  for (let i = 0; i < 8; i++) { out.push(Number(x & 255n)); x >>= 8n; }
+  return out;
+}
+function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, transfer = true }) {
+  const keys = [payer, destination, program];
+  const ix = [];
+  for (let i = 0; i < count; i++) {
+    const data = transfer ? [2, 0, 0, 0, ...u64le(1000)] : [9, 9, 9, 9];
+    ix.push(2, ...shortVec(2), 0, 1, ...shortVec(data.length), ...data);
+  }
+  const message = [
+    1, 0, 1, // one required signer, fee payer writable, program readonly
+    ...shortVec(keys.length),
+    ...keys.flatMap(k => Array.from(Buffer.from(k, "base64"))), // replaced below by decoded base58 bytes
+    ...new Array(32).fill(7),
+    ...shortVec(count),
+    ...ix
+  ];
+  // Replace the placeholder key bytes with real base58-decoded 32-byte keys.
+  const decode58 = (s) => {
+    let n = 0n;
+    for (const c of s) n = n * 58n + BigInt(ALPHABET.indexOf(c));
+    let h = n.toString(16); if (h.length % 2) h = "0" + h;
+    const body = h === "00" ? [] : h.match(/.{2}/g).map(v => parseInt(v, 16));
+    let z = 0; while (z < s.length && s[z] === "1") z++;
+    const a = new Uint8Array(z + body.length); a.set(body, z);
+    return Array.from(a);
+  };
+  const encodedKeys = keys.flatMap(decode58);
+  const keyStart = 3 + shortVec(keys.length).length;
+  message.splice(keyStart, keys.length * 32, ...encodedKeys);
+  const tx = [1, ...new Array(64).fill(0), ...message];
+  return Buffer.from(tx).toString("base64");
+}
+function config(wallet, recipient) {
+  return {
+    walletPublicKey: wallet,
+    systemProgramId: SYSTEM_PROGRAM,
+    allowedProgramIds: [SYSTEM_PROGRAM],
+    expectedSwapAccounts: [recipient],
+    maxInstructions: 4
+  };
+}
+
+test("accepts a structurally valid transfer to a configured swap account", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient }),
+    config: config(wallet, recipient)
+  });
+  assert.deepEqual(result, { ok: true, reason: "ok" });
+});
+
+test("rejects a wrong fee payer", () => {
+  const wallet = key(1), wrongPayer = key(3), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wrongPayer, destination: recipient }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /fee payer/);
+});
+
+test("rejects a program absent from the configured allowlist", () => {
+  const wallet = key(1), recipient = key(2), unknownProgram = key(4);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, program: unknownProgram, transfer: false }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /unknown program/);
+});
+
+test("rejects malformed transaction bytes without throwing", () => {
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: "not-base64",
+    config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.equal(typeof result.reason, "string");
+});
+
+test("rejects instruction count above configured maximum", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, count: 5 }),
+    config: { ...config(wallet, recipient), maxInstructions: 4 }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /instruction count/);
+});
+
+test("rejects wallet SOL transfer to a destination outside configured swap accounts", () => {
+  const wallet = key(1), recipient = key(2), attacker = key(5);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: attacker }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /destination/);
+});
+
+test("deep-freezes the normalized configuration and nested allowlists", () => {
+  const wallet = key(1), recipient = key(2);
+  const cfg = txGuard.createTxGuardConfig(config(wallet, recipient));
+  assert.equal(Object.isFrozen(cfg), true);
+  assert.equal(Object.isFrozen(cfg.allowedProgramIds), true);
+  assert.equal(Object.isFrozen(cfg.expectedSwapAccounts), true);
+});
