@@ -271,3 +271,12 @@ test("rejects signer output with an all-zero signature slot", async () => {
     /signer returned an empty signature/
   );
 });
+
+test("rejects an instruction program account marked writable", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: systemTransferTransaction({ readonlyUnsigned: 0 }),
+    config: { ...config, expectedSwapAccounts: [destination] }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /instruction program account must be readonly/);
+});
