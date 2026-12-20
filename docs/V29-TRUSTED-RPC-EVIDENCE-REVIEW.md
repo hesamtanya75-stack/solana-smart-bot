@@ -2,7 +2,7 @@
 
 ## Status
 
-**PARTIAL — a pure signed-attestation envelope verifier and regression tests now exist. Production provider provenance, transaction-bound ALT evidence, and integration remain BLOCKED.**
+**PARTIAL — signed-attestation verification and an isolated V0-to-ALT evidence binding verifier now have regression coverage. Production provider provenance, authenticated SlotHashes, live integration, and V0 activation remain BLOCKED.**
 
 Review branch: `v29-tx-guard-signing-boundary-review`  
 Reviewed head: `610a8d242529031f33ded956845fd7b7769dc009`  
@@ -17,6 +17,12 @@ The review branch contains the standalone `alt-snapshot-verifier.js`, `cpi-trace
 The new `trusted-rpc-evidence-verifier.js` validates a signed Ed25519 attestation envelope against a supplied provider/operator registry, requires at least two distinct configured operator identities, enforces a finalized `getAccountInfo` request, checks observation age and context-slot skew, compares raw account bytes and owner across providers, and returns a deeply frozen result. Its tests cover valid quorum, duplicate identities/evidence, non-finalized requests, invalid signatures, stale evidence, slot disagreement, provider disagreement, untrusted providers, and malformed data. CI run 36 passes all 54 tests across the four isolated suites.
 
 **Important trust boundary:** this is a project-defined collector/attestor envelope, not a Solana JSON-RPC standard and not a signature emitted by ordinary RPC nodes. The public keys in `policy.providers` must be provisioned through a separately trusted, immutable configuration path. If a caller can choose or replace that policy, the verifier does not establish provider trust. Even a valid collector signature proves only that the configured attestor signed the captured response; it does not independently prove upstream RPC truth or provider independence. No production provider keys or attestor service have been approved or configured.
+
+The new `v0-alt-transaction-binding.js` parses an unsigned V0 wire transaction, rejects pre-existing signatures and non-canonical compact lengths, extracts exact ordered lookup-table descriptors, rejects duplicate tables/indexes, hashes the exact message bytes with SHA-256, verifies the pinned-provider finalized account-evidence quorum for each referenced ALT table, and passes the authenticated account owner/data into the ALT structural verifier. It checks the table key against the transaction descriptor and resolves the descriptor's exact writable/readonly indexes against that one snapshot. Its regression suite covers valid binding, missing evidence, table-key mismatch, future context, pre-existing signatures, legacy/unsupported versions, duplicate descriptors/indexes, malformed/trailing bytes, and out-of-range indexes.
+
+GitHub Actions run 41 passed on `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including 10 V0/ALT binding tests. This is isolated test evidence only; the existing production transaction guard still rejects V0.
+
+**Important limitation:** the binding verifier currently passes an empty SlotHashes list to the ALT verifier. Therefore only active ALTs can pass; deactivated/deactivating ALTs fail closed until SlotHashes account data is independently authenticated and decoded. The binding result is an in-memory evaluation result and is not yet consumed by `tx-guard.js` or any signing boundary.
 
 The ALT verifier explicitly consumes caller-supplied values. It does not fetch RPC data, authenticate the RPC provider, authenticate SlotHashes provenance, or prove that the supplied snapshot belongs to the bank/state used to evaluate a particular transaction.
 
@@ -53,7 +59,8 @@ Transport security, collector authentication, provider identity, provider indepe
 - Run 28's documentation states the three suites contain 21, 10, and 11 tests respectively (42 total).
 - GitHub Actions run 30 also completed successfully on the reviewed documentation-only head `610a8d242529031f33ded956845fd7b7769dc009`; its isolated test job passed.
 - GitHub Actions run 36 passed on commit `f39250c7413ba65c667532fa81636c5d20257343`: 54 tests passed, 0 failed, including 12 new Trusted RPC evidence tests. This validates the pure verifier and its synthetic Ed25519 fixtures only.
-- These workflow runs validate the isolated Node.js regression command only. They do not validate real RPC providers, upstream data truth, production attestor key custody, V0 activation, Worker integration, Cloudflare runtime compatibility, signing against a real wallet, transaction submission, or Mainnet readiness.
+- GitHub Actions run 41 passed on commit `cb271bb3bb890e83159a70b009c79b45bad108cb`: 64 tests passed, 0 failed, including 10 V0/ALT binding tests.
+- These workflow runs validate the isolated Node.js regression command only. They do not validate real RPC providers, upstream data truth, production attestor key custody, V0 activation, SlotHashes provenance, Worker integration, Cloudflare runtime compatibility, signing against a real wallet, transaction submission, or Mainnet readiness.
 - The separate Deno Deploy status was reported as failed on the tested code commit. No deployment was initiated by this review.
 
 ## Non-actions and release boundary
