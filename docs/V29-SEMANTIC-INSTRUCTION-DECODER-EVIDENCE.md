@@ -126,3 +126,16 @@ Exact PR #139 head at this checkpoint: `1ea738952381a175244f4c2f6a2b1eac0f4608c6
 The GNPK result remains one candidate root/provider with four transport/port probes, not proof of independent operators, root-key custody, upstream independence, or clock provenance, and it is not approved for quorum or production. The production program manifest remains empty and fail-closed. The semantic release blockers listed above remain open, including reviewed deployed-program/ABI identities, transaction-wide nested-CPI semantics, authenticated fresh account/ALT/RPC evidence, complete Token-2022 extension policy, authenticated order-intent provenance, and independent security review.
 
 PR #139 remains Open / Draft / Unmerged. No signing, transaction submission, Mainnet trading, Production deployment, Cloudflare resource mutation, or live-state access was performed.
+
+
+## Exact-head review checkpoint — 2026-12-20 (RPC/ALT and reconciliation boundary)
+
+A further source-and-test review checked the compiled v0 decoder, CPI account-index resolver, wallet reconciliation, finalized-signature reconciler, and Live Order Durable Object.
+
+- The compiled decoder and CPI resolver require supplied ALT objects to match the lookup-table keys in the unsigned message, but those objects are caller-supplied inputs. Neither helper authenticates the ALT account owner, fetched bank context, deactivation state, extension/warm-up state, or freshness. Their outputs explicitly leave ALT authenticity/freshness false and remain non-authorizing.
+- CPI trace handling resolves indexes and applies bounded structural/stack-height checks only. RPC-provided inner-instruction data is not authenticated, trace completeness is not established, and nested instruction ABIs or economic effects are not decoded.
+- Finalized signature reconciliation fetches both status and finalized transaction metadata, checks signature/slot/error consistency, and compares canonical transaction metadata across two HTTPS hostnames. This is transport-level corroboration only: distinct DNS hostnames do not establish independent ownership, hosting, upstream, or control-plane independence.
+- Critically, `LiveOrderLedgerObject` defaults `rpcProviderPairPolicy` to a function that approves no pair. Without an independently reviewed policy, the terminal reconciler is not installed and the reconcile endpoint fails closed. Existing tests explicitly cover distinct hostnames without approval and a single-provider configuration.
+- Wallet reconciliation orders finalized reads using monotonic `minContextSlot`, but the reads are sequential, not an atomic snapshot. Its output is read-only and non-authorizing. Finalized token settlement checks owner token-balance deltas for the two specified mints; it does not establish complete transaction-wide economic semantics or inspect every Token-2022 transfer extension.
+
+No code, provider configuration, Cloudflare resource, secret, or live state was changed during this review. These boundaries reinforce the existing blockers: independently reviewed RPC provider governance, authenticated fresh account/ALT evidence, complete transaction/CPI semantics, Token-2022 extension policy, and independent security approval. PR #139 must remain Open / Draft / Unmerged; signing, submission, Mainnet trading, and Production deployment remain disabled.
