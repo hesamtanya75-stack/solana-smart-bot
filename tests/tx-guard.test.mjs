@@ -141,3 +141,14 @@ test("deep-freezes the normalized configuration and nested allowlists", () => {
   assert.equal(Object.isFrozen(cfg.allowedProgramIds), true);
   assert.equal(Object.isFrozen(cfg.expectedSwapAccounts), true);
 });
+
+
+test("guard never throws for null or hostile input objects", () => {
+  assert.equal(txGuard.guardJupiterTransaction(null).ok, false);
+  const hostile = Object.defineProperty({}, "config", {
+    get() { throw new Error("hostile getter"); }
+  });
+  const result = txGuard.guardJupiterTransaction(hostile);
+  assert.equal(result.ok, false);
+  assert.equal(typeof result.reason, "string");
+});
