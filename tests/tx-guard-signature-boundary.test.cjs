@@ -280,3 +280,14 @@ test("rejects an instruction program account marked writable", () => {
   assert.equal(result.ok, false);
   assert.match(result.reason, /instruction program account must be readonly/);
 });
+
+test("rejects non-canonical compact-u16 signature count encoding", () => {
+  const valid = Buffer.from(transaction());
+  const nonCanonical = Buffer.concat([Buffer.from([0x81, 0x00]), valid.subarray(1)]);
+  const result = guardJupiterTransaction({
+    transactionBase64: nonCanonical.toString("base64"),
+    config
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /non-canonical compact length/);
+});
