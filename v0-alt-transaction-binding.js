@@ -40,8 +40,13 @@ function readBytes(bytes, state, length) {
 }
 
 function decodeBase64(value) {
-  if (typeof value !== "string" || value.length === 0 ||
-      value.length > Math.ceil(MAX_V0_TRANSACTION_BYTES / 3) * 4 || value.length % 4 !== 0 ||
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error("V0 transaction must be canonical base64");
+  }
+  if (value.length > Math.ceil(MAX_V0_TRANSACTION_BYTES / 3) * 4) {
+    throw new Error("V0 transaction exceeds the 1232-byte maximum");
+  }
+  if (value.length % 4 !== 0 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
     throw new Error("V0 transaction must be canonical base64");
   }
