@@ -208,6 +208,9 @@ function parseTransaction(bytes, config) {
   const staticKeys = [];
   for (let i = 0; i < staticKeyCount; i++) staticKeys.push(encodeBase58(readBytes(bytes, state, 32)));
   const feePayer = staticKeys[0];
+  const staticWritableKeys = staticKeys.filter((_, index) =>
+    index < staticKeyCount - numReadonlyUnsignedAccounts
+  );
 
   readBytes(bytes, state, 32); // recent blockhash
   const instructionCount = readShortVec(bytes, state);
@@ -256,7 +259,8 @@ function parseTransaction(bytes, config) {
     }
   }
 
-  return { feePayer, accountKeys, instructions };
+  const writableAccounts = new Set(staticWritableKeys);
+  return { feePayer, accountKeys, instructions, writableAccounts };
 }
 
 function readU32LE(bytes, offset) {
@@ -264,7 +268,7 @@ function readU32LE(bytes, offset) {
     (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
 }
 
-function inspectSystemInstruction(instruction, keys, config) {
+function inspectSystemInstruction(instruction, keys, writableAccounts, config) {
   const programId = keys[instruction.programIdIndex];
   if (programId !== config.systemProgramId) return null;
   const data = instruction.data;
@@ -274,13 +278,13 @@ function inspectSystemInstruction(instruction, keys, config) {
   let destinationIndex;
 
   if (discriminator === 2) {
-    if (data.length !== 12 || instruction.accountIndexes.length < 2) {
+    if (data.length !== 12 || instruction.accountIndexes.length !== 2) {
       throw new Error("malformed System Program transfer");
     }
     sourceIndex = instruction.accountIndexes[0];
     destinationIndex = instruction.accountIndexes[1];
   } else if (discriminator === 11) {
-    if (instruction.accountIndexes.length < 3 || data.length < 52) {
+    if (instruction.accountIndexes.length !== 3 || data.length < 52) {
       throw new Error("malformed System Program transfer-with-seed");
     }
     let seedLength = 0n;
@@ -299,7 +303,13 @@ function inspectSystemInstruction(instruction, keys, config) {
 
   const source = keys[sourceIndex];
   const destination = keys[destinationIndex];
-  if (source === config.walletPublicKey && !config.expectedSwapAccounts.includes(destination)) {
+  if (source !== config.walletPublicKey) {
+    throw new Error("System Program SOL transfer source must be the configured wallet");
+  }
+  if (!writableAccounts.has(source) || !writableAccounts.has(destination)) {
+    throw new Error("System Program transfer source and destination must be writable");
+  }
+  if (!config.expectedSwapAccounts.includes(destination)) {
     throw new Error("wallet SOL transfer destination is not an expected swap account");
   }
   return null;
@@ -336,7 +346,7 @@ function guardJupiterTransaction(input) {
           throw new Error("instruction references an account outside the configured account allowlist");
         }
       }
-      inspectSystemInstruction(instruction, parsed.accountKeys, safeConfig);
+      inspectSystemInstruction(instruction, parsed.accountKeys, parsed.writableAccounts, safeConfig);
     }
 
     return { ok: true, reason: "ok" };
