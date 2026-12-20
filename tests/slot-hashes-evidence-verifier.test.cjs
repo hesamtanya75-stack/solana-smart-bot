@@ -27,7 +27,7 @@ function canonicalize(value) {
   return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalize(value[k])).join(",") + "}";
 }
 
-async function fixture({ owner = SYSVAR_PROGRAM_ID, slots = [100, 99, 97], contextSlots = [101, 102] } = {}) {
+async function fixture({ owner = SYSVAR_PROGRAM_ID, slots = [100, 99, 97], contextSlots = [101, 101] } = {}) {
   const providers = [];
   const evidence = [];
   for (let i = 0; i < 2; i++) {
@@ -88,6 +88,7 @@ test("verifies finalized two-operator SlotHashes account evidence", async () => 
   assert.equal(result.accountPubkey, SLOT_HASHES_SYSVAR_ID);
   assert.equal(result.accountOwner, SYSVAR_PROGRAM_ID);
   assert.equal(result.minContextSlot, 101);
+  assert.equal(result.maxContextSlot, 101);
   assert.deepEqual(result.slots, [100, 99, 97]);
 });
 
