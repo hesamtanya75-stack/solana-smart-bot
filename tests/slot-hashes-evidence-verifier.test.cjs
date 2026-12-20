@@ -82,7 +82,7 @@ test("rejects duplicate or ascending slots and unsafe u64 slots", () => {
 test("verifies finalized two-operator SlotHashes account evidence", async () => {
   const f = await fixture();
   const result = await verifySlotHashesEvidence({
-    evidence: f.evidence, policy: f.policy, nowMs, minContextSlot: 100
+    evidence: f.evidence, policy: f.policy, nowMs, minContextSlot: 101
   });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.accountPubkey, SLOT_HASHES_SYSVAR_ID);
