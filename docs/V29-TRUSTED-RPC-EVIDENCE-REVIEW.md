@@ -52,6 +52,9 @@ The authenticated SlotHashes slot list is passed into `verifyAltSnapshot`, not c
 - GitHub Actions run 73 passed on commit `0626b0f74da50b8c73c8b52f40fec9f747ab83e5`: 81 tests passed, 0 failed. New regressions enforce the V0 1,232-byte packet ceiling, 12-signature ceiling, and exact 64-account boundary (65 is rejected).
 - The isolated [Cloudflare workerd compatibility run 10](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50628638270) passed on the same commit. It revalidated Ed25519, SHA-256, base64, V0 parsing, the synthetic Trusted RPC quorum, SlotHashes, and ALT binding inside local workerd.
 
+- GitHub Actions run 75 passed on commit `c85bdd45fcc7488ae3ddebbcfba6d696135da9a1`: 81 tests passed, 0 failed. Boundary tests now prove that exactly 1,232 bytes and 12 signatures are accepted by the parser, while 1,233 bytes and 13 signatures are rejected; the resolved account-key boundary accepts 64 and rejects 65.
+- The isolated [Cloudflare workerd compatibility run 12](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/50628768135) passed on the same commit, confirming the verifier bundle remains compatible with local workerd after the V0 limit hardening.
+
 The successful runs validate the isolated code and local runtime harness. This stage remains partial because production provider provenance and live Worker integration are still blocked.
 
 All fixtures use ephemeral synthetic Ed25519 keys and fabricated account bytes. They validate local parsing and verification behavior only; they are not live RPC collection, production trust, or on-chain truth evidence.
