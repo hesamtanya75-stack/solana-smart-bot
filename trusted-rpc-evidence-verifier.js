@@ -70,6 +70,7 @@ function validatePolicy(policy) {
   if (policy.providers.length > MAX_EVIDENCE_ITEMS) throw new Error("trusted RPC provider registry is too large");
   const providerIds = new Set();
   const operatorIds = new Set();
+  const publicKeys = new Set();
   const providers = new Map();
   for (const item of policy.providers) {
     if (!isPlainObject(item) || typeof item.providerId !== "string" || !item.providerId ||
@@ -79,6 +80,10 @@ function validatePolicy(policy) {
     if (providerIds.has(item.providerId)) throw new Error("duplicate trusted RPC provider identity");
     if (operatorIds.has(item.operatorId)) throw new Error("provider operators must be independently identified");
     const publicKey = decodeCanonicalBase64(item.publicKeyBase64, 32);
+    if (publicKeys.has(item.publicKeyBase64)) {
+      throw new Error("trusted RPC providers must use distinct attestation public keys");
+    }
+    publicKeys.add(item.publicKeyBase64);
     providerIds.add(item.providerId);
     operatorIds.add(item.operatorId);
     providers.set(item.providerId, { providerId: item.providerId, operatorId: item.operatorId, publicKey });
