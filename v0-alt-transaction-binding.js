@@ -85,20 +85,32 @@ function parseV0Transaction(transactionBase64) {
     throw new Error("invalid V0 static account key count");
   }
   const staticKeys = [];
+  const staticKeySet = new Set();
   for (let i = 0; i < staticKeyCount; i++) {
-    staticKeys.push(encodeBase58(readBytes(bytes, state, 32)));
+    const key = encodeBase58(readBytes(bytes, state, 32));
+    if (staticKeySet.has(key)) throw new Error("duplicate static account key in V0 message");
+    staticKeySet.add(key);
+    staticKeys.push(key);
   }
   readBytes(bytes, state, 32); // recent blockhash
 
   const instructionCount = readShortVec(bytes, state);
-  if (instructionCount > 256) throw new Error("too many V0 compiled instructions");
+  if (instructionCount < 1 || instructionCount > 256) {
+    throw new Error("V0 message must contain between 1 and 256 compiled instructions");
+  }
+  const instructions = [];
   for (let i = 0; i < instructionCount; i++) {
-    readBytes(bytes, state, 1); // program id index
+    const programIdIndex = readBytes(bytes, state, 1)[0];
     const accountCount = readShortVec(bytes, state);
     if (accountCount > 256) throw new Error("too many V0 instruction account indexes");
-    readBytes(bytes, state, accountCount);
+    const accountIndexes = Array.from(readBytes(bytes, state, accountCount));
     const dataLength = readShortVec(bytes, state);
-    readBytes(bytes, state, dataLength);
+    const data = readBytes(bytes, state, dataLength);
+    instructions.push(Object.freeze({
+      programIdIndex,
+      accountIndexes: Object.freeze(accountIndexes),
+      dataBase64: btoa(String.fromCharCode(...data))
+    }));
   }
 
   const lookupCount = readShortVec(bytes, state);
@@ -127,7 +139,7 @@ function parseV0Transaction(transactionBase64) {
   if (state.offset !== bytes.length) throw new Error("trailing bytes after V0 message");
   const messageBytes = bytes.slice(messageStart);
   if (!globalThis.crypto?.subtle) throw new Error("WebCrypto SHA-256 is unavailable");
-  return { messageBytes, lookups, staticKeys, signatureCount, header };
+  return { messageBytes, lookups, staticKeys, instructions, signatureCount, header };
 }
 
 async function bindV0TransactionAltSnapshots({
@@ -207,6 +219,8 @@ async function bindV0TransactionAltSnapshots({
     });
     if (!verifiedSlotHashes.ok) throw new Error("SlotHashes evidence rejected: " + verifiedSlotHashes.reason);
 
+    const loadedWritableKeys = [];
+    const loadedReadonlyKeys = [];
     for (const { lookup, trusted } of verifiedAltAccounts) {
       const snapshot = verifyAltSnapshot({
         accountOwner: trusted.accountOwner,
@@ -220,6 +234,14 @@ async function bindV0TransactionAltSnapshots({
       });
       if (!snapshot.ok) throw new Error("ALT snapshot rejected: " + snapshot.reason);
       if (snapshot.owner !== ALT_PROGRAM_ID) throw new Error("ALT snapshot owner mismatch");
+      const resolvedWritable = snapshot.writableAddresses.map(item =>
+        encodeBase58(decodeBase64(item.addressBytesBase64))
+      );
+      const resolvedReadonly = snapshot.readonlyAddresses.map(item =>
+        encodeBase58(decodeBase64(item.addressBytesBase64))
+      );
+      loadedWritableKeys.push(...resolvedWritable);
+      loadedReadonlyKeys.push(...resolvedReadonly);
       bindings.push(Object.freeze({
         tableKey: lookup.tableKey,
         messageHashBase64,
@@ -233,11 +255,26 @@ async function bindV0TransactionAltSnapshots({
       }));
     }
 
+    const resolvedAccountKeys = parsed.staticKeys.concat(loadedWritableKeys, loadedReadonlyKeys);
+    if (resolvedAccountKeys.length > 256) throw new Error("resolved V0 account key count exceeds 256");
+    if (new Set(resolvedAccountKeys).size !== resolvedAccountKeys.length) {
+      throw new Error("duplicate account key after V0 ALT resolution");
+    }
+    for (const instruction of parsed.instructions) {
+      if (instruction.programIdIndex >= resolvedAccountKeys.length ||
+          instruction.accountIndexes.some(index => index >= resolvedAccountKeys.length)) {
+        throw new Error("V0 compiled instruction account index is out of range");
+      }
+    }
+
     return Object.freeze({
       ok: true,
       reason: "ok",
       transactionVersion: 0,
       messageHashBase64,
+      accountKeyCount: resolvedAccountKeys.length,
+      resolvedAccountKeys: Object.freeze(resolvedAccountKeys),
+      instructions: Object.freeze(parsed.instructions),
       lookupCount: bindings.length,
       slotHashesContextSlot: verifiedSlotHashes.minContextSlot,
       slotHashesEntryCount: verifiedSlotHashes.entryCount,
