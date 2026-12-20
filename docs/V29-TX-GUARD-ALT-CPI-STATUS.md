@@ -49,17 +49,25 @@ execution path.
 - Instruction account references must be the wallet, an allowlisted program,
   or a pinned expected swap account.
 - Transactions with no instructions are rejected.
+- Compact-u16 lengths and base64 inputs must use canonical encodings.
+- Instruction program accounts must be readonly.
+- System Program SOL transfers must originate from the configured wallet, use
+  writable source/destination accounts, and target a pinned expected account.
 - Versioned transactions are rejected pending verified ALT snapshots.
-- The signing boundary requires an explicitly injected signer and does not
-  load keys, access RPC, or submit transactions.
+- The signing boundary requires an explicitly injected signer, checks that the
+  signed payload preserves the exact guarded message, and rejects an empty
+  signature slot. It does **not** cryptographically verify Ed25519 signatures
+  and is not an integrated production signer.
+- No keys are loaded, no RPC is accessed, and no transaction is submitted.
 
 ## Verification status
 
-The branch contains 14 focused Node.js regression tests and a dedicated
+The branch contains 20 focused Node.js regression tests and a dedicated
 GitHub Actions workflow. At the time this note was written, no workflow run
 was returned for the latest push commit, so the tests are **not yet verified
-as passing**. A reported Deno Deploy status failure is not evidence that these
-tests ran; no deployment was initiated as part of this work.
+as passing**. The latest commit still has no associated Actions run in the
+available GitHub run query. A reported Deno Deploy status failure is not
+evidence that these tests ran; no deployment was initiated as part of this work.
 
 ## Explicit non-actions
 
