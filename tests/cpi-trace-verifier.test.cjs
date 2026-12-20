@@ -142,6 +142,21 @@ test("rejects duplicate outer instruction trace groups", () => {
   assert.match(result.reason, /duplicate outer instruction/);
 });
 
+test("rejects inner-instruction groups that are not in canonical outer-index order", () => {
+  const rpc = fixture();
+  rpc.transaction.message.instructions.push({
+    programIdIndex: 1, accounts: [0], data: ""
+  });
+  rpc.meta.innerInstructions.push({
+    index: 1,
+    instructions: [{ programIdIndex: 2, accounts: [0], data: "abc", stackHeight: 2 }]
+  });
+  rpc.meta.innerInstructions.reverse();
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /not in canonical ascending order/);
+});
+
 test("rejects out-of-range outer and account indexes", () => {
   const badOuter = fixture();
   badOuter.meta.innerInstructions[0].index = 1;
