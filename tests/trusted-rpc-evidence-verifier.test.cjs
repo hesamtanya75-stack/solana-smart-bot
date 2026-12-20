@@ -5,8 +5,6 @@ const assert = require("node:assert/strict");
 const { webcrypto } = require("node:crypto");
 const { verifyTrustedRpcEvidence } = require("../trusted-rpc-evidence-verifier.js");
 
-globalThis.crypto = webcrypto;
-
 const nowMs = 1_800_000_000_000;
 const request = {
   method: "getAccountInfo",
