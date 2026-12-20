@@ -180,7 +180,7 @@ test("rejects a snapshot from another ALT public key", async () => {
   assert.equal(result.ok, false);
 });
 
-test("rejects an ALT snapshot newer than evaluation slot", async () => {
+test("rejects ALT evidence from a different evaluation bank slot", async () => {
   const f = await fixture();
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction(),
@@ -189,7 +189,7 @@ test("rejects an ALT snapshot newer than evaluation slot", async () => {
     rpcPolicy: f.policy, evaluationSlot: 99, nowMs
   });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /newer than the transaction evaluation slot|snapshot is newer/);
+  assert.match(result.reason, /does not exactly match the evaluation slot/);
 });
 
 test("rejects a nonzero pre-existing transaction signature", () => {
