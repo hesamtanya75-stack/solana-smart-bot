@@ -76,29 +76,37 @@ function canonicalize(value) {
 }
 
 async function fixture() {
-  const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const publicKey = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64");
-  const item = {
-    providerId: "rpc-a",
-    operatorId: "operator-a",
-    method: "getAccountInfo",
-    params: { pubkey: tableKey, encoding: "base64", commitment: "finalized" },
-    commitment: "finalized",
-    contextSlot: 100,
-    observedAtMs: nowMs - 500,
-    account: {
-      pubkey: tableKey,
-      owner: altProgram,
-      dataBase64: makeAltAccount()
-    }
-  };
-  const signature = await webcrypto.subtle.sign(
-    { name: "Ed25519" }, pair.privateKey,
-    new TextEncoder().encode(canonicalize(item))
-  );
+  const providers = [];
+  const evidence = [];
+  for (let i = 0; i < 2; i++) {
+    const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const publicKey = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64");
+    const providerId = "rpc-" + i;
+    const operatorId = "operator-" + i;
+    providers.push({ providerId, operatorId, publicKeyBase64: publicKey });
+    const item = {
+      providerId,
+      operatorId,
+      method: "getAccountInfo",
+      params: { pubkey: tableKey, encoding: "base64", commitment: "finalized" },
+      commitment: "finalized",
+      contextSlot: 100 + i,
+      observedAtMs: nowMs - 500,
+      account: {
+        pubkey: tableKey,
+        owner: altProgram,
+        dataBase64: makeAltAccount()
+      }
+    };
+    const signature = await webcrypto.subtle.sign(
+      { name: "Ed25519" }, pair.privateKey,
+      new TextEncoder().encode(canonicalize(item))
+    );
+    evidence.push({ ...item, signatureBase64: Buffer.from(signature).toString("base64") });
+  }
   return {
-    policy: { quorum: 1, providers: [{ providerId: "rpc-a", operatorId: "operator-a", publicKeyBase64: publicKey }] },
-    evidence: [{ ...item, signatureBase64: Buffer.from(signature).toString("base64") }]
+    policy: { quorum: 2, providers },
+    evidence
   };
 }
 
@@ -131,7 +139,7 @@ test("binds signed finalized ALT evidence to exact transaction message and index
 test("rejects a missing table evidence envelope", async () => {
   const result = await bindV0TransactionAltSnapshots({
     transactionBase64: makeTransaction(), altEvidenceByPubkey: {},
-    rpcPolicy: { quorum: 1, providers: [] }, evaluationSlot: 101, nowMs
+    rpcPolicy: { quorum: 2, providers: [] }, evaluationSlot: 101, nowMs
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /missing Trusted RPC evidence/);
