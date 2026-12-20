@@ -20,6 +20,9 @@ function signatureLayout(bytes) {
   for (let i = 0; i < 3; i++) {
     if (offset >= bytes.length) throw new Error("truncated signature count");
     const byte = bytes[offset++];
+    if (i > 0 && (byte & 0x7f) === 0) {
+      throw new Error("non-canonical signature count");
+    }
     count |= (byte & 0x7f) << shift;
     if ((byte & 0x80) === 0) break;
     shift += 7;
