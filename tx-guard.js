@@ -332,6 +332,9 @@ function guardJupiterTransaction(input) {
 
     for (const instruction of parsed.instructions) {
       const programId = parsed.accountKeys[instruction.programIdIndex];
+      if (parsed.writableAccounts.has(programId)) {
+        throw new Error("instruction program account must be readonly");
+      }
       if (!safeConfig.allowedProgramIds.includes(programId)) {
         throw new Error("unknown program is not in the configured allowlist");
       }
