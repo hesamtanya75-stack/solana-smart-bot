@@ -31,8 +31,14 @@ function fixture(overrides = {}) {
     slot: 900,
     transaction: {
       signatures: [signature],
+      version: 0,
       message: {
         accountKeys: [staticA, staticB],
+        addressTableLookups: [{
+          accountKey: staticA,
+          writableIndexes: [0],
+          readonlyIndexes: [1]
+        }],
         instructions: [{ programIdIndex: 1, accounts: [0], data: "" }]
       }
     },
@@ -326,4 +332,22 @@ test("rejects malformed address table lookup descriptors", () => {
   const result = verify(rpc);
   assert.equal(result.ok, false);
   assert.match(result.reason, /writable lookup index is invalid/);
+});
+
+
+test("rejects version-0 transactions with missing address table lookup descriptors", () => {
+  const rpc = fixture();
+  delete rpc.transaction.message.addressTableLookups;
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /version-0 transaction is missing address table lookup descriptors/);
+});
+
+test("rejects loaded-address metadata without matching lookup descriptors", () => {
+  const rpc = fixture();
+  delete rpc.transaction.version;
+  delete rpc.transaction.message.addressTableLookups;
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /no matching address table lookup descriptors/);
 });
