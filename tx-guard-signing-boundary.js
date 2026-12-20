@@ -9,6 +9,7 @@ function decodeCanonicalBase64(value) {
     throw new Error("invalid base64 transaction");
   }
   const binary = atob(value);
+  if (btoa(binary) !== value) throw new Error("non-canonical base64 transaction");
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
 
@@ -35,7 +36,7 @@ function assertSignedPayloadMatches(unsignedBase64, signedBase64) {
   const signedBytes = decodeCanonicalBase64(signedBase64);
   const unsignedLayout = signatureLayout(unsignedBytes);
   const signedLayout = signatureLayout(signedBytes);
-  if (unsignedLayout.messageOffset - 64 !== signedLayout.messageOffset - 64 ||
+  if (unsignedLayout.messageOffset !== signedLayout.messageOffset ||
       unsignedBytes.length - unsignedLayout.messageOffset !== signedBytes.length - signedLayout.messageOffset) {
     throw new Error("signed transaction layout changed");
   }
