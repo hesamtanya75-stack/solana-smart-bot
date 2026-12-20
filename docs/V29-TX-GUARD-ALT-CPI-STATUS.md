@@ -94,8 +94,12 @@ The branch contains 21 Tx Guard/signing-boundary tests, 10 CPI trace verifier
 tests, and 11 ALT snapshot verifier tests (42 total). The signing tests use a
 deterministic test-only Ed25519 keypair; no real wallet key is used. The isolated test workflow completed successfully as run 23, job
 `tx-guard-signing-boundary`, validating the 31-test Ed25519/CPI code state.
-A new workflow run is required to validate the added ALT verifier and its
-11 tests; do not treat run 23 as evidence for these later ALT changes. The separate
+GitHub Actions run 28 completed successfully after the ALT verifier, its
+11 tests, and the updated workflow command were present. Job
+`tx-guard-signing-boundary` completed the Node.js test command successfully
+for all three test files. This validates the 42-test code state at commit
+`dfe75d2a17b8738cd0bb521a1361039eef8142ea`. The subsequent documentation-only
+commit does not change the tested code or workflow. The separate
 Deno Deploy status remains failed and is not evidence of a test failure; no
 deployment was initiated as part of this work.
 
