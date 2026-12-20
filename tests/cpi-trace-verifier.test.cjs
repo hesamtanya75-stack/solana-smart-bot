@@ -53,6 +53,7 @@ test("resolves CPI program and accounts using static, loaded-writable, loaded-re
   assert.equal(result.trace[0].programId, loadedW);
   assert.equal(result.trace[0].programIdSource, "loaded-writable");
   assert.deepEqual(result.trace[0].accounts.map(item => item.source), ["static", "loaded-readonly"]);
+  assert.equal(result.totalInstructionTraceCount, 2);
 });
 
 test("binds CPI trace to the exact expected transaction signature", () => {
@@ -134,4 +135,35 @@ test("rejects an inner instruction with an out-of-range program index", () => {
   const rpc = fixture();
   rpc.meta.innerInstructions[0].instructions[0].programIdIndex = 99;
   assert.match(verify(rpc).reason, /inner program id index is out of range/);
+});
+
+test("accepts exactly 64 combined top-level and CPI instructions and rejects 65", () => {
+  const atLimit = fixture();
+  atLimit.meta.innerInstructions[0].instructions =
+    Array.from({ length: 63 }, () => ({
+      programIdIndex: 2, accounts: [0, 3], data: "x", stackHeight: 2
+    }));
+  const accepted = verify(atLimit);
+  assert.equal(accepted.ok, true, accepted.reason);
+  assert.equal(accepted.totalInstructionTraceCount, 64);
+
+  const overLimit = fixture();
+  overLimit.meta.innerInstructions[0].instructions =
+    Array.from({ length: 64 }, () => ({
+      programIdIndex: 2, accounts: [0, 3], data: "x", stackHeight: 2
+    }));
+  const rejected = verify(overLimit);
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.reason, /total top-level and CPI instruction trace exceeds runtime limit of 64/);
+});
+
+test("rejects more than 64 top-level instructions even when no CPI is present", () => {
+  const rpc = fixture();
+  rpc.transaction.message.instructions = Array.from({ length: 65 }, () => ({
+    programIdIndex: 1, accounts: [0], data: ""
+  }));
+  rpc.meta.innerInstructions = [];
+  const result = verify(rpc);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /total top-level and CPI instruction trace exceeds runtime limit of 64/);
 });
