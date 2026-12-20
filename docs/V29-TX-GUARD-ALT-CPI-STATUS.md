@@ -44,7 +44,9 @@ with regression coverage in `tests/cpi-trace-verifier.test.cjs`. It accepts
 an already-fetched getTransaction-style result and checks the expected
 transaction signature and slot, successful execution status, presence of
 inner-instruction metadata, unique/in-range outer indexes, and in-range
-program/account indexes. It resolves account indexes in Solana's ordered
+program/account indexes for both outer and inner instructions. It also
+requires each compiled instruction's data to be a canonical base58 string.
+It resolves account indexes in Solana's ordered
 sequence: static keys, loaded writable keys, then loaded readonly keys.
 
 The verifier preserves outer instruction index, inner instruction index,
