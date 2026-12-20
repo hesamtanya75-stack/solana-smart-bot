@@ -68,7 +68,10 @@ function makeAltAccount(deactivationSlot = (1n << 64n) - 1n, addressCount = 3) {
   bytes.writeBigUInt64LE(deactivationSlot, 4);
   bytes.writeBigUInt64LE(90n, 12);
   bytes[20] = 2;
-  for (let i = 0; i < addressCount; i++) bytes.fill((i % 250) + 1, 56 + i * 32, 56 + (i + 1) * 32);
+  for (let i = 0; i < addressCount; i++) {
+    const addressByte = i < 8 ? i + 1 : i + 2; // avoid the static payer fixture byte (9)
+    bytes.fill(addressByte, 56 + i * 32, 56 + (i + 1) * 32);
+  }
   return bytes.toString("base64");
 }
 
@@ -302,8 +305,7 @@ test("rejects V0 transactions larger than the 1232-byte runtime packet limit", (
 test("rejects V0 transactions with more than 12 signatures", () => {
   const signatures = Array.from({ length: 13 }, () => Buffer.alloc(64));
   assert.throws(() => parseV0Transaction(makeTransaction({
-    signatures,
-    staticKeyCount: 13
+    signatures
   })), /signature count exceeds the runtime limit of 12/);
 });
 
