@@ -9,6 +9,8 @@
  * independently authenticate the RPC provider or prove RPC metadata honesty.
  */
 
+const MAX_INSTRUCTION_TRACE_LENGTH = 64;
+
 function fail(reason) {
   return { ok: false, reason: String(reason) };
 }
@@ -49,6 +51,9 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
     const meta = rpcTransaction.meta;
     if (!message || !Array.isArray(message.accountKeys) || !Array.isArray(message.instructions)) {
       throw new Error("transaction message account keys or outer instructions are missing");
+    }
+    if (message.instructions.length > MAX_INSTRUCTION_TRACE_LENGTH) {
+      throw new Error("total top-level and CPI instruction trace exceeds runtime limit of 64");
     }
     if (!meta || meta.err !== null) {
       throw new Error("transaction execution status is missing or unsuccessful");
@@ -98,6 +103,9 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
         if (stackHeight !== null && (!Number.isSafeInteger(stackHeight) || stackHeight < 2)) {
           throw new Error("inner instruction stack height is invalid");
         }
+        if (message.instructions.length + traces.length + 1 > MAX_INSTRUCTION_TRACE_LENGTH) {
+          throw new Error("total top-level and CPI instruction trace exceeds runtime limit of 64");
+        }
         const program = accountKeys[instruction.programIdIndex];
         traces.push({
           outerInstructionIndex: outerIndex,
@@ -124,6 +132,7 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       signature: expectedSignature,
       slot: expectedSlot,
       outerInstructionCount: message.instructions.length,
+      totalInstructionTraceCount: message.instructions.length + traces.length,
       cpiObserved: traces.length > 0,
       traceMetadataPresent: true,
       trace: Object.freeze(traces.map(item => Object.freeze(item)))
@@ -133,4 +142,4 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
   }
 }
 
-module.exports = { verifyCpiTrace };
+module.exports = { MAX_INSTRUCTION_TRACE_LENGTH, verifyCpiTrace };
