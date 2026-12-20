@@ -50,9 +50,11 @@ sequence: static keys, loaded writable keys, then loaded readonly keys.
 The verifier preserves outer instruction index, inner instruction index,
 program ID, account-index mapping, and loaded-address provenance. A supplied
 stack height must be an integer of at least 2; when absent it is explicitly
-marked unavailable and is never inferred. Missing inner-instruction metadata
-fails closed. A present empty array is distinguished as "trace metadata
-present, no CPI observed" rather than being confused with missing evidence.
+marked unavailable and is never inferred. It enforces the runtime's 64-entry
+maximum across the combined top-level and CPI instruction trace. Missing
+inner-instruction metadata fails closed. A present empty array is
+distinguished as "trace metadata present, no CPI observed" rather than being
+confused with missing evidence.
 
 This is structural verification only. It does not fetch RPC data, authenticate
 the RPC provider, cryptographically verify the transaction signature, prove
@@ -90,18 +92,13 @@ validation of completeness and provenance.
 
 ## Verification status
 
-The branch contains 21 Tx Guard/signing-boundary tests, 10 CPI trace verifier
-tests, and 11 ALT snapshot verifier tests (42 total). The signing tests use a
-deterministic test-only Ed25519 keypair; no real wallet key is used. The isolated test workflow completed successfully as run 23, job
-`tx-guard-signing-boundary`, validating the 31-test Ed25519/CPI code state.
-GitHub Actions run 28 completed successfully after the ALT verifier, its
-11 tests, and the updated workflow command were present. Job
-`tx-guard-signing-boundary` completed the Node.js test command successfully
-for all three test files. This validates the 42-test code state at commit
-`dfe75d2a17b8738cd0bb521a1361039eef8142ea`. The subsequent documentation-only
-commit does not change the tested code or workflow. The separate
-Deno Deploy status remains failed and is not evidence of a test failure; no
-deployment was initiated as part of this work.
+The latest verified parent before this change was
+`9c5b81ee4590b728087655a00bec7fac5745c085`. The previous isolated Node
+workflow passed 83 tests and the Cloudflare Workerd compatibility workflow
+passed. This change adds regression coverage for the combined 64-instruction
+trace ceiling; the updated CI runs must pass before this change is considered
+verified. The separate Deno Deploy status was previously failed and remains
+outside the two isolated GitHub Actions workflows.
 
 ## Explicit non-actions
 
