@@ -123,3 +123,14 @@ test("requires an explicitly injected signer", async () => {
     /signer function must be explicitly provided/
   );
 });
+
+test("rejects an empty result from the injected signer", async () => {
+  await assert.rejects(
+    signGuardedTransaction({
+      transactionBase64: transaction(),
+      config,
+      signer: async () => ""
+    }),
+    /signer returned an invalid transaction payload/
+  );
+});
