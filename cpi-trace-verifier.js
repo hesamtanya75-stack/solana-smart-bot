@@ -85,6 +85,25 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
       throw new Error("resolved account key count exceeds runtime limit of 64");
     }
 
+    // Validate the complete outer-instruction envelope before trusting CPI
+    // group indexes. getTransaction JSON/base58 encoding supplies data strings.
+    for (const [outerIndex, instruction] of message.instructions.entries()) {
+      if (!instruction || typeof instruction !== "object") {
+        throw new Error("invalid outer instruction");
+      }
+      validIndex(instruction.programIdIndex, accountKeys.length, "outer program id index");
+      if (!Array.isArray(instruction.accounts)) {
+        throw new Error("outer instruction account indexes are missing");
+      }
+      for (const accountIndex of instruction.accounts) {
+        validIndex(accountIndex, accountKeys.length, "outer account index");
+      }
+      if (typeof instruction.data !== "string" ||
+          !/^[1-9A-HJ-NP-Za-km-z]*$/.test(instruction.data)) {
+        throw new Error("outer instruction data is missing or not canonical base58");
+      }
+    }
+
     const seenOuterIndexes = new Set();
     const traces = [];
     for (const group of meta.innerInstructions) {
@@ -103,6 +122,10 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
         if (!Array.isArray(instruction.accounts)) throw new Error("inner instruction account indexes are missing");
         for (const accountIndex of instruction.accounts) {
           validIndex(accountIndex, accountKeys.length, "inner account index");
+        }
+        if (typeof instruction.data !== "string" ||
+            !/^[1-9A-HJ-NP-Za-km-z]*$/.test(instruction.data)) {
+          throw new Error("inner instruction data is missing or not canonical base58");
         }
         const stackHeight = instruction.stackHeight === undefined ? null : instruction.stackHeight;
         if (stackHeight !== null && (!Number.isSafeInteger(stackHeight) || stackHeight < 2)) {
