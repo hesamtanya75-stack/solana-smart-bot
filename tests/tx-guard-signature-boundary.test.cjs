@@ -135,7 +135,20 @@ test("rejects an empty result from the injected signer", async () => {
   );
 });
 
-const destination = "SysvarRent111111111111111111111111111111111";
+function encodeBase58(bytes) {
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  let n = 0n;
+  for (const byte of bytes) n = (n << 8n) + BigInt(byte);
+  let encoded = "";
+  while (n > 0n) {
+    const digit = Number(n % 58n);
+    encoded = ALPHABET[digit] + encoded;
+    n /= 58n;
+  }
+  return "1".repeat(zeros) + encoded;
+}
+const destination = encodeBase58(new Uint8Array(32).fill(7));
 
 function systemTransferTransaction() {
   const data = Uint8Array.from([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
