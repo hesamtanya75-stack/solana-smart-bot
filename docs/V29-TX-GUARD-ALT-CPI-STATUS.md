@@ -50,7 +50,9 @@ base58 encodings of exactly 64 bytes, and each compiled instruction's data to
 be a canonical base58 string. This is structural signature-format validation,
 not cryptographic transaction-signature verification.
 It resolves account indexes in Solana's ordered
-sequence: static keys, loaded writable keys, then loaded readonly keys.
+sequence: static keys, loaded writable keys, then loaded readonly keys. Every
+static and loaded account key must also be a canonical base58 encoding of
+exactly 32 public-key bytes; arbitrary non-empty strings are rejected.
 
 The verifier preserves outer instruction index, inner instruction index,
 program ID, account-index mapping, and loaded-address provenance. It enforces
