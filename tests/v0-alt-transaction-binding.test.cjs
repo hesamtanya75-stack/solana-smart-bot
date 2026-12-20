@@ -100,7 +100,7 @@ async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100,
       method: "getAccountInfo",
       params: { pubkey: tableKey, encoding: "base64", commitment: "finalized" },
       commitment: "finalized",
-      contextSlot: 100 + i,
+      contextSlot: 101,
       observedAtMs: nowMs - 500,
       account: { pubkey: tableKey, owner: altProgram, dataBase64: makeAltAccount(deactivationSlot) }
     };
@@ -115,7 +115,7 @@ async function fixture({ deactivationSlot = (1n << 64n) - 1n, slotValues = [100,
       method: "getAccountInfo",
       params: { pubkey: slotHashesPubkey, encoding: "base64", commitment: "finalized" },
       commitment: "finalized",
-      contextSlot: 101 + i,
+      contextSlot: 101,
       observedAtMs: nowMs - 400,
       account: { pubkey: slotHashesPubkey, owner: sysvarOwner, dataBase64: slotHashesDataBase64 }
     };
