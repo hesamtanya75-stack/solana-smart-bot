@@ -150,21 +150,21 @@ function encodeBase58(bytes) {
 }
 const destination = encodeBase58(new Uint8Array(32).fill(7));
 
-function systemTransferTransaction() {
+function systemTransferTransaction({ readonlyUnsigned = 1 } = {}) {
   const data = Uint8Array.from([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
   const instruction = concat(
-    Uint8Array.from([1]), // System Program is static key index 1
+    Uint8Array.from([2]), // System Program is static key index 2
     Uint8Array.from(shortVec(2)),
-    Uint8Array.from([0, 2]), // wallet source, destination
+    Uint8Array.from([0, 1]), // wallet source, destination
     Uint8Array.from(shortVec(data.length)),
     data
   );
   const message = concat(
-    Uint8Array.from([1, 0, 2]), // one signer; two readonly unsigned keys
+    Uint8Array.from([1, 0, readonlyUnsigned]), // wallet + writable destination; readonly System Program
     Uint8Array.from(shortVec(3)),
     decodeBase58(wallet),
-    decodeBase58(system),
     decodeBase58(destination),
+    decodeBase58(system),
     new Uint8Array(32),
     Uint8Array.from(shortVec(1)),
     instruction
@@ -222,4 +222,13 @@ test("fails closed on v0 messages until verified ALT snapshot validation exists"
   const result = guardJupiterTransaction({ transactionBase64: versioned, config });
   assert.equal(result.ok, false);
   assert.match(result.reason, /disabled until verified ALT snapshot validation/);
+});
+
+test("rejects a SOL transfer whose destination is readonly", () => {
+  const result = guardJupiterTransaction({
+    transactionBase64: systemTransferTransaction({ readonlyUnsigned: 2 }),
+    config: { ...config, expectedSwapAccounts: [destination] }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /source and destination must be writable/);
 });
