@@ -234,6 +234,24 @@ test("rejects a transaction with no instructions", () => {
   assert.match(result.reason, /at least one instruction/);
 });
 
+test("never invokes the injected signer for a V0 message while V0 remains disabled", async () => {
+  let calls = 0;
+  const versioned = Buffer.from(concat(
+    Uint8Array.from([1]),
+    new Uint8Array(64),
+    Uint8Array.from([0x80])
+  )).toString("base64");
+  await assert.rejects(
+    signGuardedTransaction({
+      transactionBase64: versioned,
+      config,
+      signer: async payload => { calls++; return payload; }
+    }),
+    /transaction rejected before signing: versioned transactions are disabled/
+  );
+  assert.equal(calls, 0);
+});
+
 test("fails closed on v0 messages until verified ALT snapshot validation exists", () => {
   const versioned = Buffer.from(concat(
     Uint8Array.from([1]),
