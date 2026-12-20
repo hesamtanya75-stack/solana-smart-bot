@@ -48,6 +48,7 @@ test("validates ALT owner, snapshot freshness, and resolves selected address byt
   assert.equal(result.writableAddresses[0].index, 0);
   assert.equal(result.readonlyAddresses[0].index, 1);
   assert.equal(result.writableAddresses[0].source, "verified-alt-snapshot");
+  assert.equal(Object.isFrozen(result.writableAddresses[0]), true);
 });
 
 test("rejects a table not owned by the Address Lookup Table Program", () => {
