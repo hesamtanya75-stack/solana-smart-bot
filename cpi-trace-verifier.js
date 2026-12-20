@@ -28,11 +28,48 @@ function validIndex(value, upperBound, label) {
   }
 }
 
+function decodeCanonicalBase58Signature(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  if (typeof value !== "string" || value.length < 86 || value.length > 90) {
+    throw new Error("transaction signature must be canonical base58 encoding of 64 bytes");
+  }
+  let number = 0n;
+  for (const char of value) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) throw new Error("transaction signature must be canonical base58 encoding of 64 bytes");
+    number = number * 58n + BigInt(digit);
+  }
+  const body = [];
+  while (number > 0n) {
+    body.push(Number(number & 0xffn));
+    number >>= 8n;
+  }
+  body.reverse();
+  let leadingZeroes = 0;
+  while (leadingZeroes < value.length && value[leadingZeroes] === "1") leadingZeroes++;
+  const bytes = new Uint8Array(leadingZeroes + body.length);
+  bytes.set(body, leadingZeroes);
+  if (bytes.length !== 64) {
+    throw new Error("transaction signature must be canonical base58 encoding of 64 bytes");
+  }
+  let encodedNumber = 0n;
+  for (const byte of bytes) encodedNumber = (encodedNumber << 8n) | BigInt(byte);
+  let encoded = "";
+  while (encodedNumber > 0n) {
+    const remainder = Number(encodedNumber % 58n);
+    encoded = alphabet[remainder] + encoded;
+    encodedNumber /= 58n;
+  }
+  if (encoded !== "1".repeat(leadingZeroes) + encoded) {
+    throw new Error("transaction signature base58 encoding is not canonical");
+  }
+  return bytes;
+}
+
+
 function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}) {
   try {
-    if (typeof expectedSignature !== "string" || expectedSignature.length < 32) {
-      throw new Error("expected transaction signature is required");
-    }
+    decodeCanonicalBase58Signature(expectedSignature);
     if (!Number.isSafeInteger(expectedSlot) || expectedSlot < 0) {
       throw new Error("expected transaction slot is invalid");
     }
@@ -44,8 +81,11 @@ function verifyCpiTrace({ expectedSignature, expectedSlot, rpcTransaction } = {}
     }
 
     const signatures = rpcTransaction.transaction?.signatures;
-    if (!Array.isArray(signatures) || signatures.length === 0 ||
-        signatures[0] !== expectedSignature) {
+    if (!Array.isArray(signatures) || signatures.length === 0) {
+      throw new Error("RPC transaction first signature does not match expected transaction id");
+    }
+    decodeCanonicalBase58Signature(signatures[0]);
+    if (signatures[0] !== expectedSignature) {
       throw new Error("RPC transaction first signature does not match expected transaction id");
     }
 
