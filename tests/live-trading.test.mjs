@@ -2,6 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readLivePolicy, getJupiterOrder, executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET } from "../live-trading.mjs";
 
+function unsignedTransactionEnvelope() {
+  // Minimal legacy wire-envelope fixture: one empty signature slot, a message
+  // header, two static keys, blockhash, and one structurally sized instruction.
+  const bytes = Buffer.alloc(170);
+  bytes[0] = 1;
+  bytes.set([1, 0, 1], 65);
+  bytes[68] = 2;
+  bytes[165] = 1;
+  bytes.set([1, 1, 0, 0], 166);
+  return bytes.toString("base64");
+}
+
 const goodEnv = {
   LIVE_TRADING_ENABLED: "true",
   LIVE_TRADING_KILL_SWITCH: "false",
@@ -56,7 +68,7 @@ test("valid Jupiter order is parsed but never executed", async () => {
       request = { url, options };
       return new Response(JSON.stringify({
         requestId: "req-test",
-        transaction: "dGVzdA==",
+        transaction: unsignedTransactionEnvelope(),
         outAmount: "12345",
         routePlan: [{ swapInfo: { label: "test" } }],
         router: "metis",
@@ -70,6 +82,32 @@ test("valid Jupiter order is parsed but never executed", async () => {
   assert.match(request.url, /taker=BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy/);
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
+});
+
+test("rejects tiny non-transaction payloads returned as a Jupiter transaction", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: "dGVzdA==", outAmount: "12345",
+      routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /invalid serialized size/);
+});
+
+test("rejects non-zero signature slots in an allegedly unsigned Jupiter order", async () => {
+  const bytes = Buffer.from(unsignedTransactionEnvelope(), "base64");
+  bytes[1] = 1;
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: bytes.toString("base64"), outAmount: "12345",
+      routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /must be unsigned/);
 });
 
 test("malformed Jupiter order fails closed", async () => {
@@ -87,7 +125,7 @@ test("Jupiter cannot silently change the requested input amount or mint", async 
     outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     amountLamports: 1000000,
     fetchImpl: async () => new Response(JSON.stringify({
-      requestId: "req-test", transaction: "dGVzdA==", outAmount: "12345",
+      requestId: "req-test", transaction: unsignedTransactionEnvelope(), outAmount: "12345",
       inAmount: "999", inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
       routePlan: [{ swapInfo: { label: "test" } }]
     }), { status: 200 })
