@@ -34,8 +34,9 @@ const entries = [
   {
     name: "Jupiter Aggregator V6",
     programId: PROGRAM_IDS.jupiterV6,
-    evidenceScope: "instruction-data-plus-route-key-signer-and-message-privilege-derivation",
-    implementation: "jupiter-v6-instruction-decoder.js",
+    evidenceScope: "instruction-data-plus-compiled-message-inspection-bound-to-fail-closed-transaction-guard",
+    implementation: "jupiter-v6-instruction-decoder.js + tx-guard.js",
+    transactionGuardDecoderBinding: "fail-closed-inspection-only",
     accountBindingInstructions: ["route"],
     messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
     walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
@@ -57,7 +58,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Only the pinned legacy route privilege profile is checked against the pinned IDL; router family and newer shared-account authority layout remain unverified. AMM-specific pool identity proof is not implemented: no AMM-specific pool-state decoder or independently verified PDA/authority derivation is available. CPI account occurrence and a caller-supplied CPI program allowlist do not establish pool identity. The route binder reports poolIdentityVerified:false. Vault authority independent provenance is not implemented and the route binder rejects caller-supplied authority expectations; full route-hop mint/amount flow, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
+    blocker: "Only the pinned legacy route privilege profile is checked against the pinned IDL; router family and newer shared-account authority layout remain unverified. AMM-specific pool identity proof is not implemented: no AMM-specific pool-state decoder or independently verified PDA/authority derivation is available. CPI account occurrence and a caller-supplied CPI program allowlist do not establish pool identity. The route binder reports poolIdentityVerified:false. Vault authority independent provenance is not implemented and the route binder rejects caller-supplied authority expectations; full route-hop mint/amount flow and authenticated CPI/ALT/token/temporal evidence remain incomplete. The Transaction Guard now invokes the pinned decoder on the parsed unsigned message for inspection only and still rejects execution; signing-boundary authorization remains blocked."
   },
   {
     name: "Classic SPL Token Program",
