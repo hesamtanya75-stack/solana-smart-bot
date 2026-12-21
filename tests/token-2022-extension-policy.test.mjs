@@ -67,6 +67,52 @@ test("decodes the 8-byte TransferFeeAmount account extension", () => {
   assert.equal(decoded.transferFeeAmount, "47");
 });
 
+function metadataString(value) {
+  const encoded = new TextEncoder().encode(value);
+  const length = new Uint8Array(4);
+  new DataView(length.buffer).setUint32(0, encoded.length, true);
+  return new Uint8Array([...length, ...encoded]);
+}
+
+test("decodes MetadataPointer and TokenMetadata but keeps both fail-closed", () => {
+  const pointer = new Uint8Array(64);
+  pointer.set(new Uint8Array(32).fill(7), 32);
+  const name = metadataString("ZOGE");
+  const symbol = metadataString("ZOGE");
+  const uri = metadataString("https://example.invalid/metadata");
+  const count = new Uint8Array(4);
+  const metadata = new Uint8Array([
+    ...new Uint8Array(32), ...new Uint8Array(32).fill(9),
+    ...name, ...symbol, ...uri, ...count
+  ]);
+  const decoded = token2022.decodeToken2022Account({
+    owner: OWNER,
+    data: accountData(1, new Uint8Array([...tlv(18, pointer), ...tlv(19, metadata)])),
+    kind: "mint"
+  });
+  assert.equal(decoded.ok, true, decoded.reason);
+  assert.equal(decoded.supported, false);
+  assert.deepEqual(decoded.unsupportedExtensionTypes, [18, 19]);
+  assert.equal(decoded.metadataPointer.authorityHex, null);
+  assert.equal(decoded.metadataPointer.metadataAddressHex, "07".repeat(32));
+  assert.equal(decoded.tokenMetadata.name, "ZOGE");
+  assert.equal(decoded.tokenMetadata.symbol, "ZOGE");
+  assert.equal(decoded.tokenMetadata.mintHex, "09".repeat(32));
+  assert.deepEqual(decoded.tokenMetadata.additionalMetadata, []);
+});
+
+test("rejects malformed MetadataPointer and TokenMetadata layouts", () => {
+  assert.equal(token2022.decodeToken2022Account({
+    owner: OWNER, data: accountData(1, tlv(18, new Uint8Array(63))), kind: "mint"
+  }).ok, false);
+  const malformedMetadata = new Uint8Array([
+    ...new Uint8Array(64), 255, 255, 255, 127
+  ]);
+  assert.equal(token2022.decodeToken2022Account({
+    owner: OWNER, data: accountData(1, tlv(19, malformedMetadata)), kind: "mint"
+  }).ok, false);
+});
+
 test("parses but does not approve unknown extensions", () => {
   const decoded = token2022.decodeToken2022Account({ owner: OWNER, data: accountData(1, tlv(18, new Uint8Array(64))), kind: "mint" });
   assert.equal(decoded.ok, true);
