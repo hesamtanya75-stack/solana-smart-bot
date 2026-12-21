@@ -2,7 +2,7 @@
 
 ## Current status
 
-**BLOCKED — independent execution approval has not been granted.**
+**BLOCKED — independent execution approval has not been granted. Raydium source-equivalence evidence is PASS; Meteora is pinned as IDL/schema-only and remains unsupported.**
 
 `program-manifest.js` is the machine-readable inventory for the isolated V29 review. It pins the exact program IDs and records the implemented evidence scope. It is deliberately not an execution allowlist: every entry has `executionApproved: false`.
 
@@ -17,7 +17,7 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 | Classic SPL Token Program | Canonical classic Token Program ID | Classic token/mint account layout validation | Not approved |
 | Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
 | Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
-| Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; route-hop binding | Not approved |
+| Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; executable-hash source equivalence PASS; historical state proof still absent | Not approved |\n| Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Official IDL/SDK schema pinned; source not open-sourced; no pool decoder/PDA/vault/route proof | Not approved |
 
 ## Jupiter schema provenance
 
