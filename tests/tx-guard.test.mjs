@@ -75,7 +75,8 @@ function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, 
   const encodedKeys = keys.flatMap(decode58);
   const keyStart = 3 + shortVec(keys.length).length;
   message.splice(keyStart, keys.length * 32, ...encodedKeys);
-  const tx = [1, ...new Array(64).fill(0), ...message];
+  const signatureCount = extraSigner ? 2 : 1;
+  const tx = [signatureCount, ...new Array(signatureCount * 64).fill(0), ...message];
   return Buffer.from(tx).toString("base64");
 }
 function buildV0AltTransfer({ payer, destination, tableKey }) {
