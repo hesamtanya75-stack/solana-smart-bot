@@ -4,6 +4,7 @@ const stage11 = require("./solana-stage11-binding.js");
 const decoder = require("./jupiter-v6-instruction-decoder.js");
 const accountEvidence = require("./solana-account-evidence.js");
 const verifiedRouteAccountBindings = new WeakSet();
+const verifiedRouteBindings = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const LABELS = new Set([
@@ -214,6 +215,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
         poolAccountObservedInCpi: true,
         poolCpiAssociationVerified: true,
         poolCpiProgramId: poolCpiMatches[0].programId,
+        poolAddress: quoted.swapInfo.ammKey,
         poolCpiInvocationCount: poolCpiMatches.length,
         poolIdentityVerified: false,
         inputMint: quoted.swapInfo.inputMint,
@@ -226,7 +228,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       throw new Error("last route hop output mint does not match the route quote output mint");
     }
 
-    return Object.freeze({
+    const binding = Object.freeze({
       ok: true,
       reason: "Jupiter V6 route hop count, protocol variants, split percentages, aggregate amounts, signature, and slot are bound to the immutable Stage 11 transaction",
       routeBindingVerified: true,
@@ -244,6 +246,8 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       tokenTransferBindingVerified: false,
       executionApproval: "BLOCKED"
     });
+    verifiedRouteBindings.add(binding);
+    return binding;
   } catch (error) {
     return fail(error?.message || "Stage 16 route binding rejected");
   }
@@ -386,4 +390,4 @@ function evaluateRouteDestinationVaultBinding({
   }
 }
 
-module.exports = { evaluateRouteBinding, evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding };
+module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding };
