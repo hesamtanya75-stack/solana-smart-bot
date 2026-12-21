@@ -171,6 +171,16 @@ Mint `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4` (ZOGE) is owned by Token-202
 
 Evidence boundary: this is Solscan's decoded public token-extension view, not a raw mint-account byte capture or independent RPC decode. Mint allocated data size was not displayed. Treat the listed extension set as observed explorer evidence; do not mark raw Token-2022 TLV validation PASS. The pool's Token-2022 output path has a 3% transfer fee; preserve fee-aware amount accounting and fail closed for unsupported extensions/semantics. Do not infer the vault's full TLV extension list from its 178-byte allocation.
 
+### V29 Token-2022 implementation boundary (branch code audit)
+
+Inspected `solana-account-evidence.js`, `tests/solana-account-evidence.test.mjs`, `swap-amount-policy.js`, and `tests/swap-amount-policy.test.mjs` on `v29-completion-isolated`.
+
+- `solana-account-evidence.js` defines only the classic SPL Token program ID for ATA derivation and account verification. `deriveAssociatedTokenAddress` rejects any non-classic token program with "only the classic SPL Token Program is supported".
+- `verifyClassicSplAtaEvidence` requires classic SPL token/mint owners and exact 165-byte token-account / 82-byte mint layouts. Token-2022 accounts (including this ZOGE mint/vault) cannot pass this verifier.
+- Existing regression coverage explicitly checks that Token-2022 / unsupported token program input is rejected. This is a fail-closed behavior, not Token-2022 support.
+- `swap-amount-policy.js` accepts only evidence whose `tokenProgramId` is the classic SPL Token Program. It does not parse TransferFeeConfig or calculate net/gross amounts after Token-2022 fees.
+- Therefore the observed ZOGE mint's 3% TransferFeeConfig, TokenMetadata and MetadataPointer are not yet bound into the transaction guard or amount policy. No Token-2022 route should be approved by the current evidence path. Preserve the existing rejection behavior; do not relax it based only on explorer-decoded metadata.
+
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
@@ -192,4 +202,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, raw Token-2022 TLV/extension identification and policy validation, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, Token-2022 raw TLV parsing, supported-extension policy, fee-aware amount calculation, and guard binding, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
