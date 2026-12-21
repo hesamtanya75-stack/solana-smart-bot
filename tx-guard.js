@@ -424,6 +424,8 @@ function inspectJupiterV6Transaction(input) {
       resolvedInstructionAccounts: decoded.resolvedInstructionAccounts,
       inAmount: decoded.inAmount ?? null,
       quotedOutAmount: decoded.quotedOutAmount ?? null,
+      slippageBps: decoded.slippageBps ?? null,
+      platformFeeBps: decoded.platformFeeBps ?? null,
       feePayer: parsed.feePayer,
       executionApproval: "BLOCKED",
       signingAllowed: false,
