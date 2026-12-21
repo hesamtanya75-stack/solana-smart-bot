@@ -47,7 +47,7 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
         accountKeys: staticAccountKeys || (jupiterInstruction ? [SYSTEM, TOKEN, JUPITER] : [SYSTEM, TOKEN]),
         ...(messageHeader ? { header: messageHeader } : {}),
         instructions: jupiterInstruction
-          ? [{ programIdIndex: 0, accounts: [], data: "" }, { programIdIndex: 2, accounts: jupiterAccounts, data: jupiterInstruction }]
+          ? [{ programIdIndex: 0, accounts: [], data: "" }, { programIdIndex: staticAccountKeys ? staticAccountKeys.indexOf(JUPITER) : 2, accounts: jupiterAccounts, data: jupiterInstruction }]
           : [{ programIdIndex: 0, accounts: [], data: "" }],
         addressTableLookups: [{ accountKey: TABLE, writableIndexes: [0], readonlyIndexes: [1] }]
       }
@@ -253,7 +253,7 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   const DESTINATION = "SysvarC1ock11111111111111111111111111111111";
   const VAULT = "ComputeBudget111111111111111111111111111111";
   const MINT = "Vote111111111111111111111111111111111111111";
-  const EVENT = "Stake11111111111111111111111111111111111111";
+  const EVENT = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
   const staticAccountKeys = [SYSTEM, WALLET, FEE, TOKEN, SOURCE, DESTINATION, VAULT, MINT, EVENT, JUPITER];
   const input = fixture({
     jupiterInstruction: jupiterRouteInstruction(),
@@ -280,7 +280,7 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.routeAccountBindingVerified, true);
   assert.deepEqual(result.resolvedAccounts, [TOKEN, WALLET, SOURCE, DESTINATION, VAULT, MINT, FEE,
-    "SysvarRent111111111111111111111111111111111", JUPITER]);
+    EVENT, JUPITER]);
   assert.equal(result.decodedInstruction.inAmount, "1000");
   assert.equal(result.decodedInstruction.quotedOutAmount, "900");
   assert.equal(result.executionApproval, "BLOCKED");
