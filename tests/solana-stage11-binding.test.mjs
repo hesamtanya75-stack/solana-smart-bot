@@ -38,6 +38,8 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
   const altEvidenceByTable = {
     [TABLE]: {
       ok: true,
+      source: "solana-json-rpc",
+      commitment: "confirmed",
       tableAddress: TABLE,
       slot: evidenceSlot,
       lastExtendedSlot,
