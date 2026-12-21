@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 import policy from "../swap-amount-policy.js";
+const accountEvidence = require("../solana-account-evidence.js");
 
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const wallet = "11111111111111111111111111111111";
@@ -31,6 +32,35 @@ function token2022FeeConfig() {
   });
   assert.equal(decoded.ok, true, decoded.reason);
   return decoded.transferFeeConfig;
+}
+
+
+async function token2022EvidenceFixture() {
+  const tokenProgramId = accountEvidence.TOKEN_2022_PROGRAM_ID;
+  const decode58 = value => {
+    const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let n = 0n;
+    for (const ch of value) n = n * 58n + BigInt(alphabet.indexOf(ch));
+    const out = [];
+    while (n > 0n) { out.unshift(Number(n & 255n)); n >>= 8n; }
+    for (const ch of value) { if (ch !== "1") break; out.unshift(0); }
+    return Uint8Array.from(out);
+  };
+  const mintBytes = new Uint8Array(166);
+  mintBytes[45] = 1; mintBytes[165] = 1;
+  const tokenBytes = new Uint8Array(166);
+  tokenBytes.set(decode58(mint), 0);
+  tokenBytes.set(decode58(wallet), 32);
+  new DataView(tokenBytes.buffer).setBigUint64(64, 42n, true);
+  tokenBytes[108] = 1; tokenBytes[165] = 2;
+  const info = bytes => ({ owner: tokenProgramId, executable: false, lamports: 1000000,
+    data: [Buffer.from(bytes).toString("base64"), "base64"] });
+  return accountEvidence.fetchAndVerifyToken2022AtaEvidence({
+    wallet, mint, expectedAmount: "42",
+    rpcRequest: async method => method === "getMultipleAccounts"
+      ? { result: { context: { slot: 555 }, value: [info(tokenBytes), info(mintBytes)] } }
+      : (() => { throw new Error("unexpected RPC method"); })()
+  });
 }
 
 function evidence(amount, slot = 100) {
@@ -120,4 +150,25 @@ test("Token-2022 net output fails closed for forged fee config and malformed val
   const config = token2022FeeConfig();
   assert.equal(policy.validateToken2022NetOutputAmount({ grossAmount: "01", epoch: "0", transferFeeConfig: config, minOutAmount: "0" }).ok, false);
   assert.equal(policy.validateToken2022NetOutputAmount({ grossAmount: "1", epoch: "0", transferFeeConfig: config, minOutAmount: "18446744073709551616" }).ok, false);
+});
+
+test("pre-sign accepts authentic opaque Token-2022 RPC evidence for balance coverage", async () => {
+  const raw = await token2022EvidenceFixture();
+  assert.equal(raw.ok, true, raw.reason);
+  const result = policy.validatePreSignInputAmount({
+    evidence: raw, wallet: raw.wallet, mint: raw.mint, inAmount: "40"
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.availableAmount, "42");
+});
+
+test("pre-sign rejects copied or caller-forged Token-2022 evidence", async () => {
+  const raw = await token2022EvidenceFixture();
+  assert.equal(policy.validatePreSignInputAmount({
+    evidence: { ...raw }, wallet: raw.wallet, mint: raw.mint, inAmount: "1"
+  }).ok, false);
+  assert.equal(policy.validatePreSignInputAmount({
+    evidence: { ...evidence("42"), tokenProgramId: accountEvidence.TOKEN_2022_PROGRAM_ID },
+    wallet, mint, inAmount: "1"
+  }).ok, false);
 });
