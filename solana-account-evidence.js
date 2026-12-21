@@ -222,7 +222,7 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
       expectedAmount, tokenProgramId: input.tokenProgramId || TOKEN_PROGRAM_ID
     });
     if (!verified.ok) return verified;
-    return { ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" };
+    return { ...verified, wallet, mint, slot, commitment: "confirmed", source: "solana-json-rpc" };
   } catch (error) {
     return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "RPC account evidence rejected" };
   }
