@@ -164,12 +164,18 @@ test("verifies destination vault token account authority, output mint, and initi
 test("binds destination vault evidence to the exact Jupiter route destination account and shared slot", async () => {
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
+  const sourceAta = await evidence.deriveAssociatedTokenAddress(WALLET, MINT);
+  const userDestinationAta = await evidence.deriveAssociatedTokenAddress(WALLET, outputMint);
   const routeBinding = {
     ok: true, accountBindingsVerified: true,
-    resolvedAccounts: [TOKEN, WALLET, "SourceAta111111111111111111111111111111111", "UserDestinationAta111111111111111111111111", vaultAddress, outputMint, "FeeAccount11111111111111111111111111111111", "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
-    decodedInstruction: { instruction: "route" }
+    resolvedAccounts: [TOKEN, WALLET, sourceAta, userDestinationAta, vaultAddress, outputMint, "FeeAccount11111111111111111111111111111111", "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+    decodedInstruction: { instruction: "route", inAmount: "1" }
   };
-  const walletTokenEvidence = { ok: true, walletTokenEvidenceBound: true, sharedRpcContextSlot: 456789 };
+  const walletTokenEvidence = evidence.bindJupiterRouteWalletTokenEvidence({
+    routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
+    sourceEvidence: await rpcAtaEvidence(MINT, sourceAta, "10", 456789),
+    userDestinationEvidence: await rpcAtaEvidence(outputMint, userDestinationAta, "0", 456789)
+  });
   const vaultToken = new Uint8Array(165);
   vaultToken.set(keyBytes(outputMint), 0); vaultToken.set(keyBytes(WALLET), 32);
   new DataView(vaultToken.buffer).setBigUint64(64, 987654n, true); vaultToken[108] = 1;
