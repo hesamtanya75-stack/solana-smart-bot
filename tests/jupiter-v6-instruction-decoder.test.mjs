@@ -161,6 +161,14 @@ test("binds Jupiter route accounts to exact compiled keys and derived signer pri
   assert.equal(mismatch.ok, false);
   assert.match(mismatch.reason, /sourceTokenAccount/);
 
+  const wrongEventAuthorityKeys = [...keys];
+  wrongEventAuthorityKeys[7] = "11111111111111111111111111111111";
+  const wrongEventAuthority = decoder.validateJupiterV6RouteAccountBindings({
+    ...args, staticAccountKeys: wrongEventAuthorityKeys
+  });
+  assert.equal(wrongEventAuthority.ok, false);
+  assert.match(wrongEventAuthority.reason, /eventAuthority/);
+
   const signerMismatch = decoder.validateJupiterV6RouteAccountBindings({
     ...args,
     header: { ...header, numRequiredSignatures: 2 }
@@ -169,12 +177,12 @@ test("binds Jupiter route accounts to exact compiled keys and derived signer pri
   assert.match(signerMismatch.reason, /unexpected signer privilege/);
 
   const missingBinding = { ...expected };
-  delete missingBinding.eventAuthority;
+  delete missingBinding.sourceTokenAccount;
   const missing = decoder.validateJupiterV6RouteAccountBindings({
     ...args, expected: missingBinding
   });
   assert.equal(missing.ok, false);
-  assert.match(missing.reason, /eventAuthority/);
+  assert.match(missing.reason, /sourceTokenAccount/);
 });
 
 test("route account binding rejects nonzero platform fees and unsupported Jupiter instruction variants", () => {
