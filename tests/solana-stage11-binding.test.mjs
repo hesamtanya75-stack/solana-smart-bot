@@ -156,11 +156,11 @@ test("Stage 11 verified transaction evidence cannot be forged or cloned", async 
 });
 
 
-function jupiterRouteInstruction() {
+function jupiterRouteInstruction(variantTag = 7) {
   const discriminator = Buffer.from("e517cb977ae3ad2a", "hex");
   const planHeader = Buffer.alloc(4);
   planHeader.writeUInt32LE(1, 0);
-  const plan = Buffer.from([7, 100, 0, 1]); // Raydium, 100%, input index 0, output index 1
+  const plan = Buffer.from([variantTag, 100, 0, 1]); // exact Jupiter swap variant, 100%, input index 0, output index 1
   const amounts = Buffer.alloc(19);
   amounts.writeBigUInt64LE(1000n, 0);
   amounts.writeBigUInt64LE(900n, 8);
@@ -213,6 +213,33 @@ test("Stage 16 binds Jupiter route hops and aggregate amounts to the exact opaqu
   assert.equal(result.quoteMintPathConsistent, true);
   assert.equal(result.poolIdentityVerified, false);
   assert.equal(result.mintBindingVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("Stage 16 verifies Raydium CLMM CPI-program association only for the exact CLMM route variant", async () => {
+  const raydiumProgram = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+  const evidence = await verify(fixture({
+    jupiterInstruction: jupiterRouteInstruction(26),
+    cpiProgram: raydiumProgram,
+    cpiAccounts: [3]
+  }), {
+    allowedCpiProgramIds: [TOKEN, raydiumProgram],
+    expectedCpiProgramIds: [raydiumProgram]
+  });
+  assert.equal(evidence.ok, true, evidence.reason);
+  const quote = routeQuote({
+    routePlan: [{
+      percent: 100,
+      swapInfo: { label: "RaydiumClmm", ammKey: A, inputMint: A, outputMint: B }
+    }]
+  });
+  const result = stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: quote });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.boundHops[0].poolCpiAssociationObserved, true);
+  assert.equal(result.boundHops[0].poolCpiAssociationVerified, true);
+  assert.equal(result.boundHops[0].poolCpiProgramId, raydiumProgram);
+  assert.equal(result.poolCpiAssociationVerified, true);
+  assert.equal(result.poolIdentityVerified, false);
   assert.equal(result.executionApproval, "BLOCKED");
 });
 
