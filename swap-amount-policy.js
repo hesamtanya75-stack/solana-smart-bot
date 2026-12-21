@@ -59,8 +59,9 @@ function validatePreSignInputAmount({ evidence, wallet, mint, inAmount } = {}) {
   }
 }
 
-function validatePostSwapOutputAmount({ before, after, minOutAmount } = {}) {
+function validatePostSwapOutputAmount(input = {}) {
   try {
+    const { before, after, minOutAmount } = input && typeof input === "object" ? input : {};
     const beforeBalance = validateEvidence(before, "pre-swap");
     const afterBalance = validateEvidence(after, "post-swap");
     if (before.wallet !== after.wallet || before.mint !== after.mint ||
