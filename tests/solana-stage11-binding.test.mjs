@@ -287,6 +287,24 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   assert.equal(stage16.evaluateRouteAccountBinding({ stage11Evidence: evidence, expected: {
     ...expected, destinationMint: SOURCE
   }}).ok, false);
+  assert.equal(stage16.evaluateRouteTokenAccountBinding({
+    routeAccountBinding: { ...result },
+    walletPublicKey: WALLET,
+    expectedInputMint: SOURCE,
+    expectedOutputMint: MINT
+  }).ok, false);
+  assert.equal(stage16.evaluateRouteTokenAccountBinding({
+    routeAccountBinding: result,
+    walletPublicKey: WALLET,
+    expectedInputMint: SOURCE,
+    expectedOutputMint: MINT
+  }).ok, false);
+  assert.equal(stage16.evaluateRouteDestinationVaultBinding({
+    routeAccountBinding: result,
+    expectedOutputMint: MINT,
+    expectedVaultAuthority: WALLET,
+    walletTokenEvidence: { ok: true, walletTokenEvidenceBound: true, sharedRpcContextSlot: 11 }
+  }).ok, false);
 });
 
 test("Stage 11 exposes only an immutable transaction snapshot for authentic evidence", async () => {
