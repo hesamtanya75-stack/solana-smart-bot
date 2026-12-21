@@ -426,6 +426,26 @@ test("Transaction Guard decodes one pinned Jupiter V6 instruction but never auth
   assert.equal(result.submissionAllowed, false);
 });
 
+test("guardJupiterTransaction binds the compiled Jupiter V6 decoder but keeps execution blocked", () => {
+  const wallet = key(1), recipient = key(2);
+  const transactionBase64 = buildJupiterV6InspectionTransaction({
+    payer: wallet, data: jupiterRouteInstructionData()
+  });
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64, config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /decoded by Transaction Guard.*execution remains blocked/);
+  assert.equal(result.instructionDecoded, true);
+  assert.equal(result.programIdentityVerified, true);
+  assert.equal(result.instruction, "route");
+  assert.equal(result.inAmount, "1000");
+  assert.equal(result.quotedOutAmount, "900");
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
 test("Transaction Guard inspection rejects unsupported Jupiter discriminators and remains blocked", () => {
   const wallet = key(1), recipient = key(2);
   const data = jupiterRouteInstructionData();
