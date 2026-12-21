@@ -69,21 +69,27 @@ function cloneAndFreezeConfig(input) {
   }
   if (!Array.isArray(input.expectedSwapAccounts)) throw new Error("expectedSwapAccounts must be an array");
 
-  const allowedProgramIds = [...new Set(input.allowedProgramIds.map(value => {
+  const allowedProgramIds = input.allowedProgramIds.map(value => {
     const key = String(value);
     decodeBase58(key);
     return key;
-  }))];
+  });
+  if (new Set(allowedProgramIds).size !== allowedProgramIds.length) {
+    throw new Error("configured program allowlist contains duplicate program IDs");
+  }
   // This module currently implements only the System Program decoder.
   // Do not let configuration imply that unsupported programs are trusted.
   if (allowedProgramIds.length !== 1 || allowedProgramIds[0] !== systemProgramId) {
     throw new Error("configured program allowlist must contain only the decoded System Program");
   }
-  const expectedSwapAccounts = [...new Set(input.expectedSwapAccounts.map(value => {
+  const expectedSwapAccounts = input.expectedSwapAccounts.map(value => {
     const key = String(value);
     decodeBase58(key);
     return key;
-  }))];
+  });
+  if (new Set(expectedSwapAccounts).size !== expectedSwapAccounts.length) {
+    throw new Error("expected swap account configuration contains duplicate accounts");
+  }
 
   const maxInstructions = input.maxInstructions === undefined ? 32 : input.maxInstructions;
   if (!Number.isInteger(maxInstructions) || maxInstructions < 1 || maxInstructions > 256) {
