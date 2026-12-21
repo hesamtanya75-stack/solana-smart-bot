@@ -105,9 +105,15 @@ function cloneAndFreezeConfig(input) {
       if (!Array.isArray(entry.addresses) || entry.addresses.length === 0 || entry.addresses.length > 256) {
         throw new Error("lookup table must provide its single ordered addresses array");
       }
-      addressLookupTables[tableKey] = {
-        addresses: entry.addresses.map(key => { const s = String(key); decodeBase58(s); return s; })
-      };
+      const addresses = entry.addresses.map(key => {
+        const s = String(key);
+        decodeBase58(s);
+        return s;
+      });
+      if (new Set(addresses).size !== addresses.length) {
+        throw new Error("lookup table configuration contains duplicate addresses");
+      }
+      addressLookupTables[tableKey] = { addresses };
     }
   }
 
