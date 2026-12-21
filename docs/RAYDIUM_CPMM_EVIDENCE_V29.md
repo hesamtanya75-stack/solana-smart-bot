@@ -109,12 +109,50 @@ These account-page observations are current-state explorer data. The pool and Am
 
 Evidence boundary: Solscan's transaction account roles and swap event establish which pool/config/vault addresses this transaction referenced. They do **not** by themselves prove the current fetched account owner, discriminator, exact account layout, stored config index/bump, PDA derivations, or historical transaction-time account bytes.
 
+### Solscan Data-tab decoding and independent PDA derivations
+
+The public Solscan Data tab was inspected read-only for the identified PoolState and AmmConfig. Solscan exposes JSON/Table decoded fields plus Hex/Base64 raw-data views.
+
+**PoolState JSON decode (637 bytes; owner is the canonical CPMM program):**
+- `amm_config`: `CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ`
+- `pool_creator`: `5CEbueQnq1Ym2uSSx2xXds3jQAqT1BDnkA59RZobSPAG`
+- `token_0_vault`: `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1` (ZOGE)
+- `token_1_vault`: `7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ` (ZEC)
+- `lp_mint`: `2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h`
+- `token_0_mint`: `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4` (ZOGE)
+- `token_1_mint`: `A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS` (ZEC)
+- `token_0_program`: Token-2022 `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`
+- `token_1_program`: SPL Token `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`
+- `observation_key`: `6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd`
+- `auth_bump`: 253; `status`: 0; `lp_mint_decimals`: 9; `mint_0_decimals`: 6; `mint_1_decimals`: 8
+- `lp_supply`: 367629749270; `protocol_fees_token_0`: 1278897243; `protocol_fees_token_1`: 504447; `fund_fees_token_0`: 1367372294; `fund_fees_token_1`: 145020
+- `open_time`: 1796682663; `recent_epoch`: 1120; `creator_fee_on`: 2; `enable_creator_fee`: true; `creator_fees_token_0`: 0; `creator_fees_token_1`: 322818. Padding arrays were collapsed by the explorer.
+
+**AmmConfig JSON/Hex decode (236 bytes; owner is the canonical CPMM program):**
+- Discriminator prefix: `da f4 21 68 cb cb 2b 6f` (`daf42168cbcb2b6f`)
+- `bump`: 254; `disable_create_pool`: false; `index`: 11 (u16 little-endian in account data)
+- `trade_fee_rate`: 2500; `protocol_fee_rate`: 120000; `fund_fee_rate`: 40000; `create_pool_fee`: 150000000
+- `protocol_owner`: `ProCXqRcXJjoUd1RNoo28bSizAA6EEqt9wURZYPDc5u`
+- `fund_owner`: `FUNDduJTA7XcckKHKfAoEnnhuSud2JUCUZv6opWEjrBU`
+- `creator_fee_rate`: 10000; `creator_fee_share_rate`: 50000; padding is 14 zero items.
+
+**Independent PDA recomputation** used Solana's PDA construction (SHA-256 over concatenated seeds, program ID, and `ProgramDerivedAddress`, with the Ed25519 off-curve test and descending bump search). Every derived address below matches the account address/decoded state observed above:
+- AmmConfig: seeds `["amm_config", u16_be(11)]` → `CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ`, bump 254.
+- PoolState: seeds `["pool", AmmConfig, token_0_mint, token_1_mint]`, where token-0 mint bytes sort before token-1 mint bytes → `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`, PDA bump 254.
+- Vault authority: `["vault_and_lp_mint_auth_seed"]` → `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL`, bump 253; matches PoolState `auth_bump` 253 and vault account owner display.
+- Token-0 (ZOGE) vault: `["pool_vault", PoolState, token_0_mint]` → `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1`, bump 255.
+- Token-1 (ZEC) vault: `["pool_vault", PoolState, token_1_mint]` → `7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ`, bump 253.
+- LP mint: `["pool_lp_mint", PoolState]` → `2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h`, bump 253.
+- Observation: `["observation", PoolState]` → `6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd`, bump 255.
+
+The explorer's PoolState JSON decode and the independently recomputed PDAs agree on the PoolState, AmmConfig, mint ordering, both vaults, LP mint, observation account, and authority bump. This is strong current-account identity/layout evidence. The full PoolState discriminator bytes were not separately transcribed in this inspection; preserve that sub-check as pending until captured from the raw Hex/Base64 view or verified against an independently fetched account-data response. The AmmConfig discriminator bytes were captured from its Hex view.
+
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
-2. Pool account owner and allocated size: PASS (Solscan current account page reports canonical CPMM owner and 637 bytes). Exact discriminator and full state-field decode — BLOCKED pending raw account-data verification.
-3. AmmConfig owner and allocated size: PASS (Solscan current account page reports canonical CPMM owner and 236 bytes). Exact discriminator, stored index/bump, and PDA derivation — BLOCKED pending raw account-data verification.
-4. PoolState decoded AmmConfig, mint pair, vault pair, LP mint, token-program IDs, observation account, and authority bump reconciled against fetched account bytes — BLOCKED.
+2. Pool account owner, allocated size, and decoded field reconciliation: PASS at Solscan decoded-account evidence level (canonical CPMM owner, 637 bytes, decoded state fields reconcile to the identified config/mints/vaults/LP mint/token programs/observation/authority bump). Exact PoolState discriminator capture from raw bytes remains BLOCKED.
+3. AmmConfig owner, allocated size, discriminator, decoded index/bump and PDA derivation: PASS (canonical owner, 236 bytes, discriminator `daf42168cbcb2b6f`, index 11, bump 254; independently derived PDA matches).
+4. PoolState, AmmConfig, vault, LP mint, observation and authority PDA derivations: PASS for the exact observed seeds and addresses. Token-account raw extension-policy validation remains BLOCKED.
 5. Vault mint and displayed authority/state: PASS at explorer account-page level for both vaults. Full token-account owner/program, authority, extension-policy and withheld-fee reconciliation from raw account data — BLOCKED.
 6. Historical transaction-time account bytes/snapshot provenance — BLOCKED. A later confirmed RPC account read is current-state evidence, not proof of historical transaction-time bytes.
 7. Independent deployed-program provenance/source-equivalence review for the exact deployed binary — BLOCKED.
@@ -130,4 +168,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Pool/AmmConfig discriminator and field decoding, AmmConfig PDA derivation, full state reconciliation, historical transaction-time state, and deployed-binary equivalence remain BLOCKED. Pool/AmmConfig owner and allocated-size checks, and vault mint/authority explorer checks, are PASS at the stated evidence level.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. PoolState raw discriminator capture, historical transaction-time state, full raw token-account extension-policy validation, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
