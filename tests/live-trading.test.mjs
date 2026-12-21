@@ -26,7 +26,7 @@ function shortVec(value) {
   return out;
 }
 
-function unsignedTransactionEnvelope(payer = EXPECTED_BOT_WALLET) {
+function unsignedTransactionEnvelope(payer = EXPECTED_BOT_WALLET, { invalidInstructionIndex = false } = {}) {
   const keys = [
     decodeBase58(payer),
     new Array(32).fill(2),
@@ -38,7 +38,7 @@ function unsignedTransactionEnvelope(payer = EXPECTED_BOT_WALLET) {
     ...keys.flat(),
     ...new Array(32).fill(7),
     ...shortVec(1),
-    2,
+    invalidInstructionIndex ? 3 : 2,
     ...shortVec(2), 0, 1,
     ...shortVec(1), 0
   ];
@@ -190,6 +190,19 @@ test("rejects duplicate address indexes within a Jupiter ALT lookup", async () =
       outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }]
     }), { status: 200 })
   }), /duplicate address lookup index/);
+});
+
+test("rejects compiled instruction indexes outside the resolved account list", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test",
+      transaction: unsignedTransactionEnvelope(EXPECTED_BOT_WALLET, { invalidInstructionIndex: true }),
+      outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /instruction account index is out of range/);
 });
 
 test("rejects tiny non-transaction payloads returned as a Jupiter transaction", async () => {
