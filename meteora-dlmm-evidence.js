@@ -277,6 +277,64 @@ async function verifyMeteoraReservePdas(input = {}) {
   }
 }
 
+const METEORA_ILM_BASE = "MFGQxwAmB91SwuYX36okv2Qmdc9aMuHTwWGUrp4AtB1";
+
+function comparePublicKeys(left, right) {
+  const a = publicKeyBytes(left);
+  const b = publicKeyBytes(right);
+  for (let i = 0; i < 32; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+async function verifyMeteoraPoolPda(input = {}) {
+  try {
+    const { accountAddress, accountInfo } = input && typeof input === "object" ? input : {};
+    const decoded = decodeMeteoraLbPairAccount({ accountAddress, accountInfo });
+    if (!decoded.ok) throw Error(decoded.reason);
+
+    // The pinned SDK maps PairType=2 to customizable-permissionless LB pairs.
+    // Other pair types use distinct seed schemes and remain explicitly blocked.
+    if (decoded.pairType !== 2) {
+      throw Error("Meteora pool PDA pair type is not yet supported by the pinned verifier");
+    }
+
+    const left = comparePublicKeys(decoded.tokenXMint, decoded.tokenYMint) <= 0
+      ? decoded.tokenXMint : decoded.tokenYMint;
+    const right = left === decoded.tokenXMint ? decoded.tokenYMint : decoded.tokenXMint;
+    const derived = await findProgramAddress([
+      publicKeyBytes(METEORA_ILM_BASE),
+      publicKeyBytes(left),
+      publicKeyBytes(right)
+    ]);
+    if (derived.address !== accountAddress) {
+      throw Error("Meteora LbPair address does not match the independently re-derived pool PDA");
+    }
+
+    return Object.freeze({
+      ...decoded,
+      reason: "Meteora PairType=2 pool PDA independently re-derived from pinned SDK ILM_BASE and sorted mint seeds",
+      poolPdaVerified: true,
+      poolPdaBump: derived.bump,
+      reservePdasVerified: false,
+      mintAccountsVerified: false,
+      reserveAccountsVerified: false,
+      transactionTimeStateVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return Object.freeze({
+      ok: false,
+      reason: error?.message || "Meteora pool PDA evidence rejected",
+      poolPdaVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  }
+}
+
 module.exports = Object.freeze({
   METEORA_DLMM_PROGRAM_ID,
   SOURCE_REPOSITORY,
@@ -286,5 +344,6 @@ module.exports = Object.freeze({
   ACCOUNT_DISCRIMINATOR,
   OFFSETS,
   decodeMeteoraLbPairAccount,
-  verifyMeteoraReservePdas
+  verifyMeteoraReservePdas,
+  verifyMeteoraPoolPda
 });
