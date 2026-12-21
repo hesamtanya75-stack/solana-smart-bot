@@ -110,6 +110,21 @@ function config(wallet, recipient) {
   };
 }
 
+test("rejects a spoofed System Program ID in caller-supplied guard config", () => {
+  const wallet = key(1), recipient = key(2), spoofedProgram = key(9);
+  const unsafeConfig = {
+    ...config(wallet, recipient),
+    systemProgramId: spoofedProgram,
+    allowedProgramIds: [spoofedProgram]
+  };
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: "AA==",
+    config: unsafeConfig
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /pinned canonical program ID/);
+});
+
 test("rejects a transaction with no instructions", () => {
   const wallet = key(1), recipient = key(2);
   const result = txGuard.guardJupiterTransaction({
