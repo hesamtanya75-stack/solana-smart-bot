@@ -14,6 +14,8 @@ const ACCOUNT_TYPE_MINT = 1;
 const ACCOUNT_TYPE_TOKEN = 2;
 const EXT_TRANSFER_FEE_CONFIG = 1;
 const EXT_TRANSFER_FEE_AMOUNT = 2;
+const EXT_METADATA_POINTER = 18;
+const EXT_TOKEN_METADATA = 19;
 const verifiedTransferFeeConfigs = new WeakSet();
 
 function fail(reason) {
@@ -74,6 +76,58 @@ function parseTlv(bytes, kind) {
   return entries;
 }
 
+function readMetadataString(bytes, state) {
+  const length = readU32LE(bytes, state.offset);
+  state.offset += 4;
+  if (length > 1024 || state.offset + length > bytes.length) {
+    throw new Error("TokenMetadata string length is invalid or truncated");
+  }
+  const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(state.offset, state.offset + length));
+  state.offset += length;
+  return value;
+}
+
+function readU32LE(bytes, offset) {
+  if (offset < 0 || offset + 4 > bytes.length) throw new Error("u32 field is truncated");
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true);
+}
+
+function decodeMetadataPointer(value) {
+  if (value.length !== 64) throw new Error("MetadataPointer must be exactly 64 bytes");
+  const authority = value.slice(0, 32);
+  const metadataAddress = value.slice(32, 64);
+  return Object.freeze({
+    authorityHex: authority.every(byte => byte === 0) ? null : Buffer.from(authority).toString("hex"),
+    metadataAddressHex: Buffer.from(metadataAddress).toString("hex")
+  });
+}
+
+function decodeTokenMetadata(value) {
+  if (value.length < 68) throw new Error("TokenMetadata header is truncated");
+  const updateAuthority = value.slice(0, 32);
+  const mint = value.slice(32, 64);
+  const state = { offset: 64 };
+  const name = readMetadataString(value, state);
+  const symbol = readMetadataString(value, state);
+  const uri = readMetadataString(value, state);
+  const count = readU32LE(value, state.offset);
+  state.offset += 4;
+  if (count > 32) throw new Error("TokenMetadata additional metadata count exceeds limit");
+  const additionalMetadata = [];
+  for (let i = 0; i < count; i++) {
+    const key = readMetadataString(value, state);
+    const entryValue = readMetadataString(value, state);
+    additionalMetadata.push(Object.freeze({ key, value: entryValue }));
+  }
+  if (state.offset !== value.length) throw new Error("TokenMetadata contains trailing bytes");
+  return Object.freeze({
+    updateAuthorityHex: updateAuthority.every(byte => byte === 0) ? null : Buffer.from(updateAuthority).toString("hex"),
+    mintHex: Buffer.from(mint).toString("hex"),
+    name, symbol, uri,
+    additionalMetadata: Object.freeze(additionalMetadata)
+  });
+}
+
 function decodeTransferFeeConfig(value) {
   if (value.length !== 108) throw new Error("TransferFeeConfig must be exactly 108 bytes");
   const older = {
@@ -108,6 +162,8 @@ function decodeToken2022Account({ owner, data, kind } = {}) {
     const extensions = [];
     let transferFeeConfig = null;
     let transferFeeAmount = null;
+    let metadataPointer = null;
+    let tokenMetadata = null;
     const unsupported = [];
 
     for (const entry of entries) {
@@ -118,6 +174,14 @@ function decodeToken2022Account({ owner, data, kind } = {}) {
         if (entry.length !== 8) throw new Error("TransferFeeAmount must be exactly 8 bytes");
         transferFeeAmount = readU64LE(entry.value, 0).toString();
         extensions.push(Object.freeze({ type: entry.type, name: "TransferFeeAmount", length: entry.length }));
+      } else if (kind === "mint" && entry.type === EXT_METADATA_POINTER) {
+        metadataPointer = decodeMetadataPointer(entry.value);
+        unsupported.push(entry.type);
+        extensions.push(Object.freeze({ type: entry.type, name: "MetadataPointer", length: entry.length, supported: false }));
+      } else if (kind === "mint" && entry.type === EXT_TOKEN_METADATA) {
+        tokenMetadata = decodeTokenMetadata(entry.value);
+        unsupported.push(entry.type);
+        extensions.push(Object.freeze({ type: entry.type, name: "TokenMetadata", length: entry.length, supported: false }));
       } else {
         unsupported.push(entry.type);
         extensions.push(Object.freeze({ type: entry.type, name: "Unsupported", length: entry.length }));
