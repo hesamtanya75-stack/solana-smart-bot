@@ -301,6 +301,44 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
   }
 }
 
+function bindJupiterRouteDestinationVaultEvidence({ routeBinding, expectedOutputMint, expectedVaultAuthority, vaultEvidence, walletTokenEvidence } = {}) {
+  try {
+    if (!routeBinding || routeBinding.ok !== true || routeBinding.accountBindingsVerified !== true ||
+        !Array.isArray(routeBinding.resolvedAccounts) || routeBinding.resolvedAccounts.length !== 9 ||
+        routeBinding.decodedInstruction?.instruction !== "route") {
+      throw new Error("verified legacy Jupiter route account binding is required");
+    }
+    decodeBase58(expectedOutputMint); decodeBase58(expectedVaultAuthority);
+    const vaultAddress = routeBinding.resolvedAccounts[4];
+    if (routeBinding.resolvedAccounts[5] !== expectedOutputMint) {
+      throw new Error("Jupiter route destination mint does not match the expected output mint");
+    }
+    if (!vaultEvidence || vaultEvidence.ok !== true || vaultEvidence.source !== "solana-json-rpc" ||
+        vaultEvidence.commitment !== "confirmed" || !Number.isSafeInteger(vaultEvidence.slot) ||
+        vaultEvidence.slot <= 0 || vaultEvidence.tokenAccountAddress !== vaultAddress ||
+        vaultEvidence.authority !== expectedVaultAuthority || vaultEvidence.mint !== expectedOutputMint ||
+        vaultEvidence.tokenProgramId !== TOKEN_PROGRAM_ID ||
+        typeof vaultEvidence.amount !== "string" || !/^(0|[1-9][0-9]*)$/.test(vaultEvidence.amount)) {
+      throw new Error("destination vault evidence does not match the compiled Jupiter route account, expected authority, and output mint");
+    }
+    if (!walletTokenEvidence || walletTokenEvidence.ok !== true ||
+        walletTokenEvidence.walletTokenEvidenceBound !== true ||
+        walletTokenEvidence.sharedRpcContextSlot !== vaultEvidence.slot) {
+      throw new Error("destination vault and wallet ATA evidence must share one confirmed RPC context slot");
+    }
+    return {
+      ok: true,
+      reason: "Jupiter destination vault address, authority, output mint, token program, and RPC slot are bound",
+      destinationVaultEvidenceBound: true,
+      destinationVaultBalance: vaultEvidence.amount,
+      sharedRpcContextSlot: vaultEvidence.slot,
+      executionApproved: false
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Jupiter destination vault binding rejected" };
+  }
+}
+
 function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, expectedInputMint, expectedOutputMint, sourceEvidence, userDestinationEvidence } = {}) {
   try {
     if (!routeBinding || routeBinding.ok !== true ||
@@ -363,4 +401,4 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence };
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
