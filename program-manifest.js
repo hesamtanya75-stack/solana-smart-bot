@@ -107,7 +107,7 @@ const entries = [
     schemaTypeDefinitionCount: 88,
     sourceCodeOpenSourced: false,
     poolStateDecoded: true,
-    poolPdaVerificationImplemented: false,
+    poolPdaVerificationImplemented: false,\n    reservePdaVerificationImplemented: true,
     mintPairVerificationImplemented: false,
     vaultPdaAndAuthorityVerificationImplemented: false,
     deployedProgramSourceEquivalenceVerified: false,
