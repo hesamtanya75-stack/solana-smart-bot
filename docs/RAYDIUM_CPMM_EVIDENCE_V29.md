@@ -284,3 +284,18 @@ The Transaction Guard inspection result now preserves the decoded Jupiter V6 `sl
 The existing Token-2022 amount policy has a separate evidence-gated net-output calculation: it requires an opaque verified Token-2022 output ATA/mint snapshot plus confirmed epoch provenance, selects the active TransferFeeConfig schedule, and checks the calculated net amount against a supplied minimum. The policy is not yet bound to the compiled Jupiter instruction in Transaction Guard.
 
 **Still blocked:** the compiled-instruction-to-net-minimum binding must be proven against the pinned Jupiter V6 instruction/program semantics before the guard can safely derive the applicable minimum from the decoded instruction. A caller-supplied minimum is not accepted as proof. Until this is independently established and tested, Token-2022 output fee handling remains inspection-only and execution remains blocked.
+
+
+## 9. Jupiter Token-2022 route-version boundary — source review
+
+A follow-up source review confirms that the current V29 decoder profile must not be treated as proof of Jupiter's current Token-2022 fee path:
+
+- The decoder is pinned to the archived `jup-ag/jupiter-cpi` snapshot `12bc5f67b94a2c3edc74d6e721a19442124a0bad`. That repository describes itself as an Anchor-IDL-generated CPI helper; it is not the current Swap API V2 implementation.
+- The V29 account-binding profile for legacy `route` requires the classic SPL Token Program. The current pinned decoder does not decode or bind the complete Swap API V2 instruction profile.
+- Jupiter's current developer guide marks Metis Swap V1 deprecated and directs integrators to Swap API V2. It explicitly says `instructionVersion=V2` enables Token-2022 fees and describes `otherAmountThreshold` as the quote's minimum acceptable output after applying slippage. Reference: https://developers.jup.ag/docs/guides/how-to-build-a-custom-swap-with-metis (reviewed 2026-12-21).
+- The current Jupiter instruction-parser IDL snapshot at `jup-ag/instruction-parser` commit `e6f77951377847c579112e6a16d8c17c5c092485` contains shared-account route account layouts with optional `token2022Program` and explicit source/destination mint accounts. This is not the same account profile as the V29 legacy `route` binding. Reference: https://github.com/jup-ag/instruction-parser/blob/e6f77951377847c579112e6a16d8c17c5c092485/src/idl/jupiter.ts.
+- The April 2024 Offside Labs audit for the older Jupiter Aggregator program records a historical `get_minimum_out_amount` calculation using ceiling division of `amount * (10,000 - slippageBps) / 10,000`, and describes the slippage check on the final output token. Its audited program commit is `7c3a9ae6cbe9034f6108cf2bb260ac578667940c`; this is useful historical V6 evidence, not proof of the current Swap API V2 Token-2022 fee semantics. Reference: https://station.jup.ag/assets/files/Jupiter-Aggregator-Apr-2024-0c8eea115e78830ed70ce748b47debfa.pdf.
+
+**Still BLOCKED:** do not derive a Token-2022 net minimum from the legacy V6 `quotedOutAmount` and `slippageBps` fields, and do not accept quote/API `otherAmountThreshold` as a substitute for verifying the compiled on-chain instruction. The next required evidence is a pinned Swap API V2 instruction/IDL and authoritative on-chain semantics for the gross-to-net output and fee ordering, followed by a separate decoder/account-binding test profile. Until then the existing V29 V6 path remains inspection-only for this purpose; Token-2022 fee binding, signing, submission, and execution approval remain BLOCKED.
+
+The Guard now also exposes `slippageBps` and `platformFeeBps` in its main Jupiter-decoded rejection result, with dedicated assertions. This is observability only and does not change the Fail-Closed decision.
