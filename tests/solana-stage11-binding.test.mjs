@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import stage11 from "../solana-stage11-binding.js";
+import stage16 from "../solana-stage16-route-binding.js";
 
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -10,6 +11,7 @@ const B = "SysvarC1ock11111111111111111111111111111111";
 const SIGNATURE = "1".repeat(64);
 const U64_MAX = 0xffffffffffffffffn;
 const ALT_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
+const JUPITER = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 
 function u64(bytes, offset, value) {
   let n = BigInt(value);
@@ -147,4 +149,94 @@ test("Stage 11 verified transaction evidence cannot be forged or cloned", async 
   assert.equal(stage11.isVerifiedStage11Evidence({ ...genuine }), false);
   assert.equal(stage11.isVerifiedStage11Evidence({ ok: true, source: "solana-json-rpc", commitment: "confirmed" }), false);
   assert.equal(stage11.isVerifiedStage11Evidence(await verify(fixture({ cpiProgram: SYSTEM }))), false);
+});
+
+
+function jupiterRouteInstruction() {
+  const discriminator = Buffer.from("e517cb977ae3ad2a", "hex");
+  const planHeader = Buffer.alloc(4);
+  planHeader.writeUInt32LE(1, 0);
+  const plan = Buffer.from([7, 100, 0, 1]); // Raydium, 100%, input index 0, output index 1
+  const amounts = Buffer.alloc(19);
+  amounts.writeBigUInt64LE(1000n, 0);
+  amounts.writeBigUInt64LE(900n, 8);
+  amounts.writeUInt16LE(50, 16);
+  amounts.writeUInt8(0, 18);
+  return Buffer.concat([discriminator, planHeader, plan, amounts]).toString("base64");
+}
+
+function routeQuote(overrides = {}) {
+  return {
+    router: "metis",
+    signature: SIGNATURE,
+    inputMint: A,
+    outputMint: B,
+    inAmount: "1000",
+    outAmount: "900",
+    routePlan: [{
+      percent: 100,
+      swapInfo: {
+        label: "Raydium",
+        ammKey: TABLE,
+        inputMint: A,
+        outputMint: B,
+        inAmount: "1000",
+        outAmount: "900"
+      }
+    }],
+    ...overrides
+  };
+}
+
+test("Stage 16 binds Jupiter route hops and aggregate amounts to the exact opaque Stage 11 transaction", async () => {
+  const evidence = await verify(fixture({ jupiterInstruction: jupiterRouteInstruction() }));
+  assert.equal(stage11.isVerifiedStage11Evidence(evidence), true);
+  const result = stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: routeQuote() });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.routeBindingVerified, true);
+  assert.equal(result.signature, SIGNATURE);
+  assert.equal(result.transactionSlot, 10);
+  assert.equal(result.boundHops.length, 1);
+  assert.equal(result.boundHops[0].protocolVariant, "Raydium");
+  assert.equal(result.poolIdentityVerified, false);
+  assert.equal(result.mintBindingVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("Stage 16 rejects cloned evidence, wrong signature, and mismatched route amounts", async () => {
+  const evidence = await verify(fixture({ jupiterInstruction: jupiterRouteInstruction() }));
+  assert.equal(stage16.evaluateRouteBinding({
+    stage11Evidence: { ...evidence }, routeQuote: routeQuote()
+  }).ok, false);
+  assert.equal(stage16.evaluateRouteBinding({
+    stage11Evidence: evidence, routeQuote: routeQuote({ signature: "2".repeat(64) })
+  }).ok, false);
+  assert.equal(stage16.evaluateRouteBinding({
+    stage11Evidence: evidence, routeQuote: routeQuote({ outAmount: "901" })
+  }).ok, false);
+});
+
+test("Stage 16 rejects altered hop protocol, split, unsupported router, and absent Jupiter instruction", async () => {
+  const evidence = await verify(fixture({ jupiterInstruction: jupiterRouteInstruction() }));
+  const alteredHop = routeQuote();
+  alteredHop.routePlan[0].swapInfo.label = "Meteora";
+  assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: alteredHop }).ok, false);
+  const alteredSplit = routeQuote();
+  alteredSplit.routePlan[0].percent = 99;
+  assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: alteredSplit }).ok, false);
+  assert.equal(stage16.evaluateRouteBinding({
+    stage11Evidence: evidence, routeQuote: routeQuote({ router: "jupiterz" })
+  }).ok, false);
+  const noRoute = await verify(fixture());
+  assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: noRoute, routeQuote: routeQuote() }).ok, false);
+});
+
+test("Stage 11 exposes only an immutable transaction snapshot for authentic evidence", async () => {
+  const evidence = await verify(fixture());
+  const transaction = stage11.getVerifiedStage11Transaction(evidence);
+  assert.ok(transaction);
+  assert.equal(Object.isFrozen(transaction), true);
+  assert.equal(Object.isFrozen(transaction.transaction.message.instructions), true);
+  assert.equal(stage11.getVerifiedStage11Transaction({ ...evidence }), null);
+  assert.throws(() => { transaction.slot = 999; }, TypeError);
 });
