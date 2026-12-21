@@ -76,21 +76,26 @@ test("expired protected API sessions clear the in-memory token and return the UI
 test("a failed password or MFA login does not get misclassified as an expired session", async () => {
   const match = html.match(/async function serverRequest\(path, options = \{\}\) \{[\s\S]*?\n\}/);
   assert.ok(match, "serverRequest() must exist");
+  let loginHeaders;
   const context = {
     serverToken: "stale-token",
     serverModeReady: false,
     serverMfaChallenge: "challenge-in-progress",
     serverLogin: { style: { display: "flex" } },
     document: { getElementById: () => null },
-    fetch: async () => ({
-      status: 401,
-      ok: false,
-      json: async () => ({ error: "Invalid password" })
-    })
+    fetch: async (_path, options) => {
+      loginHeaders = options.headers;
+      return {
+        status: 401,
+        ok: false,
+        json: async () => ({ error: "Invalid password" })
+      };
+    }
   };
   const request = vm.runInNewContext(match[0] + "; serverRequest", context);
   await assert.rejects(() => request("/api/login", { method: "POST" }), /Invalid password/);
   assert.equal(context.serverToken, "stale-token");
+  assert.equal(loginHeaders.Authorization, undefined);
   assert.equal(context.serverModeReady, false);
   assert.equal(context.serverMfaChallenge, "challenge-in-progress");
 });
