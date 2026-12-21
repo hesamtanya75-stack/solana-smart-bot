@@ -222,7 +222,7 @@ test("uses the existing Alchemy Worker binding or read-only public mainnet fallb
     wallet: WALLET, mint: MINT, expectedAmount: "42", env: {}, fetchImpl
   });
   assert.equal(fallback.ok, true, fallback.reason);
-  assert.equal(calls[1].url, "https://api.mainnet-beta.solana.com");
+  assert.equal(calls[1].url, "https://api.mainnet-beta.solana.com/");
 });
 
 test("prefers an explicit Worker SOLANA_RPC_URL and rejects malformed Alchemy URLs", async () => {
