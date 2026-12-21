@@ -150,6 +150,25 @@ test("malformed Jupiter order fails closed", async () => {
   }), /incomplete or non-executable/);
 });
 
+test("rejects mint strings that look like Base58 but do not decode to 32 bytes", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    inputMint: "11111111111111111111111111111111",
+    outputMint: "111111111111111111111111111111111111111111111",
+    amountLamports: 1000000,
+    fetchImpl: async () => { throw new Error("fetch must not run for an invalid mint key"); }
+  }), /Invalid token mint public key/);
+});
+
+test("rejects Base58-invalid mint characters before network access", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "0EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => { throw new Error("fetch must not run for an invalid mint key"); }
+  }), /Invalid token mint public key/);
+});
+
 test("Jupiter cannot silently change the requested input amount or mint", async () => {
   await assert.rejects(() => getJupiterOrder({
     env: goodEnv,
