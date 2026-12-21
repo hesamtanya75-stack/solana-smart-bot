@@ -115,6 +115,78 @@ function decodeRoutePlan(bytes, state) {
   if (totalPercent !== 100) throw new Error("Jupiter route-plan percentages must total 100");
   return routePlan;
 }
+const CLASSIC_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+function validateJupiterV6RouteAccountBindings({ decoded, accountKeys, accountIndexes, accountPrivileges, expected } = {}) {
+  try {
+    if (!decoded || decoded.ok !== true || decoded.instruction !== "route") {
+      throw new Error("only the pinned Jupiter V6 route instruction is supported for account binding");
+    }
+    if (!Array.isArray(accountKeys) || !Array.isArray(accountIndexes) ||
+        !Array.isArray(accountPrivileges) || !expected || typeof expected !== "object") {
+      throw new Error("compiled message keys, indexes, privileges, and expected bindings are required");
+    }
+    const expectedRoles = [
+      ["tokenProgramId", CLASSIC_TOKEN_PROGRAM_ID],
+      ["walletPublicKey", expected.walletPublicKey],
+      ["sourceTokenAccount", expected.sourceTokenAccount],
+      ["userDestinationTokenAccount", expected.userDestinationTokenAccount],
+      ["destinationTokenAccount", expected.destinationTokenAccount],
+      ["destinationMint", expected.destinationMint],
+      ["platformFeeAccount", expected.platformFeeAccount],
+      ["eventAuthority", expected.eventAuthority],
+      ["jupiterProgramId", JUPITER_V6_PROGRAM_ID]
+    ];
+    if (accountIndexes.length !== expectedRoles.length) {
+      throw new Error("Jupiter route account index count does not match pinned IDL");
+    }
+    if (accountPrivileges.length !== accountKeys.length) {
+      throw new Error("compiled account privilege table length does not match account keys");
+    }
+    const resolved = accountIndexes.map(index => {
+      if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+        throw new Error("Jupiter route account index is out of range");
+      }
+      return accountKeys[index];
+    });
+    for (let i = 0; i < expectedRoles.length; i++) {
+      const [role, value] = expectedRoles[i];
+      if (typeof value !== "string" || value.length === 0) {
+        throw new Error("trusted expected binding is missing: " + role);
+      }
+      if (resolved[i] !== value) {
+        throw new Error("Jupiter route account binding mismatch: " + role);
+      }
+    }
+    for (let i = 0; i < accountIndexes.length; i++) {
+      const privilege = accountPrivileges[accountIndexes[i]];
+      if (!privilege || typeof privilege.signer !== "boolean" || typeof privilege.writable !== "boolean") {
+        throw new Error("Jupiter route account privilege evidence is malformed");
+      }
+      const signerRequired = i === 1;
+      if (privilege.signer !== signerRequired) {
+        throw new Error(signerRequired
+          ? "Jupiter user transfer authority must be the sole instruction signer"
+          : "unexpected signer privilege on Jupiter route account");
+      }
+    }
+    if (decoded.platformFeeBps !== 0) {
+      throw new Error("nonzero Jupiter platform fee is unsupported by this account binding profile");
+    }
+    return {
+      ok: true,
+      reason: "Jupiter V6 route account keys and signer privileges match the pinned route profile",
+      accountBindingsVerified: true,
+      signerPrivilegesVerified: true,
+      writablePrivilegesVerified: false,
+      executionApproved: false,
+      resolvedAccounts: resolved
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Jupiter route account binding rejected" };
+  }
+}
+
 function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accountIndexes, data, routerHint } = {}) {
   try {
     if (!Array.isArray(accountKeys) || accountKeys.length === 0) {
@@ -208,5 +280,6 @@ function decodeJupiterV6Instruction({ programId, compiledProgramId, data, accoun
 module.exports = {
   JUPITER_V6_PROGRAM_ID,
   decodeJupiterV6Instruction,
-  decodeJupiterV6CompiledInstruction
+  decodeJupiterV6CompiledInstruction,
+  validateJupiterV6RouteAccountBindings
 };
