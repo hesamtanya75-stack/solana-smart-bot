@@ -4,6 +4,7 @@ const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const verifiedWalletAtaEvidence = new WeakSet();
 const verifiedDestinationVaultEvidence = new WeakSet();
+const verifiedWalletRouteTokenEvidence = new WeakSet();
 const ASSOCIATED_TOKEN_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
 const P = (1n << 255n) - 19n;
@@ -327,8 +328,8 @@ function bindJupiterRouteDestinationVaultEvidence({ routeBinding, expectedOutput
         typeof vaultEvidence.amount !== "string" || !/^(0|[1-9][0-9]*)$/.test(vaultEvidence.amount)) {
       throw new Error("destination vault evidence does not match the compiled Jupiter route account, expected authority, and output mint");
     }
-    if (!walletTokenEvidence || walletTokenEvidence.ok !== true ||
-        walletTokenEvidence.walletTokenEvidenceBound !== true ||
+    if (!walletTokenEvidence || !verifiedWalletRouteTokenEvidence.has(walletTokenEvidence) ||
+        walletTokenEvidence.ok !== true || walletTokenEvidence.walletTokenEvidenceBound !== true ||
         walletTokenEvidence.sharedRpcContextSlot !== vaultEvidence.slot) {
       throw new Error("destination vault and wallet ATA evidence must share one confirmed RPC context slot");
     }
@@ -393,7 +394,7 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
     if (sourceAmount < BigInt(inputAmount)) {
       throw new Error("verified source token balance is below the Jupiter input amount");
     }
-    return {
+    const boundEvidence = {
       ok: true,
       reason: "Jupiter route wallet, source/destination ATAs, mints, input amount, and RPC slot are bound",
       walletTokenEvidenceBound: true,
@@ -402,6 +403,8 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
       inputAmount,
       executionApproved: false
     };
+    verifiedWalletRouteTokenEvidence.add(boundEvidence);
+    return Object.freeze(boundEvidence);
   } catch (error) {
     return { ok: false, reason: error?.message || "Jupiter route token evidence binding rejected" };
   }
