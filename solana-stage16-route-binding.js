@@ -320,6 +320,7 @@ function evaluateRouteTokenAccountBinding({
       sourceBalanceCoversInput: result.sourceBalanceCoversInput,
       sharedRpcContextSlot: result.sharedRpcContextSlot,
       inputAmount: result.inputAmount,
+      walletTokenEvidence: result,
       executionApproval: "BLOCKED"
     });
   } catch (error) {
@@ -335,10 +336,11 @@ function evaluateRouteDestinationVaultBinding({
     if (!routeAccountBinding || !verifiedRouteAccountBindings.has(routeAccountBinding)) {
       throw new Error("opaque verified Stage 16 route account binding is required");
     }
-    if (!walletTokenEvidence || walletTokenEvidence.ok !== true ||
-        walletTokenEvidence.walletTokenEvidenceBound !== true ||
-        !Number.isSafeInteger(walletTokenEvidence.sharedRpcContextSlot)) {
-      throw new Error("verified wallet token account binding is required before destination vault binding");
+    const opaqueWalletTokenEvidence = walletTokenEvidence?.walletTokenEvidence;
+    if (!opaqueWalletTokenEvidence || opaqueWalletTokenEvidence.ok !== true ||
+        opaqueWalletTokenEvidence.walletTokenEvidenceBound !== true ||
+        !Number.isSafeInteger(opaqueWalletTokenEvidence.sharedRpcContextSlot)) {
+      throw new Error("opaque verified wallet token account binding is required before destination vault binding");
     }
     // Rebind the opaque token evidence from its source using the module's own
     // provenance check; a copied or caller-forged object is rejected there.
@@ -347,7 +349,7 @@ function evaluateRouteDestinationVaultBinding({
       expectedOutputMint,
       expectedVaultAuthority,
       vaultEvidence,
-      walletTokenEvidence
+      walletTokenEvidence: opaqueWalletTokenEvidence
     });
     if (!result.ok || result.destinationVaultEvidenceBound !== true) {
       throw new Error(result.reason || "destination vault evidence rejected");
