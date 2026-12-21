@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - mainnet-live-trading-prep
+      - v29-completion-isolated
 
 jobs:
   test:
