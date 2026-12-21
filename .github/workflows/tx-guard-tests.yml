@@ -12,6 +12,8 @@ on:
       - "tests/live-trading.test.mjs"
       - "solana-account-evidence.js"
       - "tests/solana-account-evidence.test.mjs"
+      - "solana-alt-evidence.js"
+      - "tests/solana-alt-evidence.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
   pull_request:
     paths:
@@ -19,6 +21,10 @@ on:
       - "tests/tx-guard.test.mjs"
       - "live-trading.mjs"
       - "tests/live-trading.test.mjs"
+      - "solana-account-evidence.js"
+      - "tests/solana-account-evidence.test.mjs"
+      - "solana-alt-evidence.js"
+      - "tests/solana-alt-evidence.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
 
 # Read-only ATA evidence validation is covered in the isolated guard suite.
@@ -35,4 +41,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run isolated transaction guard tests
-        run: node --test tests/tx-guard.test.mjs tests/live-trading.test.mjs tests/solana-account-evidence.test.mjs
+        run: node --test tests/tx-guard.test.mjs tests/live-trading.test.mjs tests/solana-account-evidence.test.mjs tests/solana-alt-evidence.test.mjs
