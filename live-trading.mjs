@@ -17,30 +17,104 @@ function validateUnsignedTransactionEnvelope(value) {
   }
   const binary = atob(value);
   if (btoa(binary) !== value) throw new Error("Jupiter transaction has non-canonical base64 padding bits");
-  if (binary.length < 170 || binary.length > 1232) {
-    throw new Error("Jupiter transaction envelope has an invalid serialized size");
+  if (binary.length > 1232) throw new Error("Jupiter transaction exceeds Solana's serialized size limit");
+
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+  const state = { offset: 0 };
+  const read = count => {
+    if (!Number.isSafeInteger(count) || count < 0 || state.offset + count > bytes.length) {
+      throw new Error("Jupiter transaction envelope is truncated");
+    }
+    const out = bytes.subarray(state.offset, state.offset + count);
+    state.offset += count;
+    return out;
+  };
+  const shortVec = () => {
+    let result = 0, multiplier = 1;
+    for (let i = 0; i < 3; i++) {
+      const byte = read(1)[0], digit = byte & 0x7f;
+      result += digit * multiplier;
+      if (result > 0xffff) throw new Error("Jupiter transaction compact length exceeds u16");
+      if ((byte & 0x80) === 0) {
+        if (i > 0 && digit === 0) throw new Error("Jupiter transaction has non-canonical compact length");
+        return result;
+      }
+      if (i === 2) throw new Error("Jupiter transaction has invalid compact length");
+      multiplier *= 128;
+    }
+    throw new Error("Jupiter transaction has invalid compact length");
+  };
+
+  const signatureCount = shortVec();
+  if (signatureCount < 1 || signatureCount > 64) throw new Error("Jupiter transaction has an invalid signature count");
+  const signatures = read(signatureCount * 64);
+  if (signatures.some(byte => byte !== 0)) {
+    throw new Error("Jupiter transaction must be unsigned before guard validation");
   }
 
-  // Solana wire format starts with a compact-u16 signature count followed by
-  // 64-byte signature slots. This endpoint is expected to return unsigned data.
-  const first = binary.charCodeAt(0);
-  if ((first & 0x80) !== 0 || first < 1 || first > 64) {
-    throw new Error("Jupiter transaction has an invalid signature count");
+  const first = read(1)[0];
+  let version = "legacy";
+  let requiredSignatures, readonlySigned, readonlyUnsigned;
+  if (first & 0x80) {
+    const messageVersion = first & 0x7f;
+    if (messageVersion !== 0) throw new Error("Jupiter transaction uses an unsupported message version");
+    version = 0;
+    [requiredSignatures, readonlySigned, readonlyUnsigned] = read(3);
+  } else {
+    [requiredSignatures, readonlySigned, readonlyUnsigned] = [first, ...read(2)];
   }
-  if (binary.length < 1 + first * 64 + 3) {
-    throw new Error("Jupiter transaction is truncated before its message header");
+  if (requiredSignatures !== signatureCount || requiredSignatures < 1 ||
+      readonlySigned >= requiredSignatures) {
+    throw new Error("Jupiter transaction signature header is inconsistent");
   }
-  for (let i = 1; i < 1 + first * 64; i++) {
-    if (binary.charCodeAt(i) !== 0) {
-      throw new Error("Jupiter transaction must be unsigned before guard validation");
+
+  const keyCount = shortVec();
+  if (keyCount < requiredSignatures || keyCount > 256 ||
+      requiredSignatures + readonlySigned > keyCount ||
+      readonlyUnsigned > keyCount - requiredSignatures) {
+    throw new Error("Jupiter transaction has an invalid account header");
+  }
+  read(keyCount * 32);
+  read(32); // recent blockhash
+
+  const instructionCount = shortVec();
+  if (instructionCount < 1 || instructionCount > 256) {
+    throw new Error("Jupiter transaction has an invalid instruction count");
+  }
+  const instructions = [];
+  for (let i = 0; i < instructionCount; i++) {
+    const programIndex = read(1)[0];
+    const accountCount = shortVec();
+    if (accountCount > 256) throw new Error("Jupiter transaction has too many instruction accounts");
+    const accountIndexes = read(accountCount);
+    const dataLength = shortVec();
+    read(dataLength);
+    instructions.push({ programIndex, accountIndexes: Array.from(accountIndexes) });
+  }
+
+  let loadedCount = 0;
+  if (version === 0) {
+    const lookupCount = shortVec();
+    if (lookupCount > 64) throw new Error("Jupiter transaction has too many address table lookups");
+    for (let i = 0; i < lookupCount; i++) {
+      read(32); // lookup table account key; on-chain authenticity is a separate gate
+      const writableCount = shortVec();
+      read(writableCount);
+      const readonlyCount = shortVec();
+      read(readonlyCount);
+      loadedCount += writableCount + readonlyCount;
+      if (loadedCount > 256) throw new Error("Jupiter transaction has too many loaded addresses");
     }
   }
-  const messageOffset = 1 + first * 64;
-  const messagePrefix = binary.charCodeAt(messageOffset);
-  if ((messagePrefix & 0x80) !== 0 && (messagePrefix & 0x7f) !== 0) {
-    throw new Error("Jupiter transaction uses an unsupported message version");
+  if (state.offset !== bytes.length) throw new Error("Jupiter transaction contains trailing bytes");
+  const totalKeys = keyCount + loadedCount;
+  for (const instruction of instructions) {
+    if (instruction.programIndex >= totalKeys ||
+        instruction.accountIndexes.some(index => index >= totalKeys)) {
+      throw new Error("Jupiter transaction instruction account index is out of range");
+    }
   }
-  return value;
+  return Object.freeze({ version, signatureCount, staticAccountCount: keyCount, instructionCount, loadedAddressCount: loadedCount });
 }
 
 function finitePositive(value, name) {
