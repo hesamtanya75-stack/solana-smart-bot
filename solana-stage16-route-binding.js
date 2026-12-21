@@ -2,6 +2,8 @@
 
 const stage11 = require("./solana-stage11-binding.js");
 const decoder = require("./jupiter-v6-instruction-decoder.js");
+const accountEvidence = require("./solana-account-evidence.js");
+const verifiedRouteAccountBindings = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const LABELS = new Set([
@@ -269,7 +271,7 @@ function evaluateRouteAccountBinding({ stage11Evidence, expected } = {}) {
     if (result.decodedInstruction.inAmount === null || result.decodedInstruction.quotedOutAmount === null) {
       throw new Error("route account binding requires an exact-in Jupiter route with aggregate input/output amounts");
     }
-    return Object.freeze({
+    const binding = Object.freeze({
       ok: true,
       reason: result.reason,
       routeAccountBindingVerified: true,
@@ -280,6 +282,8 @@ function evaluateRouteAccountBinding({ stage11Evidence, expected } = {}) {
       decodedInstruction: Object.freeze({ ...result.decodedInstruction }),
       executionApproval: "BLOCKED"
     });
+    verifiedRouteAccountBindings.add(binding);
+    return binding;
   } catch (error) {
     return {
       ok: false,
@@ -290,4 +294,75 @@ function evaluateRouteAccountBinding({ stage11Evidence, expected } = {}) {
   }
 }
 
-module.exports = { evaluateRouteBinding, evaluateRouteAccountBinding };
+function evaluateRouteTokenAccountBinding({
+  routeAccountBinding, walletPublicKey, expectedInputMint, expectedOutputMint,
+  sourceEvidence, userDestinationEvidence
+} = {}) {
+  try {
+    if (!routeAccountBinding || !verifiedRouteAccountBindings.has(routeAccountBinding)) {
+      throw new Error("opaque verified Stage 16 route account binding is required");
+    }
+    const result = accountEvidence.bindJupiterRouteWalletTokenEvidence({
+      routeBinding: routeAccountBinding,
+      walletPublicKey,
+      expectedInputMint,
+      expectedOutputMint,
+      sourceEvidence,
+      userDestinationEvidence
+    });
+    if (!result.ok || result.walletTokenEvidenceBound !== true) {
+      throw new Error(result.reason || "wallet source/destination token account evidence rejected");
+    }
+    return Object.freeze({
+      ok: true,
+      reason: result.reason,
+      walletTokenEvidenceBound: true,
+      sourceBalanceCoversInput: result.sourceBalanceCoversInput,
+      sharedRpcContextSlot: result.sharedRpcContextSlot,
+      inputAmount: result.inputAmount,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Stage 16 wallet token account binding rejected", executionApproval: "BLOCKED" };
+  }
+}
+
+function evaluateRouteDestinationVaultBinding({
+  routeAccountBinding, expectedOutputMint, expectedVaultAuthority,
+  vaultEvidence, walletTokenEvidence
+} = {}) {
+  try {
+    if (!routeAccountBinding || !verifiedRouteAccountBindings.has(routeAccountBinding)) {
+      throw new Error("opaque verified Stage 16 route account binding is required");
+    }
+    if (!walletTokenEvidence || walletTokenEvidence.ok !== true ||
+        walletTokenEvidence.walletTokenEvidenceBound !== true ||
+        !Number.isSafeInteger(walletTokenEvidence.sharedRpcContextSlot)) {
+      throw new Error("verified wallet token account binding is required before destination vault binding");
+    }
+    // Rebind the opaque token evidence from its source using the module's own
+    // provenance check; a copied or caller-forged object is rejected there.
+    const result = accountEvidence.bindJupiterRouteDestinationVaultEvidence({
+      routeBinding: routeAccountBinding,
+      expectedOutputMint,
+      expectedVaultAuthority,
+      vaultEvidence,
+      walletTokenEvidence
+    });
+    if (!result.ok || result.destinationVaultEvidenceBound !== true) {
+      throw new Error(result.reason || "destination vault evidence rejected");
+    }
+    return Object.freeze({
+      ok: true,
+      reason: result.reason,
+      destinationVaultEvidenceBound: true,
+      destinationVaultBalance: result.destinationVaultBalance,
+      sharedRpcContextSlot: result.sharedRpcContextSlot,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Stage 16 destination vault binding rejected", executionApproval: "BLOCKED" };
+  }
+}
+
+module.exports = { evaluateRouteBinding, evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding };
