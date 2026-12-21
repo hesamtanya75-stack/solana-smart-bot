@@ -1,6 +1,10 @@
 name: Raydium CLMM source equivalence (isolated)
 
 on:
+  push:
+    branches: [v29-completion-isolated]
+    paths:
+      - ".github/workflows/raydium-clmm-source-equivalence.yml"
   workflow_dispatch:
 
 permissions:
@@ -52,6 +56,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          rustup toolchain install 1.86.0 --profile minimal
+          rustup default 1.86.0
           cargo install solana-verify --version 0.5.2 --locked
           solana-verify --version
 
