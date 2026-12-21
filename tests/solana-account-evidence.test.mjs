@@ -91,6 +91,92 @@ test("rejects route token evidence with insufficient source balance, wrong mint,
   assert.match(result.reason, /source token account is not verified/);
 });
 
+test("verifies destination vault token account authority, output mint, and initialized classic SPL state", async () => {
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
+  const token = new Uint8Array(165);
+  token.set(keyBytes(outputMint), 0);
+  token.set(keyBytes(WALLET), 32);
+  new DataView(token.buffer).setBigUint64(64, 987654n, true);
+  token[108] = 1;
+  const mint = new Uint8Array(82);
+  mint[45] = 1;
+  const input = {
+    tokenAccountAddress: vaultAddress,
+    expectedAuthority: WALLET,
+    expectedMint: outputMint,
+    tokenAccountInfo: accountInfo(TOKEN, token),
+    mintAccountInfo: accountInfo(TOKEN, mint)
+  };
+  const result = await evidence.verifyClassicSplTokenVaultEvidence(input);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.tokenAccountAddress, vaultAddress);
+  assert.equal(result.authority, WALLET);
+  assert.equal(result.mint, outputMint);
+  assert.equal(result.amount, "987654");
+  assert.equal(result.tokenProgramId, TOKEN);
+
+  const wrongAuthority = await evidence.verifyClassicSplTokenVaultEvidence({
+    ...input, expectedAuthority: "11111111111111111111111111111111"
+  });
+  assert.equal(wrongAuthority.ok, false);
+  assert.match(wrongAuthority.reason, /authority does not match/);
+
+  const wrongMint = await evidence.verifyClassicSplTokenVaultEvidence({
+    ...input, expectedMint: MINT
+  });
+  assert.equal(wrongMint.ok, false);
+  assert.match(wrongMint.reason, /mint does not match/);
+
+  const delegated = Uint8Array.from(token);
+  delegated[72] = 1;
+  delegated.set(keyBytes(WALLET), 76);
+  const rejectedDelegate = await evidence.verifyClassicSplTokenVaultEvidence({
+    ...input, tokenAccountInfo: accountInfo(TOKEN, delegated)
+  });
+  assert.equal(rejectedDelegate.ok, false);
+  assert.match(rejectedDelegate.reason, /delegated token accounts/);
+});
+
+test("binds destination vault evidence to the exact Jupiter route destination account and shared slot", () => {
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
+  const routeBinding = {
+    ok: true, accountBindingsVerified: true,
+    resolvedAccounts: [TOKEN, WALLET, "SourceAta111111111111111111111111111111111", "UserDestinationAta111111111111111111111111", vaultAddress, outputMint, "FeeAccount11111111111111111111111111111111", "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+    decodedInstruction: { instruction: "route" }
+  };
+  const walletTokenEvidence = { ok: true, walletTokenEvidenceBound: true, sharedRpcContextSlot: 456789 };
+  const vaultEvidence = {
+    ok: true, source: "solana-json-rpc", commitment: "confirmed", slot: 456789,
+    tokenAccountAddress: vaultAddress, authority: WALLET, mint: outputMint,
+    amount: "987654", tokenProgramId: TOKEN
+  };
+  const result = evidence.bindJupiterRouteDestinationVaultEvidence({
+    routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
+    vaultEvidence, walletTokenEvidence
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.destinationVaultEvidenceBound, true);
+  assert.equal(result.destinationVaultBalance, "987654");
+  assert.equal(result.sharedRpcContextSlot, 456789);
+  assert.equal(result.executionApproved, false);
+
+  const wrongVault = evidence.bindJupiterRouteDestinationVaultEvidence({
+    routeBinding: { ...routeBinding, resolvedAccounts: [...routeBinding.resolvedAccounts.slice(0,4), WALLET, ...routeBinding.resolvedAccounts.slice(5)] },
+    expectedOutputMint: outputMint, expectedVaultAuthority: WALLET, vaultEvidence, walletTokenEvidence
+  });
+  assert.equal(wrongVault.ok, false);
+  assert.match(wrongVault.reason, /does not match/);
+
+  const wrongSlot = evidence.bindJupiterRouteDestinationVaultEvidence({
+    routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
+    vaultEvidence: { ...vaultEvidence, slot: 456790 }, walletTokenEvidence
+  });
+  assert.equal(wrongSlot.ok, false);
+  assert.match(wrongSlot.reason, /same confirmed RPC context slot/);
+});
+
 test("derives deterministic classic SPL associated token address", async () => {
   assert.equal(await evidence.deriveAssociatedTokenAddress(WALLET, MINT), "EZjHMWmqMwdNkqzdE5x9RSRSDsmn3YtbvNbfXQoUMPVg");
 });
