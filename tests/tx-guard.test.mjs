@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import txGuard from "../tx-guard.js";
 import jupiterDecoder from "../jupiter-v6-instruction-decoder.js";
+import accountEvidenceModule from "../solana-account-evidence.js";
 
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -438,6 +439,53 @@ test("Transaction Guard inspection rejects unsupported Jupiter discriminators an
   assert.equal(result.executionApproval, "BLOCKED");
   assert.equal(result.signingAllowed, false);
   assert.equal(result.submissionAllowed, false);
+});
+
+
+async function makeOpaqueToken2022SourceEvidence(wallet, mint) {
+  const tokenProgramId = accountEvidenceModule.TOKEN_2022_PROGRAM_ID;
+  const mintBytes = new Uint8Array(166);
+  mintBytes[45] = 1; mintBytes[165] = 1;
+  const tokenBytes = new Uint8Array(166);
+  tokenBytes.set(decode58(mint), 0); tokenBytes.set(decode58(wallet), 32);
+  new DataView(tokenBytes.buffer).setBigUint64(64, 42n, true);
+  tokenBytes[108] = 1; tokenBytes[165] = 2;
+  const info = bytes => ({ owner: tokenProgramId, executable: false, lamports: 1000000,
+    data: [Buffer.from(bytes).toString("base64"), "base64"] });
+  return accountEvidenceModule.fetchAndVerifyToken2022AtaEvidence({
+    wallet, mint, expectedAmount: "42",
+    rpcRequest: async method => method === "getMultipleAccounts"
+      ? { result: { context: { slot: 777 }, value: [info(tokenBytes), info(mintBytes)] } }
+      : (() => { throw new Error("unexpected RPC method"); })()
+  });
+}
+
+test("transaction guard binds opaque Token-2022 source evidence before its still-blocked decoder", async () => {
+  const wallet = "11111111111111111111111111111111";
+  const mint = "So11111111111111111111111111111111111111112";
+  const accountEvidence = await makeOpaqueToken2022SourceEvidence(wallet, mint);
+  assert.equal(accountEvidence.ok, true, accountEvidence.reason);
+  const result = txGuard.guardJupiterTransactionWithEvidence({
+    walletPublicKey: wallet, inputMint: mint, inAmount: "42",
+    accountEvidence, transactionBase64: "not-base64",
+    config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /canonical base64/);
+  assert.doesNotMatch(result.reason, /account amount evidence rejected/);
+});
+
+test("transaction guard rejects caller-forged Token-2022 source evidence before parsing", () => {
+  const wallet = "11111111111111111111111111111111";
+  const mint = "So11111111111111111111111111111111111111112";
+  const forged = { ...sourceEvidence("100"), tokenProgramId: accountEvidenceModule.TOKEN_2022_PROGRAM_ID };
+  const result = txGuard.guardJupiterTransactionWithEvidence({
+    walletPublicKey: wallet, inputMint: mint, inAmount: "1",
+    accountEvidence: forged, transactionBase64: "not-base64",
+    config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /opaque RPC provenance/);
 });
 
 const CLASSIC_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
