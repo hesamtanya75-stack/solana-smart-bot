@@ -151,7 +151,7 @@ test("verifies destination vault token account authority, output mint, and initi
   assert.match(rejectedDelegate.reason, /delegated token accounts/);
 });
 
-test("binds destination vault evidence to the exact Jupiter route destination account and shared slot", () => {
+test("binds destination vault evidence to the exact Jupiter route destination account and shared slot", async () => {
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
   const routeBinding = {
