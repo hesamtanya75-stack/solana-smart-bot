@@ -5,6 +5,7 @@ const decoder = require("./jupiter-v6-instruction-decoder.js");
 const accountEvidence = require("./solana-account-evidence.js");
 const verifiedRouteAccountBindings = new WeakSet();
 const verifiedRouteBindings = new WeakSet();
+const verifiedTransactionGuardEvidence = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
@@ -301,6 +302,8 @@ function evaluateRouteAccountBinding({ stage11Evidence, expected } = {}) {
     const binding = Object.freeze({
       ok: true,
       reason: result.reason,
+      signature: stage11Evidence.signature,
+      transactionSlot: stage11Evidence.transactionSlot,
       routeAccountBindingVerified: true,
       accountBindingsVerified: result.accountBindingsVerified,
       signerPrivilegesVerified: result.signerPrivilegesVerified,
@@ -394,4 +397,51 @@ function evaluateRouteDestinationVaultBinding({
   }
 }
 
-module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding };
+
+function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAccountBinding } = {}) {
+  try {
+    if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
+      throw new Error("genuine opaque Stage 11 evidence is required for Transaction Guard binding");
+    }
+    if (!routeBinding || !verifiedRouteBindings.has(routeBinding)) {
+      throw new Error("opaque verified Stage 16 route binding is required");
+    }
+    if (!routeAccountBinding || !verifiedRouteAccountBindings.has(routeAccountBinding)) {
+      throw new Error("opaque verified Stage 16 route account binding is required");
+    }
+    const signature = stage11Evidence.signature;
+    const transactionSlot = stage11Evidence.transactionSlot;
+    if (typeof signature !== "string" || !signature || !Number.isSafeInteger(transactionSlot) || transactionSlot <= 0 ||
+        routeBinding.signature !== signature || routeBinding.transactionSlot !== transactionSlot ||
+        routeAccountBinding.signature !== signature || routeAccountBinding.transactionSlot !== transactionSlot) {
+      throw new Error("route and route-account evidence do not share the exact Stage 11 signature and slot");
+    }
+    const cpi = stage11Evidence.cpi;
+    if (stage11Evidence.source !== "solana-json-rpc" || stage11Evidence.commitment !== "confirmed" ||
+        !cpi || !Number.isInteger(cpi.innerInstructionCount) || cpi.innerInstructionCount < 1 ||
+        !Array.isArray(cpi.outerInstructionIndexes) || cpi.outerInstructionIndexes.length < 1 ||
+        !Array.isArray(cpi.observedProgramIds) || cpi.observedProgramIds.length < 1) {
+      throw new Error("confirmed Stage 11 CPI evidence is incomplete");
+    }
+    const evidence = Object.freeze({
+      ok: true,
+      reason: "opaque Stage 11 CPI, Stage 16 route, and route-account evidence share one confirmed signature and slot",
+      signature,
+      transactionSlot,
+      routeBindingVerified: true,
+      routeAccountBindingVerified: true,
+      cpiEvidenceVerified: true,
+      executionApproval: "BLOCKED"
+    });
+    verifiedTransactionGuardEvidence.add(evidence);
+    return evidence;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Transaction Guard evidence binding rejected", executionApproval: "BLOCKED" };
+  }
+}
+
+function isVerifiedTransactionGuardEvidence(value) {
+  return !!value && typeof value === "object" && verifiedTransactionGuardEvidence.has(value);
+}
+
+module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence };
