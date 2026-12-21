@@ -56,7 +56,9 @@ test("CPI RPC fetch requests confirmed transaction and returns source evidence",
 });
 test("CPI RPC fetch rejects invalid signature, missing transaction, and transport errors", async () => {
   assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: "bad", rpcRequest: async () => ({ result: transaction() }), allowedProgramIds: [TOKEN] })).ok, false);
-  assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => ({ result: null }), allowedProgramIds: [TOKEN] })).ok, false);\n  assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => ({ result: { ...transaction(), transaction: { ...transaction().transaction, signatures: ["2".repeat(64)] } } }), allowedProgramIds: [TOKEN] })).ok, false);\n  assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => ({ result: { ...transaction(), slot: 0 } }), allowedProgramIds: [TOKEN] })).ok, false);
+  assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => ({ result: null }), allowedProgramIds: [TOKEN] })).ok, false);
+  assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => ({ result: { ...transaction(), transaction: { ...transaction().transaction, signatures: ["2".repeat(64)] } } }), allowedProgramIds: [TOKEN] })).ok, false);
+  assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => ({ result: { ...transaction(), slot: 0 } }), allowedProgramIds: [TOKEN] })).ok, false);
   assert.equal((await cpi.fetchAndVerifyCpiTrace({ signature: SIGNATURE, rpcRequest: async () => { throw new Error("offline"); }, allowedProgramIds: [TOKEN] })).ok, false);
 });
 
