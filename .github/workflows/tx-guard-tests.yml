@@ -38,6 +38,8 @@ on:
       - "tests/solana-alt-evidence.test.mjs"
       - "solana-cpi-evidence.js"
       - "tests/solana-cpi-evidence.test.mjs"
+      - "solana-stage11-binding.js"
+      - "tests/solana-stage11-binding.test.mjs"
       - "jupiter-v6-instruction-decoder.js"
       - "tests/jupiter-v6-instruction-decoder.test.mjs"
       - "swap-amount-policy.js"
