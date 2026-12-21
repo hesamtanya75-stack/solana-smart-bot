@@ -27,7 +27,8 @@ test("persisted paper-trade mint values are HTML-escaped before dashboard insert
 
 test("bearer session token is memory-only and is not restored from Web Storage", () => {
   assert.match(html, /let serverToken = ""/);
-  assert.doesNotMatch(html, /localStorage\.(?:getItem|setItem|removeItem)\(["']solanaBotSession["']/);
+  assert.doesNotMatch(html, /localStorage\.(?:getItem|setItem)\(["']solanaBotSession["']/);
+  assert.match(html, /localStorage\.removeItem\("solanaBotSession"\)/);
 });
 
 test("market links only allow the official DexScreener HTTPS origin", () => {
