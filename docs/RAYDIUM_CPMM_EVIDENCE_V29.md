@@ -2,7 +2,7 @@
 
 ## Status
 
-**Source/schema evidence collected; CPMM pool identity remains BLOCKED.** This record is evidence collection only. It does not add a CPMM runtime adapter, does not claim deployed-binary/source equivalence, and does not authorize any execution path.
+**Transaction-level CPMM pool identity evidence collected; on-chain account-state/PDA validation and deployed-binary equivalence remain BLOCKED.** This record is evidence collection only. It does not add a CPMM runtime adapter, does not claim deployed-binary/source equivalence, and does not authorize any execution path.
 
 Reviewed project branch: `v29-completion-isolated`  
 Project commit inspected: `29ab643f30dcbe4229024e5b714ea7094b532e97`  
@@ -74,19 +74,39 @@ At inspected branch head `29ab643f30dcbe4229024e5b714ea7094b532e97`:
 - The project's reported CPMM ProgramData address, upgrade authority, and last deployed slot (`463522946`) are carried forward as reported observations only; this document does not independently re-query or validate them.
 - The deployed CPMM executable has **not** been shown equivalent to the pinned source commit above. A source commit pin is not a binary equivalence result.
 
-## 4. Required candidate evidence — still missing
+## 4. Supplied transaction evidence — read-only inspection
 
-No candidate pool address, token-mint pair, or transaction signature was present in the inspected branch or the retrieved prior project context. Without one of those exact anchors, a real pool cannot be selected or its on-chain accounts fetched without guessing.
+Transaction signature:
+`4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg`
 
-The following remain BLOCKED:
+Solscan transaction details and expanded Raydium CPMM instruction #3 (`swap_base_output`) were inspected read-only.
 
-1. Exact CPMM pool address proven from a relevant Jupiter inner-instruction/CPI invocation or a supplied transaction signature.
-2. Pool account owner equals the canonical CPMM program ID; exact discriminator, 637-byte layout, and supported state decode.
-3. Decoded AmmConfig, mint pair, vault pair, LP mint, token-program IDs, observation account, and authority bump reconciled against fetched accounts.
-4. AmmConfig owner, 236-byte layout, discriminator, stored index/bump, and PDA derivation.
-5. Mint and vault token-account owner/program, mint, authority, initialized/frozen state, and extension policy.
-6. Explicit transaction signature/slot and snapshot provenance. A later confirmed RPC account read is current-state evidence, not proof of historical transaction-time bytes.
-7. Independent deployed-program provenance/source-equivalence review for the exact deployed binary.
+- Result: SUCCESS; block `484262363`; timestamp `2026-12-21 16:10:25 UTC`.
+- Program: `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`.
+- Instruction account #4, Pool State: `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
+- Swap event `poolId` independently reports the same address. **Transaction-level pool identity is therefore established for this swap.**
+- Instruction account #3, Amm Config: `CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ`.
+- Input mint (ZEC): `A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS`.
+- Output mint (ZOGE): `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4`.
+- Input vault: `7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ`.
+- Output vault: `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1`.
+- Observation state: `6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd`.
+- Vault authority shown: `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL`.
+- Swap event reports input amount `5037`, output amount `43585080`, input transfer fee `0`, output transfer fee `1307553`, trade fee `13`, creator fee `50`, and `creatorFeeOnInput=true`.
+- Instruction data decodes as `max_amount_in=5792`, `amount_out=42277527`. These are instruction parameters; they are not interchangeable with event transfer amounts.
+- The input token program is SPL Token; the output token program is Token-2022.
+
+Evidence boundary: Solscan's transaction account roles and swap event establish which pool/config/vault addresses this transaction referenced. They do **not** by themselves prove the current fetched account owner, discriminator, exact account layout, stored config index/bump, PDA derivations, or historical transaction-time account bytes.
+
+## 5. Remaining validation gates
+
+1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
+2. Pool account owner equals canonical CPMM program ID; exact discriminator, 637-byte layout, and supported state decode — BLOCKED pending direct account-data verification.
+3. Decoded PoolState AmmConfig, mint pair, vault pair, LP mint, token-program IDs, observation account, and authority bump reconciled against fetched accounts — BLOCKED.
+4. AmmConfig owner, 236-byte layout, discriminator, stored index/bump, and PDA derivation — BLOCKED.
+5. Mint and vault token-account owner/program, mint, authority, initialized/frozen state, and extension policy — BLOCKED.
+6. Historical transaction-time account bytes/snapshot provenance — BLOCKED. A later confirmed RPC account read is current-state evidence, not proof of historical transaction-time bytes.
+7. Independent deployed-program provenance/source-equivalence review for the exact deployed binary — BLOCKED.
 
 No candidate values, fixtures, pool identities, or proof flags may be synthesized to make these gates pass.
 
@@ -99,4 +119,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM source/schema groundwork recorded; actual CPMM Pool Identity, AmmConfig PDA verification, and transaction-time state remain BLOCKED.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Pool account validation, AmmConfig PDA verification, full state reconciliation, historical transaction-time state, and deployed-binary equivalence remain BLOCKED.**
