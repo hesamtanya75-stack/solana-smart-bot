@@ -2,11 +2,21 @@
 
 ## Status
 
-**DESIGN ONLY — BLOCKED. No AMM adapter, pool identity verifier, vault authority verifier, or execution approval is implemented by this stage.**
+**PARTIALLY IMPLEMENTED — Raydium CLMM evidence is implemented; aggregate pool identity and execution approval remain BLOCKED.**
 
-This document defines the minimum evidence contract for a future protocol-specific implementation. It does not add program IDs, schemas, PDA seeds, account layouts, or authority rules. Those values must be independently sourced and reviewed per protocol before they can be pinned.
+This document records the evidence contract and the limited Raydium CLMM implementation. The Raydium adapter pins source commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6`; it is not a claim that the deployed Mainnet binary matches that source.
 
-The existing Stage 16.5 behavior remains mandatory: a quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI association. It does not prove that the account is a pool, that the CPI program owns it, or that its mint/vault/authority relationships are valid. Keep `poolIdentityVerified: false`, destination-vault route binding blocked, and `executionApproval: "BLOCKED"`.
+A quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI association. The new Raydium verifier adds account-owner, PoolState layout/discriminator, pool PDA, config owner/layout, mint pair/decimals, vault PDA, and classic SPL vault mint/authority checks. Keep aggregate `poolIdentityVerified: false`, transaction-time state proof false, destination-vault route binding blocked, and `executionApproval: "BLOCKED"` until deployed-program provenance and historical-state proof are independently established.
+
+## Implemented Raydium CLMM evidence (limited)
+
+- Module: `raydium-clmm-evidence.js`; regression tests: `tests/raydium-clmm-evidence.test.mjs`.
+- Pinned source: `raydium-io/raydium-clmm`, commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6`; PoolState and AmmConfig layouts/discriminators are pinned to that source.
+- Verifies the exact Raydium CLMM program owner, PoolState length/discriminator, mint ordering, pool PDA (including optional nonzero seed index), AmmConfig owner/layout, both mint accounts/decimals, both vault PDAs, and classic SPL vault mint/authority/state.
+- The route binder now retains opaque verified route-binding identity and the pool address per hop. `verifyRaydiumClmmRouteHopEvidence` accepts only a genuine Stage 16 route binding whose hop is uniquely associated with the Raydium CLMM program.
+- Classic SPL Token only: Token-2022 is rejected. This is intentional fail-closed behavior.
+- RPC `minContextSlot` is used as a freshness floor when called for a route hop. It does **not** prove that account bytes are the historical bytes used at the transaction slot.
+- No deployed Mainnet program-data hash/upgrade-authority provenance is verified. Therefore `deployedProgramSourceEquivalenceVerified=false`, `transactionTimeStateVerified=false`, and aggregate `poolIdentityVerified=false`. The module never grants execution approval.
 
 ## 1. Evidence boundaries
 
