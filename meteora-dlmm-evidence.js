@@ -269,7 +269,8 @@ async function verifyMeteoraReservePdas({ accountAddress, accountInfo } = {}) {
     });
   }
 }
-\nmodule.exports = Object.freeze({
+
+module.exports = Object.freeze({
   METEORA_DLMM_PROGRAM_ID,
   SOURCE_REPOSITORY,
   SOURCE_COMMIT,
