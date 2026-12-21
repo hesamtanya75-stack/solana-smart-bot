@@ -228,4 +228,66 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
   }
 }
 
-module.exports = { evaluateRouteBinding };
+function evaluateRouteAccountBinding({ stage11Evidence, expected } = {}) {
+  try {
+    if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
+      throw new Error("genuine opaque Stage 11 evidence is required");
+    }
+    const transaction = stage11.getVerifiedStage11Transaction(stage11Evidence);
+    const message = transaction?.transaction?.message;
+    const meta = transaction?.meta;
+    if (!message || !Array.isArray(message.accountKeys) || !Array.isArray(message.instructions) ||
+        !message.header || !meta?.loadedAddresses ||
+        !Array.isArray(meta.loadedAddresses.writable) || !Array.isArray(meta.loadedAddresses.readonly)) {
+      throw new Error("Stage 11 compiled message privileges or resolved ALT accounts are unavailable");
+    }
+    const staticAccountKeys = message.accountKeys.map(keyString);
+    const jupiter = message.instructions.filter(ix => {
+      if (!Number.isInteger(ix?.programIdIndex) || ix.programIdIndex < 0 ||
+          ix.programIdIndex >= staticAccountKeys.length + meta.loadedAddresses.writable.length + meta.loadedAddresses.readonly.length) {
+        throw new Error("compiled instruction program index is invalid");
+      }
+      const allKeys = staticAccountKeys.concat(
+        meta.loadedAddresses.writable.map(keyString),
+        meta.loadedAddresses.readonly.map(keyString)
+      );
+      return allKeys[ix.programIdIndex] === JUPITER_V6_PROGRAM_ID;
+    });
+    if (jupiter.length !== 1) throw new Error("exactly one Jupiter V6 instruction is required for route account binding");
+    const ix = jupiter[0];
+    const result = decoder.validateJupiterV6RouteAccountBindings({
+      staticAccountKeys,
+      loadedWritableAddresses: meta.loadedAddresses.writable.map(keyString),
+      loadedReadonlyAddresses: meta.loadedAddresses.readonly.map(keyString),
+      header: message.header,
+      programIdIndex: ix.programIdIndex,
+      accountIndexes: ix.accounts,
+      data: ix.data,
+      expected
+    });
+    if (!result.ok) throw new Error(result.reason);
+    if (result.decodedInstruction.inAmount === null || result.decodedInstruction.quotedOutAmount === null) {
+      throw new Error("route account binding requires an exact-in Jupiter route with aggregate input/output amounts");
+    }
+    return Object.freeze({
+      ok: true,
+      reason: result.reason,
+      routeAccountBindingVerified: true,
+      accountBindingsVerified: result.accountBindingsVerified,
+      signerPrivilegesVerified: result.signerPrivilegesVerified,
+      writablePrivilegesVerified: result.writablePrivilegesVerified,
+      resolvedAccounts: Object.freeze([...result.resolvedAccounts]),
+      decodedInstruction: Object.freeze({ ...result.decodedInstruction }),
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error?.message || "Stage 16 route account binding rejected",
+      routeAccountBindingVerified: false,
+      executionApproval: "BLOCKED"
+    };
+  }
+}
+
+module.exports = { evaluateRouteBinding, evaluateRouteAccountBinding };
