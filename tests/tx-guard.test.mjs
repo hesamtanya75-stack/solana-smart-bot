@@ -79,9 +79,15 @@ function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, 
   const tx = [signatureCount, ...new Array(signatureCount * 64).fill(0), ...message];
   return Buffer.from(tx).toString("base64");
 }
-function buildV0AltTransfer({ payer, destination, tableKey }) {
+function buildV0AltTransfer({ payer, destination, tableKey, duplicateTable = false }) {
   const keys = [payer, SYSTEM_PROGRAM];
   const data = [2, 0, 0, 0, ...u64le(1000)];
+  const lookups = [
+    ...decode58(tableKey), ...shortVec(1), 0, ...shortVec(0)
+  ];
+  if (duplicateTable) {
+    lookups.push(...decode58(tableKey), ...shortVec(1), 1, ...shortVec(0));
+  }
   const message = [
     0x80, 1, 0, 1,
     ...shortVec(keys.length),
@@ -89,10 +95,8 @@ function buildV0AltTransfer({ payer, destination, tableKey }) {
     ...new Array(32).fill(7),
     ...shortVec(1),
     1, ...shortVec(2), 0, 2, ...shortVec(data.length), ...data,
-    ...shortVec(1),
-    ...decode58(tableKey),
-    ...shortVec(1), 0,
-    ...shortVec(0)
+    ...shortVec(duplicateTable ? 2 : 1),
+    ...lookups
   ];
   return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
 }
@@ -288,6 +292,21 @@ test("parses configured ALT addresses but never approves an undecoded Jupiter sw
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /Jupiter swap instruction decoder is not configured/);
+});
+
+test("rejects a repeated address lookup table reference", () => {
+  const wallet = key(1), recipient = key(2), tableKey = key(6);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildV0AltTransfer({
+      payer: wallet, destination: recipient, tableKey, duplicateTable: true
+    }),
+    config: {
+      ...config(wallet, recipient),
+      addressLookupTables: { [tableKey]: { addresses: [recipient, key(7)] } }
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicate address lookup table reference/);
 });
 
 test("rejects legacy split writable/readonly ALT address configuration", () => {
