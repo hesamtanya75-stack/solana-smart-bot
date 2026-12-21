@@ -203,11 +203,13 @@ test("Stage 16 binds Jupiter route hops and aggregate amounts to the exact opaqu
   assert.equal(result.boundHops.length, 1);
   assert.equal(result.boundHops[0].protocolVariant, "Raydium");
   assert.equal(result.boundHops[0].poolAccountObservedInCpi, true);
-  assert.equal(result.boundHops[0].poolCpiAssociationVerified, true);
+  assert.equal(result.boundHops[0].poolCpiAssociationObserved, true);
+  assert.equal(result.boundHops[0].poolCpiAssociationVerified, false);
   assert.equal(result.boundHops[0].poolCpiInvocationCount, 1);
   assert.equal(result.boundHops[0].poolCpiProgramId, TOKEN);
   assert.equal(result.poolAccountsObservedInCpi, true);
-  assert.equal(result.poolCpiAssociationVerified, true);
+  assert.equal(result.poolCpiAssociationObserved, true);
+  assert.equal(result.poolCpiAssociationVerified, false);
   assert.equal(result.quoteMintPathConsistent, true);
   assert.equal(result.poolIdentityVerified, false);
   assert.equal(result.mintBindingVerified, false);
