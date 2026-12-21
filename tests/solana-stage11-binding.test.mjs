@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import stage11 from "../solana-stage11-binding.js";
 import stage16 from "../solana-stage16-route-binding.js";
+import accountEvidence from "../solana-account-evidence.js";
 
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -305,6 +306,103 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
     expectedVaultAuthority: WALLET,
     walletTokenEvidence: { ok: true, walletTokenEvidenceBound: true, sharedRpcContextSlot: 11 }
   }).ok, false);
+
+  // Positive Stage 16.3 integration: obtain genuine Stage 11, ATA and vault
+  // evidence from one confirmed RPC context, then bind it through the opaque
+  // Stage 16 interfaces. No execution approval is ever granted.
+  const wallet = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+  const inputMint = "So11111111111111111111111111111111111111112";
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const sourceAta = await accountEvidence.deriveAssociatedTokenAddress(wallet, inputMint);
+  const destinationAta = await accountEvidence.deriveAssociatedTokenAddress(wallet, outputMint);
+  const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
+  const eventAuthority = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
+  const feeAccount = "SysvarRent111111111111111111111111111111111";
+  const keys = [SYSTEM, wallet, feeAccount, TOKEN, sourceAta, destinationAta,
+    vaultAddress, outputMint, eventAuthority, JUPITER];
+  const txInput = fixture({
+    jupiterInstruction: jupiterRouteInstruction(),
+    cpiAccounts: [3],
+    staticAccountKeys: keys,
+    jupiterAccounts: [3, 1, 4, 5, 6, 7, 2, 8, 9],
+    messageHeader: { numRequiredSignatures: 2, numReadonlySignedAccounts: 1, numReadonlyUnsignedAccounts: 7 }
+  });
+  const authenticStage11 = await verify(txInput);
+  assert.equal(authenticStage11.ok, true, authenticStage11.reason);
+  const authenticRoute = stage16.evaluateRouteAccountBinding({
+    stage11Evidence: authenticStage11,
+    expected: {
+      walletPublicKey: wallet,
+      sourceTokenAccount: sourceAta,
+      userDestinationTokenAccount: destinationAta,
+      destinationTokenAccount: vaultAddress,
+      destinationMint: outputMint,
+      platformFeeAccount: feeAccount
+    }
+  });
+  assert.equal(authenticRoute.ok, true, authenticRoute.reason);
+
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const decodeKey = value => {
+    let n = 0n; for (const ch of value) n = n * 58n + BigInt(alphabet.indexOf(ch));
+    let hex = n.toString(16); if (hex.length % 2) hex = "0" + hex;
+    const body = hex === "00" ? [] : hex.match(/.{2}/g).map(v => parseInt(v, 16));
+    let zeroes = 0; while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+    return Uint8Array.from([...new Array(zeroes).fill(0), ...body]);
+  };
+  const rpcAccount = (owner, bytes) => ({
+    owner, executable: false, lamports: 2039280,
+    data: [Buffer.from(bytes).toString("base64"), "base64"]
+  });
+  const makeToken = (mint, authority, amount) => {
+    const bytes = new Uint8Array(165);
+    bytes.set(decodeKey(mint), 0);
+    bytes.set(decodeKey(authority), 32);
+    new DataView(bytes.buffer).setBigUint64(64, BigInt(amount), true);
+    bytes[108] = 1;
+    return bytes;
+  };
+  const makeMint = () => { const bytes = new Uint8Array(82); bytes[45] = 1; return bytes; };
+  const rpcFor = (accounts, slot = 11) => async () => ({
+    result: { context: { slot }, value: accounts }
+  });
+  const sourceRpc = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet, mint: inputMint, expectedAmount: "1000",
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(inputMint, wallet, 1000)), rpcAccount(TOKEN, makeMint())])
+  });
+  const destinationRpc = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet, mint: outputMint, expectedAmount: "0",
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 0)), rpcAccount(TOKEN, makeMint())])
+  });
+  const walletBound = stage16.evaluateRouteTokenAccountBinding({
+    routeAccountBinding: authenticRoute,
+    walletPublicKey: wallet,
+    expectedInputMint: inputMint,
+    expectedOutputMint: outputMint,
+    sourceEvidence: sourceRpc,
+    userDestinationEvidence: destinationRpc
+  });
+  assert.equal(walletBound.ok, true, walletBound.reason);
+  assert.equal(walletBound.sourceBalanceCoversInput, true);
+  assert.equal(walletBound.sharedRpcContextSlot, 11);
+
+  const vaultRpc = await accountEvidence.fetchAndVerifyClassicSplTokenVaultEvidence({
+    tokenAccountAddress: vaultAddress,
+    expectedAuthority: wallet,
+    expectedMint: outputMint,
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 5000)), rpcAccount(TOKEN, makeMint())])
+  });
+  const vaultBound = stage16.evaluateRouteDestinationVaultBinding({
+    routeAccountBinding: authenticRoute,
+    expectedOutputMint: outputMint,
+    expectedVaultAuthority: wallet,
+    vaultEvidence: vaultRpc,
+    walletTokenEvidence: walletBound
+  });
+  assert.equal(vaultBound.ok, true, vaultBound.reason);
+  assert.equal(vaultBound.destinationVaultEvidenceBound, true);
+  assert.equal(vaultBound.sharedRpcContextSlot, 11);
+  assert.equal(vaultBound.executionApproval, "BLOCKED");
 });
 
 test("Stage 11 exposes only an immutable transaction snapshot for authentic evidence", async () => {
