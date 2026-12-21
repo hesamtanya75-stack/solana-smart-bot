@@ -2,6 +2,8 @@
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const verifiedWalletAtaEvidence = new WeakSet();
+const verifiedDestinationVaultEvidence = new WeakSet();
 const ASSOCIATED_TOKEN_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
 const P = (1n << 255n) - 19n;
@@ -263,7 +265,9 @@ async function fetchAndVerifyClassicSplTokenVaultEvidence(input) {
       tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1]
     });
     if (!verified.ok) return verified;
-    return { ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" };
+    const rpcEvidence = { ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" };
+    verifiedDestinationVaultEvidence.add(rpcEvidence);
+    return rpcEvidence;
   } catch (error) {
     return { ok: false, reason: error?.message || "destination vault RPC evidence rejected" };
   }
@@ -295,7 +299,9 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
       expectedAmount, tokenProgramId: input.tokenProgramId || TOKEN_PROGRAM_ID
     });
     if (!verified.ok) return verified;
-    return { ...verified, wallet, mint, slot, commitment: "confirmed", source: "solana-json-rpc" };
+    const rpcEvidence = { ...verified, wallet, mint, slot, commitment: "confirmed", source: "solana-json-rpc" };
+    verifiedWalletAtaEvidence.add(rpcEvidence);
+    return rpcEvidence;
   } catch (error) {
     return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "RPC account evidence rejected" };
   }
@@ -313,7 +319,7 @@ function bindJupiterRouteDestinationVaultEvidence({ routeBinding, expectedOutput
     if (routeBinding.resolvedAccounts[5] !== expectedOutputMint) {
       throw new Error("Jupiter route destination mint does not match the expected output mint");
     }
-    if (!vaultEvidence || vaultEvidence.ok !== true || vaultEvidence.source !== "solana-json-rpc" ||
+    if (!vaultEvidence || !verifiedDestinationVaultEvidence.has(vaultEvidence) || vaultEvidence.ok !== true || vaultEvidence.source !== "solana-json-rpc" ||
         vaultEvidence.commitment !== "confirmed" || !Number.isSafeInteger(vaultEvidence.slot) ||
         vaultEvidence.slot <= 0 || vaultEvidence.tokenAccountAddress !== vaultAddress ||
         vaultEvidence.authority !== expectedVaultAuthority || vaultEvidence.mint !== expectedOutputMint ||
@@ -361,7 +367,7 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
       throw new Error("Jupiter route wallet or destination mint does not match the expected swap");
     }
     const validateEvidence = (evidence, name, expectedAta, expectedMint) => {
-      if (!evidence || evidence.ok !== true || evidence.source !== "solana-json-rpc" ||
+      if (!evidence || !verifiedWalletAtaEvidence.has(evidence) || evidence.ok !== true || evidence.source !== "solana-json-rpc" ||
           evidence.commitment !== "confirmed" || !Number.isSafeInteger(evidence.slot) ||
           evidence.slot <= 0 || evidence.wallet !== walletPublicKey ||
           evidence.mint !== expectedMint || evidence.derivedAta !== expectedAta ||
