@@ -1,0 +1,103 @@
+name: Raydium CLMM source equivalence (isolated)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raydium-clmm-source-equivalence
+  cancel-in-progress: false
+
+jobs:
+  reproducible-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout isolated audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: v29-completion-isolated
+          persist-credentials: false
+
+      - name: Record pinned evidence inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "audit_branch=v29-completion-isolated"
+            echo "audit_commit=9c17ec3a7eaf85cc07666556713e98629e29081f"
+            echo "source_repository=https://github.com/raydium-io/raydium-clmm"
+            echo "source_commit=6d7a0f82d2f293c553c69aaf943377367c6c4cc6"
+            echo "program_id=CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
+            echo "expected_mainnet_elf_sha256=e9ae00f7bdfa3b104595e68b3e328d108029e16af3ba4fb1f3968210178ffc5c"
+            echo "solana_verify_version=0.5.2"
+            echo "solana_version=3.1.10"
+            echo "anchor_version=1.0.2"
+          } > raydium-build-evidence.txt
+
+      - name: Checkout exact upstream Raydium source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/raydium-io/raydium-clmm upstream-raydium
+          cd upstream-raydium
+          git checkout --detach 6d7a0f82d2f293c553c69aaf943377367c6c4cc6
+          test "$(git rev-parse HEAD)" = "6d7a0f82d2f293c553c69aaf943377367c6c4cc6"
+          git rev-parse HEAD > ../raydium-source-commit.txt
+          sha256sum Cargo.lock Anchor.toml programs/amm/Cargo.toml > ../raydium-source-inputs.sha256
+
+      - name: Install solana-verify 0.5.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install solana-verify --version 0.5.2 --locked
+          solana-verify --version
+
+      - name: Rebuild pinned Raydium CLMM binary
+        id: rebuild
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd upstream-raydium
+          solana-verify build --library-name raydium_clmm
+          test -s target/deploy/raydium_clmm.so
+          cp target/deploy/raydium_clmm.so ../raydium_clmm_rebuilt.so
+          cd ..
+          sha256sum raydium_clmm_rebuilt.so | tee raydium-rebuilt-elf.sha256
+          solana-verify get-executable-hash raydium_clmm_rebuilt.so | tee raydium-rebuilt-executable-hash.txt
+
+      - name: Compare rebuilt ELF with supplied Mainnet ELF digest
+        id: compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(sha256sum raydium_clmm_rebuilt.so | awk '{print $1}')"
+          expected="e9ae00f7bdfa3b104595e68b3e328d108029e16af3ba4fb1f3968210178ffc5c"
+          {
+            echo "expected_mainnet_elf_sha256=$expected"
+            echo "rebuilt_elf_sha256=$actual"
+          } | tee -a raydium-build-evidence.txt
+          if [ "$actual" = "$expected" ]; then
+            echo "SOURCE_EQUIVALENCE=PASS" | tee -a raydium-build-evidence.txt
+          else
+            echo "SOURCE_EQUIVALENCE=BLOCKED_HASH_MISMATCH" | tee -a raydium-build-evidence.txt
+            echo "::error::Rebuilt ELF hash does not match the supplied historical Mainnet ELF hash."
+            exit 1
+          fi
+
+      - name: Upload build evidence even when hash comparison fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raydium-clmm-source-equivalence-\${{ github.run_id }}
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            raydium_clmm_rebuilt.so
+            raydium-build-evidence.txt
+            raydium-source-commit.txt
+            raydium-source-inputs.sha256
+            raydium-rebuilt-elf.sha256
+            raydium-rebuilt-executable-hash.txt
