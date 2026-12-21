@@ -74,6 +74,50 @@ test("resolves Jupiter program identity and instruction accounts from compiled m
   assert.equal(invalidIndex.ok, false);
 });
 
+test("compares API route-plan hop count and percentages with compiled Jupiter V6 data without approving execution", () => {
+  const built = routeData({ plan: [step(0, 60, 0, 1), step(7, 40, 1, 2)] });
+  const keys = ["11111111111111111111111111111111", PROGRAM,
+    ...Array.from({ length: 14 }, (_, i) => "1111111111111111111111111111111" + (i + 2))];
+  const accountIndexes = Array.from({ length: built.accountCount }, (_, i) => i + 2);
+  const apiRoutePlan = [{ percent: 60 }, { percent: 40 }];
+  const result = decoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: keys,
+    programIdIndex: 1,
+    accountIndexes,
+    data: built.data.toString("base64"),
+    routerHint: "metis",
+    apiRoutePlan
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.routePlanMetadataConsistency, {
+    ok: true,
+    stepCount: 2,
+    percentagesMatch: true,
+    poolIdentityVerified: false,
+    mintBindingVerified: false,
+    executionApproval: "BLOCKED"
+  });
+
+  const wrongPercent = decoder.verifyJupiterRoutePlanMetadataConsistency({
+    decodedRoutePlan: result.routePlan,
+    apiRoutePlan: [{ percent: 59 }, { percent: 41 }],
+    router: "metis"
+  });
+  assert.equal(wrongPercent.ok, false);
+  const wrongCount = decoder.verifyJupiterRoutePlanMetadataConsistency({
+    decodedRoutePlan: result.routePlan,
+    apiRoutePlan: [{ percent: 100 }],
+    router: "metis"
+  });
+  assert.equal(wrongCount.ok, false);
+  const wrongRouter = decoder.verifyJupiterRoutePlanMetadataConsistency({
+    decodedRoutePlan: result.routePlan,
+    apiRoutePlan,
+    router: "jupiterz"
+  });
+  assert.equal(wrongRouter.ok, false);
+});
+
 test("derives signer and writable privileges from the compiled message header and ALT ordering", () => {
   const evidence = decoder.deriveCompiledMessagePrivileges({
     staticAccountKeys: ["wallet", "writable-static", "readonly-static"],
