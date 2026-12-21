@@ -115,6 +115,42 @@ function decodeRoutePlan(bytes, state) {
   if (totalPercent !== 100) throw new Error("Jupiter route-plan percentages must total 100");
   return routePlan;
 }
+function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accountIndexes, data, routerHint } = {}) {
+  try {
+    if (!Array.isArray(accountKeys) || accountKeys.length === 0) {
+      throw new Error("compiled message account keys are required");
+    }
+    if (!Number.isInteger(programIdIndex) || programIdIndex < 0 || programIdIndex >= accountKeys.length) {
+      throw new Error("compiled Jupiter program account index is invalid");
+    }
+    if (!Array.isArray(accountIndexes) || accountIndexes.length === 0 ||
+        accountIndexes.some(index => !Number.isInteger(index) || index < 0 || index >= accountKeys.length)) {
+      throw new Error("compiled Jupiter instruction account indexes are invalid");
+    }
+    const compiledProgramId = accountKeys[programIdIndex];
+    if (compiledProgramId !== JUPITER_V6_PROGRAM_ID) {
+      throw new Error("compiled instruction program ID is not the pinned Jupiter Aggregator v6 program");
+    }
+    const decoded = decodeJupiterV6Instruction({
+      programId: compiledProgramId,
+      compiledProgramId,
+      data,
+      accountCount: accountIndexes.length,
+      router: routerHint
+    });
+    if (!decoded.ok) return decoded;
+    return {
+      ...decoded,
+      programIdIndex,
+      accountIndexes: [...accountIndexes],
+      resolvedInstructionAccounts: accountIndexes.map(index => accountKeys[index]),
+      routerFamily: "unverified"
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "compiled Jupiter instruction rejected" };
+  }
+}
+
 function decodeJupiterV6Instruction({ programId, compiledProgramId, data, accountCount, router } = {}) {
   try {
     // Both values must originate from the compiled message account-key
@@ -171,5 +207,6 @@ function decodeJupiterV6Instruction({ programId, compiledProgramId, data, accoun
 
 module.exports = {
   JUPITER_V6_PROGRAM_ID,
-  decodeJupiterV6Instruction
+  decodeJupiterV6Instruction,
+  decodeJupiterV6CompiledInstruction
 };
