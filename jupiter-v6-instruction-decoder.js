@@ -248,6 +248,34 @@ function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritab
   }
 }
 
+function verifyJupiterRoutePlanMetadataConsistency({ decodedRoutePlan, apiRoutePlan, router } = {}) {
+  try {
+    if (router !== "metis") throw new Error("API route metadata is not from the supported Metis router");
+    if (!Array.isArray(decodedRoutePlan) || decodedRoutePlan.length < 1 ||
+        !Array.isArray(apiRoutePlan) || apiRoutePlan.length !== decodedRoutePlan.length) {
+      throw new Error("API and compiled Jupiter route plans have different hop counts");
+    }
+    for (let i = 0; i < decodedRoutePlan.length; i++) {
+      const decoded = decodedRoutePlan[i];
+      const api = apiRoutePlan[i];
+      if (!decoded || !Number.isInteger(decoded.percent) ||
+          !api || !Number.isInteger(api.percent) || decoded.percent !== api.percent) {
+        throw new Error("API and compiled Jupiter route-plan percentages differ at hop " + i);
+      }
+    }
+    return {
+      ok: true,
+      stepCount: decodedRoutePlan.length,
+      percentagesMatch: true,
+      poolIdentityVerified: false,
+      mintBindingVerified: false,
+      executionApproval: "BLOCKED"
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Jupiter route metadata consistency check failed" };
+  }
+}
+
 function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accountIndexes, data, routerHint } = {}) {
   try {
     if (!Array.isArray(accountKeys) || accountKeys.length === 0) {
@@ -272,13 +300,23 @@ function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accou
       router: routerHint
     });
     if (!decoded.ok) return decoded;
-    return {
+    const result = {
       ...decoded,
       programIdIndex,
       accountIndexes: [...accountIndexes],
       resolvedInstructionAccounts: accountIndexes.map(index => accountKeys[index]),
       routerFamily: "unverified"
     };
+    if (arguments.length && arguments[0]?.apiRoutePlan !== undefined) {
+      const consistency = verifyJupiterRoutePlanMetadataConsistency({
+        decodedRoutePlan: decoded.routePlan,
+        apiRoutePlan: arguments[0].apiRoutePlan,
+        router: routerHint
+      });
+      if (!consistency.ok) return consistency;
+      result.routePlanMetadataConsistency = consistency;
+    }
+    return result;
   } catch (error) {
     return { ok: false, reason: error?.message || "compiled Jupiter instruction rejected" };
   }
@@ -342,6 +380,7 @@ module.exports = {
   JUPITER_V6_PROGRAM_ID,
   JUPITER_V6_LEGACY_ROUTE_EVENT_AUTHORITY,
   decodeJupiterV6Instruction,
+  verifyJupiterRoutePlanMetadataConsistency,
   decodeJupiterV6CompiledInstruction,
   deriveCompiledMessagePrivileges,
   validateJupiterV6RouteAccountBindings
