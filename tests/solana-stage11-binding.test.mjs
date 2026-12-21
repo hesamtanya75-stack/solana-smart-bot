@@ -317,7 +317,7 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   const destinationAta = await accountEvidence.deriveAssociatedTokenAddress(wallet, outputMint);
   const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
   const eventAuthority = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
-  const feeAccount = "SysvarRent111111111111111111111111111111111";
+  const feeAccount = "SysvarEpochSchedu1e111111111111111111111111";
   const keys = [SYSTEM, wallet, feeAccount, TOKEN, sourceAta, destinationAta,
     vaultAddress, outputMint, eventAuthority, JUPITER];
   const txInput = fixture({
