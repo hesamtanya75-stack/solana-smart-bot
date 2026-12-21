@@ -95,11 +95,18 @@ const entries = [
   {
     name: "Meteora DLMM",
     programId: PROGRAM_IDS.meteoraDlmm,
-    evidenceScope: "official-idl-sdk-and-pda-documentation-only",
+    evidenceScope: "pinned-idl-sdk-lbpair-layout-and-reserve-pda-evidence-only",
+    implementation: "meteora-dlmm-evidence.js",
     schemaSource: {
       repository: "MeteoraAg/dlmm-sdk",
       path: "idls/dlmm.json",
       commit: "d495a3238c740ad40cee668d126efde19a769b8c"
+    },
+    pdaSource: {
+      repository: "MeteoraAg/dlmm-sdk",
+      path: "ts-client/src/dlmm/helpers/derive.ts",
+      commit: "d495a3238c740ad40cee668d126efde19a769b8c",
+      reserveSeeds: ["lb_pair", "mint"]
     },
     schemaVersion: "0.13.1",
     schemaInstructionCount: 75,
@@ -115,7 +122,7 @@ const entries = [
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "Official Meteora documentation states the lb_clmm on-chain program source is not open sourced. Pinned IDL/SDK documentation is schema evidence only; a strict 904-byte V1 LbPair decoder now validates owner, discriminator, selected fields, and token-program flags against a pinned upstream binary fixture; mint/vault account relationships, all PDA derivations, deployed binary provenance, and transaction-time state proof remain unimplemented. Remain fail-closed."
+    blocker: "Reserve PDA derivation is implemented and fixture-tested against the pinned SDK seed order [lb_pair, mint]. Pool PDA derivation, independent mint-account validation, reserve account owner/mint/authority verification, deployed program binary provenance, and transaction-time state proof remain unimplemented. The on-chain program source is not open sourced; remain fail-closed."
   },
   {
     name: "Raydium CLMM",
