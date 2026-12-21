@@ -247,7 +247,7 @@ test("Stage 16 rejects altered hop protocol, split, unsupported router, and abse
 });
 
 test("Stage 16 binds legacy route account roles and compiled signer/writable privileges", async () => {
-  const WALLET = ALT_PROGRAM;
+  const WALLET = "SysvarEpochSchedu1e111111111111111111111111";
   const FEE = TABLE;
   const SOURCE = "SysvarRecentB1ockHashes11111111111111111111";
   const DESTINATION = "SysvarInstructions1111111111111111111111111";
