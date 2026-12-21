@@ -135,6 +135,16 @@ test("accepts a structurally valid transfer to a configured swap account", () =>
   assert.deepEqual(result, { ok: true, reason: "ok" });
 });
 
+test("rejects a writable System Program account", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, readonlyUnsigned: 0 }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /program account must be readonly/);
+});
+
 test("rejects a wrong fee payer", () => {
   const wallet = key(1), wrongPayer = key(3), recipient = key(2);
   const result = txGuard.guardJupiterTransaction({
