@@ -357,7 +357,7 @@ const RPCS=[
 ];
 
 function el(id){return document.getElementById(id)}
-function show(id,value){el(id).innerHTML=value}
+function show(id,value){const target=el(id);if(target)target.innerHTML=value}
 function row(label,value){
  return `<div class="item"><span>${label}</span><b class="value">${value}</b></div>`;
 }
@@ -778,7 +778,7 @@ if(!mintChecked){
          show("security",
     row("Mint Authority",mintStatus)+
     row("Freeze Authority",freezeStatus)+
-    row("Token Program",programOwner||"داتا نییە")+
+    row("Token Program",safe(programOwner||"داتا نییە"))+
 row("Token-2022 Extensions",
   foundExtensions.length
     ? foundExtensions.join("، ")
@@ -1081,7 +1081,7 @@ const safeValue = Number.isFinite(value) ? value : 0;
     return items.map(({t, profit}) => `
       <div class="item">
         <p>🪙 کڕین: $${Number(t.amount).toFixed(2)}</p>
-        <p>ناونیشان: <span dir="ltr">${String(t.mint).replace(/[&<>"']/g,"")}</span></p>
+        <p>ناونیشان: <span dir="ltr">${safe(t.mint)}</span></p>
         <p>قازانج / زیان: 
           <b>${profit >= 0 ? "+" : "-"}$${Math.abs(profit).toFixed(2)}</b>
         </p>
@@ -1515,7 +1515,7 @@ setInterval(() => {
 
 // ===== Cloudflare server mode: persistent paper trading =====
 let serverModeReady = false;
-let serverToken = localStorage.getItem("solanaBotSession") || "";
+let serverToken = ""; // Keep bearer credentials in memory only; never persist them in Web Storage.
 let serverSaveTimer = null;
 const serverLogin = document.getElementById("serverLogin") || document.createElement("div");
 serverLogin.id = "serverLogin";
@@ -1636,7 +1636,6 @@ saveDemoState = function() {
 };
 async function finishServerLogin(token) {
   serverToken = token;
-  localStorage.setItem("solanaBotSession", token);
   const remote = await serverRequest("/api/state");
   // Enable server persistence before migrating the browser's existing paper-trading
   // state. Otherwise saveServerState() returns early and the next sync replaces
@@ -1745,7 +1744,6 @@ pauseBuyBtn.onclick = async function() {
 };
 if (serverToken) {
   finishServerLogin(serverToken).catch(() => {
-    localStorage.removeItem("solanaBotSession");
     serverToken = "";
     serverLogin.style.display = "flex";
   });
