@@ -159,6 +159,18 @@ Read-only inspection of the Solscan public account page for ZOGE vault `26QLF4gu
 - Allocated data size: 178 bytes (base token account length is 165 bytes).
 - The public account page has no Data tab and does not expose raw Hex/Base64 bytes or itemized Token-2022 TLV extensions. Consequently, the 13-byte extension area is not decoded here and no extension-policy PASS is claimed. A 178-byte allocation alone is insufficient to identify or approve the extension set.
 
+### ZOGE Token-2022 mint extension inspection (Solscan public token page)
+
+Mint `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4` (ZOGE) is owned by Token-2022 program `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`; decimals 6. Solscan's public "View token extensions" section reports:
+
+- `MetadataPointer`: authority NULL; metadata address points to the mint itself.
+- `TransferFeeConfig`: config authority and withdraw-withheld authority are both `5KXDF6QnqhBj72hDtJNkkpFaQVUfbFXNybMsp3DiK6tD`; older and newer schedules both report epoch 1108, maximum fee 1,000,000,000,000,000 raw units, and 300 basis points (3.00%); mint withheld amount is 32,289,022,515 raw units.
+- `TokenMetadata`: name/symbol ZOGE; URI `https://gateway.irys.xyz/ANNE8T1gdLayVKBKxwsQmQnf7oheJCosSZK6zt1NnuSf`; update authority `WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh`; no additional metadata entries.
+- Solscan reports `TransferHook`, `PermanentDelegate`, and `DefaultAccountState` not present.
+- Mint authority and freeze authority are both `WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh`.
+
+Evidence boundary: this is Solscan's decoded public token-extension view, not a raw mint-account byte capture or independent RPC decode. Mint allocated data size was not displayed. Treat the listed extension set as observed explorer evidence; do not mark raw Token-2022 TLV validation PASS. The pool's Token-2022 output path has a 3% transfer fee; preserve fee-aware amount accounting and fail closed for unsupported extensions/semantics. Do not infer the vault's full TLV extension list from its 178-byte allocation.
+
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
