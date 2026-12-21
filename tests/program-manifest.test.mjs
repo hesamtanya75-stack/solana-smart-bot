@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 5);
+  assert.equal(entries.length, 6);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -38,6 +38,22 @@ test("no program is approved for transaction execution before independent review
   }
   assert.equal(manifest.isExecutionApprovedProgram("11111111111111111111111111111111"), false);
   assert.equal(manifest.isExecutionApprovedProgram("11111111111111111111111111111112"), false);
+});
+
+
+test("Raydium CLMM evidence is registered but remains fail-closed", () => {
+  const entry = manifest.getProgramEntry("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK");
+  assert.ok(entry);
+  assert.equal(entry.schemaSource.repository, "raydium-io/raydium-clmm");
+  assert.equal(entry.schemaSource.commit, "6d7a0f82d2f293c553c69aaf943377367c6c4cc6");
+  assert.equal(entry.poolStateDecoded, true);
+  assert.equal(entry.poolPdaVerificationImplemented, true);
+  assert.equal(entry.mintPairVerificationImplemented, true);
+  assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, true);
+  assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
+  assert.equal(entry.transactionTimeStateVerified, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
 });
 
 test("manifest and entries are immutable", () => {
