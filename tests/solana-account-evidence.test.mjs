@@ -49,15 +49,16 @@ test("binds verified source and destination ATA evidence to the Jupiter route an
     decodedInstruction: { instruction: "route", inAmount: "75" }
   };
   const rpcEvidence = (mint, derivedAta, amount) => rpcAtaEvidence(mint, derivedAta, amount);
+  const sourceEvidence = await rpcEvidence(MINT, sourceAta, "100");
+  const userDestinationEvidence = await rpcEvidence(outputMint, destinationAta, "0");
   const result = evidence.bindJupiterRouteWalletTokenEvidence({
     routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
-    sourceEvidence: await rpcEvidence(MINT, sourceAta, "100"),
-    userDestinationEvidence: await rpcEvidence(outputMint, destinationAta, "0")
+    sourceEvidence, userDestinationEvidence
   });
   assert.equal(result.ok, true, result.reason);
-  assert.equal(Object.isFrozen(base.sourceEvidence), true);
-  assert.equal(Object.isFrozen(base.userDestinationEvidence), true);
-  assert.throws(() => { base.sourceEvidence.amount = "999999"; }, TypeError);
+  assert.equal(Object.isFrozen(sourceEvidence), true);
+  assert.equal(Object.isFrozen(userDestinationEvidence), true);
+  assert.throws(() => { sourceEvidence.amount = "999999"; }, TypeError);
   assert.equal(result.walletTokenEvidenceBound, true);
   assert.equal(result.sourceBalanceCoversInput, true);
   assert.equal(result.sharedRpcContextSlot, 123456);
