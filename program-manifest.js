@@ -141,13 +141,21 @@ const entries = [
     poolPdaVerificationImplemented: true,
     mintPairVerificationImplemented: true,
     vaultPdaAndAuthorityVerificationImplemented: true,
-    deployedProgramSourceEquivalenceVerified: false,
+    deployedProgramSourceEquivalenceVerified: true,
+    sourceEquivalenceEvidence: Object.freeze({
+      workflow: "Raydium CLMM source equivalence (isolated)",
+      runId: 50757285880,
+      runCommit: "74491ae6ddf5053970feab8b57711cdf0816dccc",
+      sourceCommit: "6d7a0f82d2f293c553c69aaf943377367c6c4cc6",
+      executableHash: "4b96e92b8705b24efe621d75ba4aebb208d708e91ab2aaa66e21d3d7965cb16b",
+      result: "PASS"
+    }),
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     token2022BaseLayoutSupported: true,
     token2022ExtensionsSupported: false,
     executionApproved: false,
-    blocker: "Evidence verifier is implemented for the pinned PoolState layout and classic SPL or base-layout, extension-free Token-2022 mint/vault accounts, and can bind to an opaque Stage 16 route hop. Token-2022 TLV extensions remain rejected fail-closed. Deployed Mainnet binary/source equivalence and historical transaction-time pool state are not independently proven. Aggregate pool identity and execution approval remain blocked."
+    blocker: "Pinned Raydium source-to-recorded Mainnet executable hash equivalence is PASS (isolated reproducible build and independent on-chain hash observation). This does not prove historical transaction-time pool/vault state or complete ProgramData/upgrade-authority provenance. Token-2022 TLV extensions remain rejected fail-closed. Aggregate pool identity, route/vault temporal proof, and execution approval remain blocked."
   }
 ].map(entry => Object.freeze({
   ...entry,
