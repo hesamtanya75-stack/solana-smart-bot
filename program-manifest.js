@@ -16,7 +16,8 @@ const PROGRAM_IDS = Object.freeze({
   token2022: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
   associatedToken: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
   addressLookupTable: "AddressLookupTab1e1111111111111111111111111",
-  raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
+  raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+  meteoraDlmm: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo"
 });
 
 const entries = [
@@ -90,6 +91,30 @@ const entries = [
     implementation: "solana-alt-evidence.js",
     executionApproved: false,
     blocker: "On-chain table evidence is not yet bound to a fully approved compiled-message account manifest."
+  },
+  {
+    name: "Meteora DLMM",
+    programId: PROGRAM_IDS.meteoraDlmm,
+    evidenceScope: "official-idl-sdk-and-pda-documentation-only",
+    schemaSource: {
+      repository: "MeteoraAg/dlmm-sdk",
+      path: "idls/dlmm.json",
+      commit: "d495a3238c740ad40cee668d126efde19a769b8c"
+    },
+    schemaVersion: "0.13.1",
+    schemaInstructionCount: 75,
+    schemaAccountTypeCount: 12,
+    schemaTypeDefinitionCount: 88,
+    sourceCodeOpenSourced: false,
+    poolStateDecoded: false,
+    poolPdaVerificationImplemented: false,
+    mintPairVerificationImplemented: false,
+    vaultPdaAndAuthorityVerificationImplemented: false,
+    deployedProgramSourceEquivalenceVerified: false,
+    transactionTimeStateVerified: false,
+    poolIdentityVerified: false,
+    executionApproved: false,
+    blocker: "Official Meteora documentation states the lb_clmm on-chain program source is not open sourced. Pinned IDL/SDK documentation is schema evidence only; no independent live account-owner, LbPair layout decode, mint/vault relationship, PDA derivation known-answer tests, deployed binary provenance, or transaction-time state proof is implemented. Remain fail-closed."
   },
   {
     name: "Raydium CLMM",
