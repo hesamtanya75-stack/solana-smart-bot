@@ -441,6 +441,8 @@ test("guardJupiterTransaction binds the compiled Jupiter V6 decoder but keeps ex
   assert.equal(result.instruction, "route");
   assert.equal(result.inAmount, "1000");
   assert.equal(result.quotedOutAmount, "900");
+  assert.equal(result.slippageBps, 50);
+  assert.equal(result.platformFeeBps, 0);
   assert.equal(result.executionApproval, "BLOCKED");
   assert.equal(result.signingAllowed, false);
   assert.equal(result.submissionAllowed, false);
