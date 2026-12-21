@@ -309,6 +309,14 @@ test("rejects a repeated address lookup table reference", () => {
   assert.match(result.reason, /duplicate address lookup table reference/);
 });
 
+test("rejects duplicate addresses in trusted ALT configuration", () => {
+  const wallet = key(1), recipient = key(2), tableKey = key(6);
+  assert.throws(() => txGuard.createTxGuardConfig({
+    ...config(wallet, recipient),
+    addressLookupTables: { [tableKey]: { addresses: [recipient, recipient] } }
+  }), /duplicate addresses/);
+});
+
 test("rejects legacy split writable/readonly ALT address configuration", () => {
   const wallet = key(1), recipient = key(2), tableKey = key(6);
   assert.throws(() => txGuard.createTxGuardConfig({
