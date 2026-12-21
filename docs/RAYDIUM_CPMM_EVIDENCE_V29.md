@@ -2,7 +2,7 @@
 
 ## Status
 
-**Transaction-level CPMM pool identity evidence collected; on-chain account-state/PDA validation and deployed-binary equivalence remain BLOCKED.** This record is evidence collection only. It does not add a CPMM runtime adapter, does not claim deployed-binary/source equivalence, and does not authorize any execution path.
+**Transaction-level CPMM pool identity evidence collected; on-chain account-state/PDA validation external rebuild/hash-match evidence exists for commit 3d691227, but project-side reproduction and audit-to-live matching remain BLOCKED.** This record is evidence collection only. It does not add a CPMM runtime adapter, does not claim deployed-binary/source equivalence, and does not authorize any execution path.
 
 Reviewed project branch: `v29-completion-isolated`  
 Project commit inspected: `29ab643f30dcbe4229024e5b714ea7094b532e97`  
@@ -185,6 +185,27 @@ Current branch audit was performed at V29 HEAD `eb85e2f09ef0da7d04f344a2479fd6a8
 - Latest Node CI and isolated Transaction Guard CI for the audited HEAD both completed successfully (workflow runs `50851195737` and `50851195562`). These results validate the test suite, not a live CPMM account fetch or CPMM execution.
 - No CPMM runtime adapter has been added. `program-manifest.js` records the canonical CPMM program identity as BLOCKED only; this inventory entry does not approve execution. The existing Raydium CLMM source-equivalence result does not establish CPMM deployed-binary equivalence and must not be reused as CPMM proof.
 
+### External deployed-binary rebuild evidence (independent observation)
+
+A current public Proof of Audits record was inspected for the canonical CPMM program:
+
+- ProgramData: `DMawCQzbgNTmbzaESc7o6pvL1KAeetY8zA7jNpzntHhU`.
+- Upgrade authority: `FytDrVzDybM1TwFQPGb8qaxZR7dBCzNeqT3vtQsceZQK`.
+- Deployment slot: `463522946`.
+- Finalized observation slot: `472718301` (2026-11-22 23:04 UTC).
+- Two RPC endpoints reportedly returned identical ProgramData account bytes.
+- Executable-region hash (solana-verify rule): `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`.
+- Proof of Audits reports that it independently rebuilt commit `3d69122790e97cd6aff24e8ba95940793773f58c` using Solana 3.1.10 / `solana-verify` 0.5.2; the rebuilt executable hash matched the observed Mainnet executable hash. Its build-log SHA-256 is `34cc3f7f57b69ae409c71990c59c46510da3df578ea473ab761330a9055f0a66`.
+- GitHub marks commit `3d69122790e97cd6aff24e8ba95940793773f58c` as signature-verified. The commit adds `initialize_v2` and other source changes compared with the older schema pin `b3187ae53a1b95a201f855a59024a12ca8f5b51a`.
+
+A source-file comparison at both commits found `programs/cp-swap/src/states/pool.rs`, `states/config.rs`, and `states/oracle.rs` byte-for-byte identical; `instructions/initialize.rs` differs. Thus the PoolState/AmmConfig/oracle schema basis used above is unchanged across those two commits, but the complete program source is not identical.
+
+**Evidence boundary:** this is an external independent rebuild/hash-match report, not a build performed by this repository's CI. The same Proof of Audits page reports 14 published instructions, 0 matched, and 14 changed against the audit/review versions it tracks; it explicitly says it cannot tie the audited version to the running code. The build/hash match therefore supports source-to-binary equivalence for commit `3d691227...` as externally reported, but does not establish that the live binary is audit-reviewed, that the older pinned commit `b3187ae...` is the deployed source, or that CPMM is safe to execute. Project-side reproducible-build rerun and independent audit-to-live code review remain BLOCKED.
+
+Sources:
+- https://proofofaudits.com/explorer/solana/programs/CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C
+- https://github.com/raydium-io/raydium-cp-swap/commit/3d69122790e97cd6aff24e8ba95940793773f58c
+
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
@@ -193,7 +214,7 @@ Current branch audit was performed at V29 HEAD `eb85e2f09ef0da7d04f344a2479fd6a8
 4. PoolState, AmmConfig, vault, LP mint, observation and authority PDA derivations: PASS for the exact observed seeds and addresses. Token-account raw extension-policy validation remains BLOCKED.
 5. Vault mint and displayed authority/state: PASS at explorer account-page level for both vaults. Full token-account owner/program, authority, extension-policy and withheld-fee reconciliation from raw account data — BLOCKED.
 6. Historical transaction-time account bytes/snapshot provenance — BLOCKED. A later confirmed RPC account read is current-state evidence, not proof of historical transaction-time bytes.
-7. Independent deployed-program provenance/source-equivalence review for the exact deployed binary — BLOCKED.
+7. External deployed-binary rebuild/hash-match report: PASS as third-party evidence for commit 3d691227 and hash 7e691824...f83e. Project-side reproducible-build rerun and audit-to-live code matching remain BLOCKED (the external review reports 0/14 instructions matched).
 
 No candidate values, fixtures, pool identities, or proof flags may be synthesized to make these gates pass.
 

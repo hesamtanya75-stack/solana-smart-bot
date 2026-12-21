@@ -109,11 +109,24 @@ const entries = [
     poolStateDecodedFromExplorer: true,
     poolStateRawRpcVerified: false,
     ammConfigAndVaultPdaEvidence: "documented-independent-recomputation-only",
+    deploymentSourceCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
+    externalBuildHashMatchObserved: true,
+    externalRebuildEvidence: Object.freeze({
+      provider: "Proof of Audits",
+      observedSlot: 472718301,
+      observationFinalized: true,
+      rpcEndpointAgreement: "2-of-2-identical-account-bytes",
+      executableHash: "7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e",
+      buildToolchain: "Solana 3.1.10; solana-verify 0.5.2",
+      buildLogSha256: "34cc3f7f57b69ae409c71990c59c46510da3df578ea473ab761330a9055f0a66",
+      result: "EXTERNAL_REBUILD_HASH_MATCH"
+    }),
+    projectReproductionVerified: false,
     deployedProgramSourceEquivalenceVerified: false,
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "The supplied swap transaction role and event identify the same CPMM PoolState, and explorer-decoded account/PDA observations are documented. No CPMM runtime verifier or raw RPC account/TLV validation is implemented; historical transaction-time state, deployed executable/source equivalence, and Jupiter Transaction Guard integration remain absent. This ZOGE mint's MetadataPointer and TokenMetadata extensions are unsupported, and fee-aware output validation is not bound to distinct authenticated gross/minimum amounts. Remain fail-closed."
+    blocker: "The supplied swap transaction role and event identify the same CPMM PoolState, and explorer-decoded account/PDA observations are documented. An external Proof of Audits rebuild reports a match between source commit 3d691227 and the observed Mainnet executable hash, but this repository has not reproduced that build in its own CI and the published audit-to-live comparison reports 0/14 instructions matched. The older pinned schema commit differs from the deployment source commit (PoolState/AmmConfig/oracle files were compared identical; initialize.rs differs). No CPMM runtime verifier or raw RPC account/TLV validation is implemented; historical transaction-time state and Jupiter Transaction Guard integration remain absent. This ZOGE mint's MetadataPointer and TokenMetadata extensions are unsupported, and fee-aware output validation is not bound to distinct authenticated gross/minimum amounts. Remain fail-closed."
   },
   {
     name: "Meteora DLMM",
