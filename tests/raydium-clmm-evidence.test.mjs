@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import e from "../raydium-clmm-evidence.js";
+import manifest from "../program-manifest.js";
 const A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function enc(b){let z=0;while(z<b.length&&!b[z])z++;let n=0n;for(const x of b)n=n*256n+BigInt(x);let s="";while(n){s=A[Number(n%58n)]+s;n/=58n;}return "1".repeat(z)+s;}
 function dec(s){let n=0n;for(const c of s)n=n*58n+BigInt(A.indexOf(c));let h=n.toString(16);if(h.length%2)h="0"+h;const a=h==="00"?[]:h.match(/.{2}/g).map(x=>parseInt(x,16));let z=0;while(s[z]==="1")z++;const b=new Uint8Array(z+a.length);b.set(a,z);return b;}
@@ -34,3 +35,6 @@ test("validates pool_vault seeds for pools with a nonzero little-endian seed_ind
 test("accepts base-layout Token-2022 mint and matching vault accounts",async()=>{const f=await fixture(),owner=e.TOKEN_2022_PROGRAM_ID;for(const i of [2,3,4,5])f.vals[i].owner=owner;const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,true,r.reason);assert.equal(r.vaultRelationshipVerified,true);assert.equal(r.vaultAuthorityDerived,true);});
 test("rejects a Token-2022 mint paired with a classic-token vault",async()=>{const f=await fixture();f.vals[2].owner=e.TOKEN_2022_PROGRAM_ID;const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);assert.match(r.reason,/account owner or metadata invalid/);});
 test("rejects extended Token-2022 mint layouts until extensions are explicitly parsed",async()=>{const f=await fixture();const b=Buffer.from(f.vals[2].data[0],"base64");f.vals[2]={...acct(e.TOKEN_2022_PROGRAM_ID,Buffer.concat([b,Buffer.from([1,2,3])]))};const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);assert.match(r.reason,/account length unsupported/);});
+
+
+test("manifest records limited Token-2022 support without granting execution approval",()=>{const entry=manifest.getProgramEntry(e.RAYDIUM_CLMM_PROGRAM_ID);assert.equal(entry.token2022BaseLayoutSupported,true);assert.equal(entry.token2022ExtensionsSupported,false);assert.equal(entry.executionApproved,false);assert.equal(manifest.getProgramManifest().executionApprovalGranted,false);assert.equal(manifest.getProgramManifest().status,"BLOCKED_REVIEW_REQUIRED");});
