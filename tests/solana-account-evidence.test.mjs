@@ -185,6 +185,8 @@ test("binds destination vault evidence to the exact Jupiter route destination ac
     vaultEvidence, walletTokenEvidence
   });
   assert.equal(result.ok, true, result.reason);
+  assert.equal(Object.isFrozen(walletTokenEvidence), true);
+  assert.throws(() => { walletTokenEvidence.sharedRpcContextSlot = 1; }, TypeError);
   assert.equal(Object.isFrozen(vaultEvidence), true);
   assert.throws(() => { vaultEvidence.amount = "1"; }, TypeError);
   assert.equal(result.destinationVaultEvidenceBound, true);
@@ -217,6 +219,12 @@ test("binds destination vault evidence to the exact Jupiter route destination ac
   });
   assert.equal(forgedVault.ok, false);
   assert.match(forgedVault.reason, /does not match/);
+  const forgedWalletBinding = evidence.bindJupiterRouteDestinationVaultEvidence({
+    routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
+    vaultEvidence, walletTokenEvidence: { ...walletTokenEvidence }
+  });
+  assert.equal(forgedWalletBinding.ok, false);
+  assert.match(forgedWalletBinding.reason, /same confirmed RPC context slot/);
 });
 
 test("derives deterministic classic SPL associated token address", async () => {
