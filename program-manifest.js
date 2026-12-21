@@ -30,9 +30,10 @@ const entries = [
   {
     name: "Jupiter Aggregator V6",
     programId: PROGRAM_IDS.jupiterV6,
-    evidenceScope: "instruction-data-plus-partial-route-key-and-signer-binding",
+    evidenceScope: "instruction-data-plus-route-key-signer-and-message-privilege-derivation",
     implementation: "jupiter-v6-instruction-decoder.js",
     accountBindingInstructions: ["route"],
+    messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
     writablePrivilegesVerified: false,
     schemaSource: {
       repository: "jup-ag/jupiter-cpi",
@@ -47,7 +48,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Router family remains unverified; writable privilege semantics, token-account/mint evidence binding, CPI/ALT binding, and signing-boundary integration remain incomplete."
+    blocker: "Router family and newer shared-account authority layout remain unverified; role-specific writable policy, token-account/mint evidence binding, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
   },
   {
     name: "Classic SPL Token Program",
