@@ -126,6 +126,9 @@ test("valid Jupiter order is parsed but never executed", async () => {
       return new Response(JSON.stringify({
         requestId: "req-test",
         transaction: unsignedTransactionEnvelope(),
+        inputMint: SOL_MINT,
+        outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        inAmount: "1000000",
         outAmount: "12345",
         routePlan: [{ swapInfo: { label: "test" } }],
         router: "metis",
@@ -257,6 +260,56 @@ test("rejects Base58-invalid mint characters before network access", async () =>
     amountLamports: 1000000,
     fetchImpl: async () => { throw new Error("fetch must not run for an invalid mint key"); }
   }), /Invalid token mint public key/);
+});
+
+
+test("Jupiter order requires explicit mint and amount bindings", async () => {
+  const base = {
+    requestId: "req-test",
+    transaction: unsignedTransactionEnvelope(),
+    inputMint: SOL_MINT,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inAmount: "1000000",
+    outAmount: "12345",
+    routePlan: [{ swapInfo: { label: "test" } }]
+  };
+  for (const field of ["inputMint", "outputMint", "inAmount"]) {
+    const incomplete = { ...base };
+    delete incomplete[field];
+    await assert.rejects(() => getJupiterOrder({
+      env: goodEnv,
+      outputMint: base.outputMint,
+      amountLamports: 1000000,
+      fetchImpl: async () => new Response(JSON.stringify(incomplete), { status: 200 })
+    }), /incomplete or non-executable/);
+  }
+});
+
+test("Jupiter order rejects a mismatched output mint", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: unsignedTransactionEnvelope(),
+      inputMint: SOL_MINT, outputMint: SOL_MINT, inAmount: "1000000", outAmount: "12345",
+      routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /output mint mismatch/);
+});
+
+test("Jupiter order rejects non-string or non-canonical amount fields", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: unsignedTransactionEnvelope(),
+      inputMint: SOL_MINT, outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      inAmount: 1000000, outAmount: "12345",
+      routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /incomplete or non-executable/);
 });
 
 test("Jupiter cannot silently change the requested input amount or mint", async () => {
