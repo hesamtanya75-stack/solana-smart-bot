@@ -26,6 +26,71 @@ async function fixture(amount = 42n) {
     tokenAccountInfo: accountInfo(TOKEN, token), mintAccountInfo: accountInfo(TOKEN, mint), expectedAmount: amount.toString() };
 }
 
+test("binds verified source and destination ATA evidence to the Jupiter route and input amount", async () => {
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const sourceAta = await evidence.deriveAssociatedTokenAddress(WALLET, MINT);
+  const destinationAta = await evidence.deriveAssociatedTokenAddress(WALLET, outputMint);
+  const routeBinding = {
+    ok: true,
+    accountBindingsVerified: true,
+    resolvedAccounts: [TOKEN, WALLET, sourceAta, destinationAta, "DestinationVault111111111111111111111111111", outputMint, "FeeAccount11111111111111111111111111111111", "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+    decodedInstruction: { instruction: "route", inAmount: "75" }
+  };
+  const rpcEvidence = (mint, derivedAta, amount) => ({
+    ok: true, source: "solana-json-rpc", commitment: "confirmed", slot: 123456,
+    wallet: WALLET, mint, derivedAta, amount, tokenProgramId: TOKEN
+  });
+  const result = evidence.bindJupiterRouteWalletTokenEvidence({
+    routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
+    sourceEvidence: rpcEvidence(MINT, sourceAta, "100"),
+    userDestinationEvidence: rpcEvidence(outputMint, destinationAta, "0")
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.walletTokenEvidenceBound, true);
+  assert.equal(result.sourceBalanceCoversInput, true);
+  assert.equal(result.sharedRpcContextSlot, 123456);
+  assert.equal(result.inputAmount, "75");
+  assert.equal(result.executionApproved, false);
+});
+
+test("rejects route token evidence with insufficient source balance, wrong mint, or mismatched RPC slot", async () => {
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const sourceAta = await evidence.deriveAssociatedTokenAddress(WALLET, MINT);
+  const destinationAta = await evidence.deriveAssociatedTokenAddress(WALLET, outputMint);
+  const routeBinding = {
+    ok: true, accountBindingsVerified: true,
+    resolvedAccounts: [TOKEN, WALLET, sourceAta, destinationAta, "DestinationVault111111111111111111111111111", outputMint, "FeeAccount11111111111111111111111111111111", "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+    decodedInstruction: { instruction: "route", inAmount: "75" }
+  };
+  const rpcEvidence = (mint, derivedAta, amount, slot=123456) => ({
+    ok: true, source: "solana-json-rpc", commitment: "confirmed", slot,
+    wallet: WALLET, mint, derivedAta, amount, tokenProgramId: TOKEN
+  });
+  const base = {
+    routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
+    sourceEvidence: rpcEvidence(MINT, sourceAta, "74"),
+    userDestinationEvidence: rpcEvidence(outputMint, destinationAta, "0")
+  };
+  let result = evidence.bindJupiterRouteWalletTokenEvidence(base);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /below the Jupiter input amount/);
+
+  result = evidence.bindJupiterRouteWalletTokenEvidence({
+    ...base,
+    sourceEvidence: rpcEvidence(MINT, sourceAta, "100", 123456),
+    userDestinationEvidence: rpcEvidence(outputMint, destinationAta, "0", 123457)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /share the same RPC context slot/);
+
+  result = evidence.bindJupiterRouteWalletTokenEvidence({
+    ...base,
+    sourceEvidence: rpcEvidence(MINT, "WrongSourceAta1111111111111111111111111111", "100")
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /source token account is not verified/);
+});
+
 test("derives deterministic classic SPL associated token address", async () => {
   assert.equal(await evidence.deriveAssociatedTokenAddress(WALLET, MINT), "EZjHMWmqMwdNkqzdE5x9RSRSDsmn3YtbvNbfXQoUMPVg");
 });
