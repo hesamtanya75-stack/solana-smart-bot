@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 6);
+  assert.equal(entries.length, 7);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -53,7 +53,14 @@ test("Raydium CLMM evidence is registered but remains fail-closed", () => {
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
   assert.equal(entry.transactionTimeStateVerified, false);
   assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.token2022BaseLayoutSupported, true);
+  assert.equal(entry.token2022ExtensionsSupported, false);
   assert.equal(entry.executionApproved, false);
+  const token2022 = manifest.getProgramEntry(manifest.PROGRAM_IDS.token2022);
+  assert.ok(token2022);
+  assert.equal(token2022.baseLayoutSupported, true);
+  assert.equal(token2022.extensionsSupported, false);
+  assert.equal(token2022.executionApproved, false);
 });
 
 test("manifest and entries are immutable", () => {
