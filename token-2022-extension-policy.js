@@ -197,7 +197,9 @@ function decodeToken2022Account({ owner, data, kind } = {}) {
       extensions: Object.freeze(extensions),
       unsupportedExtensionTypes: Object.freeze(unsupported),
       transferFeeConfig,
-      transferFeeAmount
+      transferFeeAmount,
+      metadataPointer,
+      tokenMetadata
     });
   } catch (error) {
     return fail(error?.message || "Token-2022 account evidence rejected");
