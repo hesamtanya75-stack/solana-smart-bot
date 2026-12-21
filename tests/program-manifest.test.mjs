@@ -17,7 +17,8 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.schemaSource.path, "idl.json");
   assert.equal(entry.schemaSource.commit, "12bc5f67b94a2c3edc74d6e721a19442124a0bad");
   assert.equal(entry.supportedInstructions.length, 5);
-  assert.equal(entry.evidenceScope, "instruction-data-plus-route-key-signer-and-message-privilege-derivation");
+  assert.equal(entry.evidenceScope, "instruction-data-plus-compiled-message-inspection-bound-to-fail-closed-transaction-guard");
+  assert.equal(entry.transactionGuardDecoderBinding, "fail-closed-inspection-only");
   assert.deepEqual(entry.accountBindingInstructions, ["route"]);
   assert.equal(entry.messagePrivilegeDerivation, "compiled-header-and-v0-alt-ordering");
   assert.equal(entry.walletAtaEvidenceBinding, "legacy-route-source-and-user-destination-only");
