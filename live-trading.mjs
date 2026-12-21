@@ -154,13 +154,23 @@ function validateUnsignedTransactionEnvelope(value) {
   if (version === 0) {
     const lookupCount = shortVec();
     if (lookupCount > 64) throw new Error("Jupiter transaction has too many address table lookups");
+    const seenLookupTables = new Set();
     for (let i = 0; i < lookupCount; i++) {
-      read(32); // lookup table account key; on-chain authenticity is a separate gate
-      const writableCount = shortVec();
-      read(writableCount);
-      const readonlyCount = shortVec();
-      read(readonlyCount);
-      loadedCount += writableCount + readonlyCount;
+      const tableKey = encodeBase58PublicKey(read(32));
+      if (seenLookupTables.has(tableKey)) {
+        throw new Error("Jupiter transaction contains a duplicate address lookup table reference");
+      }
+      seenLookupTables.add(tableKey);
+      const writableIndexes = Array.from(read(shortVec()));
+      const readonlyIndexes = Array.from(read(shortVec()));
+      const seenIndexes = new Set();
+      for (const index of [...writableIndexes, ...readonlyIndexes]) {
+        if (seenIndexes.has(index)) {
+          throw new Error("Jupiter transaction contains a duplicate address lookup index");
+        }
+        seenIndexes.add(index);
+      }
+      loadedCount += writableIndexes.length + readonlyIndexes.length;
       if (loadedCount > 256) throw new Error("Jupiter transaction has too many loaded addresses");
     }
   }
