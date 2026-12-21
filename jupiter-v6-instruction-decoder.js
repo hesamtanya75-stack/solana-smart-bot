@@ -206,16 +206,26 @@ function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritab
         throw new Error("Jupiter route account binding mismatch: " + role);
       }
     }
+    // Pinned IDL account mutability for the legacy "route" instruction:
+    // tokenProgram=false, userTransferAuthority=false, source=false,
+    // userDestination=false, destinationVault=false, destinationMint=false,
+    // optional platformFeeAccount=true, eventAuthority=false, program=false.
+    // Compiled-message privileges are transaction-wide, so any writable
+    // escalation on a readonly role is rejected rather than silently accepted.
+    const expectedSignerByRole = [false, true, false, false, false, false, false, false, false];
+    const expectedWritableByRole = [false, false, false, false, false, false, true, false, false];
     for (let i = 0; i < accountIndexes.length; i++) {
       const privilege = accountPrivileges[accountIndexes[i]];
       if (!privilege || typeof privilege.signer !== "boolean" || typeof privilege.writable !== "boolean") {
         throw new Error("Jupiter route account privilege evidence is malformed");
       }
-      const signerRequired = i === 1;
-      if (privilege.signer !== signerRequired) {
-        throw new Error(signerRequired
+      if (privilege.signer !== expectedSignerByRole[i]) {
+        throw new Error(expectedSignerByRole[i]
           ? "Jupiter user transfer authority must be the sole instruction signer"
           : "unexpected signer privilege on Jupiter route account");
+      }
+      if (privilege.writable !== expectedWritableByRole[i]) {
+        throw new Error("Jupiter route writable privilege mismatch for account role: " + expectedRoles[i][0]);
       }
     }
     if (decoded.platformFeeBps !== 0) {
@@ -223,12 +233,12 @@ function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritab
     }
     return {
       ok: true,
-      reason: "Jupiter V6 route account keys and signer privileges match the pinned route profile",
+      reason: "Jupiter V6 route account keys and signer/writable privileges match the pinned legacy route IDL profile",
       accountBindingsVerified: true,
       signerPrivilegesVerified: true,
       messagePrivilegesDerived: true,
       privilegeSource: privilegeEvidence.privilegeSource,
-      writablePrivilegesVerified: false,
+      writablePrivilegesVerified: true,
       executionApproved: false,
       resolvedAccounts: resolved,
       decodedInstruction: decoded
