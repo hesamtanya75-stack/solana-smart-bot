@@ -35,6 +35,7 @@ const entries = [
     accountBindingInstructions: ["route"],
     messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
     walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
+    destinationVaultEvidenceBinding: "legacy-route-destination-token-account-authority-mint-and-slot",
     legacyRouteEventAuthority: "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf",
     writablePrivilegesVerified: false,
     schemaSource: {
@@ -50,7 +51,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Router family and newer shared-account authority layout remain unverified; destination vault/token-account ownership, full mint/amount flow, role-specific writable policy, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
+    blocker: "Router family and newer shared-account authority layout remain unverified; vault authority independent provenance, full route-hop mint/amount flow, role-specific writable policy, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
   },
   {
     name: "Classic SPL Token Program",
