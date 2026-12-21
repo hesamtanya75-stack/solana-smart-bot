@@ -121,7 +121,15 @@ function validateUnsignedTransactionEnvelope(value) {
     throw new Error("Jupiter transaction has an invalid account header");
   }
   const staticKeys = [];
-  for (let i = 0; i < keyCount; i++) staticKeys.push(encodeBase58PublicKey(read(32)));
+  const uniqueStaticKeys = new Set();
+  for (let i = 0; i < keyCount; i++) {
+    const key = encodeBase58PublicKey(read(32));
+    if (uniqueStaticKeys.has(key)) {
+      throw new Error("Jupiter transaction contains duplicate static account keys");
+    }
+    uniqueStaticKeys.add(key);
+    staticKeys.push(key);
+  }
   if (staticKeys[0] !== EXPECTED_BOT_WALLET) {
     throw new Error("Jupiter transaction fee payer does not match the pinned bot wallet");
   }
