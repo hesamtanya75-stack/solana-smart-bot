@@ -88,3 +88,41 @@ test("rejects invalid COption tags", async () => {
   const result = await evidence.verifyClassicSplAtaEvidence(input);
   assert.equal(result.ok, false); assert.match(result.reason, /delegate option tag/);
 });
+
+test("fetches ATA and mint together at confirmed commitment and validates the RPC snapshot", async () => {
+  const input = await fixture();
+  let called;
+  const result = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async (method, params) => {
+      called = { method, params };
+      return { result: { context: { slot: 123456 }, value: [input.tokenAccountInfo, input.mintAccountInfo] } };
+    }
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.slot, 123456);
+  assert.equal(result.commitment, "confirmed");
+  assert.equal(called.method, "getMultipleAccounts");
+  assert.deepEqual(called.params, [[input.tokenAccountAddress, MINT], { encoding: "base64", commitment: "confirmed" }]);
+});
+test("fails closed when RPC omits either account or its context slot", async () => {
+  const missing = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async () => ({ result: { context: { slot: 10 }, value: [null, null] } })
+  });
+  assert.equal(missing.ok, false); assert.match(missing.reason, /both ATA and mint/);
+  const noSlot = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async () => ({ result: { context: {}, value: [{}, {}] } })
+  });
+  assert.equal(noSlot.ok, false); assert.match(noSlot.reason, /context slot/);
+});
+test("fails closed when RPC transport is absent or rejects", async () => {
+  const absent = await evidence.fetchAndVerifyClassicSplAtaEvidence({ wallet: WALLET, mint: MINT, expectedAmount: "42" });
+  assert.equal(absent.ok, false); assert.match(absent.reason, /RPC request function/);
+  const failed = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async () => { throw new Error("provider unavailable"); }
+  });
+  assert.equal(failed.ok, false); assert.equal(failed.reason, "provider unavailable");
+});
