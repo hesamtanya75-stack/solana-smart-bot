@@ -91,6 +91,21 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       ...loaded.writable.map(keyString),
       ...loaded.readonly.map(keyString)
     ];
+    const innerGroups = transaction.meta?.innerInstructions;
+    if (!Array.isArray(innerGroups)) throw new Error("Stage 11 verified CPI instruction groups are unavailable");
+    const cpiAccountKeys = new Set();
+    for (const group of innerGroups) {
+      if (!group || !Array.isArray(group.instructions)) throw new Error("Stage 11 CPI instruction group is malformed");
+      for (const innerIx of group.instructions) {
+        if (!Array.isArray(innerIx.accounts)) throw new Error("Stage 11 CPI account indexes are unavailable");
+        for (const index of innerIx.accounts) {
+          if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+            throw new Error("Stage 11 CPI account index is out of range");
+          }
+          cpiAccountKeys.add(accountKeys[index]);
+        }
+      }
+    }
     const jupiterInstructions = message.instructions.filter(ix => {
       if (!Number.isInteger(ix?.programIdIndex) || ix.programIdIndex < 0 || ix.programIdIndex >= accountKeys.length) {
         throw new Error("compiled transaction instruction program index is invalid");
@@ -133,6 +148,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
     }
 
     let totalPercent = 0;
+    let previousOutputMint = null;
     const boundHops = [];
     for (let i = 0; i < decoded.routePlan.length; i++) {
       const onChain = decoded.routePlan[i];
@@ -152,15 +168,28 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
         throw new Error("route quote hop " + i + " percentage does not match the on-chain route plan");
       }
       if (typeof quoted.swapInfo.ammKey !== "string" || quoted.swapInfo.ammKey.length < 32 ||
-          typeof quoted.swapInfo.inputMint !== "string" || typeof quoted.swapInfo.outputMint !== "string") {
+          typeof quoted.swapInfo.inputMint !== "string" || typeof quoted.swapInfo.outputMint !== "string" ||
+          !quoted.swapInfo.inputMint || !quoted.swapInfo.outputMint ||
+          quoted.swapInfo.inputMint === quoted.swapInfo.outputMint) {
         throw new Error("route quote hop " + i + " pool or mint metadata is incomplete");
       }
+      if (!cpiAccountKeys.has(quoted.swapInfo.ammKey)) {
+        throw new Error("route quote hop " + i + " AMM pool account is absent from the verified Stage 11 CPI account trace");
+      }
+      if (i === 0 && quoted.swapInfo.inputMint !== routeQuote.inputMint) {
+        throw new Error("first route hop input mint does not match the route quote input mint");
+      }
+      if (previousOutputMint !== null && quoted.swapInfo.inputMint !== previousOutputMint) {
+        throw new Error("route quote hop mint path is discontinuous");
+      }
+      previousOutputMint = quoted.swapInfo.outputMint;
       totalPercent += percent;
       boundHops.push(Object.freeze({
         index: i,
         protocolVariant: onChain.swap.variant,
         percent,
         poolIdentityPresent: true,
+        poolAccountObservedInCpi: true,
         poolIdentityVerified: false,
         inputMint: quoted.swapInfo.inputMint,
         outputMint: quoted.swapInfo.outputMint,
@@ -168,6 +197,9 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       }));
     }
     if (totalPercent !== 100) throw new Error("route quote hop percentages must total 100");
+    if (previousOutputMint !== routeQuote.outputMint) {
+      throw new Error("last route hop output mint does not match the route quote output mint");
+    }
 
     return Object.freeze({
       ok: true,
@@ -179,7 +211,9 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       inAmount: decoded.inAmount,
       outAmount: decoded.quotedOutAmount,
       boundHops: Object.freeze(boundHops),
+      poolAccountsObservedInCpi: true,
       poolIdentityVerified: false,
+      quoteMintPathConsistent: true,
       mintBindingVerified: false,
       tokenTransferBindingVerified: false,
       executionApproval: "BLOCKED"
