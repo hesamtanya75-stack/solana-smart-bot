@@ -64,13 +64,17 @@ function decodeBase64(data) {
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data[0])) {
     throw Error("Meteora LbPair account base64 data invalid");
   }
-  const raw = atob(data[0]);
-  if (btoa(raw) !== data[0]) throw Error("Meteora LbPair account base64 is non-canonical");
+  // RPC fixtures may wrap base64 across lines; normalize whitespace before
+  // enforcing canonical base64 bytes.
+  const normalized = data[0].replace(/[\\t\\n\\r ]+/g, "");
+  const raw = atob(normalized);
+  if (btoa(raw) !== normalized) throw Error("Meteora LbPair account base64 is non-canonical");
   return Uint8Array.from(raw, character => character.charCodeAt(0));
 }
 
-function decodeMeteoraLbPairAccount({ accountAddress, accountInfo } = {}) {
+function decodeMeteoraLbPairAccount(input = {}) {
   try {
+    const { accountAddress, accountInfo } = input && typeof input === "object" ? input : {};
     if (!accountInfo || accountInfo.owner !== METEORA_DLMM_PROGRAM_ID ||
         accountInfo.executable !== false ||
         !Number.isSafeInteger(accountInfo.lamports) || accountInfo.lamports <= 0) {
@@ -237,8 +241,9 @@ async function findProgramAddress(seeds) {
   throw Error("Meteora PDA derivation failed");
 }
 
-async function verifyMeteoraReservePdas({ accountAddress, accountInfo } = {}) {
+async function verifyMeteoraReservePdas(input = {}) {
   try {
+    const { accountAddress, accountInfo } = input && typeof input === "object" ? input : {};
     const decoded = decodeMeteoraLbPairAccount({ accountAddress, accountInfo });
     if (!decoded.ok) throw Error(decoded.reason);
     const poolBytes = publicKeyBytes(accountAddress);
@@ -278,5 +283,6 @@ module.exports = Object.freeze({
   ACCOUNT_LENGTH,
   ACCOUNT_DISCRIMINATOR,
   OFFSETS,
-  decodeMeteoraLbPairAccount
+  decodeMeteoraLbPairAccount,
+  verifyMeteoraReservePdas
 });
