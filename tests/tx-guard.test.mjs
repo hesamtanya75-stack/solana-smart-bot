@@ -238,6 +238,22 @@ test("rejects wallet SOL transfer to a destination outside configured swap accou
   assert.match(result.reason, /destination/);
 });
 
+test("rejects duplicate program IDs in the configured allowlist", () => {
+  const wallet = key(1), recipient = key(2);
+  assert.throws(() => txGuard.createTxGuardConfig({
+    ...config(wallet, recipient),
+    allowedProgramIds: [SYSTEM_PROGRAM, SYSTEM_PROGRAM]
+  }), /duplicate program IDs/);
+});
+
+test("rejects duplicate expected swap accounts instead of silently normalizing them", () => {
+  const wallet = key(1), recipient = key(2);
+  assert.throws(() => txGuard.createTxGuardConfig({
+    ...config(wallet, recipient),
+    expectedSwapAccounts: [recipient, recipient]
+  }), /duplicate accounts/);
+});
+
 test("deep-freezes the normalized configuration and nested allowlists", () => {
   const wallet = key(1), recipient = key(2);
   const cfg = txGuard.createTxGuardConfig(config(wallet, recipient));
