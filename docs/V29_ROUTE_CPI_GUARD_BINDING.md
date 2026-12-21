@@ -6,7 +6,7 @@ This note records the isolated V29 Route Account / CPI Evidence integration on `
 - Stage 16 route metadata and route-account bindings must both be opaque verified objects.
 - Route, route-account, and Stage 11 CPI evidence must share the same confirmed transaction signature and slot.
 - Transaction Guard rejects copied or caller-forged evidence objects.
-- The evidence-bound guard delegates to the existing transaction decoder and remains fail-closed. The Jupiter swap decoder is not approved by this change.
+- The evidence-bound guard remains fail-closed. Jupiter V6 instruction decoding is inspection-only and does not authorize execution.
 - Execution Approval remains `BLOCKED`; mainnet trading, signing, and submission remain OFF.
 - No production files, `worker.js`, `live-trading.mjs`, Secrets, KV, or Live State are changed.
 
@@ -34,3 +34,9 @@ Explicit remaining blockers:
 - Program Manifest approval remains separate and must not be inferred from these tests.
 
 No worker.js, live-trading.mjs, secrets, KV, namespace, Durable Objects, mainnet signing/submission, PR merge, or production deployment changes are part of this work.
+
+
+Latest isolated verification (branch head `75920c6f6da08ac8681ccb68b58968df40214c78`):
+- Node tests: 180 PASS / 0 FAIL.
+- Transaction Guard tests: 162 PASS / 0 FAIL.
+- CI snapshot artifact: `solana-smart-bot-v29-stage16-route-cpi-guard-isolated` (SHA-256 `a665408f08d791dd7ac98431c571e9d2e174fe6eef47dfc92affa20d7bddf67b`).
