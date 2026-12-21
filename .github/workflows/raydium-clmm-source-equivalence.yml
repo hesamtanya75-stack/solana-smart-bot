@@ -31,7 +31,8 @@ jobs:
           set -euo pipefail
           {
             echo "audit_branch=v29-completion-isolated"
-            echo "audit_commit=9c17ec3a7eaf85cc07666556713e98629e29081f"
+            echo "audit_base_commit=9c17ec3a7eaf85cc07666556713e98629e29081f"
+            echo "workflow_commit=$(git rev-parse HEAD)"
             echo "source_repository=https://github.com/raydium-io/raydium-clmm"
             echo "source_commit=6d7a0f82d2f293c553c69aaf943377367c6c4cc6"
             echo "program_id=CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
@@ -56,8 +57,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install 1.86.0 --profile minimal
-          rustup default 1.86.0
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.86.0 --profile minimal
+          source "$HOME/.cargo/env"
           cargo install solana-verify --version 0.5.2 --locked
           solana-verify --version
 
@@ -97,7 +98,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: raydium-clmm-source-equivalence-\${{ github.run_id }}
+          name: raydium-clmm-source-equivalence
           if-no-files-found: warn
           retention-days: 30
           path: |
