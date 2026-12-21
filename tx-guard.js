@@ -457,6 +457,43 @@ function guardJupiterTransaction(input) {
       }
     }
 
+    // Bind the pinned Jupiter V6 decoder directly to the guard's parsed
+    // unsigned message. This path is inspection-only: successful decoding
+    // never overrides missing AMM/CPI/token/temporal evidence or authorizes
+    // signing and submission.
+    const jupiterInstructions = parsed.instructions.filter(instruction =>
+      parsed.accountKeys[instruction.programIdIndex] === jupiterDecoder.JUPITER_V6_PROGRAM_ID
+    );
+    if (jupiterInstructions.length > 0) {
+      if (jupiterInstructions.length !== 1 || parsed.instructions.length !== 1) {
+        throw new Error("Jupiter inspection requires exactly one top-level instruction and no additional instructions");
+      }
+      const instruction = jupiterInstructions[0];
+      const decoded = jupiterDecoder.decodeJupiterV6CompiledInstruction({
+        accountKeys: parsed.accountKeys,
+        programIdIndex: instruction.programIdIndex,
+        accountIndexes: instruction.accountIndexes,
+        data: instruction.data
+      });
+      if (!decoded.ok) {
+        throw new Error("Jupiter V6 instruction decode rejected: " + decoded.reason);
+      }
+      return {
+        ...fail("Jupiter V6 instruction decoded by Transaction Guard, but execution remains blocked pending complete V29 evidence"),
+        instructionDecoded: true,
+        programIdentityVerified: decoded.programIdentityVerified === true,
+        instruction: decoded.instruction,
+        discriminator: decoded.discriminator,
+        routePlan: decoded.routePlan,
+        resolvedInstructionAccounts: decoded.resolvedInstructionAccounts,
+        inAmount: decoded.inAmount ?? null,
+        quotedOutAmount: decoded.quotedOutAmount ?? null,
+        executionApproval: "BLOCKED",
+        signingAllowed: false,
+        submissionAllowed: false
+      };
+    }
+
     for (const instruction of parsed.instructions) {
       const programId = parsed.accountKeys[instruction.programIdIndex];
       if (!safeConfig.allowedProgramIds.includes(programId)) {
