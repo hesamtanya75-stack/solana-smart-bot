@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - v29-tx-guard-isolated
+      - v29-completion-isolated
     paths:
       - "tx-guard.js"
       - "tests/tx-guard.test.mjs"
