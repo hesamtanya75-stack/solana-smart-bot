@@ -85,7 +85,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          actual="$(tr -d '\\r\\n ' < raydium-rebuilt-executable-hash.txt)"
+          actual="$(tr -d '[:space:]' < raydium-rebuilt-executable-hash.txt)"
           expected="4b96e92b8705b24efe621d75ba4aebb208d708e91ab2aaa66e21d3d7965cb16b"
           raw_elf="$(sha256sum raydium_clmm_rebuilt.so | awk '{print $1}')"
           {
