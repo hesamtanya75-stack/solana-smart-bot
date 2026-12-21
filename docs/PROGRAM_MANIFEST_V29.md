@@ -15,9 +15,15 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 | Solana System Program | Canonical System Program ID | Partial transfer instruction decoder | Not approved |
 | Jupiter Aggregator V6 | Pinned V6 program ID | Five instruction-data layouts; exact-key and signer binding for legacy `route`, plus message-header/ALT privilege derivation and exact legacy-route signer/writable-role reconciliation | Not approved |
 | Classic SPL Token Program | Canonical classic Token Program ID | Classic token/mint account layout validation | Not approved |
+| Token-2022 Program | Canonical Token-2022 Program ID | Read-only raw RPC ATA/mint evidence; TransferFeeConfig/TransferFeeAmount TLV; opaque source balance evidence bound to the pre-sign guard | Not approved |
 | Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
 | Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
 | Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; executable-hash source equivalence PASS; AmmConfig PDA check and historical state proof still absent | Not approved |\n| Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Official IDL/SDK schema pinned; source not open-sourced; no pool decoder/PDA/vault/route proof | Not approved |
+
+
+## Token-2022 evidence scope
+
+The isolated V29 branch now validates read-only Token-2022 ATA and mint snapshots from confirmed `getMultipleAccounts` RPC responses, including canonical Token-2022 program ownership, wallet/mint identity, token balance, account state, and the supported `TransferFeeConfig` / `TransferFeeAmount` TLV layouts. The resulting RPC evidence object is identity-tracked and is accepted by the pre-sign amount policy only when its opaque provenance is intact. This is a source-balance coverage check, not swap authorization. Fee-aware output threshold semantics are not yet joined to the Jupiter instruction, and `MetadataPointer`, `TokenMetadata`, unknown extensions, Token-2022 instruction decoding, and execution approval remain unsupported and fail-closed. The Raydium CLMM adapter's separate Token-2022 extension support remains disabled.
 
 ## Jupiter schema provenance
 
