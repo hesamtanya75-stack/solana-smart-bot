@@ -48,12 +48,16 @@ together with the exact Jupiter V6 program ID. It rejects JupiterZ, Dflow, OKX,
 missing router identity, and all other program IDs. It does not decode RFQ
 payloads or other router-specific transaction formats.
 
-The router string is response metadata and is not itself trusted proof. A
-future signing-boundary integration must independently parse the serialized
-transaction, bind the actual invoked program ID to a reviewed manifest, verify
-all account keys/privileges and token accounts, and reconcile CPI/ALT evidence.
-Until those independent checks are implemented and tested, the transaction
-guard must continue to reject the transaction.
+The router string is response metadata and is not itself trusted proof. The
+V29 Transaction Guard now parses the unsigned serialized message and invokes
+the pinned decoder against the actual compiled program ID, instruction indexes,
+account keys, and instruction data. This is inspection-only: the guard returns
+a blocked result even when decoding succeeds.
+
+A future authorization path must independently verify all account keys and
+privileges, token accounts, AMM pool/vault identity, route-hop mint/amount flow,
+and reconcile authenticated CPI/ALT and transaction-time evidence. Until those
+independent checks are complete, signing and submission remain blocked.
 
 ## Operational restrictions
 
