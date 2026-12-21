@@ -34,6 +34,7 @@ const entries = [
     implementation: "jupiter-v6-instruction-decoder.js",
     accountBindingInstructions: ["route"],
     messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
+    walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
     writablePrivilegesVerified: false,
     schemaSource: {
       repository: "jup-ag/jupiter-cpi",
@@ -48,7 +49,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Router family and newer shared-account authority layout remain unverified; role-specific writable policy, token-account/mint evidence binding, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
+    blocker: "Router family and newer shared-account authority layout remain unverified; destination vault/token-account ownership, full mint/amount flow, role-specific writable policy, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
   },
   {
     name: "Classic SPL Token Program",
