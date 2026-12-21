@@ -127,6 +127,21 @@ test("rejects a structurally valid Jupiter transaction with a different fee paye
   }), /fee payer does not match the pinned bot wallet/);
 });
 
+test("rejects duplicate static account keys in a Jupiter transaction", async () => {
+  const bytes = Buffer.from(unsignedTransactionEnvelope(), "base64");
+  // Signature vector + message header + key count: first static key starts at byte 69.
+  bytes.copy(bytes, 101, 69, 101);
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: bytes.toString("base64"), outAmount: "12345",
+      routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /duplicate static account keys/);
+});
+
 test("rejects tiny non-transaction payloads returned as a Jupiter transaction", async () => {
   await assert.rejects(() => getJupiterOrder({
     env: goodEnv,
