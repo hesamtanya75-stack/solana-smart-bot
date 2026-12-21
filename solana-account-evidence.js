@@ -1,0 +1,127 @@
+"use strict";
+
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const ASSOCIATED_TOKEN_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const PDA_MARKER = new TextEncoder().encode("ProgramDerivedAddress");
+const P = (1n << 255n) - 19n;
+const mod = n => ((n % P) + P) % P;
+function powMod(base, exponent) {
+  let x = mod(base), n = exponent, out = 1n;
+  while (n > 0n) { if (n & 1n) out = mod(out * x); x = mod(x * x); n >>= 1n; }
+  return out;
+}
+const D = mod(-121665n * powMod(121666n, P - 2n));
+const SQRT_M1 = powMod(2n, (P - 1n) / 4n);
+function decodeBase58(s) {
+  if (typeof s !== "string" || s.length < 32 || s.length > 44) throw new Error("invalid public key");
+  let n = 0n;
+  for (const c of s) { const d = BASE58.indexOf(c); if (d < 0) throw new Error("invalid public key"); n = n * 58n + BigInt(d); }
+  let hex = n.toString(16); if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? [] : hex.match(/.{2}/g).map(v => parseInt(v, 16));
+  let zeroes = 0; while (zeroes < s.length && s[zeroes] === "1") zeroes++;
+  const bytes = new Uint8Array(zeroes + body.length); bytes.set(body, zeroes);
+  if (bytes.length !== 32) throw new Error("public key must decode to 32 bytes");
+  return bytes;
+}
+function encodeBase58(bytes) {
+  let zeroes = 0; while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+  let n = 0n; for (const b of bytes) n = (n << 8n) + BigInt(b);
+  let out = ""; while (n > 0n) { const r = Number(n % 58n); out = BASE58[r] + out; n /= 58n; }
+  return "1".repeat(zeroes) + out;
+}
+function isEd25519Point(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) return false;
+  const copy = Uint8Array.from(bytes); const sign = copy[31] >>> 7; copy[31] &= 0x7f;
+  let y = 0n; for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(copy[i]);
+  if (y >= P) return false;
+  const y2 = mod(y * y);
+  const x2 = mod((y2 - 1n) * powMod(D * y2 + 1n, P - 2n));
+  let x = powMod(x2, (P + 3n) / 8n);
+  if (mod(x * x - x2) !== 0n) x = mod(x * SQRT_M1);
+  if (mod(x * x - x2) !== 0n) return false;
+  if (x === 0n && sign === 1) return false;
+  return true;
+}
+async function createProgramAddress(seeds, programId) {
+  if (!Array.isArray(seeds) || seeds.length > 16) throw new Error("invalid PDA seeds");
+  const normalized = seeds.map(seed => {
+    if (!(seed instanceof Uint8Array) || seed.length > 32) throw new Error("invalid PDA seed");
+    return seed;
+  });
+  const program = decodeBase58(programId);
+  const total = normalized.reduce((n, s) => n + s.length, 0) + 32 + PDA_MARKER.length;
+  const bytes = new Uint8Array(total); let offset = 0;
+  for (const seed of normalized) { bytes.set(seed, offset); offset += seed.length; }
+  bytes.set(program, offset); offset += 32; bytes.set(PDA_MARKER, offset);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (isEd25519Point(digest)) throw new Error("derived address is on curve");
+  return encodeBase58(digest);
+}
+async function findProgramAddress(seeds, programId) {
+  if (seeds.length >= 16) throw new Error("too many PDA seeds for bump");
+  for (let bump = 255; bump >= 0; bump--) {
+    try { return { address: await createProgramAddress([...seeds, Uint8Array.of(bump)], programId), bump }; }
+    catch (error) { if (error.message !== "derived address is on curve") throw error; }
+  }
+  throw new Error("unable to derive program address");
+}
+async function deriveAssociatedTokenAddress(wallet, mint, tokenProgramId = TOKEN_PROGRAM_ID) {
+  const walletBytes = decodeBase58(wallet), mintBytes = decodeBase58(mint);
+  if (tokenProgramId !== TOKEN_PROGRAM_ID) throw new Error("only the classic SPL Token Program is supported");
+  const result = await findProgramAddress([walletBytes, decodeBase58(tokenProgramId), mintBytes], ASSOCIATED_TOKEN_PROGRAM_ID);
+  return result.address;
+}
+function decodeAccountData(accountInfo, expectedLength, label) {
+  if (!accountInfo || typeof accountInfo !== "object" || Array.isArray(accountInfo)) throw new Error(label + " RPC account is missing");
+  if (accountInfo.executable !== false) throw new Error(label + " account executable flag is invalid");
+  if (!Number.isSafeInteger(accountInfo.lamports) || accountInfo.lamports <= 0) throw new Error(label + " account lamports are invalid");
+  const data = accountInfo.data;
+  if (!Array.isArray(data) || data.length !== 2 || data[1] !== "base64" || typeof data[0] !== "string" || data[0].length === 0) {
+    throw new Error(label + " account must contain raw base64 data");
+  }
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data[0])) throw new Error(label + " account base64 is invalid");
+  const binary = atob(data[0]); if (btoa(binary) !== data[0]) throw new Error(label + " account base64 is non-canonical");
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  if (bytes.length !== expectedLength) throw new Error(label + " account data length is unsupported");
+  return bytes;
+}
+function readU32(bytes, offset) { return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true); }
+function readU64(bytes, offset) { return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(offset, true); }
+function sameKey(bytes, key) { const expected = decodeBase58(key); return bytes.every((b, i) => b === expected[i]); }
+function validateCOption(bytes, offset, label) {
+  const option = readU32(bytes, offset);
+  if (option !== 0 && option !== 1) throw new Error(label + " option tag is invalid");
+  return option;
+}
+async function verifyClassicSplAtaEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("evidence input must be an object");
+    const { wallet, mint, tokenAccountAddress, tokenAccountInfo, mintAccountInfo, expectedAmount } = input;
+    decodeBase58(wallet); decodeBase58(mint); decodeBase58(tokenAccountAddress);
+    if (typeof expectedAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(expectedAmount) || BigInt(expectedAmount) > 0xffffffffffffffffn) {
+      throw new Error("expectedAmount must be a canonical u64 decimal string");
+    }
+    const derivedAta = await deriveAssociatedTokenAddress(wallet, mint, input.tokenProgramId || TOKEN_PROGRAM_ID);
+    if (tokenAccountAddress !== derivedAta) throw new Error("token account address is not the wallet/mint associated token address");
+    if (tokenAccountInfo?.owner !== TOKEN_PROGRAM_ID) throw new Error("token account program owner is not the classic SPL Token Program");
+    if (mintAccountInfo?.owner !== TOKEN_PROGRAM_ID) throw new Error("mint program owner is not the classic SPL Token Program");
+    const token = decodeAccountData(tokenAccountInfo, 165, "token");
+    const mintBytes = decodeAccountData(mintAccountInfo, 82, "mint");
+    if (!sameKey(token.subarray(0, 32), mint)) throw new Error("token account mint does not match requested mint");
+    if (!sameKey(token.subarray(32, 64), wallet)) throw new Error("token account authority does not match wallet");
+    const amount = readU64(token, 64);
+    if (amount !== BigInt(expectedAmount)) throw new Error("token account amount does not match expected amount");
+    if (token[108] !== 1) throw new Error("token account is not initialized and unfrozen");
+    validateCOption(token, 72, "delegate");
+    validateCOption(token, 109, "native token");
+    validateCOption(token, 129, "close authority");
+    validateCOption(mintBytes, 0, "mint authority");
+    validateCOption(mintBytes, 46, "freeze authority");
+    if (mintBytes[45] !== 1) throw new Error("mint is not initialized");
+    return { ok: true, reason: "classic SPL ATA, wallet, mint, owner, and amount evidence validated", derivedAta, amount: amount.toString(), tokenProgramId: TOKEN_PROGRAM_ID };
+  } catch (error) {
+    return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "account evidence rejected" };
+  }
+}
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, verifyClassicSplAtaEvidence };
