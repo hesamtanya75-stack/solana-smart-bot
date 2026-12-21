@@ -139,6 +139,7 @@ const entries = [
     },
     poolStateDecoded: true,
     poolPdaVerificationImplemented: true,
+    configPdaVerificationImplemented: false,
     mintPairVerificationImplemented: true,
     vaultPdaAndAuthorityVerificationImplemented: true,
     deployedProgramSourceEquivalenceVerified: true,
@@ -155,7 +156,7 @@ const entries = [
     token2022BaseLayoutSupported: true,
     token2022ExtensionsSupported: false,
     executionApproved: false,
-    blocker: "Pinned Raydium source-to-recorded Mainnet executable hash equivalence is PASS (isolated reproducible build and independent on-chain hash observation). This does not prove historical transaction-time pool/vault state or complete ProgramData/upgrade-authority provenance. Token-2022 TLV extensions remain rejected fail-closed. Aggregate pool identity, route/vault temporal proof, and execution approval remain blocked."
+    blocker: "Pinned Raydium source-to-recorded Mainnet executable hash equivalence is PASS (isolated reproducible build and independent on-chain hash observation). AmmConfig owner/discriminator are checked, but its PDA is not re-derived from [amm_config, index.to_be_bytes()] and its stored bump/index are not validated. Historical transaction-time pool/vault state and complete ProgramData/upgrade-authority provenance also remain unproven. Token-2022 TLV extensions remain rejected fail-closed. Aggregate pool identity, route/vault temporal proof, and execution approval remain blocked."
   }
 ].map(entry => Object.freeze({
   ...entry,
