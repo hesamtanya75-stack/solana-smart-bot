@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import stage11 from "../solana-stage11-binding.js";
 import stage16 from "../solana-stage16-route-binding.js";
 import accountEvidence from "../solana-account-evidence.js";
+import txGuard from "../tx-guard.js";
 
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -508,4 +509,72 @@ test("Stage 11 exposes only an immutable transaction snapshot for authentic evid
   assert.equal(Object.isFrozen(transaction.transaction.message.instructions), true);
   assert.equal(stage11.getVerifiedStage11Transaction({ ...evidence }), null);
   assert.throws(() => { transaction.slot = 999; }, TypeError);
+});
+
+
+test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard on one signature and slot", async () => {
+  const WALLET = "SysvarEpochSchedu1e111111111111111111111111";
+  const FEE = TABLE;
+  const SOURCE = "SysvarRecentB1ockHashes11111111111111111111";
+  const DESTINATION = "SysvarInstructions1111111111111111111111111";
+  const VAULT = "ComputeBudget111111111111111111111111111111";
+  const MINT = "Vote111111111111111111111111111111111111111";
+  const EVENT = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
+  const staticAccountKeys = [SYSTEM, WALLET, FEE, TOKEN, SOURCE, DESTINATION, VAULT, MINT, EVENT, JUPITER];
+  const evidence = await verify(fixture({
+    jupiterInstruction: jupiterRouteInstruction(),
+    cpiAccounts: [10],
+    staticAccountKeys,
+    jupiterAccounts: [3, 1, 4, 5, 6, 7, 2, 8, 9],
+    messageHeader: { numRequiredSignatures: 2, numReadonlySignedAccounts: 1, numReadonlyUnsignedAccounts: 7 }
+  }));
+  assert.equal(evidence.ok, true, evidence.reason);
+  const expected = {
+    walletPublicKey: WALLET,
+    sourceTokenAccount: SOURCE,
+    userDestinationTokenAccount: DESTINATION,
+    destinationTokenAccount: VAULT,
+    destinationMint: MINT,
+    platformFeeAccount: FEE
+  };
+  const routeAccountBinding = stage16.evaluateRouteAccountBinding({ stage11Evidence: evidence, expected });
+  assert.equal(routeAccountBinding.ok, true, routeAccountBinding.reason);
+  const routeBinding = stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: routeQuote() });
+  assert.equal(routeBinding.ok, true, routeBinding.reason);
+  const guardEvidence = stage16.createTransactionGuardEvidence({
+    stage11Evidence: evidence, routeBinding, routeAccountBinding
+  });
+  assert.equal(stage16.isVerifiedTransactionGuardEvidence(guardEvidence), true);
+  assert.equal(guardEvidence.signature, SIGNATURE);
+  assert.equal(guardEvidence.transactionSlot, 10);
+  assert.equal(guardEvidence.cpiEvidenceVerified, true);
+  assert.equal(guardEvidence.executionApproval, "BLOCKED");
+
+  const guarded = txGuard.guardJupiterTransactionWithRouteEvidence({
+    routeEvidence: guardEvidence,
+    transactionBase64: "not-base64",
+    config: {}
+  });
+  assert.equal(guarded.ok, false);
+  assert.equal(guarded.routeEvidenceBound, true);
+  assert.equal(guarded.cpiEvidenceBound, true);
+  assert.equal(guarded.executionApproval, "BLOCKED");
+  assert.match(guarded.reason, /config must be an object/);
+
+  const forged = txGuard.guardJupiterTransactionWithRouteEvidence({
+    routeEvidence: { ...guardEvidence },
+    transactionBase64: "not-base64",
+    config: {}
+  });
+  assert.equal(forged.ok, false);
+  assert.equal(forged.routeEvidenceBound, undefined);
+  assert.equal(forged.executionApproval, "BLOCKED");
+
+  const mismatched = stage16.createTransactionGuardEvidence({
+    stage11Evidence: evidence,
+    routeBinding: { ...routeBinding },
+    routeAccountBinding
+  });
+  assert.equal(mismatched.ok, false);
+  assert.equal(mismatched.executionApproval, "BLOCKED");
 });
