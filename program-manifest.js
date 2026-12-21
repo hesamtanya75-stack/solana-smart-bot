@@ -1,0 +1,111 @@
+"use strict";
+
+/*
+ * V29 program identity manifest.
+ *
+ * This is an authoritative inventory of program identities and implemented
+ * evidence scope, NOT an execution allowlist. No entry is approved for swap
+ * execution. Promotion requires independent review of instruction schemas,
+ * account metas, CPI behavior, and the exact signing-boundary integration.
+ */
+
+const PROGRAM_IDS = Object.freeze({
+  system: "11111111111111111111111111111111",
+  jupiterV6: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+  classicToken: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  associatedToken: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  addressLookupTable: "AddressLookupTab1e1111111111111111111111111"
+});
+
+const entries = [
+  {
+    name: "Solana System Program",
+    programId: PROGRAM_IDS.system,
+    evidenceScope: "partial-instruction-decoder",
+    implementation: "tx-guard.js",
+    supportedInstructionDiscriminators: ["02000000", "0b000000"],
+    executionApproved: false,
+    blocker: "The guard does not authorize a Jupiter swap; the System Program parser covers only a narrow transfer subset."
+  },
+  {
+    name: "Jupiter Aggregator V6",
+    programId: PROGRAM_IDS.jupiterV6,
+    evidenceScope: "instruction-data-decoder-only",
+    implementation: "jupiter-v6-instruction-decoder.js",
+    schemaSource: {
+      repository: "jup-ag/jupiter-cpi",
+      path: "idl.json",
+      commit: "12bc5f67b94a2c3edc74d6e721a19442124a0bad"
+    },
+    supportedInstructions: [
+      "route",
+      "route_with_token_ledger",
+      "shared_accounts_route",
+      "shared_accounts_route_with_token_ledger",
+      "shared_accounts_exact_out_route"
+    ],
+    executionApproved: false,
+    blocker: "Router metadata is not trusted proof; complete account-meta, token-account, CPI/ALT, and signing-boundary binding is pending."
+  },
+  {
+    name: "Classic SPL Token Program",
+    programId: PROGRAM_IDS.classicToken,
+    evidenceScope: "classic-account-layout-evidence-only",
+    implementation: "solana-account-evidence.js",
+    executionApproved: false,
+    blocker: "Token instruction decoding and transaction account binding are not implemented; Token-2022 is unsupported."
+  },
+  {
+    name: "Associated Token Account Program",
+    programId: PROGRAM_IDS.associatedToken,
+    evidenceScope: "ATA-derivation-only",
+    implementation: "solana-account-evidence.js",
+    executionApproved: false,
+    blocker: "Associated Token Account instruction decoding and transaction account binding are not implemented."
+  },
+  {
+    name: "Address Lookup Table Program",
+    programId: PROGRAM_IDS.addressLookupTable,
+    evidenceScope: "ALT-account-evidence-only",
+    implementation: "solana-alt-evidence.js",
+    executionApproved: false,
+    blocker: "On-chain table evidence is not yet bound to a fully approved compiled-message account manifest."
+  }
+].map(entry => Object.freeze({
+  ...entry,
+  supportedInstructionDiscriminators: entry.supportedInstructionDiscriminators
+    ? Object.freeze([...entry.supportedInstructionDiscriminators]) : undefined,
+  supportedInstructions: entry.supportedInstructions
+    ? Object.freeze([...entry.supportedInstructions]) : undefined,
+  schemaSource: entry.schemaSource ? Object.freeze({ ...entry.schemaSource }) : undefined
+}));
+
+const PROGRAM_MANIFEST = Object.freeze({
+  version: 1,
+  status: "BLOCKED_REVIEW_REQUIRED",
+  executionApprovalGranted: false,
+  entries: Object.freeze(entries)
+});
+
+const byProgramId = new Map(entries.map(entry => [entry.programId, entry]));
+
+function getProgramManifest() {
+  return PROGRAM_MANIFEST;
+}
+
+function getProgramEntry(programId) {
+  if (typeof programId !== "string") return null;
+  return byProgramId.get(programId) || null;
+}
+
+function isExecutionApprovedProgram(programId) {
+  return getProgramEntry(programId)?.executionApproved === true;
+}
+
+module.exports = {
+  PROGRAM_IDS,
+  PROGRAM_MANIFEST,
+  getProgramManifest,
+  getProgramEntry,
+  isExecutionApprovedProgram
+};
