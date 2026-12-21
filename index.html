@@ -1521,6 +1521,7 @@ setInterval(() => {
 
 // ===== Cloudflare server mode: persistent paper trading =====
 let serverModeReady = false;
+try { localStorage.removeItem("solanaBotSession"); } catch (_) {}
 let serverToken = ""; // Keep bearer credentials in memory only; never persist them in Web Storage.
 let serverSaveTimer = null;
 const serverLogin = document.getElementById("serverLogin") || document.createElement("div");
