@@ -174,7 +174,7 @@ test("binds destination vault evidence to the exact Jupiter route destination ac
     vaultEvidence: { ...vaultEvidence, slot: 456790 }, walletTokenEvidence
   });
   assert.equal(wrongSlot.ok, false);
-  assert.match(wrongSlot.reason, /same confirmed RPC context slot/);
+  assert.match(wrongSlot.reason, /share one confirmed RPC context slot/);
 });
 
 test("derives deterministic classic SPL associated token address", async () => {
