@@ -276,7 +276,7 @@ function verifyJupiterRoutePlanMetadataConsistency({ decodedRoutePlan, apiRouteP
   }
 }
 
-function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accountIndexes, data, routerHint } = {}) {
+function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accountIndexes, data, routerHint, apiRoutePlan } = {}) {
   try {
     if (!Array.isArray(accountKeys) || accountKeys.length === 0) {
       throw new Error("compiled message account keys are required");
@@ -307,10 +307,10 @@ function decodeJupiterV6CompiledInstruction({ accountKeys, programIdIndex, accou
       resolvedInstructionAccounts: accountIndexes.map(index => accountKeys[index]),
       routerFamily: "unverified"
     };
-    if (arguments.length && arguments[0]?.apiRoutePlan !== undefined) {
+    if (apiRoutePlan !== undefined) {
       const consistency = verifyJupiterRoutePlanMetadataConsistency({
         decodedRoutePlan: decoded.routePlan,
-        apiRoutePlan: arguments[0].apiRoutePlan,
+        apiRoutePlan,
         router: routerHint
       });
       if (!consistency.ok) return consistency;
