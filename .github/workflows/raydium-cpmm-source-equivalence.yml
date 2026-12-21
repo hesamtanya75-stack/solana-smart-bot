@@ -47,6 +47,122 @@ jobs:
             echo "anchor_version=1.0.2"
           } > raydium-cpmm-build-evidence.txt
 
+      - name: Capture read-only CPMM Mainnet RPC account snapshot
+        id: raw_rpc
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > raydium-cpmm-accounts-request.json <<'JSON'
+          {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "getMultipleAccounts",
+            "params": [
+              [
+                "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+                "uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye",
+                "CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ",
+                "61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4",
+                "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+                "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1",
+                "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ",
+                "2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h",
+                "6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd"
+              ],
+              {"encoding":"base64","commitment":"confirmed"}
+            ]
+          }
+          JSON
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 90 --retry 3 --retry-delay 2 \
+            -H "Content-Type: application/json" \
+            --data-binary @raydium-cpmm-accounts-request.json \
+            https://api.mainnet-beta.solana.com \
+            -o raydium-cpmm-accounts-response.json
+          jq -e '.result.context.slot > 0 and (.result.value | length == 9) and all(.result.value[]; . != null)' \
+            raydium-cpmm-accounts-response.json >/dev/null
+
+          cat > raydium-cpmm-programdata-request.json <<'JSON'
+          {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "getAccountInfo",
+            "params": [
+              "DMawCQzbgNTmbzaESc7o6pvL1KAeetY8zA7jNpzntHhU",
+              {"encoding":"base64","commitment":"confirmed","dataSlice":{"offset":0,"length":45}}
+            ]
+          }
+          JSON
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 60 --retry 3 --retry-delay 2 \
+            -H "Content-Type: application/json" \
+            --data-binary @raydium-cpmm-programdata-request.json \
+            https://api.mainnet-beta.solana.com \
+            -o raydium-cpmm-programdata-response.json
+          jq -e '.result.context.slot > 0 and .result.value != null' \
+            raydium-cpmm-programdata-response.json >/dev/null
+
+          python3 - <<'PY'
+          import base64, json, hashlib
+          from pathlib import Path
+
+          loader = "BPFLoaderUpgradeab1e11111111111111111111111"
+          expected_programdata = "DMawCQzbgNTmbzaESc7o6pvL1KAeetY8zA7jNpzntHhU"
+          expected_slot = 463522946
+          expected_authority = "FytDrVzDybM1TwFQPGb8qaxZR7dBCzNeqT3vtQsceZQK"
+          alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+          def b58encode(raw):
+              n = int.from_bytes(raw, "big")
+              out = ""
+              while n:
+                  n, rem = divmod(n, 58)
+                  out = alphabet[rem] + out
+              zeros = len(raw) - len(raw.lstrip(b"\\0"))
+              return "1" * zeros + (out or ("" if zeros else "1"))
+
+          accounts = json.loads(Path("raydium-cpmm-accounts-response.json").read_text())
+          program = accounts["result"]["value"][0]
+          if program["owner"] != loader or program["executable"] is not True:
+              raise SystemExit("CPMM program account owner/executable mismatch")
+          program_bytes = base64.b64decode(program["data"][0], validate=True)
+          if len(program_bytes) != 36 or int.from_bytes(program_bytes[:4], "little") != 2:
+              raise SystemExit("CPMM upgradeable-loader Program account layout mismatch")
+          programdata = b58encode(program_bytes[4:36])
+          if programdata != expected_programdata:
+              raise SystemExit("CPMM Program account points to an unexpected ProgramData address")
+
+          pd = json.loads(Path("raydium-cpmm-programdata-response.json").read_text())
+          value = pd["result"]["value"]
+          if value["owner"] != loader:
+              raise SystemExit("CPMM ProgramData owner mismatch")
+          header = base64.b64decode(value["data"][0], validate=True)
+          if len(header) != 45 or int.from_bytes(header[:4], "little") != 3:
+              raise SystemExit("CPMM ProgramData metadata header layout mismatch")
+          deployed_slot = int.from_bytes(header[4:12], "little")
+          authority_option = header[12]
+          authority = b58encode(header[13:45]) if authority_option == 1 else None
+          if authority_option != 1:
+              raise SystemExit("CPMM ProgramData upgrade authority is absent or unsupported")
+          if deployed_slot != expected_slot or authority != expected_authority:
+              raise SystemExit("CPMM ProgramData slot/upgrade authority differs from pinned observation")
+
+          summary = {
+              "result": "PASS",
+              "evidence_scope": "read-only current confirmed RPC metadata; not historical transaction-time state",
+              "accounts_context_slot": accounts["result"]["context"]["slot"],
+              "programdata_context_slot": pd["result"]["context"]["slot"],
+              "program_id": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+              "programdata_address": programdata,
+              "deployment_slot": deployed_slot,
+              "upgrade_authority": authority,
+              "accounts_response_sha256": hashlib.sha256(Path("raydium-cpmm-accounts-response.json").read_bytes()).hexdigest(),
+              "programdata_response_sha256": hashlib.sha256(Path("raydium-cpmm-programdata-response.json").read_bytes()).hexdigest()
+          }
+          Path("raydium-cpmm-raw-rpc-summary.json").write_text(json.dumps(summary, indent=2) + "\\n")
+          print("RAW_RPC_PROGRAMDATA_METADATA=PASS")
+          PY
+          sha256sum raydium-cpmm-accounts-response.json raydium-cpmm-programdata-response.json > raydium-cpmm-raw-rpc.sha256
+
       - name: Checkout exact deployed-source candidate
         shell: bash
         run: |
@@ -117,3 +233,9 @@ jobs:
             raydium-cpmm-source-inputs.sha256
             raydium-cpmm-rebuilt-elf.sha256
             raydium-cpmm-rebuilt-executable-hash.txt
+            raydium-cpmm-accounts-request.json
+            raydium-cpmm-accounts-response.json
+            raydium-cpmm-programdata-request.json
+            raydium-cpmm-programdata-response.json
+            raydium-cpmm-raw-rpc-summary.json
+            raydium-cpmm-raw-rpc.sha256
