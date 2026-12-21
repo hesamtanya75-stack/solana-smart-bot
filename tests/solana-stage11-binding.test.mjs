@@ -38,7 +38,7 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0] } = {}) {
   const transaction = {
     slot: 10,
     transaction: {
@@ -54,7 +54,7 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
     meta: {
       err: null,
       loadedAddresses: { writable: loadedWritable, readonly: loadedReadonly },
-      innerInstructions: [{ index: 0, instructions: [{ programId: cpiProgram, accounts: [0], stackHeight: 2 }] }]
+      innerInstructions: [{ index: 0, instructions: [{ programId: cpiProgram, accounts: cpiAccounts, stackHeight: 2 }] }]
     }
   };
   const data = altAccountData({ lastExtendedSlot, deactivationSlot });
@@ -179,7 +179,7 @@ function routeQuote(overrides = {}) {
       percent: 100,
       swapInfo: {
         label: "Raydium",
-        ammKey: TABLE,
+        ammKey: A,
         inputMint: A,
         outputMint: B,
         inAmount: "1000",
@@ -191,7 +191,7 @@ function routeQuote(overrides = {}) {
 }
 
 test("Stage 16 binds Jupiter route hops and aggregate amounts to the exact opaque Stage 11 transaction", async () => {
-  const evidence = await verify(fixture({ jupiterInstruction: jupiterRouteInstruction() }));
+  const evidence = await verify(fixture({ jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3] }));
   assert.equal(stage11.isVerifiedStage11Evidence(evidence), true);
   const result = stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: routeQuote() });
   assert.equal(result.ok, true, result.reason);
@@ -200,6 +200,9 @@ test("Stage 16 binds Jupiter route hops and aggregate amounts to the exact opaqu
   assert.equal(result.transactionSlot, 10);
   assert.equal(result.boundHops.length, 1);
   assert.equal(result.boundHops[0].protocolVariant, "Raydium");
+  assert.equal(result.boundHops[0].poolAccountObservedInCpi, true);
+  assert.equal(result.poolAccountsObservedInCpi, true);
+  assert.equal(result.quoteMintPathConsistent, true);
   assert.equal(result.poolIdentityVerified, false);
   assert.equal(result.mintBindingVerified, false);
   assert.equal(result.executionApproval, "BLOCKED");
