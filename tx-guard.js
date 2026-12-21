@@ -369,7 +369,10 @@ function guardJupiterTransaction(input) {
       inspectSystemInstruction(instruction, parsed.accountKeys, parsed.accountPrivileges, safeConfig);
     }
 
-    return { ok: true, reason: "ok" };
+    // The System Program transfer decoder above validates SOL transfers only.
+    // It does not decode or prove a Jupiter swap. Never report a Jupiter order
+    // as approved until a supported Jupiter instruction decoder is configured.
+    throw new Error("Jupiter swap instruction decoder is not configured; transaction rejected");
   } catch (error) {
     let reason = "transaction rejected";
     try {
