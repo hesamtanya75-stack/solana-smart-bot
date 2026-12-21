@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import decoder from "../jupiter-v6-instruction-decoder.js";
+
+const PROGRAM = decoder.JUPITER_V6_PROGRAM_ID;
+const ROUTE = Buffer.from("e517cb977ae3ad2a", "hex");
+const SHARED = Buffer.from("c1209b3341d69c81", "hex");
+const LEDGER = Buffer.from("96564774a75d0e68", "hex");
+const SHARED_LEDGER = Buffer.from("e6798f50779f6aaa", "hex");
+const EXACT_OUT = Buffer.from("b0d169a89a7d453e", "hex");
+
+function u8(n) { return Buffer.from([n]); }
+function u16(n) { const b=Buffer.alloc(2); b.writeUInt16LE(n); return b; }
+function u32(n) { const b=Buffer.alloc(4); b.writeUInt32LE(n); return b; }
+function u64(n) { const b=Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; }
+function step(tag=0, percent=100, input=0, output=1, payload=Buffer.alloc(0)) {
+  return Buffer.concat([u8(tag), payload, u8(percent), u8(input), u8(output)]);
+}
+function routeData({kind="route", plan=[step()], inAmount=1000n, outAmount=900n, slip=50, fee=0, id=7}={}) {
+  const defs = {
+    route: [ROUTE, 9, false, false, false],
+    ledger: [LEDGER, 10, false, true, false],
+    shared: [SHARED, 13, true, false, false],
+    sharedLedger: [SHARED_LEDGER, 14, true, true, false],
+    exactOut: [EXACT_OUT, 13, true, false, true]
+  };
+  const [disc, accountCount, hasId, ledger, exact] = defs[kind];
+  const parts=[disc];
+  if(hasId) parts.push(u8(id));
+  parts.push(u32(plan.length), ...plan);
+  if(exact) parts.push(u64(outAmount),u64(inAmount));
+  else if(ledger) parts.push(u64(outAmount));
+  else parts.push(u64(inAmount),u64(outAmount));
+  parts.push(u16(slip),u8(fee));
+  return { data: Buffer.concat(parts), accountCount };
+}
+function decode(built, router="metis", programId=PROGRAM) {
+  return decoder.decodeJupiterV6Instruction({
+    programId, router, data: built.data.toString("base64"), accountCount: built.accountCount
+  });
+}
+
+test("decodes pinned Jupiter v6 route instruction and binds amounts", () => {
+  const result=decode(routeData());
+  assert.equal(result.ok,true,result.reason);
+  assert.equal(result.instruction,"route");
+  assert.equal(result.inAmount,"1000");
+  assert.equal(result.quotedOutAmount,"900");
+  assert.equal(result.slippageBps,50);
+  assert.deepEqual(result.routePlan,[{swap:{variant:"Saber"},percent:100,inputIndex:0,outputIndex:1}]);
+});
+test("decodes shared, token-ledger, and exact-out instruction layouts", () => {
+  const shared=decode(routeData({kind:"shared",id:9}));
+  assert.equal(shared.ok,true,shared.reason);
+  assert.equal(shared.id,9);
+  assert.equal(shared.inAmount,"1000");
+  const ledger=decode(routeData({kind:"ledger"}));
+  assert.equal(ledger.ok,true,ledger.reason);
+  assert.equal(ledger.inAmount,null);
+  assert.equal(ledger.quotedOutAmount,"900");
+  const sharedLedger=decode(routeData({kind:"sharedLedger",id:4}));
+  assert.equal(sharedLedger.ok,true,sharedLedger.reason);
+  const exact=decode(routeData({kind:"exactOut",id:3}));
+  assert.equal(exact.ok,true,exact.reason);
+  assert.equal(exact.outAmount,"900");
+  assert.equal(exact.quotedInAmount,"1000");
+});
+test("decodes enum payloads and rejects invalid enum encodings", () => {
+  const bool=decode(routeData({plan:[step(8,100,0,1,u8(1))]}));
+  assert.equal(bool.ok,true,bool.reason);
+  assert.deepEqual(bool.routePlan[0].swap,{variant:"Crema",value:true});
+  const side=decode(routeData({plan:[step(12,100,0,1,u8(1))]}));
+  assert.equal(side.ok,true,side.reason);
+  assert.deepEqual(side.routePlan[0].swap,{variant:"Serum",side:"Ask"});
+  const badBool=decode(routeData({plan:[step(8,100,0,1,u8(2))]}));
+  assert.equal(badBool.ok,false);
+  const badSide=decode(routeData({plan:[step(12,100,0,1,u8(2))]}));
+  assert.equal(badSide.ok,false);
+});
+test("rejects wrong router, program ID, account count, unknown discriminator, and truncated data", () => {
+  const built=routeData();
+  assert.equal(decode(built,"jupiterz").ok,false);
+  assert.equal(decode(built,"dflow").ok,false);
+  assert.equal(decode(built,"okx").ok,false);
+  assert.equal(decode(built,"metis","11111111111111111111111111111111").ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:built.data,accountCount:8}).ok,false);
+  const unknown=Buffer.from(built.data); unknown.fill(0,0,8);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:unknown,accountCount:9}).ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:built.data.subarray(0,10),accountCount:9}).ok,false);
+});
+test("rejects malformed route-plan percentages, excessive plan length, and trailing bytes", () => {
+  assert.equal(decode(routeData({plan:[step(0,90)]})).ok,false);
+  const excessive=routeData({plan:Array.from({length:65},(_,i)=>step(0,i===64?100:0))});
+  assert.equal(decode(excessive).ok,false);
+  const built=routeData();
+  const trailing={...built,data:Buffer.concat([built.data,u8(0)])};
+  assert.equal(decode(trailing).ok,false);
+});
+test("rejects invalid basis points and malformed base64", () => {
+  assert.equal(decode(routeData({slip:10001})).ok,false);
+  assert.equal(decode(routeData({fee:101})).ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:"***",accountCount:9}).ok,false);
+});
