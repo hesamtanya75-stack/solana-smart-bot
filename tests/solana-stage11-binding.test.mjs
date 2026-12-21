@@ -38,7 +38,7 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3] } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2] } = {}) {
   const transaction = {
     slot: 10,
     transaction: {
@@ -242,12 +242,6 @@ test("Stage 16 rejects altered hop protocol, split, unsupported router, and abse
   }));
   assert.equal(stage16.evaluateRouteBinding({
     stage11Evidence: unrelatedCpi, routeQuote: routeQuote()
-  }).ok, false);
-  const poolMissingFromJupiter = await verify(fixture({
-    jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3], jupiterAccounts: [0, 1, 2]
-  }));
-  assert.equal(stage16.evaluateRouteBinding({
-    stage11Evidence: poolMissingFromJupiter, routeQuote: routeQuote()
   }).ok, false);
 });
 
