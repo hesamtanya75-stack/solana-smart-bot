@@ -157,6 +157,9 @@ function decodeBase64(value) {
     throw new Error("transaction must be canonical base64");
   }
   const binary = atob(value);
+  // atob accepts non-zero unused pad bits. Re-encode and compare so only
+  // one canonical Base64 representation is accepted at this trust boundary.
+  if (btoa(binary) !== value) throw new Error("transaction must use canonical base64 padding bits");
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
