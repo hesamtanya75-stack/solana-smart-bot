@@ -43,7 +43,10 @@ The decoder now has a separate, fail-closed account-binding validator for the le
 
 The binding validator rejects missing expected keys, positional mismatches, unexpected signer privileges, and nonzero platform fees. It does not claim that the expected account values are independently trusted merely because they were supplied by a caller.
 
-**Important remaining limitations:** writable privileges are explicitly not verified by this helper; the pinned CPI IDL's `isMut` flags are not being treated as a complete transaction-level writable policy. Token account ownership/mint/ATA evidence is not yet joined to each corresponding instruction account in one immutable proof. The optional-account semantics and event-authority PDA are not independently derived by this helper. The four other route layouts have no account-binding approval. This helper is evidence-only and never authorizes execution.
+Compiled-message signer/writable flags are now derived from the message header counts and Solana v0 address-table ordering (static keys, loaded writable addresses, then loaded readonly addresses), rather than accepting a caller-supplied privilege array. Malformed header counts and duplicate account keys fail closed. This establishes the source of the privilege flags, but it does **not** establish the role-specific writable policy required for swap execution.
+
+
+**Important remaining limitations:** role-specific writable privileges are explicitly not verified by this helper; the pinned CPI IDL's `isMut` flags are not being treated as a complete transaction-level writable policy. The message header and loaded-address arrays are still supplied as parsed evidence; this helper does not parse raw serialized transaction bytes or independently verify signatures. Token account ownership/mint/ATA evidence is not yet joined to each corresponding instruction account in one immutable proof. The event-authority PDA is not derived inside this helper, and current Jupiter documentation/announcements describe a newer program-authority layout for shared-account routes; that newer layout is not approved here. Optional-account semantics and the four other route layouts have no account-binding approval. This helper is evidence-only and never authorizes execution.
 
 
 ## Required gates before any entry can be approved
