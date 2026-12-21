@@ -1542,6 +1542,18 @@ async function serverRequest(path, options = {}) {
   if (serverToken) headers.Authorization = "Bearer " + serverToken;
   const response = await fetch(path, { ...options, headers, cache: "no-store" });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && serverToken && !path.startsWith("/api/login")) {
+    serverToken = "";
+    serverModeReady = false;
+    serverLogin.style.display = "flex";
+    const loginError = document.getElementById("serverLoginError");
+    if (loginError) loginError.textContent = "کاتی چوونەژوورەوە تەواو بوو؛ تکایە دووبارە بچۆ ژوورەوە.";
+    const passwordInput = document.getElementById("serverPassword");
+    if (passwordInput) passwordInput.value = "";
+    const otpInput = document.getElementById("serverTotpCode");
+    if (otpInput) otpInput.value = "";
+    serverMfaChallenge = "";
+  }
   if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
   return data;
 }
