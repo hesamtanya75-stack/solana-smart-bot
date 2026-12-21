@@ -146,6 +146,16 @@ test("rejects a writable System Program account", () => {
   assert.match(result.reason, /program account must be readonly/);
 });
 
+test("rejects duplicate resolved static account keys", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: wallet }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicate resolved account keys/);
+});
+
 test("rejects a wrong fee payer", () => {
   const wallet = key(1), wrongPayer = key(3), recipient = key(2);
   const result = txGuard.guardJupiterTransaction({
