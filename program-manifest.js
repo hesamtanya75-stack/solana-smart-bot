@@ -106,7 +106,9 @@ const entries = [
       repository: "MeteoraAg/dlmm-sdk",
       path: "ts-client/src/dlmm/helpers/derive.ts",
       commit: "d495a3238c740ad40cee668d126efde19a769b8c",
-      reserveSeeds: ["lb_pair", "mint"]
+      reserveSeeds: ["lb_pair", "mint"],
+      customizablePermissionlessPoolSeeds: ["ILM_BASE", "min(token_x_mint, token_y_mint)", "max(token_x_mint, token_y_mint)"],
+      ilmBase: "MFGQxwAmB91SwuYX36okv2Qmdc9aMuHTwWGUrp4AtB1"
     },
     schemaVersion: "0.13.1",
     schemaInstructionCount: 75,
@@ -114,7 +116,8 @@ const entries = [
     schemaTypeDefinitionCount: 88,
     sourceCodeOpenSourced: false,
     poolStateDecoded: true,
-    poolPdaVerificationImplemented: false,
+    poolPdaVerificationImplemented: true,
+    poolPdaSupportedPairTypes: [2],
     reservePdaVerificationImplemented: true,
     mintPairVerificationImplemented: false,
     vaultPdaAndAuthorityVerificationImplemented: false,
@@ -122,7 +125,7 @@ const entries = [
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "Reserve PDA derivation is implemented and fixture-tested against the pinned SDK seed order [lb_pair, mint]. Pool PDA derivation, independent mint-account validation, reserve account owner/mint/authority verification, deployed program binary provenance, and transaction-time state proof remain unimplemented. The on-chain program source is not open sourced; remain fail-closed."
+    blocker: "Pool PDA derivation is fixture-tested only for PairType=2 customizable-permissionless pools using the pinned SDK ILM_BASE and sorted mint seeds; PairTypes 0, 1, and 3 remain unsupported and fail-closed. Reserve PDA derivation is fixture-tested against [lb_pair, mint]. Independent mint-account validation, reserve account owner/mint/authority verification, deployed program binary provenance, and transaction-time state proof remain unimplemented. The on-chain program source is not open sourced; remain fail-closed."
   },
   {
     name: "Raydium CLMM",
