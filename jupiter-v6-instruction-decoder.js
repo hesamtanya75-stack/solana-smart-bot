@@ -117,12 +117,56 @@ function decodeRoutePlan(bytes, state) {
 }
 const CLASSIC_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
-function validateJupiterV6RouteAccountBindings({ accountKeys, programIdIndex, accountIndexes, data, accountPrivileges, expected } = {}) {
+function deriveCompiledMessagePrivileges({ staticAccountKeys, loadedWritableAddresses = [], loadedReadonlyAddresses = [], header } = {}) {
   try {
-    if (!Array.isArray(accountKeys) || !Array.isArray(accountIndexes) ||
-        !Array.isArray(accountPrivileges) || !expected || typeof expected !== "object") {
-      throw new Error("compiled message keys, indexes, privileges, and expected bindings are required");
+    if (!Array.isArray(staticAccountKeys) || staticAccountKeys.length === 0 ||
+        !Array.isArray(loadedWritableAddresses) || !Array.isArray(loadedReadonlyAddresses) ||
+        !header || typeof header !== "object") {
+      throw new Error("compiled message static keys, loaded addresses, and header are required");
     }
+    const { numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts } = header;
+    const counts = [numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts];
+    if (counts.some(n => !Number.isInteger(n) || n < 0) ||
+        numRequiredSignatures > staticAccountKeys.length ||
+        numReadonlySignedAccounts > numRequiredSignatures ||
+        numReadonlyUnsignedAccounts > staticAccountKeys.length - numRequiredSignatures) {
+      throw new Error("compiled message header privilege counts are invalid");
+    }
+    const accountKeys = [...staticAccountKeys, ...loadedWritableAddresses, ...loadedReadonlyAddresses];
+    if (accountKeys.some(key => typeof key !== "string" || key.length === 0) ||
+        new Set(accountKeys).size !== accountKeys.length) {
+      throw new Error("compiled message account keys are malformed or duplicated");
+    }
+    const staticLength = staticAccountKeys.length;
+    const accountPrivileges = accountKeys.map((_, index) => {
+      if (index >= staticLength) {
+        return {
+          signer: false,
+          writable: index < staticLength + loadedWritableAddresses.length
+        };
+      }
+      const signer = index < numRequiredSignatures;
+      const writable = signer
+        ? index < numRequiredSignatures - numReadonlySignedAccounts
+        : index < staticLength - numReadonlyUnsignedAccounts;
+      return { signer, writable };
+    });
+    return { ok: true, accountKeys, accountPrivileges, privilegeSource: "compiled-message-header-and-address-table-order" };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "compiled message privilege derivation rejected" };
+  }
+}
+
+function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritableAddresses = [], loadedReadonlyAddresses = [], header, programIdIndex, accountIndexes, data, expected } = {}) {
+  try {
+    if (!Array.isArray(accountIndexes) || !expected || typeof expected !== "object") {
+      throw new Error("compiled instruction indexes and expected bindings are required");
+    }
+    const privilegeEvidence = deriveCompiledMessagePrivileges({
+      staticAccountKeys, loadedWritableAddresses, loadedReadonlyAddresses, header
+    });
+    if (!privilegeEvidence.ok) throw new Error(privilegeEvidence.reason);
+    const { accountKeys, accountPrivileges } = privilegeEvidence;
     const decoded = decodeJupiterV6CompiledInstruction({
       accountKeys, programIdIndex, accountIndexes, data
     });
@@ -181,6 +225,8 @@ function validateJupiterV6RouteAccountBindings({ accountKeys, programIdIndex, ac
       reason: "Jupiter V6 route account keys and signer privileges match the pinned route profile",
       accountBindingsVerified: true,
       signerPrivilegesVerified: true,
+      messagePrivilegesDerived: true,
+      privilegeSource: privilegeEvidence.privilegeSource,
       writablePrivilegesVerified: false,
       executionApproved: false,
       resolvedAccounts: resolved,
@@ -285,5 +331,6 @@ module.exports = {
   JUPITER_V6_PROGRAM_ID,
   decodeJupiterV6Instruction,
   decodeJupiterV6CompiledInstruction,
+  deriveCompiledMessagePrivileges,
   validateJupiterV6RouteAccountBindings
 };
