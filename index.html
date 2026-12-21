@@ -721,8 +721,14 @@ const marketRows = market ? [
   row("DEX", safe(market.dexId || "داتا نییە")),
   row("ناونیشانی Pair", "<span dir='ltr'>" + safe(market.pairAddress || "داتا نییە") + "</span>")
 ].join("") : "<p class='bad'>هیچ Pair ـێکی Solana لە DexScreener نەدۆزرایەوە؛ زانیاری بازاڕ بەردەست نییە.</p>";
-const pairLink = typeof market?.url === "string" && market.url.startsWith("https://")
-  ? "<p><a href='" + safe(market.url) + "' target='_blank' rel='noopener noreferrer'>کردنەوەی Pair لە DexScreener ↗</a></p>"
+const marketUrl = (() => {
+  try {
+    const url = new URL(market?.url);
+    return url.protocol === "https:" && url.hostname === "dexscreener.com" ? url.href : "";
+  } catch (_) { return ""; }
+})();
+const pairLink = marketUrl
+  ? "<p><a href='" + safe(marketUrl) + "' target='_blank' rel='noopener noreferrer'>کردنەوەی Pair لە DexScreener ↗</a></p>"
   : "";
 show("market", marketRows + pairLink);
 if(market){
@@ -781,7 +787,7 @@ if(!mintChecked){
     row("Token Program",safe(programOwner||"داتا نییە"))+
 row("Token-2022 Extensions",
   foundExtensions.length
-    ? foundExtensions.join("، ")
+    ? foundExtensions.map(safe).join("، ")
     : "هیچ Extension ـێک نەدۆزرایەوە"
 )+    (rpcErrors.length
       ? row("هەڵەی RPC",safe(rpcDiagnostic))
