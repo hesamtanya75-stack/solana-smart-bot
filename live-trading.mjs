@@ -237,6 +237,23 @@ function readLivePolicy(env = {}) {
  * without audited Solana message decoding, destination/program allow-listing,
  * dedicated-key signing, and durable idempotency/confirmation handling.
  */
+function freezeJupiterRoutePlan(routePlan) {
+  if (!Array.isArray(routePlan) || routePlan.length === 0 || routePlan.length > 64) {
+    throw new Error("Jupiter route plan must contain between 1 and 64 hops");
+  }
+  const frozen = routePlan.map((step, index) => {
+    if (!step || typeof step !== "object" || Array.isArray(step) ||
+        !step.swapInfo || typeof step.swapInfo !== "object" || Array.isArray(step.swapInfo)) {
+      throw new Error("Jupiter route plan hop " + index + " is malformed");
+    }
+    return Object.freeze({
+      ...step,
+      swapInfo: Object.freeze({ ...step.swapInfo })
+    });
+  });
+  return Object.freeze(frozen);
+}
+
 async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLamports, fetchImpl = fetch }) {
   const policy = readLivePolicy(env);
   if (!policy.enabled) throw new Error(policy.reason || "Live trading is disabled");
@@ -280,6 +297,13 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
   if (order.inputMint !== inputMint) throw new Error("Jupiter input mint mismatch");
   if (order.outputMint !== outputMint) throw new Error("Jupiter output mint mismatch");
   if (order.inAmount !== String(amountLamports)) throw new Error("Jupiter input amount mismatch");
+  // The pinned transaction decoder currently supports Jupiter V6 Metis
+  // on-chain routing only. JupiterZ is RFQ; Dflow and OKX use other routers.
+  // Do not silently pass those transaction formats to the V6 route decoder.
+  if (order.router !== "metis") {
+    throw new Error("unsupported Jupiter V2 router; only Metis on-chain routing is supported");
+  }
+  const routePlan = freezeJupiterRoutePlan(order.routePlan);
 
   return Object.freeze({
     requestId: order.requestId,
@@ -288,7 +312,8 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
     outputMint,
     inputAmount: String(amountLamports),
     outputAmount: String(order.outAmount),
-    router: String(order.router || "unknown"),
+    router: order.router,
+    routePlan,
     transactionVersion: order.transactionVersion ?? 0,
     feeBps: Number.isFinite(Number(order.feeBps)) ? Number(order.feeBps) : null
   });
