@@ -75,7 +75,7 @@ Upstream binary fixture:
 - Fixture length: 904 bytes (8-byte discriminator + 896-byte account body)
 - Decoder regression tests: `tests/meteora-dlmm-evidence.test.mjs`
 
-Decoder status: `poolStateDecoded=true`; `poolPdaVerified=false`; `reservePdasVerified=false`; `mintAccountsVerified=false`; `reserveAccountsVerified=false`; `poolIdentityVerified=false`; `executionApproval=BLOCKED`.
+Decoder status: `poolStateDecoded=true`; `poolPdaVerified=false`; `reservePdasVerified=true` for the fixture-based PDA derivation path only; live reserve account ownership/authority remains unverified; `mintAccountsVerified=false`; `reserveAccountsVerified=false`; `poolIdentityVerified=false`; `executionApproval=BLOCKED`.
 
 ## Required evidence before promoting the adapter
 
