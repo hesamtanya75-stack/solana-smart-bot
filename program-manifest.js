@@ -78,6 +78,26 @@ const entries = [
     implementation: "solana-alt-evidence.js",
     executionApproved: false,
     blocker: "On-chain table evidence is not yet bound to a fully approved compiled-message account manifest."
+  },
+  {
+    name: "Raydium CLMM",
+    programId: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+    evidenceScope: "pinned-source-pool-state-pda-mint-and-classic-vault-account-evidence",
+    implementation: "raydium-clmm-evidence.js",
+    schemaSource: {
+      repository: "raydium-io/raydium-clmm",
+      path: "programs/amm/src/states/pool.rs",
+      commit: "6d7a0f82d2f293c553c69aaf943377367c6c4cc6"
+    },
+    poolStateDecoded: true,
+    poolPdaVerificationImplemented: true,
+    mintPairVerificationImplemented: true,
+    vaultPdaAndAuthorityVerificationImplemented: true,
+    deployedProgramSourceEquivalenceVerified: false,
+    transactionTimeStateVerified: false,
+    poolIdentityVerified: false,
+    executionApproved: false,
+    blocker: "Evidence verifier is implemented for the pinned PoolState layout and classic SPL vaults, and can bind to an opaque Stage 16 route hop. Deployed Mainnet binary/source equivalence and historical transaction-time pool state are not independently proven; Token-2022 is unsupported. Aggregate pool identity and execution approval remain blocked."
   }
 ].map(entry => Object.freeze({
   ...entry,
