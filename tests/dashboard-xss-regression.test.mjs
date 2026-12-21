@@ -41,3 +41,56 @@ test("dangerous dynamic-code execution primitives are absent from the dashboard"
   assert.doesNotMatch(html, /\bnew\s+Function\s*\(/);
   assert.doesNotMatch(html, /document\.write\s*\(/);
 });
+
+test("expired protected API sessions clear the in-memory token and return the UI to login", async () => {
+  const match = html.match(/async function serverRequest\(path, options = \{\}\) \{[\s\S]*?\n\}/);
+  assert.ok(match, "serverRequest() must exist");
+  const nodes = {
+    serverLoginError: { textContent: "" },
+    serverPassword: { value: "old-password" },
+    serverTotpCode: { value: "123456" }
+  };
+  const context = {
+    serverToken: "expired-token",
+    serverModeReady: true,
+    serverMfaChallenge: "old-challenge",
+    serverLogin: { style: { display: "none" } },
+    document: { getElementById: id => nodes[id] || null },
+    fetch: async () => ({
+      status: 401,
+      ok: false,
+      json: async () => ({ error: "Unauthorized" })
+    })
+  };
+  const request = vm.runInNewContext(match[0] + "; serverRequest", context);
+  await assert.rejects(() => request("/api/state"), /Unauthorized/);
+  assert.equal(context.serverToken, "");
+  assert.equal(context.serverModeReady, false);
+  assert.equal(context.serverLogin.style.display, "flex");
+  assert.match(nodes.serverLoginError.textContent, /دووبارە بچۆ ژوورەوە/);
+  assert.equal(nodes.serverPassword.value, "");
+  assert.equal(nodes.serverTotpCode.value, "");
+  assert.equal(context.serverMfaChallenge, "");
+});
+
+test("a failed password or MFA login does not get misclassified as an expired session", async () => {
+  const match = html.match(/async function serverRequest\(path, options = \{\}\) \{[\s\S]*?\n\}/);
+  assert.ok(match, "serverRequest() must exist");
+  const context = {
+    serverToken: "stale-token",
+    serverModeReady: false,
+    serverMfaChallenge: "challenge-in-progress",
+    serverLogin: { style: { display: "flex" } },
+    document: { getElementById: () => null },
+    fetch: async () => ({
+      status: 401,
+      ok: false,
+      json: async () => ({ error: "Invalid password" })
+    })
+  };
+  const request = vm.runInNewContext(match[0] + "; serverRequest", context);
+  await assert.rejects(() => request("/api/login", { method: "POST" }), /Invalid password/);
+  assert.equal(context.serverToken, "stale-token");
+  assert.equal(context.serverModeReady, false);
+  assert.equal(context.serverMfaChallenge, "challenge-in-progress");
+});
