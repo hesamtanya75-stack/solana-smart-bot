@@ -74,6 +74,99 @@ test("resolves Jupiter program identity and instruction accounts from compiled m
   assert.equal(invalidIndex.ok, false);
 });
 
+test("binds every Jupiter route account to its pinned IDL role and sole wallet signer", () => {
+  const built = routeData();
+  const keys = [
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy",
+    "EZjHMWmqMwdNkqzdE5x9RSRSDsmn3YtbvNbfXQoUMPVg",
+    "8opHzTAnfzRpPEx21XtnrVTX28YQu54M4g2t9QFQx4m",
+    "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m",
+    "So11111111111111111111111111111111111111112",
+    "SysvarRent111111111111111111111111111111111",
+    "Ce6TQqeHC9p8KetsN3w6u1hYjV7n2P3vXq4w5z6a7b8c",
+    PROGRAM
+  ];
+  const indexes = [0,1,2,3,4,5,6,7,8];
+  const privileges = keys.map((_, i) => ({ signer: i === 1, writable: i === 2 || i === 3 || i === 6 }));
+  const decoded = decoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: keys,
+    programIdIndex: 8,
+    accountIndexes: indexes,
+    data: built.data.toString("base64")
+  });
+  assert.equal(decoded.ok, true, decoded.reason);
+  const expected = {
+    tokenProgramId: keys[0],
+    walletPublicKey: keys[1],
+    sourceTokenAccount: keys[2],
+    userDestinationTokenAccount: keys[3],
+    destinationTokenAccount: keys[4],
+    destinationMint: keys[5],
+    platformFeeAccount: keys[6],
+    eventAuthority: keys[7],
+    jupiterProgramId: PROGRAM
+  };
+  const result = decoder.validateJupiterV6RouteAccountBindings({
+    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: privileges, expected
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.accountBindingsVerified, true);
+  assert.equal(result.signerPrivilegesVerified, true);
+  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.executionApproved, false);
+
+  const wrongAccount = [...keys];
+  wrongAccount[2] = keys[4];
+  const mismatch = decoder.validateJupiterV6RouteAccountBindings({
+    decoded, accountKeys: wrongAccount, accountIndexes: indexes, accountPrivileges: privileges, expected
+  });
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason, /sourceTokenAccount/);
+
+  const wrongSigner = privileges.map(x => ({ ...x }));
+  wrongSigner[4].signer = true;
+  const signerMismatch = decoder.validateJupiterV6RouteAccountBindings({
+    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: wrongSigner, expected
+  });
+  assert.equal(signerMismatch.ok, false);
+  assert.match(signerMismatch.reason, /unexpected signer privilege/);
+
+  const missingBinding = { ...expected };
+  delete missingBinding.eventAuthority;
+  const missing = decoder.validateJupiterV6RouteAccountBindings({
+    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: privileges, expected: missingBinding
+  });
+  assert.equal(missing.ok, false);
+  assert.match(missing.reason, /eventAuthority/);
+});
+
+test("route account binding rejects nonzero platform fees and unsupported Jupiter instruction variants", () => {
+  const built = routeData({ fee: 1 });
+  const keys = Array.from({ length: 9 }, (_, i) => "AccountKey" + i);
+  keys[0] = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  keys[1] = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+  keys[5] = "So11111111111111111111111111111111111111112";
+  keys[8] = PROGRAM;
+  const indexes = [0,1,2,3,4,5,6,7,8];
+  const privileges = keys.map((_, i) => ({ signer: i === 1, writable: false }));
+  const decoded = decoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: keys, programIdIndex: 8, accountIndexes: indexes, data: built.data.toString("base64")
+  });
+  assert.equal(decoded.ok, true, decoded.reason);
+  const expected = {
+    tokenProgramId: keys[0], walletPublicKey: keys[1], sourceTokenAccount: keys[2],
+    userDestinationTokenAccount: keys[3], destinationTokenAccount: keys[4],
+    destinationMint: keys[5], platformFeeAccount: keys[6], eventAuthority: keys[7],
+    jupiterProgramId: PROGRAM
+  };
+  const result = decoder.validateJupiterV6RouteAccountBindings({
+    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: privileges, expected
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /platform fee is unsupported/);
+});
+
 test("decodes pinned Jupiter v6 route instruction and binds amounts", () => {
   const result=decode(routeData());
   assert.equal(result.ok,true,result.reason);
