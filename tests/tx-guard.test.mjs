@@ -44,15 +44,18 @@ function u64le(n) {
   for (let i = 0; i < 8; i++) { out.push(Number(x & 255n)); x >>= 8n; }
   return out;
 }
-function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, transfer = true, readonlyUnsigned = 1 }) {
-  const keys = [payer, destination, program];
+function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, transfer = true, readonlyUnsigned = 1, extraSigner }) {
+  const keys = extraSigner ? [payer, extraSigner, destination, program] : [payer, destination, program];
+  const sourceIndex = 0;
+  const destinationIndex = extraSigner ? 2 : 1;
+  const programIndex = keys.length - 1;
   const ix = [];
   for (let i = 0; i < count; i++) {
     const data = transfer ? [2, 0, 0, 0, ...u64le(1000)] : [9, 9, 9, 9];
-    ix.push(2, ...shortVec(2), 0, 1, ...shortVec(data.length), ...data);
+    ix.push(programIndex, ...shortVec(2), sourceIndex, destinationIndex, ...shortVec(data.length), ...data);
   }
   const message = [
-    1, 0, readonlyUnsigned, // one required signer, fee payer writable, configurable readonly unsigned accounts
+    extraSigner ? 2 : 1, 0, readonlyUnsigned, // fee payer plus optional additional signer
     ...shortVec(keys.length),
     ...new Array(keys.length * 32).fill(0), // replaced below by decoded base58 bytes
     ...new Array(32).fill(7),
@@ -139,6 +142,24 @@ test("rejects a wrong fee payer", () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /fee payer/);
+});
+
+test("rejects any signer other than the configured fee payer", () => {
+  const wallet = key(1), recipient = key(2), extraSigner = key(8);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, extraSigner }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /unauthorized signer/);
+});
+
+test("rejects configuration that claims unsupported programs are allowed", () => {
+  const wallet = key(1), recipient = key(2);
+  assert.throws(() => txGuard.createTxGuardConfig({
+    ...config(wallet, recipient),
+    allowedProgramIds: [SYSTEM_PROGRAM, key(9)]
+  }), /only the decoded System Program/);
 });
 
 test("rejects a program absent from the configured allowlist", () => {
