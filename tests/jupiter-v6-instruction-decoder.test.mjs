@@ -173,7 +173,7 @@ test("binds Jupiter route accounts to exact compiled keys and derived signer pri
 
   const signerMismatch = decoder.validateJupiterV6RouteAccountBindings({
     ...args,
-    header: { ...header, numRequiredSignatures: 2 }
+    header: { ...header, numRequiredSignatures: 2, numReadonlySignedAccounts: 2 }
   });
   assert.equal(signerMismatch.ok, false);
   assert.match(signerMismatch.reason, /unexpected signer privilege/);
