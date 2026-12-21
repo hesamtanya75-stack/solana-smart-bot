@@ -516,6 +516,15 @@ function createWalletTokenTransactionEvidence({
       walletTokenEvidenceBound: true,
       destinationVaultEvidenceBound: false,
       inputAmount: decodedAmount,
+      quotedOutAmount: routeTokenBinding.quotedOutAmount,
+      instruction: routeTokenBinding.instruction,
+      walletPublicKey: routeTokenBinding.walletPublicKey,
+      inputMint: routeTokenBinding.inputMint,
+      outputMint: routeTokenBinding.outputMint,
+      sourceTokenAccount: routeTokenBinding.sourceTokenAccount,
+      userDestinationTokenAccount: routeTokenBinding.userDestinationTokenAccount,
+      resolvedRouteAccounts: routeTokenBinding.resolvedRouteAccounts,
+      routePlan: routeTokenBinding.routePlan,
       ammPoolIdentityVerified: poolIdentityVerified,
       executionApproval: "BLOCKED"
     });
