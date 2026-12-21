@@ -2,6 +2,7 @@
 
 const amountPolicy = require("./swap-amount-policy.js");
 const programManifest = require("./program-manifest.js");
+const stage16 = require("./solana-stage16-route-binding.js");
 
 /*
  * tx-guard.js
@@ -444,8 +445,40 @@ function guardJupiterTransactionWithEvidence(input) {
   }
 }
 
+
+/*
+ * Evidence-bound pre-sign gate. Opaque route/account/CPI evidence is checked
+ * before the existing transaction decoder. This function never signs or
+ * submits and keeps execution approval blocked even if evidence is valid.
+ */
+function guardJupiterTransactionWithRouteEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" ||
+        !stage16.isVerifiedTransactionGuardEvidence(input.routeEvidence)) {
+      return { ...fail("opaque verified Route Account and CPI evidence is required"), executionApproval: "BLOCKED" };
+    }
+    const evidence = input.routeEvidence;
+    const transactionCheck = guardJupiterTransaction({
+      transactionBase64: input.transactionBase64,
+      config: input.config
+    });
+    return {
+      ok: false,
+      reason: transactionCheck.reason || "execution approval remains blocked",
+      routeEvidenceBound: true,
+      cpiEvidenceBound: evidence.cpiEvidenceVerified === true,
+      signature: evidence.signature,
+      transactionSlot: evidence.transactionSlot,
+      executionApproval: "BLOCKED"
+    };
+  } catch (error) {
+    return { ...fail(error?.message || "route evidence transaction guard rejected"), executionApproval: "BLOCKED" };
+  }
+}
+
 module.exports = {
   createTxGuardConfig,
   guardJupiterTransaction,
-  guardJupiterTransactionWithEvidence
+  guardJupiterTransactionWithEvidence,
+  guardJupiterTransactionWithRouteEvidence
 };
