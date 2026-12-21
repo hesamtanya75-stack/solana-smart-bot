@@ -44,10 +44,13 @@ test("decodes TransferFeeConfig and chooses the newer schedule at its epoch", ()
 });
 
 test("rounds transfer fee upward and respects maximum fee", () => {
-  const config = {
-    older: { epoch: "0", maximumFee: "7", basisPoints: 1 },
-    newer: { epoch: "99", maximumFee: "7", basisPoints: 1 }
-  };
+  const raw = accountData(1, tlv(1, feeConfig({
+    oldEpoch: 0n, oldBps: 1, oldMax: 7n,
+    newEpoch: 99n, newBps: 1, newMax: 7n
+  })));
+  const decoded = token2022.decodeToken2022Account({ owner: OWNER, data: raw, kind: "mint" });
+  assert.equal(decoded.ok, true, decoded.reason);
+  const config = decoded.transferFeeConfig;
   const rounded = token2022.calculateTransferFee({ amount: "1", epoch: "0", config });
   assert.equal(rounded.feeAmount, "1");
   const capped = token2022.calculateTransferFee({ amount: "100000", epoch: "0", config });
@@ -82,8 +85,16 @@ test("rejects wrong owner, wrong account type, malformed TLV, and duplicate exte
 test("rejects malformed fee configuration and non-canonical or out-of-range amounts", () => {
   const malformed = accountData(1, tlv(1, new Uint8Array(107)));
   assert.equal(token2022.decodeToken2022Account({ owner: OWNER, data: malformed, kind: "mint" }).ok, false);
-  const config = { older: { epoch: "0", maximumFee: "10", basisPoints: 10001 }, newer: { epoch: "1", maximumFee: "10", basisPoints: 10001 } };
-  assert.equal(token2022.calculateTransferFee({ amount: "10", epoch: "0", config }).ok, false);
-  assert.equal(token2022.calculateTransferFee({ amount: "01", epoch: "0", config }).ok, false);
-  assert.equal(token2022.calculateTransferFee({ amount: "18446744073709551616", epoch: "0", config }).ok, false);
+  const forgedConfig = {
+    older: { epoch: "0", maximumFee: "10", basisPoints: 100 },
+    newer: { epoch: "1", maximumFee: "10", basisPoints: 100 }
+  };
+  assert.equal(token2022.calculateTransferFee({ amount: "10", epoch: "0", config: forgedConfig }).ok, false);
+  const invalidBps = accountData(1, tlv(1, feeConfig({ oldBps: 10001 })));
+  assert.equal(token2022.decodeToken2022Account({ owner: OWNER, data: invalidBps, kind: "mint" }).ok, false);
+  const valid = token2022.decodeToken2022Account({
+    owner: OWNER, data: accountData(1, tlv(1, feeConfig())), kind: "mint"
+  });
+  assert.equal(token2022.calculateTransferFee({ amount: "01", epoch: "0", config: valid.transferFeeConfig }).ok, false);
+  assert.equal(token2022.calculateTransferFee({ amount: "18446744073709551616", epoch: "0", config: valid.transferFeeConfig }).ok, false);
 });

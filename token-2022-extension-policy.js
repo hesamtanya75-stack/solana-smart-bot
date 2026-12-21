@@ -14,6 +14,7 @@ const ACCOUNT_TYPE_MINT = 1;
 const ACCOUNT_TYPE_TOKEN = 2;
 const EXT_TRANSFER_FEE_CONFIG = 1;
 const EXT_TRANSFER_FEE_AMOUNT = 2;
+const verifiedTransferFeeConfigs = new WeakSet();
 
 function fail(reason) {
   return Object.freeze({ ok: false, supported: false, reason: String(reason) });
@@ -87,13 +88,15 @@ function decodeTransferFeeConfig(value) {
   if (older.basisPoints > 10000 || newer.basisPoints > 10000) {
     throw new Error("TransferFeeConfig basis points exceed 10000");
   }
-  return Object.freeze({
+  const config = Object.freeze({
     configAuthorityHex: Buffer.from(value.slice(0, 32)).toString("hex"),
     withdrawAuthorityHex: Buffer.from(value.slice(32, 64)).toString("hex"),
     withheldAmount: readU64LE(value, 64).toString(),
     older: Object.freeze(older),
     newer: Object.freeze(newer)
   });
+  verifiedTransferFeeConfigs.add(config);
+  return config;
 }
 
 function decodeToken2022Account({ owner, data, kind } = {}) {
@@ -138,7 +141,9 @@ function decodeToken2022Account({ owner, data, kind } = {}) {
 
 function calculateTransferFee({ amount, epoch, config } = {}) {
   try {
-    if (!config || typeof config !== "object") throw new Error("verified TransferFeeConfig is required");
+    if (!config || typeof config !== "object" || !verifiedTransferFeeConfigs.has(config)) {
+      throw new Error("verified TransferFeeConfig decoded from Token-2022 mint evidence is required");
+    }
     if (typeof amount !== "string" || !/^(0|[1-9][0-9]*)$/.test(amount)) throw new Error("amount must be a canonical unsigned decimal string");
     if (typeof epoch !== "string" || !/^(0|[1-9][0-9]*)$/.test(epoch)) throw new Error("epoch must be a canonical unsigned decimal string");
     const gross = BigInt(amount);
