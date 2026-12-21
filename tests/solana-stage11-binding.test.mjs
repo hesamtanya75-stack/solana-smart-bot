@@ -84,6 +84,11 @@ test("Stage 11 binds CPI and ALT indexes to the same confirmed RPC transaction",
   assert.deepEqual(result.alt.loadedReadonlyAddresses, [B]);
   assert.deepEqual(result.cpi.observedProgramIds, [TOKEN]);
   assert.equal(result.source, "solana-json-rpc");
+  assert.equal(stage11.isVerifiedStage11Evidence(result), true);
+  assert.equal(stage11.isVerifiedStage11Evidence({ ...result }), false);
+  assert.equal(Object.isFrozen(result), true);
+  assert.equal(Object.isFrozen(result.cpi.observedProgramIds), true);
+  assert.throws(() => { result.transactionSlot = 999; }, TypeError);
 });
 
 test("Stage 11 rejects loaded writable or readonly addresses differing from on-chain ALT resolution", async () => {
@@ -133,4 +138,13 @@ test("Stage 11 rejects caller-forged ALT evidence without RPC provenance", () =>
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /ALT evidence is missing/);
+});
+
+
+test("Stage 11 verified transaction evidence cannot be forged or cloned", async () => {
+  const genuine = await verify(fixture());
+  assert.equal(stage11.isVerifiedStage11Evidence(genuine), true);
+  assert.equal(stage11.isVerifiedStage11Evidence({ ...genuine }), false);
+  assert.equal(stage11.isVerifiedStage11Evidence({ ok: true, source: "solana-json-rpc", commitment: "confirmed" }), false);
+  assert.equal(stage11.isVerifiedStage11Evidence(await verify(fixture({ cpiProgram: SYSTEM }))), false);
 });
