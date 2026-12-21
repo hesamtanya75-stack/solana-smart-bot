@@ -16,7 +16,7 @@ A quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI associa
 - The route binder now retains opaque verified route-binding identity and the pool address per hop. `verifyRaydiumClmmRouteHopEvidence` accepts only a genuine Stage 16 route binding whose hop is uniquely associated with the Raydium CLMM program.
 - Classic SPL Token only: Token-2022 is rejected. This is intentional fail-closed behavior.
 - The verifier re-reads the pool together with config, mints, and both vaults in one `getMultipleAccounts` response, rejects a pool-byte change between reads, and checks the RPC context against `minContextSlot` for a route hop. This establishes a coherent current account snapshot, not the historical bytes used during the transaction.
-- The isolated source-equivalence workflow now reports PASS for the pinned Raydium source and recorded Mainnet executable hash. However, deployed ProgramData/upgrade-authority provenance and historical transaction-time pool state remain unverified. Therefore `transactionTimeStateVerified=false`, aggregate `poolIdentityVerified=false`, and the module never grants execution approval.
+- The isolated source-equivalence workflow run `50757285880` reports PASS for pinned source commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6` against recorded Mainnet executable hash `4b96e92b8705b24efe621d75ba4aebb208d708e91ab2aaa66e21d3d7965cb16b`. This verifies source equivalence for the pinned build artifact only. Complete ProgramData/upgrade-authority provenance and historical transaction-time pool state remain unverified. Therefore `transactionTimeStateVerified=false`, aggregate `poolIdentityVerified=false`, and the module never grants execution approval.
 
 ## Meteora DLMM evidence (identity/schema only)
 
