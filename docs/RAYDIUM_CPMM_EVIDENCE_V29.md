@@ -275,3 +275,12 @@ The V29 evidence module now structurally decodes the two ZOGE metadata extension
 - New tests cover valid structural decoding, exact identity/string extraction, malformed pointer length, and malformed metadata length. This is evidence parsing only; it does not bind the mint to Jupiter, Transaction Guard, signing, or submission.
 
 The change is isolated to `token-2022-extension-policy.js`, its focused test file, and this V29 evidence document. Existing Fail-Closed behavior remains mandatory.
+
+
+## 8. Jupiter fee-parameter inspection boundary
+
+The Transaction Guard inspection result now preserves the decoded Jupiter V6 `slippageBps` and `platformFeeBps` fields alongside `quotedOutAmount`. This is observability/evidence plumbing only; it does not compute or assert a minimum net output and does not authorize execution.
+
+The existing Token-2022 amount policy has a separate evidence-gated net-output calculation: it requires an opaque verified Token-2022 output ATA/mint snapshot plus confirmed epoch provenance, selects the active TransferFeeConfig schedule, and checks the calculated net amount against a supplied minimum. The policy is not yet bound to the compiled Jupiter instruction in Transaction Guard.
+
+**Still blocked:** the compiled-instruction-to-net-minimum binding must be proven against the pinned Jupiter V6 instruction/program semantics before the guard can safely derive the applicable minimum from the decoded instruction. A caller-supplied minimum is not accepted as proof. Until this is independently established and tested, Token-2022 output fee handling remains inspection-only and execution remains blocked.
