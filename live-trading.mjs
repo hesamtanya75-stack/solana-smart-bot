@@ -241,16 +241,48 @@ function freezeJupiterRoutePlan(routePlan) {
   if (!Array.isArray(routePlan) || routePlan.length === 0 || routePlan.length > 64) {
     throw new Error("Jupiter route plan must contain between 1 and 64 hops");
   }
+  let totalPercent = 0;
   const frozen = routePlan.map((step, index) => {
     if (!step || typeof step !== "object" || Array.isArray(step) ||
         !step.swapInfo || typeof step.swapInfo !== "object" || Array.isArray(step.swapInfo)) {
       throw new Error("Jupiter route plan hop " + index + " is malformed");
     }
+    const { swapInfo } = step;
+    if (!Number.isInteger(step.percent) || step.percent < 1 || step.percent > 100) {
+      throw new Error("Jupiter route plan hop " + index + " has an invalid percentage");
+    }
+    totalPercent += step.percent;
+    if (typeof swapInfo.label !== "string" || swapInfo.label.trim().length === 0 ||
+        !isSolanaPublicKey(swapInfo.ammKey) ||
+        !isSolanaPublicKey(swapInfo.inputMint) ||
+        !isSolanaPublicKey(swapInfo.outputMint) ||
+        swapInfo.inputMint === swapInfo.outputMint ||
+        typeof swapInfo.inAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(swapInfo.inAmount) ||
+        BigInt(swapInfo.inAmount) <= 0n ||
+        typeof swapInfo.outAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(swapInfo.outAmount) ||
+        BigInt(swapInfo.outAmount) <= 0n ||
+        typeof swapInfo.feeAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(swapInfo.feeAmount) ||
+        !isSolanaPublicKey(swapInfo.feeMint)) {
+      throw new Error("Jupiter route plan hop " + index + " has invalid pool, mint, amount, or fee metadata");
+    }
     return Object.freeze({
-      ...step,
-      swapInfo: Object.freeze({ ...step.swapInfo })
+      percent: step.percent,
+      bps: Number.isInteger(step.bps) && step.bps >= 0 && step.bps <= 10000 ? step.bps : null,
+      swapInfo: Object.freeze({
+        ammKey: swapInfo.ammKey,
+        label: swapInfo.label,
+        inputMint: swapInfo.inputMint,
+        outputMint: swapInfo.outputMint,
+        inAmount: swapInfo.inAmount,
+        outAmount: swapInfo.outAmount,
+        feeAmount: swapInfo.feeAmount,
+        feeMint: swapInfo.feeMint
+      })
     });
   });
+  if (totalPercent !== 100) {
+    throw new Error("Jupiter route plan percentages must total 100");
+  }
   return Object.freeze(frozen);
 }
 
