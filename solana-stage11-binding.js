@@ -5,8 +5,19 @@ const altEvidence = require("./solana-alt-evidence.js");
 const MAX_U64 = "18446744073709551615";
 const verifiedAltEvidence = new WeakSet();
 const verifiedStage11Evidence = new WeakSet();
+const verifiedStage11Transactions = new WeakMap();
 
-function freezeStage11Evidence(result) {
+function immutableCopy(value) {
+  if (Array.isArray(value)) return Object.freeze(value.map(immutableCopy));
+  if (value && typeof value === "object") {
+    const copy = {};
+    for (const [key, child] of Object.entries(value)) copy[key] = immutableCopy(child);
+    return Object.freeze(copy);
+  }
+  return value;
+}
+
+function freezeStage11Evidence(result, transaction) {
   Object.freeze(result.cpi.observedProgramIds);
   Object.freeze(result.cpi.outerInstructionIndexes);
   Object.freeze(result.cpi);
@@ -21,11 +32,17 @@ function freezeStage11Evidence(result) {
   Object.freeze(result.alt);
   Object.freeze(result);
   verifiedStage11Evidence.add(result);
+  verifiedStage11Transactions.set(result, immutableCopy(transaction));
   return result;
 }
 
 function isVerifiedStage11Evidence(value) {
   return !!value && typeof value === "object" && verifiedStage11Evidence.has(value);
+}
+
+function getVerifiedStage11Transaction(value) {
+  if (!isVerifiedStage11Evidence(value)) return null;
+  return verifiedStage11Transactions.get(value) || null;
 }
 
 function fail(reason) {
@@ -211,10 +228,10 @@ async function fetchAndVerifyStage11Evidence({ rpcRequest, signature, allowedCpi
       altEvidenceByTable: Object.fromEntries(evidenceEntries)
     });
     if (!result.ok) return result;
-    return freezeStage11Evidence({ ...result, source: "solana-json-rpc" });
+    return freezeStage11Evidence({ ...result, source: "solana-json-rpc" }, transaction);
   } catch (error) {
     return fail(error?.message || "Stage 11 RPC evidence rejected");
   }
 }
 
-module.exports = { bindAddressLookupTables, verifyStage11Evidence, fetchAndVerifyStage11Evidence, isVerifiedStage11Evidence };
+module.exports = { bindAddressLookupTables, verifyStage11Evidence, fetchAndVerifyStage11Evidence, isVerifiedStage11Evidence, getVerifiedStage11Transaction };
