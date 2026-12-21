@@ -433,9 +433,8 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
     vaultEvidence: vaultRpc,
     walletTokenEvidence: walletBound
   });
-  assert.equal(vaultBound.ok, true, vaultBound.reason);
-  assert.equal(vaultBound.destinationVaultEvidenceBound, true);
-  assert.equal(vaultBound.sharedRpcContextSlot, 11);
+  assert.equal(vaultBound.ok, false);
+  assert.match(vaultBound.reason, /independent AMM vault-authority provenance is unavailable/);
   assert.equal(vaultBound.executionApproval, "BLOCKED");
 
   const wrongAuthorityVault = await accountEvidence.fetchAndVerifyClassicSplTokenVaultEvidence({
@@ -445,6 +444,13 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
     rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 5000)), rpcAccount(TOKEN, makeMint())])
   });
   assert.equal(wrongAuthorityVault.ok, false);
+  const callerSuppliedAuthorityIsNotProof = stage16.evaluateRouteDestinationVaultBinding({
+    routeAccountBinding: authenticRoute, expectedOutputMint: outputMint,
+    expectedVaultAuthority: wallet, vaultEvidence: vaultRpc,
+    walletTokenEvidence: walletBound
+  });
+  assert.equal(callerSuppliedAuthorityIsNotProof.ok, false);
+  assert.match(callerSuppliedAuthorityIsNotProof.reason, /independent AMM vault-authority provenance is unavailable/);
   assert.equal(stage16.evaluateRouteDestinationVaultBinding({
     routeAccountBinding: authenticRoute, expectedOutputMint: outputMint,
     expectedVaultAuthority: wallet, vaultEvidence: wrongAuthorityVault,
