@@ -139,6 +139,11 @@ test("valid Jupiter order is parsed but never executed", async () => {
   });
   assert.equal(result.requestId, "req-test");
   assert.equal(result.inputMint, SOL_MINT);
+  assert.equal(result.router, "metis");
+  assert.deepEqual(result.routePlan, [{ swapInfo: { label: "test" } }]);
+  assert.equal(Object.isFrozen(result.routePlan), true);
+  assert.equal(Object.isFrozen(result.routePlan[0]), true);
+  assert.equal(Object.isFrozen(result.routePlan[0].swapInfo), true);
   assert.match(request.url, /taker=BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy/);
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
@@ -323,4 +328,44 @@ test("Jupiter cannot silently change the requested input amount or mint", async 
       routePlan: [{ swapInfo: { label: "test" } }]
     }), { status: 200 })
   }), /input amount mismatch/);
+});
+
+
+test("rejects Jupiter V2 routers that are not supported by the pinned Metis V6 decoder", async () => {
+  for (const router of ["jupiterz", "dflow", "okx", undefined]) {
+    const order = {
+      requestId: "req-test",
+      transaction: unsignedTransactionEnvelope(),
+      inputMint: SOL_MINT,
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      inAmount: "1000000",
+      outAmount: "12345",
+      routePlan: [{ swapInfo: { label: "test" } }]
+    };
+    if (router !== undefined) order.router = router;
+    await assert.rejects(() => getJupiterOrder({
+      env: goodEnv,
+      outputMint: order.outputMint,
+      amountLamports: 1000000,
+      fetchImpl: async () => new Response(JSON.stringify(order), { status: 200 })
+    }), /only Metis on-chain routing is supported/);
+  }
+});
+
+test("rejects malformed Jupiter route-plan hops before returning route metadata", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test",
+      transaction: unsignedTransactionEnvelope(),
+      inputMint: SOL_MINT,
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      inAmount: "1000000",
+      outAmount: "12345",
+      routePlan: [null],
+      router: "metis"
+    }), { status: 200 })
+  }), /route plan hop 0 is malformed/);
 });
