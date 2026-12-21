@@ -147,6 +147,18 @@ The public Solscan Data tab was inspected read-only for the identified PoolState
 
 The explorer's PoolState JSON decode and the independently recomputed PDAs agree on the PoolState, AmmConfig, mint ordering, both vaults, LP mint, observation account, and authority bump. This is strong current-account identity/layout evidence. The PoolState raw Hex view was subsequently captured at offset 00000000: `f7 ed e3 f5 d7 c3 de 46` (`f7ede3f5d7c3de46`). It matches the Anchor discriminator computed as the first 8 bytes of SHA-256(`account:PoolState`). The AmmConfig discriminator `daf42168cbcb2b6f` likewise matches the first 8 bytes of SHA-256(`account:AmmConfig`).
 
+### Token-2022 ZOGE vault public account-page inspection
+
+Read-only inspection of the Solscan public account page for ZOGE vault `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1` found:
+
+- Account label: Raydium (ZOGE-ZEC) Pool 1.
+- Mint: `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4` (ZOGE).
+- Vault authority: `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL`, shown as an off-curve PDA.
+- State: initialized.
+- Withheld transfer-fee amount: 0.
+- Allocated data size: 178 bytes (base token account length is 165 bytes).
+- The public account page has no Data tab and does not expose raw Hex/Base64 bytes or itemized Token-2022 TLV extensions. Consequently, the 13-byte extension area is not decoded here and no extension-policy PASS is claimed. A 178-byte allocation alone is insufficient to identify or approve the extension set.
+
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
@@ -168,4 +180,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, full raw token-account extension-policy validation, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, raw Token-2022 TLV/extension identification and policy validation, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
