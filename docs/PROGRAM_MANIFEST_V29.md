@@ -13,7 +13,7 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 | Program | Pinned identity | Implemented evidence | Execution approval |
 |---|---|---|---|
 | Solana System Program | Canonical System Program ID | Partial transfer instruction decoder | Not approved |
-| Jupiter Aggregator V6 | Pinned V6 program ID | Five legacy V6 route instruction layouts; pinned IDL commit | Not approved |
+| Jupiter Aggregator V6 | Pinned V6 program ID | Five instruction-data layouts; partial exact-key and sole-signer binding for `route` only | Not approved |
 | Classic SPL Token Program | Canonical classic Token Program ID | Classic token/mint account layout validation | Not approved |
 | Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
 | Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
@@ -27,10 +27,29 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 
 This is a pinned historical V6 schema snapshot, not a guarantee of compatibility with every Jupiter Swap V2 router or future deployment.
 
+### Account-binding evidence added in the isolated branch
+
+The decoder now has a separate, fail-closed account-binding validator for the legacy `route` instruction only. It checks all nine account positions against explicitly supplied expected keys:
+
+1. Classic SPL Token Program
+2. User transfer authority (must equal the expected wallet and be the sole signer among the instruction accounts)
+3. User source token account
+4. User destination token account
+5. Destination token account
+6. Destination mint
+7. Platform fee account
+8. Event authority
+9. Jupiter V6 program
+
+The binding validator rejects missing expected keys, positional mismatches, unexpected signer privileges, and nonzero platform fees. It does not claim that the expected account values are independently trusted merely because they were supplied by a caller.
+
+**Important remaining limitations:** writable privileges are explicitly not verified by this helper; the pinned CPI IDL's `isMut` flags are not being treated as a complete transaction-level writable policy. Token account ownership/mint/ATA evidence is not yet joined to each corresponding instruction account in one immutable proof. The optional-account semantics and event-authority PDA are not independently derived by this helper. The four other route layouts have no account-binding approval. This helper is evidence-only and never authorizes execution.
+
+
 ## Required gates before any entry can be approved
 
 1. Independently verify the deployed program identity and pinned source/schema provenance.
-2. Decode the full compiled instruction and exact account metas, signer/writable privileges, and account-index resolution.
+2. Decode the full compiled instruction and exact account metas. Complete writable privilege policy and derive/verify optional account and event-authority semantics; the current route helper checks keys and signer roles only.
 3. Bind the router metadata to the actual program ID and decoded instruction; metadata alone is not trusted proof.
 4. Validate source/destination token accounts, mint, owner, amount, token program, ATA derivation, and relevant token extensions.
 5. Bind ALT and CPI evidence to the same transaction message and exact account/program set.
