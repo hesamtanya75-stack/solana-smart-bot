@@ -17,7 +17,9 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.schemaSource.path, "idl.json");
   assert.equal(entry.schemaSource.commit, "12bc5f67b94a2c3edc74d6e721a19442124a0bad");
   assert.equal(entry.supportedInstructions.length, 5);
-  assert.equal(entry.evidenceScope, "instruction-data-decoder-only");
+  assert.equal(entry.evidenceScope, "instruction-data-plus-partial-route-key-and-signer-binding");
+  assert.deepEqual(entry.accountBindingInstructions, ["route"]);
+  assert.equal(entry.writablePrivilegesVerified, false);
 });
 
 test("no program is approved for transaction execution before independent review", () => {
