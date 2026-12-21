@@ -20,6 +20,7 @@ jobs:
           node-version: 20
       - name: Run safety tests
         run: npm test
+      # Always package the exact checked-out isolated branch commit.
       - name: Package isolated V29 snapshot and SHA-256
         if: github.ref == 'refs/heads/v29-completion-isolated'
         run: |
