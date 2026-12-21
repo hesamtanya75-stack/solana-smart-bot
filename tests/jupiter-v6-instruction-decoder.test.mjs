@@ -40,6 +40,40 @@ function decode(built, router="metis", programId=PROGRAM) {
   });
 }
 
+test("resolves Jupiter program identity and instruction accounts from compiled message indexes", () => {
+  const built = routeData();
+  const keys = ["11111111111111111111111111111111", PROGRAM, ...Array.from({length:9}, (_,i)=>"1111111111111111111111111111111"+(i+2))];
+  const accountIndexes = Array.from({length:built.accountCount}, (_,i)=>i+2);
+  const result = decoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: keys,
+    programIdIndex: 1,
+    accountIndexes,
+    data: built.data.toString("base64"),
+    routerHint: "metis"
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.programId, PROGRAM);
+  assert.equal(result.programIdentityVerified, true);
+  assert.deepEqual(result.resolvedInstructionAccounts, accountIndexes.map(i=>keys[i]));
+  assert.equal(result.routerFamily, "unverified");
+
+  const wrongProgram = decoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: keys,
+    programIdIndex: 0,
+    accountIndexes,
+    data: built.data.toString("base64")
+  });
+  assert.equal(wrongProgram.ok, false);
+
+  const invalidIndex = decoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: keys,
+    programIdIndex: 1,
+    accountIndexes: [999],
+    data: built.data.toString("base64")
+  });
+  assert.equal(invalidIndex.ok, false);
+});
+
 test("decodes pinned Jupiter v6 route instruction and binds amounts", () => {
   const result=decode(routeData());
   assert.equal(result.ok,true,result.reason);
