@@ -35,6 +35,11 @@ test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", 
   assert.equal(entry.schemaSource.repository, "MeteoraAg/dlmm-sdk");
   assert.equal(entry.schemaSource.path, "idls/dlmm.json");
   assert.equal(entry.schemaSource.commit, "d495a3238c740ad40cee668d126efde19a769b8c");
+  assert.equal(entry.implementation, "meteora-dlmm-evidence.js");
+  assert.equal(entry.pdaSource.repository, "MeteoraAg/dlmm-sdk");
+  assert.equal(entry.pdaSource.path, "ts-client/src/dlmm/helpers/derive.ts");
+  assert.equal(entry.pdaSource.commit, "d495a3238c740ad40cee668d126efde19a769b8c");
+  assert.deepEqual(entry.pdaSource.reserveSeeds, ["lb_pair", "mint"]);
   assert.equal(entry.schemaVersion, "0.13.1");
   assert.equal(entry.schemaInstructionCount, 75);
   assert.equal(entry.schemaAccountTypeCount, 12);
