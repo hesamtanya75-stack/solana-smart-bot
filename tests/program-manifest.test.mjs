@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 7);
+  assert.equal(entries.length, 8);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -26,6 +26,28 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.legacyRouteEventAuthority, "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
   assert.equal(entry.writablePrivilegesVerified, true);
+});
+
+test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", () => {
+  const entry = manifest.getProgramEntry("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
+  assert.ok(entry);
+  assert.equal(entry.name, "Meteora DLMM");
+  assert.equal(entry.schemaSource.repository, "MeteoraAg/dlmm-sdk");
+  assert.equal(entry.schemaSource.path, "idls/dlmm.json");
+  assert.equal(entry.schemaSource.commit, "d495a3238c740ad40cee668d126efde19a769b8c");
+  assert.equal(entry.schemaVersion, "0.13.1");
+  assert.equal(entry.schemaInstructionCount, 75);
+  assert.equal(entry.schemaAccountTypeCount, 12);
+  assert.equal(entry.schemaTypeDefinitionCount, 88);
+  assert.equal(entry.sourceCodeOpenSourced, false);
+  assert.equal(entry.poolStateDecoded, false);
+  assert.equal(entry.poolPdaVerificationImplemented, false);
+  assert.equal(entry.mintPairVerificationImplemented, false);
+  assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, false);
+  assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
+  assert.equal(entry.transactionTimeStateVerified, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
 });
 
 test("no program is approved for transaction execution before independent review", () => {
