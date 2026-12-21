@@ -97,14 +97,11 @@ function cloneAndFreezeConfig(input) {
     for (const [tableKey, entry] of Object.entries(input.addressLookupTables)) {
       decodeBase58(tableKey);
       if (!entry || typeof entry !== "object") throw new Error("invalid address lookup table config");
-      const writableAddresses = entry.writableAddresses || [];
-      const readonlyAddresses = entry.readonlyAddresses || [];
-      if (!Array.isArray(writableAddresses) || !Array.isArray(readonlyAddresses)) {
-        throw new Error("lookup table addresses must be arrays");
+      if (!Array.isArray(entry.addresses) || entry.addresses.length === 0 || entry.addresses.length > 256) {
+        throw new Error("lookup table must provide its single ordered addresses array");
       }
       addressLookupTables[tableKey] = {
-        writableAddresses: writableAddresses.map(key => { const s = String(key); decodeBase58(s); return s; }),
-        readonlyAddresses: readonlyAddresses.map(key => { const s = String(key); decodeBase58(s); return s; })
+        addresses: entry.addresses.map(key => { const s = String(key); decodeBase58(s); return s; })
       };
     }
   }
@@ -122,13 +119,19 @@ function cloneAndFreezeConfig(input) {
 
 function readShortVec(bytes, state) {
   let value = 0;
-  let shift = 0;
+  let multiplier = 1;
   for (let i = 0; i < 3; i++) {
     if (state.offset >= bytes.length) throw new Error("truncated compact length");
     const byte = bytes[state.offset++];
-    value |= (byte & 0x7f) << shift;
-    if ((byte & 0x80) === 0) return value;
-    shift += 7;
+    const digit = byte & 0x7f;
+    value += digit * multiplier;
+    if (value > 0xffff) throw new Error("compact length exceeds u16");
+    if ((byte & 0x80) === 0) {
+      if (i > 0 && digit === 0) throw new Error("non-canonical compact length");
+      return value;
+    }
+    if (i === 2) throw new Error("invalid compact length");
+    multiplier *= 128;
   }
   throw new Error("invalid compact length");
 }
@@ -158,7 +161,10 @@ function parseTransaction(bytes, config) {
   const state = { offset: 0 };
   const signatureCount = readShortVec(bytes, state);
   if (signatureCount < 1 || signatureCount > 64) throw new Error("invalid signature count");
-  readBytes(bytes, state, signatureCount * 64);
+  const signatureSlots = readBytes(bytes, state, signatureCount * 64);
+  // Jupiter order transactions must be unsigned at the guard boundary.
+  // Reject any pre-existing signature bytes rather than silently ignoring them.
+  if (signatureSlots.some(byte => byte !== 0)) throw new Error("unsigned transaction contains non-zero signature bytes");
 
   const firstMessageByte = readBytes(bytes, state, 1)[0];
   let version = "legacy";
@@ -197,6 +203,14 @@ function parseTransaction(bytes, config) {
   const staticKeys = [];
   for (let i = 0; i < staticKeyCount; i++) staticKeys.push(encodeBase58(readBytes(bytes, state, 32)));
   const feePayer = staticKeys[0];
+  const accountPrivileges = staticKeys.map((_, index) => ({
+    signer: index < numRequiredSignatures,
+    writable: index < numRequiredSignatures - numReadonlySignedAccounts ||
+      (index >= numRequiredSignatures && index < staticKeyCount - numReadonlyUnsignedAccounts)
+  }));
+  if (!accountPrivileges[0]?.signer || !accountPrivileges[0]?.writable) {
+    throw new Error("fee payer must be a writable signer");
+  }
 
   readBytes(bytes, state, 32); // recent blockhash
   const instructionCount = readShortVec(bytes, state);
@@ -226,18 +240,20 @@ function parseTransaction(bytes, config) {
       const table = config.addressLookupTables[tableKey];
       if (!table) throw new Error("address lookup table is not resolved by trusted config");
       for (const index of writableIndexes) {
-        if (!table.writableAddresses[index]) throw new Error("writable lookup index is out of range");
-        loadedWritable.push(table.writableAddresses[index]);
+        if (index >= table.addresses.length) throw new Error("writable lookup index is out of range");
+        loadedWritable.push(table.addresses[index]);
       }
       for (const index of readonlyIndexes) {
-        if (!table.readonlyAddresses[index]) throw new Error("readonly lookup index is out of range");
-        loadedReadonly.push(table.readonlyAddresses[index]);
+        if (index >= table.addresses.length) throw new Error("readonly lookup index is out of range");
+        loadedReadonly.push(table.addresses[index]);
       }
     }
   }
 
   if (state.offset !== bytes.length) throw new Error("trailing transaction bytes");
   const accountKeys = staticKeys.concat(loadedWritable, loadedReadonly);
+  accountPrivileges.push(...loadedWritable.map(() => ({ signer: false, writable: true })));
+  accountPrivileges.push(...loadedReadonly.map(() => ({ signer: false, writable: false })));
   for (const instruction of instructions) {
     if (instruction.programIdIndex >= accountKeys.length ||
         instruction.accountIndexes.some(index => index >= accountKeys.length)) {
@@ -245,7 +261,7 @@ function parseTransaction(bytes, config) {
     }
   }
 
-  return { feePayer, accountKeys, instructions };
+  return { feePayer, accountKeys, accountPrivileges, instructions };
 }
 
 function readU32LE(bytes, offset) {
@@ -253,7 +269,7 @@ function readU32LE(bytes, offset) {
     (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
 }
 
-function inspectSystemInstruction(instruction, keys, config) {
+function inspectSystemInstruction(instruction, keys, privileges, config) {
   const programId = keys[instruction.programIdIndex];
   if (programId !== config.systemProgramId) return null;
   const data = instruction.data;
@@ -263,13 +279,17 @@ function inspectSystemInstruction(instruction, keys, config) {
   let destinationIndex;
 
   if (discriminator === 2) {
-    if (data.length !== 12 || instruction.accountIndexes.length < 2) {
+    if (data.length !== 12 || instruction.accountIndexes.length !== 2) {
       throw new Error("malformed System Program transfer");
     }
     sourceIndex = instruction.accountIndexes[0];
     destinationIndex = instruction.accountIndexes[1];
+    if (!privileges[sourceIndex]?.signer || !privileges[sourceIndex]?.writable ||
+        !privileges[destinationIndex]?.writable) {
+      throw new Error("System transfer signer/writable privileges are invalid");
+    }
   } else if (discriminator === 11) {
-    if (instruction.accountIndexes.length < 3 || data.length < 52) {
+    if (instruction.accountIndexes.length !== 3 || data.length < 52) {
       throw new Error("malformed System Program transfer-with-seed");
     }
     let seedLength = 0n;
@@ -279,11 +299,13 @@ function inspectSystemInstruction(instruction, keys, config) {
     if (expectedLength !== data.length) throw new Error("malformed transfer-with-seed data");
     sourceIndex = instruction.accountIndexes[0];
     destinationIndex = instruction.accountIndexes[2];
-  } else {
-    if (instruction.accountIndexes.some(index => keys[index] === config.walletPublicKey)) {
-      throw new Error("unrecognized System Program instruction references the wallet");
+    const baseIndex = instruction.accountIndexes[1];
+    if (!privileges[sourceIndex]?.writable || !privileges[destinationIndex]?.writable ||
+        !privileges[baseIndex]?.signer) {
+      throw new Error("System transfer-with-seed signer/writable privileges are invalid");
     }
-    return null;
+  } else {
+    throw new Error("unrecognized System Program instruction discriminator");
   }
 
   const source = keys[sourceIndex];
@@ -314,7 +336,10 @@ function guardJupiterTransaction(input) {
       if (!safeConfig.allowedProgramIds.includes(programId)) {
         throw new Error("unknown program is not in the configured allowlist");
       }
-      inspectSystemInstruction(instruction, parsed.accountKeys, safeConfig);
+      if (programId !== safeConfig.systemProgramId) {
+        throw new Error("program-specific instruction decoder is not configured; transaction rejected");
+      }
+      inspectSystemInstruction(instruction, parsed.accountKeys, parsed.accountPrivileges, safeConfig);
     }
 
     return { ok: true, reason: "ok" };
