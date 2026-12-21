@@ -205,9 +205,10 @@ test("uses the existing Alchemy Worker binding or read-only public mainnet fallb
   const input = await fixture();
   const calls = [];
   const fetchImpl = async (url, options) => {
-    calls.push({ url, body: JSON.parse(options.body) });
+    const body = JSON.parse(options.body);
+    calls.push({ url, body });
     return new Response(JSON.stringify({
-      jsonrpc: "2.0", id: calls.length,
+      jsonrpc: "2.0", id: body.id,
       result: { context: { slot: 123458 }, value: [input.tokenAccountInfo, input.mintAccountInfo] }
     }), { status: 200 });
   };
