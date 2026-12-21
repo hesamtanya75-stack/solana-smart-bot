@@ -3,6 +3,7 @@
 const cpiEvidence = require("./solana-cpi-evidence.js");
 const altEvidence = require("./solana-alt-evidence.js");
 const MAX_U64 = "18446744073709551615";
+const verifiedAltEvidence = new WeakSet();
 
 function fail(reason) {
   return { ok: false, reason: String(reason || "Stage 11 evidence rejected") };
@@ -45,7 +46,7 @@ function bindAddressLookupTables({ transaction, altEvidenceByTable } = {}) {
         throw new Error("compiled ALT writable/readonly index lists are malformed");
       }
       const evidence = altEvidenceByTable[tableAddress];
-      if (!evidence || evidence.ok !== true || evidence.source !== "solana-json-rpc" || evidence.commitment !== "confirmed" || evidence.tableAddress !== tableAddress) {
+      if (!evidence || !verifiedAltEvidence.has(evidence) || evidence.ok !== true || evidence.source !== "solana-json-rpc" || evidence.commitment !== "confirmed" || evidence.tableAddress !== tableAddress) {
         throw new Error("ALT evidence is missing or bound to a different table address");
       }
       if (!Number.isSafeInteger(evidence.slot) || evidence.slot < transaction.slot) {
@@ -176,6 +177,7 @@ async function fetchAndVerifyStage11Evidence({ rpcRequest, signature, allowedCpi
         indexes
       });
       if (!evidence.ok) throw new Error("ALT " + tableAddress + " rejected: " + evidence.reason);
+      verifiedAltEvidence.add(evidence);
       return [tableAddress, evidence];
     }));
     const result = verifyStage11Evidence({
