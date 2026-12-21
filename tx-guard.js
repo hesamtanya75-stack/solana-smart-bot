@@ -1,5 +1,7 @@
 "use strict";
 
+const amountPolicy = require("./swap-amount-policy.js");
+
 /*
  * tx-guard.js
  * Standalone, fail-closed guard for an unsigned Solana transaction immediately
@@ -410,7 +412,35 @@ function guardJupiterTransaction(input) {
   }
 }
 
+/*
+ * Evidence-bound pre-sign entry point for isolated callers and tests.
+ * It never signs or submits. A valid amount proof is necessary but not
+ * sufficient: the underlying transaction decoder remains independently
+ * fail-closed until Jupiter instruction decoding is implemented.
+ */
+function guardJupiterTransactionWithEvidence(input) {
+  try {
+    if (!input || typeof input !== "object") throw new Error("guard input is required");
+    const amountCheck = amountPolicy.validatePreSignInputAmount({
+      evidence: input.accountEvidence,
+      wallet: input.walletPublicKey,
+      mint: input.inputMint,
+      inAmount: input.inAmount
+    });
+    if (!amountCheck.ok) return fail("account amount evidence rejected: " + amountCheck.reason);
+    const transactionCheck = guardJupiterTransaction({
+      transactionBase64: input.transactionBase64,
+      config: input.config
+    });
+    if (!transactionCheck.ok) return transactionCheck;
+    return { ok: true, reason: "transaction and source amount evidence validated", amountEvidence: amountCheck };
+  } catch (error) {
+    return fail(error?.message || "evidence-bound transaction rejected");
+  }
+}
+
 module.exports = {
   createTxGuardConfig,
-  guardJupiterTransaction
+  guardJupiterTransaction,
+  guardJupiterTransactionWithEvidence
 };
