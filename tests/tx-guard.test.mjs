@@ -365,3 +365,68 @@ test("guard never throws for null or hostile input objects", () => {
   assert.equal(result.ok, false);
   assert.equal(typeof result.reason, "string");
 });
+
+
+const CLASSIC_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+function sourceEvidence(balance = "500", slot = 100) {
+  return {
+    ok: true,
+    reason: "classic SPL ATA, wallet, mint, owner, and amount evidence validated",
+    derivedAta: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+    amount: balance,
+    tokenProgramId: CLASSIC_TOKEN_PROGRAM,
+    wallet: "11111111111111111111111111111111",
+    mint: "So11111111111111111111111111111111111111112",
+    slot,
+    commitment: "confirmed",
+    source: "solana-json-rpc"
+  };
+}
+
+test("evidence-bound transaction guard rejects missing source account evidence", () => {
+  const wallet = key(1), mint = key(2);
+  const result = txGuard.guardJupiterTransactionWithEvidence({
+    walletPublicKey: wallet, inputMint: mint, inAmount: "10",
+    transactionBase64: "not-base64", config: config(wallet, key(3))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /account amount evidence rejected/);
+});
+
+test("evidence-bound transaction guard rejects insufficient source token balance before parsing transaction", () => {
+  const wallet = "11111111111111111111111111111111";
+  const mint = "So11111111111111111111111111111111111111112";
+  const result = txGuard.guardJupiterTransactionWithEvidence({
+    walletPublicKey: wallet, inputMint: mint, inAmount: "501",
+    accountEvidence: sourceEvidence("500"),
+    transactionBase64: "not-base64", config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /below Jupiter inAmount/);
+});
+
+test("evidence-bound transaction guard rejects wallet or input mint mismatch", () => {
+  const wallet = "11111111111111111111111111111111";
+  const mint = "So11111111111111111111111111111111111111112";
+  const result = txGuard.guardJupiterTransactionWithEvidence({
+    walletPublicKey: key(1), inputMint: mint, inAmount: "1",
+    accountEvidence: sourceEvidence("500"),
+    transactionBase64: "not-base64", config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /wallet or mint does not match/);
+});
+
+test("valid amount evidence proceeds to the transaction decoder, which remains fail-closed", () => {
+  const wallet = "11111111111111111111111111111111";
+  const mint = "So11111111111111111111111111111111111111112";
+  const result = txGuard.guardJupiterTransactionWithEvidence({
+    walletPublicKey: wallet, inputMint: mint, inAmount: "500",
+    accountEvidence: sourceEvidence("500"),
+    transactionBase64: "not-base64",
+    config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /canonical base64/);
+  assert.doesNotMatch(result.reason, /account amount evidence rejected/);
+});
