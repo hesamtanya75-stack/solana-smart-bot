@@ -7,6 +7,7 @@ const verifiedRouteAccountBindings = new WeakSet();
 const verifiedRouteBindings = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
+const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
 const LABELS = new Set([
   "saber", "saberadddecimalsdeposit", "saberadddecimalswithdraw", "tokenswap",
   "sencha", "step", "cropper", "raydium", "crema", "lifinity", "mercurial",
@@ -214,7 +215,8 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
         poolIdentityPresent: true,
         poolAccountObservedInCpi: true,
         poolCpiAssociationObserved: true,
-        poolCpiAssociationVerified: false,
+        poolCpiAssociationVerified: label === "raydiumclmm" &&
+          poolCpiMatches[0].programId === RAYDIUM_CLMM_PROGRAM_ID,
         poolCpiProgramId: poolCpiMatches[0].programId,
         poolAddress: quoted.swapInfo.ammKey,
         poolCpiInvocationCount: poolCpiMatches.length,
@@ -241,7 +243,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       boundHops: Object.freeze(boundHops),
       poolAccountsObservedInCpi: true,
       poolCpiAssociationObserved: true,
-      poolCpiAssociationVerified: false,
+      poolCpiAssociationVerified: boundHops.length > 0 && boundHops.every(hop => hop.poolCpiAssociationVerified),
       poolIdentityVerified: false,
       quoteMintPathConsistent: true,
       mintBindingVerified: false,
