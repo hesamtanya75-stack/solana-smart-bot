@@ -119,7 +119,7 @@ test("fails closed when RPC omits either account or its context slot", async () 
 });
 test("fails closed when RPC transport is absent or rejects", async () => {
   const absent = await evidence.fetchAndVerifyClassicSplAtaEvidence({ wallet: WALLET, mint: MINT, expectedAmount: "42" });
-  assert.equal(absent.ok, false); assert.match(absent.reason, /request function or HTTPS rpcUrl/);
+  assert.equal(absent.ok, false); assert.match(absent.reason, /request function, HTTPS rpcUrl, or Worker env/);
   const failed = await evidence.fetchAndVerifyClassicSplAtaEvidence({
     wallet: WALLET, mint: MINT, expectedAmount: "42",
     rpcRequest: async () => { throw new Error("provider unavailable"); }
@@ -199,4 +199,44 @@ test("rejects non-HTTPS endpoints and non-array RPC params without making a requ
   });
   await assert.rejects(() => rpcRequest("getSlot", {}), /invalid Solana JSON-RPC request/);
   assert.equal(called, false);
+});
+
+test("uses the existing Alchemy Worker binding or read-only public mainnet fallback", async () => {
+  const input = await fixture();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({
+      jsonrpc: "2.0", id: calls.length,
+      result: { context: { slot: 123458 }, value: [input.tokenAccountInfo, input.mintAccountInfo] }
+    }), { status: 200 });
+  };
+  const alchemy = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    env: { ALCHEMY_API_KEY: "test-api-key" }, fetchImpl
+  });
+  assert.equal(alchemy.ok, true, alchemy.reason);
+  assert.equal(calls[0].url, "https://solana-mainnet.g.alchemy.com/v2/test-api-key");
+  const fallback = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42", env: {}, fetchImpl
+  });
+  assert.equal(fallback.ok, true, fallback.reason);
+  assert.equal(calls[1].url, "https://api.mainnet-beta.solana.com");
+});
+
+test("prefers an explicit Worker SOLANA_RPC_URL and rejects malformed Alchemy URLs", async () => {
+  let calledUrl;
+  const rpcRequest = evidence.createSolanaRpcRequestFromEnv({
+    env: { SOLANA_RPC_URL: "https://rpc.example.invalid/custom", ALCHEMY_API_KEY: "ignored" },
+    fetchImpl: async (url, options) => {
+      calledUrl = url;
+      const body = JSON.parse(options.body);
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 5 }, value: [] } }), { status: 200 });
+    }
+  });
+  await rpcRequest("getSlot", []);
+  assert.equal(calledUrl, "https://rpc.example.invalid/custom");
+  assert.throws(() => evidence.createSolanaRpcRequestFromEnv({
+    env: { ALCHEMY_API_KEY: "https://evil.example/v2/key" }
+  }), /Alchemy Solana Mainnet/);
 });
