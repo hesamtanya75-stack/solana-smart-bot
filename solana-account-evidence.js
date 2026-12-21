@@ -137,6 +137,34 @@ function createSolanaRpcRequest({ endpoint, fetchImpl = fetch, timeoutMs = 8000 
   };
 }
 
+/**
+ * Builds the evidence transport from the existing Cloudflare Worker RPC
+ * environment without reading or mutating Worker state. A configured
+ * SOLANA_RPC_URL wins; otherwise the existing ALCHEMY_API_KEY convention is
+ * honored, with Solana's public mainnet RPC as a read-only fallback.
+ */
+function createSolanaRpcRequestFromEnv({ env = {}, fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  const configuredUrl = String(env?.SOLANA_RPC_URL || "").trim();
+  const alchemyConfig = String(env?.ALCHEMY_API_KEY || "").trim();
+  let endpoint;
+  if (configuredUrl) {
+    endpoint = configuredUrl;
+  } else if (alchemyConfig) {
+    if (/^https:\/\//i.test(alchemyConfig)) {
+      const parsed = new URL(alchemyConfig);
+      if (parsed.hostname !== "solana-mainnet.g.alchemy.com" || !parsed.pathname.startsWith("/v2/")) {
+        throw new Error("ALCHEMY_API_KEY URL must be an Alchemy Solana Mainnet HTTPS endpoint");
+      }
+      endpoint = alchemyConfig;
+    } else {
+      endpoint = "https://solana-mainnet.g.alchemy.com/v2/" + alchemyConfig;
+    }
+  } else {
+    endpoint = "https://api.mainnet-beta.solana.com";
+  }
+  return createSolanaRpcRequest({ endpoint, fetchImpl, timeoutMs });
+}
+
 async function verifyClassicSplAtaEvidence(input) {
   try {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("evidence input must be an object");
@@ -175,7 +203,10 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
     if (rpcRequest === undefined && typeof input.rpcUrl === "string") {
       rpcRequest = createSolanaRpcRequest({ endpoint: input.rpcUrl, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
     }
-    if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function or HTTPS rpcUrl is required");
+    if (rpcRequest === undefined && input.env && typeof input.env === "object") {
+      rpcRequest = createSolanaRpcRequestFromEnv({ env: input.env, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function, HTTPS rpcUrl, or Worker env is required");
     const { wallet, mint, expectedAmount } = input;
     const ata = await deriveAssociatedTokenAddress(wallet, mint, input.tokenProgramId || TOKEN_PROGRAM_ID);
     const response = await rpcRequest("getMultipleAccounts", [[ata, mint], { encoding: "base64", commitment: "confirmed" }]);
@@ -197,4 +228,4 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence };
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence };
