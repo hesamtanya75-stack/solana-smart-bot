@@ -124,4 +124,31 @@ async function verifyClassicSplAtaEvidence(input) {
     return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "account evidence rejected" };
   }
 }
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, verifyClassicSplAtaEvidence };
+
+async function fetchAndVerifyClassicSplAtaEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || typeof input.rpcRequest !== "function") {
+      throw new Error("an injected read-only RPC request function is required");
+    }
+    const { wallet, mint, expectedAmount, rpcRequest } = input;
+    const ata = await deriveAssociatedTokenAddress(wallet, mint, input.tokenProgramId || TOKEN_PROGRAM_ID);
+    const response = await rpcRequest("getMultipleAccounts", [[ata, mint], { encoding: "base64", commitment: "confirmed" }]);
+    const result = response?.result;
+    const slot = result?.context?.slot;
+    if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("RPC context slot is missing or invalid");
+    if (!Array.isArray(result?.value) || result.value.length !== 2 || !result.value[0] || !result.value[1]) {
+      throw new Error("RPC did not return both ATA and mint accounts");
+    }
+    const verified = await verifyClassicSplAtaEvidence({
+      wallet, mint, tokenAccountAddress: ata,
+      tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1],
+      expectedAmount, tokenProgramId: input.tokenProgramId || TOKEN_PROGRAM_ID
+    });
+    if (!verified.ok) return verified;
+    return { ...verified, slot, commitment: "confirmed" };
+  } catch (error) {
+    return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "RPC account evidence rejected" };
+  }
+}
+
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence };
