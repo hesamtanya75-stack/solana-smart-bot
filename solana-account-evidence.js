@@ -267,7 +267,7 @@ async function fetchAndVerifyClassicSplTokenVaultEvidence(input) {
     if (!verified.ok) return verified;
     const rpcEvidence = { ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" };
     verifiedDestinationVaultEvidence.add(rpcEvidence);
-    return rpcEvidence;
+    return Object.freeze(rpcEvidence);
   } catch (error) {
     return { ok: false, reason: error?.message || "destination vault RPC evidence rejected" };
   }
@@ -301,7 +301,7 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
     if (!verified.ok) return verified;
     const rpcEvidence = { ...verified, wallet, mint, slot, commitment: "confirmed", source: "solana-json-rpc" };
     verifiedWalletAtaEvidence.add(rpcEvidence);
-    return rpcEvidence;
+    return Object.freeze(rpcEvidence);
   } catch (error) {
     return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "RPC account evidence rejected" };
   }
