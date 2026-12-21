@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.86.0 --profile minimal
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.89.0 --profile minimal
           source "$HOME/.cargo/env"
           cargo install solana-verify --version 0.5.2 --locked
           solana-verify --version
