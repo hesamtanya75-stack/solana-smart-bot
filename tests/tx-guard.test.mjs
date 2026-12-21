@@ -35,7 +35,7 @@ function u64le(n) {
   for (let i = 0; i < 8; i++) { out.push(Number(x & 255n)); x >>= 8n; }
   return out;
 }
-function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, transfer = true }) {
+function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, transfer = true, readonlyUnsigned = 1 }) {
   const keys = [payer, destination, program];
   const ix = [];
   for (let i = 0; i < count; i++) {
@@ -43,7 +43,7 @@ function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, 
     ix.push(2, ...shortVec(2), 0, 1, ...shortVec(data.length), ...data);
   }
   const message = [
-    1, 0, 1, // one required signer, fee payer writable, program readonly
+    1, 0, readonlyUnsigned, // one required signer, fee payer writable, configurable readonly unsigned accounts
     ...shortVec(keys.length),
     ...new Array(keys.length * 32).fill(0), // replaced below by decoded base58 bytes
     ...new Array(32).fill(7),
@@ -75,6 +75,26 @@ function config(wallet, recipient) {
     maxInstructions: 4
   };
 }
+
+test("rejects a transaction with no instructions", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, count: 0 }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /at least one instruction/);
+});
+
+test("rejects inconsistent readonly account header counts", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, readonlyUnsigned: 3 }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /readonly header/);
+});
 
 test("accepts a structurally valid transfer to a configured swap account", () => {
   const wallet = key(1), recipient = key(2);
