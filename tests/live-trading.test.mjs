@@ -2,16 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readLivePolicy, getJupiterOrder, executeLiveOrder, SOL_MINT, EXPECTED_BOT_WALLET } from "../live-trading.mjs";
 
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function decodeBase58(value) {
+  let number = 0n;
+  for (const char of value) number = number * 58n + BigInt(BASE58_ALPHABET.indexOf(char));
+  let hex = number.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? [] : hex.match(/.{2}/g).map(part => parseInt(part, 16));
+  let zeros = 0;
+  while (zeros < value.length && value[zeros] === "1") zeros++;
+  return [...new Array(zeros).fill(0), ...body];
+}
+
+function shortVec(value) {
+  const out = [];
+  do {
+    let byte = value & 0x7f;
+    value >>>= 7;
+    if (value) byte |= 0x80;
+    out.push(byte);
+  } while (value);
+  return out;
+}
+
 function unsignedTransactionEnvelope() {
-  // Minimal legacy wire-envelope fixture: one empty signature slot, a message
-  // header, two static keys, blockhash, and one structurally sized instruction.
-  const bytes = Buffer.alloc(170);
-  bytes[0] = 1;
-  bytes.set([1, 0, 1], 65);
-  bytes[68] = 2;
-  bytes[165] = 1;
-  bytes.set([1, 1, 0, 0], 166);
-  return bytes.toString("base64");
+  const keys = [
+    decodeBase58(EXPECTED_BOT_WALLET),
+    new Array(32).fill(2),
+    new Array(32).fill(0)
+  ];
+  const message = [
+    1, 0, 1,
+    ...shortVec(keys.length),
+    ...keys.flat(),
+    ...new Array(32).fill(7),
+    ...shortVec(1),
+    2,
+    ...shortVec(2), 0, 1,
+    ...shortVec(1), 0
+  ];
+  return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
 }
 
 const goodEnv = {
@@ -93,7 +124,7 @@ test("rejects tiny non-transaction payloads returned as a Jupiter transaction", 
       requestId: "req-test", transaction: "dGVzdA==", outAmount: "12345",
       routePlan: [{ swapInfo: { label: "test" } }]
     }), { status: 200 })
-  }), /invalid serialized size/);
+  }), /invalid instruction count|truncated|invalid account header/);
 });
 
 test("rejects non-zero signature slots in an allegedly unsigned Jupiter order", async () => {
