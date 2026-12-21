@@ -15,7 +15,7 @@ on:
       - "solana-alt-evidence.js"
       - "tests/solana-alt-evidence.test.mjs"
       - "solana-cpi-evidence.js"
-      - "tests/solana-cpi-evidence.test.mjs tests/jupiter-v6-instruction-decoder.test.mjs"
+      - "tests/solana-cpi-evidence.test.mjs"
       - "jupiter-v6-instruction-decoder.js"
       - "tests/jupiter-v6-instruction-decoder.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
@@ -29,6 +29,10 @@ on:
       - "tests/solana-account-evidence.test.mjs"
       - "solana-alt-evidence.js"
       - "tests/solana-alt-evidence.test.mjs"
+      - "solana-cpi-evidence.js"
+      - "tests/solana-cpi-evidence.test.mjs"
+      - "jupiter-v6-instruction-decoder.js"
+      - "tests/jupiter-v6-instruction-decoder.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
 
 # Read-only ATA, ALT, and CPI evidence validation is covered in the isolated guard suite.
@@ -45,4 +49,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run isolated transaction guard tests
-        run: node --test tests/tx-guard.test.mjs tests/live-trading.test.mjs tests/solana-account-evidence.test.mjs tests/solana-alt-evidence.test.mjs tests/solana-cpi-evidence.test.mjs
+        run: node --test tests/tx-guard.test.mjs tests/live-trading.test.mjs tests/solana-account-evidence.test.mjs tests/solana-alt-evidence.test.mjs tests/solana-cpi-evidence.test.mjs tests/jupiter-v6-instruction-decoder.test.mjs
