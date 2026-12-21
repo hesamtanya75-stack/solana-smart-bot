@@ -1,0 +1,164 @@
+"use strict";
+
+/*
+ * Strict Jupiter Aggregator v6 instruction-data decoder.
+ *
+ * Schema source: jup-ag/jupiter-cpi/idl.json
+ * Pinned upstream commit: 12bc5f67b94a2c3edc74d6e721a19442124a0bad
+ * Program: JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4
+ *
+ * This is NOT a complete V2 router decoder. Jupiter Swap V2 may return
+ * Metis, JupiterZ, Dflow, or OKX routes. Callers must independently prove
+ * router identity and program identity. Unsupported instructions fail closed.
+ * This module performs no RPC, signing, submission, or state mutation.
+ */
+const JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+
+const ROUTES = new Map([
+  ["e517cb977ae3ad2a", { name: "route", accounts: 9, layout: "route" }],
+  ["96564774a75d0e68", { name: "route_with_token_ledger", accounts: 10, layout: "ledger" }],
+  ["c1209b3341d69c81", { name: "shared_accounts_route", accounts: 13, layout: "shared" }],
+  ["e6798f50779f6aaa", { name: "shared_accounts_route_with_token_ledger", accounts: 14, layout: "shared-ledger" }],
+  ["b0d169a89a7d453e", { name: "shared_accounts_exact_out_route", accounts: 13, layout: "exact-out" }]
+]);
+
+const SWAP_VARIANTS = [
+  ["Saber"], ["SaberAddDecimalsDeposit"], ["SaberAddDecimalsWithdraw"],
+  ["TokenSwap"], ["Sencha"], ["Step"], ["Cropper"], ["Raydium"],
+  ["Crema", "bool"], ["Lifinity"], ["Mercurial"], ["Cykura"],
+  ["Serum", "side"], ["MarinadeDeposit"], ["MarinadeUnstake"],
+  ["Aldrin", "side"], ["AldrinV2", "side"], ["Whirlpool", "bool"],
+  ["Invariant", "bool"], ["Meteora"], ["GooseFX"], ["DeltaFi", "bool"],
+  ["Balansol"], ["MarcoPolo", "bool"], ["Dradex", "side"],
+  ["LifinityV2"], ["RaydiumClmm"], ["Openbook", "side"], ["Phoenix", "side"],
+  ["Symmetry", "two-u64"], ["TokenSwapV2"], ["HeliumTreasuryManagementRedeemV0"],
+  ["StakeDexStakeWrappedSol"], ["StakeDexSwapViaStake", "u32"],
+  ["GooseFXV2"], ["Perps"], ["PerpsAddLiquidity"], ["PerpsRemoveLiquidity"],
+  ["MeteoraDlmm"]
+];
+
+function readU8(bytes, state) {
+  if (state.offset + 1 > bytes.length) throw new Error("truncated Jupiter instruction data");
+  return bytes[state.offset++];
+}
+function readU16(bytes, state) {
+  if (state.offset + 2 > bytes.length) throw new Error("truncated Jupiter instruction data");
+  const n = bytes[state.offset] | (bytes[state.offset + 1] << 8);
+  state.offset += 2;
+  return n;
+}
+function readU32(bytes, state) {
+  if (state.offset + 4 > bytes.length) throw new Error("truncated Jupiter instruction data");
+  const n = new DataView(bytes.buffer, bytes.byteOffset + state.offset, 4).getUint32(0, true);
+  state.offset += 4;
+  return n;
+}
+function readU64(bytes, state) {
+  if (state.offset + 8 > bytes.length) throw new Error("truncated Jupiter instruction data");
+  const n = new DataView(bytes.buffer, bytes.byteOffset + state.offset, 8).getBigUint64(0, true);
+  state.offset += 8;
+  return n;
+}
+function readBytes(bytes, state, count) {
+  if (!Number.isSafeInteger(count) || count < 0 || state.offset + count > bytes.length) {
+    throw new Error("truncated Jupiter instruction data");
+  }
+  const value = bytes.subarray(state.offset, state.offset + count);
+  state.offset += count;
+  return value;
+}
+function decodeBase64(value) {
+  if (typeof value !== "string" || value.length === 0 ||
+      value.length % 4 !== 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("Jupiter instruction data must be canonical base64");
+  }
+  const binary = atob(value);
+  if (btoa(binary) !== value) throw new Error("Jupiter instruction data has non-canonical base64 padding");
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+function decodeSwapVariant(bytes, state) {
+  const tag = readU8(bytes, state);
+  const variant = SWAP_VARIANTS[tag];
+  if (!variant) throw new Error("unknown Jupiter route-plan swap variant");
+  const result = { variant: variant[0] };
+  if (variant[1] === "bool") {
+    const value = readU8(bytes, state);
+    if (value !== 0 && value !== 1) throw new Error("invalid Jupiter route-plan boolean");
+    result.value = value === 1;
+  } else if (variant[1] === "side") {
+    const value = readU8(bytes, state);
+    if (value !== 0 && value !== 1) throw new Error("invalid Jupiter route-plan side enum");
+    result.side = value === 0 ? "Bid" : "Ask";
+  } else if (variant[1] === "two-u64") {
+    result.fromTokenId = readU64(bytes, state).toString();
+    result.toTokenId = readU64(bytes, state).toString();
+  } else if (variant[1] === "u32") {
+    result.bridgeStakeSeed = readU32(bytes, state);
+  }
+  return result;
+}
+function decodeRoutePlan(bytes, state) {
+  const count = readU32(bytes, state);
+  if (count < 1 || count > 64) throw new Error("Jupiter route plan step count is invalid");
+  const routePlan = [];
+  let totalPercent = 0;
+  for (let i = 0; i < count; i++) {
+    const swap = decodeSwapVariant(bytes, state);
+    const percent = readU8(bytes, state);
+    const inputIndex = readU8(bytes, state);
+    const outputIndex = readU8(bytes, state);
+    if (percent < 1 || percent > 100) throw new Error("Jupiter route-plan percent is invalid");
+    totalPercent += percent;
+    routePlan.push({ swap, percent, inputIndex, outputIndex });
+  }
+  if (totalPercent !== 100) throw new Error("Jupiter route-plan percentages must total 100");
+  return routePlan;
+}
+function decodeJupiterV6Instruction({ programId, data, accountCount, router } = {}) {
+  try {
+    if (programId !== JUPITER_V6_PROGRAM_ID) throw new Error("instruction program ID is not Jupiter Aggregator v6");
+    // The V2 order API can select four router families. This decoder is only
+    // eligible for an explicitly identified Metis aggregator route.
+    if (router !== "metis") throw new Error("Jupiter V2 router is not explicitly identified as Metis");
+    const bytes = typeof data === "string" ? decodeBase64(data) :
+      (data instanceof Uint8Array ? data : null);
+    if (!bytes || bytes.length < 8) throw new Error("Jupiter instruction data is missing or too short");
+    const discriminator = Array.from(bytes.subarray(0, 8), b => b.toString(16).padStart(2, "0")).join("");
+    const schema = ROUTES.get(discriminator);
+    if (!schema) throw new Error("unknown or unsupported Jupiter v6 instruction discriminator");
+    if (!Number.isInteger(accountCount) || accountCount !== schema.accounts) {
+      throw new Error("Jupiter instruction account count does not match pinned IDL");
+    }
+    const state = { offset: 8 };
+    const result = { ok: true, programId, router, instruction: schema.name, discriminator };
+    if (schema.layout === "shared" || schema.layout === "shared-ledger" || schema.layout === "exact-out") {
+      result.id = readU8(bytes, state);
+    }
+    result.routePlan = decodeRoutePlan(bytes, state);
+    if (schema.layout === "route" || schema.layout === "shared") {
+      result.inAmount = readU64(bytes, state).toString();
+      result.quotedOutAmount = readU64(bytes, state).toString();
+    } else if (schema.layout === "ledger" || schema.layout === "shared-ledger") {
+      result.inAmount = null;
+      result.quotedOutAmount = readU64(bytes, state).toString();
+    } else {
+      result.outAmount = readU64(bytes, state).toString();
+      result.quotedInAmount = readU64(bytes, state).toString();
+    }
+    result.slippageBps = readU16(bytes, state);
+    result.platformFeeBps = readU8(bytes, state);
+    if (result.slippageBps > 10000 || result.platformFeeBps > 100) {
+      throw new Error("Jupiter slippage or platform fee basis points are invalid");
+    }
+    if (state.offset !== bytes.length) throw new Error("Jupiter instruction data contains trailing bytes");
+    return result;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Jupiter instruction rejected" };
+  }
+}
+
+module.exports = {
+  JUPITER_V6_PROGRAM_ID,
+  decodeJupiterV6Instruction
+};
