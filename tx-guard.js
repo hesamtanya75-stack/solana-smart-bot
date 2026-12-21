@@ -184,18 +184,23 @@ function parseTransaction(bytes, config) {
   }
 
   if (numRequiredSignatures !== signatureCount || numRequiredSignatures < 1 ||
-      numReadonlySignedAccounts > numRequiredSignatures) {
+      numReadonlySignedAccounts >= numRequiredSignatures) {
     throw new Error("signature header is inconsistent");
   }
 
   const staticKeyCount = readShortVec(bytes, state);
-  if (staticKeyCount < numRequiredSignatures || staticKeyCount > 256) throw new Error("invalid static account count");
+  if (staticKeyCount < numRequiredSignatures || staticKeyCount > 256 ||
+      numReadonlySignedAccounts + numRequiredSignatures > staticKeyCount ||
+      numReadonlyUnsignedAccounts > staticKeyCount - numRequiredSignatures) {
+    throw new Error("invalid static account count or readonly header");
+  }
   const staticKeys = [];
   for (let i = 0; i < staticKeyCount; i++) staticKeys.push(encodeBase58(readBytes(bytes, state, 32)));
   const feePayer = staticKeys[0];
 
   readBytes(bytes, state, 32); // recent blockhash
   const instructionCount = readShortVec(bytes, state);
+  if (instructionCount < 1) throw new Error("transaction must contain at least one instruction");
   if (instructionCount > config.maxInstructions) throw new Error("instruction count exceeds configured maximum");
 
   const instructions = [];
