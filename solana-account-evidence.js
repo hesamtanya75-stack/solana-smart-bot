@@ -239,4 +239,66 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence };
+function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, expectedInputMint, expectedOutputMint, sourceEvidence, userDestinationEvidence } = {}) {
+  try {
+    if (!routeBinding || routeBinding.ok !== true ||
+        routeBinding.accountBindingsVerified !== true ||
+        !Array.isArray(routeBinding.resolvedAccounts) ||
+        routeBinding.resolvedAccounts.length !== 9 ||
+        !routeBinding.decodedInstruction ||
+        routeBinding.decodedInstruction.instruction !== "route") {
+      throw new Error("verified legacy Jupiter route account binding is required");
+    }
+    for (const [name, value] of [
+      ["walletPublicKey", walletPublicKey],
+      ["expectedInputMint", expectedInputMint],
+      ["expectedOutputMint", expectedOutputMint]
+    ]) {
+      decodeBase58(value);
+    }
+    const accounts = routeBinding.resolvedAccounts;
+    if (accounts[1] !== walletPublicKey || accounts[5] !== expectedOutputMint) {
+      throw new Error("Jupiter route wallet or destination mint does not match the expected swap");
+    }
+    const validateEvidence = (evidence, name, expectedAta, expectedMint) => {
+      if (!evidence || evidence.ok !== true || evidence.source !== "solana-json-rpc" ||
+          evidence.commitment !== "confirmed" || !Number.isSafeInteger(evidence.slot) ||
+          evidence.slot <= 0 || evidence.wallet !== walletPublicKey ||
+          evidence.mint !== expectedMint || evidence.derivedAta !== expectedAta ||
+          evidence.tokenProgramId !== TOKEN_PROGRAM_ID ||
+          typeof evidence.amount !== "string" || !/^(0|[1-9][0-9]*)$/.test(evidence.amount)) {
+        throw new Error(name + " is not verified confirmed classic SPL ATA evidence for the bound wallet/mint");
+      }
+      return BigInt(evidence.amount);
+    };
+    const sourceAmount = validateEvidence(
+      sourceEvidence, "source token account", accounts[2], expectedInputMint
+    );
+    validateEvidence(
+      userDestinationEvidence, "user destination token account", accounts[3], expectedOutputMint
+    );
+    if (sourceEvidence.slot !== userDestinationEvidence.slot) {
+      throw new Error("source and destination ATA evidence must share the same RPC context slot");
+    }
+    const inputAmount = routeBinding.decodedInstruction.inAmount;
+    if (typeof inputAmount !== "string" || !/^[1-9][0-9]*$/.test(inputAmount)) {
+      throw new Error("decoded Jupiter input amount is missing or invalid");
+    }
+    if (sourceAmount < BigInt(inputAmount)) {
+      throw new Error("verified source token balance is below the Jupiter input amount");
+    }
+    return {
+      ok: true,
+      reason: "Jupiter route wallet, source/destination ATAs, mints, input amount, and RPC slot are bound",
+      walletTokenEvidenceBound: true,
+      sourceBalanceCoversInput: true,
+      sharedRpcContextSlot: sourceEvidence.slot,
+      inputAmount,
+      executionApproved: false
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Jupiter route token evidence binding rejected" };
+  }
+}
+
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, bindJupiterRouteWalletTokenEvidence };
