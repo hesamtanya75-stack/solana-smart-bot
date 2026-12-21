@@ -28,6 +28,22 @@ test("validates Raydium CLMM pool PDA, layout, mints, vault PDAs and pool author
 test("rejects wrong pool program owner",async()=>{const f=await fixture();f.vals[0].owner=e.TOKEN_PROGRAM_ID;const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);assert.match(r.reason,/owner or metadata invalid/);});
 test("rejects wrong Anchor discriminator",async()=>{const f=await fixture();const b=Buffer.from(f.vals[0].data[0],"base64");b[0]^=1;f.vals[0]=acct(e.RAYDIUM_CLMM_PROGRAM_ID,b);const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);assert.match(r.reason,/discriminator mismatch/);});
 test("rejects mismatched vault mint and authority",async()=>{for(const offset of [0,32]){const f=await fixture(),b=Buffer.from(f.vals[4].data[0],"base64");b[offset]^=1;f.vals[4]=acct(e.TOKEN_PROGRAM_ID,b);const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);assert.match(r.reason,offset===0?/mint mismatch/:/authority mismatch/);}});
+test("rejects Raydium pool vaults with a configured close authority",async()=>{
+ const f=await fixture(),b=Buffer.from(f.vals[4].data[0],"base64");
+ b.writeUInt32LE(1,129);
+ f.vals[4]=acct(e.TOKEN_PROGRAM_ID,b);
+ const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});
+ assert.equal(r.ok,false);
+ assert.match(r.reason,/close-authority token account unsupported/);
+});
+test("rejects Raydium pool vaults with a configured delegate",async()=>{
+ const f=await fixture(),b=Buffer.from(f.vals[4].data[0],"base64");
+ b.writeUInt32LE(1,72);
+ f.vals[4]=acct(e.TOKEN_PROGRAM_ID,b);
+ const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});
+ assert.equal(r.ok,false);
+ assert.match(r.reason,/delegated token account unsupported/);
+});
 test("rejects unsupported Token-2022 vault and malformed RPC input without throwing",async()=>{const f=await fixture();f.vals[4].owner="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";let r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:"bad",rpcRequest:async()=>({})});assert.equal(r.ok,false);});
 test("rejects caller-forged Jupiter route bindings",async()=>{const r=await e.verifyRaydiumClmmRouteHopEvidence({routeBinding:{ok:true,boundHops:[{protocolVariant:"RaydiumClmm",poolCpiProgramId:e.RAYDIUM_CLMM_PROGRAM_ID,poolCpiAssociationVerified:true,poolCpiInvocationCount:1,poolAddress:"11111111111111111111111111111111"}]},hopIndex:0,rpcRequest:async()=>({})});assert.equal(r.ok,false);assert.equal(r.routeHopBound,false);assert.equal(r.executionApproval,"BLOCKED");});
 test("validates pool_vault seeds for pools with a nonzero little-endian seed_index",async()=>{const f=await fixture(Buffer.from([7,0])),r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,true,r.reason);assert.equal(r.poolPdaVerified,true);assert.equal(r.vaultRelationshipVerified,true);assert.equal(r.vaultAuthorityDerived,true);assert.equal(r.vault0,f.expectedVault0);assert.equal(r.vault1,f.expectedVault1);});
