@@ -421,6 +421,7 @@ function inspectJupiterV6Transaction(input) {
       instruction: decoded.instruction,
       discriminator: decoded.discriminator,
       routePlan: decoded.routePlan,
+      resolvedInstructionAccounts: decoded.resolvedInstructionAccounts,
       inAmount: decoded.inAmount ?? null,
       quotedOutAmount: decoded.quotedOutAmount ?? null,
       feePayer: parsed.feePayer,
@@ -564,8 +565,17 @@ function inspectJupiterWithWalletTokenEvidence(input) {
       config: input.config
     });
     if (!inspection.ok) throw new Error(inspection.reason || "Jupiter V6 inspection rejected");
-    if (inspection.inAmount !== evidence.inputAmount) {
-      throw new Error("unsigned Jupiter instruction input amount does not match the opaque V29 account evidence");
+    if (inspection.inAmount !== evidence.inputAmount ||
+        inspection.quotedOutAmount !== evidence.quotedOutAmount ||
+        inspection.instruction !== evidence.instruction) {
+      throw new Error("unsigned Jupiter instruction layout or aggregate amounts do not match opaque V29 evidence");
+    }
+    if (inspection.feePayer !== evidence.walletPublicKey ||
+        JSON.stringify(inspection.resolvedInstructionAccounts) !== JSON.stringify(evidence.resolvedRouteAccounts)) {
+      throw new Error("unsigned Jupiter wallet/source/destination/mint account bindings do not match opaque V29 evidence");
+    }
+    if (JSON.stringify(inspection.routePlan) !== JSON.stringify(evidence.routePlan)) {
+      throw new Error("unsigned Jupiter compiled route plan does not match opaque V29 evidence");
     }
     return {
       ok: true,
