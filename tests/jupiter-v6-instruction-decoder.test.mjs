@@ -36,7 +36,7 @@ function routeData({kind="route", plan=[step()], inAmount=1000n, outAmount=900n,
 }
 function decode(built, router="metis", programId=PROGRAM) {
   return decoder.decodeJupiterV6Instruction({
-    programId, router, data: built.data.toString("base64"), accountCount: built.accountCount
+    programId, compiledProgramId: programId, router, data: built.data.toString("base64"), accountCount: built.accountCount
   });
 }
 
@@ -77,16 +77,29 @@ test("decodes enum payloads and rejects invalid enum encodings", () => {
   const badSide=decode(routeData({plan:[step(12,100,0,1,u8(2))]}));
   assert.equal(badSide.ok,false);
 });
-test("rejects wrong router, program ID, account count, unknown discriminator, and truncated data", () => {
+test("binds decoder identity to the compiled message, not an API router label", () => {
   const built=routeData();
-  assert.equal(decode(built,"jupiterz").ok,false);
-  assert.equal(decode(built,"dflow").ok,false);
-  assert.equal(decode(built,"okx").ok,false);
+  const metis=decode(built,"metis");
+  assert.equal(metis.ok,true,metis.reason);
+  assert.equal(metis.programIdentityVerified,true);
+  assert.equal(metis.routerHint,"metis");
+  assert.equal(metis.routerFamily,"unverified");
+  const otherHint=decode(built,"jupiterz");
+  assert.equal(otherHint.ok,true,otherHint.reason);
+  assert.equal(otherHint.routerFamily,"unverified");
+  const spoofed=decoder.decodeJupiterV6Instruction({
+    programId:PROGRAM,
+    compiledProgramId:"11111111111111111111111111111111",
+    data:built.data,
+    accountCount:9
+  });
+  assert.equal(spoofed.ok,false);
+  assert.match(spoofed.reason,/compiled instruction program identity/);
   assert.equal(decode(built,"metis","11111111111111111111111111111111").ok,false);
-  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:built.data,accountCount:8}).ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,compiledProgramId:PROGRAM,data:built.data,accountCount:8}).ok,false);
   const unknown=Buffer.from(built.data); unknown.fill(0,0,8);
-  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:unknown,accountCount:9}).ok,false);
-  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:built.data.subarray(0,10),accountCount:9}).ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,compiledProgramId:PROGRAM,data:unknown,accountCount:9}).ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,compiledProgramId:PROGRAM,data:built.data.subarray(0,10),accountCount:9}).ok,false);
 });
 test("rejects malformed route-plan percentages, excessive plan length, and trailing bytes", () => {
   assert.equal(decode(routeData({plan:[step(0,90)]})).ok,false);
@@ -99,5 +112,5 @@ test("rejects malformed route-plan percentages, excessive plan length, and trail
 test("rejects invalid basis points and malformed base64", () => {
   assert.equal(decode(routeData({slip:10001})).ok,false);
   assert.equal(decode(routeData({fee:101})).ok,false);
-  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,router:"metis",data:"***",accountCount:9}).ok,false);
+  assert.equal(decoder.decodeJupiterV6Instruction({programId:PROGRAM,compiledProgramId:PROGRAM,router:"metis",data:"***",accountCount:9}).ok,false);
 });
