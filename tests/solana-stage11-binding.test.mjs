@@ -39,7 +39,7 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null, cpiInstructions = null } = {}) {
   const transaction = {
     slot: 10,
     transaction: {
@@ -56,7 +56,7 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
     meta: {
       err: null,
       loadedAddresses: { writable: loadedWritable, readonly: loadedReadonly },
-      innerInstructions: [{ index: cpiGroupIndex === null ? (jupiterInstruction ? 1 : 0) : cpiGroupIndex, instructions: [{ programId: cpiProgram, accounts: cpiAccounts, stackHeight: 2 }] }]
+      innerInstructions: [{ index: cpiGroupIndex === null ? (jupiterInstruction ? 1 : 0) : cpiGroupIndex, instructions: cpiInstructions || [{ programId: cpiProgram, accounts: cpiAccounts, stackHeight: 2 }] }]
     }
   };
   const data = altAccountData({ lastExtendedSlot, deactivationSlot });
@@ -203,7 +203,11 @@ test("Stage 16 binds Jupiter route hops and aggregate amounts to the exact opaqu
   assert.equal(result.boundHops.length, 1);
   assert.equal(result.boundHops[0].protocolVariant, "Raydium");
   assert.equal(result.boundHops[0].poolAccountObservedInCpi, true);
+  assert.equal(result.boundHops[0].poolCpiAssociationVerified, true);
+  assert.equal(result.boundHops[0].poolCpiInvocationCount, 1);
+  assert.equal(result.boundHops[0].poolCpiProgramId, TOKEN);
   assert.equal(result.poolAccountsObservedInCpi, true);
+  assert.equal(result.poolCpiAssociationVerified, true);
   assert.equal(result.quoteMintPathConsistent, true);
   assert.equal(result.poolIdentityVerified, false);
   assert.equal(result.mintBindingVerified, false);
@@ -239,6 +243,17 @@ test("Stage 16 rejects altered hop protocol, split, unsupported router, and abse
   }).ok, false);
   const noRoute = await verify(fixture());
   assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: noRoute, routeQuote: routeQuote() }).ok, false);
+  const duplicatePoolInvocation = await verify(fixture({
+    jupiterInstruction: jupiterRouteInstruction(),
+    cpiInstructions: [
+      { programId: TOKEN, accounts: [3], stackHeight: 2 },
+      { programId: TOKEN, accounts: [3], stackHeight: 2 }
+    ]
+  }));
+  assert.equal(stage16.evaluateRouteBinding({
+    stage11Evidence: duplicatePoolInvocation, routeQuote: routeQuote()
+  }).ok, false);
+
   const unrelatedCpi = await verify(fixture({
     jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3], cpiGroupIndex: 0
   }));
