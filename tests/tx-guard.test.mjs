@@ -83,7 +83,7 @@ function buildV0AltTransfer({ payer, destination, tableKey }) {
   const keys = [payer, SYSTEM_PROGRAM];
   const data = [2, 0, 0, 0, ...u64le(1000)];
   const message = [
-    0x80, 1, 0, 0,
+    0x80, 1, 0, 1,
     ...shortVec(keys.length),
     ...keys.flatMap(decode58),
     ...new Array(32).fill(7),
