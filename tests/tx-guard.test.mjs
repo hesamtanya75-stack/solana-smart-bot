@@ -446,6 +446,21 @@ test("guardJupiterTransaction binds the compiled Jupiter V6 decoder but keeps ex
   assert.equal(result.submissionAllowed, false);
 });
 
+test("Transaction Guard exposes decoded Jupiter slippage and platform fee fields for evidence review only", () => {
+  const wallet = key(1), recipient = key(2);
+  const data = jupiterRouteInstructionData();
+  const result = txGuard.inspectJupiterV6Transaction({
+    transactionBase64: buildJupiterV6InspectionTransaction({ payer: wallet, data }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(typeof result.slippageBps, "number");
+  assert.equal(typeof result.platformFeeBps, "number");
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
 test("Transaction Guard inspection rejects unsupported Jupiter discriminators and remains blocked", () => {
   const wallet = key(1), recipient = key(2);
   const data = jupiterRouteInstructionData();
