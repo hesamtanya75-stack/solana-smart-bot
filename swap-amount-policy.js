@@ -96,6 +96,31 @@ function validatePostSwapOutputAmount(input = {}) {
   }
 }
 
+// This gate accepts only an identity-tracked output ATA/mint RPC snapshot whose
+// epoch was fetched at confirmed commitment and proven not to cross a boundary.
+function validateToken2022NetOutputFromEvidence({ grossAmount, outputEvidence, minOutAmount } = {}) {
+  try {
+    if (!accountEvidencePolicy.isVerifiedToken2022EpochEvidence(outputEvidence)) {
+      throw new Error("opaque Token-2022 output ATA/mint evidence with confirmed epoch provenance is required");
+    }
+    if (!outputEvidence.transferFeeConfig) {
+      throw new Error("verified Token-2022 output mint TransferFeeConfig is required");
+    }
+    const result = validateToken2022NetOutputAmount({
+      grossAmount, epoch: outputEvidence.epochEvidence.epoch,
+      transferFeeConfig: outputEvidence.transferFeeConfig, minOutAmount
+    });
+    if (!result.ok) throw new Error(result.reason);
+    return Object.freeze({
+      ...result, outputWallet: outputEvidence.wallet, outputMint: outputEvidence.mint,
+      outputAta: outputEvidence.derivedAta, outputEvidenceSlot: outputEvidence.slot,
+      epochEvidenceSlot: outputEvidence.epochEvidence.absoluteSlot
+    });
+  } catch (error) {
+    return fail(error?.message || "Token-2022 output evidence rejected");
+  }
+}
+
 function validateToken2022NetOutputAmount({ grossAmount, epoch, transferFeeConfig, minOutAmount } = {}) {
   try {
     const minimum = amount(minOutAmount, "Jupiter minOutAmount (net output)");
@@ -126,5 +151,6 @@ function validateToken2022NetOutputAmount({ grossAmount, epoch, transferFeeConfi
 module.exports = {
   validatePreSignInputAmount,
   validatePostSwapOutputAmount,
-  validateToken2022NetOutputAmount
+  validateToken2022NetOutputAmount,
+  validateToken2022NetOutputFromEvidence
 };

@@ -5,6 +5,7 @@ const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const token2022Policy = require("./token-2022-extension-policy.js");
 const TOKEN_2022_PROGRAM_ID = token2022Policy.TOKEN_2022_PROGRAM_ID;
 const verifiedToken2022AtaEvidence = new WeakSet();
+const verifiedToken2022EpochEvidence = new WeakSet();
 const verifiedWalletAtaEvidence = new WeakSet();
 const verifiedDestinationVaultEvidence = new WeakSet();
 const verifiedWalletRouteTokenEvidence = new WeakSet();
@@ -380,10 +381,34 @@ async function fetchAndVerifyToken2022AtaEvidence(input) {
     }
     if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function, HTTPS rpcUrl, or Worker env is required");
     const { wallet, mint, expectedAmount } = input;
+    let epochSnapshot = null;
+    if (input.requireEpochEvidence === true) {
+      const epochResponse = await rpcRequest("getEpochInfo", [{ commitment: "confirmed" }]);
+      const info = epochResponse?.result;
+      if (!info || !Number.isSafeInteger(info.epoch) || info.epoch < 0 ||
+          !Number.isSafeInteger(info.absoluteSlot) || info.absoluteSlot <= 0 ||
+          !Number.isSafeInteger(info.slotIndex) || info.slotIndex < 0 ||
+          !Number.isSafeInteger(info.slotsInEpoch) || info.slotsInEpoch <= 0 ||
+          info.slotIndex >= info.slotsInEpoch) {
+        throw new Error("confirmed RPC epoch information is missing or invalid");
+      }
+      epochSnapshot = Object.freeze({
+        epoch: String(info.epoch), absoluteSlot: info.absoluteSlot,
+        slotIndex: info.slotIndex, slotsInEpoch: info.slotsInEpoch,
+        commitment: "confirmed", source: "solana-json-rpc"
+      });
+    }
     const ata = await deriveAssociatedTokenAddress(wallet, mint, TOKEN_2022_PROGRAM_ID);
     const response = await rpcRequest("getMultipleAccounts", [[ata, mint], { encoding: "base64", commitment: "confirmed" }]);
     const result = response?.result, slot = result?.context?.slot;
     if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("Token-2022 RPC context slot is missing or invalid");
+    if (epochSnapshot) {
+      const delta = slot - epochSnapshot.absoluteSlot;
+      const slotsUntilEpochBoundary = epochSnapshot.slotsInEpoch - epochSnapshot.slotIndex;
+      if (delta < 0 || delta >= slotsUntilEpochBoundary) {
+        throw new Error("Token-2022 account snapshot cannot be bound to the fetched epoch without crossing an epoch boundary");
+      }
+    }
     if (!Array.isArray(result?.value) || result.value.length !== 2 || !result.value[0] || !result.value[1]) {
       throw new Error("RPC did not return both Token-2022 ATA and mint accounts");
     }
@@ -392,8 +417,12 @@ async function fetchAndVerifyToken2022AtaEvidence(input) {
       tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1], expectedAmount
     });
     if (!verified.ok) return verified;
-    const rpcEvidence = Object.freeze({ ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" });
+    const rpcEvidence = Object.freeze({
+      ...verified, slot, commitment: "confirmed", source: "solana-json-rpc",
+      ...(epochSnapshot ? { epochEvidence: epochSnapshot } : {})
+    });
     verifiedToken2022AtaEvidence.add(rpcEvidence);
+    if (epochSnapshot) verifiedToken2022EpochEvidence.add(rpcEvidence);
     return rpcEvidence;
   } catch (error) {
     return { ok: false, reason: error?.message || "Token-2022 RPC account evidence rejected" };
@@ -402,6 +431,10 @@ async function fetchAndVerifyToken2022AtaEvidence(input) {
 
 function isVerifiedToken2022AtaEvidence(evidence) {
   return Boolean(evidence && verifiedToken2022AtaEvidence.has(evidence));
+}
+
+function isVerifiedToken2022EpochEvidence(evidence) {
+  return Boolean(evidence && verifiedToken2022EpochEvidence.has(evidence) && evidence.epochEvidence?.commitment === "confirmed");
 }
 
 function bindJupiterRouteDestinationVaultEvidence({ routeBinding, expectedOutputMint, expectedVaultAuthority, vaultEvidence, walletTokenEvidence } = {}) {
@@ -510,4 +543,4 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
+module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, isVerifiedToken2022EpochEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
