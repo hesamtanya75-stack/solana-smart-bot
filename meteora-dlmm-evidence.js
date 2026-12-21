@@ -60,13 +60,15 @@ function readKey(bytes, offset) {
 
 function decodeBase64(data) {
   if (!Array.isArray(data) || data.length !== 2 || data[1] !== "base64" ||
-      typeof data[0] !== "string" ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data[0])) {
+      typeof data[0] !== "string") {
     throw Error("Meteora LbPair account base64 data invalid");
   }
   // RPC fixtures may wrap base64 across lines; normalize whitespace before
   // enforcing canonical base64 bytes.
-  const normalized = data[0].replace(/[\\t\\n\\r ]+/g, "");
+  const normalized = data[0].replace(/\\s+/g, "");
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(normalized)) {
+    throw Error("Meteora LbPair account base64 data invalid");
+  }
   const raw = atob(normalized);
   if (btoa(raw) !== normalized) throw Error("Meteora LbPair account base64 is non-canonical");
   return Uint8Array.from(raw, character => character.charCodeAt(0));
