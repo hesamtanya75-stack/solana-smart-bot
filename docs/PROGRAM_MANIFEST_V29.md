@@ -13,7 +13,7 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 | Program | Pinned identity | Implemented evidence | Execution approval |
 |---|---|---|---|
 | Solana System Program | Canonical System Program ID | Partial transfer instruction decoder | Not approved |
-| Jupiter Aggregator V6 | Pinned V6 program ID | Five instruction-data layouts; partial exact-key and sole-signer binding for `route` only | Not approved |
+| Jupiter Aggregator V6 | Pinned V6 program ID | Five instruction-data layouts; exact-key and signer binding for legacy `route`, plus message-header/ALT privilege derivation | Not approved |
 | Classic SPL Token Program | Canonical classic Token Program ID | Classic token/mint account layout validation | Not approved |
 | Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
 | Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
@@ -41,7 +41,7 @@ The decoder now has a separate, fail-closed account-binding validator for the le
 8. Event authority
 9. Jupiter V6 program
 
-The binding validator rejects missing expected keys, positional mismatches, unexpected signer privileges, and nonzero platform fees. It does not claim that the expected account values are independently trusted merely because they were supplied by a caller.
+The binding validator rejects missing expected keys, positional mismatches, unexpected signer privileges, and nonzero platform fees. It does not claim that the expected account values are independently trusted merely because they were supplied by a caller. Message privilege flags are derived from parsed header counts and v0 loaded-address ordering, but role-specific writable requirements remain unverified.
 
 Compiled-message signer/writable flags are now derived from the message header counts and Solana v0 address-table ordering (static keys, loaded writable addresses, then loaded readonly addresses), rather than accepting a caller-supplied privilege array. Malformed header counts and duplicate account keys fail closed. This establishes the source of the privilege flags, but it does **not** establish the role-specific writable policy required for swap execution.
 
