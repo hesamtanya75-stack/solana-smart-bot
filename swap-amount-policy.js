@@ -6,6 +6,7 @@
  * submit, fetch RPC data, or mutate Worker state.
  */
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const token2022Policy = require("./token-2022-extension-policy.js");
 
 function fail(reason) { return { ok: false, reason: String(reason || "amount evidence rejected") }; }
 function amount(value, label) {
@@ -89,4 +90,35 @@ function validatePostSwapOutputAmount(input = {}) {
   }
 }
 
-module.exports = { validatePreSignInputAmount, validatePostSwapOutputAmount };
+function validateToken2022NetOutputAmount({ grossAmount, epoch, transferFeeConfig, minOutAmount } = {}) {
+  try {
+    const minimum = amount(minOutAmount, "Jupiter minOutAmount (net output)");
+    const fee = token2022Policy.calculateTransferFee({
+      amount: grossAmount,
+      epoch,
+      config: transferFeeConfig
+    });
+    if (fee.ok !== true) throw new Error(fee.reason || "Token-2022 transfer fee calculation rejected");
+    const net = BigInt(fee.netAmount);
+    if (net < minimum) {
+      throw new Error("Token-2022 net output after transfer fee is below Jupiter minOutAmount");
+    }
+    return Object.freeze({
+      ok: true,
+      reason: "verified Token-2022 transfer fee leaves net output at or above Jupiter minOutAmount",
+      grossAmount: fee.grossAmount,
+      feeAmount: fee.feeAmount,
+      netAmount: fee.netAmount,
+      minimumNetAmount: minimum.toString(),
+      appliedEpoch: fee.appliedEpoch
+    });
+  } catch (error) {
+    return fail(error?.message || "Token-2022 net output amount rejected");
+  }
+}
+
+module.exports = {
+  validatePreSignInputAmount,
+  validatePostSwapOutputAmount,
+  validateToken2022NetOutputAmount
+};

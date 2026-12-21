@@ -6,6 +6,31 @@ const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const wallet = "11111111111111111111111111111111";
 const mint = "So11111111111111111111111111111111111111112";
 const ata = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+
+function token2022FeeConfig() {
+  const value = new Uint8Array(108);
+  const view = new DataView(value.buffer);
+  view.setBigUint64(72, 0n, true);
+  view.setBigUint64(80, 1000n, true);
+  view.setUint16(88, 100, true);
+  view.setBigUint64(90, 10n, true);
+  view.setBigUint64(98, 1000n, true);
+  view.setUint16(106, 300, true);
+  const raw = new Uint8Array(166 + 4 + value.length);
+  raw[165] = 1;
+  raw[166] = 1;
+  raw[168] = value.length & 255;
+  raw[169] = value.length >>> 8;
+  raw.set(value, 170);
+  const decoded = require("../token-2022-extension-policy.js").decodeToken2022Account({
+    owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    data: raw,
+    kind: "mint"
+  });
+  assert.equal(decoded.ok, true, decoded.reason);
+  return decoded.transferFeeConfig;
+}
+
 function evidence(amount, slot = 100) {
   return { ok: true, source: "solana-json-rpc", commitment: "confirmed",
     tokenProgramId: TOKEN_PROGRAM_ID, wallet, mint, derivedAta: ata, amount, slot };
@@ -68,4 +93,29 @@ test("post-swap rejects stale slots, changed identity, and decreasing balances",
 test("post-swap rejects unsupported token program and hostile evidence without throwing", () => {
   assert.equal(policy.validatePostSwapOutputAmount({ before: evidence("100", 10), after: { ...evidence("150", 11), tokenProgramId: wallet }, minOutAmount: "1" }).ok, false);
   assert.equal(policy.validatePostSwapOutputAmount(null).ok, false);
+});
+
+test("Token-2022 net output includes the active epoch transfer fee", () => {
+  const result = policy.validateToken2022NetOutputAmount({
+    grossAmount: "10000", epoch: "10", transferFeeConfig: token2022FeeConfig(), minOutAmount: "9700"
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.feeAmount, "300");
+  assert.equal(result.netAmount, "9700");
+});
+
+test("Token-2022 net output rejects a gross quote whose post-fee amount misses minOut", () => {
+  const result = policy.validateToken2022NetOutputAmount({
+    grossAmount: "10000", epoch: "10", transferFeeConfig: token2022FeeConfig(), minOutAmount: "9701"
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /net output after transfer fee/);
+});
+
+test("Token-2022 net output fails closed for forged fee config and malformed values", () => {
+  const forged = { older: { epoch: "0", maximumFee: "0", basisPoints: 0 }, newer: { epoch: "0", maximumFee: "0", basisPoints: 0 } };
+  assert.equal(policy.validateToken2022NetOutputAmount({ grossAmount: "1", epoch: "0", transferFeeConfig: forged, minOutAmount: "0" }).ok, false);
+  const config = token2022FeeConfig();
+  assert.equal(policy.validateToken2022NetOutputAmount({ grossAmount: "01", epoch: "0", transferFeeConfig: config, minOutAmount: "0" }).ok, false);
+  assert.equal(policy.validateToken2022NetOutputAmount({ grossAmount: "1", epoch: "0", transferFeeConfig: config, minOutAmount: "18446744073709551616" }).ok, false);
 });
