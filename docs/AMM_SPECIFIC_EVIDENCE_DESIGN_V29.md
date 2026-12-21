@@ -15,7 +15,7 @@ A quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI associa
 - Verifies the exact Raydium CLMM program owner, PoolState length/discriminator, mint ordering, pool PDA (including optional nonzero seed index), AmmConfig owner/layout, both mint accounts/decimals, both vault PDAs, and classic SPL vault mint/authority/state.
 - The route binder now retains opaque verified route-binding identity and the pool address per hop. `verifyRaydiumClmmRouteHopEvidence` accepts only a genuine Stage 16 route binding whose hop is uniquely associated with the Raydium CLMM program.
 - Classic SPL Token only: Token-2022 is rejected. This is intentional fail-closed behavior.
-- RPC `minContextSlot` is used as a freshness floor when called for a route hop. It does **not** prove that account bytes are the historical bytes used at the transaction slot.
+- The verifier re-reads the pool together with config, mints, and both vaults in one `getMultipleAccounts` response, rejects a pool-byte change between reads, and checks the RPC context against `minContextSlot` for a route hop. This establishes a coherent current account snapshot, not the historical bytes used during the transaction.
 - No deployed Mainnet program-data hash/upgrade-authority provenance is verified. Therefore `deployedProgramSourceEquivalenceVerified=false`, `transactionTimeStateVerified=false`, and aggregate `poolIdentityVerified=false`. The module never grants execution approval.
 
 ## 1. Evidence boundaries
