@@ -19,7 +19,7 @@ async function fixture(){
  const a=new Uint8Array(82),b=new Uint8Array(82);a[45]=b[45]=1;a[44]=9;b[44]=6;
  const x=new Uint8Array(165),y=new Uint8Array(165);put(x,0,m0);put(x,32,pool);x[108]=1;put(y,0,m1);put(y,32,pool);y[108]=1;
  const vals=[acct(e.RAYDIUM_CLMM_PROGRAM_ID,p),acct(e.RAYDIUM_CLMM_PROGRAM_ID,c),acct(e.TOKEN_PROGRAM_ID,a),acct(e.TOKEN_PROGRAM_ID,b),acct(e.TOKEN_PROGRAM_ID,x),acct(e.TOKEN_PROGRAM_ID,y)];
- return{poolAddress:pool,vals,rpcRequest:async method=>method==="getAccountInfo"?{result:{context:{slot:20},value:vals[0]}}:{result:{context:{slot:21},value:vals.slice(1)}}};
+ return{poolAddress:pool,vals,rpcRequest:async method=>method==="getAccountInfo"?{result:{context:{slot:20},value:vals[0]}}:{result:{context:{slot:21},value:vals}}};
 }
 test("validates Raydium CLMM pool PDA, layout, mints, vault PDAs and pool authority",async()=>{const f=await fixture(),r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,true,r.reason);assert.equal(r.poolPdaVerified,true);assert.equal(r.vaultRelationshipVerified,true);assert.equal(r.vaultAuthorityDerived,true);assert.equal(r.poolIdentityVerified,false);assert.equal(r.executionApproval,"BLOCKED");});
 test("rejects wrong pool program owner",async()=>{const f=await fixture();f.vals[0].owner=e.TOKEN_PROGRAM_ID;const r=await e.verifyRaydiumClmmPoolEvidence({poolAddress:f.poolAddress,rpcRequest:f.rpcRequest});assert.equal(r.ok,false);assert.match(r.reason,/owner or metadata invalid/);});
