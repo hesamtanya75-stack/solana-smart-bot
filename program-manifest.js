@@ -123,6 +123,14 @@ const entries = [
     }),
     projectReproductionVerified: false,
     projectReproductionWorkflow: ".github/workflows/raydium-cpmm-source-equivalence.yml",
+    swapHandlerSourceComparison: Object.freeze({
+      fromCommit: "b3187ae53a1b95a201f855a59024a12ca8f5b51a",
+      toCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
+      identicalFiles: Object.freeze([
+        "programs/cp-swap/src/instructions/swap_base_input.rs",
+        "programs/cp-swap/src/instructions/swap_base_output.rs"
+      ])
+    }),
     deployedProgramSourceEquivalenceVerified: false,
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,

@@ -47,6 +47,12 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(entry.externalRebuildEvidence.result, "EXTERNAL_REBUILD_HASH_MATCH");
   assert.equal(entry.projectReproductionVerified, false);
   assert.equal(entry.projectReproductionWorkflow, ".github/workflows/raydium-cpmm-source-equivalence.yml");
+  assert.equal(entry.swapHandlerSourceComparison.fromCommit, "b3187ae53a1b95a201f855a59024a12ca8f5b51a");
+  assert.equal(entry.swapHandlerSourceComparison.toCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
+  assert.deepEqual(entry.swapHandlerSourceComparison.identicalFiles, [
+    "programs/cp-swap/src/instructions/swap_base_input.rs",
+    "programs/cp-swap/src/instructions/swap_base_output.rs"
+  ]);
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
   assert.equal(entry.transactionTimeStateVerified, false);
   assert.equal(entry.poolIdentityVerified, false);
