@@ -108,7 +108,8 @@ test("binds every Jupiter route account to its pinned IDL role and sole wallet s
     jupiterProgramId: PROGRAM
   };
   const result = decoder.validateJupiterV6RouteAccountBindings({
-    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: privileges, expected
+    accountKeys: keys, programIdIndex: 8, accountIndexes: indexes, data: built.data,
+    accountPrivileges: privileges, expected
   });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.accountBindingsVerified, true);
@@ -119,7 +120,8 @@ test("binds every Jupiter route account to its pinned IDL role and sole wallet s
   const wrongAccount = [...keys];
   wrongAccount[2] = keys[4];
   const mismatch = decoder.validateJupiterV6RouteAccountBindings({
-    decoded, accountKeys: wrongAccount, accountIndexes: indexes, accountPrivileges: privileges, expected
+    accountKeys: wrongAccount, programIdIndex: 8, accountIndexes: indexes, data: built.data,
+    accountPrivileges: privileges, expected
   });
   assert.equal(mismatch.ok, false);
   assert.match(mismatch.reason, /sourceTokenAccount/);
@@ -127,7 +129,8 @@ test("binds every Jupiter route account to its pinned IDL role and sole wallet s
   const wrongSigner = privileges.map(x => ({ ...x }));
   wrongSigner[4].signer = true;
   const signerMismatch = decoder.validateJupiterV6RouteAccountBindings({
-    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: wrongSigner, expected
+    accountKeys: keys, programIdIndex: 8, accountIndexes: indexes, data: built.data,
+    accountPrivileges: wrongSigner, expected
   });
   assert.equal(signerMismatch.ok, false);
   assert.match(signerMismatch.reason, /unexpected signer privilege/);
@@ -135,7 +138,8 @@ test("binds every Jupiter route account to its pinned IDL role and sole wallet s
   const missingBinding = { ...expected };
   delete missingBinding.eventAuthority;
   const missing = decoder.validateJupiterV6RouteAccountBindings({
-    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: privileges, expected: missingBinding
+    accountKeys: keys, programIdIndex: 8, accountIndexes: indexes, data: built.data,
+    accountPrivileges: privileges, expected: missingBinding
   });
   assert.equal(missing.ok, false);
   assert.match(missing.reason, /eventAuthority/);
@@ -161,7 +165,8 @@ test("route account binding rejects nonzero platform fees and unsupported Jupite
     jupiterProgramId: PROGRAM
   };
   const result = decoder.validateJupiterV6RouteAccountBindings({
-    decoded, accountKeys: keys, accountIndexes: indexes, accountPrivileges: privileges, expected
+    accountKeys: keys, programIdIndex: 8, accountIndexes: indexes, data: built.data,
+    accountPrivileges: privileges, expected
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /platform fee is unsupported/);
