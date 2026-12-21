@@ -241,8 +241,13 @@ function parseTransaction(bytes, config) {
   if (version === 0) {
     const lookupCount = readShortVec(bytes, state);
     if (lookupCount > 64) throw new Error("too many address table lookups");
+    const seenLookupTables = new Set();
     for (let i = 0; i < lookupCount; i++) {
       const tableKey = encodeBase58(readBytes(bytes, state, 32));
+      if (seenLookupTables.has(tableKey)) {
+        throw new Error("duplicate address lookup table reference");
+      }
+      seenLookupTables.add(tableKey);
       const writableIndexes = Array.from(readBytes(bytes, state, readShortVec(bytes, state)));
       const readonlyIndexes = Array.from(readBytes(bytes, state, readShortVec(bytes, state)));
       const table = config.addressLookupTables[tableKey];
