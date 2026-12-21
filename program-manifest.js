@@ -30,8 +30,10 @@ const entries = [
   {
     name: "Jupiter Aggregator V6",
     programId: PROGRAM_IDS.jupiterV6,
-    evidenceScope: "instruction-data-decoder-only",
+    evidenceScope: "instruction-data-plus-partial-route-key-and-signer-binding",
     implementation: "jupiter-v6-instruction-decoder.js",
+    accountBindingInstructions: ["route"],
+    writablePrivilegesVerified: false,
     schemaSource: {
       repository: "jup-ag/jupiter-cpi",
       path: "idl.json",
@@ -45,7 +47,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Router metadata is not trusted proof; complete account-meta, token-account, CPI/ALT, and signing-boundary binding is pending."
+    blocker: "Router family remains unverified; writable privilege semantics, token-account/mint evidence binding, CPI/ALT binding, and signing-boundary integration remain incomplete."
   },
   {
     name: "Classic SPL Token Program",
@@ -77,6 +79,8 @@ const entries = [
     ? Object.freeze([...entry.supportedInstructionDiscriminators]) : undefined,
   supportedInstructions: entry.supportedInstructions
     ? Object.freeze([...entry.supportedInstructions]) : undefined,
+  accountBindingInstructions: entry.accountBindingInstructions
+    ? Object.freeze([...entry.accountBindingInstructions]) : undefined,
   schemaSource: entry.schemaSource ? Object.freeze({ ...entry.schemaSource }) : undefined
 }));
 
