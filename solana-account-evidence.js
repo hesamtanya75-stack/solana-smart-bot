@@ -207,6 +207,68 @@ async function verifyClassicSplAtaEvidence(input) {
   }
 }
 
+async function verifyClassicSplTokenVaultEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("vault evidence input must be an object");
+    const { tokenAccountAddress, expectedAuthority, expectedMint, tokenAccountInfo, mintAccountInfo } = input;
+    decodeBase58(tokenAccountAddress); decodeBase58(expectedAuthority); decodeBase58(expectedMint);
+    if (tokenAccountInfo?.owner !== TOKEN_PROGRAM_ID) throw new Error("vault token account program owner is not the classic SPL Token Program");
+    if (mintAccountInfo?.owner !== TOKEN_PROGRAM_ID) throw new Error("vault mint program owner is not the classic SPL Token Program");
+    const token = decodeAccountData(tokenAccountInfo, 165, "vault token");
+    const mint = decodeAccountData(mintAccountInfo, 82, "vault mint");
+    if (!sameKey(token.subarray(0, 32), expectedMint)) throw new Error("vault token account mint does not match the expected output mint");
+    if (!sameKey(token.subarray(32, 64), expectedAuthority)) throw new Error("vault token account authority does not match the independently expected vault authority");
+    if (token[108] !== 1) throw new Error("vault token account is not initialized and unfrozen");
+    if (validateCOption(token, 72, "vault delegate") !== 0) throw new Error("vault delegated token accounts are not supported");
+    validateCOption(token, 109, "vault native token", 8);
+    if (validateCOption(token, 129, "vault close authority") !== 0) throw new Error("vault close authority is not supported");
+    if (validateCOption(mint, 0, "vault mint authority") !== 0) throw new Error("vault mint authority must be disabled");
+    if (validateCOption(mint, 46, "vault freeze authority") !== 0) throw new Error("vault freeze authority must be disabled");
+    if (mint[45] !== 1) throw new Error("vault mint is not initialized");
+    return {
+      ok: true,
+      reason: "classic SPL destination vault token account, authority, mint, and state validated",
+      tokenAccountAddress,
+      authority: expectedAuthority,
+      mint: expectedMint,
+      amount: readU64(token, 64).toString(),
+      tokenProgramId: TOKEN_PROGRAM_ID
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "destination vault evidence rejected" };
+  }
+}
+
+async function fetchAndVerifyClassicSplTokenVaultEvidence(input) {
+  try {
+    if (!input || typeof input !== "object") throw new Error("vault RPC evidence input is required");
+    let rpcRequest = input.rpcRequest;
+    if (rpcRequest === undefined && typeof input.rpcUrl === "string") {
+      rpcRequest = createSolanaRpcRequest({ endpoint: input.rpcUrl, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (rpcRequest === undefined && input.env && typeof input.env === "object") {
+      rpcRequest = createSolanaRpcRequestFromEnv({ env: input.env, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function, HTTPS rpcUrl, or Worker env is required");
+    const { tokenAccountAddress, expectedAuthority, expectedMint } = input;
+    const response = await rpcRequest("getMultipleAccounts", [[tokenAccountAddress, expectedMint], { encoding: "base64", commitment: "confirmed" }]);
+    const result = response?.result;
+    const slot = result?.context?.slot;
+    if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("vault RPC context slot is missing or invalid");
+    if (!Array.isArray(result?.value) || result.value.length !== 2 || !result.value[0] || !result.value[1]) {
+      throw new Error("RPC did not return both destination vault and mint accounts");
+    }
+    const verified = await verifyClassicSplTokenVaultEvidence({
+      tokenAccountAddress, expectedAuthority, expectedMint,
+      tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1]
+    });
+    if (!verified.ok) return verified;
+    return { ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "destination vault RPC evidence rejected" };
+  }
+}
+
 async function fetchAndVerifyClassicSplAtaEvidence(input) {
   try {
     if (!input || typeof input !== "object") throw new Error("evidence input must be an object");
@@ -301,4 +363,4 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, bindJupiterRouteWalletTokenEvidence };
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence };
