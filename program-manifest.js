@@ -83,7 +83,7 @@ const entries = [
   {
     name: "Raydium CLMM",
     programId: PROGRAM_IDS.raydiumClmm,
-    evidenceScope: "pinned-source-pool-state-pda-mint-and-classic-vault-account-evidence",
+    evidenceScope: "pinned-source-pool-state-pda-mint-and-classic-or-base-layout-token-2022-vault-account-evidence",
     implementation: "raydium-clmm-evidence.js",
     schemaSource: {
       repository: "raydium-io/raydium-clmm",
@@ -97,8 +97,10 @@ const entries = [
     deployedProgramSourceEquivalenceVerified: false,
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
+    token2022BaseLayoutSupported: true,
+    token2022ExtensionsSupported: false,
     executionApproved: false,
-    blocker: "Evidence verifier is implemented for the pinned PoolState layout and classic SPL vaults, and can bind to an opaque Stage 16 route hop. Deployed Mainnet binary/source equivalence and historical transaction-time pool state are not independently proven; Token-2022 is unsupported. Aggregate pool identity and execution approval remain blocked."
+    blocker: "Evidence verifier is implemented for the pinned PoolState layout and classic SPL or base-layout, extension-free Token-2022 mint/vault accounts, and can bind to an opaque Stage 16 route hop. Token-2022 TLV extensions remain rejected fail-closed. Deployed Mainnet binary/source equivalence and historical transaction-time pool state are not independently proven. Aggregate pool identity and execution approval remain blocked."
   }
 ].map(entry => Object.freeze({
   ...entry,
