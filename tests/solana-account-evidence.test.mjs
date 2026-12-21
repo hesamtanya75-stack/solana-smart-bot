@@ -161,7 +161,7 @@ test("verifies destination vault token account authority, output mint, and initi
   assert.match(rejectedDelegate.reason, /delegated token accounts/);
 });
 
-test("binds destination vault evidence to the exact Jupiter route destination account and shared slot", async () => {
+test("destination vault parser evidence cannot bind to Jupiter without independent AMM authority provenance", async () => {
   const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
   const vaultAddress = "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m";
   const sourceAta = await evidence.deriveAssociatedTokenAddress(WALLET, MINT);
@@ -186,51 +186,24 @@ test("binds destination vault evidence to the exact Jupiter route destination ac
       accountInfo(TOKEN, vaultToken), accountInfo(TOKEN, vaultMint)
     ] } })
   });
+  assert.equal(vaultEvidence.ok, true, vaultEvidence.reason);
+  assert.equal(vaultEvidence.amount, "987654");
+  assert.equal(Object.isFrozen(vaultEvidence), true);
+  assert.equal(Object.isFrozen(walletTokenEvidence), true);
+
   const result = evidence.bindJupiterRouteDestinationVaultEvidence({
     routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
     vaultEvidence, walletTokenEvidence
   });
-  assert.equal(result.ok, true, result.reason);
-  assert.equal(Object.isFrozen(walletTokenEvidence), true);
-  assert.throws(() => { walletTokenEvidence.sharedRpcContextSlot = 1; }, TypeError);
-  assert.equal(Object.isFrozen(vaultEvidence), true);
-  assert.throws(() => { vaultEvidence.amount = "1"; }, TypeError);
-  assert.equal(result.destinationVaultEvidenceBound, true);
-  assert.equal(result.destinationVaultBalance, "987654");
-  assert.equal(result.sharedRpcContextSlot, 456789);
-  assert.equal(result.executionApproved, false);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /independent AMM vault-authority provenance is unavailable/);
 
-  const wrongVault = evidence.bindJupiterRouteDestinationVaultEvidence({
-    routeBinding: { ...routeBinding, resolvedAccounts: [...routeBinding.resolvedAccounts.slice(0,4), WALLET, ...routeBinding.resolvedAccounts.slice(5)] },
-    expectedOutputMint: outputMint, expectedVaultAuthority: WALLET, vaultEvidence, walletTokenEvidence
-  });
-  assert.equal(wrongVault.ok, false);
-  assert.match(wrongVault.reason, /does not match/);
-
-  const otherSlotVaultEvidence = await evidence.fetchAndVerifyClassicSplTokenVaultEvidence({
-    tokenAccountAddress: vaultAddress, expectedAuthority: WALLET, expectedMint: outputMint,
-    rpcRequest: async () => ({ result: { context: { slot: 456790 }, value: [
-      accountInfo(TOKEN, vaultToken), accountInfo(TOKEN, vaultMint)
-    ] } })
-  });
-  const wrongSlot = evidence.bindJupiterRouteDestinationVaultEvidence({
-    routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
-    vaultEvidence: otherSlotVaultEvidence, walletTokenEvidence
-  });
-  assert.equal(wrongSlot.ok, false);
-  assert.match(wrongSlot.reason, /share one confirmed RPC context slot/);
-  const forgedVault = evidence.bindJupiterRouteDestinationVaultEvidence({
+  const copiedEvidence = evidence.bindJupiterRouteDestinationVaultEvidence({
     routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
     vaultEvidence: { ...vaultEvidence }, walletTokenEvidence
   });
-  assert.equal(forgedVault.ok, false);
-  assert.match(forgedVault.reason, /does not match/);
-  const forgedWalletBinding = evidence.bindJupiterRouteDestinationVaultEvidence({
-    routeBinding, expectedOutputMint: outputMint, expectedVaultAuthority: WALLET,
-    vaultEvidence, walletTokenEvidence: { ...walletTokenEvidence }
-  });
-  assert.equal(forgedWalletBinding.ok, false);
-  assert.match(forgedWalletBinding.reason, /confirmed RPC context slot/);
+  assert.equal(copiedEvidence.ok, false);
+  assert.match(copiedEvidence.reason, /independent AMM vault-authority provenance is unavailable/);
 });
 
 test("derives deterministic classic SPL associated token address", async () => {
