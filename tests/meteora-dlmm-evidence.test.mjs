@@ -122,6 +122,42 @@ test("rejects a mismatched Meteora pool address when deriving reserve PDAs", asy
   assert.equal(result.executionApproval, "BLOCKED");
 });
 
+test("re-derives the PairType=2 Meteora pool PDA from pinned SDK seeds", async () => {
+  const result = await evidence.verifyMeteoraPoolPda({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: account()
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.poolPdaVerified, true);
+  assert.equal(Number.isInteger(result.poolPdaBump), true);
+  assert.equal(result.reservePdasVerified, false);
+  assert.equal(result.mintAccountsVerified, false);
+  assert.equal(result.reserveAccountsVerified, false);
+  assert.equal(result.poolIdentityVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("rejects mismatched and unsupported Meteora pool PDA evidence", async () => {
+  const mismatch = await evidence.verifyMeteoraPoolPda({
+    accountAddress: "11111111111111111111111111111111",
+    accountInfo: account()
+  });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.poolPdaVerified, false);
+  assert.equal(mismatch.executionApproval, "BLOCKED");
+
+  const bytes = Buffer.from(fixtureBase64, "base64");
+  bytes[evidence.OFFSETS.pairType] = 0;
+  const unsupported = await evidence.verifyMeteoraPoolPda({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, bytes.toString("base64"))
+  });
+  assert.equal(unsupported.ok, false);
+  assert.match(unsupported.reason, /pair type is not yet supported/);
+  assert.equal(unsupported.poolPdaVerified, false);
+  assert.equal(unsupported.executionApproval, "BLOCKED");
+});
+
 test("decoder is fail-closed and never throws for missing or malformed input", () => {
   for (const input of [undefined, null, {}, { accountInfo: null }, { accountInfo: { ...account(), data: null } }]) {
     assert.doesNotThrow(() => {
