@@ -38,13 +38,14 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2] } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null } = {}) {
   const transaction = {
     slot: 10,
     transaction: {
       signatures: [signature],
       message: {
-        accountKeys: jupiterInstruction ? [SYSTEM, TOKEN, JUPITER] : [SYSTEM, TOKEN],
+        accountKeys: staticAccountKeys || (jupiterInstruction ? [SYSTEM, TOKEN, JUPITER] : [SYSTEM, TOKEN]),
+        ...(messageHeader ? { header: messageHeader } : {}),
         instructions: jupiterInstruction
           ? [{ programIdIndex: 0, accounts: [], data: "" }, { programIdIndex: 2, accounts: jupiterAccounts, data: jupiterInstruction }]
           : [{ programIdIndex: 0, accounts: [], data: "" }],
@@ -243,6 +244,49 @@ test("Stage 16 rejects altered hop protocol, split, unsupported router, and abse
   assert.equal(stage16.evaluateRouteBinding({
     stage11Evidence: unrelatedCpi, routeQuote: routeQuote()
   }).ok, false);
+});
+
+test("Stage 16 binds legacy route account roles and compiled signer/writable privileges", async () => {
+  const WALLET = ALT_PROGRAM;
+  const FEE = TABLE;
+  const SOURCE = "SysvarRent111111111111111111111111111111111";
+  const DESTINATION = "SysvarC1ock11111111111111111111111111111111";
+  const VAULT = "ComputeBudget111111111111111111111111111111";
+  const MINT = "Vote111111111111111111111111111111111111111";
+  const EVENT = "Stake11111111111111111111111111111111111111";
+  const staticAccountKeys = [SYSTEM, WALLET, FEE, TOKEN, SOURCE, DESTINATION, VAULT, MINT, EVENT, JUPITER];
+  const input = fixture({
+    jupiterInstruction: jupiterRouteInstruction(),
+    cpiAccounts: [3],
+    staticAccountKeys,
+    jupiterAccounts: [3, 1, 4, 5, 6, 7, 2, 8, 9],
+    messageHeader: {
+      numRequiredSignatures: 2,
+      numReadonlySignedAccounts: 1,
+      numReadonlyUnsignedAccounts: 7
+    }
+  });
+  const evidence = await verify(input);
+  assert.equal(evidence.ok, true, evidence.reason);
+  const expected = {
+    walletPublicKey: WALLET,
+    sourceTokenAccount: SOURCE,
+    userDestinationTokenAccount: DESTINATION,
+    destinationTokenAccount: VAULT,
+    destinationMint: MINT,
+    platformFeeAccount: FEE
+  };
+  const result = stage16.evaluateRouteAccountBinding({ stage11Evidence: evidence, expected });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.routeAccountBindingVerified, true);
+  assert.deepEqual(result.resolvedAccounts, [TOKEN, WALLET, SOURCE, DESTINATION, VAULT, MINT, FEE,
+    "SysvarRent111111111111111111111111111111111", JUPITER]);
+  assert.equal(result.decodedInstruction.inAmount, "1000");
+  assert.equal(result.decodedInstruction.quotedOutAmount, "900");
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(stage16.evaluateRouteAccountBinding({ stage11Evidence: evidence, expected: {
+    ...expected, destinationMint: SOURCE
+  }}).ok, false);
 });
 
 test("Stage 11 exposes only an immutable transaction snapshot for authentic evidence", async () => {
