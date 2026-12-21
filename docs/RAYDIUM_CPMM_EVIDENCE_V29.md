@@ -69,7 +69,7 @@ Sources: `programs/cp-swap/src/lib.rs`, `programs/cp-swap/src/instructions/initi
 At inspected branch head `29ab643f30dcbe4229024e5b714ea7094b532e97`:
 
 - No CPMM-specific evidence module or CPMM-specific regression test file exists.
-- `program-manifest.js` contains Raydium CLMM and Meteora entries, but no CPMM program entry.
+- `program-manifest.js` now records the canonical Raydium CPMM program identity as an explicitly BLOCKED inventory entry; no CPMM runtime adapter is registered.
 - Existing CLMM fixtures and CLMM source-equivalence evidence cannot be reused as CPMM proof.
 - The project's reported CPMM ProgramData address, upgrade authority, and last deployed slot (`463522946`) are carried forward as reported observations only; this document does not independently re-query or validate them.
 - The deployed CPMM executable has **not** been shown equivalent to the pinned source commit above. A source commit pin is not a binary equivalence result.
@@ -183,7 +183,7 @@ Current branch audit was performed at V29 HEAD `eb85e2f09ef0da7d04f344a2479fd6a8
 - The supplied ZOGE mint's explorer-reported `MetadataPointer` and `TokenMetadata` extensions are outside the current supported extension set. The explorer-reported 3% `TransferFeeConfig` is not a substitute for raw TLV RPC verification. Therefore this specific ZOGE output route remains unsupported and fail-closed under the current policy.
 - The RPC tests use controlled RPC-shaped fixtures. No live account fetch for this historical CPMM swap has been performed in this audit, and a current confirmed snapshot would not prove the account bytes at the historical transaction slot.
 - Latest Node CI and isolated Transaction Guard CI for the audited HEAD both completed successfully (workflow runs `50851195737` and `50851195562`). These results validate the test suite, not a live CPMM account fetch or CPMM execution.
-- No CPMM runtime adapter or CPMM program entry has been added to `program-manifest.js`. The existing Raydium CLMM source-equivalence result does not establish CPMM deployed-binary equivalence and must not be reused as CPMM proof.
+- No CPMM runtime adapter has been added. `program-manifest.js` records the canonical CPMM program identity as BLOCKED only; this inventory entry does not approve execution. The existing Raydium CLMM source-equivalence result does not establish CPMM deployed-binary equivalence and must not be reused as CPMM proof.
 
 ## 5. Remaining validation gates
 

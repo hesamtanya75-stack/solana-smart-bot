@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 8);
+  assert.equal(entries.length, 9);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -26,6 +26,24 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.legacyRouteEventAuthority, "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
   assert.equal(entry.writablePrivilegesVerified, true);
+});
+
+test("Raydium CPMM identity is recorded but remains blocked and fail-closed", () => {
+  const id = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
+  assert.equal(manifest.PROGRAM_IDS.raydiumCpmm, id);
+  const entry = manifest.getProgramEntry(id);
+  assert.ok(entry);
+  assert.equal(entry.name, "Raydium CPMM");
+  assert.equal(entry.schemaSource.repository, "raydium-io/raydium-cp-swap");
+  assert.equal(entry.schemaSource.commit, "b3187ae53a1b95a201f855a59024a12ca8f5b51a");
+  assert.equal(entry.transactionPoolIdentityVerified, true);
+  assert.equal(entry.poolStateDecodedFromExplorer, true);
+  assert.equal(entry.poolStateRawRpcVerified, false);
+  assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
+  assert.equal(entry.transactionTimeStateVerified, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
+  assert.equal(manifest.isExecutionApprovedProgram(id), false);
 });
 
 test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", () => {

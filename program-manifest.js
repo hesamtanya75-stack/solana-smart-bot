@@ -17,6 +17,7 @@ const PROGRAM_IDS = Object.freeze({
   associatedToken: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
   addressLookupTable: "AddressLookupTab1e1111111111111111111111111",
   raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+  raydiumCpmm: "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
   meteoraDlmm: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo"
 });
 
@@ -93,6 +94,26 @@ const entries = [
     implementation: "solana-alt-evidence.js",
     executionApproved: false,
     blocker: "On-chain table evidence is not yet bound to a fully approved compiled-message account manifest."
+  },
+  {
+    name: "Raydium CPMM",
+    programId: PROGRAM_IDS.raydiumCpmm,
+    evidenceScope: "transaction-role-event-and-explorer-decoded-pool-config-pda-evidence-only",
+    implementation: "docs/RAYDIUM_CPMM_EVIDENCE_V29.md",
+    schemaSource: {
+      repository: "raydium-io/raydium-cp-swap",
+      path: "programs/cp-swap/src/states/pool.rs",
+      commit: "b3187ae53a1b95a201f855a59024a12ca8f5b51a"
+    },
+    transactionPoolIdentityVerified: true,
+    poolStateDecodedFromExplorer: true,
+    poolStateRawRpcVerified: false,
+    ammConfigAndVaultPdaEvidence: "documented-independent-recomputation-only",
+    deployedProgramSourceEquivalenceVerified: false,
+    transactionTimeStateVerified: false,
+    poolIdentityVerified: false,
+    executionApproved: false,
+    blocker: "The supplied swap transaction role and event identify the same CPMM PoolState, and explorer-decoded account/PDA observations are documented. No CPMM runtime verifier or raw RPC account/TLV validation is implemented; historical transaction-time state, deployed executable/source equivalence, and Jupiter Transaction Guard integration remain absent. This ZOGE mint's MetadataPointer and TokenMetadata extensions are unsupported, and fee-aware output validation is not bound to distinct authenticated gross/minimum amounts. Remain fail-closed."
   },
   {
     name: "Meteora DLMM",
