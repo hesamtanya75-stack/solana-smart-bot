@@ -45,8 +45,16 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(entry.externalRebuildEvidence.observedSlot, 472718301);
   assert.equal(entry.externalRebuildEvidence.executableHash, "7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e");
   assert.equal(entry.externalRebuildEvidence.result, "EXTERNAL_REBUILD_HASH_MATCH");
-  assert.equal(entry.projectReproductionVerified, false);
+  assert.equal(entry.projectReproductionVerified, true);
   assert.equal(entry.projectReproductionWorkflow, ".github/workflows/raydium-cpmm-source-equivalence.yml");
+  assert.equal(entry.projectReproductionEvidence.runId, 50852790538);
+  assert.equal(entry.projectReproductionEvidence.runCommit, "0ea34eea9a4b45e1107ea7b18b0bae3d4e4ee76d");
+  assert.equal(entry.projectReproductionEvidence.sourceCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
+  assert.equal(entry.projectReproductionEvidence.expectedExecutableHash, entry.projectReproductionEvidence.rebuiltExecutableHash);
+  assert.equal(entry.projectReproductionEvidence.rebuiltRawElfSha256, "2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de");
+  assert.equal(entry.projectReproductionEvidence.artifactId, 17460057622);
+  assert.equal(entry.projectReproductionEvidence.artifactSha256, "fa2f956775c208158d06c490cc14a81a113805140b6cedcfb79c545349209cac");
+  assert.equal(entry.projectReproductionEvidence.result, "PASS");
   assert.equal(entry.swapHandlerSourceComparison.fromCommit, "b3187ae53a1b95a201f855a59024a12ca8f5b51a");
   assert.equal(entry.swapHandlerSourceComparison.toCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
   assert.deepEqual(entry.swapHandlerSourceComparison.identicalFiles, [
