@@ -111,17 +111,26 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       throw new Error("exactly one verified CPI trace group must bind to the Jupiter top-level instruction index");
     }
     const cpiAccountKeys = new Set();
+    const cpiInvocations = [];
     for (const innerIx of matchingCpiGroups[0].instructions) {
       if (!innerIx || !Array.isArray(innerIx.accounts)) throw new Error("Jupiter CPI account indexes are unavailable");
       if (typeof innerIx.programId !== "string" || !stage11Evidence.cpi?.observedProgramIds?.includes(innerIx.programId)) {
         throw new Error("Jupiter CPI program identity is not covered by Stage 11 verified CPI evidence");
       }
+      const invocationAccounts = [];
       for (const index of innerIx.accounts) {
         if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
           throw new Error("Jupiter CPI account index is out of range");
         }
-        cpiAccountKeys.add(accountKeys[index]);
+        const address = accountKeys[index];
+        cpiAccountKeys.add(address);
+        invocationAccounts.push(address);
       }
+      cpiInvocations.push(Object.freeze({
+        programId: innerIx.programId,
+        accountKeys: Object.freeze(invocationAccounts),
+        stackHeight: innerIx.stackHeight ?? null
+      }));
     }
     const decoded = decoder.decodeJupiterV6CompiledInstruction({
       accountKeys,
@@ -183,6 +192,12 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       if (!cpiAccountKeys.has(quoted.swapInfo.ammKey)) {
         throw new Error("route quote hop " + i + " AMM pool account is absent from the verified Stage 11 CPI account trace");
       }
+      const poolCpiMatches = cpiInvocations.filter(invocation =>
+        invocation.accountKeys.includes(quoted.swapInfo.ammKey)
+      );
+      if (poolCpiMatches.length !== 1) {
+        throw new Error("route quote hop " + i + " pool account must occur in exactly one CPI invocation bound to the Jupiter instruction");
+      }
       if (i === 0 && quoted.swapInfo.inputMint !== routeQuote.inputMint) {
         throw new Error("first route hop input mint does not match the route quote input mint");
       }
@@ -197,6 +212,9 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
         percent,
         poolIdentityPresent: true,
         poolAccountObservedInCpi: true,
+        poolCpiAssociationVerified: true,
+        poolCpiProgramId: poolCpiMatches[0].programId,
+        poolCpiInvocationCount: poolCpiMatches.length,
         poolIdentityVerified: false,
         inputMint: quoted.swapInfo.inputMint,
         outputMint: quoted.swapInfo.outputMint,
@@ -219,6 +237,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       outAmount: decoded.quotedOutAmount,
       boundHops: Object.freeze(boundHops),
       poolAccountsObservedInCpi: true,
+      poolCpiAssociationVerified: true,
       poolIdentityVerified: false,
       quoteMintPathConsistent: true,
       mintBindingVerified: false,
