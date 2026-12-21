@@ -130,7 +130,20 @@ test("valid Jupiter order is parsed but never executed", async () => {
         outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
         inAmount: "1000000",
         outAmount: "12345",
-        routePlan: [{ swapInfo: { label: "test" } }],
+        routePlan: [{
+          percent: 100,
+          bps: 10000,
+          swapInfo: {
+            ammKey: "11111111111111111111111111111111",
+            label: "Raydium CLMM",
+            inputMint: SOL_MINT,
+            outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            inAmount: "1000000",
+            outAmount: "12345",
+            feeAmount: "0",
+            feeMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+          }
+        }],
         router: "metis",
         transactionVersion: 0,
         feeBps: 0
@@ -140,7 +153,11 @@ test("valid Jupiter order is parsed but never executed", async () => {
   assert.equal(result.requestId, "req-test");
   assert.equal(result.inputMint, SOL_MINT);
   assert.equal(result.router, "metis");
-  assert.deepEqual(result.routePlan, [{ swapInfo: { label: "test" } }]);
+  assert.equal(result.routePlan.length, 1);
+  assert.equal(result.routePlan[0].percent, 100);
+  assert.equal(result.routePlan[0].swapInfo.ammKey, "11111111111111111111111111111111");
+  assert.equal(result.routePlan[0].swapInfo.inAmount, "1000000");
+  assert.equal(result.routePlan[0].swapInfo.feeAmount, "0");
   assert.equal(Object.isFrozen(result.routePlan), true);
   assert.equal(Object.isFrozen(result.routePlan[0]), true);
   assert.equal(Object.isFrozen(result.routePlan[0].swapInfo), true);
@@ -368,4 +385,71 @@ test("rejects malformed Jupiter route-plan hops before returning route metadata"
       router: "metis"
     }), { status: 200 })
   }), /route plan hop 0 is malformed/);
+});
+
+
+test("rejects Jupiter route plans whose hop percentages do not total 100", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test",
+      transaction: unsignedTransactionEnvelope(),
+      inputMint: SOL_MINT,
+      outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      inAmount: "1000000",
+      outAmount: "12345",
+      router: "metis",
+      routePlan: [{
+        percent: 99,
+        swapInfo: {
+          ammKey: "11111111111111111111111111111111",
+          label: "Raydium CLMM",
+          inputMint: SOL_MINT,
+          outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          inAmount: "1000000",
+          outAmount: "12345",
+          feeAmount: "0",
+          feeMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        }
+      }]
+    }), { status: 200 })
+  }), /percentages must total 100/);
+});
+
+test("rejects Jupiter route plans with invalid AMM pool or token amount metadata", async () => {
+  const validSwapInfo = {
+    ammKey: "11111111111111111111111111111111",
+    label: "Raydium CLMM",
+    inputMint: SOL_MINT,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    inAmount: "1000000",
+    outAmount: "12345",
+    feeAmount: "0",
+    feeMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  };
+  for (const swapInfo of [
+    { ...validSwapInfo, ammKey: "not-a-public-key" },
+    { ...validSwapInfo, inputMint: "not-a-public-key" },
+    { ...validSwapInfo, inAmount: "01" },
+    { ...validSwapInfo, outAmount: "0" },
+    { ...validSwapInfo, feeMint: undefined }
+  ]) {
+    await assert.rejects(() => getJupiterOrder({
+      env: goodEnv,
+      outputMint: validSwapInfo.outputMint,
+      amountLamports: 1000000,
+      fetchImpl: async () => new Response(JSON.stringify({
+        requestId: "req-test",
+        transaction: unsignedTransactionEnvelope(),
+        inputMint: SOL_MINT,
+        outputMint: validSwapInfo.outputMint,
+        inAmount: "1000000",
+        outAmount: "12345",
+        router: "metis",
+        routePlan: [{ percent: 100, swapInfo }]
+      }), { status: 200 })
+    }), /invalid pool, mint, amount, or fee metadata/);
+  }
 });
