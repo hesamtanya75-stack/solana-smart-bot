@@ -104,6 +104,14 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
     }
     const ix = jupiterInstructions[0];
     const topLevelIndex = message.instructions.indexOf(ix);
+    if (!Array.isArray(ix.accounts)) throw new Error("Jupiter compiled instruction account indexes are unavailable");
+    const jupiterAccountKeys = new Set();
+    for (const index of ix.accounts) {
+      if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+        throw new Error("Jupiter compiled instruction account index is out of range");
+      }
+      jupiterAccountKeys.add(accountKeys[index]);
+    }
     const matchingCpiGroups = innerGroups.filter(group => group && group.index === topLevelIndex);
     if (matchingCpiGroups.length !== 1 || !Array.isArray(matchingCpiGroups[0].instructions)) {
       throw new Error("exactly one verified CPI trace group must bind to the Jupiter top-level instruction index");
@@ -177,6 +185,9 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
           !quoted.swapInfo.inputMint || !quoted.swapInfo.outputMint ||
           quoted.swapInfo.inputMint === quoted.swapInfo.outputMint) {
         throw new Error("route quote hop " + i + " pool or mint metadata is incomplete");
+      }
+      if (!jupiterAccountKeys.has(quoted.swapInfo.ammKey)) {
+        throw new Error("route quote hop " + i + " AMM pool account is absent from the Jupiter compiled instruction account list");
       }
       if (!cpiAccountKeys.has(quoted.swapInfo.ammKey)) {
         throw new Error("route quote hop " + i + " AMM pool account is absent from the verified Stage 11 CPI account trace");
