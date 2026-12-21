@@ -89,6 +89,56 @@ test("rejects invalid COption tags", async () => {
   assert.equal(result.ok, false); assert.match(result.reason, /delegate option tag/);
 });
 
+test("rejects delegated token accounts and externally controlled close authority", async () => {
+  const delegated = await fixture();
+  let token = Buffer.from(delegated.tokenAccountInfo.data[0], "base64");
+  token.writeUInt32LE(1, 72);
+  token.set(keyBytes(WALLET), 76);
+  delegated.tokenAccountInfo.data = [token.toString("base64"), "base64"];
+  let result = await evidence.verifyClassicSplAtaEvidence(delegated);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /delegated token accounts/);
+
+  const closeable = await fixture();
+  token = Buffer.from(closeable.tokenAccountInfo.data[0], "base64");
+  token.writeUInt32LE(1, 129);
+  token.set(keyBytes(WALLET), 133);
+  closeable.tokenAccountInfo.data = [token.toString("base64"), "base64"];
+  result = await evidence.verifyClassicSplAtaEvidence(closeable);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /close authority/);
+});
+
+test("rejects mints with active mint or freeze authority", async () => {
+  const mintable = await fixture();
+  let mint = Buffer.from(mintable.mintAccountInfo.data[0], "base64");
+  mint.writeUInt32LE(1, 0);
+  mint.set(keyBytes(WALLET), 4);
+  mintable.mintAccountInfo.data = [mint.toString("base64"), "base64"];
+  let result = await evidence.verifyClassicSplAtaEvidence(mintable);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /mint authority must be disabled/);
+
+  const freezable = await fixture();
+  mint = Buffer.from(freezable.mintAccountInfo.data[0], "base64");
+  mint.writeUInt32LE(1, 46);
+  mint.set(keyBytes(WALLET), 50);
+  freezable.mintAccountInfo.data = [mint.toString("base64"), "base64"];
+  result = await evidence.verifyClassicSplAtaEvidence(freezable);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /freeze authority must be disabled/);
+});
+
+test("rejects nonzero payload bytes for absent SPL COption fields", async () => {
+  const input = await fixture();
+  const token = Buffer.from(input.tokenAccountInfo.data[0], "base64");
+  token[76] = 1;
+  input.tokenAccountInfo.data = [token.toString("base64"), "base64"];
+  const result = await evidence.verifyClassicSplAtaEvidence(input);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /delegate absent option contains nonzero bytes/);
+});
+
 test("fetches ATA and mint together at confirmed commitment and validates the RPC snapshot", async () => {
   const input = await fixture();
   let called;
