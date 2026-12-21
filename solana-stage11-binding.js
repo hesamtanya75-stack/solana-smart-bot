@@ -45,7 +45,7 @@ function bindAddressLookupTables({ transaction, altEvidenceByTable } = {}) {
         throw new Error("compiled ALT writable/readonly index lists are malformed");
       }
       const evidence = altEvidenceByTable[tableAddress];
-      if (!evidence || evidence.ok !== true || evidence.tableAddress !== tableAddress) {
+      if (!evidence || evidence.ok !== true || evidence.source !== "solana-json-rpc" || evidence.commitment !== "confirmed" || evidence.tableAddress !== tableAddress) {
         throw new Error("ALT evidence is missing or bound to a different table address");
       }
       if (!Number.isSafeInteger(evidence.slot) || evidence.slot < transaction.slot) {
