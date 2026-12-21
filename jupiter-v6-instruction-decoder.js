@@ -115,12 +115,14 @@ function decodeRoutePlan(bytes, state) {
   if (totalPercent !== 100) throw new Error("Jupiter route-plan percentages must total 100");
   return routePlan;
 }
-function decodeJupiterV6Instruction({ programId, data, accountCount, router } = {}) {
+function decodeJupiterV6Instruction({ programId, compiledProgramId, data, accountCount, router } = {}) {
   try {
+    // Both values must originate from the compiled message account-key
+    // resolution at the call site. API router labels are hints, never identity.
+    if (typeof compiledProgramId !== "string" || compiledProgramId !== programId) {
+      throw new Error("compiled instruction program identity does not match supplied program identity");
+    }
     if (programId !== JUPITER_V6_PROGRAM_ID) throw new Error("instruction program ID is not Jupiter Aggregator v6");
-    // The V2 order API can select four router families. This decoder is only
-    // eligible for an explicitly identified Metis aggregator route.
-    if (router !== "metis") throw new Error("Jupiter V2 router is not explicitly identified as Metis");
     const bytes = typeof data === "string" ? decodeBase64(data) :
       (data instanceof Uint8Array ? data : null);
     if (!bytes || bytes.length < 8) throw new Error("Jupiter instruction data is missing or too short");
@@ -131,7 +133,16 @@ function decodeJupiterV6Instruction({ programId, data, accountCount, router } = 
       throw new Error("Jupiter instruction account count does not match pinned IDL");
     }
     const state = { offset: 8 };
-    const result = { ok: true, programId, router, instruction: schema.name, discriminator };
+    const result = {
+      ok: true,
+      programId,
+      compiledProgramId,
+      programIdentityVerified: true,
+      routerHint: typeof router === "string" ? router : null,
+      routerFamily: "unverified",
+      instruction: schema.name,
+      discriminator
+    };
     if (schema.layout === "shared" || schema.layout === "shared-ledger" || schema.layout === "exact-out") {
       result.id = readU8(bytes, state);
     }
