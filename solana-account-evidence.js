@@ -75,7 +75,7 @@ async function findProgramAddress(seeds, programId) {
 async function deriveAssociatedTokenAddress(wallet, mint, tokenProgramId = TOKEN_PROGRAM_ID) {
   const walletBytes = decodeBase58(wallet), mintBytes = decodeBase58(mint);
   if (tokenProgramId !== TOKEN_PROGRAM_ID && tokenProgramId !== TOKEN_2022_PROGRAM_ID) {
-    throw new Error("only canonical SPL Token or Token-2022 programs are supported");
+    throw new Error("only the classic SPL Token Program or canonical Token-2022 Program is supported");
   }
   const result = await findProgramAddress([walletBytes, decodeBase58(tokenProgramId), mintBytes], ASSOCIATED_TOKEN_PROGRAM_ID);
   return result.address;
