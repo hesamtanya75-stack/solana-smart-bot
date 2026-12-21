@@ -2,9 +2,9 @@
 
 ## Status
 
-**PARTIALLY IMPLEMENTED — Raydium CLMM evidence is implemented; aggregate pool identity and execution approval remain BLOCKED.**
+**Raydium CLMM source-equivalence evidence PASS; aggregate pool identity and execution approval remain BLOCKED. Meteora DLMM has pinned official IDL evidence only and remains unsupported.**
 
-This document records the evidence contract and the limited Raydium CLMM implementation. The Raydium adapter pins source commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6`; it is not a claim that the deployed Mainnet binary matches that source.
+This document records the evidence contract and the limited Raydium CLMM implementation. The Raydium adapter pins source commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6`. An isolated reproducible build at commit `74491ae6ddf5053970feab8b57711cdf0816dccc` matched the recorded Mainnet executable hash using `solana-verify get-executable-hash`; this is source-equivalence evidence only and does not prove historical transaction-time pool state or grant execution approval.
 
 A quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI association. The new Raydium verifier adds account-owner, PoolState layout/discriminator, pool PDA, config owner/layout, mint pair/decimals, vault PDA, and classic SPL vault mint/authority checks. Keep aggregate `poolIdentityVerified: false`, transaction-time state proof false, destination-vault route binding blocked, and `executionApproval: "BLOCKED"` until deployed-program provenance and historical-state proof are independently established.
 
@@ -16,7 +16,15 @@ A quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI associa
 - The route binder now retains opaque verified route-binding identity and the pool address per hop. `verifyRaydiumClmmRouteHopEvidence` accepts only a genuine Stage 16 route binding whose hop is uniquely associated with the Raydium CLMM program.
 - Classic SPL Token only: Token-2022 is rejected. This is intentional fail-closed behavior.
 - The verifier re-reads the pool together with config, mints, and both vaults in one `getMultipleAccounts` response, rejects a pool-byte change between reads, and checks the RPC context against `minContextSlot` for a route hop. This establishes a coherent current account snapshot, not the historical bytes used during the transaction.
-- No deployed Mainnet program-data hash/upgrade-authority provenance is verified. Therefore `deployedProgramSourceEquivalenceVerified=false`, `transactionTimeStateVerified=false`, and aggregate `poolIdentityVerified=false`. The module never grants execution approval.
+- The isolated source-equivalence workflow now reports PASS for the pinned Raydium source and recorded Mainnet executable hash. However, deployed ProgramData/upgrade-authority provenance and historical transaction-time pool state remain unverified. Therefore `transactionTimeStateVerified=false`, aggregate `poolIdentityVerified=false`, and the module never grants execution approval.
+
+## Meteora DLMM evidence (identity/schema only)
+
+- Program ID pinned from official Meteora documentation: `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`.
+- Official SDK IDL pinned at `MeteoraAg/dlmm-sdk`, commit `d495a3238c740ad40cee668d126efde19a769b8c`, path `idls/dlmm.json`, version `0.13.1` (75 instructions, 12 account definitions, 88 type definitions).
+- Official Meteora documentation states that the `lb_clmm` on-chain program source is not open sourced. Therefore a source rebuild/ELF equivalence claim is unavailable from public source and must not be fabricated.
+- `LbPair` discriminator and official account/PDA descriptions are recorded in `docs/METEORA_DLMM_EVIDENCE_V29.md`.
+- No live `LbPair` decoder, pool-variant PDA verifier, mint/reserve validation, or Jupiter hop binding is implemented. Meteora remains unsupported and fail-closed; aggregate pool identity and execution approval remain BLOCKED.
 
 ## 1. Evidence boundaries
 
