@@ -1,0 +1,192 @@
+"use strict";
+
+const stage11 = require("./solana-stage11-binding.js");
+const decoder = require("./jupiter-v6-instruction-decoder.js");
+
+const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
+const LABELS = new Set([
+  "saber", "saberadddecimalsdeposit", "saberadddecimalswithdraw", "tokenswap",
+  "sencha", "step", "cropper", "raydium", "crema", "lifinity", "mercurial",
+  "cykura", "serum", "marinadedeposit", "marinadeunstake", "aldrin",
+  "aldrinv2", "whirlpool", "invariant", "meteora", "goosefx", "deltafi",
+  "balansol", "marcopolo", "dradex", "lifinityv2", "raydiumclmm", "openbook",
+  "phoenix", "symmetry", "tokenswapv2", "heliumtreasurymanagementredeemv0",
+  "stakedexstakewrappedsol", "stakedexswapviastake", "goosefxv2", "perps",
+  "perpsaddliquidity", "perpsremoveliquidity", "meteoradlmm"
+]);
+
+function fail(reason) {
+  return {
+    ok: false,
+    reason: String(reason || "Stage 16 route binding rejected"),
+    routeBindingVerified: false,
+    executionApproval: "BLOCKED"
+  };
+}
+
+function keyString(value) {
+  if (typeof value === "string" && value.length > 0) return value;
+  if (value && typeof value.pubkey === "string" && value.pubkey.length > 0) return value.pubkey;
+  throw new Error("Stage 11 transaction account key is malformed");
+}
+
+function decimal(value, label) {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
+    throw new Error(label + " must be a canonical unsigned decimal string");
+  }
+  const n = BigInt(value);
+  if (n > 18446744073709551615n) throw new Error(label + " exceeds u64");
+  return n.toString();
+}
+
+function normalizedLabel(value) {
+  if (typeof value !== "string" || value.length === 0) throw new Error("route hop label is missing");
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/*
+ * Stage 16 binds the Jupiter V6 on-chain route-plan encoding and quoted
+ * aggregate amounts to the exact immutable transaction snapshot captured by
+ * Stage 11. It deliberately does not assert AMM pool, mint, vault, or token
+ * transfer binding: those require independent account/CPI/token evidence.
+ */
+function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
+  try {
+    if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
+      throw new Error("genuine opaque Stage 11 evidence is required");
+    }
+    const transaction = stage11.getVerifiedStage11Transaction(stage11Evidence);
+    if (!transaction || !Object.isFrozen(transaction)) {
+      throw new Error("immutable Stage 11 transaction snapshot is unavailable");
+    }
+    if (!routeQuote || typeof routeQuote !== "object" || Array.isArray(routeQuote)) {
+      throw new Error("Jupiter route quote object is required");
+    }
+    if (routeQuote.router !== "metis") {
+      throw new Error("only the explicitly supported Jupiter Metis V6 route is accepted");
+    }
+    if (typeof routeQuote.signature !== "string" ||
+        routeQuote.signature !== stage11Evidence.signature ||
+        !Array.isArray(transaction.transaction?.signatures) ||
+        !transaction.transaction.signatures.includes(routeQuote.signature)) {
+      throw new Error("route quote signature does not match the Stage 11 verified transaction");
+    }
+    if (!Number.isSafeInteger(transaction.slot) || transaction.slot <= 0 ||
+        transaction.slot !== stage11Evidence.transactionSlot) {
+      throw new Error("route transaction slot does not match Stage 11 evidence");
+    }
+    if (transaction.meta?.err !== null) throw new Error("Stage 11 transaction is not confirmed successful");
+
+    const message = transaction.transaction?.message;
+    if (!message || !Array.isArray(message.accountKeys) || !Array.isArray(message.instructions)) {
+      throw new Error("Stage 11 transaction message is incomplete");
+    }
+    const staticKeys = message.accountKeys.map(keyString);
+    const loaded = transaction.meta?.loadedAddresses;
+    if (!loaded || !Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly)) {
+      throw new Error("Stage 11 loaded ALT addresses are unavailable");
+    }
+    const accountKeys = [
+      ...staticKeys,
+      ...loaded.writable.map(keyString),
+      ...loaded.readonly.map(keyString)
+    ];
+    const jupiterInstructions = message.instructions.filter(ix => {
+      if (!Number.isInteger(ix?.programIdIndex) || ix.programIdIndex < 0 || ix.programIdIndex >= accountKeys.length) {
+        throw new Error("compiled transaction instruction program index is invalid");
+      }
+      return accountKeys[ix.programIdIndex] === JUPITER_V6_PROGRAM_ID;
+    });
+    if (jupiterInstructions.length !== 1) {
+      throw new Error("exactly one pinned Jupiter V6 instruction must exist in the Stage 11 transaction");
+    }
+    const ix = jupiterInstructions[0];
+    const decoded = decoder.decodeJupiterV6CompiledInstruction({
+      accountKeys,
+      programIdIndex: ix.programIdIndex,
+      accountIndexes: ix.accounts,
+      data: ix.data,
+      routerHint: routeQuote.router
+    });
+    if (!decoded.ok) throw new Error("on-chain Jupiter route decode failed: " + decoded.reason);
+    if (decoded.instruction !== "route" && decoded.instruction !== "shared_accounts_route") {
+      throw new Error("only exact-in route and shared_accounts_route layouts are supported in Stage 16");
+    }
+    if (decoded.inAmount === null || decoded.inAmount === undefined ||
+        decoded.quotedOutAmount === null || decoded.quotedOutAmount === undefined) {
+      throw new Error("decoded Jupiter instruction does not expose supported aggregate input/output amounts");
+    }
+
+    const quoteIn = decimal(routeQuote.inAmount, "route quote input amount");
+    const quoteOut = decimal(routeQuote.outAmount, "route quote output amount");
+    if (quoteIn !== decoded.inAmount || quoteOut !== decoded.quotedOutAmount) {
+      throw new Error("Jupiter quote aggregate amounts do not match the on-chain transaction instruction");
+    }
+    if (typeof routeQuote.inputMint !== "string" || !routeQuote.inputMint ||
+        typeof routeQuote.outputMint !== "string" || !routeQuote.outputMint ||
+        routeQuote.inputMint === routeQuote.outputMint) {
+      throw new Error("route quote input/output mint identities are missing or invalid");
+    }
+    if (!Array.isArray(routeQuote.routePlan) || routeQuote.routePlan.length !== decoded.routePlan.length ||
+        routeQuote.routePlan.length < 1 || routeQuote.routePlan.length > 64) {
+      throw new Error("route quote hop count does not match the on-chain route plan");
+    }
+
+    let totalPercent = 0;
+    const boundHops = [];
+    for (let i = 0; i < decoded.routePlan.length; i++) {
+      const onChain = decoded.routePlan[i];
+      const quoted = routeQuote.routePlan[i];
+      if (!quoted || typeof quoted !== "object" || !quoted.swapInfo || typeof quoted.swapInfo !== "object") {
+        throw new Error("route quote hop " + i + " is malformed");
+      }
+      const percent = quoted.percent;
+      if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+        throw new Error("route quote hop percentage is invalid");
+      }
+      const label = normalizedLabel(quoted.swapInfo.label);
+      if (!LABELS.has(label) || label !== normalizedLabel(onChain.swap.variant)) {
+        throw new Error("route quote hop " + i + " protocol label does not match the decoded on-chain swap variant");
+      }
+      if (percent !== onChain.percent) {
+        throw new Error("route quote hop " + i + " percentage does not match the on-chain route plan");
+      }
+      if (typeof quoted.swapInfo.ammKey !== "string" || quoted.swapInfo.ammKey.length < 32 ||
+          typeof quoted.swapInfo.inputMint !== "string" || typeof quoted.swapInfo.outputMint !== "string") {
+        throw new Error("route quote hop " + i + " pool or mint metadata is incomplete");
+      }
+      totalPercent += percent;
+      boundHops.push(Object.freeze({
+        index: i,
+        protocolVariant: onChain.swap.variant,
+        percent,
+        poolIdentityPresent: true,
+        poolIdentityVerified: false,
+        inputMint: quoted.swapInfo.inputMint,
+        outputMint: quoted.swapInfo.outputMint,
+        mintBindingVerified: false
+      }));
+    }
+    if (totalPercent !== 100) throw new Error("route quote hop percentages must total 100");
+
+    return Object.freeze({
+      ok: true,
+      reason: "Jupiter V6 route hop count, protocol variants, split percentages, aggregate amounts, signature, and slot are bound to the immutable Stage 11 transaction",
+      routeBindingVerified: true,
+      signature: routeQuote.signature,
+      transactionSlot: transaction.slot,
+      instruction: decoded.instruction,
+      inAmount: decoded.inAmount,
+      outAmount: decoded.quotedOutAmount,
+      boundHops: Object.freeze(boundHops),
+      poolIdentityVerified: false,
+      mintBindingVerified: false,
+      tokenTransferBindingVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return fail(error?.message || "Stage 16 route binding rejected");
+  }
+}
+
+module.exports = { evaluateRouteBinding };
