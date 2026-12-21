@@ -145,12 +145,12 @@ The public Solscan Data tab was inspected read-only for the identified PoolState
 - LP mint: `["pool_lp_mint", PoolState]` → `2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h`, bump 253.
 - Observation: `["observation", PoolState]` → `6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd`, bump 255.
 
-The explorer's PoolState JSON decode and the independently recomputed PDAs agree on the PoolState, AmmConfig, mint ordering, both vaults, LP mint, observation account, and authority bump. This is strong current-account identity/layout evidence. The full PoolState discriminator bytes were not separately transcribed in this inspection; preserve that sub-check as pending until captured from the raw Hex/Base64 view or verified against an independently fetched account-data response. The AmmConfig discriminator bytes were captured from its Hex view.
+The explorer's PoolState JSON decode and the independently recomputed PDAs agree on the PoolState, AmmConfig, mint ordering, both vaults, LP mint, observation account, and authority bump. This is strong current-account identity/layout evidence. The PoolState raw Hex view was subsequently captured at offset 00000000: `f7 ed e3 f5 d7 c3 de 46` (`f7ede3f5d7c3de46`). It matches the Anchor discriminator computed as the first 8 bytes of SHA-256(`account:PoolState`). The AmmConfig discriminator `daf42168cbcb2b6f` likewise matches the first 8 bytes of SHA-256(`account:AmmConfig`).
 
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
-2. Pool account owner, allocated size, and decoded field reconciliation: PASS at Solscan decoded-account evidence level (canonical CPMM owner, 637 bytes, decoded state fields reconcile to the identified config/mints/vaults/LP mint/token programs/observation/authority bump). Exact PoolState discriminator capture from raw bytes remains BLOCKED.
+2. Pool account owner, allocated size, and decoded field reconciliation: PASS at Solscan decoded-account evidence level (canonical CPMM owner, 637 bytes, decoded state fields reconcile to the identified config/mints/vaults/LP mint/token programs/observation/authority bump). PoolState discriminator: PASS (`f7ede3f5d7c3de46`, raw Hex view and Anchor discriminator recomputation match).
 3. AmmConfig owner, allocated size, discriminator, decoded index/bump and PDA derivation: PASS (canonical owner, 236 bytes, discriminator `daf42168cbcb2b6f`, index 11, bump 254; independently derived PDA matches).
 4. PoolState, AmmConfig, vault, LP mint, observation and authority PDA derivations: PASS for the exact observed seeds and addresses. Token-account raw extension-policy validation remains BLOCKED.
 5. Vault mint and displayed authority/state: PASS at explorer account-page level for both vaults. Full token-account owner/program, authority, extension-policy and withheld-fee reconciliation from raw account data — BLOCKED.
@@ -168,4 +168,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. PoolState raw discriminator capture, historical transaction-time state, full raw token-account extension-policy validation, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, full raw token-account extension-policy validation, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
