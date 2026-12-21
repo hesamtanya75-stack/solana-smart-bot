@@ -256,6 +256,11 @@ function parseTransaction(bytes, config) {
       seenLookupTables.add(tableKey);
       const writableIndexes = Array.from(readBytes(bytes, state, readShortVec(bytes, state)));
       const readonlyIndexes = Array.from(readBytes(bytes, state, readShortVec(bytes, state)));
+      const seenIndexes = new Set();
+      for (const index of [...writableIndexes, ...readonlyIndexes]) {
+        if (seenIndexes.has(index)) throw new Error("duplicate address lookup index");
+        seenIndexes.add(index);
+      }
       const table = config.addressLookupTables[tableKey];
       if (!table) throw new Error("address lookup table is not resolved by trusted config");
       for (const index of writableIndexes) {
