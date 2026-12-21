@@ -20,3 +20,17 @@ jobs:
           node-version: 20
       - name: Run safety tests
         run: npm test
+      - name: Package isolated V29 snapshot and SHA-256
+        if: github.ref == 'refs/heads/v29-completion-isolated'
+        run: |
+          git archive --format=zip --output=solana-smart-bot-v29-stage16-route-cpi-guard-isolated.zip HEAD
+          sha256sum solana-smart-bot-v29-stage16-route-cpi-guard-isolated.zip > solana-smart-bot-v29-stage16-route-cpi-guard-isolated.zip.sha256
+      - name: Upload isolated V29 ZIP and checksum
+        if: github.ref == 'refs/heads/v29-completion-isolated'
+        uses: actions/upload-artifact@v4
+        with:
+          name: solana-smart-bot-v29-stage16-route-cpi-guard-isolated
+          path: |
+            solana-smart-bot-v29-stage16-route-cpi-guard-isolated.zip
+            solana-smart-bot-v29-stage16-route-cpi-guard-isolated.zip.sha256
+          if-no-files-found: error
