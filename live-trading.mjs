@@ -264,17 +264,22 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
   if (!order || typeof order !== "object" || Array.isArray(order) ||
       typeof order.requestId !== "string" || order.requestId.length === 0 ||
       typeof order.transaction !== "string" ||
-      typeof order.inputMint !== "string" || typeof order.outputMint !== "string" ||
-      typeof order.inAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(order.inAmount) ||
       typeof order.outAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(order.outAmount) ||
-      BigInt(order.inAmount) <= 0n || BigInt(order.outAmount) <= 0n ||
+      BigInt(order.outAmount) <= 0n ||
       !Array.isArray(order.routePlan) || order.routePlan.length === 0) {
+    throw new Error("Jupiter returned an incomplete or non-executable order");
+  }
+  // Parse the transaction envelope first so structural/signature failures retain
+  // their precise rejection reason even when the surrounding order is incomplete.
+  validateUnsignedTransactionEnvelope(order.transaction);
+  if (typeof order.inputMint !== "string" || typeof order.outputMint !== "string" ||
+      typeof order.inAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(order.inAmount) ||
+      BigInt(order.inAmount) <= 0n) {
     throw new Error("Jupiter returned an incomplete or non-executable order");
   }
   if (order.inputMint !== inputMint) throw new Error("Jupiter input mint mismatch");
   if (order.outputMint !== outputMint) throw new Error("Jupiter output mint mismatch");
   if (order.inAmount !== String(amountLamports)) throw new Error("Jupiter input amount mismatch");
-  validateUnsignedTransactionEnvelope(order.transaction);
 
   return Object.freeze({
     requestId: order.requestId,
