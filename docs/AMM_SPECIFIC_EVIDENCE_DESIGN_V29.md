@@ -12,7 +12,7 @@ A quote `ammKey` appearing in one Jupiter CPI invocation proves only CPI associa
 
 - Module: `raydium-clmm-evidence.js`; regression tests: `tests/raydium-clmm-evidence.test.mjs`.
 - Pinned source: `raydium-io/raydium-clmm`, commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6`; PoolState and AmmConfig layouts/discriminators are pinned to that source.
-- Verifies the exact Raydium CLMM program owner, PoolState length/discriminator, mint ordering, pool PDA (including optional nonzero seed index), AmmConfig owner/layout, both mint accounts/decimals, both vault PDAs, and classic SPL vault mint/authority/state.
+- Verifies the exact Raydium CLMM program owner, PoolState length/discriminator, mint ordering, pool PDA (including optional nonzero seed index), AmmConfig owner/layout, both mint accounts/decimals, both vault PDAs, and classic SPL vault mint/authority/state. **Gap found during source review:** the pinned source derives AmmConfig from `[amm_config, index.to_be_bytes()]` and stores its bump/index, but the current verifier does not re-derive that config PDA or validate those fields. The result now reports `configPdaVerified:false`; this must remain a blocker.
 - The route binder now retains opaque verified route-binding identity and the pool address per hop. `verifyRaydiumClmmRouteHopEvidence` accepts only a genuine Stage 16 route binding whose hop is uniquely associated with the Raydium CLMM program.
 - Classic SPL Token only: Token-2022 is rejected. This is intentional fail-closed behavior.
 - The verifier re-reads the pool together with config, mints, and both vaults in one `getMultipleAccounts` response, rejects a pool-byte change between reads, and checks the RPC context against `minContextSlot` for a route hop. This establishes a coherent current account snapshot, not the historical bytes used during the transaction.
@@ -136,3 +136,9 @@ No test count, CI success, quote label, or program allowlist alone can satisfy t
 - Fail-Closed remains mandatory. Mainnet Trading / Signing / Submission remain OFF. Execution Approval remains BLOCKED.
 
 Stage 16.6 is complete only as an evidence-design specification; implementation and independent proof remain separate blocked stages.
+
+
+### Raydium source cross-check — pinned commit `6d7a0f82d2f293c553c69aaf943377367c6c4cc6`
+
+The exact upstream `programs/amm/src/states/pool.rs` confirms the packed `PoolState` field order used by the decoder: `amm_config`, sorted `token_mint_0/1`, `token_vault_0/1`, decimals, and `seed_index`. The source's `PoolState::seeds()` includes `seed_index` only when nonzero, followed by the stored bump. The client derives vaults with `[pool_vault, pool_address, mint]`, matching the verifier's vault PDA derivation. The exact upstream `programs/amm/src/instructions/admin/create_amm_config.rs` independently specifies the config PDA seeds as `[AMM_CONFIG_SEED, index.to_be_bytes()]` and writes `bump` and `index` into the account. The current V29 verifier checks the config account owner, length, and discriminator but not this PDA/bump/index relationship. This is an identified code gap, not a passed check.
+
