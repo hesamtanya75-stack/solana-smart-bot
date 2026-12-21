@@ -41,7 +41,8 @@ test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", 
   assert.equal(entry.schemaTypeDefinitionCount, 88);
   assert.equal(entry.sourceCodeOpenSourced, false);
   assert.equal(entry.poolStateDecoded, true);
-  assert.equal(entry.poolPdaVerificationImplemented, false);\n  assert.equal(entry.reservePdaVerificationImplemented, true);
+  assert.equal(entry.poolPdaVerificationImplemented, false);
+  assert.equal(entry.reservePdaVerificationImplemented, true);
   assert.equal(entry.mintPairVerificationImplemented, false);
   assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, false);
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
