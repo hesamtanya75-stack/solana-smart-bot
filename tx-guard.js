@@ -10,6 +10,7 @@ const amountPolicy = require("./swap-amount-policy.js");
  */
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
 
 function fail(reason) {
   return { ok: false, reason: String(reason || "transaction rejected") };
@@ -65,6 +66,9 @@ function cloneAndFreezeConfig(input) {
   decodeBase58(walletPublicKey);
   const systemProgramId = String(input.systemProgramId || "");
   decodeBase58(systemProgramId);
+  if (systemProgramId !== SYSTEM_PROGRAM_ID) {
+    throw new Error("System Program ID does not match the pinned canonical program ID");
+  }
 
   if (!Array.isArray(input.allowedProgramIds) || input.allowedProgramIds.length === 0) {
     throw new Error("allowedProgramIds must be a non-empty configured array");
