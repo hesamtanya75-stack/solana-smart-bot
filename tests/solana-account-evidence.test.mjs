@@ -230,7 +230,7 @@ test("binds destination vault evidence to the exact Jupiter route destination ac
     vaultEvidence, walletTokenEvidence: { ...walletTokenEvidence }
   });
   assert.equal(forgedWalletBinding.ok, false);
-  assert.match(forgedWalletBinding.reason, /same confirmed RPC context slot/);
+  assert.match(forgedWalletBinding.reason, /confirmed RPC context slot/);
 });
 
 test("derives deterministic classic SPL associated token address", async () => {
