@@ -36,7 +36,12 @@ jobs:
             echo "source_repository=https://github.com/raydium-io/raydium-clmm"
             echo "source_commit=6d7a0f82d2f293c553c69aaf943377367c6c4cc6"
             echo "program_id=CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
-            echo "expected_mainnet_elf_sha256=e9ae00f7bdfa3b104595e68b3e328d108029e16af3ba4fb1f3968210178ffc5c"
+            echo "previously_supplied_raw_elf_sha256_unverified=e9ae00f7bdfa3b104595e68b3e328d108029e16af3ba4fb1f3968210178ffc5c"
+            echo "expected_mainnet_executable_hash=4b96e92b8705b24efe621d75ba4aebb208d708e91ab2aaa66e21d3d7965cb16b"
+            echo "mainnet_programdata_account_sha256=95100de643fbba3ba124a1800721463730ddee7280303959ffda9564730a738d"
+            echo "mainnet_deployment_slot=459932378"
+            echo "mainnet_observation_slot=471652492"
+            echo "mainnet_hash_evidence=https://proofofaudits.com/explorer/solana/programs/CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
             echo "solana_verify_version=0.5.2"
             echo "solana_version=3.1.10"
             echo "anchor_version=1.0.2"
@@ -75,22 +80,28 @@ jobs:
           sha256sum raydium_clmm_rebuilt.so | tee raydium-rebuilt-elf.sha256
           solana-verify get-executable-hash raydium_clmm_rebuilt.so | tee raydium-rebuilt-executable-hash.txt
 
-      - name: Compare rebuilt ELF with supplied Mainnet ELF digest
+      - name: Compare rebuilt executable hash with Mainnet executable hash
         id: compare
         shell: bash
         run: |
           set -euo pipefail
-          actual="$(sha256sum raydium_clmm_rebuilt.so | awk '{print $1}')"
-          expected="e9ae00f7bdfa3b104595e68b3e328d108029e16af3ba4fb1f3968210178ffc5c"
+          actual="$(tr -d '\\r\\n ' < raydium-rebuilt-executable-hash.txt)"
+          expected="4b96e92b8705b24efe621d75ba4aebb208d708e91ab2aaa66e21d3d7965cb16b"
+          raw_elf="$(sha256sum raydium_clmm_rebuilt.so | awk '{print $1}')"
           {
-            echo "expected_mainnet_elf_sha256=$expected"
-            echo "rebuilt_elf_sha256=$actual"
+            echo "expected_mainnet_executable_hash=$expected"
+            echo "rebuilt_executable_hash=$actual"
+            echo "rebuilt_raw_elf_sha256=$raw_elf"
+            echo "mainnet_programdata_account_sha256=95100de643fbba3ba124a1800721463730ddee7280303959ffda9564730a738d"
+            echo "mainnet_deployment_slot=459932378"
+            echo "mainnet_observation_slot=471652492"
+            echo "hash_comparison_rule=solana-verify executable hash (trailing zero bytes removed)"
           } | tee -a raydium-build-evidence.txt
           if [ "$actual" = "$expected" ]; then
             echo "SOURCE_EQUIVALENCE=PASS" | tee -a raydium-build-evidence.txt
           else
-            echo "SOURCE_EQUIVALENCE=BLOCKED_HASH_MISMATCH" | tee -a raydium-build-evidence.txt
-            echo "::error::Rebuilt ELF hash does not match the supplied historical Mainnet ELF hash."
+            echo "SOURCE_EQUIVALENCE=BLOCKED_EXECUTABLE_HASH_MISMATCH" | tee -a raydium-build-evidence.txt
+            echo "::error::Rebuilt executable hash does not match the recorded Mainnet executable hash."
             exit 1
           fi
 
