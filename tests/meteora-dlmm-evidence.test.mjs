@@ -94,6 +94,34 @@ test("rejects malformed base64 and duplicate or default mint/reserve keys", () =
   assert.match(result.reason, /mint pair invalid/);
 });
 
+test("re-derives both Meteora reserve PDAs from the official SDK LbPair fixture", async () => {
+  const result = await evidence.verifyMeteoraReservePdas({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: account()
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.reservePdasVerified, true);
+  assert.equal(result.reserveX, "DDVpGjEz7Ay6QSyCJX5FpJhnYYYFUJ5kNdwy3ZrQP9u6");
+  assert.equal(result.reserveY, "9LqVUn45rtZqMmNSr7wSpJUy2Qqd6VE5q3QN7t7oJL8v");
+  assert.equal(Number.isInteger(result.reserveXBump), true);
+  assert.equal(Number.isInteger(result.reserveYBump), true);
+  assert.equal(result.poolPdaVerified, false);
+  assert.equal(result.mintAccountsVerified, false);
+  assert.equal(result.reserveAccountsVerified, false);
+  assert.equal(result.poolIdentityVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("rejects a mismatched Meteora pool address when deriving reserve PDAs", async () => {
+  const result = await evidence.verifyMeteoraReservePdas({
+    accountAddress: "11111111111111111111111111111111",
+    accountInfo: account()
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reservePdasVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
 test("decoder is fail-closed and never throws for missing or malformed input", () => {
   for (const input of [undefined, null, {}, { accountInfo: null }, { accountInfo: { ...account(), data: null } }]) {
     assert.doesNotThrow(() => {
